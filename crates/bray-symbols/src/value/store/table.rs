@@ -150,9 +150,9 @@ where
         index
             .ids
             .find(digest, |id| {
-                self.values
-                    .get(id.slot())
-                    .is_some_and(|entry| *entry.value == *data)
+                let entry = self.values.get(id.slot()).expect("indexed semantic value slots are written");
+
+                *entry.value == *data
             })
             .copied()
     }

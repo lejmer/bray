@@ -58,11 +58,11 @@ pub(super) fn symbol_graph(compilation: &Compilation) -> &SymbolGraph {
     }
 }
 
-pub(super) fn type_data(compilation: &Compilation, ty: impl ResolvedTestType) -> Arc<TypeData> {
+pub(super) fn type_data(compilation: &Compilation, ty: impl ResolvedTestType) -> &TypeData {
     let values = semantic_values(compilation);
     let ty = ty.resolved_type();
 
-    values.shared_type_data(ty)
+    values.type_data(ty)
 }
 
 pub(super) fn assert_parameter_dependency_contract(

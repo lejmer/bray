@@ -186,11 +186,6 @@ impl SemanticValueStore {
         self.tables.types.get(self.id, id)
     }
 
-    /// Returns a shared handle to a type issued by this store, for values that outlive the read.
-    pub fn shared_type_data(&self, id: TypeId) -> Arc<TypeData> {
-        Arc::clone(self.tables.types.shared(self.id, id))
-    }
-
     /// Interns one canonical fully evaluated constant value.
     pub fn intern_constant_value(
         &self,

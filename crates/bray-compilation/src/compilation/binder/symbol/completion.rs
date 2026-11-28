@@ -564,7 +564,7 @@ mod tests {
         );
 
         assert!(matches!(
-            type_data(&compilation, unary_type.value()).as_ref(),
+            type_data(&compilation, unary_type.value()),
             TypeData::Callable(_)
         ));
 
@@ -576,7 +576,7 @@ mod tests {
         );
 
         assert!(matches!(
-            type_data(&compilation, element_type.value()).as_ref(),
+            type_data(&compilation, element_type.value()),
             TypeData::TypeParameter(_)
         ));
 
@@ -589,7 +589,7 @@ mod tests {
         );
 
         assert!(matches!(
-            type_data(&compilation, completed_value_type.value()).as_ref(),
+            type_data(&compilation, completed_value_type.value()),
             TypeData::TypeParameter(_)
         ));
 
@@ -604,7 +604,7 @@ mod tests {
         assert!(start_signature.value().receiver().is_some());
 
         assert!(matches!(
-            type_data(&compilation, start_signature.value().result()).as_ref(),
+            type_data(&compilation, start_signature.value().result()),
             TypeData::Named { definition, .. }
                 if *definition == declaration::<StructSymbolId>(symbols, "Task").into()
         ));
@@ -617,7 +617,7 @@ mod tests {
         );
 
         assert!(matches!(
-            type_data(&compilation, join_signature.value().callable_type()).as_ref(),
+            type_data(&compilation, join_signature.value().callable_type()),
             TypeData::Callable(callable)
                 if callable.execution() == CallableExecution::Asynchronous
         ));

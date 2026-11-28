@@ -839,7 +839,7 @@ func identity<T>(value: T) -> T
 
             let callable_type = type_data(&compilation, signature.value().callable_type());
 
-            let TypeData::Callable(callable) = callable_type.as_ref() else {
+            let TypeData::Callable(callable) = callable_type else {
                 panic!("expected callable");
             };
 
@@ -853,7 +853,7 @@ func identity<T>(value: T) -> T
                 let TypeData::Borrow {
                     kind,
                     target: inner,
-                } = data.as_ref()
+                } = data
                 else {
                     panic!("expected borrow: {data:?}");
                 };
@@ -892,7 +892,7 @@ func identity<T>(value: T) -> T
 
         let callable_type = type_data(&compilation, first_signature.value().callable_type());
 
-        let TypeData::Callable(callable) = callable_type.as_ref() else {
+        let TypeData::Callable(callable) = callable_type else {
             panic!("source function must retain its callable type");
         };
 
@@ -901,7 +901,7 @@ func identity<T>(value: T) -> T
         };
 
         assert!(matches!(
-            type_data(&compilation, callable_parameter.ty()).as_ref(),
+            type_data(&compilation, callable_parameter.ty()),
             TypeData::TypeParameter(_)
         ));
 
@@ -914,7 +914,7 @@ func identity<T>(value: T) -> T
         assert_eq!(*parameter, function_symbol.parameters()[0]);
 
         assert!(matches!(
-            callable_type.as_ref(),
+            callable_type,
             TypeData::Callable(callable) if callable.abi() == CallableAbi::C
         ));
 
@@ -930,7 +930,7 @@ func identity<T>(value: T) -> T
         );
 
         assert!(matches!(
-            type_data(&compilation, callable_contract_type.value()).as_ref(),
+            type_data(&compilation, callable_contract_type.value()),
             TypeData::Callable(callable) if callable.abi() == CallableAbi::System
         ));
 
@@ -946,7 +946,7 @@ func identity<T>(value: T) -> T
         );
 
         assert!(matches!(
-            type_data(&compilation, constant_type.value()).as_ref(),
+            type_data(&compilation, constant_type.value()),
             TypeData::Named { .. }
         ));
 
@@ -962,7 +962,7 @@ func identity<T>(value: T) -> T
         );
 
         assert!(matches!(
-            type_data(&compilation, field_type.value()).as_ref(),
+            type_data(&compilation, field_type.value()),
             TypeData::Named { .. }
         ));
 
@@ -978,7 +978,7 @@ func identity<T>(value: T) -> T
         );
 
         assert!(matches!(
-            type_data(&compilation, payload_type.value()).as_ref(),
+            type_data(&compilation, payload_type.value()),
             TypeData::Named { .. }
         ));
     }
@@ -1022,7 +1022,7 @@ func identity<T>(value: T) -> T
 
         let subject_type = type_data(&compilation, subject.value().ty());
 
-        let TypeData::Named { substitution, .. } = subject_type.as_ref() else {
+        let TypeData::Named { substitution, .. } = subject_type else {
             panic!("implementation subject should resolve its generic application");
         };
 
@@ -1042,7 +1042,7 @@ func identity<T>(value: T) -> T
         };
 
         assert_eq!(
-            type_data(&compilation, argument).as_ref(),
+            type_data(&compilation, argument),
             &TypeData::TypeParameter(*parameter)
         );
 
@@ -1080,7 +1080,7 @@ func identity<T>(value: T) -> T
 
         let subject_type = type_data(&compilation, subject.value().ty());
 
-        let TypeData::TypeParameter(parameter) = subject_type.as_ref() else {
+        let TypeData::TypeParameter(parameter) = subject_type else {
             panic!("bare implementation subject must resolve as its inferred parameter");
         };
 
@@ -1177,7 +1177,7 @@ func identity<T>(value: T) -> T
         let inherent_subject_type = type_data(&compilation, inherent_subject.value().ty());
 
         assert!(
-            matches!(inherent_subject_type.as_ref(), TypeData::Named { .. }),
+            matches!(inherent_subject_type, TypeData::Named { .. }),
             "unexpected inherent implementation subject: {inherent_subject_type:?}, diagnostics: {:?}",
             inherent_subject.diagnostics()
         );
@@ -1203,7 +1203,7 @@ func identity<T>(value: T) -> T
         let subject_type = type_data(&compilation, subject.value().ty());
 
         assert!(
-            matches!(subject_type.as_ref(), TypeData::Named { .. }),
+            matches!(subject_type, TypeData::Named { .. }),
             "unexpected implementation subject: {subject_type:?}, diagnostics: {:?}",
             subject.diagnostics()
         );
@@ -1249,7 +1249,7 @@ func identity<T>(value: T) -> T
         assert!(constructor_signature.value().receiver().is_none());
 
         assert!(matches!(
-            type_data(&compilation, constructor_signature.value().result()).as_ref(),
+            type_data(&compilation, constructor_signature.value().result()),
             TypeData::ContextualSelf(_)
         ));
 
@@ -1265,7 +1265,7 @@ func identity<T>(value: T) -> T
         );
 
         assert!(matches!(
-            type_data(&compilation, finalizer_signature.value().callable_type()).as_ref(),
+            type_data(&compilation, finalizer_signature.value().callable_type()),
             TypeData::Callable(callable)
                 if callable.execution() == CallableExecution::Asynchronous
         ));
@@ -1502,19 +1502,19 @@ func identity<T>(value: T) -> T
         let value = resolved_type(&value);
 
         assert!(matches!(
-            type_data(&compilation, &default_box).as_ref(),
+            type_data(&compilation, &default_box),
             TypeData::OwnedIndirection { storage, target }
                 if *target == value
-                    && matches!(type_data(&compilation, *storage).as_ref(), TypeData::Named { .. })
+                    && matches!(type_data(&compilation, *storage), TypeData::Named { .. })
         ));
 
         assert!(matches!(
-            type_data(&compilation, &tuple).as_ref(),
+            type_data(&compilation, &tuple),
             TypeData::Tuple(elements) if elements.as_ref() == [value]
         ));
 
         assert!(matches!(
-            type_data(&compilation, &slice).as_ref(),
+            type_data(&compilation, &slice),
             TypeData::Slice(element) if *element == value
         ));
 
@@ -1530,7 +1530,7 @@ func identity<T>(value: T) -> T
         ));
 
         assert!(matches!(
-            type_data(&compilation, &trait_view).as_ref(),
+            type_data(&compilation, &trait_view),
             TypeData::TraitView(_)
         ));
 
@@ -1689,7 +1689,7 @@ struct Values<const count: usize>
             .unwrap_or_else(|| panic!("compiler-known usize must be available"));
 
         assert!(matches!(
-            type_data(&compilation, declared_type.value()).as_ref(),
+            type_data(&compilation, declared_type.value()),
             TypeData::Named {
                 definition: NamedTypeSymbolId::Struct(definition),
                 ..
@@ -1746,13 +1746,13 @@ impl Subject(Provides)
             subject,
             application,
             member,
-        } = projection.as_ref()
+        } = projection
         else {
             panic!("qualified type-valued member must retain projection identity");
         };
 
         assert!(matches!(
-            type_data(&compilation, *subject).as_ref(),
+            type_data(&compilation, *subject),
             TypeData::Named { .. }
         ));
 
@@ -1901,7 +1901,7 @@ func invalid()
         );
 
         assert!(matches!(
-            type_data(&compilation, signature.value().callable_type()).as_ref(),
+            type_data(&compilation, signature.value().callable_type()),
             TypeData::Callable(callable) if callable.abi() == CallableAbi::Bray
         ));
 
@@ -1948,7 +1948,7 @@ struct Broken
         );
 
         assert!(matches!(
-            type_data(&compilation, field_type.value()).as_ref(),
+            type_data(&compilation, field_type.value()),
             TypeData::Error
         ));
     }

@@ -381,7 +381,7 @@ where
 
         let (matched_subject, type_data) = self.matched_subject(subject);
 
-        let (target, is_ambiguous) = self.pattern_target(pattern, type_data.as_ref())?;
+        let (target, is_ambiguous) = self.pattern_target(pattern, type_data)?;
 
         let target = match target {
             Some(BoundPatternTarget::Surface(AnySymbolId::UnionVariant(variant)))
@@ -393,7 +393,7 @@ where
         };
 
         let kind = effective_pattern_kind(pattern, target);
-        let only_union_variant = self.only_union_variant(type_data.as_ref(), target)?;
+        let only_union_variant = self.only_union_variant(type_data, target)?;
 
         let predicate = self.pattern_predicate(
             id,
@@ -401,7 +401,7 @@ where
             kind,
             target,
             matched_subject.ty,
-            type_data.as_ref(),
+            type_data,
         )?;
 
         let mut compatible = self.pattern_is_compatible(
@@ -410,7 +410,7 @@ where
             kind,
             target,
             matched_subject.ty,
-            type_data.as_ref(),
+            type_data,
         )?;
 
         if pattern.mode() == bray_bound_tree::BoundPatternMode::Scoped {
@@ -425,7 +425,7 @@ where
         }
 
         let tagless_variant_requires_fact = kind == BoundPatternKind::Variant
-            && self.tagless_union(type_data.as_ref())?
+            && self.tagless_union(type_data)?
             && !matched_subject.trusted_variant
             && !only_union_variant;
 
@@ -443,7 +443,7 @@ where
         };
 
         let children =
-            self.child_subjects(id, pattern, child_parent, target, type_data.as_ref())?;
+            self.child_subjects(id, pattern, child_parent, target, type_data)?;
 
         let mut child_refutability = Vec::with_capacity(pattern.children().len());
         let mut child_recovered = false;
@@ -494,7 +494,7 @@ where
             || children.is_recovered
             || is_ambiguous
             || self.constant_pattern_is_recovered(id, target)
-            || matches!(type_data.as_ref(), TypeData::Error)
+            || matches!(type_data, TypeData::Error)
             || !compatible;
 
         let operation = pattern_operation(pattern.mode(), is_recovered);
@@ -508,7 +508,7 @@ where
         let shape_is_total = self.pattern_shape_is_total(
             pattern,
             kind,
-            type_data.as_ref(),
+            type_data,
             compatible,
             matched_subject.trusted_variant,
             only_union_variant,
@@ -526,7 +526,7 @@ where
             self.report_ambiguous_name(id, pattern)?;
         } else if tagless_variant_requires_fact {
             self.report_tagless_union_pattern(id)?;
-        } else if !compatible && !matches!(type_data.as_ref(), TypeData::Error) {
+        } else if !compatible && !matches!(type_data, TypeData::Error) {
             self.report_incompatible(id, subject.ty)?;
         } else if !pattern_mode_accepts_refutable(pattern.mode())
             && refutability == PatternRefutability::Refutable
@@ -547,12 +547,12 @@ where
     fn matched_subject(
         &self,
         subject: PatternSubject,
-    ) -> (PatternSubject, std::sync::Arc<TypeData>) {
+    ) -> (PatternSubject, &'view TypeData) {
         let mut matched = subject;
 
         matched.ty = self.request.semantic_values().unborrowed_type(matched.ty);
 
-        let data = self.request.semantic_values().shared_type_data(matched.ty);
+        let data = self.request.semantic_values().type_data(matched.ty);
 
         (matched, data)
     }

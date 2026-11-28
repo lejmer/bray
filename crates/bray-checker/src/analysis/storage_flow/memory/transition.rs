@@ -485,12 +485,9 @@ impl State {
             let exact = references.is_exact();
             let possible = (!exact).then(|| self.affected_targets(&references));
 
-            let targets: Vec<&Target> = match &possible {
-                Some(possible) => possible.iter().collect(),
-                None => references.targets.iter().collect(),
-            };
+            let exact_targets = possible.is_none().then_some(&references.targets);
 
-            for target in targets {
+            for target in possible.iter().flatten().chain(exact_targets.into_iter().flatten()) {
                 let contents = self.contents.entry(target.clone()).or_default();
 
                 if exact {
