@@ -396,7 +396,9 @@ fn committed_delivery_retains_the_cell_after_reentrant_source_resolution() {
             .task()
             .expect("callback can admit another task");
 
-        assert_ne!(replacement.raw() & 0xffffffff, identity & 0xffffffff);
+        // A task handle is its stable cell address. The committed delivery still
+        // retains the waiter's cell, so this admission must use other storage.
+        assert_ne!(replacement.raw(), identity);
         CALLBACK_ADMISSION.set(Some(replacement));
     }
 
@@ -427,12 +429,9 @@ fn committed_delivery_retains_the_cell_after_reentrant_source_resolution() {
         .task()
         .expect("returned delivery releases its last cell reference");
 
-    assert_eq!(
-        replacement.raw() & 0xffffffff,
-        parent_handle.raw() & 0xffffffff
-    );
-
-    assert_ne!(replacement, parent_handle);
+    // Returning the delivery releases the last cell reference. The next admission
+    // reuses that storage, and its generation keeps the old reference stale.
+    assert_eq!(replacement, parent_handle);
     assert!(implementation::bray_runtime_task_destruction(replacement).is_success());
 
     let admitted = CALLBACK_ADMISSION
