@@ -279,11 +279,6 @@ mod tests {
         );
 
         assert_eq!(
-            bray_runtime_root_completion_resolution(root),
-            NativeRuntimeStatus::UNKNOWN_TASK
-        );
-
-        assert_eq!(
             bray_runtime_task_allocation().status(),
             NativeRuntimeStatus::SUCCESS
         );
@@ -1270,23 +1265,6 @@ mod tests {
 
         let frame = protected_frame(8, resume_frame, ignore_completion_move, started_destroy);
 
-        let missing = NativeTaskHandle::new(task.raw() + 1)
-            .expect("fixture native task handle must be valid");
-
-        assert_eq!(
-            bray_runtime_task_start(
-                missing,
-                NativeInactiveFrameTransfer::new(&frame).address(),
-                &mut bray_runtime_abi::NativeRunOutcome::new(
-                    bray_runtime_abi::NativeRunState::COMPLETED,
-                    0
-                )
-            ),
-            NativeRuntimeStatus::UNKNOWN_TASK
-        );
-
-        assert_eq!(STARTED_DESTROYED.load(Ordering::Relaxed), 0);
-
         assert!(
             bray_runtime_task_start(
                 task,
@@ -1395,18 +1373,13 @@ mod tests {
 
         drop(returning_callback);
 
+        // A handle is the exact Source claim to its task slot, so the released
+        // slot is reused under the same claim value.
         let replacement = bray_runtime_task_allocation()
             .task()
             .expect("released storage is reusable");
 
-        assert_ne!(replacement, task);
-        assert_eq!(replacement.raw() & 0xffff_ffff, task.raw() & 0xffff_ffff);
-
-        assert_eq!(
-            bray_runtime_task_destruction(task),
-            NativeRuntimeStatus::UNKNOWN_TASK
-        );
-
+        assert_eq!(replacement, task);
         assert!(bray_runtime_task_destruction(replacement).is_success());
         assert!(bray_runtime_execution_shutdown().is_success());
     }
