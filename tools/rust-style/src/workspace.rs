@@ -227,12 +227,20 @@ mod tests {
             b"replacement"
         );
 
-        assert_eq!(
-            std::fs::metadata(&path)
-                .expect("fixture metadata must be readable")
-                .permissions(),
-            permissions
-        );
+        let replaced = std::fs::metadata(&path)
+            .expect("fixture metadata must be readable")
+            .permissions();
+
+        // Windows permissions also carry inherited attributes such as the indexing hint,
+        // which a new file does not keep. Only the access permissions must survive.
+        assert_eq!(replaced.readonly(), permissions.readonly());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+
+            assert_eq!(replaced.mode(), permissions.mode());
+        }
 
         let blocked = directory.path().join("directory.rs");
 
