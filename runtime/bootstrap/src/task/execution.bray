@@ -221,7 +221,18 @@ trusted internal func acquire_dispatch(
     )
     uses(intrinsic)
 {
-    let available = trusted withdraw_wait(reference, worker_failed && trusted cancellation_shielded(reference));
+    // A wake without observable cancellation leaves an unready event wait in place.
+    // Recovery from a worker failure keeps it only while cleanup shields delivery.
+    let preserve_unready_event = if worker_failed
+    {
+        yield trusted cancellation_shielded(reference);
+    }
+    else
+    {
+        yield !trusted cancellation_observable(reference);
+    };
+
+    let available = trusted withdraw_wait(reference, preserve_unready_event);
 
     let root =
     {
