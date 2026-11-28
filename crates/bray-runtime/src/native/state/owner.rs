@@ -31,10 +31,6 @@ impl RetainedRuntime {
         Self { owner: 0 }
     }
 
-    pub(crate) fn release(self) {
-        drop(self);
-    }
-
     pub(crate) fn owns_current_worker(&self) -> bool {
         bray_runtime_execution_owner_worker(self) != 0
     }

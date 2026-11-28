@@ -57,7 +57,7 @@ fn callback_isolation_allows_nested_runtime_creation() {
 
     let retained = super::retain_runtime().expect("a standalone Source execution forms");
 
-    retained.release();
+    drop(retained);
     assert!(super::test_runtime_isolation().is_none());
     drop(isolation);
     assert!(super::test_runtime_isolation().is_some());
@@ -198,7 +198,7 @@ fn cleanup_binding_restores_an_unrelated_execution_owner() {
     assert!(destroyed.is_success());
     assert!(withdrawn.is_success());
     assert!(status.is_success());
-    retained.release();
+    drop(retained);
     assert!(super::shutdown().is_success());
 }
 
@@ -208,7 +208,7 @@ fn cloned_service_claims_keep_admission_open_until_the_last_owner_retires() {
     let retained = super::retain_runtime().expect("standalone execution retention succeeds");
     let remaining = retained.clone();
 
-    retained.release();
+    drop(retained);
 
     let (task, status) = super::with_cleanup_runtime(&remaining, || {
         export::bray_runtime_task_allocation()
@@ -219,7 +219,7 @@ fn cloned_service_claims_keep_admission_open_until_the_last_owner_retires() {
 
     assert!(status.is_success());
     assert!(crate::event::NativeCallback::task_owner(task).is_some());
-    remaining.release();
+    drop(remaining);
 
     assert!(
         crate::event::NativeCallback::task_owner(task).is_none(),

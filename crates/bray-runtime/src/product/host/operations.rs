@@ -595,7 +595,7 @@ mod tests {
         assert_eq!(closed.cleaned_statics(), 1);
         assert_eq!(RUNS.get(), 1);
         assert_eq!(attachment.finish(), 0);
-        runtime.release();
+        drop(runtime);
     }
 
     #[test]
@@ -780,10 +780,11 @@ mod tests {
                 _: usize,
                 _: &mut bray_runtime_abi::NativeRunOutcome,
             ) -> NativeStaticFinalizerStatus {
-                crate::native::retain_current_runtime()
-                    .expect("cleanup retains its existing runtime")
-                    .expect("cleanup has its selected runtime")
-                    .release();
+                drop(
+                    crate::native::retain_current_runtime()
+                        .expect("cleanup retains its existing runtime")
+                        .expect("cleanup has its selected runtime"),
+                );
 
                 NativeStaticFinalizerStatus::SUCCESS
             }
@@ -807,7 +808,7 @@ mod tests {
         .expect("fixture static cleanup context must be installed");
 
         assert!(incident.is_none());
-        runtime.release();
+        drop(runtime);
     }
 
     #[test]

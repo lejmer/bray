@@ -161,7 +161,7 @@ mod tests {
         let runtime = super::super::state::retain_runtime().expect("cleanup runtime forms");
         let result = super::with_static_cleanup_context(Some(&runtime), callback);
 
-        runtime.release();
+        drop(runtime);
 
         result.expect("cleanup context attaches")
     }
@@ -310,7 +310,7 @@ mod tests {
         assert!(crate::bootstrap::register_thread_cleanup(cleanup));
         assert_eq!(attachment.finish(), 0);
         RETIRING_RUNTIME.set(None);
-        runtime.release();
+        drop(runtime);
     }
 
     #[test]
