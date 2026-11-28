@@ -122,7 +122,7 @@ trusted internal func stop(pos pointer: DataPointer<Reference>)
 trusted internal func stop_reference(pos reference: &Reference, pos defer: bool = false)
     requires(trusted retained(owner = &reference.marker), blocking_execution())
     ensures(trusted retained(owner = &reference.marker))
-    uses(intrinsic, raw_memory, foreign_call)
+    uses(intrinsic, raw_memory)
 {
     let native = internal std.thread.current_platform_identity();
     let mut from_worker: bool = defer;

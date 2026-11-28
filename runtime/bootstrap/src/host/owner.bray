@@ -404,7 +404,7 @@ trusted internal func current_attachment_locked(pos lease: &HostLease) -> u64
 
 trusted internal func load_attachment_identity(pos key: u64) -> u64
     executes(total)
-    uses(intrinsic, raw_memory, unchecked_init)
+    uses(intrinsic)
 {
     let mut value: DataPointer<u8> = std.memory.null<u8>();
 
