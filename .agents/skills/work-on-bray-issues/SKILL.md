@@ -10,7 +10,7 @@ description: >
 
 Complete the requested issue or ordered stack through implementation, verification, review, pull requests, and Linear handoff. The whole stack is the terminal objective. A pull-request boundary is only a checkpoint.
 
-Optimize for completing the agreed outcome with a coherent design and proportionate verification. An issue is ready for handoff when its acceptance criteria are met, the architecture and maintenance cost are justified, required validation is complete, and actionable review findings are resolved or disagreements recorded. Optional improvements and hypothetical future work do not move that finish line.
+Optimize for completing the agreed outcome with a coherent design and proportionate verification. An issue is ready for handoff when its acceptance criteria are met, including [platform parity](../../../AGENTS.md#platform-parity), the architecture and maintenance cost are justified, required validation is complete, and actionable review findings are resolved or disagreements recorded. Optional improvements and hypothetical future work do not move that finish line.
 
 ## Run the stack
 
@@ -42,7 +42,7 @@ Keep work needed for the accepted outcome and coherent architecture together, ev
 
 The normal outcome is zero new issues. Create a follow-up only for a verified problem with material impact on a supported use case or committed requirement that needs independent work and cannot reasonably be completed in the active scope. Optional cleanup, speculative future requirements, additional coverage without a demonstrated gap, and review preferences do not qualify. Small necessary fixes belong in the active change. Minor residual limitations can be mentioned briefly in the handoff without creating a ticket. Bugs found during the work, including failures that also occur on the base branch, follow the [bug policy](../../../AGENTS.md#bugs): fix contained bugs in the active pull request as separate commits, and fix larger ones through their owner issue right after it merges.
 
-Before creating a qualifying issue, search for an active owner. Closed, completed, cancelled, and duplicate issues are historical relations only. Never reopen, extend, or assign new work to them. If no active owner exists, create one issue for the coherent outcome, with concrete impact, evidence, and acceptance criteria, not separate issues for symptoms, layers, call sites, tests, or cleanup. Set a label and record real blocking dependencies in Linear's relations. Do not turn follow-ups into an unrequested recursive stack. Resume and finish the requested work.
+Before creating a qualifying issue, search for an active owner. Closed, completed, cancelled, and duplicate issues are historical relations only. Never reopen, extend, or assign new work to them. If no active owner exists, create one issue for the coherent outcome, with concrete impact, evidence, and acceptance criteria that include platform parity, not separate issues for symptoms, layers, call sites, tests, or cleanup. Set a label and record real blocking dependencies in Linear's relations. Do not turn follow-ups into an unrequested recursive stack. Resume and finish the requested work.
 
 ## Batch validation
 
