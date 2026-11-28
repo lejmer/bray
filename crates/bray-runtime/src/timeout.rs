@@ -152,11 +152,7 @@ mod tests {
         ));
 
         assert_eq!(root.source(), None);
-
-        assert_eq!(
-            crate::native::implementation::bray_runtime_execution_shutdown(),
-            bray_runtime_abi::NativeRuntimeStatus::NOT_INITIALIZED,
-        );
+        assert_no_installed_execution();
     }
 
     #[test]
@@ -187,7 +183,7 @@ mod tests {
         );
 
         drop(timer);
-        assert!(crate::native::implementation::bray_runtime_execution_shutdown().is_success());
+        assert_no_installed_execution();
 
         assert!(matches!(outcome, RunOutcome::Completed(())));
 
@@ -227,9 +223,7 @@ mod tests {
                         .expect("timeout is admitted"),
                 );
 
-                assert!(
-                    crate::native::implementation::bray_runtime_execution_shutdown().is_success()
-                );
+                assert_no_installed_execution();
             },
             &mut admitted,
         );
@@ -267,7 +261,7 @@ mod tests {
         );
 
         drop(timer);
-        assert!(crate::native::implementation::bray_runtime_execution_shutdown().is_success());
+        assert_no_installed_execution();
 
         assert!(matches!(outcome, RunOutcome::Completed(())));
 
@@ -331,7 +325,16 @@ mod tests {
 
         assert_eq!(registrations.len(), 2);
         drop(registrations);
-        assert!(crate::native::implementation::bray_runtime_execution_shutdown().is_success());
+        assert_no_installed_execution();
+    }
+
+    // A registration retains its own standalone execution. It never installs an
+    // execution or driver on the registering thread, so no shutdown is owed here.
+    fn assert_no_installed_execution() {
+        assert_eq!(
+            crate::native::implementation::bray_runtime_execution_shutdown(),
+            bray_runtime_abi::NativeRuntimeStatus::NOT_INITIALIZED,
+        );
     }
 
     fn wait_for_timeout(cancellation: &crate::RootCancellationHandle) {
