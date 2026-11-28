@@ -141,7 +141,21 @@ trusted internal func dispatch_ready(pos selected: &Current, pos owner: &Referen
 
     if task matches none
     {
-        trusted core.target.abort();
+        // A coalesced wake can queue a task that then publishes its terminal
+        // outcome. Its source owner may resolve it and withdraw this acquired
+        // registration before dispatch. Withdrawal already released the slot.
+        if trusted bray.runtime.bootstrap.scheduler.release_registration(
+            trusted scheduler_reference(owner),
+            ready.registration,
+            ready.lane,
+            0,
+            0
+        ) != 2
+        {
+            trusted core.target.abort();
+        }
+
+        return;
     }
 
     let dispatched = trusted bray.runtime.bootstrap.task.take_retained(task);
@@ -234,13 +248,31 @@ trusted internal func release_ready(
     )
     uses(intrinsic)
 {
-    if trusted bray.runtime.bootstrap.scheduler.release_registration(
+    let released = trusted bray.runtime.bootstrap.scheduler.release_registration(
         trusted scheduler_reference(owner),
         registration,
         lane,
         cause,
         0
-    ) != 0
+    );
+
+    if released == 0
+    {
+        return;
+    }
+
+    // Once a terminal outcome is published, its source owner can resolve the
+    // task and withdraw this registration before the driver returns. That
+    // withdrawal already released the executing slot.
+    let resolved =
+    {
+        let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
+
+        yield trusted guard.get().phase matches bray.runtime.bootstrap.task.Phase.Terminal(_) |
+            bray.runtime.bootstrap.task.Phase.Resolved;
+    };
+
+    if released != 2 || !resolved
     {
         trusted core.target.abort();
     }
