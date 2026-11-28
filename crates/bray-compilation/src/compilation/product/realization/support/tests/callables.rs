@@ -33,7 +33,7 @@ fn codegen_receiver_types_preserve_receiver_authority() {
         .expect("mutable receiver must resolve");
 
     assert_eq!(
-        values.type_data(shared).as_ref(),
+        values.type_data(shared),
         &TypeData::Borrow {
             kind: BorrowKind::Shared,
             target: receiver,
@@ -41,7 +41,7 @@ fn codegen_receiver_types_preserve_receiver_authority() {
     );
 
     assert_eq!(
-        values.type_data(mutable).as_ref(),
+        values.type_data(mutable),
         &TypeData::Borrow {
             kind: BorrowKind::Mutable,
             target: receiver,

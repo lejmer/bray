@@ -93,7 +93,7 @@ impl DeclaredValueTypeBinding<'_> {
                 None => {
                     let receiver_type = self.context.semantic_values().type_data(receiver.ty());
 
-                    match receiver_type.as_ref() {
+                    match receiver_type {
                         bray_symbols::TypeData::ContextualSelf(
                             context @ bray_symbols::SelfTypeContext::NamedType(_),
                         ) => TypeExpressionTemplate::Resolved(
@@ -168,7 +168,7 @@ impl DeclaredValueTypeBinding<'_> {
 
             let self_data = self.context.semantic_values().type_data(self_ty);
 
-            let bray_symbols::TypeData::Named { substitution, .. } = self_data.as_ref() else {
+            let bray_symbols::TypeData::Named { substitution, .. } = self_data else {
                 return Err(binding_contract(
                     SemanticQueryContext::Type(self_ty),
                     SemanticQueryViolation::Missing(SemanticDataKind::GenericSubstitution),
@@ -188,7 +188,7 @@ impl DeclaredValueTypeBinding<'_> {
 
         let data = self.context.semantic_values().type_data(*ty);
 
-        match data.as_ref() {
+        match data {
             bray_symbols::TypeData::ContextualSelf(
                 context @ bray_symbols::SelfTypeContext::NamedType(_),
             ) => contextual_self_type(self.context, *context)

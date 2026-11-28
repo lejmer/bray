@@ -127,7 +127,7 @@ fn generator_cleanup_admits_and_expands_suspending_prefix_traversal() {
         .storages()
         .iter()
         .map(|storage| storage.ty())
-        .find(|ty| matches!(values.type_data(*ty).as_ref(), TypeData::Generator(_)))
+        .find(|ty| matches!(values.type_data(*ty), TypeData::Generator(_)))
         .expect("eager construction retains its generator storage");
 
     let cancellation = CancellationToken::new();

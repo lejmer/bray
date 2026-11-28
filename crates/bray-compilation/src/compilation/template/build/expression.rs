@@ -126,7 +126,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         // is not a new snapshot of the storage reached by subsequent accesses.
         if self.types.expression(expression_id).is_some_and(|ty| {
             !matches!(
-                self.context.semantic_values().type_data(ty.ty()).as_ref(),
+                self.context.semantic_values().type_data(ty.ty()),
                 bray_symbols::TypeData::Borrow { .. }
             )
         }) {

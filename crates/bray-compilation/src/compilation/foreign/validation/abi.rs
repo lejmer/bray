@@ -47,7 +47,7 @@ pub(in crate::compilation) fn target_abi_value_from_type(
 ) -> Result<Option<TargetAbiValue>, FactQueryError> {
     let data = compilation.semantic_value_store()?.type_data(ty);
 
-    target_abi_value_from_data(compilation, data.as_ref(), cancellation)
+    target_abi_value_from_data(compilation, data, cancellation)
 }
 
 fn target_abi_value_from_data(

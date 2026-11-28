@@ -158,7 +158,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let values = self.request.semantic_values();
 
         if let bray_symbols::TypeData::Array { length, .. } =
-            values.type_data(values.unborrowed_type(ty)).as_ref()
+            values.type_data(values.unborrowed_type(ty))
         {
             return Some(if let Some(length) = values.constant_term_integer(*length) {
                 let ty = crate::representation::representation_type(

@@ -41,7 +41,7 @@ impl Shape {
 
     fn carries_no_borrows(&self, values: &bray_symbols::SemanticValueStore) -> bool {
         self.complete_references && !self.references.iter().any(|(_, ty)| {
-            matches!(values.type_data(*ty).as_ref(), TypeData::Borrow { .. })
+            matches!(values.type_data(*ty), TypeData::Borrow { .. })
         })
     }
 
@@ -275,7 +275,7 @@ impl Footprint {
                 .unborrowed_type(access.reached_type());
 
             if matches!(
-                request.semantic_values().type_data(ty).as_ref(),
+                request.semantic_values().type_data(ty),
                 TypeData::Nullable(_)
                     | TypeData::Named {
                         definition: NamedTypeSymbolId::Union(_),
@@ -320,7 +320,7 @@ impl Footprint {
         let pointees = self.references.iter().filter(|_| !matches!(storage.kind(),
             bray_bound_tree::BoundUnitKind::ContractClause | bray_bound_tree::BoundUnitKind::PredicateDefinition))
             .filter_map(|(_, ty)| {
-            match request.semantic_values().type_data(*ty).as_ref() {
+            match request.semantic_values().type_data(*ty) {
                 TypeData::Borrow { target, .. } => Some(*target),
                 _ => None,
             }
@@ -471,7 +471,7 @@ pub(crate) fn prepare<C: CheckerRequestContext + ?Sized>(
             let path = StoragePath::root(root);
 
             if let Some(ty) = ty
-                && matches!(request.semantic_values().type_data(ty).as_ref(), TypeData::Borrow { .. })
+                && matches!(request.semantic_values().type_data(ty), TypeData::Borrow { .. })
             {
                 footprint.references.push((path.clone(), ty));
             }
@@ -485,7 +485,7 @@ pub(crate) fn prepare<C: CheckerRequestContext + ?Sized>(
 
         let ty = ty.expect("a represented root retains its storage type");
 
-        let shared = match request.semantic_values().type_data(ty).as_ref() {
+        let shared = match request.semantic_values().type_data(ty) {
             TypeData::Borrow {
                 kind: bray_symbols::BorrowKind::Shared,
                 target,
@@ -555,7 +555,7 @@ pub(crate) fn prepare<C: CheckerRequestContext + ?Sized>(
 
                 let data = request.semantic_values().type_data(*ty);
 
-                let TypeData::Borrow { kind, target } = data.as_ref() else {
+                let TypeData::Borrow { kind, target } = data else {
                     return None;
                 };
 
@@ -748,7 +748,7 @@ fn prepare_effects<'a, C: CheckerRequestContext + ?Sized>(
 
         // A backing region's mutation type is its element, independently of extent.
         if projections.last() == Some(&bray_symbols::DependencyProjection::OwnedTarget)
-            && let TypeData::Slice(element) = request.semantic_values().type_data(ty).as_ref() {
+            && let TypeData::Slice(element) = request.semantic_values().type_data(ty) {
             ty = *element;
         }
 
@@ -815,10 +815,10 @@ fn value_paths<C: CheckerRequestContext + ?Sized>(
     }
 
     let data = request.semantic_values().type_data(ty);
-    let reference = matches!(data.as_ref(), TypeData::Borrow { .. });
+    let reference = matches!(data, TypeData::Borrow { .. });
 
-    let nested_borrow = matches!(data.as_ref(), TypeData::Borrow { target, .. }
-        if matches!(request.semantic_values().type_data(*target).as_ref(), TypeData::Borrow { .. }));
+    let nested_borrow = matches!(data, TypeData::Borrow { target, .. }
+        if matches!(request.semantic_values().type_data(*target), TypeData::Borrow { .. }));
 
     let ty = request.semantic_values().unborrowed_type(ty);
     let data = request.semantic_values().type_data(ty);
@@ -826,7 +826,7 @@ fn value_paths<C: CheckerRequestContext + ?Sized>(
     let mut complete_references = true;
     let mut inline_carriers = Some(BTreeSet::new());
 
-    let role = match data.as_ref() {
+    let role = match data {
         TypeData::Callable(_) => Some(bray_compiler_known::RepresentationRole::FunctionPointer),
         _ => crate::representation::type_representation(request, ty),
     };
@@ -852,7 +852,7 @@ fn value_paths<C: CheckerRequestContext + ?Sized>(
         return Ok(shape);
     }
 
-    let definition = match data.as_ref() {
+    let definition = match data {
         TypeData::Named {
             definition,
             substitution,
@@ -973,7 +973,7 @@ fn value_paths<C: CheckerRequestContext + ?Sized>(
     }
 
     if matches!(
-        data.as_ref(),
+        data,
         TypeData::Nullable(_)
             | TypeData::Named {
                 definition: NamedTypeSymbolId::Union(_),

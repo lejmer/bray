@@ -804,7 +804,7 @@ fn nullable_input_adaptation_preserves_physical_owners_and_rejected_values() {
         let values = application.semantic_value_store().expect("fixture semantic store");
 
         assert!(relay.owned_result().transfers().any(|transfer| {
-            matches!(values.constant_term_data(transfer.input()).as_ref(),
+            matches!(values.constant_term_data(transfer.input()),
                 bray_symbols::ConstantTermData::CallableArgument(ordinal) if *ordinal == bray_symbols::SymbolOrdinal::new(0))
         }), "forwarding through nullable adaptation must publish the complete input owner: {relay:?}");
 

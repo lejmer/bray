@@ -625,7 +625,7 @@ impl State {
         self.typed_route_targets(reference, ty, staged).or_else(|| {
             let data = values.type_data(ty);
 
-            let bray_symbols::TypeData::Slice(element) = data.as_ref() else { return None; };
+            let bray_symbols::TypeData::Slice(element) = data else { return None; };
 
             // A slice view keeps established element regions. Bounds cannot
             // supply a layout or turn a dynamic selector into one cell.

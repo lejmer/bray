@@ -478,7 +478,7 @@ impl Compilation {
 
         let data = values.type_data(ty);
 
-        let bray_symbols::TypeData::Named { definition, .. } = data.as_ref() else {
+        let bray_symbols::TypeData::Named { definition, .. } = data else {
             panic!(
                 "checked executable entry result has an incompatible representation: type={ty:?}, data={data:?}"
             );
@@ -495,7 +495,7 @@ impl Compilation {
                     .result_representation()
                     .expect("selected compiler-known Result must have its representation");
 
-                let bray_symbols::TypeData::Named { substitution, .. } = data.as_ref() else {
+                let bray_symbols::TypeData::Named { substitution, .. } = data else {
                     panic!(
                         "checked executable entry result has an incompatible representation: type={ty:?}, data={data:?}"
                     );
@@ -517,7 +517,7 @@ impl Compilation {
 
                 let success = values.type_data(success);
 
-                let bray_symbols::TypeData::Named { definition, .. } = success.as_ref() else {
+                let bray_symbols::TypeData::Named { definition, .. } = success else {
                     panic!(
                         "checked executable entry result has an incompatible representation: type={ty:?}, data={data:?}"
                     );

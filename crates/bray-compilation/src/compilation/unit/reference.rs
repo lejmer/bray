@@ -180,7 +180,7 @@ impl Compilation {
                 let mut actual = actual;
                 let expected_type = values.type_data(expected.ty());
 
-                let needs_execution_promises = match expected_type.as_ref() {
+                let needs_execution_promises = match expected_type {
                     bray_symbols::TypeData::Callable(callable) => {
                         std::iter::once(callable.phase_behaviors().invocation())
                             .chain(callable.phase_behaviors().deferred_execution())

@@ -255,7 +255,7 @@ where
 
     let data = values.type_data(ty);
 
-    let TypeData::ContextualSelf(SelfTypeContext::NamedType(definition)) = data.as_ref() else {
+    let TypeData::ContextualSelf(SelfTypeContext::NamedType(definition)) = data else {
         return Ok(ty);
     };
 

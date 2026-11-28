@@ -415,7 +415,7 @@ fn callable_type_template(
         TypeExpressionTemplate::Resolved(ty) => {
             let data = values.type_data(*ty);
 
-            let TypeData::Callable(callable_data) = data.as_ref() else {
+            let TypeData::Callable(callable_data) = data else {
                 return Err(callable_signature_error(
                     callable,
                     bray_symbols::CallableSignatureTemplateError::InvalidCallableType,

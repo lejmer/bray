@@ -259,6 +259,6 @@ mod tests {
 
         let data = values.type_data(substituted);
 
-        assert_eq!(data.as_ref(), &TypeData::Nullable(replacement));
+        assert_eq!(data, &TypeData::Nullable(replacement));
     }
 }

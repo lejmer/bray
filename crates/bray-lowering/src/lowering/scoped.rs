@@ -62,7 +62,7 @@ impl Lowerer<'_> {
             .semantic_values()
             .type_data(scoped.enter().1.callable_type());
 
-        let TypeData::Callable(callable_type) = callable_type.as_ref() else {
+        let TypeData::Callable(callable_type) = callable_type else {
             panic!("selected enter retains its callable type");
         };
 
@@ -364,7 +364,7 @@ impl Lowerer<'_> {
             .semantic_values()
             .type_data(scoped.exit().1.callable_type());
 
-        let TypeData::Callable(callable_type) = callable_type.as_ref() else {
+        let TypeData::Callable(callable_type) = callable_type else {
             panic!("selected exit retains its callable type");
         };
 

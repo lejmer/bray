@@ -246,7 +246,7 @@ impl Compilation {
             let data = binding_context.semantic_values().type_data(result.ty());
 
             if matches!(
-                data.as_ref(),
+                data,
                 bray_symbols::TypeData::Named {
                     definition: NamedTypeSymbolId::Union(definition),
                     ..
@@ -262,7 +262,7 @@ impl Compilation {
             let data = binding_context.semantic_values().type_data(result.ty());
 
             if matches!(
-                data.as_ref(),
+                data,
                 bray_symbols::TypeData::Named {
                     definition: NamedTypeSymbolId::Union(_),
                     ..

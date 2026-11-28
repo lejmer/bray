@@ -730,7 +730,7 @@ pub fn lower_generator_callable(
         let (completed, value) = match hook {
             ImplementationHook::GeneratorSharedIterate
             | ImplementationHook::GeneratorMoveIterate => {
-                let generator = match values.type_data(*parameter).as_ref() {
+                let generator = match values.type_data(*parameter) {
                     TypeData::Borrow { target, .. } => *target,
                     TypeData::Generator(_) => *parameter,
                     _ => panic!("selected generator iterate retains its generator input"),

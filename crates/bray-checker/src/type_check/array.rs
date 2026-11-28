@@ -29,7 +29,7 @@ where
 {
     let data = request.semantic_values().type_data(ty);
 
-    let TypeData::Array { element, .. } = data.as_ref() else {
+    let TypeData::Array { element, .. } = data else {
         // A non-returning operand leaves no array value to initialize.
         return Ok(());
     };
@@ -173,7 +173,7 @@ where
 
         let data = request.semantic_values().type_data(result.ty());
 
-        let (expected, actual) = match data.as_ref() {
+        let (expected, actual) = match data {
             TypeData::Array { element, .. }
                 if type_representation(request, *element) == Some(RepresentationRole::ScalarU8) =>
             {

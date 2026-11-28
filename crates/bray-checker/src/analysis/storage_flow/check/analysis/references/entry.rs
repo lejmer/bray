@@ -51,7 +51,7 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
             .map(|ty| request.semantic_values().unborrowed_type(ty)).collect::<BTreeSet<_>>();
 
         for owner in types {
-            if matches!(request.semantic_values().type_data(owner).as_ref(), bray_symbols::TypeData::Generator(_) | bray_symbols::TypeData::OwnedIndirection { .. }) {
+            if matches!(request.semantic_values().type_data(owner), bray_symbols::TypeData::Generator(_) | bray_symbols::TypeData::OwnedIndirection { .. }) {
                 let target = crate::storage::projected_value_type(request, owner, bray_symbols::DependencyProjection::OwnedTarget)?;
                 let ty = target.value().expect("an owning formal has a checked backing type");
 

@@ -314,7 +314,7 @@ impl Compilation {
         let borrows_input = body.storages_with_ids().any(|(_, storage)| {
             matches!(storage.kind(), MirStorageKind::Parameter(_))
                 && matches!(
-                    values.type_data(storage.ty()).as_ref(),
+                    values.type_data(storage.ty()),
                     TypeData::Borrow { .. }
                 )
         });
@@ -588,7 +588,7 @@ impl Compilation {
 
         let data = values.type_data(ty);
 
-        let TypeData::Named { definition, .. } = data.as_ref() else {
+        let TypeData::Named { definition, .. } = data else {
             return Ok(false);
         };
 
@@ -1654,7 +1654,7 @@ mod tests {
                         for binding in values.generic_substitution_data(substitution).bindings() {
                             if let bray_symbols::GenericArgument::Type(ty) = binding.argument() {
                                 assert!(!matches!(
-                                    values.type_data(ty).as_ref(),
+                                    values.type_data(ty),
                                     bray_symbols::TypeData::ContextualSelf(_)
                                 ));
 

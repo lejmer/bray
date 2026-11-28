@@ -296,7 +296,7 @@ impl Compilation {
             BoundCallableTarget::Indirect(ty) => {
                 let data = self.semantic_value_store()?.type_data(ty);
 
-                let bray_symbols::TypeData::Callable(callable) = data.as_ref() else {
+                let bray_symbols::TypeData::Callable(callable) = data else {
                     panic!("selected indirect call must retain its callable type");
                 };
 
@@ -315,7 +315,7 @@ impl Compilation {
 
                 let data = self.semantic_value_store()?.type_data(ty);
 
-                let bray_symbols::TypeData::Callable(callable) = data.as_ref() else {
+                let bray_symbols::TypeData::Callable(callable) = data else {
                     panic!("selected anonymous callee must have a callable type");
                 };
 

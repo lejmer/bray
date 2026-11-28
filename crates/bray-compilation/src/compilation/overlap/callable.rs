@@ -81,7 +81,7 @@ fn selection_parameters(
         TypeExpressionTemplate::Resolved(ty) => {
             let ty = values.type_data(*ty);
 
-            let TypeData::Callable(callable) = ty.as_ref() else {
+            let TypeData::Callable(callable) = ty else {
                 return None;
             };
 

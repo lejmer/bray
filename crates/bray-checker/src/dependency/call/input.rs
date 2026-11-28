@@ -222,7 +222,7 @@ pub(crate) fn selected_input_template<C: CheckerRequestContext + ?Sized>(
         let template = if cleanup {
             store
                 .intern_dependency_contract_template(
-                    data.as_ref().clone().with_synchronous_cleanup([]),
+                    data.clone().with_synchronous_cleanup([]),
                 )
                 .expect("selected default cleanup is retained by its provider edge")
         } else {
@@ -235,7 +235,7 @@ pub(crate) fn selected_input_template<C: CheckerRequestContext + ?Sized>(
             .or_else(|| {
                 selection
                     .result_type()
-                    .and_then(|ty| match store.type_data(ty).as_ref() {
+                    .and_then(|ty| match store.type_data(ty) {
                         bray_symbols::TypeData::Named { substitution, .. } => Some(*substitution),
                         _ => None,
                     })

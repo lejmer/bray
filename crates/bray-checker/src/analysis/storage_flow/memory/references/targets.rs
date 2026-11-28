@@ -326,11 +326,11 @@ impl State {
     pub(in crate::analysis::storage_flow::memory) fn affected_targets(
         &self,
         references: &AddressValue,
-    ) -> BTreeSet<Target> {
+    ) -> Vec<Target> {
         let regions = references.regions();
 
         // Each source is sorted, and most targets appear in more than one. A
-        // merged walk decides each target once and keeps the set in order.
+        // merged walk decides each target once and yields them sorted and unique.
         merged_unique(merged_unique(self.contents.keys(), self.values.keys()), references.targets.iter())
             .filter(|candidate| {
                 let reaches = |target: &Target| {

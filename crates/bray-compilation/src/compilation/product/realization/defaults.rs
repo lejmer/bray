@@ -76,12 +76,12 @@ impl Compilation {
 
         let data = values.type_data(ty);
 
-        let TypeData::Named { substitution, .. } = data.as_ref() else {
+        let TypeData::Named { substitution, .. } = data else {
             panic!(
                 "product UnexpectedSemanticType construction failed: ty={:?}, expected={:?}, actual={:?}",
                 ty,
                 crate::compilation::ProductValueKind::NamedType,
-                data.as_ref()
+                data
             );
         };
 

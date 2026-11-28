@@ -28,7 +28,7 @@ impl Compilation {
     ) -> Result<Option<OperationCandidate>, FactQueryError> {
         let data = binding_context.semantic_values().type_data(result_type);
 
-        let TypeData::OwnedIndirection { storage, target } = data.as_ref() else {
+        let TypeData::OwnedIndirection { storage, target } = data else {
             return Ok(None);
         };
 
@@ -59,7 +59,7 @@ impl Compilation {
             .semantic_values()
             .type_data(resolved_signature.callable_type());
 
-        let TypeData::Callable(callable_type) = callable_type.as_ref() else {
+        let TypeData::Callable(callable_type) = callable_type else {
             return Err(operation_contract_failure(
                 key,
                 SemanticQueryViolation::Unsupported(SemanticDataKind::CallableSignature),

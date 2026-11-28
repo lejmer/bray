@@ -861,8 +861,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             && !matches!(
                 self.request
                     .semantic_values()
-                    .type_data(entry_type)
-                    .as_ref(),
+                    .type_data(entry_type),
                 TypeData::Borrow { .. }
             )
         {

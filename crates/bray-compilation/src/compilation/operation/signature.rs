@@ -45,7 +45,7 @@ pub(super) fn operation_callable_type(
         TypeExpressionTemplate::Resolved(ty) => {
             let data = values.type_data(*ty);
 
-            let TypeData::Callable(callable) = data.as_ref() else {
+            let TypeData::Callable(callable) = data else {
                 return Err(symbol_contract_failure(
                     member,
                     SemanticQueryViolation::Unsupported(SemanticDataKind::CallableSignature),

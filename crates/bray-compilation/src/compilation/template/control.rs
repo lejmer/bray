@@ -619,7 +619,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
     fn is_callable_value(&self, expression: BoundExpressionId) -> bool {
         self.types.expression(expression).is_some_and(|ty| {
             matches!(
-                self.context.semantic_values().type_data(ty.ty()).as_ref(),
+                self.context.semantic_values().type_data(ty.ty()),
                 bray_symbols::TypeData::Callable(_)
             )
         })

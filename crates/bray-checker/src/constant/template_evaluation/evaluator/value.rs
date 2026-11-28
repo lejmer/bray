@@ -418,7 +418,7 @@ where
         if let bray_symbols::TypeData::Borrow {
             kind: bray_symbols::BorrowKind::Shared,
             target: referent,
-        } = self.context.semantic_values().type_data(target).as_ref()
+        } = self.context.semantic_values().type_data(target)
         {
             let observed = if data.ty() == *referent {
                 value
@@ -441,7 +441,7 @@ where
         }
 
         if let bray_symbols::TypeData::ExactInteger { .. } =
-            self.context.semantic_values().type_data(target).as_ref()
+            self.context.semantic_values().type_data(target)
         {
             let ConstantValueKind::Integer(integer) = data.kind() else {
                 panic!("checked exact-integer conversion has an integer operand");
@@ -450,7 +450,7 @@ where
             return Ok(self.intern_value(target, ConstantValueKind::Integer(integer.clone())));
         }
 
-        if matches!(self.context.semantic_values().type_data(target).as_ref(),
+        if matches!(self.context.semantic_values().type_data(target),
             bray_symbols::TypeData::Nullable(contained) if *contained == data.ty())
         {
             return Ok(self.intern_value(target, ConstantValueKind::NullablePresent(value)));
@@ -458,7 +458,7 @@ where
 
         let target_data = self.context.semantic_values().type_data(target);
 
-        let composite = match (data.kind(), target_data.as_ref()) {
+        let composite = match (data.kind(), target_data) {
             (ConstantValueKind::Tuple(elements), bray_symbols::TypeData::Tuple(types)) => {
                 assert_eq!(
                     elements.len(),
@@ -571,7 +571,7 @@ where
         value: ConstantValueId,
     ) -> Result<std::sync::Arc<bray_symbols::ConstantValueData>, TemplateEvaluationFailure> {
         let values = self.context.semantic_values();
-        let data = values.constant_value_data(values.observed_constant_value(value));
+        let data = values.shared_constant_value_data(values.observed_constant_value(value));
 
         if matches!(data.kind(), ConstantValueKind::StaticAddress(_)) {
             return Err(TemplateEvaluationFailure::invalid_expression(

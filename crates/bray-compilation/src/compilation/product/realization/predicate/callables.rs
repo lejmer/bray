@@ -100,7 +100,7 @@ impl CompilationSyntheticLoweringContext<'_> {
 
         let data = self.values.type_data(signature.callable_type());
 
-        let TypeData::Callable(ty) = data.as_ref() else {
+        let TypeData::Callable(ty) = data else {
             panic!("checked default owner has a callable signature");
         };
 

@@ -225,7 +225,7 @@ impl Compilation {
 
             let data = values.type_data(entry.result().ty());
 
-            let bray_symbols::TypeData::Named { definition, .. } = data.as_ref() else {
+            let bray_symbols::TypeData::Named { definition, .. } = data else {
                 continue;
             };
 
@@ -302,7 +302,7 @@ impl Compilation {
 
             let data = values.type_data(callee.ty());
 
-            let bray_symbols::TypeData::Callable(callable) = data.as_ref() else {
+            let bray_symbols::TypeData::Callable(callable) = data else {
                 panic!(
                     "checked foreign call has a callable callee type: unit={:?}, expression={:?}, callee={callee:?}, target={:?}, type={data:?}",
                     unit.key(),

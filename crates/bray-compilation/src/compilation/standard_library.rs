@@ -162,7 +162,7 @@ impl Compilation {
         let values = self.semantic_value_store()?;
         let data = values.type_data(construction.result_type());
 
-        let bray_symbols::TypeData::Named { substitution, .. } = data.as_ref() else {
+        let bray_symbols::TypeData::Named { substitution, .. } = data else {
             unreachable!("selected structure construction retains its named result type");
         };
 

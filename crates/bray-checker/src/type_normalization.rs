@@ -123,7 +123,7 @@ where
 
             let data = self.request.semantic_values().type_data(current);
 
-            match data.as_ref() {
+            match data {
                 TypeData::Named { substitution, .. } => {
                     self.append_type_arguments(*substitution, &mut pending)
                 }
@@ -227,7 +227,7 @@ where
 
         let data = self.request.semantic_values().type_data(ty);
 
-        let normalized = match data.as_ref() {
+        let normalized = match data {
             TypeData::ContextualSelf(bray_symbols::SelfTypeContext::Implementation(
                 implementation,
             )) => {
@@ -592,7 +592,7 @@ fn equality_representatives(
         }
 
         let rank = |ty| {
-            let category = match values.type_data(ty).as_ref() {
+            let category = match values.type_data(ty) {
                 TypeData::TypeValuedMemberProjection { .. } => 2,
                 TypeData::TypeParameter(_) | TypeData::ContextualSelf(_) => 1,
                 _ => 0,

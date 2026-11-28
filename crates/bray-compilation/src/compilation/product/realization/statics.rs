@@ -83,13 +83,13 @@ impl Compilation {
         let TypeData::Named {
             definition,
             substitution,
-        } = data.as_ref()
+        } = data
         else {
             panic!(
                 "product UnexpectedSemanticType construction failed: ty={:?}, expected={:?}, actual={:?}",
                 ty,
                 crate::compilation::ProductValueKind::NamedType,
-                data.as_ref()
+                data
             );
         };
 
@@ -133,12 +133,12 @@ impl Compilation {
 
                 let success = values.type_data(success_type);
 
-                let TypeData::Named { definition, .. } = success.as_ref() else {
+                let TypeData::Named { definition, .. } = success else {
                     panic!(
                         "product UnexpectedSemanticType construction failed: ty={:?}, expected={:?}, actual={:?}",
                         success_type,
                         crate::compilation::ProductValueKind::NamedType,
-                        success.as_ref()
+                        success
                     );
                 };
 
@@ -836,7 +836,7 @@ impl Compilation {
             // initialized contents do not acquire an implicit enclosing lifecycle.
             let owns_children = owns_cleanup
                 && !matches!(
-                    values.type_data(data.ty()).as_ref(),
+                    values.type_data(data.ty()),
                     TypeData::Named { definition, .. }
                         if super::super::super::foreign::compiler_known_representation(self, *definition)
                             == Some(RepresentationRole::Uninit)

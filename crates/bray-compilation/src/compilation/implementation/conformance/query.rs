@@ -1184,7 +1184,7 @@ fn subject_lifecycle_fulfillments(
 > {
     let subject = values.type_data(subject);
 
-    let bray_symbols::TypeData::Named { definition, .. } = subject.as_ref() else {
+    let bray_symbols::TypeData::Named { definition, .. } = subject else {
         return Ok(BTreeMap::new());
     };
 

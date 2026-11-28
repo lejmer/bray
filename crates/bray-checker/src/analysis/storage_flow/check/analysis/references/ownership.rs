@@ -138,7 +138,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                         .request
                         .semantic_values()
                         .constant_term_data(term)
-                        .as_ref()
                     {
                         ConstantTermData::CallableArgument(ordinal) => break ordinal.raw(),
                         ConstantTermData::Projection(projection) => {
@@ -304,7 +303,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 StorageProjection::NullableValue => {
                     assert!(
                         matches!(
-                            self.request.semantic_values().type_data(ty).as_ref(),
+                            self.request.semantic_values().type_data(ty),
                             TypeData::Nullable(_)
                         ),
                         "inactive nullable output retains its nullable type"

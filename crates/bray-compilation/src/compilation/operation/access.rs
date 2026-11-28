@@ -143,7 +143,7 @@ impl Compilation {
 
         let data = binding_context.semantic_values().type_data(receiver_type);
 
-        if let TypeData::TraitView(application) = data.as_ref() {
+        if let TypeData::TraitView(application) = data {
             return self.resolve_trait_view_member(
                 binding_context,
                 unit,
@@ -156,7 +156,7 @@ impl Compilation {
         }
 
         if let (TypeData::Tuple(elements), Some(BoundMemberSelector::TupleElement(index))) =
-            (data.as_ref(), selector)
+            (data, selector)
         {
             let Some(result_type) = elements.get(*index as usize).copied() else {
                 return Ok(None);
@@ -170,7 +170,7 @@ impl Compilation {
             )));
         }
 
-        if matches!(data.as_ref(), TypeData::TypeParameter(_))
+        if matches!(data, TypeData::TypeParameter(_))
             && let Some(BoundMemberSelector::Name(name)) = selector
         {
             return self.resolve_constrained_member_operation(
@@ -183,7 +183,7 @@ impl Compilation {
             );
         }
 
-        if let TypeData::ContextualSelf(SelfTypeContext::Trait(trait_definition)) = data.as_ref()
+        if let TypeData::ContextualSelf(SelfTypeContext::Trait(trait_definition)) = data
             && let Some(BoundMemberSelector::Name(name)) = selector
         {
             return self.resolve_trait_default_body_member_operation(
@@ -201,7 +201,7 @@ impl Compilation {
             return Ok(None);
         };
 
-        let (definition, substitution) = match data.as_ref() {
+        let (definition, substitution) = match data {
             TypeData::Named {
                 definition,
                 substitution,
@@ -1206,7 +1206,7 @@ impl Compilation {
         loop {
             let data = binding_context.semantic_values().type_data(ty);
 
-            match data.as_ref() {
+            match data {
                 TypeData::Borrow { target, .. } => ty = *target,
                 TypeData::ContextualSelf(SelfTypeContext::Implementation(implementation)) => {
                     ty = self.resolve_implementation_self_type(
@@ -1850,7 +1850,7 @@ impl Compilation {
 
         let data = binding_context.semantic_values().type_data(receiver_type);
 
-        let built_in = match (index.kind(), data.as_ref()) {
+        let built_in = match (index.kind(), data) {
             (BoundStructuredExpressionKind::ElementIndex, TypeData::Array { element, .. }) => {
                 Some((IndexTarget::ArrayElement, *element))
             }

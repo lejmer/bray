@@ -28,7 +28,7 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         let value = self.builder().value_slot(expression).filter(|root| {
             !(matches!(purpose, StorageAccessPurpose::Borrow(_) | StorageAccessPurpose::Read)
             && !matches!(self.builder().identity(*root), Some(StorageIdentity::Evaluated(_)))
-            && !matches!(self.request.semantic_values().type_data(self.expression_type(expression).ty()).as_ref(),
+            && !matches!(self.request.semantic_values().type_data(self.expression_type(expression).ty()),
                 bray_symbols::TypeData::Borrow { .. }))
         });
 

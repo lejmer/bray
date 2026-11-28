@@ -162,7 +162,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         | BoundExpression::TraitQualifiedMember(_) => true,
         BoundExpression::Block(_) | BoundExpression::Match(_) => owns_locals,
         BoundExpression::Assignment(_) => confined_assignment,
-        BoundExpression::AnonymousCallable(_) => semantics.types().expression(expression).is_some_and(|ty| matches!(request.semantic_values().type_data(ty.ty()).as_ref(),
+        BoundExpression::AnonymousCallable(_) => semantics.types().expression(expression).is_some_and(|ty| matches!(request.semantic_values().type_data(ty.ty()),
                 bray_symbols::TypeData::Callable(callable) if callable.constness() == bray_symbols::CallableConstness::Constant)),
         BoundExpression::ControlTransfer(transfer) => match transfer.kind() {
             BoundControlTransferKind::Return => owns_locals,
@@ -277,7 +277,7 @@ fn static_storage_is_address_only<C: CheckerRequestContext + ?Sized>(
     // referent. Reading a reference stored in the static still observes that storage.
     if storage.access(plan.access()).is_some_and(|access| {
         matches!(
-        request.semantic_values().type_data(access.reached_type()).as_ref(),
+        request.semantic_values().type_data(access.reached_type()),
         bray_symbols::TypeData::Borrow { kind: BorrowKind::Shared, target }
             if !direct || storage.storage_type(root) == Some(*target))
     }) {
@@ -624,7 +624,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .intern_constant_value(bray_symbols::ConstantValueData::new(ty, kind))
             .expect("typed numeric zero belongs to this store");
 
-        let zero = ExecutionCondition::new(crate::ExecutionConditionKind::Literal(values.constant_value_data(zero)));
+        let zero = ExecutionCondition::new(crate::ExecutionConditionKind::Literal(values.shared_constant_value_data(zero)));
         let value = self.value(state, expression);
 
         ExecutionCondition::operation(BoundOperator::NotEqual, vec![value, zero])

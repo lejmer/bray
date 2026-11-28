@@ -434,7 +434,7 @@ where
 {
     let data = request.semantic_values().type_data(ty);
 
-    match data.as_ref() {
+    match data {
         TypeData::Borrow { target, .. } => *target,
         _ => ty,
     }

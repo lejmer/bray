@@ -231,7 +231,7 @@ impl Lowerer<'_> {
 
         let receiver = self.input.semantic_values().type_data(callable.receiver);
 
-        let borrow = match receiver.as_ref() {
+        let borrow = match receiver {
             bray_symbols::TypeData::Borrow { kind, .. } => Some(*kind),
             _ => None,
         };

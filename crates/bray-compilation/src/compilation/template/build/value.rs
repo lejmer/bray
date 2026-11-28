@@ -53,7 +53,6 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 .context
                 .semantic_values()
                 .type_data(construction.result_type())
-                .as_ref()
             {
                 bray_symbols::TypeData::Named { substitution, .. } => *substitution,
                 _ => panic!("checked nominal construction retains its named application"),

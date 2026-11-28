@@ -197,7 +197,7 @@ fn explicit_generic_calls_publish_specialized_types_and_selections() {
     let result = values.type_data(result.ty());
 
     assert!(matches!(
-        result.as_ref(),
+        result,
         TypeData::Named {
             definition: NamedTypeSymbolId::Struct(_),
             ..

@@ -10,7 +10,7 @@ use bray_symbols::{
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
 pub(crate) fn borrow_target_type(values: &SemanticValueStore, ty: TypeId) -> Option<TypeId> {
-    match values.type_data(ty).as_ref() {
+    match values.type_data(ty) {
         TypeData::Borrow { target, .. } => Some(*target),
         _ => None,
     }
@@ -129,7 +129,7 @@ where
 
     let data = request.semantic_values().type_data(ty);
 
-    let complete = match data.as_ref() {
+    let complete = match data {
         TypeData::ExactInteger { .. } => true,
         TypeData::Named { definition, .. } => match type_representation_for_context(request, ty) {
             Some(RepresentationRole::Uninit) => {
@@ -186,9 +186,9 @@ where
 {
     let data = request.semantic_values().type_data(ty);
 
-    let TypeData::Named { definition, .. } = data.as_ref() else {
+    let TypeData::Named { definition, .. } = data else {
         return Ok(matches!(
-            data.as_ref(),
+            data,
             TypeData::TypeParameter(_)
                 | TypeData::ContextualSelf(_)
                 | TypeData::TypeValuedMemberProjection { .. }

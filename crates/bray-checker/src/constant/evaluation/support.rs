@@ -105,10 +105,10 @@ where
 
         let target = self.request.semantic_values().type_data(target_type);
 
-        if !matches!(target.as_ref(), TypeData::Nullable(contained) if *contained == source_type) {
+        if !matches!(target, TypeData::Nullable(contained) if *contained == source_type) {
             let values = self.request.semantic_values();
 
-            let extent = |ty| match values.type_data(ty).as_ref() {
+            let extent = |ty| match values.type_data(ty) {
                 TypeData::Array { length, .. } => Some(values.constant_term_data(*length)),
                 _ => None,
             };
@@ -154,7 +154,7 @@ where
     pub(super) fn term_value(&self, term: ConstantTermId) -> Option<ConstantValueId> {
         let data = self.request.semantic_values().constant_term_data(term);
 
-        match data.as_ref() {
+        match data {
             ConstantTermData::Typed { term, .. } => self.term_value(*term),
             ConstantTermData::Value(value) => Some(*value),
             ConstantTermData::IntegerLiteral { .. }
@@ -317,7 +317,7 @@ where
 
         let data = values.type_data(ty);
 
-        let TypeData::Named { substitution, .. } = data.as_ref() else {
+        let TypeData::Named { substitution, .. } = data else {
             return Err(EvaluationFailure::invalid_expression(expression));
         };
 

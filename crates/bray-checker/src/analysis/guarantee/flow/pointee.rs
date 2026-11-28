@@ -24,7 +24,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             else { self.storage_path_type(path) }
         });
 
-        let borrowed = view.is_some_and(|view| matches!(self.request.semantic_values().type_data(view).as_ref(),
+        let borrowed = view.is_some_and(|view| matches!(self.request.semantic_values().type_data(view),
             TypeData::Borrow { target, .. } if *target == ty));
 
         let place = path.and_then(|path| self.storage_place(&path))

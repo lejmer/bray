@@ -69,7 +69,7 @@ where
 
         let subject_data = self.request.semantic_values().type_data(subject.ty);
 
-        let subject_data = match subject_data.as_ref() {
+        let subject_data = match subject_data {
             TypeData::Borrow { target, .. } => self.request.semantic_values().type_data(*target),
             _ => subject_data,
         };
@@ -114,13 +114,13 @@ where
             recovered |= arm_coverage.is_unknown && guard != GuardTruth::False;
         }
 
-        let exhaustive = covered.is_exhaustive(self.request, subject_data.as_ref())?;
+        let exhaustive = covered.is_exhaustive(self.request, subject_data)?;
 
-        if !exhaustive && !recovered && !matches!(subject_data.as_ref(), TypeData::Error) {
+        if !exhaustive && !recovered && !matches!(subject_data, TypeData::Error) {
             let span = expression_span(self.request, expression_id);
 
             let (missing, omitted_count) =
-                covered.missing_cases(self.request, subject_data.as_ref())?;
+                covered.missing_cases(self.request, subject_data)?;
 
             let coverage = DiagnosticPatternCoverage::new(
                 diagnostic_type(self.request.context(), subject.ty)?,
@@ -285,7 +285,7 @@ where
             .semantic_values()
             .constant_term_data(evidence.term());
 
-        let bray_symbols::ConstantTermData::Value(value) = term.as_ref() else {
+        let bray_symbols::ConstantTermData::Value(value) = term else {
             return Coverage::unknown();
         };
 
@@ -543,7 +543,7 @@ impl Coverage {
                     Some(coverage) => {
                         let target = request.semantic_values().type_data(*target);
 
-                        coverage.is_exhaustive(request, target.as_ref())?
+                        coverage.is_exhaustive(request, target)?
                     }
                     None => false,
                 };
@@ -643,7 +643,7 @@ impl Coverage {
                 let target = request.semantic_values().type_data(*target);
 
                 self.nullable_absent.is_some()
-                    && coverage.is_exhaustive(request, target.as_ref())?
+                    && coverage.is_exhaustive(request, target)?
             }
             TypeData::Named {
                 definition: NamedTypeSymbolId::Union(union),

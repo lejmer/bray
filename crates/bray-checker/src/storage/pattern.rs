@@ -313,7 +313,7 @@ where
     fn type_is_borrow(&self, ty: bray_symbols::TypeId) -> bool {
         let data = self.request.semantic_values().type_data(ty);
 
-        matches!(data.as_ref(), TypeData::Borrow { .. })
+        matches!(data, TypeData::Borrow { .. })
     }
 
     fn install_alternative_bindings(

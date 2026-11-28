@@ -111,8 +111,7 @@ impl Lowerer<'_> {
                     if matches!(
                         self.input
                             .semantic_values()
-                            .type_data(conversion.source_type())
-                            .as_ref(),
+                            .type_data(conversion.source_type()),
                         bray_symbols::TypeData::Array { .. } | bray_symbols::TypeData::Nullable(_)
                     ) {
                         return true;

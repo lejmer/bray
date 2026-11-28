@@ -108,7 +108,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         let source = self.context.semantic_values().unborrowed_type(source);
 
         Ok(
-            matches!(self.context.semantic_values().type_data(target).as_ref(),
+            matches!(self.context.semantic_values().type_data(target),
             TypeData::Nullable(element) if *element == source)
             .then_some(true),
         )

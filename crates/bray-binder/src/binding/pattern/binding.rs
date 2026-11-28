@@ -553,8 +553,7 @@ where
         matches!(
             self.binding_context()
                 .semantic_values()
-                .type_data(ty)
-                .as_ref(),
+                .type_data(ty),
             bray_symbols::TypeData::Error
         )
     }

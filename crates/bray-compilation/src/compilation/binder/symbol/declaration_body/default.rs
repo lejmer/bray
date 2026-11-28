@@ -564,7 +564,7 @@ fn runtime_default_ownership(
 ) -> RuntimeDefaultOwnership {
     let result = context.semantic_values().type_data(result);
 
-    match result.as_ref() {
+    match result {
         TypeData::Borrow { kind, .. } => RuntimeDefaultOwnership::Borrowed(*kind),
         _ => RuntimeDefaultOwnership::Owned,
     }

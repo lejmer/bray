@@ -319,7 +319,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     .expect("machine observation retains a value in its semantic store");
 
                 return Some(ExecutionCondition::new(crate::ExecutionConditionKind::Literal(
-                    values.constant_value_data(value),
+                    values.shared_constant_value_data(value),
                 )));
             }
         }

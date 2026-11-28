@@ -1029,7 +1029,7 @@ mod tests {
         assert!(term.diagnostics().is_empty());
 
         assert!(matches!(
-            data.as_ref(),
+            data,
             ConstantTermData::IntegerLiteral {
                 ty: TargetSizedIntegerType::Usize,
                 ..
@@ -2137,7 +2137,7 @@ mod tests {
 
         let term = semantic_values().constant_term_data(*result.value());
 
-        let ConstantTermData::Tuple(elements) = term.as_ref() else {
+        let ConstantTermData::Tuple(elements) = term else {
             panic!("open tuple must remain an aggregate term");
         };
 
@@ -2149,7 +2149,7 @@ mod tests {
 
         let second = semantic_values().constant_term_data(*second);
 
-        let ConstantTermData::Value(second) = second.as_ref() else {
+        let ConstantTermData::Value(second) = second else {
             panic!("the second tuple element must remain a closed integer");
         };
 
@@ -2370,7 +2370,7 @@ mod tests {
         assert!(result.diagnostics().is_empty());
 
         assert_eq!(
-            data.as_ref(),
+            data,
             &ConstantTermData::Conversion {
                 operand: parameter,
                 target: target_type,
@@ -2883,7 +2883,7 @@ mod tests {
     }
 
     fn constant_value(id: bray_symbols::ConstantValueId) -> std::sync::Arc<ConstantValueData> {
-        semantic_values().constant_value_data(id)
+        semantic_values().shared_constant_value_data(id)
     }
 
     fn first_literal(origins: &[LiteralSource]) -> LiteralSource {

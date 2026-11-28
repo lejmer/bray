@@ -163,7 +163,7 @@ impl StorageTarget {
                 )
                 && storage.storage_type(reference.root).is_some_and(|ty| {
                     matches!(
-                        values.type_data(ty).as_ref(),
+                        values.type_data(ty),
                         bray_symbols::TypeData::Borrow {
                             kind: bray_symbols::BorrowKind::Mutable,
                             ..

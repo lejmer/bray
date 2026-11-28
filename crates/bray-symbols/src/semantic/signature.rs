@@ -221,7 +221,7 @@ impl CallableSignatureTemplate {
             TypeExpressionTemplate::Resolved(ty) => {
                 let data = semantic_values.type_data(*ty);
 
-                let TypeData::Callable(callable) = data.as_ref() else {
+                let TypeData::Callable(callable) = data else {
                     return Err(CallableSignatureTemplateError::InvalidCallableType);
                 };
 
@@ -241,7 +241,7 @@ impl CallableSignatureTemplate {
             TypeExpressionTemplate::Resolved(ty) => {
                 let data = semantic_values.type_data(*ty);
 
-                let TypeData::Callable(callable) = data.as_ref() else {
+                let TypeData::Callable(callable) = data else {
                     return Err(CallableSignatureTemplateError::InvalidCallableType);
                 };
 
@@ -266,7 +266,7 @@ impl CallableSignatureTemplate {
             TypeExpressionTemplate::Resolved(ty) => {
                 let data = semantic_values.type_data(*ty);
 
-                let TypeData::Callable(callable) = data.as_ref() else {
+                let TypeData::Callable(callable) = data else {
                     return Err(CallableSignatureTemplateError::InvalidCallableType);
                 };
 
@@ -301,7 +301,7 @@ impl CallableSignatureTemplate {
             TypeExpressionTemplate::Resolved(ty) => {
                 let data = semantic_values.type_data(*ty);
 
-                let TypeData::Callable(callable) = data.as_ref() else {
+                let TypeData::Callable(callable) = data else {
                     return Err(CallableSignatureTemplateError::InvalidCallableType);
                 };
 
@@ -351,7 +351,7 @@ impl CallableSignatureTemplate {
             TypeExpressionTemplate::Resolved(ty) => {
                 let data = semantic_values.type_data(*ty);
 
-                let TypeData::Callable(callable) = data.as_ref() else {
+                let TypeData::Callable(callable) = data else {
                     return Err(CallableSignatureTemplateError::InvalidCallableType);
                 };
 
@@ -424,7 +424,7 @@ impl CallableSignature {
     ) -> Result<Self, crate::SemanticValueStoreError> {
         let data = values.type_data(self.callable_type);
 
-        let TypeData::Callable(callable) = data.as_ref() else {
+        let TypeData::Callable(callable) = data else {
             panic!("checked callable signature must retain its callable type");
         };
 
@@ -481,7 +481,7 @@ impl CallableSignature {
 
         let data = values.type_data(self.callable_type);
 
-        let TypeData::Callable(callable) = data.as_ref() else {
+        let TypeData::Callable(callable) = data else {
             panic!("checked callable signature must retain its callable type");
         };
 

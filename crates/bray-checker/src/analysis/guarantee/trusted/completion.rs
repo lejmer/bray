@@ -355,7 +355,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 // retained physical owner below still retires every dependent view.
                 !self.storage.identity_type(*identity).is_some_and(|ty| {
                     matches!(
-                        self.request.semantic_values().type_data(ty).as_ref(),
+                        self.request.semantic_values().type_data(ty),
                         bray_symbols::TypeData::Borrow { .. }
                     )
                 })
@@ -910,7 +910,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     )?;
 
                     let place = crate::ExecutionPlace::static_instance(
-                        values.static_reference(id).as_ref().clone(),
+                        values.static_reference(id).clone(),
                     )
                     .project(&path)?;
 

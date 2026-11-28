@@ -384,7 +384,7 @@ where
 
     let callable_type = callable_type(request, candidate.callable_type());
 
-    let TypeData::Callable(callable_type) = callable_type.as_ref() else {
+    let TypeData::Callable(callable_type) = callable_type else {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in check_candidate_applicability"
         );
@@ -609,16 +609,16 @@ fn visit_selected_witnesses(
     Some(())
 }
 
-fn callable_type<C>(
-    request: CheckerUnitView<'_, C>,
+fn callable_type<'view, C>(
+    request: CheckerUnitView<'view, C>,
     callable_type: bray_symbols::TypeId,
-) -> std::sync::Arc<TypeData>
+) -> &'view TypeData
 where
     C: CheckerRequestContext + ?Sized,
 {
     let data = request.semantic_values().type_data(callable_type);
 
-    let TypeData::Callable(_) = data.as_ref() else {
+    let TypeData::Callable(_) = data else {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in callable_type"
         );
@@ -703,7 +703,7 @@ where
     let data = request.semantic_values().type_data(actual);
 
     matches!(
-        data.as_ref(),
+        data,
         TypeData::Borrow { target, .. } if *target == expected
     )
 }
@@ -823,7 +823,7 @@ fn map_arguments(
                 SelectedConversion::new(actual.ty(), expected, ConversionTarget::Identity)
             }),
             reborrow: parameter_borrows.map_or_else(
-                || match request.semantic_values().type_data(expected).as_ref() {
+                || match request.semantic_values().type_data(expected) {
                     TypeData::Borrow { kind, .. } => Some(*kind),
                     _ => None,
                 },

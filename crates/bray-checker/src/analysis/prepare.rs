@@ -369,7 +369,7 @@ impl PreparedBodyAnalysis {
                 || crate::representation::type_representation(request, ty)
                     .and_then(bray_compiler_known::RepresentationRole::integer_representation)
                     .is_some()
-                || matches!(request.semantic_values().type_data(ty).as_ref(),
+                || matches!(request.semantic_values().type_data(ty),
                     bray_symbols::TypeData::Named { definition: bray_symbols::NamedTypeSymbolId::Union(_), .. })
             {
                 Arc::make_mut(&mut self.observed_types).entry(place).or_insert(Some(ty));
@@ -470,7 +470,7 @@ impl PreparedBodyAnalysis {
         for ty in types {
             if let bray_symbols::TypeData::Named {
                 definition: bray_symbols::NamedTypeSymbolId::Union(union), ..
-            } = request.semantic_values().type_data(ty).as_ref() {
+            } = request.semantic_values().type_data(ty) {
                 let union = request.union(*union)?
                     .expect("a checked union value retains its declaration");
 
@@ -497,7 +497,7 @@ impl PreparedBodyAnalysis {
             if let Some(identity) = identity
                 && storage.storage_type(identity).is_some_and(|ty| {
                     matches!(
-                        request.semantic_values().type_data(ty).as_ref(),
+                        request.semantic_values().type_data(ty),
                         bray_symbols::TypeData::Borrow { .. }
                     )
                 })
@@ -520,7 +520,7 @@ impl PreparedBodyAnalysis {
                     )
                 ) && storage.identity_type(identity).is_some_and(|ty| {
                     matches!(
-                        request.semantic_values().type_data(ty).as_ref(),
+                        request.semantic_values().type_data(ty),
                         bray_symbols::TypeData::Borrow { .. }
                     )
                 })

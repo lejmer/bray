@@ -35,7 +35,7 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
 
     let data = context.semantic_values().type_data(ty);
 
-    let TypeData::Callable(callable) = data.as_ref() else {
+    let TypeData::Callable(callable) = data else {
         panic!("callable clause checking must receive a callable type");
     };
 
@@ -427,7 +427,7 @@ pub(in crate::compilation) fn callable_clause_header(
 
     let data = context.semantic_values().type_data(ty);
 
-    let TypeData::Callable(callable) = data.as_ref() else {
+    let TypeData::Callable(callable) = data else {
         panic!("callable clause header retains a callable type");
     };
 

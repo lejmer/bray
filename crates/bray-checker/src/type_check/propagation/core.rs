@@ -114,7 +114,7 @@ where
                         && type_representation(request, expected)
                             == Some(RepresentationRole::Result)
                         && let TypeData::Named { substitution, .. } =
-                            request.semantic_values().type_data(expected).as_ref()
+                            request.semantic_values().type_data(expected)
                         && let Some(GenericArgument::Type(success)) = request
                             .semantic_values()
                             .generic_substitution_data(*substitution)
@@ -284,7 +284,7 @@ fn infer_absence<C>(
     let expected = inference.unique_matching_expectation(variable, |ty| {
         let data = request.semantic_values().type_data(ty);
 
-        matches!(data.as_ref(), TypeData::Nullable(_))
+        matches!(data, TypeData::Nullable(_))
     });
 
     if let Some(expected) = expected {
@@ -326,14 +326,14 @@ fn infer_propagation<C>(
     let data = request.semantic_values().type_data(operand_type);
 
     if expression.kind() == BoundStructuredExpressionKind::NullablePropagation {
-        if let TypeData::Nullable(success) = data.as_ref() {
+        if let TypeData::Nullable(success) = data {
             inference.add_evidence(variable, *success, expression_id);
         }
 
         return;
     }
 
-    let TypeData::Named { substitution, .. } = data.as_ref() else {
+    let TypeData::Named { substitution, .. } = data else {
         return;
     };
 
@@ -389,14 +389,14 @@ fn infer_borrow<C>(
     let expected = inference.unique_matching_expectation(variable, |ty| {
         let data = request.semantic_values().type_data(ty);
 
-        matches!(data.as_ref(), TypeData::Borrow { kind: expected, .. } if *expected == kind)
+        matches!(data, TypeData::Borrow { kind: expected, .. } if *expected == kind)
     });
 
     let expected = expected.or_else(|| inference.evidence(variable).filter(|ty| {
         let data = request.semantic_values().type_data(*ty);
 
-        matches!(data.as_ref(), TypeData::Borrow { kind: selected, target }
-            if *selected == kind && matches!(request.semantic_values().type_data(*target).as_ref(), TypeData::TraitView(_)))
+        matches!(data, TypeData::Borrow { kind: selected, target }
+            if *selected == kind && matches!(request.semantic_values().type_data(*target), TypeData::TraitView(_)))
     }));
 
     if let Some(expected) = expected {
@@ -405,7 +405,7 @@ fn infer_borrow<C>(
         let TypeData::Borrow {
             target: expected_target,
             ..
-        } = data.as_ref()
+        } = data
         else {
             return;
         };
@@ -415,7 +415,7 @@ fn infer_borrow<C>(
                 let data = request.semantic_values().type_data(operand_type);
 
                 matches!(
-                    data.as_ref(),
+                    data,
                     TypeData::Borrow {
                         kind: operand_kind,
                         target,
@@ -430,8 +430,7 @@ fn infer_borrow<C>(
             && !matches!(
                 request
                     .semantic_values()
-                    .type_data(*expected_target)
-                    .as_ref(),
+                    .type_data(*expected_target),
                 TypeData::TraitView(_)
             )
         {
@@ -452,7 +451,7 @@ fn infer_borrow<C>(
     if let Some(target) = operand_type {
         let target_data = request.semantic_values().type_data(target);
 
-        if matches!(target_data.as_ref(), TypeData::Borrow { .. }) {
+        if matches!(target_data, TypeData::Borrow { .. }) {
             return;
         }
 
@@ -594,7 +593,7 @@ fn add_transfer_value<C>(
 {
     let is_nullable = |expected| {
         matches!(
-            request.semantic_values().type_data(expected).as_ref(),
+            request.semantic_values().type_data(expected),
             TypeData::Nullable(_)
         )
     };
@@ -686,7 +685,7 @@ fn propagate_assignment<C>(
 
     let expected_data = request.semantic_values().type_data(expected);
 
-    let expected = match expected_data.as_ref() {
+    let expected = match expected_data {
         TypeData::Borrow {
             kind: BorrowKind::Mutable,
             target,
@@ -702,7 +701,7 @@ fn propagate_assignment<C>(
         return;
     }
 
-    if matches!(expected_data.as_ref(), TypeData::Nullable(element) if Some(*element) == actual) {
+    if matches!(expected_data, TypeData::Nullable(element) if Some(*element) == actual) {
         return;
     }
 

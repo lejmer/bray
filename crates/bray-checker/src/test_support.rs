@@ -301,7 +301,7 @@ impl CheckerRequestContext for TestCheckerContext {
     ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ConstantTermId>> {
         assert!(
             matches!(
-                self.semantic_values().constant_term_data(term).as_ref(),
+                self.semantic_values().constant_term_data(term),
                 bray_symbols::ConstantTermData::Value(_)
             ) || !self.semantic_values().constant_term_is_closed(term),
             "this test context requires pre-evaluated closed generic arguments"
@@ -779,7 +779,7 @@ pub(crate) fn declaration_key(kind: SymbolKind, declaration: u32) -> SymbolKey {
 }
 
 pub(crate) fn type_data(ty: TypeId) -> TypeData {
-    semantic_values().type_data(ty).as_ref().clone()
+    semantic_values().type_data(ty).clone()
 }
 
 pub(crate) fn push_block(

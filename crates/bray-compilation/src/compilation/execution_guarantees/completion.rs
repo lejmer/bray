@@ -536,7 +536,7 @@ impl Compilation {
         let TypeData::Named {
             definition,
             substitution,
-        } = data.as_ref()
+        } = data
         else {
             return Ok(false);
         };
@@ -559,7 +559,7 @@ impl Compilation {
 
         let success = values.type_data(success);
 
-        let TypeData::Named { definition, .. } = success.as_ref() else {
+        let TypeData::Named { definition, .. } = success else {
             return Ok(false);
         };
 

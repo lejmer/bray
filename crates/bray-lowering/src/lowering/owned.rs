@@ -110,7 +110,7 @@ impl Lowerer<'_> {
     ) -> Result<MirOperand, LoweringError> {
         let data = self.input.semantic_values().type_data(owner.ty());
 
-        let TypeData::OwnedIndirection { storage, .. } = data.as_ref() else {
+        let TypeData::OwnedIndirection { storage, .. } = data else {
             panic!(
                 "lowering contract violation: owned place type {:?} must have an owned-indirection representation",
                 owner.ty()
@@ -133,14 +133,14 @@ impl Lowerer<'_> {
 
         let parameter = self.input.semantic_values().type_data(call.parameter());
 
-        let borrow = match parameter.as_ref() {
+        let borrow = match parameter {
             TypeData::Borrow { kind, .. } => Some(*kind),
             _ => None,
         };
 
         let signature = self.input.semantic_values().type_data(call.callable_type());
 
-        let TypeData::Callable(signature) = signature.as_ref() else {
+        let TypeData::Callable(signature) = signature else {
             panic!("checked storage protocol retains its callable signature");
         };
 

@@ -152,7 +152,7 @@ pub(super) fn instantiate_template<C: CheckerRequestContext + ?Sized>(
         None => template,
     };
 
-    Ok(values.dependency_contract_template_data(template))
+    Ok(values.shared_dependency_contract_template_data(template))
 }
 
 struct EquationFrame {

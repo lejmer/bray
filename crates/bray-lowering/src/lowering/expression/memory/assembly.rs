@@ -240,7 +240,7 @@ impl Lowerer<'_> {
         for label in labels {
             let data = self.input.semantic_values().type_data(label.ty);
 
-            let TypeData::Callable(callable) = data.as_ref() else {
+            let TypeData::Callable(callable) = data else {
                 panic!(
                     "lowering contract violation: MissingSemanticSelection {value:?}",
                     value = expression

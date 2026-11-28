@@ -14,7 +14,7 @@ impl HeaderMatcher<'_> {
     ) -> Result<bool, SemanticValueStoreError> {
         let pattern_data = self.values.constant_term_data(pattern);
 
-        if let ConstantTermData::Parameter(parameter) = pattern_data.as_ref() {
+        if let ConstantTermData::Parameter(parameter) = pattern_data {
             let parameter = GenericParameterSymbolId::Const(*parameter);
 
             if self.parameters.contains(&parameter) {
@@ -28,11 +28,11 @@ impl HeaderMatcher<'_> {
 
         let actual_data = self.values.constant_term_data(actual);
 
-        if let ConstantTermData::Value(actual) = actual_data.as_ref() {
-            return self.match_closed_constant(pattern_data.as_ref(), *actual);
+        if let ConstantTermData::Value(actual) = actual_data {
+            return self.match_closed_constant(pattern_data, *actual);
         }
 
-        match (pattern_data.as_ref(), actual_data.as_ref()) {
+        match (pattern_data, actual_data) {
             (
                 ConstantTermData::Unary {
                     operation: pattern_operation,
@@ -268,7 +268,7 @@ impl HeaderMatcher<'_> {
             ) => {
                 let ty = self.values.type_data(actual.ty());
 
-                let bray_symbols::TypeData::Array { length, .. } = ty.as_ref() else {
+                let bray_symbols::TypeData::Array { length, .. } = ty else {
                     panic!("checked array constant retains its array type");
                 };
 
@@ -591,7 +591,7 @@ mod tests {
 
         let child = values.constant_term_data(child_term);
 
-        let ConstantTermData::Value(child) = child.as_ref() else {
+        let ConstantTermData::Value(child) = child else {
             panic!("test child must be a closed value");
         };
 

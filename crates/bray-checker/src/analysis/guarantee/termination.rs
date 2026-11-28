@@ -254,7 +254,7 @@ pub(super) fn finite_step<C: CheckerRequestContext + ?Sized>(
         };
 
         if !matches!(
-            flow.domain.request.semantic_values().type_data(ty).as_ref(),
+            flow.domain.request.semantic_values().type_data(ty),
             bray_symbols::TypeData::Nullable(_)
         ) {
             continue;
@@ -274,8 +274,7 @@ pub(super) fn finite_step<C: CheckerRequestContext + ?Sized>(
                     flow.domain
                         .request
                         .semantic_values()
-                        .type_data(input.ty(flow.domain.request.semantic_values()))
-                        .as_ref(),
+                        .type_data(input.ty(flow.domain.request.semantic_values())),
                     bray_symbols::TypeData::Borrow {
                         kind: bray_symbols::BorrowKind::Mutable,
                         ..
@@ -602,7 +601,7 @@ fn finite_prefix<C: CheckerRequestContext + ?Sized>(
                 ))
                 .expect("zero belongs to the bounded unsigned rank");
 
-            let zero = ExecutionCondition::new(crate::ExecutionConditionKind::Literal(values.constant_value_data(zero)));
+            let zero = ExecutionCondition::new(crate::ExecutionConditionKind::Literal(values.shared_constant_value_data(zero)));
 
             if exits.iter().any(|state| {
                 phase.value_in(&state.current).is_none_or(|current| {

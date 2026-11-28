@@ -45,7 +45,7 @@ fn alignment_of_type(
 
     let data = values.type_data(ty);
 
-    let alignment = match data.as_ref() {
+    let alignment = match data {
         TypeData::ExactInteger { .. } => {
             panic!("internal exact integer cannot enter a source layout query: {ty:?}")
         }

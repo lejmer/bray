@@ -33,7 +33,7 @@ pub(in crate::dependency::call) fn conversion_dependencies<C: CheckerRequestCont
 
             let mut result = DependencyContractTemplateData::new([]).with_possible_effects([]);
 
-            let may_skip_child = match shape.as_ref() {
+            let may_skip_child = match shape {
                 TypeData::Nullable(_) => true,
                 TypeData::Array { length, .. } => {
                     match request.semantic_values().constant_term_integer(*length) {
@@ -62,7 +62,7 @@ pub(in crate::dependency::call) fn conversion_dependencies<C: CheckerRequestCont
                             &mut |subject, kind, _| {
                                 // Array elements form one dependency summary. Retain the
                                 // aggregate instead of manufacturing an element identity.
-                                let subject = project_subject(subject, ordinal, shape.as_ref())
+                                let subject = project_subject(subject, ordinal, shape)
                                     .unwrap_or_else(|| {
                                         DependencySubject::root(DependencySubjectRoot::Receiver)
                                     });
@@ -73,11 +73,11 @@ pub(in crate::dependency::call) fn conversion_dependencies<C: CheckerRequestCont
                     })
                     .expect("conversion projection preserves checked dependency equation bindings");
 
-                let project_effect = |effect: &DependencyStorageEffect| project_effect(effect, ordinal, shape.as_ref());
+                let project_effect = |effect: &DependencyStorageEffect| project_effect(effect, ordinal, shape);
                 let effects = child.effects().iter().map(project_effect).collect::<Vec<_>>();
 
                 let project_cell_changes = |cells: Option<&[DependencyStorageEffect]>| {
-                    if matches!(shape.as_ref(), TypeData::Nullable(_)) {
+                    if matches!(shape, TypeData::Nullable(_)) {
                         return None;
                     }
 
@@ -96,7 +96,7 @@ pub(in crate::dependency::call) fn conversion_dependencies<C: CheckerRequestCont
                             return path.clone();
                         }
 
-                        match project_component(subject, ordinal, shape.as_ref()) {
+                        match project_component(subject, ordinal, shape) {
                             Some(subject) => bray_symbols::DependencyStoredValuePath::new(
                                 subject, path.dereferences(),
                             ),
@@ -110,7 +110,7 @@ pub(in crate::dependency::call) fn conversion_dependencies<C: CheckerRequestCont
                         outcome.stored_values.iter().map(|stored| bray_symbols::DependencyStoredValue::new(
                             project(stored.destination()),
                             stored.sources().iter().map(project),
-                            stored.is_complete() && !matches!(shape.as_ref(), TypeData::Array { .. }),
+                            stored.is_complete() && !matches!(shape, TypeData::Array { .. }),
                         )),
                     );
 
@@ -139,7 +139,7 @@ pub(in crate::dependency::call) fn conversion_dependencies<C: CheckerRequestCont
 
                 let child = child.with_captured_values(outcomes).with_failure_outcomes(failures).with_possible_effects(effects);
 
-                let child = if matches!(shape.as_ref(), TypeData::Nullable(_)) {
+                let child = if matches!(shape, TypeData::Nullable(_)) {
                     child
                         .try_map_requirements(|output, requirements| {
                             if output == bray_symbols::DependencyCallOutput::SynchronousCleanup {

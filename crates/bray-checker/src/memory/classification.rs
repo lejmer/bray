@@ -436,7 +436,7 @@ where
 
     let data = request.semantic_values().type_data(pointee);
 
-    if matches!(data.as_ref(), bray_symbols::TypeData::Error) || complete {
+    if matches!(data, bray_symbols::TypeData::Error) || complete {
         return Ok(true);
     }
 
@@ -569,7 +569,7 @@ where
     let data = request.semantic_values().type_data(*callable);
 
     let valid_type = matches!(
-        data.as_ref(),
+        data,
         bray_symbols::TypeData::Callable(callable)
             if callable.abi() != bray_symbols::CallableAbi::Bray
                 && callable.abi().supports_execution(callable.execution())
@@ -595,7 +595,7 @@ where
     }
 
     if hook == ImplementationHook::CallableFromPointer
-        && let bray_symbols::TypeData::Callable(callable) = data.as_ref()
+        && let bray_symbols::TypeData::Callable(callable) = data
     {
         let behavior = callable.phase_behaviors().invocation();
 

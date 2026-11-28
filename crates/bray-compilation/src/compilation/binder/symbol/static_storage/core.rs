@@ -404,7 +404,7 @@ fn static_type_lifecycle_dependencies(
 
     let data = context.semantic_values().type_data(ty);
 
-    let TypeData::Named { definition, .. } = data.as_ref() else {
+    let TypeData::Named { definition, .. } = data else {
         return Ok(Vec::new());
     };
 
@@ -591,7 +591,7 @@ fn with_initializer_carriers(
     values
         .intern_dependency_contract_template(
             dependency
-                .as_ref()
+                
                 .clone()
                 .with_captured_values(result.captured_values().iter().cloned()),
         )

@@ -392,7 +392,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             .reached_type();
 
         if matches!(operation, AnalysisOperationKind::AssignmentInstall(_))
-            && matches!(self.request.semantic_values().type_data(ty).as_ref(), TypeData::Nullable(_))
+            && matches!(self.request.semantic_values().type_data(ty), TypeData::Nullable(_))
             && self.execution.invocation_value(execution, operation.occurrence()).known_presence() == Some(false)
         {
             return DependencyMutationKind::Clear;
@@ -1103,7 +1103,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let borrowed = self.storage.identity_type(path.root).is_some_and(|ty| {
             matches!(
-                self.request.semantic_values().type_data(ty).as_ref(),
+                self.request.semantic_values().type_data(ty),
                 TypeData::Borrow { .. }
             )
         });

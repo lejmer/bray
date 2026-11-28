@@ -557,7 +557,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         vec![
                             input,
                             ExecutionCondition::new(crate::ExecutionConditionKind::Literal(
-                                self.request.semantic_values().constant_value_data(zero),
+                                self.request.semantic_values().shared_constant_value_data(zero),
                             )),
                         ],
                     )

@@ -111,9 +111,14 @@ impl State {
         target.storage_path().is_none_or(|path| !Self::owned_inline_path(owned, path))
     }
 
+    /// Returned bounds of the current or of retired evaluations.
+    pub(super) const fn returned_bounds(&self, previous: bool) -> &std::collections::BTreeMap<Place, AddressValue> {
+        if previous { &self.retired_returned_inputs } else { &self.returned_inputs }
+    }
+
     #[track_caller]
     pub(super) fn returned_reference_bounds(&self, reference: &Place, previous: bool) -> &AddressValue {
-        let Some(bounds) = self.returned_inputs.get(&(reference.clone(), previous)) else {
+        let Some(bounds) = self.returned_bounds(previous).get(reference) else {
             panic!("returned reference {reference:?} (previous={previous}) has no complete input-region bound");
         };
 
@@ -145,7 +150,7 @@ impl State {
         if *private {
             staged?.0.returned_inputs.get(reference)
         } else {
-            self.returned_inputs.get(&(reference.clone(), target.previous))
+            self.returned_bounds(target.previous).get(reference)
         }
     }
 
@@ -832,7 +837,7 @@ impl State {
 
                     element_region = matches!(projection,
                         StorageProjection::OwnedTarget | StorageProjection::SliceRange { .. })
-                        && matches!(request.semantic_values().type_data(projected).as_ref(),
+                        && matches!(request.semantic_values().type_data(projected),
                             bray_symbols::TypeData::Slice(_));
 
                     ty = projected;
@@ -908,7 +913,7 @@ impl State {
     fn owned_element_type(values: &bray_symbols::SemanticValueStore, ty: TypeId) -> TypeId {
         // An owned slice denotes an element region in physical memory, rather
         // than a separately stored slice descriptor.
-        match values.type_data(ty).as_ref() {
+        match values.type_data(ty) {
             bray_symbols::TypeData::Slice(element) => *element,
             _ => ty,
         }

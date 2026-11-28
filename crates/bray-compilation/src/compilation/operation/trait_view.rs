@@ -41,13 +41,13 @@ impl Compilation {
         let values = context.semantic_values();
         let result = values.type_data(result_type);
 
-        let TypeData::Borrow { target, .. } = result.as_ref() else {
+        let TypeData::Borrow { target, .. } = result else {
             return Ok(None);
         };
 
         let target = values.type_data(*target);
 
-        let TypeData::TraitView(application) = target.as_ref() else {
+        let TypeData::TraitView(application) = target else {
             return Ok(None);
         };
 
@@ -61,7 +61,7 @@ impl Compilation {
 
         let subject = subject.ty();
 
-        if matches!(values.type_data(subject).as_ref(), TypeData::Borrow { target, .. } if values.type_data(*target).as_ref() == &TypeData::TraitView(*application))
+        if matches!(values.type_data(subject), TypeData::Borrow { target, .. } if values.type_data(*target) == &TypeData::TraitView(*application))
         {
             return Ok(None);
         }

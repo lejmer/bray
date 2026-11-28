@@ -285,7 +285,7 @@ fn access_is_borrow_value(
 
     let data = values.type_data(access.reached_type());
 
-    matches!(data.as_ref(), TypeData::Borrow { .. })
+    matches!(data, TypeData::Borrow { .. })
 }
 
 fn dependency_guard_may_apply<'refinement>(

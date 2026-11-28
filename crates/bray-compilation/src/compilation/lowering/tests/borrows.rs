@@ -134,7 +134,7 @@ fn shared_string_literal_borrows_lower_as_static_constants() {
         let TypeData::Borrow {
             kind: BorrowKind::Shared,
             target,
-        } = ty.as_ref()
+        } = ty
         else {
             panic!("literal must use a shared borrow representation");
         };

@@ -114,7 +114,7 @@ pub(in crate::compilation::product::realization) fn is_void_result(
 
     let data = values.type_data(ty);
 
-    let TypeData::Named { definition, .. } = data.as_ref() else {
+    let TypeData::Named { definition, .. } = data else {
         return Ok(false);
     };
 

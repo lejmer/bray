@@ -1028,7 +1028,7 @@ mod tests {
         let contextual = store.type_data(imported.types()[1]);
 
         assert_eq!(
-            contextual.as_ref(),
+            contextual,
             &TypeData::ContextualSelf(SelfTypeContext::NamedType(NamedTypeSymbolId::Struct(
                 StructSymbolId::from_symbol_id(symbol_id(&surface, SymbolKind::Struct))
             )))
@@ -1037,13 +1037,13 @@ mod tests {
         let generator = store.type_data(imported.types()[2]);
 
         assert_eq!(
-            generator.as_ref(),
+            generator,
             &TypeData::Generator(imported.types()[0])
         );
 
         let callable = store.type_data(imported.types()[3]);
 
-        let TypeData::Callable(callable) = callable.as_ref() else {
+        let TypeData::Callable(callable) = callable else {
             panic!("fourth imported type must be callable");
         };
 
@@ -1139,7 +1139,7 @@ mod tests {
         let term = store.constant_term_data(imported.constant_terms()[0]);
 
         assert!(matches!(
-            term.as_ref(),
+            term,
             ConstantTermData::IntegerLiteral {
                 ty: TargetSizedIntegerType::Usize,
                 value,
@@ -1189,7 +1189,7 @@ mod tests {
         let term = store.constant_term_data(imported.constant_terms()[1]);
 
         assert!(matches!(
-            term.as_ref(),
+            term,
             ConstantTermData::Conversion { operand, target }
                 if *operand == imported.constant_terms()[0] && *target == imported.types()[0]
         ));
@@ -1286,7 +1286,7 @@ mod tests {
         let union = store.constant_term_data(imported.constant_terms()[2]);
 
         assert!(matches!(
-            union.as_ref(),
+            union,
             ConstantTermData::Union { variant, fields }
                 if variant.kind() == SymbolKind::UnionVariant
                     && matches!(
@@ -1717,7 +1717,7 @@ mod tests {
 
                 let ty = store.type_data(*imported.types().last().expect("new callable type"));
 
-                let TypeData::Callable(callable) = ty.as_ref() else {
+                let TypeData::Callable(callable) = ty else {
                     panic!("imported type stays callable")
                 };
 

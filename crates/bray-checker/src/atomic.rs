@@ -413,7 +413,7 @@ where
 
     let data = request.semantic_values().type_data(value);
 
-    if matches!(data.as_ref(), TypeData::TypeParameter(_)) {
+    if matches!(data, TypeData::TypeParameter(_)) {
         pending.remove(&value);
 
         return Ok(Some(AtomicRepresentationResolution::OpenGeneric));
@@ -422,7 +422,7 @@ where
     let TypeData::Named {
         definition,
         substitution,
-    } = data.as_ref()
+    } = data
     else {
         pending.remove(&value);
 

@@ -32,7 +32,7 @@ where
 
         if data.ty() == ty
             && matches!(
-                values.constant_term_data(term).as_ref(),
+                values.constant_term_data(term),
                 ConstantTermData::Value(_)
             )
         {
@@ -270,7 +270,7 @@ where
 
     let data = evaluator.context.semantic_values().constant_term_data(term);
 
-    match data.as_ref() {
+    match data {
         ConstantTermData::Typed { term, ty } => {
             let ty = evaluator.instantiate_type(*ty)?;
 
@@ -356,7 +356,7 @@ where
         ConstantTermData::RepeatedArray { value, count } => {
             let data = evaluator.context.semantic_values().type_data(ty);
 
-            let bray_symbols::TypeData::Array { element, .. } = data.as_ref() else {
+            let bray_symbols::TypeData::Array { element, .. } = data else {
                 panic!("checked repeated-array term retains its array type");
             };
 
@@ -620,7 +620,7 @@ fn evaluate_constant_reference<C: CheckerRequestContext + ?Sized>(
 
     let limits = evaluator.budget.remaining_limits(evaluator.limits);
 
-    let result = match data.as_ref() {
+    let result = match data {
         ConstantTermData::TraitConstant {
             requirement,
             member,

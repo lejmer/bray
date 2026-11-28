@@ -647,7 +647,7 @@ where
 
         let data = self.request.semantic_values().type_data(ty);
 
-        let borrow = match data.as_ref() {
+        let borrow = match data {
             TypeData::Borrow { kind, target } => Some((*kind, *target)),
             _ => None,
         };

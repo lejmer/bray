@@ -60,7 +60,7 @@ pub fn select_lifecycle_action<C: LifecycleSelectionContext + ?Sized>(
     if let TypeData::Named {
         definition,
         substitution,
-    } = data.as_ref()
+    } = data
     {
         if matches!(
             phase,
@@ -240,7 +240,7 @@ pub fn invocation_execution_requirements(
         {
             let term = values.constant_term_data(condition);
 
-            let bray_symbols::ConstantTermData::PredicateCall { predicate, .. } = term.as_ref()
+            let bray_symbols::ConstantTermData::PredicateCall { predicate, .. } = term
             else {
                 continue;
             };

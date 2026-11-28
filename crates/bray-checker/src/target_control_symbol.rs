@@ -103,7 +103,7 @@ where
 
     let data = request.semantic_values().type_data(expected);
 
-    let TypeData::Callable(callable) = data.as_ref() else {
+    let TypeData::Callable(callable) = data else {
         return Ok(None);
     };
 

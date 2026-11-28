@@ -79,7 +79,7 @@ where
     let TypeData::Array {
         element,
         length: result_length,
-    } = result_data.as_ref()
+    } = result_data
     else {
         panic!(
             "checked array generator {expression_id:?} must have an array result, got {result_data:?}"

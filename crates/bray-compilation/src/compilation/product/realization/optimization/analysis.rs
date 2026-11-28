@@ -57,7 +57,7 @@ impl Compilation {
 
             let data = values.constant_term_data(resolved);
 
-            let ConstantTermData::Value(value) = data.as_ref() else {
+            let ConstantTermData::Value(value) = data else {
                 panic!(
                     "checked native OpenConstantTerm contract failed: {:?}",
                     resolved
@@ -555,7 +555,7 @@ impl<'a> ScalarAnalysis<'a> {
 
                         let data = self.values.constant_term_data(term);
 
-                        let bray_symbols::ConstantTermData::Value(value) = data.as_ref() else {
+                        let bray_symbols::ConstantTermData::Value(value) = data else {
                             panic!(
                                 "checked native OpenConstantTerm contract failed: {:?}",
                                 term

@@ -1378,5 +1378,5 @@ pub(crate) fn source_constant_value(
         result.diagnostics()
     );
 
-    values.constant_value_data(result.value().value())
+    values.shared_constant_value_data(result.value().value())
 }

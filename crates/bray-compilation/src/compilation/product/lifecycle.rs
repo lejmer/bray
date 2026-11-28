@@ -247,7 +247,7 @@ impl Compilation {
 
         let data = values.type_data(ty);
 
-        let needs = match data.as_ref() {
+        let needs = match data {
             TypeData::ExactInteger { .. } => CodegenLifecycleNeeds::NONE,
             TypeData::Named {
                 definition,

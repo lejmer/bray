@@ -56,18 +56,30 @@ impl std::hash::Hash for SemanticValueId {
 }
 
 impl SemanticValueId {
-    /// Identifies `data` by a digest of its contents, where referenced values
-    /// contribute their own digests.
-    pub(super) fn new(data: &impl std::hash::Hash, store: SemanticValueStoreId, slot: u32) -> Self {
+    /// Identifies a value by its content digest and the slot that holds it.
+    pub(super) const fn new(digest: u64, store: SemanticValueStoreId, slot: u32) -> Self {
+        Self { digest, store, slot }
+    }
+
+    /// Digests `data`, where referenced values contribute their own digests.
+    pub(super) fn digest(data: &impl std::hash::Hash) -> u64 {
         let mut digest = std::hash::DefaultHasher::new();
 
         data.hash(&mut digest);
 
-        Self { digest: std::hash::Hasher::finish(&digest), store, slot }
+        std::hash::Hasher::finish(&digest)
+    }
+
+    pub(super) const fn content_digest(self) -> u64 {
+        self.digest
     }
 
     pub(super) const fn store(self) -> SemanticValueStoreId {
         self.store
+    }
+
+    pub(super) const fn slot(self) -> u32 {
+        self.slot
     }
 }
 

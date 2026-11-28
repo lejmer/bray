@@ -514,7 +514,7 @@ fn bare_generic_constant_arguments_bind_as_embedded_values() {
 
     assert!(checked.diagnostics().is_empty());
 
-    assert!(matches!(term.as_ref(), ConstantTermData::Parameter(_)));
+    assert!(matches!(term, ConstantTermData::Parameter(_)));
 }
 
 #[test]

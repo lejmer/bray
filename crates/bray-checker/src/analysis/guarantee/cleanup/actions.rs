@@ -607,7 +607,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 .request
                 .semantic_values()
                 .type_data(lifecycle.call.receiver)
-                .as_ref()
             {
                 bray_symbols::TypeData::Borrow { kind, .. } => Some(*kind),
                 _ => None,
@@ -768,7 +767,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         let disposed = (!matches!(
-            self.request.semantic_values().type_data(*ty).as_ref(),
+            self.request.semantic_values().type_data(*ty),
             bray_symbols::TypeData::Borrow { .. }
         ))
         .then(|| reached.as_deref().map(|path| self.storage_path_value(state, path)))

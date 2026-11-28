@@ -65,7 +65,7 @@ impl<C: CheckerRequestContext + ?Sized> super::plan::Planner<'_, C> {
 
         let data = self.request.semantic_values().type_data(owner);
 
-        let TypeData::OwnedIndirection { storage, target } = data.as_ref() else {
+        let TypeData::OwnedIndirection { storage, target } = data else {
             return Ok(false);
         };
 

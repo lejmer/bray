@@ -1630,7 +1630,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         for (step, index, ty, _) in path.reads() {
             if !matches!(
-                self.request.semantic_values().type_data(ty).as_ref(),
+                self.request.semantic_values().type_data(ty),
                 bray_symbols::TypeData::Slice(_)
             ) {
                 continue;

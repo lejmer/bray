@@ -112,7 +112,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         };
 
         let value = if matches!(
-            self.request.semantic_values().type_data(pointee).as_ref(),
+            self.request.semantic_values().type_data(pointee),
             bray_symbols::TypeData::Borrow { .. }
         ) {
             value
@@ -320,7 +320,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 .is_some_and(crate::representation::is_scalar_value)
         {
             if matches!(
-                self.request.semantic_values().type_data(ty).as_ref(),
+                self.request.semantic_values().type_data(ty),
                 bray_symbols::TypeData::Borrow { .. }
             ) {
                 return Some(ExecutionCondition::reference_value(
@@ -455,7 +455,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     let ty = input.ty(self.request.semantic_values());
 
                     !matches!(
-                        self.request.semantic_values().type_data(ty).as_ref(),
+                        self.request.semantic_values().type_data(ty),
                         bray_symbols::TypeData::Borrow { .. }
                     ) && !self.storage.copyable_types().contains(&ty)
                 })
@@ -481,7 +481,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 let values = self.request.semantic_values();
                 let data = values.type_data(input.ty(values));
 
-                let bray_symbols::TypeData::Borrow { kind, .. } = data.as_ref() else {
+                let bray_symbols::TypeData::Borrow { kind, .. } = data else {
                     return None;
                 };
 

@@ -216,7 +216,7 @@ impl Compilation {
 
                 let data = values.type_data(ty);
 
-                let bray_symbols::TypeData::Callable(callable) = data.as_ref() else {
+                let bray_symbols::TypeData::Callable(callable) = data else {
                     return Ok(None);
                 };
 

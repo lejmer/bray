@@ -24,14 +24,14 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         let source_data = self.context.semantic_values().type_data(source);
         let target_data = self.context.semantic_values().type_data(target);
 
-        match (source_data.as_ref(), target_data.as_ref()) {
+        match (source_data, target_data) {
             (
                 _,
                 TypeData::Borrow {
                     kind,
                     target: pointee,
                 },
-            ) if !matches!(source_data.as_ref(), TypeData::Borrow { .. }) || source == *pointee => {
+            ) if !matches!(source_data, TypeData::Borrow { .. }) || source == *pointee => {
                 let operand = self.convert(block, operand, *pointee)?;
                 let place = self.place(block, operand)?;
 
@@ -189,8 +189,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         if matches!(
             self.context
                 .semantic_values()
-                .type_data(self.builder.operand_type(&operand))
-                .as_ref(),
+                .type_data(self.builder.operand_type(&operand)),
             TypeData::Borrow { .. }
         ) {
             return Ok(MirOperand::Copy(self.observed_place(block, operand)?));
@@ -234,7 +233,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         loop {
             let data = self.context.semantic_values().type_data(place.ty());
 
-            let TypeData::Borrow { target, .. } = data.as_ref() else {
+            let TypeData::Borrow { target, .. } = data else {
                 return Ok(place);
             };
 
@@ -298,7 +297,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                         }
                         _ => panic!("checked union construction retains its active variant"),
                     },
-                    None => match self.context.semantic_values().type_data(ty).as_ref() {
+                    None => match self.context.semantic_values().type_data(ty) {
                         TypeData::Named {
                             definition: bray_symbols::NamedTypeSymbolId::Struct(definition),
                             ..

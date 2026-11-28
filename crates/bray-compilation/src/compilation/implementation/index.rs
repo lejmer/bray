@@ -233,12 +233,12 @@ fn family_subject(
 ) -> Option<ImplementationFamilySubject> {
     let subject = values.type_data(subject);
 
-    match subject.as_ref() {
+    match subject {
         TypeData::Named { definition, .. } => Some(ImplementationFamilySubject::Named(*definition)),
         TypeData::Borrow { kind, target } => {
             let target = values.type_data(*target);
 
-            match target.as_ref() {
+            match target {
                 TypeData::Named { definition, .. } => {
                     Some(ImplementationFamilySubject::Borrowed(*kind, *definition))
                 }
@@ -275,7 +275,7 @@ fn classify_subject(
 ) -> SubjectBucket {
     let data = values.type_data(subject);
 
-    match data.as_ref() {
+    match data {
         TypeData::TypeParameter(parameter)
             if parameters.contains(&GenericParameterSymbolId::Type(*parameter)) =>
         {
@@ -286,7 +286,7 @@ fn classify_subject(
         TypeData::Borrow { kind, target } => {
             let target = values.type_data(*target);
 
-            match target.as_ref() {
+            match target {
                 TypeData::TypeParameter(parameter)
                     if parameters.contains(&GenericParameterSymbolId::Type(*parameter)) =>
                 {
@@ -306,13 +306,13 @@ fn classify_subject(
 fn query_buckets(subject: TypeId, values: &SemanticValueStore) -> Vec<SubjectBucket> {
     let data = values.type_data(subject);
 
-    let exact = match data.as_ref() {
+    let exact = match data {
         TypeData::Named { definition, .. } => SubjectBucket::Named(*definition),
         TypeData::Generator(_) => SubjectBucket::Generator,
         TypeData::Borrow { kind, target } => {
             let target = values.type_data(*target);
 
-            match target.as_ref() {
+            match target {
                 TypeData::Named { definition, .. } => {
                     SubjectBucket::BorrowNamed(*kind, *definition)
                 }
@@ -325,7 +325,7 @@ fn query_buckets(subject: TypeId, values: &SemanticValueStore) -> Vec<SubjectBuc
 
     let mut buckets = vec![exact, SubjectBucket::Generic];
 
-    if let TypeData::Borrow { kind, .. } = data.as_ref() {
+    if let TypeData::Borrow { kind, .. } = data {
         buckets.push(SubjectBucket::BorrowGeneric(*kind));
     }
 

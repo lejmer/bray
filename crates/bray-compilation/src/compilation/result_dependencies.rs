@@ -28,5 +28,5 @@ pub(super) fn callable_dependencies(
     compilation
         .semantic_value_store()
         .expect("fixture compilation must provide its semantic value store")
-        .dependency_contract_template_data(*dependencies.value())
+        .shared_dependency_contract_template_data(*dependencies.value())
 }

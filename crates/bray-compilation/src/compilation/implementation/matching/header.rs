@@ -120,7 +120,7 @@ impl<'values> HeaderMatcher<'values> {
         let actual_id = actual;
         let pattern = self.values.type_data(pattern);
 
-        if let TypeData::TypeParameter(parameter) = pattern.as_ref() {
+        if let TypeData::TypeParameter(parameter) = pattern {
             let parameter = GenericParameterSymbolId::Type(*parameter);
 
             if self.parameters.contains(&parameter) {
@@ -134,7 +134,7 @@ impl<'values> HeaderMatcher<'values> {
 
         let actual = self.values.type_data(actual);
 
-        self.match_type_data(pattern.as_ref(), actual.as_ref())
+        self.match_type_data(pattern, actual)
     }
 
     fn match_type_data(

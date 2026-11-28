@@ -239,7 +239,7 @@ func run(pos counter: &mut Counter)
             let ty = values.type_data(result.ty());
 
             assert!(
-                matches!(ty.as_ref(), TypeData::Borrow { target, .. } if *target == place.ty()),
+                matches!(ty, TypeData::Borrow { target, .. } if *target == place.ty()),
                 "borrow must preserve the reached layer: {body}: {operation:?}",
             );
         }

@@ -109,7 +109,7 @@ where
 
     let data = context.semantic_values().type_data(ty);
 
-    let diagnostic = match data.as_ref() {
+    let diagnostic = match data {
         TypeData::ExactInteger { .. } => {
             panic!("post-checking exact intermediate has no source-visible diagnostic type: {ty:?}")
         }

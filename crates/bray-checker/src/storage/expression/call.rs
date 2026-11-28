@@ -178,7 +178,7 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
             .semantic_values()
             .type_data(self.expression_type(expression).ty());
 
-        let TypeData::Borrow { target, .. } = data.as_ref() else {
+        let TypeData::Borrow { target, .. } = data else {
             panic!("selected call reborrow must have a borrow argument type");
         };
 

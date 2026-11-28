@@ -251,7 +251,7 @@ async func partial(pos values: [[Guard; 2]; 2], pos index: usize, pos pending: F
             loop {
                 let data = values.type_data(ty);
 
-                match data.as_ref() {
+                match data {
                     TypeData::Array { element, .. } => {
                         ty = *element;
                         dimensions += 1;

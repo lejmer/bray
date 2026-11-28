@@ -22,7 +22,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         observed: &ExecutionCondition,
     ) {
         if let Some(place) = self.storage_place(path) {
-            if !matches!(self.request.semantic_values().type_data(ty).as_ref(), bray_symbols::TypeData::Borrow { .. }) {
+            if !matches!(self.request.semantic_values().type_data(ty), bray_symbols::TypeData::Borrow { .. }) {
                 // The checked transition can follow semantic consumption. Its
                 // evaluated source still owns the value that actually moved.
                 let value = observed.clone().into_referent();
@@ -277,7 +277,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                     if self.request.view().expression(expression).is_some_and(BoundExpression::accumulates_generator_result)
                         && self.semantics.types().expression(expression).is_some_and(|ty| matches!(
-                            self.request.semantic_values().type_data(ty.ty()).as_ref(), bray_symbols::TypeData::Generator(_)
+                            self.request.semantic_values().type_data(ty.ty()), bray_symbols::TypeData::Generator(_)
                         ))
                     {
                         self.produce_region_result(state, expression, ExecutionCondition::unknown());

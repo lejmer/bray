@@ -86,7 +86,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
     ) -> Result<(MirBlockId, MirOperand), C::Error> {
         let data = self.context.semantic_values().constant_term_data(term);
 
-        match data.as_ref() {
+        match data {
             ConstantTermData::Typed { term, ty } => {
                 self.term(block, *term, self.context.predicate_type(*ty)?)
             }
@@ -186,7 +186,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             }
             ConstantTermData::RepeatedArray { .. }
             | ConstantTermData::Tuple(_)
-            | ConstantTermData::Array(_) => self.aggregate_term(block, data.as_ref(), ty),
+            | ConstantTermData::Array(_) => self.aggregate_term(block, data, ty),
             ConstantTermData::NullablePresent(term) => {
                 let (block, value) = self.term(block, *term, ty)?;
 
@@ -267,7 +267,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 let place = self.observed_place(block, value)?;
                 let data = self.context.semantic_values().type_data(place.ty());
 
-                let ty = match (&projection, data.as_ref()) {
+                let ty = match (&projection, data) {
                     (MirProjectionKind::Field(field), _) => {
                         self.context.predicate_field_type(place.ty(), *field)?
                     }
@@ -318,7 +318,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             ConstantTermData::RepeatedArray { value, .. } => {
                 let data = self.context.semantic_values().type_data(ty);
 
-                let TypeData::Array { element, .. } = data.as_ref() else {
+                let TypeData::Array { element, .. } = data else {
                     panic!("checked repeated-array term retains its array type");
                 };
 

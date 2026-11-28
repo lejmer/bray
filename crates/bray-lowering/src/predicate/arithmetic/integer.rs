@@ -85,7 +85,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
     pub(in crate::predicate) fn integer_type_shape(&self, ty: TypeId) -> Option<(u16, bool)> {
         let data = self.context.semantic_values().type_data(ty);
 
-        match data.as_ref() {
+        match data {
             TypeData::ExactInteger { bits, signed } => Some((bits.get(), *signed)),
             TypeData::Named { definition, .. } => {
                 let representation = self
@@ -288,8 +288,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                     matches!(
                         self.context
                             .semantic_values()
-                            .type_data(subject_type)
-                            .as_ref(),
+                            .type_data(subject_type),
                         TypeData::Nullable(_)
                     ),
                     "checked nullable presence comparison retains its nullable subject"
@@ -318,7 +317,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         }
 
         if matches!(operation, Operation::Equal | Operation::NotEqual)
-            && matches!(self.context.semantic_values().type_data(operand_type).as_ref(),
+            && matches!(self.context.semantic_values().type_data(operand_type),
                 TypeData::Named { definition, .. } if self.context.representation_role(*definition) == Some(RepresentationRole::String))
         {
             let equal = self.value(

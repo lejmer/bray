@@ -531,8 +531,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 if !matches!(
                     self.request
                         .semantic_values()
-                        .type_data(conversion.target_type())
-                        .as_ref(),
+                        .type_data(conversion.target_type()),
                     TypeData::Borrow { .. }
                 ) {
                     if let Some(parameter) = parameter {
@@ -583,7 +582,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 ..
             } = argument
                 && !matches!(
-                    self.request.semantic_values().type_data(*ty).as_ref(),
+                    self.request.semantic_values().type_data(*ty),
                     TypeData::Borrow { .. }
                 )
             {

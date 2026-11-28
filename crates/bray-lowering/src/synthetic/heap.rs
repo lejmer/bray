@@ -171,7 +171,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
     fn heap_stored_pointer(&self, parameter: MirPlace) -> Result<MirOperand, C::Error> {
         let data = self.context.semantic_values().type_data(parameter.ty());
 
-        let TypeData::Borrow { target, .. } = data.as_ref() else {
+        let TypeData::Borrow { target, .. } = data else {
             panic!(
                 "synthetic heap storage parameter must be a borrow, got {:?}",
                 parameter.ty()

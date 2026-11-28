@@ -286,7 +286,7 @@ fn generic_constant_type_members_export_forwarded_self_results() {
         panic!("a forwarded optional Self must be present: {optional:?}");
     };
 
-    assert_eq!(values.constant_value_data(*payload), direct);
+    assert_eq!(values.constant_value_data(*payload), direct.as_ref());
 
     let ConstantValueKind::Product(fields) = direct.kind() else {
         panic!("the imported generic method constructs its exact Self: {direct:?}");
@@ -412,7 +412,7 @@ fn construction_inputs_preserve_nullable_constant_values_across_imports() {
 
     let [field] = fields.as_ref() else { panic!("Holder has one field"); };
 
-    assert_eq!(values.constant_value_data(*field.value()), optional);
+    assert_eq!(values.constant_value_data(*field.value()), optional.as_ref());
 
     let ConstantValueKind::Union { variant, fields } = chosen.kind() else {
         panic!("choose must construct a union: {chosen:?}");
@@ -427,7 +427,7 @@ fn construction_inputs_preserve_nullable_constant_values_across_imports() {
         .expect("consumer resolves the imported union variant");
 
     assert_eq!(variant_name.map(|name| name.as_str()), Some("Some"));
-    assert_eq!(values.constant_value_data(*field.value()), optional);
+    assert_eq!(values.constant_value_data(*field.value()), optional.as_ref());
 
     let ConstantValueKind::NullablePresent(payload) = optional.kind() else {
         panic!("the nullable argument must remain present: {optional:?}");

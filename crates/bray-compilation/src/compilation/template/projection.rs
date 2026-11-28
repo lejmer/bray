@@ -77,7 +77,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     let source_type = self.context.semantic_values().unborrowed_type(source_type);
                     let data = self.context.semantic_values().type_data(source_type);
 
-                    let bray_symbols::TypeData::Array { length, .. } = data.as_ref() else {
+                    let bray_symbols::TypeData::Array { length, .. } = data else {
                         panic!("checked finite array projection retains its length");
                     };
 

@@ -63,7 +63,7 @@ impl Lowerer<'_> {
 
             let data = values.type_data(signature.callable_type());
 
-            let TypeData::Callable(callable) = data.as_ref() else {
+            let TypeData::Callable(callable) = data else {
                 panic!("view entry retains a callable type")
             };
 
@@ -147,7 +147,7 @@ impl Lowerer<'_> {
 
         let callable = values.type_data(self.expression_type(callee));
 
-        let TypeData::Callable(callable) = callable.as_ref() else {
+        let TypeData::Callable(callable) = callable else {
             panic!("view method retains its checked callable type")
         };
 

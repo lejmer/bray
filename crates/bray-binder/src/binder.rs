@@ -194,7 +194,7 @@ impl<'binding_context, C: BindingQueryContext + ?Sized> Binder<'binding_context,
     pub(crate) fn record_value_type(&mut self, target: BoundReferenceTarget, ty: TypeId) {
         let data = self.binding_context.semantic_values().type_data(ty);
 
-        if matches!(data.as_ref(), TypeData::Error) {
+        if matches!(data, TypeData::Error) {
             return;
         }
 

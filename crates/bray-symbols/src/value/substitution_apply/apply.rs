@@ -125,14 +125,14 @@ impl SemanticValueStore {
 
         let data = self.type_data(ty);
 
-        if let TypeData::TypeParameter(parameter) = data.as_ref()
+        if let TypeData::TypeParameter(parameter) = data
             && let Some(GenericArgument::Type(argument)) =
                 substitution.argument_for(GenericParameterSymbolId::Type(*parameter))
         {
             return Ok(argument);
         }
 
-        let substituted = match data.as_ref() {
+        let substituted = match data {
             TypeData::ContextualSelf(SelfTypeContext::NamedType(definition)) => {
                 let Some(owner) = GenericOwnerId::try_new(definition.into_any()) else {
                     return Ok(ty);
@@ -306,14 +306,14 @@ impl SemanticValueStore {
     ) -> Result<ConstantTermId, SemanticValueStoreError> {
         let data = self.constant_term_data(term);
 
-        if let ConstantTermData::Parameter(parameter) = data.as_ref()
+        if let ConstantTermData::Parameter(parameter) = data
             && let Some(GenericArgument::Constant(argument)) =
                 substitution.argument_for(GenericParameterSymbolId::Const(*parameter))
         {
             return Ok(argument);
         }
 
-        let substituted = match data.as_ref() {
+        let substituted = match data {
             ConstantTermData::Typed { term, ty } => ConstantTermData::typed(
                 self.substitute_constant_term_data(*term, substitution)?,
                 self.substitute_type_data(*ty, substitution)?,
@@ -757,7 +757,7 @@ mod tests {
 
         let term = store.constant_term_data(term);
 
-        let ConstantTermData::Value(value) = term.as_ref() else {
+        let ConstantTermData::Value(value) = term else {
             panic!("substituted term must remain a value");
         };
 
@@ -847,7 +847,7 @@ mod tests {
         let substituted = store.type_data(substituted);
 
         assert_eq!(
-            substituted.as_ref(),
+            substituted,
             &TypeData::Array {
                 element: target_type,
                 length: target_const,
@@ -877,7 +877,7 @@ mod tests {
         let substituted = store.constant_term_data(substituted);
 
         assert_eq!(
-            substituted.as_ref(),
+            substituted,
             &ConstantTermData::Conversion {
                 operand: target_const,
                 target: target_type,
@@ -993,7 +993,7 @@ mod tests {
 
         let substituted = store.type_data(substituted);
 
-        let TypeData::Callable(callable) = substituted.as_ref() else {
+        let TypeData::Callable(callable) = substituted else {
             panic!("substituted type must remain callable");
         };
 
@@ -1007,7 +1007,7 @@ mod tests {
         let deferred = store.dependency_contract_template_data(deferred);
 
         assert_eq!(
-            invocation.as_ref(),
+            invocation,
             &DependencyContractTemplateData::new([DependencyRequirement::direct(
                 target_subject.clone(),
                 DependencyRequirementKind::StorageAlive,
@@ -1017,7 +1017,7 @@ mod tests {
         );
 
         assert_eq!(
-            deferred.as_ref(),
+            deferred,
             &DependencyContractTemplateData::new([DependencyRequirement::guarded(
                 DependencyGuard::NullablePresent(target_subject),
                 [DependencyRequirement::direct(

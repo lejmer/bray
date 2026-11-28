@@ -56,7 +56,7 @@ impl<'values> SemanticUnifier<'values> {
         let left_data = self.values.type_data(left);
         let right_data = self.values.type_data(right);
 
-        match (left_data.as_ref(), right_data.as_ref()) {
+        match (left_data, right_data) {
             (TypeData::Error, _) | (_, TypeData::Error) => false,
             (
                 TypeData::Named {
@@ -366,7 +366,7 @@ impl<'values> SemanticUnifier<'values> {
     fn header_type_parameter(&self, ty: TypeId) -> Option<GenericTypeParameterSymbolId> {
         let ty = self.values.type_data(ty);
 
-        match ty.as_ref() {
+        match ty {
             TypeData::TypeParameter(parameter)
                 if self
                     .parameters
@@ -466,7 +466,7 @@ impl<'values> SemanticUnifier<'values> {
         let left = self.values.constant_term_data(left);
         let right = self.values.constant_term_data(right);
 
-        match (left.as_ref(), right.as_ref()) {
+        match (left, right) {
             (ConstantTermData::Value(left), ConstantTermData::Value(right)) => left == right,
             (
                 ConstantTermData::IntegerLiteral {
@@ -505,7 +505,7 @@ impl<'values> SemanticUnifier<'values> {
     ) -> Option<GenericConstParameterSymbolId> {
         let term = self.values.constant_term_data(term);
 
-        match term.as_ref() {
+        match term {
             ConstantTermData::Parameter(parameter)
                 if self
                     .parameters

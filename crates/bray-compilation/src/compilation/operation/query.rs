@@ -385,9 +385,9 @@ pub(in crate::compilation) fn trait_view_borrows<'a>(
         let values = context.semantic_values();
         let data = values.type_data(entry.result().ty());
 
-        let TypeData::Borrow { target, .. } = data.as_ref() else { return None; };
+        let TypeData::Borrow { target, .. } = data else { return None; };
 
-        matches!(values.type_data(*target).as_ref(), TypeData::TraitView(_)).then_some(expression)
+        matches!(values.type_data(*target), TypeData::TraitView(_)).then_some(expression)
     })
 }
 

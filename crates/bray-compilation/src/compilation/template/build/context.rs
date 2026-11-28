@@ -216,7 +216,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
 
             let state_type = (request.kind == CheckedTemplateKind::ConstantCallableBody)
                 .then(|| context.semantic_values().type_data(input.ty))
-                .and_then(|ty| match ty.as_ref() {
+                .and_then(|ty| match ty {
                     bray_symbols::TypeData::Borrow {
                         kind: bray_symbols::BorrowKind::Mutable,
                         target,

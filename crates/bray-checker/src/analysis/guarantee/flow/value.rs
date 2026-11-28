@@ -226,7 +226,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let ty = self.storage.access(plan.access())
             .expect("checked copy retains its reached type").reached_type();
 
-        if matches!(self.request.semantic_values().type_data(ty).as_ref(), bray_symbols::TypeData::Borrow { .. }) {
+        if matches!(self.request.semantic_values().type_data(ty), bray_symbols::TypeData::Borrow { .. }) {
             return value.borrowed();
         }
 

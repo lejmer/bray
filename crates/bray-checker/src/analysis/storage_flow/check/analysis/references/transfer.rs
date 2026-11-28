@@ -14,7 +14,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let slot = self.storage.value_slot(expression)?;
         let ty = self.storage.identity_type(slot)?;
 
-        match self.request.semantic_values().type_data(ty).as_ref() {
+        match self.request.semantic_values().type_data(ty) {
             bray_symbols::TypeData::Generator(_) => Some((Place::root(slot), true)),
             bray_symbols::TypeData::Array { .. } => Some((Place::root(slot), false)),
             _ => None,
@@ -401,7 +401,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             }
         }
 
-        if matches!(self.request.semantic_values().type_data(target).as_ref(), bray_symbols::TypeData::Nullable(_))
+        if matches!(self.request.semantic_values().type_data(target), bray_symbols::TypeData::Nullable(_))
             && matches!(value.map(crate::ExecutionCondition::kind), Some(crate::ExecutionConditionKind::Literal(value))
                 if matches!(value.kind(), bray_symbols::ConstantValueKind::NullableAbsent))
         {

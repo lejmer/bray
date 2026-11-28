@@ -317,7 +317,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
     ) -> Result<bray_ir::MirValueId, C::Error> {
         let receiver = self.context.semantic_values().type_data(callable.receiver);
 
-        let borrow = match receiver.as_ref() {
+        let borrow = match receiver {
             TypeData::Borrow { kind, .. } => Some(*kind),
             _ => None,
         };

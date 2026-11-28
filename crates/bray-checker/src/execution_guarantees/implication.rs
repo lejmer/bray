@@ -370,7 +370,7 @@ pub fn substitute_execution_condition(
             let value = values.intern_constant_value((**value).clone())?;
             let value = values.substitute_constant_value(value, substitution)?;
 
-            Ok(values.constant_value_data(value))
+            Ok(values.shared_constant_value_data(value))
         },
         &mut |callable, implementation, witnesses, operands, reference_type| {
             Ok(ExecutionCondition::call(

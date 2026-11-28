@@ -135,7 +135,7 @@ where
 
         let exit = self.request().semantic_values().type_data(scoped.exit().1.callable_type());
 
-        let bray_symbols::TypeData::Callable(exit) = exit.as_ref() else {
+        let bray_symbols::TypeData::Callable(exit) = exit else {
             panic!("scoped exit {expression:?} retains its callable signature");
         };
 

@@ -128,7 +128,7 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
                 subject,
                 application,
                 member,
-            } = self.request.semantic_values().type_data(*ty).as_ref()
+            } = self.request.semantic_values().type_data(*ty)
             {
                 let selected = self.request.context().selected_type_valued_member(
                     *subject,
@@ -149,7 +149,7 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
             }
 
             if matches!(
-                self.request.semantic_values().type_data(*ty).as_ref(),
+                self.request.semantic_values().type_data(*ty),
                 TypeData::TypeParameter(_) | TypeData::ContextualSelf(_)
             ) {
                 dependency(bray_symbols::DependencyRequirement::SynchronousCleanup(*ty));
@@ -176,7 +176,7 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
             if let TypeData::Named {
                 definition,
                 substitution,
-            } = self.request.semantic_values().type_data(*ty).as_ref()
+            } = self.request.semantic_values().type_data(*ty)
                 && let Some(element) = self
                     .request
                     .context()
