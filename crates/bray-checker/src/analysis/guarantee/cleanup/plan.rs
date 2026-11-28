@@ -570,7 +570,7 @@ fn opaque_cleanup_failure_kinds<C: CheckerRequestContext + ?Sized>(
         _ => {}
     }
 
-    if let TypeData::Named { definition, substitution } = request.semantic_values().type_data(ty).as_ref()
+    if let TypeData::Named { definition, substitution } = request.semantic_values().type_data(ty)
         && let Some(element) = request.context().raw_buffer_element(*definition, *substitution)?
         && cleanup_shapes.requirement(element)? == bray_bound_tree::AsyncStorageCleanupRequirement::None
     {
@@ -596,7 +596,7 @@ fn lifecycle(
 
     let data = values.type_data(signature.callable_type());
 
-    let TypeData::Callable(callable) = data.as_ref() else {
+    let TypeData::Callable(callable) = data else {
         panic!("selected lifecycle must have a callable type");
     };
 

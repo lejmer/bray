@@ -1400,7 +1400,7 @@ fn assert_boolean_specialization_dependencies(
 
         let term_data = values.constant_term_data(term);
 
-        let ConstantTermData::Value(value) = term_data.as_ref() else {
+        let ConstantTermData::Value(value) = term_data else {
             panic!("concrete test argument must have a value");
         };
 

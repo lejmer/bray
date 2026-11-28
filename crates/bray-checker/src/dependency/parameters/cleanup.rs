@@ -46,7 +46,7 @@ pub(super) fn exact_predicate_requirements<C: CheckerRequestContext + ?Sized>(
 
     if values.type_is_concrete(ty)
         || matches!(
-            values.type_data(ty).as_ref(),
+            values.type_data(ty),
             TypeData::TypeParameter(_) | TypeData::OwnedIndirection { .. }
         )
     {
@@ -77,7 +77,7 @@ pub(super) fn exact_predicate_requirements<C: CheckerRequestContext + ?Sized>(
             return Ok(Vec::new());
         }
 
-        match values.type_data(*part_ty).as_ref() {
+        match values.type_data(*part_ty) {
             TypeData::TypeParameter(_) => {}
             TypeData::Named { definition, .. } => {
                 if *request.declared_type_lifecycle(*definition)?.value() != TypeLifecycle::None {

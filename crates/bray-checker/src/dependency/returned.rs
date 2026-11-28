@@ -249,7 +249,7 @@ pub(crate) fn resolved_result_template<C: CheckerRequestContext + ?Sized>(
     // Defer callee cleanup before substitution so recursive type arguments cannot grow this summary.
     let template = if cleanup_call.is_some() {
         store
-            .intern_dependency_contract_template(data.as_ref().clone().with_synchronous_cleanup([]))
+            .intern_dependency_contract_template(data.clone().with_synchronous_cleanup([]))
             .expect("deferred cleanup preserves the remaining checked contract")
     } else {
         template
@@ -419,7 +419,7 @@ impl super::ValueInputs {
 
             let data = request.semantic_values().type_data(ty.ty());
 
-            let borrowed_result = matches!(data.as_ref(), bray_symbols::TypeData::Borrow { .. });
+            let borrowed_result = matches!(data, bray_symbols::TypeData::Borrow { .. });
 
             let representation = request
                 .available_compiler_known_symbols()

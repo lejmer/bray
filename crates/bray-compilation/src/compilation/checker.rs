@@ -688,7 +688,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         let values = self.semantic_values();
 
         if matches!(
-            values.constant_term_data(term).as_ref(),
+            values.constant_term_data(term),
             bray_symbols::ConstantTermData::IntegerLiteral {
                 ty: bray_symbols::TargetSizedIntegerType::Usize,
                 ..
@@ -752,7 +752,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         let values = self.semantic_values();
 
         if matches!(
-            values.constant_term_data(term).as_ref(),
+            values.constant_term_data(term),
             bray_symbols::ConstantTermData::Value(_)
         ) || !values.constant_term_is_closed(term)
         {
@@ -1034,7 +1034,6 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .binding_context
             .semantic_values()
             .type_data(signature.callable_type())
-            .as_ref()
             .clone()
         else {
             return Ok(false);

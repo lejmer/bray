@@ -32,7 +32,7 @@ impl Lowerer<'_> {
     pub(super) fn type_representation(&self, ty: TypeId) -> Option<RepresentationRole> {
         let data = self.input.semantic_values().type_data(ty);
 
-        match data.as_ref() {
+        match data {
             TypeData::Named { definition, .. } => match definition {
                 NamedTypeSymbolId::Struct(symbol) => self
                     .input
@@ -50,7 +50,7 @@ impl Lowerer<'_> {
     pub(super) fn named_type_arguments(&self, ty: TypeId) -> Vec<TypeId> {
         let data = self.input.semantic_values().type_data(ty);
 
-        let TypeData::Named { substitution, .. } = data.as_ref() else {
+        let TypeData::Named { substitution, .. } = data else {
             panic!("lowering contract violation: type {ty:?} must be a named type");
         };
 

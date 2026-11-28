@@ -108,7 +108,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             .and_then(|read| state.memory.captured_value_target(read.binding()?, pointee));
 
         if self.execution.observe_memory_read(execution, expression, target.as_ref())
-            && !matches!(self.request.semantic_values().type_data(pointee).as_ref(), bray_symbols::TypeData::Borrow { .. })
+            && !matches!(self.request.semantic_values().type_data(pointee), bray_symbols::TypeData::Borrow { .. })
             && let Some(invalidation) = invalidation {
             let snapshots = match invalidation {
                 bray_bound_tree::StorageInvalidation::All { normal_snapshots, .. }

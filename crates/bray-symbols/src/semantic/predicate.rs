@@ -114,7 +114,7 @@ impl PredicateSemanticSummary {
         loop {
             let data = values.constant_term_data(term);
 
-            match data.as_ref() {
+            match data {
                 crate::ConstantTermData::Typed { term: inner, .. } => term = *inner,
                 crate::ConstantTermData::PredicateCall { predicate, .. }
                     if symbols

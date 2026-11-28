@@ -112,7 +112,7 @@ impl Compilation {
                     let ty = normalizer.normalize_type(ty)?;
                     let data = values.type_data(ty);
 
-                    let TypeData::Callable(callable) = data.as_ref() else {
+                    let TypeData::Callable(callable) = data else {
                         panic!("anonymous constant target retains a callable type");
                     };
 

@@ -185,7 +185,7 @@ fn lowering_is_deterministic_across_worker_widths() {
             definition: parallel_definition,
             substitution: parallel_substitution,
         },
-    ) = (serial_type.as_ref(), parallel_type.as_ref())
+    ) = (serial_type, parallel_type)
     else {
         panic!("simple lowering source must return one named integer type");
     };

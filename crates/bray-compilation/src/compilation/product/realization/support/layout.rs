@@ -86,7 +86,7 @@ pub(in crate::compilation::product::realization) fn atomic_representation_for_ty
 
     let data = values.type_data(ty);
 
-    let TypeData::Named { definition, .. } = data.as_ref() else {
+    let TypeData::Named { definition, .. } = data else {
         return Ok(None);
     };
 

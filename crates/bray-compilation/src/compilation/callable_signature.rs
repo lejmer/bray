@@ -42,7 +42,7 @@ impl Compilation {
 
         let data = values.type_data(pattern);
 
-        let bray_symbols::TypeData::Named { definition, .. } = data.as_ref() else {
+        let bray_symbols::TypeData::Named { definition, .. } = data else {
             return Ok(bray_diagnostics::DiagnosticResult::new(
                 Some(instance.substitution()),
                 diagnostics,

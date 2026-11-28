@@ -79,7 +79,7 @@ impl Lowerer<'_> {
             .semantic_values()
             .type_data(scoped.exit().1.callable_type());
 
-        let bray_symbols::TypeData::Callable(ty) = ty.as_ref() else {
+        let bray_symbols::TypeData::Callable(ty) = ty else {
             panic!("selected exit has its callable type");
         };
 

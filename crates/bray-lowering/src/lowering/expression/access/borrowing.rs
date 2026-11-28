@@ -93,7 +93,7 @@ impl Lowerer<'_> {
         let result_type = self.expression_type(expression);
         let data = self.input.semantic_values().type_data(result_type);
 
-        let TypeData::Borrow { target, .. } = data.as_ref() else {
+        let TypeData::Borrow { target, .. } = data else {
             panic!("selected call reborrow must have a borrow argument type");
         };
 
@@ -131,7 +131,7 @@ impl Lowerer<'_> {
         let TypeData::Borrow {
             kind: result_kind,
             target,
-        } = result_data.as_ref()
+        } = result_data
         else {
             panic!(
                 "lowering contract violation: UnsupportedExpression {value:?}",
@@ -332,7 +332,7 @@ impl Lowerer<'_> {
 
         let representation = self.input.semantic_values().type_data(result_type);
 
-        let TypeData::Borrow { target, .. } = representation.as_ref() else {
+        let TypeData::Borrow { target, .. } = representation else {
             return None;
         };
 

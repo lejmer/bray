@@ -36,7 +36,7 @@ pub(in crate::compilation::unit::query::tests) fn type_representation(
 
     let data = values.type_data(ty);
 
-    let TypeData::Named { definition, .. } = data.as_ref() else {
+    let TypeData::Named { definition, .. } = data else {
         return None;
     };
 

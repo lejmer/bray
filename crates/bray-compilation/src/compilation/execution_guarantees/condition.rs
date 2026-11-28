@@ -382,7 +382,7 @@ impl Compilation {
 
             let data = values.type_data(shape.ty());
 
-            let bray_symbols::TypeData::Named { definition, .. } = data.as_ref() else {
+            let bray_symbols::TypeData::Named { definition, .. } = data else {
                 return None;
             };
 
@@ -452,7 +452,7 @@ impl Compilation {
 
         let data = values.type_data(ty);
 
-        let bray_symbols::TypeData::Callable(callable_type) = data.as_ref() else {
+        let bray_symbols::TypeData::Callable(callable_type) = data else {
             panic!("checked callable signature retains its callable type");
         };
 

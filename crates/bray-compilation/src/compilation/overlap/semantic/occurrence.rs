@@ -20,7 +20,7 @@ impl SemanticUnifier<'_> {
 
         let ty = self.values.type_data(ty);
 
-        match ty.as_ref() {
+        match ty {
             TypeData::ExactInteger { .. } => false,
             TypeData::TypeParameter(candidate) => *candidate == parameter,
             TypeData::Named { substitution, .. } => {
@@ -122,7 +122,7 @@ impl SemanticUnifier<'_> {
 
         let term = self.values.constant_term_data(term);
 
-        match term.as_ref() {
+        match term {
             ConstantTermData::Typed { term, .. } => {
                 self.constant_contains_parameter(*term, parameter, visited)
             }
@@ -284,7 +284,7 @@ impl SemanticUnifier<'_> {
 
             let ty = self.values.type_data(ty);
 
-            let substitution = match ty.as_ref() {
+            let substitution = match ty {
                 TypeData::Named { substitution, .. } => Some(*substitution),
                 TypeData::TypeValuedMemberProjection {
                     subject,

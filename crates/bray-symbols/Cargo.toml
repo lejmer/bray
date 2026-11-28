@@ -16,6 +16,8 @@ bray-diagnostics = { path = "../bray-diagnostics" }
 bray-source = { path = "../bray-source" }
 bray-syntax = { path = "../bray-syntax" }
 bray-target = { path = "../bray-target" }
+# The interning index hashes by the content digest each value ID already carries.
+hashbrown = { version = "0.17.1", default-features = false, features = ["inline-more"] }
 semver = "1"
 
 [dev-dependencies]

@@ -1,4 +1,4 @@
-use std::{collections::HashMap, sync::Arc};
+use std::sync::{Arc, OnceLock, RwLock};
 
 use super::super::{
     CallableInstanceData, CallableInstanceId, ConstantTermData, ConstantTermId, ConstantValueData,
@@ -9,11 +9,64 @@ use super::super::{
     id::{InternedValueId, SemanticValueId},
 };
 
-pub(super) struct InternTable<T, I> {
-    entries: HashMap<SemanticValueId, Arc<T>>,
-    indices: HashMap<Arc<T>, SemanticValueId>,
+/// The first segment's slot count. Each later segment doubles it.
+const FIRST_SEGMENT: usize = 64;
+
+/// Enough doubling segments to address every `u32` slot.
+const SEGMENTS: usize = 27;
+
+/// One interned value with the store that issued its ID.
+struct Entry<T> {
+    store: SemanticValueStoreId,
+    value: Arc<T>,
+}
+
+/// Interned values by slot.
+///
+/// Each slot is written once before its ID is published, and segments are never
+/// moved or freed, so readers need no lock and no hash lookup.
+struct Values<T> {
+    segments: [OnceLock<Box<[OnceLock<Entry<T>>]>>; SEGMENTS],
+}
+
+impl<T> Values<T> {
+    fn new() -> Self {
+        Self { segments: std::array::from_fn(|_| OnceLock::new()) }
+    }
+
+    fn position(slot: u32) -> (usize, usize) {
+        let index = slot as usize / FIRST_SEGMENT + 1;
+        let segment = index.ilog2() as usize;
+
+        (segment, slot as usize - FIRST_SEGMENT * ((1 << segment) - 1))
+    }
+
+    fn get(&self, slot: u32) -> Option<&Entry<T>> {
+        let (segment, offset) = Self::position(slot);
+
+        self.segments[segment].get()?[offset].get()
+    }
+
+    fn set(&self, slot: u32, entry: Entry<T>) {
+        let (segment, offset) = Self::position(slot);
+
+        let segment = self.segments[segment]
+            .get_or_init(|| (0..FIRST_SEGMENT << segment).map(|_| OnceLock::new()).collect());
+
+        assert!(segment[offset].set(entry).is_ok(), "semantic value slot {slot} is written once");
+    }
+}
+
+/// The structural index and the next unused slot.
+struct Index {
+    ids: hashbrown::HashTable<SemanticValueId>,
     next_slot: u32,
-    marker: std::marker::PhantomData<I>,
+}
+
+pub(super) struct InternTable<T, I> {
+    values: Values<T>,
+    index: RwLock<Index>,
+    marker: std::marker::PhantomData<fn() -> I>,
 }
 
 impl<T, I> InternTable<T, I>
@@ -23,106 +76,133 @@ where
 {
     pub(super) fn new() -> Self {
         Self {
-            entries: HashMap::new(),
-            indices: HashMap::new(),
-            next_slot: 0,
+            values: Values::new(),
+            index: RwLock::new(Index { ids: hashbrown::HashTable::new(), next_slot: 0 }),
             marker: std::marker::PhantomData,
         }
     }
-}
 
-impl<T, I> Clone for InternTable<T, I> {
-    fn clone(&self) -> Self {
-        // Copy-on-write forks retain immutable values while owning independent indices.
+    /// Copies the values and index published so far for an independent fork.
+    pub(super) fn fork(&self) -> Self {
+        let index = self.index();
+        let values = Values::new();
+
+        for slot in 0..index.next_slot {
+            let entry = self.values.get(slot).expect("published semantic value slots are written");
+
+            values.set(slot, Entry { store: entry.store, value: Arc::clone(&entry.value) });
+        }
+
         Self {
-            entries: self.entries.clone(),
-            indices: self.indices.clone(),
-            next_slot: self.next_slot,
+            values,
+            index: RwLock::new(Index { ids: index.ids.clone(), next_slot: index.next_slot }),
             marker: std::marker::PhantomData,
         }
     }
-}
 
-impl<T, I> InternTable<T, I>
-where
-    T: Eq + std::hash::Hash,
-    I: InternedValueId,
-{
     pub(super) fn intern(
-        &mut self,
+        &self,
         store: SemanticValueStoreId,
         data: T,
     ) -> Result<I, SemanticValueStoreError> {
-        if let Some(id) = self.indices.get(&data) {
-            return Ok(I::from_value_id(*id));
+        let digest = SemanticValueId::digest(&data);
+
+        // Most requests intern an existing value, which needs only shared access.
+        if let Some(id) = self.find(&self.index(), digest, &data) {
+            return Ok(I::from_value_id(id));
         }
 
-        let slot = self.next_slot;
+        let mut index = self.index.write().unwrap_or_else(|poisoned| poisoned.into_inner());
 
-        self.next_slot = slot
+        if let Some(id) = self.find(&index, digest, &data) {
+            return Ok(I::from_value_id(id));
+        }
+
+        let slot = index.next_slot;
+
+        index.next_slot = slot
             .checked_add(1)
             .ok_or(SemanticValueStoreError::CapacityExhausted { kind: I::KIND })?;
 
-        let id = SemanticValueId::new(&data, store, slot);
-        let data = Arc::new(data);
+        let id = SemanticValueId::new(digest, store, slot);
 
-        // The identity table and structural index retain the same immutable allocation.
-        self.entries.insert(id, Arc::clone(&data));
-        self.indices.insert(data, id);
+        // The value is in place before its ID can be found or returned.
+        self.values.set(slot, Entry { store, value: Arc::new(data) });
+        index.ids.insert_unique(digest, id, |id| id.content_digest());
 
         Ok(I::from_value_id(id))
     }
 
-    pub(super) fn lookup(&self, data: &T) -> Option<I> {
-        self.indices.get(data).map(|id| I::from_value_id(*id))
-    }
-
     pub(super) fn get(&self, store: SemanticValueStoreId, id: I) -> &T {
-        self.entry(store, id)
+        self.shared(store, id)
     }
 
-    pub(super) fn get_shared(&self, store: SemanticValueStoreId, id: I) -> Arc<T> {
-        Arc::clone(self.entry(store, id))
+    pub(super) fn shared(&self, store: SemanticValueStoreId, id: I) -> &Arc<T> {
+        let id = id.value_id();
+
+        match self.values.get(id.slot()) {
+            Some(entry) if entry.store == id.store() => &entry.value,
+            _ => panic!("semantic {:?} ID {id:?} is absent from store {store:?}", I::KIND),
+        }
     }
 
-    fn entry(&self, store: SemanticValueStoreId, id: I) -> &Arc<T> {
-        self.entries.get(&id.value_id()).unwrap_or_else(|| {
-            panic!(
-                "semantic {:?} ID {:?} is absent from store {store:?}",
-                I::KIND,
-                id.value_id()
-            )
-        })
+    fn find(&self, index: &Index, digest: u64, data: &T) -> Option<SemanticValueId> {
+        index
+            .ids
+            .find(digest, |id| {
+                self.values
+                    .get(id.slot())
+                    .is_some_and(|entry| *entry.value == *data)
+            })
+            .copied()
+    }
+
+    fn index(&self) -> std::sync::RwLockReadGuard<'_, Index> {
+        self.index.read().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
-#[derive(Clone)]
 pub(super) struct SemanticTables {
-    pub(super) types: Arc<InternTable<TypeData, TypeId>>,
-    pub(super) statics: Arc<InternTable<crate::StaticReferenceSelection, crate::StaticReferenceId>>,
-    pub(super) constant_values: Arc<InternTable<ConstantValueData, ConstantValueId>>,
-    pub(super) constant_terms: Arc<InternTable<ConstantTermData, ConstantTermId>>,
-    pub(super) substitutions: Arc<InternTable<GenericSubstitutionData, GenericSubstitutionId>>,
-    pub(super) trait_applications: Arc<InternTable<TraitApplicationData, TraitApplicationId>>,
-    pub(super) callable_instances: Arc<InternTable<CallableInstanceData, CallableInstanceId>>,
+    pub(super) types: InternTable<TypeData, TypeId>,
+    pub(super) statics: InternTable<crate::StaticReferenceSelection, crate::StaticReferenceId>,
+    pub(super) constant_values: InternTable<ConstantValueData, ConstantValueId>,
+    pub(super) constant_terms: InternTable<ConstantTermData, ConstantTermId>,
+    pub(super) substitutions: InternTable<GenericSubstitutionData, GenericSubstitutionId>,
+    pub(super) trait_applications: InternTable<TraitApplicationData, TraitApplicationId>,
+    pub(super) callable_instances: InternTable<CallableInstanceData, CallableInstanceId>,
     pub(super) implementation_instances:
-        Arc<InternTable<ImplementationInstanceData, ImplementationInstanceId>>,
+        InternTable<ImplementationInstanceData, ImplementationInstanceId>,
     pub(super) dependency_contracts:
-        Arc<InternTable<DependencyContractTemplateData, DependencyContractTemplateId>>,
+        InternTable<DependencyContractTemplateData, DependencyContractTemplateId>,
 }
 
 impl SemanticTables {
     pub(super) fn new() -> Self {
         Self {
-            types: Arc::new(InternTable::new()),
-            statics: Arc::new(InternTable::new()),
-            constant_values: Arc::new(InternTable::new()),
-            constant_terms: Arc::new(InternTable::new()),
-            substitutions: Arc::new(InternTable::new()),
-            trait_applications: Arc::new(InternTable::new()),
-            callable_instances: Arc::new(InternTable::new()),
-            implementation_instances: Arc::new(InternTable::new()),
-            dependency_contracts: Arc::new(InternTable::new()),
+            types: InternTable::new(),
+            statics: InternTable::new(),
+            constant_values: InternTable::new(),
+            constant_terms: InternTable::new(),
+            substitutions: InternTable::new(),
+            trait_applications: InternTable::new(),
+            callable_instances: InternTable::new(),
+            implementation_instances: InternTable::new(),
+            dependency_contracts: InternTable::new(),
+        }
+    }
+
+    /// Copies every table for an independent fork that keeps inherited IDs valid.
+    pub(super) fn fork(&self) -> Self {
+        Self {
+            types: self.types.fork(),
+            statics: self.statics.fork(),
+            constant_values: self.constant_values.fork(),
+            constant_terms: self.constant_terms.fork(),
+            substitutions: self.substitutions.fork(),
+            trait_applications: self.trait_applications.fork(),
+            callable_instances: self.callable_instances.fork(),
+            implementation_instances: self.implementation_instances.fork(),
+            dependency_contracts: self.dependency_contracts.fork(),
         }
     }
 }

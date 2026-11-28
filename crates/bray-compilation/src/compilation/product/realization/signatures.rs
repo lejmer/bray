@@ -53,12 +53,12 @@ impl Compilation {
 
             let callable = self.semantic_value_store()?.type_data(callable_type);
 
-            let TypeData::Callable(callable) = callable.as_ref() else {
+            let TypeData::Callable(callable) = callable else {
                 panic!(
                     "product UnexpectedSemanticType construction failed: ty={:?}, expected={:?}, actual={:?}",
                     callable_type,
                     crate::compilation::ProductValueKind::CallableType,
-                    callable.as_ref()
+                    callable
                 );
             };
 
@@ -171,12 +171,12 @@ impl Compilation {
 
         let callable = values.type_data(signature.callable_type());
 
-        let TypeData::Callable(callable) = callable.as_ref() else {
+        let TypeData::Callable(callable) = callable else {
             panic!(
                 "product UnexpectedSemanticType construction failed: ty={:?}, expected={:?}, actual={:?}",
                 signature.callable_type(),
                 crate::compilation::ProductValueKind::CallableType,
-                callable.as_ref()
+                callable
             );
         };
 

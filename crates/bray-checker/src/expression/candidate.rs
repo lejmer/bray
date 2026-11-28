@@ -878,7 +878,7 @@ where
             .semantic_values()
             .type_data(candidate.callable_type());
 
-        let TypeData::Callable(callable) = callable.as_ref() else {
+        let TypeData::Callable(callable) = callable else {
             panic!(
                 "Semantic-selection inputs do not describe the requested bound unit or operation category. in common_parameter_type"
             );
@@ -1144,7 +1144,7 @@ where
 
     let data = request.semantic_values().type_data(callee_type.ty());
 
-    let TypeData::Callable(callable) = data.as_ref() else {
+    let TypeData::Callable(callable) = data else {
         return Ok(Some(MaterializedCallCandidates::new(
             request,
             prepared.expression,
@@ -1386,7 +1386,7 @@ where
         .semantic_values()
         .type_data(candidate.callable_type());
 
-    let TypeData::Callable(callable) = callable.as_ref() else {
+    let TypeData::Callable(callable) = callable else {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in apply_selected_signature"
         );
@@ -1600,7 +1600,7 @@ where
 
         let data = request.semantic_values().type_data(ty.ty());
 
-        if let TypeData::Borrow { kind, .. } = data.as_ref() {
+        if let TypeData::Borrow { kind, .. } = data {
             return Ok(borrow_receiver_capability(*kind, mutable_projection));
         }
 
@@ -1798,7 +1798,7 @@ where
                 TypeExpressionTemplate::Resolved(ty) => {
                     let data = request.semantic_values().type_data(*ty);
 
-                    match data.as_ref() {
+                    match data {
                         TypeData::Callable(callable) => callable
                             .parameters()
                             .get(index)

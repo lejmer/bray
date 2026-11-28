@@ -84,7 +84,6 @@ impl Lowerer<'_> {
                     .input
                     .semantic_values()
                     .type_data(receiver_type)
-                    .as_ref()
                 {
                     bray_symbols::TypeData::Borrow { target, .. } => *target,
                     bray_symbols::TypeData::Generator(_) => receiver_type,
@@ -272,7 +271,7 @@ impl Lowerer<'_> {
         let result_type = self.expression_type(result_id);
         let result_data = self.input.semantic_values().type_data(result_type);
 
-        let element_type = match (kind, result_data.as_ref()) {
+        let element_type = match (kind, result_data) {
             (GeneratorKind::Array, bray_symbols::TypeData::Array { element, .. })
             | (GeneratorKind::General, bray_symbols::TypeData::Generator(element)) => *element,
             _ => panic!("generator result type must match its checked region: {result_type:?}"),
@@ -979,7 +978,7 @@ impl Lowerer<'_> {
     fn is_range_type(&self, ty: bray_symbols::TypeId) -> bool {
         let data = self.input.semantic_values().type_data(ty);
 
-        let bray_symbols::TypeData::Named { definition, .. } = data.as_ref() else {
+        let bray_symbols::TypeData::Named { definition, .. } = data else {
             return false;
         };
 

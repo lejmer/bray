@@ -191,7 +191,7 @@ pub(crate) fn condition_literals(
         .entries()
         .iter()
         .map(|literal| {
-            let value = values.constant_value_data(literal.value());
+            let value = values.shared_constant_value_data(literal.value());
 
             let condition = match value.kind() {
                 ConstantValueKind::Boolean(value) => ExecutionCondition::boolean(*value),
@@ -266,15 +266,15 @@ pub(crate) fn pattern_value(
                 ConstantValueKind::NullableAbsent,
             ))
         }
-        PatternPredicate::Literal(literal) => values.constant_value_data(literal.value()),
+        PatternPredicate::Literal(literal) => values.shared_constant_value_data(literal.value()),
         PatternPredicate::Constant(term) => {
             let term = values.constant_term_data(term);
 
-            let bray_symbols::ConstantTermData::Value(constant) = term.as_ref() else {
+            let bray_symbols::ConstantTermData::Value(constant) = term else {
                 return None;
             };
 
-            values.constant_value_data(*constant)
+            values.shared_constant_value_data(*constant)
         }
         _ => return None,
     };
@@ -384,7 +384,7 @@ pub(crate) fn storage_borrow_identity(
                 .and_then(|access| storage.access(access)).map(|access| access.reached_type())
         };
 
-        if ty.is_some_and(|ty| matches!(values.type_data(ty).as_ref(), bray_symbols::TypeData::Borrow { .. })) {
+        if ty.is_some_and(|ty| matches!(values.type_data(ty), bray_symbols::TypeData::Borrow { .. })) {
             let prefix = root.clone().project(&path.projections[..index])?;
 
             if let Some(value) = prefix.value_in(current) {

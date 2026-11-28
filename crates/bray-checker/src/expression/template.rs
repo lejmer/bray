@@ -279,7 +279,7 @@ where
 
     let callable_type = values.type_data(signature.callable_type());
 
-    let TypeData::Callable(callable_type) = callable_type.as_ref() else {
+    let TypeData::Callable(callable_type) = callable_type else {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in resolve_declaration_candidate_with_arguments"
         );
@@ -353,7 +353,7 @@ where
                 .iter()
                 .map(|template| match template {
                     TypeExpressionTemplate::Borrow { kind, .. } => Some(*kind),
-                    TypeExpressionTemplate::Resolved(ty) => match values.type_data(*ty).as_ref() {
+                    TypeExpressionTemplate::Resolved(ty) => match values.type_data(*ty) {
                         TypeData::Borrow { kind, .. } => Some(*kind),
                         _ => None,
                     },

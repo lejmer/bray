@@ -77,7 +77,7 @@ pub(super) fn immutable_field_accesses<C: CheckerRequestContext + ?Sized>(
                 .map(|prefix| request.semantic_values().type_data(prefix.reached_type()));
 
             if let Some(stored_type) = stored_type
-                && let TypeData::Borrow { target, .. } = stored_type.as_ref()
+                && let TypeData::Borrow { target, .. } = stored_type
                 && (index + 1 < projections.len() || *target == record.reached_type())
             {
                 // Crossing a borrow uses its target authority, not permission to replace its slot.
@@ -196,7 +196,7 @@ where
         TypeExpressionTemplate::Resolved(ty) => {
             let data = request.semantic_values().type_data(*ty);
 
-            let TypeData::Callable(callable) = data.as_ref() else {
+            let TypeData::Callable(callable) = data else {
                 panic!(
                     "A callable declaration's resolved type is not callable. in parameter_modes, callable: {:?}",
                     callable_symbol

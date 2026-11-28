@@ -443,7 +443,7 @@ where
 
     let deferred_template = contracts
         .deferred_execution()
-        .map(|deferred| request.semantic_values().dependency_contract_template_data(deferred));
+        .map(|deferred| request.semantic_values().shared_dependency_contract_template_data(deferred));
 
     let deferred = deferred_template.as_ref()
         .map(|deferred| {
@@ -498,7 +498,7 @@ where
         BoundCallableTarget::Indirect(ty) => {
             let data = request.semantic_values().type_data(ty);
 
-            let TypeData::Callable(callable) = data.as_ref() else {
+            let TypeData::Callable(callable) = data else {
                 panic!("Semantic-selection inputs do not describe the requested bound unit or operation category. in callable_dependency_contracts");
             };
 
@@ -524,7 +524,7 @@ where
         TypeExpressionTemplate::Resolved(ty) => {
             let data = request.semantic_values().type_data(*ty);
 
-            let TypeData::Callable(callable) = data.as_ref() else {
+            let TypeData::Callable(callable) = data else {
                 panic!(
                     "Semantic-selection inputs do not describe the requested bound unit or operation category. in callable_type_dependencies"
                 );

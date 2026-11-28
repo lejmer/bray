@@ -71,7 +71,7 @@ pub(super) fn selected_condition(
                 );
 
                 let condition = condition.argument_value(matches!(
-                    values.type_data(argument.ty()).as_ref(),
+                    values.type_data(argument.ty()),
                     bray_symbols::TypeData::Borrow { .. }
                 ));
 
@@ -134,7 +134,7 @@ pub(crate) fn selected_call_condition(
 
         if let Some(receiver) = call.receiver() {
             arguments[0] = arguments[0].clone().argument_value(matches!(
-                values.type_data(receiver.target_type()).as_ref(),
+                values.type_data(receiver.target_type()),
                 bray_symbols::TypeData::Borrow { .. }
             ));
         }
@@ -153,7 +153,7 @@ pub(crate) fn selected_call_condition(
                 + usize::from(call.receiver().is_some());
 
             arguments[index] = arguments[index].clone().argument_value(matches!(
-                values.type_data(ty).as_ref(),
+                values.type_data(ty),
                 bray_symbols::TypeData::Borrow { .. }
             ));
         }
@@ -206,7 +206,7 @@ pub(crate) fn selected_call_condition(
             arguments,
             match call.resolution().result() {
                 bray_bound_tree::BoundCallResult::Immediate(ty)
-                    if matches!(values.type_data(ty).as_ref(), bray_symbols::TypeData::Borrow { .. }) => Some(ty),
+                    if matches!(values.type_data(ty), bray_symbols::TypeData::Borrow { .. }) => Some(ty),
                 _ => None,
             },
         );

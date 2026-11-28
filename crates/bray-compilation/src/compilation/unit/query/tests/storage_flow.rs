@@ -136,7 +136,7 @@ fn repeated_scoped_exit_operations_capture_the_actual_borrow_separately() {
 
             let ty = plan.value().identity_type(id).expect("parameter has its checked type");
 
-            matches!(values.type_data(ty).as_ref(), bray_symbols::TypeData::Borrow { .. }).then(|| {
+            matches!(values.type_data(ty), bray_symbols::TypeData::Borrow { .. }).then(|| {
                 bray_bound_tree::StorageOrigin::entry(bray_bound_tree::StoragePath::root(id), bray_symbols::DependencyReferenceKind::Borrow)
             })
         }).collect::<std::collections::BTreeSet<_>>();

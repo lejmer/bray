@@ -1074,14 +1074,14 @@ mod tests {
 
         let parameter_type = binding_context.semantic_values.type_data(parameter_type);
 
-        let bray_symbols::TypeData::Array { length, .. } = parameter_type.as_ref() else {
+        let bray_symbols::TypeData::Array { length, .. } = parameter_type else {
             panic!("imported parameter must retain its array type");
         };
 
         let length = binding_context.semantic_values.constant_term_data(*length);
 
         assert!(matches!(
-            length.as_ref(),
+            length,
             bray_symbols::ConstantTermData::Parameter(_)
         ));
 

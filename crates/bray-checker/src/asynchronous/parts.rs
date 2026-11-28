@@ -88,7 +88,7 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
         let mut requires_whole_value = false;
         let mut destructor_owns_parts = false;
 
-        let children = match data.as_ref() {
+        let children = match data {
             TypeData::OwnedIndirection { storage, target } => {
                 let Some(borrow) = self.storage_call(*storage, *target, "StorageBorrowMut")? else {
                     return Ok(false);
@@ -288,7 +288,7 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
             return Ok(false);
         }
 
-        match self.request.semantic_values().type_data(ty).as_ref() {
+        match self.request.semantic_values().type_data(ty) {
             TypeData::Named { definition, substitution } => self.owns_hidden_cleanup(ty, *definition, *substitution)
                 .map(|hidden| !hidden),
             _ => Ok(false),

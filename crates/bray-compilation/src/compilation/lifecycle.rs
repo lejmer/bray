@@ -24,7 +24,7 @@ impl Compilation {
         let TypeData::Named {
             definition,
             substitution,
-        } = data.as_ref()
+        } = data
         else {
             return Ok(DiagnosticResult::without_diagnostics(None));
         };

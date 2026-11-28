@@ -358,7 +358,7 @@ fn collect_compiler_known_operations<C>(
             let mut receiver_type = receiver.ty();
 
             while let TypeData::Borrow { target, .. } =
-                request.semantic_values().type_data(receiver_type).as_ref()
+                request.semantic_values().type_data(receiver_type)
             {
                 receiver_type = *target;
             }

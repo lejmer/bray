@@ -158,7 +158,7 @@ impl OperationEffects {
 
             let ty = request.semantic_values().type_data(access.reached_type());
 
-            if matches!(ty.as_ref(), bray_symbols::TypeData::Borrow { .. }) {
+            if matches!(ty, bray_symbols::TypeData::Borrow { .. }) {
                 let owner = match storage
                     .root_identity(plan.access())
                     .and_then(|root| storage.identity(root))
@@ -207,7 +207,7 @@ impl OperationEffects {
 
             if ty.is_some_and(|ty| {
                 matches!(
-                    request.semantic_values().type_data(ty).as_ref(),
+                    request.semantic_values().type_data(ty),
                     bray_symbols::TypeData::Borrow { .. }
                 )
             }) {

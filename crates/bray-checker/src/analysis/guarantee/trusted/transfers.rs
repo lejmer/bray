@@ -286,7 +286,7 @@ pub(super) fn check_witness_transfers<C: CheckerRequestContext + ?Sized>(
             .reached_type();
 
         if matches!(
-            request.semantic_values().type_data(ty).as_ref(),
+            request.semantic_values().type_data(ty),
             bray_symbols::TypeData::Borrow { .. }
         ) {
             continue;

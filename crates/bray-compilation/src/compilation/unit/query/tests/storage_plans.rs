@@ -607,12 +607,12 @@ fn implementation_self_parameter_storage_uses_the_checked_body_type() {
 
             let data = values.type_data(ty);
 
-            let TypeData::Borrow { target, .. } = data.as_ref() else {
+            let TypeData::Borrow { target, .. } = data else {
                 panic!("parameter must remain borrowed: {data:?}");
             };
 
             assert!(matches!(
-                values.type_data(*target).as_ref(),
+                values.type_data(*target),
                 TypeData::Named { .. }
             ));
 

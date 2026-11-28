@@ -45,7 +45,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
 
         if let Some(receiver) = self.borrowed_input_receiver(site) {
             if self.types.expression(receiver).is_some_and(|ty| {
-                matches!(self.request.semantic_values().type_data(ty.ty()).as_ref(),
+                matches!(self.request.semantic_values().type_data(ty.ty()),
                     bray_symbols::TypeData::Borrow { .. })
             }) {
                 // Implicit receiver borrowing reaches the existing referent. The
@@ -151,7 +151,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
 
         if kind == DependencyRequirementKind::ValueDependencies
             || matches!(
-                self.request.semantic_values().type_data(ty).as_ref(),
+                self.request.semantic_values().type_data(ty),
                 bray_symbols::TypeData::Borrow { .. }
             )
         {

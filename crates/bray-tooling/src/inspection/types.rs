@@ -58,7 +58,7 @@ impl InspectionType {
 
         let data = semantic_values.type_data(ty);
 
-        let type_kind = type_data_kind(data.as_ref());
+        let type_kind = type_data_kind(data);
         let text = formatter.ty(ty, 0)?;
 
         Ok(Self {
@@ -209,7 +209,7 @@ impl<'model> TypeFormatter<'model> {
 
         let data = self.semantic_values.type_data(ty);
 
-        match data.as_ref() {
+        match data {
             TypeData::Error => Ok(String::from("<error>")),
             TypeData::ExactInteger { bits, signed } => {
                 Ok(format!("<exact {}{bits}>", if *signed { "i" } else { "u" }))

@@ -226,7 +226,7 @@ where
                             {
                                 let data = self.request.semantic_values().type_data(declared);
 
-                                if matches!(data.as_ref(), TypeData::Nullable(contained) if *contained == subject.ty)
+                                if matches!(data, TypeData::Nullable(contained) if *contained == subject.ty)
                                 {
                                     subject.ty = declared;
                                 }
@@ -552,7 +552,7 @@ where
 
         matched.ty = self.request.semantic_values().unborrowed_type(matched.ty);
 
-        let data = self.request.semantic_values().type_data(matched.ty);
+        let data = self.request.semantic_values().shared_type_data(matched.ty);
 
         (matched, data)
     }

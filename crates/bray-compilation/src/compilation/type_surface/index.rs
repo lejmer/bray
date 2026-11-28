@@ -122,7 +122,7 @@ impl Compilation {
 
             let data = binding_context.semantic_values().type_data(subject);
 
-            let TypeData::Named { definition, .. } = data.as_ref() else {
+            let TypeData::Named { definition, .. } = data else {
                 continue;
             };
 

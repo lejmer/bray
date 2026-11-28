@@ -62,7 +62,7 @@ pub(in crate::compilation::product) fn closed_array_length(
 ) -> Result<u64, CodegenPreparationError> {
     let term = values.constant_term_data(term_id);
 
-    match term.as_ref() {
+    match term {
         ConstantTermData::Typed { term, .. } => closed_array_length(values, *term),
         ConstantTermData::Value(value) => {
             let data = values.constant_value_data(*value);

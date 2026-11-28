@@ -105,7 +105,7 @@ impl Lowerer<'_> {
 
                     let place_data = lowerer.input.semantic_values().type_data(place.ty());
 
-                    if let TypeData::Borrow { target, .. } = place_data.as_ref()
+                    if let TypeData::Borrow { target, .. } = place_data
                         && expression_type == *target
                     {
                         place = MirPlace::new(
@@ -124,8 +124,7 @@ impl Lowerer<'_> {
                     lowerer
                         .input
                         .semantic_values()
-                        .type_data(place.ty())
-                        .as_ref(),
+                        .type_data(place.ty()),
                     TypeData::Borrow { .. }
                 );
 

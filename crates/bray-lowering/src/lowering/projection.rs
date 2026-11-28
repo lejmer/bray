@@ -13,7 +13,7 @@ impl Lowerer<'_> {
         loop {
             let data = self.input.semantic_values().type_data(source_type);
 
-            let TypeData::Borrow { target, .. } = data.as_ref() else {
+            let TypeData::Borrow { target, .. } = data else {
                 return source_type;
             };
 

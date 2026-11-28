@@ -315,7 +315,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                 let values = self.request.semantic_values();
 
-                let input_borrow_kind = match values.type_data(input.ty(values)).as_ref() {
+                let input_borrow_kind = match values.type_data(input.ty(values)) {
                     bray_symbols::TypeData::Borrow { kind, .. } => Some(*kind),
                     _ => None,
                 };
@@ -670,8 +670,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     matches!(
                         self.request
                             .semantic_values()
-                            .type_data(input.ty(self.request.semantic_values()))
-                            .as_ref(),
+                            .type_data(input.ty(self.request.semantic_values())),
                         bray_symbols::TypeData::Borrow {
                             kind: bray_symbols::BorrowKind::Mutable,
                             ..
@@ -882,7 +881,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let values = self.request.semantic_values();
 
         let selection = if let DependencySubjectRoot::StaticInstance(id, _) = root {
-            Some(values.static_reference(id))
+            Some(values.shared_static_reference(id))
         } else {
             None
         };

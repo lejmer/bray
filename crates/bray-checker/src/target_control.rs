@@ -663,7 +663,7 @@ where
             None => false,
         },
         InlineAssemblyOperandKind::Symbol => matches!(
-            request.semantic_values().type_data(ty).as_ref(),
+            request.semantic_values().type_data(ty),
             TypeData::Callable(_)
         ),
         InlineAssemblyOperandKind::Memory => matches!(
@@ -757,7 +757,7 @@ where
 {
     let data = request.semantic_values().type_data(ty);
 
-    let TypeData::Callable(callable) = data.as_ref() else {
+    let TypeData::Callable(callable) = data else {
         return false;
     };
 
@@ -773,7 +773,7 @@ where
 {
     let data = request.semantic_values().type_data(ty);
 
-    match data.as_ref() {
+    match data {
         TypeData::Tuple(elements) => Some(elements.to_vec()),
         _ if crate::representation::type_representation(request, ty)
             == Some(RepresentationRole::Unit) =>

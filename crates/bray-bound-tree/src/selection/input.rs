@@ -187,7 +187,7 @@ impl SemanticSelection {
             .filter_map(|input| {
                 let ty = values.type_data(input.ty(values));
 
-                let bray_symbols::TypeData::Borrow { target, .. } = ty.as_ref() else {
+                let bray_symbols::TypeData::Borrow { target, .. } = ty else {
                     return None;
                 };
 

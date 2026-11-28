@@ -283,7 +283,7 @@ fn native_static_type_is_incomplete(
         TypeExpressionTemplate::Resolved(ty) => {
             let data = compilation.semantic_value_store()?.type_data(*ty);
 
-            let TypeData::Named { definition, .. } = data.as_ref() else {
+            let TypeData::Named { definition, .. } = data else {
                 return Ok(false);
             };
 

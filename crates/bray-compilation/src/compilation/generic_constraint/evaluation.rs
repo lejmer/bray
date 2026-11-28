@@ -271,7 +271,7 @@ impl Compilation {
             checker_result(DefaultConstantEvaluator.evaluate_constant(request, &input))?.map(Some)
         } else {
             checker_result(DefaultConstantChecker.check_constant_term(request, &input))?.map(
-                |term| match values.constant_term_data(term).as_ref() {
+                |term| match values.constant_term_data(term) {
                     bray_symbols::ConstantTermData::Value(value) => Some(*value),
                     _ => None,
                 },

@@ -178,7 +178,7 @@ where
     fn resolve_uncached(&mut self, ty: TypeId) -> CheckerQueryResult<bool, C::UpstreamError> {
         let data = self.context.semantic_values().type_data(ty);
 
-        match data.as_ref() {
+        match data {
             TypeData::Error | TypeData::ExactInteger { .. } => Ok(true),
             TypeData::Borrow {
                 kind: BorrowKind::Shared,

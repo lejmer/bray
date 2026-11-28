@@ -631,7 +631,7 @@ where
     ) -> RepresentationQueryResult<C, MemberRepresentation> {
         let data = self.context.semantic_values().type_data(ty);
 
-        match data.as_ref() {
+        match data {
             TypeData::ExactInteger { .. } => Ok(MemberRepresentation::SCALAR),
             TypeData::Error => Ok(MemberRepresentation::recovered_invalid()),
             TypeData::Named {
@@ -814,7 +814,7 @@ where
 
         let data = self.context.semantic_values().type_data(element);
 
-        let actual = match data.as_ref() {
+        let actual = match data {
             TypeData::TypeParameter(_) => return Ok(()),
             _ => role
                 .and_then(crate::diagnostic::diagnostic_representation)

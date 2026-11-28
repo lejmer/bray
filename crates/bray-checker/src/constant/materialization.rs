@@ -30,7 +30,7 @@ pub(super) fn nonmaterializable_type<C: CheckerRequestContext + ?Sized>(
     let values = context.semantic_values();
     let type_data = values.type_data(ty);
 
-    match type_data.as_ref() {
+    match type_data {
         TypeData::Named { definition, .. } => {
             let role = type_representation_for_context(context, ty);
 

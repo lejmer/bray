@@ -236,7 +236,7 @@ impl Compilation {
         let ty = super::resolved_input_type(self, template)?;
         let data = self.semantic_value_store()?.type_data(ty);
 
-        let bray_symbols::TypeData::Callable(callable_type) = data.as_ref() else {
+        let bray_symbols::TypeData::Callable(callable_type) = data else {
             panic!("anonymous const body has a callable type");
         };
 

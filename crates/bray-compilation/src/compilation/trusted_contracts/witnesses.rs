@@ -90,7 +90,7 @@ impl Compilation {
 
                 let ty = values.substitute_type(ty, *substitution);
 
-                let owns_authority = match values.type_data(ty?).as_ref() {
+                let owns_authority = match values.type_data(ty?) {
                     bray_symbols::TypeData::Named { definition, .. } => {
                         let role = match definition {
                             bray_symbols::NamedTypeSymbolId::Struct(symbol) => {
@@ -208,7 +208,7 @@ impl Compilation {
 
                             let ty = values.substitute_type(ty, *substitution)?;
 
-                            if matches!(values.type_data(ty).as_ref(),
+                            if matches!(values.type_data(ty),
                                 bray_symbols::TypeData::Named { definition, .. }
                                 if matches!(crate::compilation::foreign::compiler_known_representation(self, *definition),
                                     Some(bray_compiler_known::RepresentationRole::RawPointer
@@ -269,7 +269,7 @@ impl Compilation {
         let ty = values.unborrowed_type(ty);
         let data = values.type_data(ty);
 
-        let bray_symbols::TypeData::Named { definition, .. } = data.as_ref() else {
+        let bray_symbols::TypeData::Named { definition, .. } = data else {
             return Ok(false);
         };
 
@@ -350,7 +350,7 @@ impl Compilation {
 
         let values = self.semantic_value_store()?;
 
-        if !matches!(values.type_data(ty).as_ref(), bray_symbols::TypeData::Named { definition, .. }
+        if !matches!(values.type_data(ty), bray_symbols::TypeData::Named { definition, .. }
             if crate::compilation::foreign::compiler_known_representation(self, *definition).is_some_and(|role|
                 role.numeric_kind().is_some()
                     || matches!(role, bray_compiler_known::RepresentationRole::RawPointer

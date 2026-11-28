@@ -57,14 +57,14 @@ pub(in crate::compilation::foreign) fn callable_surface(
         TypeExpressionTemplate::Resolved(ty) => {
             let data = values.type_data(*ty);
 
-            let TypeData::Callable(callable) = data.as_ref() else {
+            let TypeData::Callable(callable) = data else {
                 // The failure outlives this semantic-store read and therefore retains the
                 // immutable semantic payload independently.
                 panic!(
                     "foreign UnexpectedSemanticType construction failed: ty={:?}, expected={:?}, actual={:?}",
                     *ty,
                     ForeignTypeKind::Callable,
-                    data.as_ref()
+                    data
                 );
             };
 
@@ -575,7 +575,7 @@ fn type_has_representation(
 
     let data = values.type_data(ty);
 
-    let TypeData::Named { definition, .. } = data.as_ref() else {
+    let TypeData::Named { definition, .. } = data else {
         return Ok(false);
     };
 
@@ -605,7 +605,7 @@ fn raw_pointer_target(
     let TypeData::Named {
         definition,
         substitution,
-    } = data.as_ref()
+    } = data
     else {
         return Ok(None);
     };
@@ -707,7 +707,7 @@ pub(in crate::compilation) fn c_struct_matches(
     let TypeData::Named {
         definition: NamedTypeSymbolId::Struct(structure),
         substitution,
-    } = data.as_ref()
+    } = data
     else {
         return Ok(false);
     };
@@ -801,7 +801,7 @@ pub(in crate::compilation) fn abi_type_matches(
             let TypeData::Array {
                 element: actual_element,
                 length: actual_length,
-            } = data.as_ref()
+            } = data
             else {
                 return Ok(false);
             };
@@ -840,7 +840,7 @@ fn platform_status_matches(
     let TypeData::Named {
         definition: NamedTypeSymbolId::Struct(structure),
         substitution,
-    } = data.as_ref()
+    } = data
     else {
         return Ok(false);
     };
@@ -943,7 +943,7 @@ fn foreign_aggregate_alignment_is_supported(
         TypeExpressionTemplate::Resolved(ty) => {
             let data = compilation.semantic_value_store()?.type_data(*ty);
 
-            let TypeData::Named { definition, .. } = data.as_ref() else {
+            let TypeData::Named { definition, .. } = data else {
                 return Ok(true);
             };
 
@@ -980,7 +980,7 @@ pub(in crate::compilation::foreign) fn foreign_type_is_supported(
         TypeExpressionTemplate::Resolved(ty) => {
             let data = compilation.semantic_value_store()?.type_data(*ty);
 
-            foreign_type_data_is_supported(compilation, data.as_ref(), abi, cancellation)
+            foreign_type_data_is_supported(compilation, data, abi, cancellation)
         }
         TypeExpressionTemplate::Named { definition, .. } => {
             named_type_is_supported(compilation, *definition, abi, cancellation)
@@ -1101,7 +1101,7 @@ fn is_unit_template(
     let data = compilation.semantic_value_store()?.type_data(*ty);
 
     Ok(matches!(
-        data.as_ref(),
+        data,
         TypeData::Named { definition, .. }
             if *definition == NamedTypeSymbolId::Struct(unit)
     ))

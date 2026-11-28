@@ -22,7 +22,6 @@ impl Lowerer<'_> {
             .input
             .semantic_values()
             .type_data(conversion.source_type())
-            .as_ref()
         {
             TypeData::Tuple(_) => self
                 .convert_tuple_operand(expression, current, source, operand, conversion, children),

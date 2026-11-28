@@ -290,7 +290,7 @@ fn released_buffer_type(
             _ => None,
         })?;
 
-    match values.type_data(pointer).as_ref() {
+    match values.type_data(pointer) {
         bray_symbols::TypeData::Borrow { target, .. } => Some(*target),
         _ => None,
     }

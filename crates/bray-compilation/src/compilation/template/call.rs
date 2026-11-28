@@ -618,7 +618,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         for (ordinal, input) in inputs.iter().enumerate() {
             if !matches!(
-                self.context.semantic_values().type_data(input.ty).as_ref(),
+                self.context.semantic_values().type_data(input.ty),
                 bray_symbols::TypeData::Borrow {
                     kind: bray_symbols::BorrowKind::Mutable,
                     ..

@@ -156,7 +156,7 @@ impl Compilation {
         let TypeData::Named {
             definition: NamedTypeSymbolId::Union(union),
             substitution,
-        } = data.as_ref()
+        } = data
         else {
             return Ok(None);
         };
@@ -211,7 +211,7 @@ impl Compilation {
         let TypeData::Named {
             definition: NamedTypeSymbolId::Union(union),
             substitution,
-        } = data.as_ref()
+        } = data
         else {
             return Ok(ContextualVariantTarget::ExpectedTypeIsNotUnion);
         };

@@ -215,7 +215,7 @@ impl AvailableCompilerKnownSymbols {
         let crate::TypeData::Named {
             definition: candidate,
             substitution,
-        } = data.as_ref()
+        } = data
         else {
             return None;
         };
@@ -262,7 +262,7 @@ impl AvailableCompilerKnownSymbols {
     ) -> Option<RepresentationRole> {
         let data = values.type_data(ty);
 
-        let crate::TypeData::Named { definition, .. } = data.as_ref() else {
+        let crate::TypeData::Named { definition, .. } = data else {
             return None;
         };
 
@@ -356,7 +356,7 @@ impl AvailableCompilerKnownSymbols {
     ) -> Option<([TypeId; 2], CompilerKnownResultRepresentation)> {
         let data = values.type_data(ty);
 
-        let TypeData::Named { definition: NamedTypeSymbolId::Union(definition), substitution } = data.as_ref() else {
+        let TypeData::Named { definition: NamedTypeSymbolId::Union(definition), substitution } = data else {
             return None;
         };
 

@@ -587,7 +587,7 @@ fn type_exposes_internal(
 ) -> Option<AnySymbolId> {
     let data = semantic_values.type_data(ty);
 
-    match data.as_ref() {
+    match data {
         TypeData::ExactInteger { .. } => {
             panic!("internal exact integer cannot enter a public declaration surface")
         }
@@ -683,7 +683,7 @@ fn constant_term_exposes_internal(
 ) -> Option<AnySymbolId> {
     let data = semantic_values.constant_term_data(term);
 
-    match data.as_ref() {
+    match data {
         ConstantTermData::Typed { term, ty } => {
             pending.push(SemanticValueDependency::ConstantTerm(*term));
             pending.push(SemanticValueDependency::Type(*ty));

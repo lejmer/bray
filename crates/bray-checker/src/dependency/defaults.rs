@@ -292,7 +292,7 @@ fn default_borrows_argument_storage<C: CheckerRequestContext + ?Sized>(
     for projection in subject.projections() {
         let data = request.semantic_values().type_data(ty);
 
-        if matches!(data.as_ref(), bray_symbols::TypeData::Borrow { .. }) {
+        if matches!(data, bray_symbols::TypeData::Borrow { .. }) {
             return Ok(false);
         }
 

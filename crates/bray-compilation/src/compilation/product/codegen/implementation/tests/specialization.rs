@@ -195,7 +195,7 @@ fn concrete_generic_instances_realize_signatures_and_layouts() {
 
             let data = values.type_data(*ty);
 
-            assert!(!matches!(data.as_ref(), TypeData::TypeParameter(_)));
+            assert!(!matches!(data, TypeData::TypeParameter(_)));
 
             saw_concrete_generic_signature |= matches!(
                 instance.key().specialization(),

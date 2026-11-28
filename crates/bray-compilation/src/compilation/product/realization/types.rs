@@ -97,7 +97,7 @@ impl Compilation {
                 cancellation,
             )?;
 
-            while let TypeData::Borrow { target, .. } = values.type_data(ty).as_ref() {
+            while let TypeData::Borrow { target, .. } = values.type_data(ty) {
                 demanded.insert(*target);
                 ty = *target;
             }
@@ -454,7 +454,7 @@ impl Compilation {
 
         let data = values.type_data(ty);
 
-        match data.as_ref() {
+        match data {
             TypeData::ContextualSelf(SelfTypeContext::NamedType(definition)) => {
                 let binding = self.binding_context(cancellation)?;
                 let declared = open_named_type(&binding, *definition)?;
@@ -486,7 +486,7 @@ impl Compilation {
         let data = values.type_data(ty);
 
         let TypeData::ContextualSelf(SelfTypeContext::Implementation(implementation)) =
-            data.as_ref()
+            data
         else {
             return Ok(ty);
         };
@@ -514,7 +514,7 @@ impl Compilation {
             };
 
         if !matches!(
-            values.constant_term_data(term).as_ref(),
+            values.constant_term_data(term),
             bray_symbols::ConstantTermData::DefinitionApplication { .. }
                 | bray_symbols::ConstantTermData::TraitConstant { .. }
         ) {
@@ -539,7 +539,7 @@ impl Compilation {
 
         let mut hint = instance.and_then(ConcreteCodegenInstance::contextual_self_witness);
 
-        if let bray_symbols::ConstantTermData::TraitConstant { requirement, .. } = data.as_ref()
+        if let bray_symbols::ConstantTermData::TraitConstant { requirement, .. } = data
             && let Some(instance) = instance
         {
             hint = crate::compilation::implementation::matching_implementation_witness(
@@ -662,7 +662,7 @@ impl Compilation {
 
         let data = values.type_data(ty);
 
-        let mapping = match data.as_ref() {
+        let mapping = match data {
             TypeData::ExactInteger { bits, signed } => {
                 let scalar = match bits.get() {
                     1..=8 => bray_target::TargetScalarKind::I8,
@@ -764,7 +764,7 @@ impl Compilation {
                 let pointee_data = values.type_data(*pointee);
 
                 if matches!(
-                    pointee_data.as_ref(),
+                    pointee_data,
                     TypeData::Slice(_) | TypeData::TraitView(_)
                 ) {
                     self.codegen_indirection_type(
@@ -936,7 +936,7 @@ impl Compilation {
 
                 if let Some((_, flexible)) = fields.last()
                     && let TypeData::FlexibleArray(element) =
-                        self.semantic_value_store()?.type_data(*flexible).as_ref()
+                        self.semantic_value_store()?.type_data(*flexible)
                 {
                     return self.codegen_flexible_aggregate_type(
                         ty,

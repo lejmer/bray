@@ -98,7 +98,7 @@ where
 
                     calls.push(contribution);
 
-                    if matches!(request.semantic_values().type_data(signature.callable_type()).as_ref(),
+                    if matches!(request.semantic_values().type_data(signature.callable_type()),
                         bray_symbols::TypeData::Callable(callable) if callable.execution() == bray_symbols::CallableExecution::Asynchronous)
                     {
                         let mut contribution = BodyBehaviorCall::new(

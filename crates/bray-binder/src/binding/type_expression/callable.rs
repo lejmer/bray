@@ -325,7 +325,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
                 TypeExpressionTemplate::Resolved(ty) => {
                     let data = self.semantic_values.type_data(ty);
 
-                    let TypeData::Callable(callable) = data.as_ref() else {
+                    let TypeData::Callable(callable) = data else {
                         panic!("bound callable type must retain its shape");
                     };
 
@@ -506,7 +506,7 @@ fn callable_template_abi<Upstream>(
         TypeExpressionTemplate::Resolved(ty) => {
             let data = values.type_data(*ty);
 
-            let TypeData::Callable(callable) = data.as_ref() else {
+            let TypeData::Callable(callable) = data else {
                 return Err(BindingQueryError::Binding(
                     BindingError::CallableTypeExpected { source, ty: *ty },
                 ));

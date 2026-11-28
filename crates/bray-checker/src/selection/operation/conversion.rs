@@ -12,7 +12,7 @@ pub(in crate::selection) fn implicit_input_conversion<C: CheckerRequestContext +
 ) -> Option<SelectedConversion> {
     let kind = if source == target {
         ConversionTarget::Identity
-    } else if matches!(request.semantic_values().type_data(target).as_ref(),
+    } else if matches!(request.semantic_values().type_data(target),
         TypeData::Nullable(contained) if *contained == source)
     {
         ConversionTarget::NullablePresent
@@ -108,7 +108,7 @@ where
             ConversionTarget::NullablePresent => {
                 let target = request.semantic_values().type_data(target);
 
-                matches!(target.as_ref(), TypeData::Nullable(contained) if *contained == source)
+                matches!(target, TypeData::Nullable(contained) if *contained == source)
             }
             ConversionTarget::BuiltInScalar => {
                 scalar_conversion_is_valid(request.context(), source, target)
@@ -154,7 +154,7 @@ pub fn callable_contract_conversion_is_valid(
     let target = values.type_data(target);
 
     let (TypeData::Callable(source), TypeData::Callable(target)) =
-        (source.as_ref(), target.as_ref())
+        (source, target)
     else {
         return false;
     };
@@ -429,7 +429,7 @@ where
 
     let target_data = request.semantic_values().type_data(target);
 
-    let expected = match (source_data.as_ref(), target_data.as_ref()) {
+    let expected = match (source_data, target_data) {
         (TypeData::Tuple(source), TypeData::Tuple(target)) if source.len() == target.len() => {
             source
                 .iter()

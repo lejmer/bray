@@ -263,7 +263,7 @@ where
         TypeExpressionTemplate::Resolved(ty) => {
             let data = request.semantic_values().type_data(*ty);
 
-            let TypeData::Callable(callable) = data.as_ref() else {
+            let TypeData::Callable(callable) = data else {
                 panic!(
                     "Semantic-selection inputs do not describe the requested bound unit or operation category. in callback_state_problem"
                 );

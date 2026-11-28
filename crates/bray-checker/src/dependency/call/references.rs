@@ -329,7 +329,7 @@ fn prepare_stored_value_paths<'a>(
             for _ in 0..endpoint.dereferences() {
                 let data = values.type_data(ty);
 
-                let bray_symbols::TypeData::Borrow { kind, target } = data.as_ref() else { return None; };
+                let bray_symbols::TypeData::Borrow { kind, target } = data else { return None; };
 
                 ty = *target;
                 targets.push((*kind, ty));
@@ -491,7 +491,7 @@ fn returned_values<C: CheckerRequestContext + ?Sized>(
                 .value().expect("checked owning return retains its output component type");
         }
 
-        let borrowed = matches!(request.semantic_values().type_data(output_type).as_ref(), bray_symbols::TypeData::Borrow { .. });
+        let borrowed = matches!(request.semantic_values().type_data(output_type), bray_symbols::TypeData::Borrow { .. });
 
         let (root, path) = returned_input_path(
             request,
@@ -521,7 +521,7 @@ fn returned_input_path<C: CheckerRequestContext + ?Sized>(
     let mut projections = Vec::new();
 
     let ordinal = loop {
-        match values.constant_term_data(term).as_ref() {
+        match values.constant_term_data(term) {
             ConstantTermData::CallableArgument(ordinal) => break ordinal.raw(),
             ConstantTermData::Projection(projection) => {
                 projections.push(projection.kind());

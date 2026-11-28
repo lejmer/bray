@@ -17,7 +17,7 @@ impl Compilation {
 
         let data = values.type_data(ty);
 
-        let TypeData::Named { substitution, .. } = data.as_ref() else {
+        let TypeData::Named { substitution, .. } = data else {
             return Ok(None);
         };
 
@@ -99,7 +99,7 @@ impl Compilation {
 
         let callable_type = values.type_data(signature.callable_type());
 
-        let TypeData::Callable(callable_type) = callable_type.as_ref() else {
+        let TypeData::Callable(callable_type) = callable_type else {
             panic!(
                 "checked storage operation {member:?} retains callable type {:?}, got {callable_type:?}",
                 signature.callable_type()

@@ -100,7 +100,7 @@ where
         let TypeData::Named {
             definition: NamedTypeSymbolId::Union(union),
             ..
-        } = input.as_ref()
+        } = input
         else {
             return MemberLookupResult::NotFound;
         };

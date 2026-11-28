@@ -154,11 +154,11 @@ where
         if let Some(types) = component_types.get(&target)
             && types.iter().any(|ty| {
                 matches!(
-                    request.semantic_values().type_data(*ty).as_ref(),
+                    request.semantic_values().type_data(*ty),
                     TypeData::Nullable(_) | TypeData::Callable(_) | TypeData::Tuple(_)
-                ) || matches!(request.semantic_values().type_data(*ty).as_ref(),
+                ) || matches!(request.semantic_values().type_data(*ty),
                     TypeData::Borrow { target, .. }
-                        if matches!(request.semantic_values().type_data(*target).as_ref(), TypeData::TraitView(_)))
+                        if matches!(request.semantic_values().type_data(*target), TypeData::TraitView(_)))
             })
         {
             expectations.extend(

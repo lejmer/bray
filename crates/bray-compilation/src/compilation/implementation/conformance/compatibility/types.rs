@@ -52,7 +52,7 @@ pub(super) fn type_templates_are_compatible(
             if let TypeData::Named {
                 definition: required_definition,
                 substitution: required_substitution,
-            } = requirement_data.as_ref()
+            } = requirement_data
             {
                 let Some(fulfillment) = fulfillment.resolved_type() else {
                     return Ok(false);
@@ -63,7 +63,7 @@ pub(super) fn type_templates_are_compatible(
                 let TypeData::Named {
                     definition: provided_definition,
                     substitution: provided_substitution,
-                } = fulfillment_data.as_ref()
+                } = fulfillment_data
                 else {
                     return Ok(false);
                 };
@@ -103,14 +103,14 @@ pub(super) fn type_templates_are_compatible(
                 return Ok(true);
             }
 
-            if let TypeData::Nullable(requirement) = requirement_data.as_ref() {
+            if let TypeData::Nullable(requirement) = requirement_data {
                 let Some(fulfillment) = fulfillment.resolved_type() else {
                     return Ok(false);
                 };
 
                 let fulfillment_data = values.type_data(fulfillment);
 
-                let TypeData::Nullable(fulfillment) = fulfillment_data.as_ref() else {
+                let TypeData::Nullable(fulfillment) = fulfillment_data else {
                     return Ok(false);
                 };
 
@@ -129,7 +129,7 @@ pub(super) fn type_templates_are_compatible(
             if let TypeData::Borrow {
                 kind: requirement_kind,
                 target: requirement,
-            } = requirement_data.as_ref()
+            } = requirement_data
             {
                 let Some(fulfillment) = fulfillment.resolved_type() else {
                     return Ok(false);
@@ -140,7 +140,7 @@ pub(super) fn type_templates_are_compatible(
                 let TypeData::Borrow {
                     kind: fulfillment_kind,
                     target: fulfillment,
-                } = fulfillment_data.as_ref()
+                } = fulfillment_data
                 else {
                     return Ok(false);
                 };
@@ -161,7 +161,7 @@ pub(super) fn type_templates_are_compatible(
                 );
             }
 
-            if let TypeData::TypeValuedMemberProjection { member, .. } = requirement_data.as_ref() {
+            if let TypeData::TypeValuedMemberProjection { member, .. } = requirement_data {
                 let Some(requirement) = type_bindings.get(member) else {
                     return Ok(false);
                 };
@@ -238,7 +238,7 @@ fn nullable_templates_are_compatible(
         TypeExpressionTemplate::Resolved(fulfillment) => {
             let data = values.type_data(*fulfillment);
 
-            let TypeData::Nullable(fulfillment) = data.as_ref() else {
+            let TypeData::Nullable(fulfillment) = data else {
                 return Ok(false);
             };
 

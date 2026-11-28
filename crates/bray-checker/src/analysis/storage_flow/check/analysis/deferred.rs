@@ -86,7 +86,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     };
 
                     let values = self.request.semantic_values();
-                    let borrowed = matches!(values.type_data(ty).as_ref(), bray_symbols::TypeData::Borrow { .. });
+                    let borrowed = matches!(values.type_data(ty), bray_symbols::TypeData::Borrow { .. });
 
                     for target in &targets {
                         let loan = if borrowed { state.memory.reached_borrow_capability(target) } else { loan };

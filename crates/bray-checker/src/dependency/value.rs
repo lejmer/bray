@@ -483,7 +483,7 @@ pub(crate) fn independent_value_type<C: CheckerRequestContext + ?Sized>(
 
         let data = request.semantic_values().type_data(ty);
 
-        let (definition, substitution) = match data.as_ref() {
+        let (definition, substitution) = match data {
             TypeData::Nullable(element) | TypeData::Array { element, .. } => {
                 pending.push(*element);
                 continue;

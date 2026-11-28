@@ -346,7 +346,7 @@ impl DeclaredTypeRepresentation {
         match fields.last().map(DeclaredStructStorageMember::ty) {
             Some(TypeExpressionTemplate::FlexibleArray(_)) => true,
             Some(TypeExpressionTemplate::Resolved(ty)) => {
-                matches!(values.type_data(*ty).as_ref(), TypeData::FlexibleArray(_))
+                matches!(values.type_data(*ty), TypeData::FlexibleArray(_))
             }
             _ => false,
         }

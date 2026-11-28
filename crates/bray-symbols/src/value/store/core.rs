@@ -1,5 +1,5 @@
 use std::sync::{
-    Arc, RwLock, RwLockReadGuard, RwLockWriteGuard,
+    Arc,
     atomic::{AtomicU32, Ordering},
 };
 
@@ -36,7 +36,7 @@ static NEXT_STORE_ID: AtomicU32 = AtomicU32::new(1);
 /// Looking up an unknown ID panics because it violates that compiler contract.
 pub struct SemanticValueStore {
     id: SemanticValueStoreId,
-    tables: RwLock<SemanticTables>,
+    tables: SemanticTables,
 }
 
 impl SemanticValueStore {
@@ -45,7 +45,7 @@ impl SemanticValueStore {
         loop {
             let data = self.type_data(ty);
 
-            let TypeData::Borrow { target, .. } = data.as_ref() else {
+            let TypeData::Borrow { target, .. } = data else {
                 return ty;
             };
 
@@ -141,18 +141,15 @@ impl SemanticValueStore {
     pub fn try_new() -> Result<Self, SemanticValueStoreCreateError> {
         Ok(Self {
             id: next_store_id()?,
-            tables: RwLock::new(SemanticTables::new()),
+            tables: SemanticTables::new(),
         })
     }
 
     /// Creates an independent store that can read values inherited from this store.
     pub fn fork(&self) -> Result<Self, SemanticValueStoreCreateError> {
-        let tables = self.tables();
-
         Ok(Self {
             id: next_store_id()?,
-            // Each semantic table remains shared until the child changes that value category.
-            tables: RwLock::new(tables.clone()),
+            tables: self.tables.fork(),
         })
     }
 
@@ -163,17 +160,10 @@ impl SemanticValueStore {
 
     /// Interns one canonical semantic type.
     pub fn intern_type(&self, data: TypeData) -> Result<TypeId, SemanticValueStoreError> {
-        // Most requests intern an existing value, which needs only shared access.
-        if let Some(id) = self.tables().types.lookup(&data) {
-            return Ok(id);
-        }
-
-        let mut tables = self.tables_mut();
-
         #[cfg(test)]
-        validate_type_data(&tables, self.id, &data);
+        validate_type_data(&self.tables, self.id, &data);
 
-        Arc::make_mut(&mut tables.types).intern(self.id, data)
+        self.tables.types.intern(self.id, data)
     }
 
     /// Interns the open semantic argument represented by one generic parameter.
@@ -192,8 +182,13 @@ impl SemanticValueStore {
     }
 
     /// Returns immutable data for a type issued by this store.
-    pub fn type_data(&self, id: TypeId) -> Arc<TypeData> {
-        self.tables().types.get_shared(self.id, id)
+    pub fn type_data(&self, id: TypeId) -> &TypeData {
+        self.tables.types.get(self.id, id)
+    }
+
+    /// Returns a shared handle to a type issued by this store, for values that outlive the read.
+    pub fn shared_type_data(&self, id: TypeId) -> Arc<TypeData> {
+        Arc::clone(self.tables.types.shared(self.id, id))
     }
 
     /// Interns one canonical fully evaluated constant value.
@@ -201,17 +196,10 @@ impl SemanticValueStore {
         &self,
         data: ConstantValueData,
     ) -> Result<ConstantValueId, SemanticValueStoreError> {
-        // Most requests intern an existing value, which needs only shared access.
-        if let Some(id) = self.tables().constant_values.lookup(&data) {
-            return Ok(id);
-        }
-
-        let mut tables = self.tables_mut();
-
         #[cfg(test)]
-        validate_constant_value_data(&tables, self.id, &data);
+        validate_constant_value_data(&self.tables, self.id, &data);
 
-        Arc::make_mut(&mut tables.constant_values).intern(self.id, data)
+        self.tables.constant_values.intern(self.id, data)
     }
 
     /// Interns the recovery constant value for one semantic type.
@@ -232,8 +220,13 @@ impl SemanticValueStore {
     }
 
     /// Returns immutable data for a constant value issued by this store.
-    pub fn constant_value_data(&self, id: ConstantValueId) -> Arc<ConstantValueData> {
-        self.tables().constant_values.get_shared(self.id, id)
+    pub fn constant_value_data(&self, id: ConstantValueId) -> &ConstantValueData {
+        self.tables.constant_values.get(self.id, id)
+    }
+
+    /// Returns a shared handle to a constant value issued by this store, for values that outlive the read.
+    pub fn shared_constant_value_data(&self, id: ConstantValueId) -> Arc<ConstantValueData> {
+        Arc::clone(self.tables.constant_values.shared(self.id, id))
     }
 
     /// Interns one canonical checked constant term.
@@ -241,36 +234,29 @@ impl SemanticValueStore {
         &self,
         data: ConstantTermData,
     ) -> Result<ConstantTermId, SemanticValueStoreError> {
-        // Most requests intern an existing value, which needs only shared access.
-        if let Some(id) = self.tables().constant_terms.lookup(&data) {
-            return Ok(id);
-        }
-
-        let mut tables = self.tables_mut();
-
         #[cfg(test)]
-        validate_constant_term_data(&tables, self.id, &data);
+        validate_constant_term_data(&self.tables, self.id, &data);
 
-        Arc::make_mut(&mut tables.constant_terms).intern(self.id, data)
+        self.tables.constant_terms.intern(self.id, data)
     }
 
     /// Returns immutable data for a constant term issued by this store.
-    pub fn constant_term_data(&self, id: ConstantTermId) -> Arc<ConstantTermData> {
-        self.tables().constant_terms.get_shared(self.id, id)
+    pub fn constant_term_data(&self, id: ConstantTermId) -> &ConstantTermData {
+        self.tables.constant_terms.get(self.id, id)
     }
 
     /// Returns whether a term has no unresolved inputs or generic arguments.
     ///
     /// Closed terms may still require checked evaluation and can fail during that evaluation.
     pub fn constant_term_is_closed(&self, id: ConstantTermId) -> bool {
-        super::concrete::constant_term_is_closed(&self.tables(), self.id, id)
+        super::concrete::constant_term_is_closed(&self.tables, self.id, id)
     }
 
     /// Returns the integer represented by a checked constant term when it is already known.
     pub fn constant_term_integer(&self, id: ConstantTermId) -> Option<IntegerConstant> {
         let data = self.constant_term_data(id);
 
-        match data.as_ref() {
+        match data {
             ConstantTermData::Typed { term, .. } => self.constant_term_integer(*term),
             ConstantTermData::IntegerLiteral { value, .. } => Some(value.clone()),
             ConstantTermData::Value(value) => {
@@ -290,16 +276,17 @@ impl SemanticValueStore {
     pub fn intern_static_reference(
         &self, selection: crate::StaticReferenceSelection,
     ) -> Result<crate::StaticReferenceId, SemanticValueStoreError> {
-        if let Some(id) = self.tables().statics.lookup(&selection) {
-            return Ok(id);
-        }
-
-        Arc::make_mut(&mut self.tables_mut().statics).intern(self.id, selection)
+        self.tables.statics.intern(self.id, selection)
     }
 
     /// Returns the selected static reference issued by this store.
-    pub fn static_reference(&self, id: crate::StaticReferenceId) -> Arc<crate::StaticReferenceSelection> {
-        self.tables().statics.get_shared(self.id, id)
+    pub fn static_reference(&self, id: crate::StaticReferenceId) -> &crate::StaticReferenceSelection {
+        self.tables.statics.get(self.id, id)
+    }
+
+    /// Returns a shared handle to a static reference issued by this store, for values that outlive the read.
+    pub fn shared_static_reference(&self, id: crate::StaticReferenceId) -> Arc<crate::StaticReferenceSelection> {
+        Arc::clone(self.tables.statics.shared(self.id, id))
     }
 
     /// Interns one canonical ordered generic substitution.
@@ -307,25 +294,18 @@ impl SemanticValueStore {
         &self,
         data: GenericSubstitutionData,
     ) -> Result<GenericSubstitutionId, SemanticValueStoreError> {
-        // Most requests intern an existing value, which needs only shared access.
-        if let Some(id) = self.tables().substitutions.lookup(&data) {
-            return Ok(id);
-        }
-
-        let mut tables = self.tables_mut();
-
         #[cfg(test)]
-        validate_substitution_data(&tables, self.id, &data);
+        validate_substitution_data(&self.tables, self.id, &data);
 
-        Arc::make_mut(&mut tables.substitutions).intern(self.id, data)
+        self.tables.substitutions.intern(self.id, data)
     }
 
     /// Returns immutable data for a generic substitution issued by this store.
     pub fn generic_substitution_data(
         &self,
         id: GenericSubstitutionId,
-    ) -> Arc<GenericSubstitutionData> {
-        self.tables().substitutions.get_shared(self.id, id)
+    ) -> &GenericSubstitutionData {
+        self.tables.substitutions.get(self.id, id)
     }
 
     /// Interns the same inherited generic bindings for a declaration that consumes them.
@@ -341,12 +321,12 @@ impl SemanticValueStore {
 
     /// Returns whether all arguments are closed values without unresolved generic types.
     pub fn substitution_is_concrete(&self, id: GenericSubstitutionId) -> bool {
-        super::concrete::substitution_is_concrete(&self.tables(), self.id, id)
+        super::concrete::substitution_is_concrete(&self.tables, self.id, id)
     }
 
     /// Returns whether a type contains no unresolved generic types or associated projections.
     pub fn type_is_concrete(&self, ty: TypeId) -> bool {
-        super::concrete::type_is_concrete(&self.tables(), self.id, ty)
+        super::concrete::type_is_concrete(&self.tables, self.id, ty)
     }
 
     /// Interns one canonical trait application.
@@ -354,22 +334,15 @@ impl SemanticValueStore {
         &self,
         data: TraitApplicationData,
     ) -> Result<TraitApplicationId, SemanticValueStoreError> {
-        // Most requests intern an existing value, which needs only shared access.
-        if let Some(id) = self.tables().trait_applications.lookup(&data) {
-            return Ok(id);
-        }
-
-        let mut tables = self.tables_mut();
-
         #[cfg(test)]
-        validate_trait_application_data(&tables, self.id, data);
+        validate_trait_application_data(&self.tables, self.id, data);
 
-        Arc::make_mut(&mut tables.trait_applications).intern(self.id, data)
+        self.tables.trait_applications.intern(self.id, data)
     }
 
     /// Returns immutable data for a trait application issued by this store.
-    pub fn trait_application_data(&self, id: TraitApplicationId) -> Arc<TraitApplicationData> {
-        self.tables().trait_applications.get_shared(self.id, id)
+    pub fn trait_application_data(&self, id: TraitApplicationId) -> &TraitApplicationData {
+        self.tables.trait_applications.get(self.id, id)
     }
 
     /// Interns one canonical substituted callable definition.
@@ -377,22 +350,15 @@ impl SemanticValueStore {
         &self,
         data: CallableInstanceData,
     ) -> Result<CallableInstanceId, SemanticValueStoreError> {
-        // Most requests intern an existing value, which needs only shared access.
-        if let Some(id) = self.tables().callable_instances.lookup(&data) {
-            return Ok(id);
-        }
-
-        let mut tables = self.tables_mut();
-
         #[cfg(test)]
-        validate_callable_instance_data(&tables, self.id, data);
+        validate_callable_instance_data(&self.tables, self.id, data);
 
-        Arc::make_mut(&mut tables.callable_instances).intern(self.id, data)
+        self.tables.callable_instances.intern(self.id, data)
     }
 
     /// Returns immutable data for a callable instance issued by this store.
-    pub fn callable_instance_data(&self, id: CallableInstanceId) -> Arc<CallableInstanceData> {
-        self.tables().callable_instances.get_shared(self.id, id)
+    pub fn callable_instance_data(&self, id: CallableInstanceId) -> &CallableInstanceData {
+        self.tables.callable_instances.get(self.id, id)
     }
 
     /// Interns one canonical selected implementation instance.
@@ -400,27 +366,20 @@ impl SemanticValueStore {
         &self,
         data: ImplementationInstanceData,
     ) -> Result<ImplementationInstanceId, SemanticValueStoreError> {
-        // Most requests intern an existing value, which needs only shared access.
-        if let Some(id) = self.tables().implementation_instances.lookup(&data) {
-            return Ok(id);
-        }
-
-        let mut tables = self.tables_mut();
-
         #[cfg(test)]
-        validate_implementation_instance_data(&tables, self.id, data);
+        validate_implementation_instance_data(&self.tables, self.id, data);
 
-        Arc::make_mut(&mut tables.implementation_instances).intern(self.id, data)
+        self.tables.implementation_instances.intern(self.id, data)
     }
 
     /// Returns immutable data for an implementation instance issued by this store.
     pub fn implementation_instance_data(
         &self,
         id: ImplementationInstanceId,
-    ) -> Arc<ImplementationInstanceData> {
-        self.tables()
+    ) -> &ImplementationInstanceData {
+        self.tables
             .implementation_instances
-            .get_shared(self.id, id)
+            .get(self.id, id)
     }
 
     /// Interns one normalized portable dependency-contract template.
@@ -428,17 +387,10 @@ impl SemanticValueStore {
         &self,
         data: DependencyContractTemplateData,
     ) -> Result<DependencyContractTemplateId, SemanticValueStoreError> {
-        // Most requests intern an existing value, which needs only shared access.
-        if let Some(id) = self.tables().dependency_contracts.lookup(&data) {
-            return Ok(id);
-        }
-
-        let mut tables = self.tables_mut();
-
         #[cfg(test)]
-        validate_dependency_template_data(&tables, self.id, &data);
+        validate_dependency_template_data(&self.tables, self.id, &data);
 
-        Arc::make_mut(&mut tables.dependency_contracts).intern(self.id, data)
+        self.tables.dependency_contracts.intern(self.id, data)
     }
 
     /// Returns the dependency-contract template with no requirements.
@@ -452,21 +404,17 @@ impl SemanticValueStore {
     pub fn dependency_contract_template_data(
         &self,
         id: DependencyContractTemplateId,
+    ) -> &DependencyContractTemplateData {
+        self.tables.dependency_contracts.get(self.id, id)
+    }
+
+    /// Returns a shared handle to a dependency-contract template issued by this store, for values that
+    /// outlive the read.
+    pub fn shared_dependency_contract_template_data(
+        &self,
+        id: DependencyContractTemplateId,
     ) -> Arc<DependencyContractTemplateData> {
-        self.tables().dependency_contracts.get_shared(self.id, id)
-    }
-
-    fn tables(&self) -> RwLockReadGuard<'_, SemanticTables> {
-        // Interned entries and their structural index are published under the same lock.
-        self.tables
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-    }
-
-    fn tables_mut(&self) -> RwLockWriteGuard<'_, SemanticTables> {
-        self.tables
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        Arc::clone(self.tables.dependency_contracts.shared(self.id, id))
     }
 }
 
@@ -635,7 +583,7 @@ mod tests {
             Err(error) => panic!("semantic store fork failed: {error:?}"),
         };
 
-        assert_eq!(child.type_data(inherited).as_ref(), &TypeData::Error);
+        assert_eq!(child.type_data(inherited), &TypeData::Error);
 
         let parameter = GenericTypeParameterSymbolId::from_symbol_id(SymbolId::new(9));
 

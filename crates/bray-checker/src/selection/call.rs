@@ -616,7 +616,7 @@ fn callable_type<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let data = request.semantic_values().type_data(callable_type);
+    let data = request.semantic_values().shared_type_data(callable_type);
 
     let TypeData::Callable(_) = data.as_ref() else {
         panic!(
@@ -703,7 +703,7 @@ where
     let data = request.semantic_values().type_data(actual);
 
     matches!(
-        data.as_ref(),
+        data,
         TypeData::Borrow { target, .. } if *target == expected
     )
 }
@@ -823,7 +823,7 @@ fn map_arguments(
                 SelectedConversion::new(actual.ty(), expected, ConversionTarget::Identity)
             }),
             reborrow: parameter_borrows.map_or_else(
-                || match request.semantic_values().type_data(expected).as_ref() {
+                || match request.semantic_values().type_data(expected) {
                     TypeData::Borrow { kind, .. } => Some(*kind),
                     _ => None,
                 },

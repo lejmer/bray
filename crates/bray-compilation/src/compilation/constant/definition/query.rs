@@ -148,7 +148,7 @@ impl Compilation {
     ) -> Result<ConstantReferenceResolution, FactQueryError> {
         let values = self.semantic_value_store()?;
 
-        match values.constant_term_data(term).as_ref() {
+        match values.constant_term_data(term) {
             ConstantTermData::DefinitionApplication {
                 definition,
                 substitution,
@@ -176,7 +176,7 @@ impl Compilation {
 
                 if let Some(witness) = hint
                     && matches!(
-                        values.type_data(requirement.subject()).as_ref(),
+                        values.type_data(requirement.subject()),
                         bray_symbols::TypeData::ContextualSelf(_)
                     )
                 {
@@ -345,7 +345,7 @@ impl Compilation {
 
         let term_data = self.semantic_value_store()?.constant_term_data(term);
 
-        if let ConstantTermData::Value(value) = term_data.as_ref() {
+        if let ConstantTermData::Value(value) = term_data {
             return Ok(Some((ty, ConstantReferenceResolution::Value(*value))));
         }
 
@@ -1292,7 +1292,7 @@ impl Compilation {
                         let term = *normalized.value();
                         let data = values.constant_term_data(term);
 
-                        match data.as_ref() {
+                        match data {
                             ConstantTermData::Value(value) => {
                                 Ok(ConstantReferenceResolution::Value(*value))
                             }
@@ -2289,7 +2289,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("symbolic constant term must be interned: {error:?}"));
 
         assert!(matches!(
-            data.as_ref(),
+            data,
             ConstantTermData::DefinitionApplication { .. }
         ));
 
@@ -2974,7 +2974,7 @@ const RESULT: Holder<i32> = Holder<i32>.make();
     ) -> Arc<ConstantValueData> {
         compilation
             .semantic_value_store()
-            .map(|values| values.constant_value_data(value))
+            .map(|values| values.shared_constant_value_data(value))
             .unwrap_or_else(|error| panic!("constant value must be interned: {error:?}"))
     }
     #[test]

@@ -64,7 +64,7 @@ impl ExecutionCondition {
             bray_symbols::ConstantValueKind::Borrowed(_)
         );
 
-        let value = values.constant_value_data(values.observed_constant_value(value));
+        let value = values.shared_constant_value_data(values.observed_constant_value(value));
 
         let observed = match value.kind() {
             bray_symbols::ConstantValueKind::Boolean(value) => ExecutionCondition::boolean(*value),
@@ -140,17 +140,17 @@ impl ExecutionCondition {
         source: bray_symbols::TypeId,
         target: bray_symbols::TypeId,
     ) -> Self {
-        if matches!(values.type_data(target).as_ref(), bray_symbols::TypeData::Borrow { .. }) {
+        if matches!(values.type_data(target), bray_symbols::TypeData::Borrow { .. }) {
             return self.borrowed();
         }
 
         if source != target
-            && matches!(values.type_data(target).as_ref(), bray_symbols::TypeData::Nullable(element) if *element == source)
+            && matches!(values.type_data(target), bray_symbols::TypeData::Nullable(element) if *element == source)
         {
             // The nullable owns a borrow value, not the reached witness carrier.
             // Retain that distinction when the same view is stored or forwarded.
             let value = if matches!(
-                values.type_data(source).as_ref(),
+                values.type_data(source),
                 bray_symbols::TypeData::Borrow { .. }
             ) && !matches!(self.kind(), K::Borrowed(_))
             {

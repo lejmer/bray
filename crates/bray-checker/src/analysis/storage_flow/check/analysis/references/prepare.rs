@@ -213,7 +213,7 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                 request.view().expression(expression)
                 && array.kind() == bray_bound_tree::BoundStructuredExpressionKind::Array
                 && let bray_symbols::TypeData::Array { element, .. } =
-                    request.semantic_values().type_data(owner).as_ref()
+                    request.semantic_values().type_data(owner)
             {
                 for (ordinal, operand) in array.operands().iter().enumerate() {
                     let ordinal = bray_symbols::SymbolOrdinal::new(

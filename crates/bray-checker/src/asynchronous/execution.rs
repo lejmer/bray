@@ -81,7 +81,7 @@ pub(crate) fn execution_cleanup_dependencies<C: CheckerRequestContext + ?Sized>(
 
         let data = request.semantic_values().type_data(ty);
 
-        match data.as_ref() {
+        match data {
             TypeData::ExactInteger { .. }
             | TypeData::Borrow { .. }
             | TypeData::Callable(_)
@@ -150,7 +150,7 @@ pub(crate) fn execution_cleanup_dependencies<C: CheckerRequestContext + ?Sized>(
                                     .semantic_values()
                                     .type_data(signature.callable_type());
 
-                                let TypeData::Callable(callable_type) = callable_type.as_ref()
+                                let TypeData::Callable(callable_type) = callable_type
                                 else {
                                     valid = false;
                                     continue;

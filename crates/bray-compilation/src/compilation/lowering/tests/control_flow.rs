@@ -51,8 +51,7 @@ fn borrowed_nullable_patterns_test_the_payload_discriminant() {
                             compilation
                                 .semantic_value_store()
                                 .expect("fixture compilation must provide its semantic value store")
-                                .type_data(place.ty())
-                                .as_ref(),
+                                .type_data(place.ty()),
                             bray_symbols::TypeData::Nullable(_)
                         ),
                         "{source}: {place:#?}"
@@ -668,13 +667,13 @@ fn checked_general_generators_lower_to_accumulation_operations() {
 
     let buffer_type = values.type_data(operations[0].operand_types()[0]);
 
-    let bray_symbols::TypeData::Borrow { target: owner, .. } = buffer_type.as_ref() else {
+    let bray_symbols::TypeData::Borrow { target: owner, .. } = buffer_type else {
         panic!("generator publication borrows its accumulation owner");
     };
 
     let result_type = values.type_data(*owner);
 
-    let bray_symbols::TypeData::Generator(result_element) = result_type.as_ref() else {
+    let bray_symbols::TypeData::Generator(result_element) = result_type else {
         panic!("general generator must retain its result element type");
     };
 
@@ -767,7 +766,7 @@ fn general_generator_retains_its_partial_owner_on_panic() {
 
     assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::Cleanup { phase: bray_ir::MirCleanupPhase::LifecycleResolution, place, .. }
-            if matches!(values.type_data(place.ty()).as_ref(), bray_symbols::TypeData::Generator(_)))));
+            if matches!(values.type_data(place.ty()), bray_symbols::TypeData::Generator(_)))));
 }
 
 #[test]
@@ -824,7 +823,7 @@ fn array_generator_uses_yielded_element_type() {
     let bray_symbols::TypeData::Array {
         element: result_element,
         ..
-    } = result_type.as_ref()
+    } = result_type
     else {
         panic!("array generator must retain its result element type");
     };
@@ -1150,7 +1149,7 @@ fn native_const_generator_folds_reuse_the_checked_storage_elision() {
 
             assert!(
                 !mir.storages().iter().any(|storage| matches!(
-                    values.type_data(storage.ty()).as_ref(),
+                    values.type_data(storage.ty()),
                     bray_symbols::TypeData::Generator(_)
                 )),
                 "scalar observations do not retain a generator cleanup owner: {mir:?}"
@@ -1207,7 +1206,7 @@ fn native_generator_default_reuses_its_checked_observation() {
                 .expect("checked types publish");
 
             assert!(!mir.storages().iter().any(|storage| matches!(
-                values.type_data(storage.ty()).as_ref(),
+                values.type_data(storage.ty()),
                 bray_symbols::TypeData::Generator(_)
             )));
         }

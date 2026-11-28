@@ -43,16 +43,16 @@ fn captured_scalar_results_preserve_unary_and_binary_subtraction() {
             .flat_map(|(_, value)| value.nodes());
 
         assert!(returned.any(|value| match value {
-            CapturedValueTemplate::Data(term) if unary => matches!(values.constant_term_data(*term).as_ref(),
+            CapturedValueTemplate::Data(term) if unary => matches!(values.constant_term_data(*term),
                 ConstantTermData::Unary { operation: ConstantUnaryOperation::Negate, operand }
-                if values.constant_term_data(*operand).as_ref() == &parameter),
+                if values.constant_term_data(*operand) == &parameter),
             CapturedValueTemplate::Operation(CapturedValueOperation::Subtract, operands) if !unary => {
                 let [CapturedValueTemplate::Input(left), CapturedValueTemplate::Data(right)] = operands.as_ref() else {
                     return false;
                 };
 
-                values.constant_term_data(*left).as_ref() == &parameter
-                    && matches!(values.constant_term_data(*right).as_ref(), ConstantTermData::Value(value)
+                values.constant_term_data(*left) == &parameter
+                    && matches!(values.constant_term_data(*right), ConstantTermData::Value(value)
                         if matches!(values.constant_value_data(*value).kind(), ConstantValueKind::Integer(integer)
                             if integer.to_u64() == Some(1)))
             }

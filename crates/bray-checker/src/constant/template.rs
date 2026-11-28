@@ -465,6 +465,6 @@ mod tests {
 
         let data = values.type_data(resolved);
 
-        assert_eq!(data.as_ref(), &TypeData::Array { element, length });
+        assert_eq!(data, &TypeData::Array { element, length });
     }
 }

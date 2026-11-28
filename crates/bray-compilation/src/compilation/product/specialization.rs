@@ -818,7 +818,7 @@ impl Compilation {
                 bray_ir::MirCallIntrinsic::Binary(operator) => {
                     let data = values.type_data(subject);
 
-                    let operand = match data.as_ref() {
+                    let operand = match data {
                         bray_symbols::TypeData::Borrow { target, .. } => *target,
                         _ => subject,
                     };
@@ -1255,7 +1255,7 @@ impl Compilation {
 
         let data = values.constant_term_data(term);
 
-        let ConstantTermData::IntegerLiteral { ty, value } = data.as_ref() else {
+        let ConstantTermData::IntegerLiteral { ty, value } = data else {
             return Ok(term);
         };
 

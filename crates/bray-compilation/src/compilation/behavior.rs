@@ -197,7 +197,7 @@ impl Compilation {
             {
                 let data = binding_context.semantic_values().type_data(ty);
 
-                let TypeData::Callable(callable) = data.as_ref() else {
+                let TypeData::Callable(callable) = data else {
                     panic!("checked indirect invocation retains its callable type: {ty:?}");
                 };
 
@@ -442,7 +442,7 @@ impl Compilation {
             BoundCallableTarget::Indirect(ty) | BoundCallableTarget::TraitView { ty, .. } => {
                 let data = binding_context.semantic_values().type_data(ty);
 
-                let TypeData::Callable(callable) = data.as_ref() else {
+                let TypeData::Callable(callable) = data else {
                     panic!("checked indirect invocation retains its callable type: {ty:?}");
                 };
 
@@ -673,7 +673,7 @@ fn callable_execution_abi(
         TypeExpressionTemplate::Resolved(ty) => {
             let data = binding_context.semantic_values().type_data(*ty);
 
-            match data.as_ref() {
+            match data {
                 TypeData::Callable(callable) => Ok((callable.execution(), callable.abi())),
                 _ => Err(SemanticQueryFailure::contract(
                     SemanticQueryContext::Type(*ty),

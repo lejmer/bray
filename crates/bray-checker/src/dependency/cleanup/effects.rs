@@ -195,7 +195,7 @@ fn expand<C: CheckerRequestContext + ?Sized>(
             None => replace_kind(effect, Kind::Dispose(*ty), None),
         };
 
-        if part.is_none() || matches!(request.semantic_values().type_data(*ty).as_ref(), TypeData::TypeParameter(_) | TypeData::ContextualSelf(_) | TypeData::TypeValuedMemberProjection { .. })
+        if part.is_none() || matches!(request.semantic_values().type_data(*ty), TypeData::TypeParameter(_) | TypeData::ContextualSelf(_) | TypeData::TypeValuedMemberProjection { .. })
             && part.as_ref().is_some_and(|part| part.release().is_none())
         {
             resolved.push(scope);

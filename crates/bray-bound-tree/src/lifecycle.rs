@@ -58,7 +58,7 @@ impl LifecycleCallable {
     ) -> Result<Self, bray_symbols::SemanticValueStoreError> {
         let data = values.type_data(signature.callable_type());
 
-        let bray_symbols::TypeData::Callable(selected) = data.as_ref() else {
+        let bray_symbols::TypeData::Callable(selected) = data else {
             panic!("checked lifecycle signature retains its callable type");
         };
 

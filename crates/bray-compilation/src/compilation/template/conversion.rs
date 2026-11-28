@@ -65,7 +65,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .context
             .semantic_values()
             .type_data(conversion.source_type())
-            .as_ref()
         {
             bray_symbols::TypeData::Tuple(elements) => {
                 assert_eq!(

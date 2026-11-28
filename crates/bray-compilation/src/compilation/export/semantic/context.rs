@@ -421,7 +421,7 @@ impl<'a> SemanticExporter<'a> {
             {
                 let data = self.values.type_data(id);
 
-                let ty = match data.as_ref() {
+                let ty = match data {
                     TypeData::ExactInteger { .. } => panic!(
                         "post-checking exact intermediate cannot enter a declaration interface: {id:?}"
                     ),

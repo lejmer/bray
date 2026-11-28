@@ -49,7 +49,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             let observable = root == DependencySubjectRoot::Result
                 || root.is_static()
-                || matches!(self.request.semantic_values().type_data(ty).as_ref(), TypeData::Borrow { .. })
+                || matches!(self.request.semantic_values().type_data(ty), TypeData::Borrow { .. })
                 || slot.projections.contains(&StorageProjection::AddressTarget);
 
             if !observable || self.reference_kind(slot, ty)? != Some(bray_symbols::DependencyReferenceKind::Address) {

@@ -96,7 +96,7 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
 
         let data = self.values.constant_term_data(term);
 
-        match data.as_ref() {
+        match data {
             ConstantTermData::Value(value) => Ok(*value),
             ConstantTermData::Typed { term, .. } => self.predicate_constant(*term),
             _ => panic!(
@@ -324,7 +324,7 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
 
         let data = self.values.type_data(signature.callable_type());
 
-        let bray_symbols::TypeData::Callable(ty) = data.as_ref() else {
+        let bray_symbols::TypeData::Callable(ty) = data else {
             panic!("checked callable signature retains its callable type");
         };
 
@@ -416,7 +416,7 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
 
         let data = self.values.type_data(subject);
 
-        let bray_symbols::TypeData::Named { substitution, .. } = data.as_ref() else {
+        let bray_symbols::TypeData::Named { substitution, .. } = data else {
             panic!("checked field projection retains its named subject");
         };
 

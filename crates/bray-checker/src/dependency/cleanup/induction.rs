@@ -340,7 +340,7 @@ where
                 };
 
                 if matches!(
-                    request.semantic_values().type_data(ty).as_ref(),
+                    request.semantic_values().type_data(ty),
                     TypeData::TypeParameter(_)
                         | TypeData::ContextualSelf(_)
                         | TypeData::TypeValuedMemberProjection { .. }

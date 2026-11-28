@@ -474,7 +474,7 @@ where
         } => {
             let callable = request.semantic_values().type_data(*callable_type);
 
-            let bray_symbols::TypeData::Callable(callable) = callable.as_ref() else {
+            let bray_symbols::TypeData::Callable(callable) = callable else {
                 panic!(
                     "Semantic-selection inputs do not describe the requested bound unit or operation category. in diagnostic_candidate"
                 );

@@ -334,7 +334,7 @@ where
 
     let data = request.semantic_values().type_data(expected);
 
-    let TypeData::Named { substitution, .. } = data.as_ref() else {
+    let TypeData::Named { substitution, .. } = data else {
         return None;
     };
 
@@ -420,7 +420,7 @@ where
     let expected = inference.unique_matching_expectation(variable, |ty| {
         let data = request.semantic_values().type_data(ty);
 
-        element(data.as_ref()).is_some()
+        element(data).is_some()
     });
 
     let expected = expected.or_else(|| inference.evidence(variable));
@@ -429,7 +429,7 @@ where
 
     let data = request.semantic_values().type_data(expected);
 
-    element(data.as_ref()).map(|element| (expected, element))
+    element(data).map(|element| (expected, element))
 }
 
 const fn generator_element(data: &TypeData) -> Option<TypeId> {
@@ -483,7 +483,7 @@ where
 
     let data = request.semantic_values().type_data(source);
 
-    match data.as_ref() {
+    match data {
         TypeData::Array { length, .. } => Some(*length),
         _ => None,
     }

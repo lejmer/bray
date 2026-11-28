@@ -212,7 +212,7 @@ where
 
         let data = self.request.semantic_values().type_data(receiver.ty());
 
-        let TypeData::Named { definition, .. } = data.as_ref() else {
+        let TypeData::Named { definition, .. } = data else {
             return Ok(MemberStorage::Value);
         };
 
@@ -876,7 +876,7 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
             .semantic_values()
             .type_data(record.reached_type());
 
-        Ok(if matches!(ty.as_ref(), TypeData::Borrow { .. }) {
+        Ok(if matches!(ty, TypeData::Borrow { .. }) {
             StorageAccessPurpose::Read
         } else {
             purpose

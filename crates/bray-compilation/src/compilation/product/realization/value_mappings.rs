@@ -78,7 +78,7 @@ impl Compilation {
 
             let data = values.constant_term_data(term);
 
-            let ConstantTermData::Value(value) = data.as_ref() else {
+            let ConstantTermData::Value(value) = data else {
                 panic!(
                     "checked native OpenConstantTerm contract failed: {:?}",
                     term
@@ -146,7 +146,7 @@ impl Compilation {
                 key,
                 CodegenConstantMapping::with_representation(
                     value,
-                    data.as_ref().clone(),
+                    data.clone(),
                     representation,
                 ),
             );
@@ -188,7 +188,7 @@ impl Compilation {
 
                 let data = values.constant_term_data(term);
 
-                let ConstantTermData::Value(value) = data.as_ref() else {
+                let ConstantTermData::Value(value) = data else {
                     panic!(
                         "checked native OpenConstantTerm contract failed: {:?}",
                         term

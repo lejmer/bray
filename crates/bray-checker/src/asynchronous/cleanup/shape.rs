@@ -425,7 +425,7 @@ where
         let data = self.request.semantic_values().type_data(ty);
         let mut inputs = Vec::new();
 
-        let shape = match data.as_ref() {
+        let shape = match data {
             TypeData::Error => CleanupShape::RECOVERED,
             TypeData::TypeParameter(_)
             | TypeData::ContextualSelf(_)
@@ -621,7 +621,7 @@ where
                     .semantic_values()
                     .type_data(signature.callable_type());
 
-                let TypeData::Callable(callable) = data.as_ref() else {
+                let TypeData::Callable(callable) = data else {
                     panic!("selected finalizer has its checked callable type");
                 };
 

@@ -384,8 +384,7 @@ func both_bounds(pos values: Values) -> i32
                 compilation
                     .semantic_value_store()
                     .expect("fixture compilation must provide its semantic value store")
-                    .type_data(receiver.ty())
-                    .as_ref(),
+                    .type_data(receiver.ty()),
                 bray_symbols::TypeData::Named { .. }
             ),
             "custom index must borrow Values, not its parameter borrow: {mir:#?}"
@@ -604,7 +603,7 @@ func main() -> i32?
 
     let ty = values.type_data(place.ty());
 
-    assert!(matches!(ty.as_ref(), TypeData::Nullable(_)));
+    assert!(matches!(ty, TypeData::Nullable(_)));
 }
 
 #[test]

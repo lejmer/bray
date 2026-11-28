@@ -120,7 +120,7 @@ mod tests {
 
         let data = store.type_data(substituted);
 
-        assert_eq!(data.as_ref(), &TypeData::Nullable(replacement));
+        assert_eq!(data, &TypeData::Nullable(replacement));
     }
 
     #[test]

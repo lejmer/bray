@@ -283,7 +283,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         if !matches!(kind, DependencyRequirementKind::BorrowCapabilityActive(_))
             && self.types.expression(argument).is_some_and(|ty| {
                 matches!(
-                    self.request.semantic_values().type_data(ty.ty()).as_ref(),
+                    self.request.semantic_values().type_data(ty.ty()),
                     bray_symbols::TypeData::Borrow { .. }
                 )
             })

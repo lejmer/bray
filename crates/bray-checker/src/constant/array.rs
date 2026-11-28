@@ -6,11 +6,11 @@ pub(crate) fn known_array_length(
 ) -> Option<usize> {
     let data = values.type_data(ty);
 
-    let bray_symbols::TypeData::Array { length, .. } = data.as_ref() else {
+    let bray_symbols::TypeData::Array { length, .. } = data else {
         return None;
     };
 
-    match values.constant_term_data(*length).as_ref() {
+    match values.constant_term_data(*length) {
         bray_symbols::ConstantTermData::IntegerLiteral { value, .. } => super::integer_to_usize(value),
         bray_symbols::ConstantTermData::Value(value) => {
             let value = values.constant_value_data(*value);

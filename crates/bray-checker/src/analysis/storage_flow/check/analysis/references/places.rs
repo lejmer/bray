@@ -32,7 +32,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let values = self.request.semantic_values();
         let captured = self.captured_memory_operand(execution, operation, argument);
 
-        let address = if matches!(values.type_data(input.ty(values)).as_ref(), bray_symbols::TypeData::Borrow { .. }) {
+        let address = if matches!(values.type_data(input.ty(values)), bray_symbols::TypeData::Borrow { .. }) {
             captured.and_then(bray_bound_tree::StorageCapturedValue::binding)
                 .and_then(bray_bound_tree::StorageValueBinding::captured_reference)
                 .unwrap_or_else(StorageAddressValue::unknown)
@@ -52,7 +52,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         ty: bray_symbols::TypeId,
     ) -> bool {
         matches!(
-            self.request.semantic_values().type_data(ty).as_ref(),
+            self.request.semantic_values().type_data(ty),
             bray_symbols::TypeData::Nullable(_)
         ) && matches!((self.execution.operand_value(execution, expression)).kind(), crate::ExecutionConditionKind::Literal(value)
                 if matches!(value.kind(), bray_symbols::ConstantValueKind::NullableAbsent))
@@ -83,7 +83,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             .expression(expression)
             .is_some_and(|ty| {
                 matches!(
-                    self.request.semantic_values().type_data(ty.ty()).as_ref(),
+                    self.request.semantic_values().type_data(ty.ty()),
                     bray_symbols::TypeData::Borrow { .. }
                 )
             })

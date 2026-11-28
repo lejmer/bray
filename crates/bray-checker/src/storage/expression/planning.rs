@@ -381,7 +381,7 @@ where
             .semantic_values()
             .type_data(destination_type.ty());
 
-        match data.as_ref() {
+        match data {
             TypeData::Borrow {
                 kind: BorrowKind::Mutable,
                 target,
@@ -886,7 +886,7 @@ where
 
                 let data = self.request.semantic_values().type_data(receiver.ty());
 
-                Ok(match (structured.kind(), data.as_ref()) {
+                Ok(match (structured.kind(), data) {
                     (
                         BoundStructuredExpressionKind::ElementIndex,
                         bray_symbols::TypeData::Array { .. },

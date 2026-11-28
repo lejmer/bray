@@ -238,7 +238,7 @@ impl Lowerer<'_> {
                 {
                     let data = self.input.semantic_values().type_data(place.ty());
 
-                    let bray_symbols::TypeData::Borrow { target, .. } = data.as_ref() else {
+                    let bray_symbols::TypeData::Borrow { target, .. } = data else {
                         panic!("checked receiver input retains its selected borrow");
                     };
 
@@ -295,7 +295,7 @@ impl Lowerer<'_> {
 
         if decision.purpose() != StorageAccessPurpose::Move
             || matches!(
-                self.input.semantic_values().type_data(place.ty()).as_ref(),
+                self.input.semantic_values().type_data(place.ty()),
                 bray_symbols::TypeData::Borrow { .. }
             )
         {

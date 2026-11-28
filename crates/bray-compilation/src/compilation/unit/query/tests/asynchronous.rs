@@ -519,7 +519,7 @@ fn implicit_async_cleanup_retains_pending_owners_and_dependencies() {
                 if let bray_symbols::TypeData::Named {
                     definition: bray_symbols::NamedTypeSymbolId::Struct(definition),
                     ..
-                } = values.type_data(ty).as_ref()
+                } = values.type_data(ty)
                     && symbols.member_name((*definition).into()).is_some_and(|name| name.as_str() == "Owner")
                 {
                     assert!(owner_type.replace(ty).is_none());

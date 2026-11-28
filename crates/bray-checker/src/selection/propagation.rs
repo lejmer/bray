@@ -162,7 +162,6 @@ where
         let TypeData::Nullable(_) = request
             .semantic_values()
             .type_data(operand_type.ty())
-            .as_ref()
         else {
             return Ok(None);
         };
@@ -356,7 +355,7 @@ where
 {
     let data = request.semantic_values().type_data(ty);
 
-    let TypeData::Named { substitution, .. } = data.as_ref() else {
+    let TypeData::Named { substitution, .. } = data else {
         return Vec::new();
     };
 
@@ -380,7 +379,7 @@ where
 {
     let data = request.semantic_values().type_data(ty);
 
-    matches!(data.as_ref(), TypeData::Nullable(_))
+    matches!(data, TypeData::Nullable(_))
 }
 
 const fn walk_root<C>(request: CheckerUnitView<'_, C>) -> AnyBoundNodeId

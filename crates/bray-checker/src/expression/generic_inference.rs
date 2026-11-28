@@ -32,7 +32,7 @@ where
         .semantic_values()
         .type_data(candidate.callable_type());
 
-    let TypeData::Callable(callable) = callable.as_ref() else {
+    let TypeData::Callable(callable) = callable else {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in infer_call_generic_arguments"
         );
@@ -66,9 +66,9 @@ where
             );
         };
 
-        let expected = match request.semantic_values().type_data(parameter.ty()).as_ref() {
+        let expected = match request.semantic_values().type_data(parameter.ty()) {
             TypeData::Nullable(contained)
-                if !matches!(request.semantic_values().type_data(actual.ty()).as_ref(), TypeData::Nullable(_)) => *contained,
+                if !matches!(request.semantic_values().type_data(actual.ty()), TypeData::Nullable(_)) => *contained,
             _ => parameter.ty(),
         };
 
@@ -132,7 +132,7 @@ where
     fn infer_type(&mut self, expected: TypeId, actual: TypeId) -> bool {
         let expected_data = self.request.semantic_values().type_data(expected);
 
-        if let TypeData::TypeParameter(parameter) = expected_data.as_ref() {
+        if let TypeData::TypeParameter(parameter) = expected_data {
             let parameter = GenericParameterSymbolId::Type(*parameter);
 
             if self.inferable.contains(&parameter) {
@@ -146,7 +146,7 @@ where
 
         let actual_data = self.request.semantic_values().type_data(actual);
 
-        match (expected_data.as_ref(), actual_data.as_ref()) {
+        match (expected_data, actual_data) {
             (
                 TypeData::Named {
                     definition: expected_definition,
@@ -280,7 +280,7 @@ where
     fn infer_constant(&mut self, expected: ConstantTermId, actual: ConstantTermId) -> bool {
         let expected_data = self.request.semantic_values().constant_term_data(expected);
 
-        if let ConstantTermData::Parameter(parameter) = expected_data.as_ref() {
+        if let ConstantTermData::Parameter(parameter) = expected_data {
             let parameter = GenericParameterSymbolId::Const(*parameter);
 
             if self.inferable.contains(&parameter) {

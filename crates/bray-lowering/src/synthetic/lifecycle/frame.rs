@@ -52,7 +52,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let (work, finished) = if matches!(role, MirGeneratedLifecycleRole::Destroy(_))
             && matches!(
-                self.context.semantic_values().type_data(target).as_ref(),
+                self.context.semantic_values().type_data(target),
                 TypeData::OwnedIndirection { .. }
             ) {
             let boolean = self

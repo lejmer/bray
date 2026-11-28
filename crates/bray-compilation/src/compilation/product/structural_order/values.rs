@@ -61,7 +61,7 @@ impl OrderEncoder<'_, '_> {
         let values = self.compilation.semantic_value_store()?;
         let data = values.type_data(id);
 
-        Ok(match data.as_ref() {
+        Ok(match data {
             TypeData::ExactInteger { bits, signed } => term(
                 "exact_integer",
                 [
@@ -117,7 +117,7 @@ impl OrderEncoder<'_, '_> {
         let values = self.compilation.semantic_value_store()?;
         let data = values.constant_term_data(id);
 
-        match data.as_ref() {
+        match data {
             ConstantTermData::Value(value) => self.constant_value(*value),
             ConstantTermData::Typed { term: value, ty } => {
                 Ok(term("typed", [self.ty(*ty)?, self.constant(*value)?]))
@@ -163,7 +163,7 @@ impl OrderEncoder<'_, '_> {
                 [self.constant(*value)?, self.constant(*count)?],
             )),
             ConstantTermData::Tuple(elements) | ConstantTermData::Array(elements) => Ok(term(
-                if matches!(data.as_ref(), ConstantTermData::Tuple(_)) {
+                if matches!(data, ConstantTermData::Tuple(_)) {
                     "tuple"
                 } else {
                     "array"

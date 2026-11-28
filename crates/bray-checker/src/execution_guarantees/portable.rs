@@ -333,11 +333,11 @@ pub(crate) fn decode(
 
     *budget = remaining;
 
-    Ok(match values.constant_term_data(term).as_ref() {
+    Ok(match values.constant_term_data(term) {
         ConstantTermData::Typed { term, ty } => {
             let condition = decode(values, *term, inputs, budget)?;
 
-            if matches!(values.type_data(*ty).as_ref(), bray_symbols::TypeData::Borrow { .. })
+            if matches!(values.type_data(*ty), bray_symbols::TypeData::Borrow { .. })
                 && let K::Call(callable, implementation, witnesses, operands, reference_type) = condition.kind()
                 && *reference_type != Some(*ty)
             {
@@ -354,7 +354,7 @@ pub(crate) fn decode(
             ExecutionCondition::new(crate::ExecutionConditionKind::Input(super::ExecutionPlace::constant_reference(term)))
         }
         ConstantTermData::Value(value) => {
-            let value = values.constant_value_data(*value);
+            let value = values.shared_constant_value_data(*value);
 
             match value.kind() {
                 ConstantValueKind::Boolean(value) => ExecutionCondition::boolean(*value),

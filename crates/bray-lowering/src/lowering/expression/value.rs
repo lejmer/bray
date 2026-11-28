@@ -27,7 +27,7 @@ impl Lowerer<'_> {
     ) -> bool {
         let data = self.input.semantic_values().type_data(nullable);
 
-        matches!(data.as_ref(), TypeData::Nullable(element) if *element == contained)
+        matches!(data, TypeData::Nullable(element) if *element == contained)
     }
 
     pub(in crate::lowering) fn push_nullable_present(

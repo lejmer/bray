@@ -79,7 +79,7 @@ where
         let output = self.storage.access(plan.access()).expect("checked loan has its produced type").reached_type();
         let values = self.request.semantic_values();
 
-        let referent = match (values.type_data(source).as_ref(), values.type_data(output).as_ref()) {
+        let referent = match (values.type_data(source), values.type_data(output)) {
             (bray_symbols::TypeData::Borrow { target: source, .. }, bray_symbols::TypeData::Borrow { target: output, .. })
                 if source == output => Some(*source),
             _ => None,
@@ -285,7 +285,7 @@ where
     pub(super) fn type_is_borrow(&self, ty: bray_symbols::TypeId) -> bool {
         let data = self.request.semantic_values().type_data(ty);
 
-        matches!(data.as_ref(), bray_symbols::TypeData::Borrow { .. })
+        matches!(data, bray_symbols::TypeData::Borrow { .. })
     }
 
     pub(super) fn refinements_allow_access<'refinements>(

@@ -264,7 +264,7 @@ impl Compilation {
         if let Some(ty) = realization.anonymous_callable_type() {
             let data = self.semantic_value_store()?.type_data(ty);
 
-            let bray_symbols::TypeData::Callable(callable) = data.as_ref() else {
+            let bray_symbols::TypeData::Callable(callable) = data else {
                 panic!("anonymous callable realization must retain its callable type");
             };
 
@@ -415,7 +415,7 @@ impl Compilation {
             bray_symbols::TypeExpressionTemplate::Resolved(ty) => {
                 let data = values.type_data(*ty);
 
-                let bray_symbols::TypeData::Callable(callable) = data.as_ref() else {
+                let bray_symbols::TypeData::Callable(callable) = data else {
                     panic!("callable signature must retain a callable type");
                 };
 

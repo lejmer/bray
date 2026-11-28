@@ -118,7 +118,7 @@ impl<'binding_context, 'compilation> StructuralValueEncoder<'binding_context, 'c
     pub(super) fn ty(&mut self, id: TypeId) -> Result<(), FactQueryError> {
         let data = self.values.type_data(id);
 
-        match data.as_ref() {
+        match data {
             TypeData::ExactInteger { bits, signed } => {
                 self.tag(16);
                 bits.hash(&mut self.digest);
@@ -234,7 +234,7 @@ impl<'binding_context, 'compilation> StructuralValueEncoder<'binding_context, 'c
     pub(super) fn constant_term(&mut self, id: ConstantTermId) -> Result<(), FactQueryError> {
         let data = self.values.constant_term_data(id);
 
-        match data.as_ref() {
+        match data {
             ConstantTermData::Typed { term, ty } => {
                 self.tag(16);
                 self.constant_term(*term)?;

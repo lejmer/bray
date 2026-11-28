@@ -92,7 +92,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
 
             let ty = self.request.semantic_values().type_data(ty.ty());
 
-            if matches!(ty.as_ref(), bray_symbols::TypeData::Borrow { .. }) {
+            if matches!(ty, bray_symbols::TypeData::Borrow { .. }) {
                 // Reborrowing a reached value retains the existing borrow, not the slot storing it.
                 return Some(receiver);
             }
@@ -221,7 +221,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
                     });
 
                     let receiver = if matches!(
-                        self.request.semantic_values().type_data(ty.ty()).as_ref(),
+                        self.request.semantic_values().type_data(ty.ty()),
                         bray_symbols::TypeData::Borrow { .. }
                     ) {
                         Some(expression)

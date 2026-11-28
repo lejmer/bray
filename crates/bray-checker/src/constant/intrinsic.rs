@@ -101,7 +101,7 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
 
             let receiver_type = values.type_data(receiver.ty());
 
-            if !matches!(receiver_type.as_ref(), TypeData::Nullable(_)) {
+            if !matches!(receiver_type, TypeData::Nullable(_)) {
                 return Ok(None);
             }
 
@@ -134,7 +134,7 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
                 ConstantValueKind::StaticAddress(_) => {
                     let ty = values.type_data(values.unborrowed_type(receiver.ty()));
 
-                    let TypeData::Array { length, .. } = ty.as_ref() else {
+                    let TypeData::Array { length, .. } = ty else {
                         return Ok(None);
                     };
 
@@ -219,7 +219,7 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
             let kind = if let Some(character) = text.chars().nth(index) {
                 let result = values.type_data(result_type);
 
-                let TypeData::Nullable(element) = result.as_ref() else {
+                let TypeData::Nullable(element) = result else {
                     panic!("recognized scalar lookup retains its nullable character result");
                 };
 

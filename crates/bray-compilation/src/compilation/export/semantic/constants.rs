@@ -33,7 +33,7 @@ impl<'a> SemanticExporter<'a> {
             {
                 let data = self.values.constant_term_data(id);
 
-                let term = match data.as_ref() {
+                let term = match data {
                     ConstantTermData::Typed { term, ty } => InterfaceConstantTerm::Typed {
                         term: self.constant_term_id(*term)?,
                         ty: self.type_id(*ty)?,

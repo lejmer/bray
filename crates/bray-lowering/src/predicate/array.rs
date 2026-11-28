@@ -32,7 +32,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 element: target_element,
                 ..
             },
-        ) = (source_type.as_ref(), target_type.as_ref())
+        ) = (source_type, target_type)
         else {
             panic!("checked array transform retains its source and result array types");
         };

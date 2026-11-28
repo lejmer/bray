@@ -385,7 +385,7 @@ fn iteration_exact_count(
 ) -> Result<Option<bray_symbols::ConstantTermId>, FactQueryError> {
     let source = values.type_data(source_type);
 
-    match source.as_ref() {
+    match source {
         TypeData::Array { length, .. } => Ok(Some(*length)),
         TypeData::Named { .. } => {
             range_literal_count(unit, literals, values, source_expression, machine)
@@ -810,7 +810,7 @@ mod tests {
 
         let source_type = values.type_data(selected.source_type());
 
-        let TypeData::Generator(element) = source_type.as_ref() else {
+        let TypeData::Generator(element) = source_type else {
             panic!("selected source retains the structural generator type");
         };
 
@@ -913,7 +913,7 @@ mod tests {
         };
 
         assert_eq!(
-            values.type_data(shared).as_ref(),
+            values.type_data(shared),
             &TypeData::Borrow {
                 kind: BorrowKind::Shared,
                 target: source,
@@ -921,7 +921,7 @@ mod tests {
         );
 
         assert_eq!(
-            values.type_data(mutable).as_ref(),
+            values.type_data(mutable),
             &TypeData::Borrow {
                 kind: BorrowKind::Mutable,
                 target: source,
@@ -1055,7 +1055,6 @@ mod tests {
                         .semantic_value_store()
                         .unwrap_or_else(|error| panic!("semantic values must publish: {error:?}"))
                         .type_data(element)
-                        .as_ref()
                     {
                         TypeData::Named {
                             definition: NamedTypeSymbolId::Struct(definition),
@@ -1086,7 +1085,7 @@ mod tests {
         let count = values.constant_term_data(count);
 
         assert!(matches!(
-            count.as_ref(),
+            count,
             ConstantTermData::IntegerLiteral { value, .. } if value.to_u64() == Some(4)
         ));
     }
@@ -1187,7 +1186,7 @@ mod tests {
             let count = values.constant_term_data(count);
 
             assert!(matches!(
-                count.as_ref(),
+                count,
                 ConstantTermData::IntegerLiteral { value, .. }
                     if value.to_u64() == Some(expected)
             ));

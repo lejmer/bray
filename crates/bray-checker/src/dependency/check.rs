@@ -473,12 +473,12 @@ where C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQ
 
         let selected_type = values.type_data(callee.signature);
 
-        let bray_symbols::TypeData::Callable(signature) = selected_type.as_ref() else {
+        let bray_symbols::TypeData::Callable(signature) = selected_type else {
             panic!("a carried selection retains its checked callable signature");
         };
 
         let execution = signature.dependency_contracts().deferred_execution()
-            .map(|contract| values.dependency_contract_template_data(contract));
+            .map(|contract| values.shared_dependency_contract_template_data(contract));
 
         use bray_symbols::DependencySubjectRoot;
 

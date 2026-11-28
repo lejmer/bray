@@ -832,7 +832,7 @@ impl State {
 
                     element_region = matches!(projection,
                         StorageProjection::OwnedTarget | StorageProjection::SliceRange { .. })
-                        && matches!(request.semantic_values().type_data(projected).as_ref(),
+                        && matches!(request.semantic_values().type_data(projected),
                             bray_symbols::TypeData::Slice(_));
 
                     ty = projected;
@@ -908,7 +908,7 @@ impl State {
     fn owned_element_type(values: &bray_symbols::SemanticValueStore, ty: TypeId) -> TypeId {
         // An owned slice denotes an element region in physical memory, rather
         // than a separately stored slice descriptor.
-        match values.type_data(ty).as_ref() {
+        match values.type_data(ty) {
             bray_symbols::TypeData::Slice(element) => *element,
             _ => ty,
         }

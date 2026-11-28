@@ -159,7 +159,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             ))
             .expect("integer condition satisfies its checked scalar representation");
 
-        ExecutionCondition::new(crate::ExecutionConditionKind::Literal(self.request.semantic_values().constant_value_data(value)))
+        ExecutionCondition::new(crate::ExecutionConditionKind::Literal(self.request.semantic_values().shared_constant_value_data(value)))
     }
 
     pub(in crate::analysis::guarantee) fn scalar_integer_range(

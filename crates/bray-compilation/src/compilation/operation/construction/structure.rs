@@ -30,7 +30,7 @@ impl Compilation {
         let TypeData::Named {
             definition: NamedTypeSymbolId::Struct(structure),
             substitution,
-        } = data.as_ref()
+        } = data
         else {
             return Ok(None);
         };

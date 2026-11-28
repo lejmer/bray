@@ -390,14 +390,14 @@ fn total_covers_termination(
 ) -> bool {
     let optional_step = types.callable_result_type().is_some_and(|ty| {
         matches!(
-            values.type_data(ty).as_ref(),
+            values.type_data(ty),
             bray_symbols::TypeData::Nullable(_)
         )
     }) && storage.identity_entries().any(|(root, identity)| {
         matches!(identity, bray_bound_tree::StorageIdentity::Receiver(_))
             && storage.storage_type(root).is_some_and(|ty| {
                 matches!(
-                    values.type_data(ty).as_ref(),
+                    values.type_data(ty),
                     bray_symbols::TypeData::Borrow {
                         kind: bray_symbols::BorrowKind::Mutable,
                         ..

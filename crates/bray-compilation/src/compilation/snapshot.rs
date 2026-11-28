@@ -706,7 +706,7 @@ mod tests {
         assert_ne!(previous_store.id(), updated_store.id());
 
         assert_eq!(
-            updated_store.type_data(inherited).as_ref(),
+            updated_store.type_data(inherited),
             &TypeData::Error
         );
     }

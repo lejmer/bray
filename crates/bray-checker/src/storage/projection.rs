@@ -44,7 +44,7 @@ pub(crate) fn buffer_backings_disjoint(
         let ty = storage.storage_type(reference.root)?;
 
         (reference.projections.is_empty() && StoragePath::inline_projections(owner_path)
-            && matches!(values.type_data(ty).as_ref(), TypeData::Borrow { kind: BorrowKind::Mutable, .. }))
+            && matches!(values.type_data(ty), TypeData::Borrow { kind: BorrowKind::Mutable, .. }))
             .then_some(reference.root)
     };
 
@@ -106,7 +106,7 @@ pub(crate) fn nullable_wrapping(
     while target != source {
         let data = values.type_data(target);
 
-        let TypeData::Nullable(inner) = data.as_ref() else {
+        let TypeData::Nullable(inner) = data else {
             return None;
         };
 
@@ -156,7 +156,7 @@ pub(crate) fn projected_value_type<C: CheckerRequestContext + ?Sized>(
 
     let mut diagnostics = DiagnosticBag::new();
 
-    let ty = match (data.as_ref(), projection) {
+    let ty = match (data, projection) {
         (TypeData::Error, _) => Some(owner),
         (_, DependencyProjection::UninitPayload) => request
             .available_compiler_known_symbols()
@@ -539,7 +539,7 @@ fn convert_projections<E>(
                     continue;
                 }
 
-                let bray_symbols::ConstantTermData::Value(value) = term.as_ref() else {
+                let bray_symbols::ConstantTermData::Value(value) = term else {
                     return Ok(None);
                 };
 
@@ -609,7 +609,6 @@ fn sequence_element_type<C: CheckerRequestContext + ?Sized>(
     match request
         .semantic_values()
         .type_data(request.semantic_values().unborrowed_type(owner))
-        .as_ref()
     {
         TypeData::Array { element, .. } | TypeData::Slice(element) => Some(*element),
         _ => None,

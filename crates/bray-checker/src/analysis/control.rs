@@ -166,7 +166,7 @@ where
 
             let entry_callable = self.request().semantic_values().type_data(scoped.enter().1.callable_type());
 
-            let bray_symbols::TypeData::Callable(entry_callable) = entry_callable.as_ref() else {
+            let bray_symbols::TypeData::Callable(entry_callable) = entry_callable else {
                 unreachable!("the selected scope entry retains its callable signature");
             };
 

@@ -422,7 +422,7 @@ fn callable_properties(
         TypeExpressionTemplate::Resolved(ty) => {
             let data = semantic_values.type_data(*ty);
 
-            let TypeData::Callable(callable) = data.as_ref() else {
+            let TypeData::Callable(callable) = data else {
                 return None;
             };
 
@@ -479,7 +479,7 @@ fn result_of_unit(
             let TypeData::Named {
                 definition,
                 substitution,
-            } = data.as_ref()
+            } = data
             else {
                 return Ok((false, None));
             };
@@ -557,7 +557,7 @@ fn is_role(
         TypeExpressionTemplate::Resolved(ty) => {
             let data = semantic_values.type_data(*ty);
 
-            match data.as_ref() {
+            match data {
                 TypeData::Named { definition, .. } => {
                     named_role(*definition, available) == Some(expected)
                 }
@@ -575,7 +575,7 @@ fn resolved_is_unit(
 ) -> bool {
     let data = semantic_values.type_data(ty);
 
-    match data.as_ref() {
+    match data {
         TypeData::Named { definition, .. } => {
             named_role(*definition, available) == Some(RepresentationRole::Unit)
         }

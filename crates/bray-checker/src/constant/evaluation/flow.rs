@@ -343,8 +343,7 @@ where
         if matches!(
             self.request
                 .semantic_values()
-                .type_data(result_type)
-                .as_ref(),
+                .type_data(result_type),
             bray_symbols::TypeData::Nullable(_)
         ) && matches!(value.kind(), ConstantValueKind::NullableAbsent)
         {

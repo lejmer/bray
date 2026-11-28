@@ -78,7 +78,7 @@ where
             .semantic_values()
             .constant_term_data(evidence.term());
 
-        let is_error = match term.as_ref() {
+        let is_error = match term {
             ConstantTermData::Value(value) => matches!(
                 self.request
                     .semantic_values()
@@ -106,7 +106,7 @@ where
             .semantic_values()
             .constant_term_data(evidence.term());
 
-        let ConstantTermData::Value(value) = term.as_ref() else {
+        let ConstantTermData::Value(value) = term else {
             return false;
         };
 

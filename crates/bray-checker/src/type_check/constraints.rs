@@ -435,7 +435,7 @@ where
         let data = request.semantic_values().type_data(expectation.ty());
         let contextual_variant = is_contextual_variant(request, expectation.expression());
 
-        if let TypeData::Nullable(contained) = data.as_ref() {
+        if let TypeData::Nullable(contained) = data {
             inference.add_implicit_compatibility(expectation.ty(), *contained);
 
             let present = contextual_variant
@@ -462,12 +462,12 @@ where
             inference.add_evidence(variable, expectation.ty(), expectation.expression());
         }
 
-        match (expression, data.as_ref()) {
+        match (expression, data) {
             (BoundExpression::Structured(borrow), TypeData::Borrow { kind, target })
                 if borrow.kind() == BoundStructuredExpressionKind::Borrow
                     && borrow.borrow_kind() == Some(*kind)
                     && matches!(
-                        request.semantic_values().type_data(*target).as_ref(),
+                        request.semantic_values().type_data(*target),
                         TypeData::TraitView(_)
                     ) =>
             {

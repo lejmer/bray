@@ -194,7 +194,7 @@ impl Compilation {
 
         let pointee_data = values.type_data(pointee);
 
-        let fields = match pointee_data.as_ref() {
+        let fields = match pointee_data {
             TypeData::Named { definition, .. }
                 if super::super::super::foreign::compiler_known_representation(
                     self,

@@ -241,7 +241,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
     fn is_void_result(&self, ty: TypeId) -> bool {
         let data = self.context.semantic_values().type_data(ty);
 
-        let TypeData::Named { definition, .. } = data.as_ref() else {
+        let TypeData::Named { definition, .. } = data else {
             return false;
         };
 
@@ -380,7 +380,7 @@ mod tests {
                 return Ok(LifecycleAction::Resolve);
             }
 
-            Ok(match self.0.type_data(ty).as_ref() {
+            Ok(match self.0.type_data(ty) {
                 TypeData::Tuple(members) => {
                     LifecycleAction::Members(std::sync::Arc::clone(members))
                 }
@@ -415,7 +415,7 @@ mod tests {
         fn array_length(&self, length: ConstantTermId) -> Result<u64, Self::Error> {
             let length = self.0.constant_term_data(length);
 
-            let bray_symbols::ConstantTermData::IntegerLiteral { value, .. } = length.as_ref()
+            let bray_symbols::ConstantTermData::IntegerLiteral { value, .. } = length
             else {
                 panic!("test extent must be an integer literal");
             };

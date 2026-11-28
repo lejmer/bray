@@ -16,7 +16,7 @@ pub fn normalize_numeric_requirements<C: CheckerRequestContext + ?Sized>(
     let values = request.semantic_values();
     let data = values.type_data(signature.callable_type());
 
-    let TypeData::Callable(callable) = data.as_ref() else {
+    let TypeData::Callable(callable) = data else {
         panic!("checked numeric contract retains its callable type");
     };
 
@@ -61,7 +61,7 @@ pub fn normalize_numeric_phase_requirements<C: CheckerRequestContext + ?Sized>(
             _ => requirement.condition(),
         };
 
-        let satisfied = condition.is_some_and(|term| matches!(values.constant_term_data(term).as_ref(),
+        let satisfied = condition.is_some_and(|term| matches!(values.constant_term_data(term),
             ConstantTermData::Value(value) if matches!(values.constant_value_data(*value).kind(), ConstantValueKind::Boolean(true))))
             && requirement.domain() == PredicateDomain::Value;
 
@@ -103,7 +103,7 @@ fn normalize_domain_condition<C: CheckerRequestContext + ?Sized>(
     loop {
         let data = values.constant_term_data(term);
 
-        match data.as_ref() {
+        match data {
             ConstantTermData::Typed { term: inner, .. } => term = *inner,
             ConstantTermData::Call {
                 callable,
@@ -141,7 +141,7 @@ fn normalize_domain_condition<C: CheckerRequestContext + ?Sized>(
                 let mut argument = *argument;
 
                 while let ConstantTermData::Typed { term, .. } =
-                    values.constant_term_data(argument).as_ref()
+                    values.constant_term_data(argument)
                 {
                     argument = *term;
                 }
