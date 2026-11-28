@@ -165,28 +165,38 @@ fn cleanup_binding_restores_an_unrelated_execution_owner() {
         .task()
         .expect("the outer execution admits its task");
 
-    let (inner, status) = super::with_cleanup_runtime(&retained, || {
-        export::bray_runtime_task_allocation()
+    let ((inner, event), status) = super::with_cleanup_runtime(&retained, || {
+        let task = export::bray_runtime_task_allocation()
             .task()
-            .expect("the borrowed execution admits its own task")
+            .expect("the borrowed execution admits its own task");
+
+        (task, export::bray_runtime_task_event_creation())
     })
     .expect("the complete owner binds for cleanup");
 
     assert!(status.is_success());
+    assert_ne!(event, 0);
 
+    // A task claim resolves through its own execution under any binding. Event
+    // names belong to one execution directory, so they observe the binding.
     assert_eq!(
-        export::bray_runtime_task_destruction(inner),
+        export::bray_runtime_task_event_destruction(event),
         NativeRuntimeStatus::INVALID_ARGUMENT,
-        "a task from another execution cannot be resolved through the restored outer binding"
+        "an event from another execution cannot be resolved through the restored outer binding"
     );
 
     assert!(export::bray_runtime_task_destruction(outer).is_success());
 
-    let (destroyed, status) =
-        super::with_cleanup_runtime(&retained, || export::bray_runtime_task_destruction(inner))
-            .expect("the same retained execution can resolve its source claim");
+    let ((destroyed, withdrawn), status) = super::with_cleanup_runtime(&retained, || {
+        (
+            export::bray_runtime_task_destruction(inner),
+            export::bray_runtime_task_event_destruction(event),
+        )
+    })
+    .expect("the same retained execution can resolve its source claim");
 
     assert!(destroyed.is_success());
+    assert!(withdrawn.is_success());
     assert!(status.is_success());
     retained.release();
     assert!(super::shutdown().is_success());
