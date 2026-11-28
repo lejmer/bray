@@ -14,12 +14,20 @@ static FRAMES: LazyLock<Mutex<BTreeMap<usize, Arc<Frame>>>> =
     LazyLock::new(|| Mutex::new(BTreeMap::new()));
 thread_local! { static CURRENT: Cell<Option<usize>> = const { Cell::new(None) }; }
 
+// Fixtures form their execution like a generated host that starts tasks: the
+// worker service precedes any migratable task publication.
 pub(super) fn startup(
     configuration: bray_runtime_abi::NativeRuntimeConfiguration,
 ) -> bray_runtime_abi::NativeRuntimeStatus {
-    super::export::bray_runtime_main_thread_lane_startup(super::state::native_configuration(
-        configuration,
-    ))
+    let status = super::export::bray_runtime_main_thread_lane_startup(
+        super::state::native_configuration(configuration),
+    );
+
+    if !status.is_success() {
+        return status;
+    }
+
+    super::export::bray_runtime_execution_workers_startup()
 }
 
 pub(super) fn task(task: bray_runtime_abi::NativeTaskHandle) -> Arc<crate::event::Resources> {

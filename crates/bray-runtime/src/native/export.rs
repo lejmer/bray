@@ -34,6 +34,8 @@ unsafe extern "C" {
     pub safe fn bray_runtime_main_thread_lane_startup(
         configuration: NativeRuntimeConfiguration,
     ) -> NativeRuntimeStatus;
+    /// Form the worker service before a host publishes migratable tasks.
+    pub safe fn bray_runtime_execution_workers_startup() -> NativeRuntimeStatus;
     /// Drive one ready turn on the retained physical Main driver.
     pub safe fn bray_runtime_main_thread_lane_drive() -> NativeRuntimeStatus;
     /// Allocate the source claim for an ordinary task or cleanup computation.

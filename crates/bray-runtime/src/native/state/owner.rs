@@ -128,6 +128,14 @@ pub(crate) fn retain_runtime() -> Result<RetainedRuntime, NativeRuntimeStatus> {
         return Err(status);
     }
 
+    // Standalone executions drive cleanup and timeout tasks. Like a generated
+    // host, form the worker service before any migratable task is published.
+    let status = super::super::export::bray_runtime_execution_workers_startup();
+
+    if !status.is_success() {
+        return Err(status);
+    }
+
     let owner = retain_current_runtime()?.expect("Source startup installs its execution owner");
     let status = execution.finish();
     let incidents = bridge.finish();
