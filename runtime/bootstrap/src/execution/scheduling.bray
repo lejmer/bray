@@ -160,7 +160,7 @@ trusted internal func demand_lane(
         return bray.runtime.bootstrap.worker.request(service, lane);
     }
 
-    // Task start installs the selected worker provider before publishing any
-    // migratable registration. Root dispatch uses its retained main driver.
+    // Host startup forms the selected worker service before task start can
+    // publish any migratable registration. Root dispatch uses its main driver.
     trusted core.target.abort();
 }

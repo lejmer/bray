@@ -12,7 +12,7 @@ using internal bray.runtime.bootstrap.entry.bridge.address;
 // is held. The enclosing registered entry scope retains the callback provider.
 trusted internal func load_control(pos key: u64) -> Result<usize, u32>
     executes(total)
-    uses(raw_memory, unchecked_init, intrinsic)
+    uses(intrinsic)
 {
     if key == 0
     {
@@ -39,7 +39,7 @@ trusted internal func store_control(
     pos selected: Control?
 ) -> u32
     executes(total)
-    uses(intrinsic, foreign_call)
+    uses(intrinsic)
 {
     let address = trusted bray.runtime.bootstrap.entry.bridge.address.control(selected);
     let key = core.atomic.load<u64, 1>(&synchronization.control_key);

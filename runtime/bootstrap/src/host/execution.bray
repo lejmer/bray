@@ -29,7 +29,7 @@ trusted internal predicate execution_key_access();
 
 trusted internal func prepare_execution_storage() -> u32
     requires(trusted execution_key_access())
-    uses(raw_memory, unchecked_init, unchecked_alias)
+    uses(raw_memory, unchecked_alias)
 {
     let synchronization = trusted std.memory.borrow_from<Synchronization, Uninit<Synchronization>>(
         trusted bray.runtime.bootstrap.domain.synchronization_storage(),
@@ -122,7 +122,6 @@ trusted internal func execution_context_key(
     pos key: u64,
     pos replacement: DataPointer<u8>?
 ) -> Result<DataPointer<u8>, u32>
-    uses(raw_memory, unchecked_init, foreign_call)
 {
     if key == 0
     {

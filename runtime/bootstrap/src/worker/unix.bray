@@ -16,7 +16,6 @@ trusted internal func start_native(pos descriptor: Descriptor) -> (std.platform.
         trusted descriptor_owned(owner = &descriptor.marker),
         trusted retained_worker(owner = &descriptor.reference.marker)
     )
-    uses(raw_memory, unchecked_init)
 {
     let adapt = trusted lambda(pos descriptor: &Descriptor) -> FunctionPointer<std.os.unix.ThreadStartRoutine>
         requires(trusted descriptor_owned(owner = &descriptor.marker))

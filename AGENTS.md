@@ -14,6 +14,10 @@ Follow-up issues are exceptional. Create one only for a verified problem with ma
 
 Finding a bug is not about blame. Until the first release, fix every bug you find, regardless of who introduced it. Fix a reasonably contained bug in the active pull request, as a separate commit. When a bug needs work too large for the active pull request, reuse its active owner issue or create one, and fix it right after the active pull request merges. That work takes priority over other issues. After the first release, track bugs separately unless the active work introduced them.
 
+## Platform parity
+
+Platform parity is an acceptance criterion of every issue. A change must work on every supported target, and behavior may differ only where the specification defines a target difference. Target-specific source, such as `@target` modules and per-platform standard-library or runtime files, must keep the same contract as its siblings for other targets. Verify on the local host and on Linux through CI. Name every target that the evidence does not cover in the handoff.
+
 ## Simplicity and scope
 
 Implement the smallest coherent design that satisfies the current requirements and known near-term consumers. Do not add abstraction layers, wrapper types, request/context/result types, validation surfaces, or APIs based only on speculative future needs. Forward-looking APIs are appropriate when a planned consumer and its required contract are already understood. Every new type must enforce a current or planned invariant, establish meaningful identity or ownership, or provide behavior that cannot be expressed clearly by an existing type or direct function.

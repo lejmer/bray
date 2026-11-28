@@ -31,10 +31,6 @@ impl RetainedRuntime {
         Self { owner: 0 }
     }
 
-    pub(crate) fn release(self) {
-        drop(self);
-    }
-
     pub(crate) fn owns_current_worker(&self) -> bool {
         bray_runtime_execution_owner_worker(self) != 0
     }
@@ -123,6 +119,14 @@ pub(crate) fn retain_runtime() -> Result<RetainedRuntime, NativeRuntimeStatus> {
         native_configuration(NativeRuntimeConfiguration::new(usize::MAX, usize::MAX));
 
     let status = bray_runtime_execution_startup(configuration);
+
+    if !status.is_success() {
+        return Err(status);
+    }
+
+    // Standalone executions drive cleanup and timeout tasks. Like a generated
+    // host, form the worker service before any migratable task is published.
+    let status = super::super::export::bray_runtime_execution_workers_startup();
 
     if !status.is_success() {
         return Err(status);

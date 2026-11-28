@@ -30,11 +30,16 @@ impl NativeCancellation {
         CancellationObservation::new(state & 1 != 0, state & 2 != 0)
     }
 
+    // The wake service shields its own cleanup on the current run. Running it
+    // as this task's run would release that shield onto the pending request
+    // and wake again without end.
     pub(super) fn wake(&self, cause: TaskWakeCause) -> u32 {
-        report_provider::bray_runtime_execution_task_wake(
-            &self.reference,
-            crate::scheduler::native::cause(cause),
-        )
+        crate::context::with_independent_execution_context(|| {
+            report_provider::bray_runtime_execution_task_wake(
+                &self.reference,
+                crate::scheduler::native::cause(cause),
+            )
+        })
     }
 }
 

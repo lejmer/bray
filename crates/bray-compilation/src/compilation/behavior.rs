@@ -413,7 +413,7 @@ impl Compilation {
                 let body = self.callable_body_key(instance.definition())?;
 
                 if let Some(body) = body {
-                    let (execution, _) = callable_execution_abi(binding_context, callable)?;
+                    let execution = callable_execution(binding_context, callable)?;
 
                     if phase_executes_body(call.phase(), execution) {
                         pending.push(body);
@@ -653,15 +653,15 @@ fn has_bray_implementation(
         )
         .map_err(binding_query_error)?;
 
-    Ok(!signature.diagnostics().has_errors()
-        && signature.value().has_body()
-        && callable_execution_abi(binding_context, callable)?.1 == bray_symbols::CallableAbi::Bray)
+    // `@abi(...)` does not change trusted capability rules. A Bray body compiled as a native ABI
+    // entry, such as a platform service, still owns its uses clause.
+    Ok(!signature.diagnostics().has_errors() && signature.value().has_body())
 }
 
-fn callable_execution_abi(
+fn callable_execution(
     binding_context: &CompilationBindingContext<'_>,
     callable: CallableSymbolId,
-) -> Result<(CallableExecution, bray_symbols::CallableAbi), FactQueryError> {
+) -> Result<CallableExecution, FactQueryError> {
     let signature = binding_context
         .resolve_symbol_query(
             SymbolQueryRequest::<bray_symbols::CallableSignatureQuery>::new(callable),
@@ -669,12 +669,12 @@ fn callable_execution_abi(
         .map_err(binding_query_error)?;
 
     match signature.value().callable_type() {
-        TypeExpressionTemplate::Callable(callable) => Ok((callable.execution(), callable.abi())),
+        TypeExpressionTemplate::Callable(callable) => Ok(callable.execution()),
         TypeExpressionTemplate::Resolved(ty) => {
             let data = binding_context.semantic_values().type_data(*ty);
 
             match data {
-                TypeData::Callable(callable) => Ok((callable.execution(), callable.abi())),
+                TypeData::Callable(callable) => Ok(callable.execution()),
                 _ => Err(SemanticQueryFailure::contract(
                     SemanticQueryContext::Type(*ty),
                     SemanticQueryViolation::Unsupported(SemanticDataKind::CallableSignature),
@@ -930,22 +930,25 @@ mod tests {
 
     #[test]
     fn imported_bray_wrappers_do_not_propagate_implementation_capabilities() {
-        let compilation = imported_trust_compilation(
-            "module app;\nusing example.trust.dependency;\nfunc main() -> i32 { return example.trust.dependency.wrapper(); }\n",
-        );
+        // A Bray body owns its uses clause under every callable ABI.
+        for wrapper in ["wrapper", "native_abi_wrapper"] {
+            let compilation = imported_trust_compilation(&format!(
+                "module app;\nusing example.trust.dependency;\nfunc main() -> i32 {{ return example.trust.dependency.{wrapper}(); }}\n"
+            ));
 
-        let diagnostics = compilation.check_diagnostics();
+            let diagnostics = compilation.check_diagnostics();
 
-        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+            assert!(diagnostics.is_empty(), "{wrapper}: {diagnostics:?}");
 
-        let behavior = compilation
-            .body_behavior(source_callable_body_key(&compilation))
-            .expect("fixture `body_behavior` call must succeed");
+            let behavior = compilation
+                .body_behavior(source_callable_body_key(&compilation))
+                .expect("fixture `body_behavior` call must succeed");
 
-        assert!(
-            behavior.value().trusted_capabilities().is_empty(),
-            "{behavior:?}"
-        );
+            assert!(
+                behavior.value().trusted_capabilities().is_empty(),
+                "{wrapper}: {behavior:?}"
+            );
+        }
     }
 
     #[test]
@@ -1045,6 +1048,12 @@ using core.memory;
 extern trusted func native_call() -> i32 uses(foreign_call);
 
 trusted func wrapper() -> i32 uses(foreign_call)
+{
+    return native_call();
+}
+
+@abi(c)
+trusted func native_abi_wrapper() -> i32 uses(foreign_call)
 {
     return native_call();
 }

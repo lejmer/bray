@@ -239,9 +239,12 @@ trusted internal func record_worker_failure(
 
     let (reference, status) = trusted bray.runtime.bootstrap.task.retain_in_arena(arena, ready.task);
 
+    // Its source owner can resolve the task and withdraw the acquired registration
+    // before this worker dispatches it. Nothing remains to fail, and the next
+    // dispatch turn releases the withdrawn registration.
     if reference matches none
     {
-        trusted core.target.abort();
+        return;
     }
 
     let task = trusted bray.runtime.bootstrap.task.take_retained(reference);

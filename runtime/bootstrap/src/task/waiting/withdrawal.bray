@@ -46,8 +46,8 @@ trusted internal func withdraw_wait(pos parent: &Reference, pos preserve_unready
         let mut registration = trusted take_optional_registration(taken);
         let committed = trusted wait_committed(&registration, &lease);
 
-        // Recovery retains a shielded event wait until delivery. Neither an
-        // unready link nor committed delivery admits another producer callback.
+        // A stale wake or shielded recovery retains an event wait until delivery.
+        // Neither an unready link nor committed delivery admits another producer callback.
         if committed || (preserve_unready_event && registration.resources.target matches WaitTarget.Event(_, _, _) |
             WaitTarget.ExecutionEvent(_, _))
         {

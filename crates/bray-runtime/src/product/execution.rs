@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::mem::MaybeUninit;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use bray_runtime_abi::{
     NativeProductCleanupBody, NativeProductCleanupResult, NativeProductExecution,
@@ -11,13 +11,15 @@ use bray_runtime_abi::{
 use crate::native::RetainedRuntime;
 
 static NEXT_RESOURCE: AtomicUsize = AtomicUsize::new(1);
-static RESOURCES: OnceLock<Mutex<BTreeMap<usize, Option<RetainedRuntime>>>> = OnceLock::new();
+// Each resource holds one Source service claim. Callouts share it through the
+// Arc count, so a borrow never needs a driver or attachment to release a claim.
+static RESOURCES: OnceLock<Mutex<BTreeMap<usize, Option<Arc<RetainedRuntime>>>>> = OnceLock::new();
 
-fn resources() -> &'static Mutex<BTreeMap<usize, Option<RetainedRuntime>>> {
+fn resources() -> &'static Mutex<BTreeMap<usize, Option<Arc<RetainedRuntime>>>> {
     RESOURCES.get_or_init(|| Mutex::new(BTreeMap::new()))
 }
 
-pub(super) fn runtime(resource: usize) -> Option<RetainedRuntime> {
+fn runtime(resource: usize) -> Option<Arc<RetainedRuntime>> {
     // Callouts can reenter product control, so retain the runtime outside the resource lock.
     resources()
         .lock()
@@ -55,7 +57,7 @@ pub(crate) fn acquire(
     resources()
         .lock()
         .expect("execution retention remains available")
-        .insert(resource, retained);
+        .insert(resource, retained.map(Arc::new));
 
     output.write(NativeProductExecution {
         resource,
@@ -80,7 +82,7 @@ extern "C" fn with_cleanup(
     let runtime = runtime(resource);
 
     let cleanup = || {
-        crate::native::with_static_cleanup_context(runtime.as_ref(), || {
+        crate::native::with_static_cleanup_context(runtime.as_deref(), || {
             assert!(
                 body(context).is_success(),
                 "Bray terminal work completes after its cleanup context has entered"
@@ -212,9 +214,14 @@ extern "C" fn release(resource: usize) {
         .remove(&resource)
         .expect("Bray releases each execution resource exactly once");
 
-    if let Some(runtime) = runtime {
-        runtime.release();
-    }
+    // Bray releases the resource only from its owner's destructor, after every
+    // callout has returned, so this map entry holds the last share of the claim.
+    let runtime = runtime.map(|runtime| {
+        Arc::into_inner(runtime)
+            .expect("Bray releases an execution resource only after its callouts return")
+    });
+
+    drop(runtime);
 }
 
 extern "C" fn current_worker(resource: usize) -> u32 {
