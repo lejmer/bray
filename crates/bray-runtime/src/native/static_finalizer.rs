@@ -432,8 +432,10 @@ mod tests {
 
         assert!(runtime_incidents.is_none());
 
+        // Ordinary startup forms an Origin driver without Main authority. Only
+        // the distinguished main-thread lane startup establishes that identity.
         assert!(
-            super::super::state::initialize(bray_runtime_abi::NativeRuntimeConfiguration::new(
+            super::super::fixtures::startup(bray_runtime_abi::NativeRuntimeConfiguration::new(
                 16, 16,
             ))
             .is_success()
