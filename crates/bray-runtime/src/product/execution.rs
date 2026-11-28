@@ -214,7 +214,13 @@ extern "C" fn release(resource: usize) {
         .remove(&resource)
         .expect("Bray releases each execution resource exactly once");
 
-    // A concurrent callout can still share this claim. Its last owner releases it.
+    // Bray releases the resource only from its owner's destructor, after every
+    // callout has returned, so this map entry holds the last share of the claim.
+    let runtime = runtime.map(|runtime| {
+        Arc::into_inner(runtime)
+            .expect("Bray releases an execution resource only after its callouts return")
+    });
+
     drop(runtime);
 }
 
