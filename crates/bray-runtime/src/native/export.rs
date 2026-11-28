@@ -1663,8 +1663,8 @@ mod tests {
 
     #[test]
     fn foreign_callback_boundary_attaches_threads_for_the_callback_lifetime() {
-        let _isolation = super::super::state::test_runtime_isolation();
-
+        // The foreign entry isolates the runtime on the attaching thread. Holding
+        // the isolation here as well would deadlock against that thread.
         let (outcome, attached_after_return) = std::thread::spawn(|| {
             assert!(crate::bootstrap::current_runtime_thread().is_none());
 
