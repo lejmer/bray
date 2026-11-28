@@ -8,7 +8,11 @@ Bray is currently a greenfield project. Therefore, do not preserve backwards-com
 
 Keep discovered gaps in the active PR when they are necessary to satisfy the issue contract or leave the changed design coherent. Cross-module work alone does not justify a split. Incidental improvements and hypothetical future needs do not expand the contract.
 
-Follow-up issues are exceptional. Create one only for a verified problem with material impact that requires genuinely independent work and cannot reasonably be resolved in the active scope. Search for an active owner first and consolidate by outcome. Do not create issues for optional cleanup, speculative risks, extra test coverage, or every review observation. Mention minor residual limitations in the handoff when useful. Fix regressions introduced by the change. For pre-existing failures, report their effect on verification and link an existing issue when available. A new issue is not a prerequisite for continuing. A fail-fast failure leaves later checks unverified: never claim they passed, and block handoff only when the missing evidence is required for the changed behavior.
+Follow-up issues are exceptional. Create one only for a verified problem with material impact that requires genuinely independent work and cannot reasonably be resolved in the active scope. Search for an active owner first and consolidate by outcome. Do not create issues for optional cleanup, speculative risks, extra test coverage, or every review observation. Mention minor residual limitations in the handoff when useful. A fail-fast failure leaves later checks unverified: never claim they passed, and block handoff only when the missing evidence is required for the changed behavior.
+
+## Bugs
+
+Finding a bug is not about blame. Until the first release, fix every bug you find, regardless of who introduced it. Fix a reasonably contained bug in the active pull request, as a separate commit. When a bug needs work too large for the active pull request, reuse its active owner issue or create one, and fix it right after the active pull request merges. That work takes priority over other issues. After the first release, track bugs separately unless the active work introduced them.
 
 ## Simplicity and scope
 
