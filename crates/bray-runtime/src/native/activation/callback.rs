@@ -64,8 +64,9 @@ pub extern "C" fn bray_runtime_activation_callback_admission(
 /// Retaining operations keep their frame live. Destruction may release it, while
 /// the descriptor and provider code remain live until the callback returns.
 /// Admission retains the selected task execution context through this call.
+/// Like the production entry, this stand-in is a C boundary that cannot unwind.
 #[cfg(test)]
-fn bray_runtime_activation_callback(invocation: &mut NativeActivationInvocation<'_>) {
+extern "C" fn bray_runtime_activation_callback(invocation: &mut NativeActivationInvocation<'_>) {
     let execution = invocation.execution;
 
     if invocation.operation.is_resumable()
