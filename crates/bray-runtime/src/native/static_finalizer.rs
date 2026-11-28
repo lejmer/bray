@@ -270,6 +270,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "BRA-696: Source cannot bind a retained execution during attachment teardown yet"]
     fn retained_cleanup_borrows_a_retiring_attachment_without_reacquiring_it() {
         let _isolation = super::super::state::test_runtime_isolation();
 

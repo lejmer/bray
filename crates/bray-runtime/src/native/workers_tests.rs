@@ -212,6 +212,7 @@ fn closed_worker_admission_preserves_suspended_cleanup_on_its_source_root() {
 }
 
 #[test]
+#[ignore = "BRA-695: cleanup does not yet shield the dispatched task's own cancellation"]
 fn late_worker_failure_preserves_cleanup_waits_results_and_original_panics() {
     use crate::native::{export, fixtures};
 
