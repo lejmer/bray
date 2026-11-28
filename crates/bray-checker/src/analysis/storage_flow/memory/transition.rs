@@ -485,7 +485,12 @@ impl State {
             let exact = references.is_exact();
             let possible = (!exact).then(|| self.affected_targets(&references));
 
-            for target in possible.as_ref().unwrap_or(&references.targets) {
+            let targets: Vec<&Target> = match &possible {
+                Some(possible) => possible.iter().collect(),
+                None => references.targets.iter().collect(),
+            };
+
+            for target in targets {
                 let contents = self.contents.entry(target.clone()).or_default();
 
                 if exact {
@@ -680,7 +685,7 @@ impl State {
 
     fn outstanding_storage<'a>(
         &'a self,
-        targets: &'a std::collections::BTreeSet<Target>,
+        targets: &'a [Target],
     ) -> impl Iterator<Item = &'a Contents> + 'a {
         targets.iter().filter_map(|target| self.contents.get(target))
             .filter(|contents| !contents.pending.is_empty())
