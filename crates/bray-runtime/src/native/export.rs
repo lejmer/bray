@@ -1235,19 +1235,20 @@ mod tests {
 
         assert!(start_test_task(task, frame).is_success());
 
-        assert_eq!(
-            super::super::fixtures::observe(task).state(),
-            NativeRunState::COMPLETED
-        );
+        // Lexical cleanup finishes before terminal publication, so its panic is the
+        // outcome. The failed resolver leaves the completed value owned by the frame,
+        // and its abandonment resolution attaches a second, suppressed report.
+        let mut outcome = super::super::fixtures::observe(task);
 
+        assert_eq!(outcome.state(), NativeRunState::PANICKED);
         assert!(super::super::fixtures::complete(task).is_success());
         assert_eq!(RELEASED.load(Ordering::Relaxed), 0);
-        assert!(super::bray_runtime_cleanup_incident_reporting().is_success());
+        assert_eq!(outcome.take_report().consume(false), NativeRuntimeStatus::SUCCESS);
 
         assert_eq!(
             RELEASED.load(Ordering::Relaxed),
-            1,
-            "the actual Source report releases outside its task and report locks"
+            2,
+            "the actual Source reports release outside their task and report locks"
         );
 
         assert!(bray_runtime_execution_shutdown().is_success());
@@ -1538,9 +1539,10 @@ mod tests {
             .is_success()
         );
 
+        // The drive reports its dispatched turn. The task's terminal record owns the failure.
         assert_eq!(
             bray_runtime_main_thread_lane_drive(),
-            NativeRuntimeStatus::RUNTIME_FAILURE
+            NativeRuntimeStatus::SUCCESS
         );
 
         assert_eq!(
