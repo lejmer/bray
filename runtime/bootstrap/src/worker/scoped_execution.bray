@@ -195,6 +195,12 @@ trusted internal func release_scope(pos owner: bray.runtime.bootstrap.host.Execu
     let retired = trusted retire_scope_descriptor(owner);
     let execution = trusted take_scope_execution(&retired);
 
+    // A worker whose context creation failed never installed its execution.
+    if execution matches none
+    {
+        return 0;
+    }
+
     return trusted bray.runtime.bootstrap.host.retire_execution(execution, 0);
 }
 
