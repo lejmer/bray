@@ -94,8 +94,10 @@ pub(in crate::analysis::storage_flow) struct State {
         std::sync::Arc<BTreeMap<bray_bound_tree::StorageIdentityId, bray_symbols::BorrowKind>>,
     pub(super) owned_storage: std::sync::Arc<[bray_bound_tree::StorageIdentityId]>,
     pub(super) unaddressed_storage: std::sync::Arc<[bray_bound_tree::StorageIdentityId]>,
-    // Bounds retain the producing slot and whether its evaluation has retired.
-    pub(super) returned_inputs: BTreeMap<(Place, bool), AddressValue>,
+    // Bounds of the current evaluation of each producing slot.
+    pub(super) returned_inputs: BTreeMap<Place, AddressValue>,
+    // Bounds of retired evaluations, which only historical aliases can still reach.
+    pub(super) retired_returned_inputs: BTreeMap<Place, AddressValue>,
     // Competing outcomes share the admitted value bindings until they write.
     pub(super) values: Arc<BTreeMap<Target, ValueBinding>>,
     // Addresses retained between destination evaluation and its assignment.
@@ -159,9 +161,11 @@ impl State {
         self.may_have_report_values |= incoming.may_have_report_values;
 
         for (reference, roots) in &incoming.returned_inputs {
-            let previous = self.returned_inputs.entry(reference.clone()).or_default();
+            changed |= self.returned_inputs.entry(reference.clone()).or_default().merge(roots);
+        }
 
-            changed |= previous.merge(roots);
+        for (reference, roots) in &incoming.retired_returned_inputs {
+            changed |= self.retired_returned_inputs.entry(reference.clone()).or_default().merge(roots);
         }
 
         changed |= merge_borrows(&mut self.borrows, &incoming.borrows);

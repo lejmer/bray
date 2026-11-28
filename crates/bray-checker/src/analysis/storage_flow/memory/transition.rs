@@ -203,7 +203,7 @@ impl State {
 
         for (reference, bounds) in transfer.returned_inputs {
             self.returned_inputs
-                .entry((reference, false))
+                .entry(reference)
                 .or_default()
                 .merge(&bounds);
         }
@@ -258,7 +258,7 @@ impl State {
         // only the regions of the newly produced reference.
         for (reference, bounds) in transfer.returned_inputs {
             self.returned_inputs
-                .entry((reference, false))
+                .entry(reference)
                 .or_default()
                 .merge(&bounds);
         }

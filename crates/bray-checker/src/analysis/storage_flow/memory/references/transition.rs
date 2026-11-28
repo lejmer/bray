@@ -307,7 +307,7 @@ impl State {
 
         // A new read after replacement must not equal a pointer retained from the old value.
         self.retire_region(&target, Retirement::Producer);
-        self.returned_inputs.insert((reference, false), bounds);
+        self.returned_inputs.insert(reference, bounds);
 
         self.contents
             .entry(target.clone())
@@ -978,23 +978,21 @@ impl State {
         // A projected view can survive as a historical alias while other parts
         // of the returned region still belong to the current incarnation.
         let has_returned_region = if let Origin::Returned { reference, projections, .. } = &current.origin {
-            let key = (reference.clone(), false);
-
             let bounds = if projections.is_empty() && retirement == Retirement::Producer {
-                self.returned_inputs.remove(&key)
+                self.returned_inputs.remove(reference)
             } else {
-                self.returned_inputs.get(&key).cloned()
+                self.returned_inputs.get(reference).cloned()
             };
 
             // First publication has no prior evaluation for retained captures to retire.
             let Some(bounds) = bounds else { return; };
 
-            self.returned_inputs.entry((reference.clone(), true)).or_default().merge(&bounds);
+            self.retired_returned_inputs.entry(reference.clone()).or_default().merge(&bounds);
 
             true
         } else {
             // Returned bounds are flattened to their original input regions at publication.
-            for bounds in self.returned_inputs.values_mut() {
+            for bounds in self.returned_inputs.values_mut().chain(self.retired_returned_inputs.values_mut()) {
                 bounds.retire(current, retirement);
             }
 

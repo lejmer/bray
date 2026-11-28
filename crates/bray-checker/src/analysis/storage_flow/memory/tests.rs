@@ -5337,8 +5337,8 @@ fn exact_sibling_forward_retains_the_admitted_incarnation_through_publication() 
     assert_eq!(state.values[&sibling].address.as_ref().and_then(AddressValue::single_location),
         Some(&Target { previous: true, ..old }));
 
-    assert_eq!(state.returned_inputs[&(reference.clone(), true)].targets, [admitted].into());
-    assert_eq!(state.returned_inputs[&(reference, false)].targets, [fresh].into());
+    assert_eq!(state.retired_returned_inputs[&reference].targets, [admitted].into());
+    assert_eq!(state.returned_inputs[&reference].targets, [fresh].into());
 }
 
 #[test]
@@ -5941,7 +5941,7 @@ fn bounded_forwarding_retains_a_typed_result_and_the_call_input_regions() {
     state.stage_returned_references(call, [(result.clone(), view_type)], |_| [payload.clone()]);
     state.complete_transition(call);
 
-    assert!(state.returned_inputs[&(result, false)].is_bounded());
+    assert!(state.returned_inputs[&result].is_bounded());
 
     let target = state
         .value_target(&destination, view_type)

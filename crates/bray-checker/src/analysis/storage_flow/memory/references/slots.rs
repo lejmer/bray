@@ -421,6 +421,7 @@ impl State {
             .chain(
                 self.returned_inputs
                     .values()
+                    .chain(self.retired_returned_inputs.values())
                     .flat_map(|references| references.targets.iter().cloned()),
             )
             .filter(|target| self.unknown_reference_may_reach(target))
