@@ -165,9 +165,18 @@ fn published_storages<'unit>(
                 published.insert(place.storage());
             }
             MirOperand::Value(value) if visited.insert(*value) => {
-                let bray_ir::MirValueOrigin::BlockParameter(block) = unit.value(*value)?.origin()
-                else {
-                    return None;
+                let block = match unit.value(*value)?.origin() {
+                    bray_ir::MirValueOrigin::BlockParameter(block) => block,
+                    // A fresh panic owns no slot, like an empty report.
+                    bray_ir::MirValueOrigin::Operation(operation)
+                        if matches!(
+                            unit.operation(operation)?.kind(),
+                            MirOperationKind::PanicReport(_)
+                        ) =>
+                    {
+                        continue;
+                    }
+                    bray_ir::MirValueOrigin::Operation(_) => return None,
                 };
 
                 let index = unit
@@ -1064,5 +1073,26 @@ mod tests {
 
         assert!(matches!(reports.result(construction), Some(super::ReportDestination::Outcome)));
         assert!(reports.is_direct_panic(block));
+    }
+
+    #[test]
+    fn fresh_panics_do_not_compete_for_residency() {
+        let (unit, _, _, primary) = constructed(|builder, block, report, _| {
+            let source = MirSourceAnchor::from(bray_testing::test_bound_unit(612).key().source());
+            let runtime = builder.target().runtime_abi();
+
+            builder.set_terminator(
+                block,
+                source,
+                MirTerminatorKind::PropagatePanic {
+                    report,
+                    runtime: MirRuntimeReference::new(RuntimeAbiRole::PanicPropagation, runtime),
+                },
+            );
+        });
+
+        let resident = resident_report(&unit, |_| true).expect("the panic slot can rest in the outcome");
+
+        assert_eq!(resident.storage(), primary.storage());
     }
 }
