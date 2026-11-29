@@ -303,7 +303,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     /// Returns this unit's own outcome for calls that cannot use the incoming one. Each call
     /// leaves its outcome empty again, so one context cleared at entry serves every call.
     /// Frames resume at several entries, so they clear a context at each call instead.
-    fn local_call_outcome(&mut self) -> Result<PointerValue<'context>, CodegenFailure> {
+    pub(in crate::translation::unit) fn local_call_outcome(
+        &mut self,
+    ) -> Result<PointerValue<'context>, CodegenFailure> {
         use inkwell::values::BasicValue;
 
         if self.frame_context.is_some() {

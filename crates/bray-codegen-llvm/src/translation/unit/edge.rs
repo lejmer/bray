@@ -537,10 +537,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
             // Publishing this owner and immediately collecting it has the same
             // destination and empty outcome, without copying through the context.
+            let rests = self.rests_in_outcome(context, destination);
             let destination = self.place(destination)?;
 
             llvm(self.builder.build_store(destination, report))?;
-            self.clear_outcome_slot(context)?;
+
+            if rests {
+                self.keep_resident_call_report(context)?;
+            } else {
+                self.clear_outcome_slot(context)?;
+            }
+
             llvm(self.builder.build_unconditional_branch(continued))?;
             self.builder.position_at_end(incoming);
         }
@@ -598,7 +605,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         context: PointerValue<'context>,
         destination: &MirPlace,
     ) -> Result<(), CodegenFailure> {
-        if self.panic_report_context == Some(context) && self.is_resident_report(destination) {
+        if self.rests_in_outcome(context, destination) {
             return self.keep_resident_call_report(context);
         }
 

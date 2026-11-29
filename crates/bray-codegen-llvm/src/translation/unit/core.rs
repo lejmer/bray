@@ -219,6 +219,7 @@ pub(crate) struct UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) forwarded_reports: super::forwarding::ForwardedReports,
     pub(super) resident_report: Option<super::forwarding::ResidentReport>,
     pub(super) local_call_outcome: Option<PointerValue<'context>>,
+    pub(super) local_outcome_aliases: BTreeSet<MirStorageId>,
     pub(super) current_block: Option<MirBlockId>,
     pub(super) phis: BTreeMap<MirValueId, PhiValue<'context>>,
     pub(super) storages: BTreeMap<MirStorageId, PointerValue<'context>>,
@@ -256,6 +257,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .as_ref()
             .zip(self.current_block)
             .is_some_and(|(resident, block)| resident.may_be_live(block))
+    }
+
+    /// Returns whether a report taken from `context` into `destination` already rests there.
+    pub(super) fn rests_in_outcome(
+        &self,
+        context: PointerValue<'context>,
+        destination: &bray_ir::MirPlace,
+    ) -> bool {
+        destination.projections().is_empty()
+            && ((self.panic_report_context == Some(context) && self.is_resident_report(destination))
+                || (self.local_call_outcome == Some(context)
+                    && self.local_outcome_aliases.contains(&destination.storage())))
     }
 
     /// Returns whether `place` is the resident report in the incoming outcome context.
@@ -364,6 +377,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let checked_call_operations = checked_call_operations(unit);
         let forwarded_reports = super::forwarding::forwarded_reports(unit, is_report);
 
+        // Units without an incoming outcome run every call through one local outcome.
+        let local_outcome_aliases = if signature.has_panic_report_context() {
+            BTreeSet::new()
+        } else {
+            super::forwarding::local_outcome_aliases(unit, is_report)
+        };
+
         let panic_report_context = super::panic::incoming_panic_report_context(function, signature);
 
         Ok(Self {
@@ -383,6 +403,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             forwarded_reports,
             resident_report,
             local_call_outcome: None,
+            local_outcome_aliases,
             current_block: None,
             phis: BTreeMap::new(),
             storages: BTreeMap::new(),
@@ -470,6 +491,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             forwarded_reports: super::forwarding::ForwardedReports::default(),
             resident_report: None,
             local_call_outcome: None,
+            local_outcome_aliases: BTreeSet::new(),
             current_block: None,
             phis: BTreeMap::new(),
             storages: BTreeMap::new(),
@@ -734,22 +756,28 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
             let ty = self.types.map(storage.ty())?;
 
-            let pointer = match (self.panic_report_context, &self.resident_report) {
-                (Some(context), Some(resident)) if resident.storage() == id => {
-                    let outcome =
-                        crate::native::run_outcome_type(self.types.context(), self.request.target());
+            // Resident reports and local outcome aliases rest in an outcome's report slot.
+            let outcome = match (self.panic_report_context, &self.resident_report) {
+                (Some(context), Some(resident)) if resident.storage() == id => Some(context),
+                _ if self.local_outcome_aliases.contains(&id) => Some(self.local_call_outcome()?),
+                _ => None,
+            };
 
-                    llvm(self.builder.build_struct_gep(
-                        outcome,
-                        context,
-                        2,
-                        &format!("storage.{}", id.slot()),
-                    ))?
-                }
-                _ => llvm(
+            let pointer = if let Some(outcome) = outcome {
+                let outcome_type =
+                    crate::native::run_outcome_type(self.types.context(), self.request.target());
+
+                llvm(self.builder.build_struct_gep(
+                    outcome_type,
+                    outcome,
+                    2,
+                    &format!("storage.{}", id.slot()),
+                ))?
+            } else {
+                llvm(
                     self.builder
                         .build_alloca(ty, &format!("storage.{}", id.slot())),
-                )?,
+                )?
             };
 
             self.storages.insert(id, pointer);
