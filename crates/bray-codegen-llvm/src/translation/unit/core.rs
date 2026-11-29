@@ -216,6 +216,7 @@ pub(crate) struct UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) blocks: BTreeMap<MirBlockId, BasicBlock<'context>>,
     pub(super) reachable_blocks: BTreeSet<MirBlockId>,
     pub(super) checked_call_operations: BTreeSet<MirOperationId>,
+    pub(super) forwarded_reports: super::forwarding::ForwardedReports,
     pub(super) phis: BTreeMap<MirValueId, PhiValue<'context>>,
     pub(super) storages: BTreeMap<MirStorageId, PointerValue<'context>>,
     pub(super) values: BTreeMap<MirValueId, BasicValueEnum<'context>>,
@@ -319,6 +320,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let blocks = create_blocks(context, function, unit, Some(&reachable_blocks));
         let checked_call_operations = checked_call_operations(unit);
+        let forwarded_reports = super::forwarding::forwarded_reports(unit);
 
         let panic_report_context = super::panic::incoming_panic_report_context(function, signature);
 
@@ -336,6 +338,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             blocks,
             reachable_blocks,
             checked_call_operations,
+            forwarded_reports,
             phis: BTreeMap::new(),
             storages: BTreeMap::new(),
             values: BTreeMap::new(),
@@ -419,6 +422,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             blocks,
             reachable_blocks,
             checked_call_operations,
+            forwarded_reports: super::forwarding::ForwardedReports::default(),
             phis: BTreeMap::new(),
             storages: BTreeMap::new(),
             values: BTreeMap::new(),
@@ -460,6 +464,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
 
             for operation_id in block.operations() {
+                if self.forwarded_reports.is_forwarded(*operation_id) {
+                    continue;
+                }
+
                 let operation = self
                     .unit
                     .operation(*operation_id)

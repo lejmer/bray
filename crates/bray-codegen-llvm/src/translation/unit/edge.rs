@@ -283,7 +283,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(route);
         }
 
-        self.take_call_report(context, edge.report())?;
+        let report = self
+            .forwarded_reports
+            .destination(edge.target())
+            .unwrap_or(edge.report())
+            .clone();
+
+        self.take_call_report(context, &report)?;
 
         self.finish_route(edge.target())?;
 
