@@ -636,10 +636,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(());
         }
 
-        if let Some(report) = report {
-            let report = self.operand(report)?;
+        match report {
+            Some(MirOperand::Move(place)) if self.publishes_report_slots() => {
+                self.publish_normal_report_slot(place)?;
+            }
+            Some(report) => {
+                let report = self.operand(report)?;
 
-            self.publish_normal_report(report)?;
+                self.publish_normal_report(report)?;
+            }
+            None => {}
         }
 
         match self.signature.result() {

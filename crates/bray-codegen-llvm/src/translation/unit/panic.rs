@@ -72,7 +72,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         report: &MirOperand,
         runtime: bray_ir::MirRuntimeReference,
     ) -> Result<(), CodegenFailure> {
-        if self.propagate_report_slot(NativeRunState::PANICKED, report)? {
+        if self.propagate_report_slot(NativeRunState::PANICKED, report, runtime)? {
             return Ok(());
         }
 
@@ -87,7 +87,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &mut self,
         report: &MirOperand,
     ) -> Result<(), CodegenFailure> {
-        if self.propagate_report_slot(NativeRunState::CANCELLED, report)? {
+        let runtime = bray_ir::MirRuntimeReference::new(
+            bray_runtime_interface::RuntimeAbiRole::PanicPropagation,
+            self.unit.target().runtime_abi(),
+        );
+
+        if self.propagate_report_slot(NativeRunState::CANCELLED, report, runtime)? {
             return Ok(());
         }
 
@@ -95,27 +100,36 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.clear_moved_reports()?;
 
-        self.propagate_failure(
-            NativeRunState::CANCELLED,
-            report,
-            bray_ir::MirRuntimeReference::new(
-                bray_runtime_interface::RuntimeAbiRole::PanicPropagation,
-                self.unit.target().runtime_abi(),
-            ),
-        )
+        self.propagate_failure(NativeRunState::CANCELLED, report, runtime)
     }
 
     /// Copies a moved report slot straight into the incoming outcome instead of materializing
-    /// the report as a value. Returns false when the report is not a slot in a Bray context.
+    /// the report as a value. Units without an outcome consume the slot in place. Returns
+    /// false when the report is not a slot.
     fn propagate_report_slot(
         &mut self,
         state: NativeRunState,
         report: &MirOperand,
+        runtime: bray_ir::MirRuntimeReference,
     ) -> Result<bool, CodegenFailure> {
-        let (MirOperand::Move(place), Some(context), false) =
-            (report, self.panic_report_context, self.frame_broadcast)
-        else {
+        let MirOperand::Move(place) = report else {
             return Ok(false);
+        };
+
+        if self.frame_broadcast {
+            return Ok(false);
+        }
+
+        let Some(context) = self.panic_report_context else {
+            if self.frame_context.is_some() {
+                return Ok(false);
+            }
+
+            let source = self.place(place)?;
+
+            self.consume_failure_report(source, runtime)?;
+
+            return Ok(true);
         };
 
         let layout = self
@@ -188,6 +202,20 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.return_propagated_outcome()?;
 
         Ok(true)
+    }
+
+    /// Consumes an abnormal report slot and terminates. A fixed native result cannot carry
+    /// abnormal completion back to its caller.
+    pub(in crate::translation::unit) fn consume_failure_report(
+        &mut self,
+        report: inkwell::values::PointerValue<'context>,
+        runtime: bray_ir::MirRuntimeReference,
+    ) -> Result<(), CodegenFailure> {
+        self.clear_moved_reports()?;
+        self.invoke_runtime(runtime, &[report.into()])?;
+        llvm(self.builder.build_unreachable())?;
+
+        Ok(())
     }
 
     pub(in crate::translation::unit) fn propagate_failure(

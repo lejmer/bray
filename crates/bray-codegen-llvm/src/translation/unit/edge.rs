@@ -285,6 +285,32 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(route);
         }
 
+        // Without an outcome to publish to, the same path consumes the report where it rests.
+        if direct
+            && self.panic_report_context.is_none()
+            && !self.frame_broadcast
+            && self.frame_context.is_none()
+        {
+            let outcome_type =
+                crate::native::run_outcome_type(self.types.context(), self.request.target());
+
+            let report = llvm(self.builder.build_struct_gep(
+                outcome_type,
+                context,
+                2,
+                "call.outcome.report",
+            ))?;
+
+            let runtime = bray_ir::MirRuntimeReference::new(
+                bray_runtime_interface::RuntimeAbiRole::PanicPropagation,
+                self.unit.target().runtime_abi(),
+            );
+
+            self.consume_failure_report(report, runtime)?;
+
+            return Ok(route);
+        }
+
         let report = self
             .forwarded_reports
             .destination(edge.target())
@@ -315,6 +341,80 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.finish_route(edge.target())?;
 
         Ok(route)
+    }
+
+    /// Returns whether normal reports can move from their slots into the incoming outcome.
+    pub(super) fn publishes_report_slots(&self) -> bool {
+        self.panic_report_context.is_some() && !self.frame_broadcast
+    }
+
+    /// Publishes an owned report slot by copying it into the empty incoming outcome.
+    pub(super) fn publish_normal_report_slot(
+        &mut self,
+        place: &MirPlace,
+    ) -> Result<(), CodegenFailure> {
+        let destination = self
+            .panic_report_context
+            .expect("slot publication requires the incoming outcome");
+
+        let layout = self
+            .type_mapping(place.ty())
+            .and_then(bray_codegen::CodegenTypeMapping::layout)
+            .expect("normal reports have represented codegen layouts");
+
+        let alignment =
+            crate::conversion::target_value(layout.alignment().get(), "normal_report_alignment")?;
+
+        let source = self.place(place)?;
+
+        let owned = crate::translation::panic::report_slot_has_ownership(
+            self.types.context(),
+            &self.builder,
+            source,
+        )?;
+
+        let publish = self
+            .types
+            .context()
+            .append_basic_block(self.function, "return.report.publish");
+
+        let returned = self
+            .types
+            .context()
+            .append_basic_block(self.function, "return.report.complete");
+
+        // Callers supply an empty completed outcome, so only an owned report changes it.
+        llvm(
+            self.builder
+                .build_conditional_branch(owned, publish, returned),
+        )?;
+
+        self.builder.position_at_end(publish);
+
+        let outcome_type =
+            crate::native::run_outcome_type(self.types.context(), self.request.target());
+
+        let report = llvm(self.builder.build_struct_gep(
+            outcome_type,
+            destination,
+            2,
+            "return.report",
+        ))?;
+
+        llvm(self.builder.build_memcpy(
+            report,
+            alignment,
+            source,
+            alignment,
+            self.pointer_integer_type().const_int(layout.size(), false),
+        ))?;
+
+        crate::translation::panic::clear_report_slot(self.types.context(), &self.builder, source)?;
+
+        llvm(self.builder.build_unconditional_branch(returned))?;
+        self.builder.position_at_end(returned);
+
+        Ok(())
     }
 
     pub(super) fn publish_normal_report(

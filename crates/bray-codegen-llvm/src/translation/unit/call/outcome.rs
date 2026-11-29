@@ -59,6 +59,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return self.return_forwarded_outcome(context);
         }
 
+        if self.panic_report_context.is_none()
+            && !self.frame_broadcast
+            && self.frame_context.is_none()
+        {
+            return self.consume_boundary_failure(context);
+        }
+
         let (report, continued, cancelled) = crate::translation::branch_on_pending_outcome(
             self.types.context(),
             &self.builder,
@@ -77,6 +84,64 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.propagate_failure(bray_runtime_abi::NativeRunState::CANCELLED, report, runtime)?;
 
+        self.builder.position_at_end(continued);
+
+        Ok(())
+    }
+
+    /// Consumes a boundary failure in place when this unit has no outcome to publish it to.
+    fn consume_boundary_failure(
+        &mut self,
+        context: PointerValue<'context>,
+    ) -> Result<(), CodegenFailure> {
+        let ty = crate::native::run_outcome_type(self.types.context(), self.request.target());
+
+        let state_pointer = llvm(self.builder.build_struct_gep(ty, context, 0, "call.outcome.state"))?;
+
+        let state = llvm(self.builder.build_load(
+            self.types.context().i32_type(),
+            state_pointer,
+            "call.outcome.state",
+        ))?
+        .into_int_value();
+
+        let completed = super::super::native_run_state_is(
+            &self.builder,
+            state,
+            bray_runtime_abi::NativeRunState::COMPLETED,
+            "call.completed",
+        )?;
+
+        let failed = llvm(self.builder.build_not(completed, "call.failed"))?;
+
+        let consume = self
+            .types
+            .context()
+            .append_basic_block(self.function, "call.outcome.consume");
+
+        let continued = self
+            .types
+            .context()
+            .append_basic_block(self.function, "call.outcome.continue");
+
+        crate::translation::panic::build_failure_branch(
+            self.types.context(),
+            &self.builder,
+            failed,
+            consume,
+            continued,
+        )?;
+
+        self.builder.position_at_end(consume);
+
+        let report = llvm(self.builder.build_struct_gep(ty, context, 2, "call.outcome.report"))?;
+
+        let runtime = bray_ir::MirRuntimeReference::new(
+            bray_runtime_interface::RuntimeAbiRole::PanicPropagation,
+            self.unit.target().runtime_abi(),
+        );
+
+        self.consume_failure_report(report, runtime)?;
         self.builder.position_at_end(continued);
 
         Ok(())
