@@ -31,15 +31,9 @@ pub(super) fn reachable_cleanup_operations(
     mir: &MirUnit,
     entry: bray_ir::MirBlockId,
 ) -> Vec<&MirOperationKind> {
-    let mut pending = vec![entry];
-    let mut visited = std::collections::BTreeSet::new();
     let mut operations = std::collections::BTreeMap::new();
 
-    while let Some(id) = pending.pop() {
-        if !visited.insert(id) {
-            continue;
-        }
-
+    for id in bray_ir::reachable_blocks(mir, [entry], &Default::default()) {
         let block = mir.block(id).expect("cleanup block must exist");
 
         for id in block.operations() {
@@ -55,11 +49,6 @@ pub(super) fn reachable_cleanup_operations(
                 operations.insert(*id, operation);
             }
         }
-
-        block
-            .terminator()
-            .kind()
-            .for_each_successor(|target| pending.push(target));
     }
 
     operations.into_values().collect()

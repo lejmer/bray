@@ -577,18 +577,7 @@ fn owned_indirection_uses_storage_policy_teardown() {
         })
         .expect("storage projection checks its failure outcome");
 
-    let reachable = bray_base::transitive_dependencies([failed], |id| {
-        let mut successors = Vec::new();
-
-        broadcast
-            .block(*id)
-            .expect("fixture MIR block must exist")
-            .terminator()
-            .kind()
-            .for_each_successor(|next| successors.push(next));
-
-        successors
-    });
+    let reachable = bray_ir::reachable_blocks(&broadcast, [failed], &Default::default());
 
     assert!(reachable.iter().any(|id| broadcast.block(*id).expect("fixture broadcast must retain its selected MIR block").operations().iter().any(|id|
         matches!(broadcast.operation(*id).expect("fixture MIR operation must exist").kind(),
@@ -1150,20 +1139,7 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
 
     assert_eq!(requirements[0].len(), 1);
 
-    let reachable = |start| {
-        bray_base::transitive_dependencies([start], |id| {
-            let mut successors = Vec::new();
-
-            generated
-                .block(*id)
-                .expect("fixture MIR block must exist")
-                .terminator()
-                .kind()
-                .for_each_successor(|next| successors.push(next));
-
-            successors
-        })
-    };
+    let reachable = |start| bray_ir::reachable_blocks(&generated, [start], &Default::default());
 
     assert_eq!(broadcast_complete.edge().target(), resolution_id);
 
