@@ -229,18 +229,7 @@ fn nullable_lifecycle_resolves_only_the_present_payload() {
         78,
     );
 
-    let branch = generated
-        .blocks()
-        .iter()
-        .find_map(|block| match block.terminator().kind() {
-            MirTerminatorKind::PatternBranch {
-                predicate: bray_ir::MirPatternPredicate::NullablePresent,
-                matched,
-                unmatched,
-                ..
-            } => Some((matched.target(), unmatched.target())),
-            _ => None,
-        })
+    let branch = bray_testing::nullable_presence_branch(&generated)
         .expect("nullable destruction must branch on presence");
 
     let absent = generated.block(branch.1).expect("absent block must exist");

@@ -1045,15 +1045,8 @@ mod tests {
         let mir = lower_unit(input)
             .unwrap_or_else(|error| panic!("checked nullable propagation must lower: {error:?}"));
 
-        let (present, absent) = mir.blocks().iter().find_map(|block| match block.terminator().kind() {
-            MirTerminatorKind::PatternBranch {
-                predicate: bray_ir::MirPatternPredicate::NullablePresent,
-                matched,
-                unmatched,
-                ..
-            } => Some((matched.target(), unmatched.target())),
-            _ => None,
-        }).expect("nullable propagation branches on presence");
+        let (present, absent) = bray_testing::nullable_presence_branch(&mir)
+            .expect("nullable propagation branches on presence");
 
         let present = mir.block(present).expect("present branch is a MIR block");
         let absent = mir.block(absent).expect("absent branch is a MIR block");

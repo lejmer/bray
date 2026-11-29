@@ -121,18 +121,7 @@ fn nullable_cancellation_branches_within_the_cleanup_phase() {
         82,
     );
 
-    let branch = generated
-        .blocks()
-        .iter()
-        .find_map(|block| match block.terminator().kind() {
-            MirTerminatorKind::PatternBranch {
-                predicate: bray_ir::MirPatternPredicate::NullablePresent,
-                matched,
-                unmatched,
-                ..
-            } => Some((matched.target(), unmatched.target())),
-            _ => None,
-        })
+    let branch = bray_testing::nullable_presence_branch(&generated)
         .expect("nullable cleanup must branch on presence");
 
     let present = generated
