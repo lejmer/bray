@@ -36,6 +36,7 @@ fn finish_codegen_reachability(
         CodegenInstanceKey,
         &'static [bray_runtime_interface::ExecutionLaneRequirement],
     >,
+    cancellation_free: BTreeSet<CodegenInstanceKey>,
 ) -> Result<ConcreteCodegenReachability, NativeProductPlanningError> {
     let (mut realizations, mut demands, mut selected_native) = match previous {
         Some(previous) => {
@@ -144,6 +145,7 @@ fn finish_codegen_reachability(
 
     Ok(ConcreteCodegenReachability::new(
         execution_requirements,
+        cancellation_free,
         graph,
         realizations,
         demands.into_iter().collect::<Vec<_>>(),
@@ -488,8 +490,13 @@ impl Compilation {
             })
         });
 
+        let instances = current.chain(retained).collect::<Vec<_>>();
+
         let (requirements, helper_requirements) =
-            self.frame_execution_requirements(current.chain(retained), target, cancellation)?;
+            self.frame_execution_requirements(instances.iter().copied(), target, cancellation)?;
+
+        let cancellation_free =
+            crate::compilation::product::realization::cancellation_free_lifecycles(instances);
 
         for (_, evaluation) in &mut completed {
             if let ReachabilityEvaluation::Instance { instance, .. } = evaluation
@@ -502,7 +509,14 @@ impl Compilation {
             }
         }
 
-        finish_codegen_reachability(builder, previous, &roots, completed, helper_requirements)
+        finish_codegen_reachability(
+            builder,
+            previous,
+            &roots,
+            completed,
+            helper_requirements,
+            cancellation_free,
+        )
     }
 
     #[cfg(test)]

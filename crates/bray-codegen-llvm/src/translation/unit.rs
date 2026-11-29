@@ -17,6 +17,7 @@ mod panic;
 mod place;
 mod range;
 mod scalar;
+mod shield;
 mod storage;
 mod support;
 mod text;

@@ -70,8 +70,11 @@ impl Compilation {
                         let helper = if let Some(CodegenSymbolKey::Instance(key)) = helper.symbol()
                         {
                             let requirements = reachability.execution_requirements(key);
+                            let cancellation_free = reachability.cancellation_free(key);
 
-                            helper.with_execution_requirements(requirements)
+                            helper
+                                .with_execution_requirements(requirements)
+                                .with_cancellation_free(cancellation_free)
                         } else {
                             helper
                         };

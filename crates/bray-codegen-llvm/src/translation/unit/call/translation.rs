@@ -152,6 +152,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     self.invoke_operation_helper(operation, helper, semantic_arguments)
                 }
             }
+            // An unobservable shield needs no runtime transition.
+            MirCallTarget::Runtime(_) if self.unobservable_shields.contains(&operation) => Ok(None),
             MirCallTarget::Runtime(runtime) => self.invoke_runtime(*runtime, semantic_arguments),
             MirCallTarget::Indirect { callee, .. } => {
                 self.invoke_call_indirect(call, retains_call_outcome, callee, semantic_arguments)

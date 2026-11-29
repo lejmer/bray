@@ -220,6 +220,7 @@ pub(crate) struct UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) resident_report: Option<super::forwarding::ResidentReport>,
     pub(super) local_call_outcome: Option<PointerValue<'context>>,
     pub(super) local_outcome_aliases: BTreeSet<MirStorageId>,
+    pub(super) unobservable_shields: BTreeSet<bray_ir::MirOperationId>,
     pub(super) current_block: Option<MirBlockId>,
     pub(super) phis: BTreeMap<MirValueId, PhiValue<'context>>,
     pub(super) storages: BTreeMap<MirStorageId, PointerValue<'context>>,
@@ -384,6 +385,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             super::forwarding::local_outcome_aliases(unit, is_report)
         };
 
+        let unobservable_shields = super::shield::unobservable_shields(unit, |operation| {
+            request
+                .mappings()
+                .operation(instance.key(), operation)
+                .is_some_and(|mapping| {
+                    mapping
+                        .helpers()
+                        .iter()
+                        .all(|helper| helper.symbol().is_none() || helper.cancellation_free())
+                })
+        });
+
         let panic_report_context = super::panic::incoming_panic_report_context(function, signature);
 
         Ok(Self {
@@ -404,6 +417,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             resident_report,
             local_call_outcome: None,
             local_outcome_aliases,
+            unobservable_shields,
             current_block: None,
             phis: BTreeMap::new(),
             storages: BTreeMap::new(),
@@ -492,6 +506,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             resident_report: None,
             local_call_outcome: None,
             local_outcome_aliases: BTreeSet::new(),
+            unobservable_shields: BTreeSet::new(),
             current_block: None,
             phis: BTreeMap::new(),
             storages: BTreeMap::new(),

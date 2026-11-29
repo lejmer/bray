@@ -52,6 +52,7 @@ pub(super) struct ConcreteCodegenInstance {
 pub(super) struct ConcreteCodegenReachability {
     execution_requirements:
         BTreeMap<CodegenInstanceKey, &'static [bray_runtime_interface::ExecutionLaneRequirement]>,
+    cancellation_free: std::collections::BTreeSet<CodegenInstanceKey>,
     graph: CodegenReachability,
     instances: BTreeMap<CodegenInstanceKey, ConcreteCodegenInstance>,
     demands: Arc<[super::codegen::NativeDemand]>,
@@ -81,6 +82,7 @@ impl ConcreteCodegenReachability {
             CodegenInstanceKey,
             &'static [bray_runtime_interface::ExecutionLaneRequirement],
         >,
+        cancellation_free: std::collections::BTreeSet<CodegenInstanceKey>,
         graph: CodegenReachability,
         instances: BTreeMap<CodegenInstanceKey, ConcreteCodegenInstance>,
         demands: impl Into<Arc<[super::codegen::NativeDemand]>>,
@@ -88,6 +90,7 @@ impl ConcreteCodegenReachability {
     ) -> Self {
         Self {
             execution_requirements,
+            cancellation_free,
             graph,
             instances,
             demands: demands.into(),
@@ -100,6 +103,11 @@ impl ConcreteCodegenReachability {
         key: &CodegenInstanceKey,
     ) -> Option<&'static [bray_runtime_interface::ExecutionLaneRequirement]> {
         self.execution_requirements.get(key).copied()
+    }
+
+    /// Returns whether a generated lifecycle can never enter current-run cancellation.
+    pub(super) fn cancellation_free(&self, key: &CodegenInstanceKey) -> bool {
+        self.cancellation_free.contains(key)
     }
 
     pub(super) const fn graph(&self) -> &CodegenReachability {
