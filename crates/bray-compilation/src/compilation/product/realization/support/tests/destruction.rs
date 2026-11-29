@@ -692,18 +692,31 @@ fn completed_unit_finalizer_omits_only_its_invocation() {
 
         let target = codegen_target(&compilation);
 
-        let finalized = generated_lifecycle(
-            &compilation,
-            &target,
-            MirHelperReference::Cleanup {
-                phase: MirCleanupPhase::LifecycleResolution,
-                ty,
-            },
-            190,
+        let resolution = MirHelperReference::Cleanup {
+            phase: MirCleanupPhase::LifecycleResolution,
+            ty,
+        };
+
+        // An omitted finalizer leaves only ordinary destruction, so resolution shares its lifecycle.
+        let selected = if calls == 0 {
+            MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Ordinary)
+        } else {
+            resolution.clone()
+        };
+
+        assert_eq!(
+            compilation
+                .concrete_codegen_lifecycle(resolution.clone(), &target)
+                .expect("lifecycle instance must realize")
+                .generated_lifecycle_reference(),
+            Some(&selected)
         );
 
+        let finalized = generated_lifecycle(&compilation, &target, resolution, 190);
+
+        // The retained finalizer or the shared destructor is the only direct invocation.
         assert_eq!(finalized.operations().iter().filter(|operation|
-            matches!(operation.kind(), MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Direct(_)))).count(), calls);
+            matches!(operation.kind(), MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Direct(_)))).count(), 1);
 
         assert_eq!(
             finalized
@@ -722,6 +735,7 @@ fn completed_unit_finalizer_omits_only_its_invocation() {
 
         for operation in finalized.operations() {
             if let MirOperationKind::Call(call) = operation.kind()
+                && calls != 0
                 && matches!(call.target(), MirCallTarget::Direct(_))
             {
                 assert!(

@@ -534,6 +534,8 @@ impl Compilation {
         reference: MirHelperReference,
         target: &CodegenTarget,
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
+        let reference = self.canonical_lifecycle_reference(reference, &self.state.cancellation)?;
+
         let role = MirGeneratedLifecycleRole::from_reference(&reference).unwrap_or_else(|| {
             panic!(
                 "checked native MissingHelperInstance contract failed: {:?}",

@@ -87,6 +87,81 @@ fn lifecycle_helpers_use_distinct_type_aware_instance_dependencies() {
 }
 
 #[test]
+fn ordinary_lifecycle_resolution_shares_the_ordinary_destruction_lifecycle() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        struct Leaf
+        {
+            destruct() {}
+        }
+
+        struct Value
+        {
+            finalize() -> Result<unit, Leaf>
+            {
+                return Error(Leaf {});
+            }
+        }
+    "#,
+    );
+
+    assert!(!compilation.check_diagnostics().has_errors());
+
+    let target = codegen_target(&compilation);
+
+    let symbols = compilation
+        .symbol_graph()
+        .expect("fixture compilation must build its symbol graph");
+
+    let values = compilation
+        .semantic_value_store()
+        .expect("semantic values must resolve");
+
+    let structure = |finalized: bool| {
+        let definition = symbols
+            .structures()
+            .iter()
+            .find(|value| {
+                value.origin() == bray_symbols::SymbolOrigin::Source
+                    && value.finalizers().is_empty() != finalized
+            })
+            .expect("fixture declares both structures");
+
+        crate::compilation::substitution::named_type(
+            values,
+            bray_symbols::NamedTypeSymbolId::Struct(definition.id()),
+        )
+        .expect("fixture structure type must intern")
+    };
+
+    let realize = |reference| {
+        compilation
+            .concrete_codegen_lifecycle(reference, &target)
+            .expect("lifecycle instance must realize")
+    };
+
+    let resolution = |ty| MirHelperReference::Cleanup {
+        phase: MirCleanupPhase::LifecycleResolution,
+        ty,
+    };
+
+    let leaf = structure(false);
+    let ordinary = MirHelperReference::Destroy(leaf, bray_ir::MirDestructionDisposition::Ordinary);
+    let shared = realize(resolution(leaf));
+
+    assert_eq!(shared.key(), realize(ordinary.clone()).key());
+    assert_eq!(shared.generated_lifecycle_reference(), Some(&ordinary));
+
+    // A fallible finalizer runs before destruction, so its resolution keeps its own lifecycle.
+    let finalized = structure(true);
+    let resolved = realize(resolution(finalized));
+
+    assert_eq!(resolved.generated_lifecycle_reference(), Some(&resolution(finalized)));
+}
+
+#[test]
 fn lifecycle_identity_is_stable_and_payload_remains_compilation_local() {
     let first = compilation("module app; func main() {}");
     let second = compilation("module app; func main() {}");
