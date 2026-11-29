@@ -72,6 +72,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         report: &MirOperand,
         runtime: bray_ir::MirRuntimeReference,
     ) -> Result<(), CodegenFailure> {
+        if self.propagate_report_slot(NativeRunState::PANICKED, report)? {
+            return Ok(());
+        }
+
         let report = self.operand(report)?;
 
         self.clear_moved_reports()?;
@@ -83,6 +87,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &mut self,
         report: &MirOperand,
     ) -> Result<(), CodegenFailure> {
+        if self.propagate_report_slot(NativeRunState::CANCELLED, report)? {
+            return Ok(());
+        }
+
         let report = self.operand(report)?;
 
         self.clear_moved_reports()?;
@@ -95,6 +103,65 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.unit.target().runtime_abi(),
             ),
         )
+    }
+
+    /// Copies a moved report slot straight into the incoming outcome instead of materializing
+    /// the report as a value. Returns false when the report is not a slot in a Bray context.
+    fn propagate_report_slot(
+        &mut self,
+        state: NativeRunState,
+        report: &MirOperand,
+    ) -> Result<bool, CodegenFailure> {
+        let (MirOperand::Move(place), Some(context), false) =
+            (report, self.panic_report_context, self.frame_broadcast)
+        else {
+            return Ok(false);
+        };
+
+        let layout = self
+            .type_mapping(place.ty())
+            .and_then(bray_codegen::CodegenTypeMapping::layout)
+            .expect("propagated panic reports have represented codegen layouts");
+
+        let alignment =
+            crate::conversion::target_value(layout.alignment().get(), "panic_report_alignment")?;
+
+        let source = self.place(place)?;
+        let ty = crate::native::run_outcome_type(self.types.context(), self.request.target());
+
+        crate::translation::panic::clear_outcome_slot(
+            self.types.context(),
+            &self.builder,
+            self.request.target(),
+            context,
+        )?;
+
+        let state_field = llvm(self.builder.build_struct_gep(ty, context, 0, "outcome.state"))?;
+
+        llvm(self.builder.build_store(
+            state_field,
+            self.types
+                .context()
+                .i32_type()
+                .const_int(u64::from(state.code()), false),
+        ))?;
+
+        let destination = llvm(self.builder.build_struct_gep(ty, context, 2, "outcome.report"))?;
+
+        llvm(self.builder.build_memcpy(
+            destination,
+            alignment,
+            source,
+            alignment,
+            self.pointer_integer_type().const_int(layout.size(), false),
+        ))?;
+
+        // The moved slot owns nothing once its report reaches the caller's outcome.
+        crate::translation::panic::clear_report_slot(self.types.context(), &self.builder, source)?;
+        self.clear_moved_reports()?;
+        self.return_propagated_outcome()?;
+
+        Ok(true)
     }
 
     pub(in crate::translation::unit) fn propagate_failure(

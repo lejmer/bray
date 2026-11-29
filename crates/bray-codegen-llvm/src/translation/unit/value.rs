@@ -111,9 +111,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         for place in moved {
             let pointer = self.place(&place)?;
-            let value_type = self.types.map(place.ty())?;
 
-            llvm(self.builder.build_store(pointer, value_type.const_zero()))?;
+            crate::translation::panic::clear_report_slot(
+                self.types.context(),
+                &self.builder,
+                pointer,
+            )?;
         }
 
         Ok(())

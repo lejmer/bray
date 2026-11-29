@@ -415,7 +415,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             let destination = self.place(destination)?;
 
             llvm(self.builder.build_store(destination, report))?;
-            llvm(self.builder.build_store(context, outcome_type.const_zero()))?;
+            self.clear_outcome_slot(context)?;
             llvm(self.builder.build_unconditional_branch(continued))?;
             self.builder.position_at_end(incoming);
         }
@@ -454,10 +454,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         // An empty completed context already satisfies the next call's entry contract.
         // Canonicalize the logical report without copying or rewriting that context.
-        let ty = self.types.map(destination.ty())?;
         let destination = self.place(destination)?;
 
-        llvm(self.builder.build_store(destination, ty.const_zero()))?;
+        crate::translation::panic::clear_report_slot(
+            self.types.context(),
+            &self.builder,
+            destination,
+        )?;
+
         llvm(self.builder.build_unconditional_branch(continued))?;
         self.builder.position_at_end(continued);
 
@@ -499,9 +503,19 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             self.pointer_integer_type().const_int(layout.size(), false),
         ))?;
 
-        super::support::llvm(self.builder.build_store(context, outcome_type.const_zero()))?;
+        self.clear_outcome_slot(context)
+    }
 
-        Ok(())
+    pub(super) fn clear_outcome_slot(
+        &self,
+        outcome: PointerValue<'context>,
+    ) -> Result<(), CodegenFailure> {
+        crate::translation::panic::clear_outcome_slot(
+            self.types.context(),
+            &self.builder,
+            self.request.target(),
+            outcome,
+        )
     }
 
     fn begin_route(&mut self, name: &str, moved_reports: &[MirPlace]) -> BasicBlock<'context> {

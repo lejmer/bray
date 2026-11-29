@@ -208,6 +208,72 @@ pub(crate) fn suppress_report_slot<'context>(
     Ok(())
 }
 
+// Primary, provider, incident chain and unused reservation own independent resources. A
+// report whose ownership fields are zero is empty, whatever its other header fields hold.
+const REPORT_OWNERSHIP_FIELDS: [u32; 4] = [
+    bray_runtime_interface::NATIVE_PANIC_REPORT_PRIMARY_PRESENT,
+    bray_runtime_interface::NATIVE_PANIC_REPORT_PROVIDER_CALLBACKS,
+    bray_runtime_interface::NATIVE_PANIC_REPORT_INCIDENT_COUNT,
+    bray_runtime_interface::NATIVE_PANIC_REPORT_RESERVED,
+];
+
+/// Leaves a report slot empty without rewriting its non-owning header fields.
+pub(crate) fn clear_report_slot<'context>(
+    context: &'context Context,
+    builder: &Builder<'context>,
+    report: PointerValue<'context>,
+) -> Result<(), CodegenFailure> {
+    let ty = crate::native::panic_report_type(context);
+
+    for index in REPORT_OWNERSHIP_FIELDS {
+        let field = builder
+            .build_struct_gep(ty, report, index, "report.ownership.clear")
+            .map_err(CodegenFailure::backend_library)?;
+
+        let zero = ty
+            .get_field_type_at_index(index)
+            .expect("report ownership field exists")
+            .const_zero();
+
+        builder
+            .build_store(field, zero)
+            .map_err(CodegenFailure::backend_library)?;
+    }
+
+    Ok(())
+}
+
+/// Leaves a run outcome completed, without payload and with an empty report.
+pub(crate) fn clear_outcome_slot<'context>(
+    context: &'context Context,
+    builder: &Builder<'context>,
+    target: &CodegenTarget,
+    outcome: PointerValue<'context>,
+) -> Result<(), CodegenFailure> {
+    let ty = crate::native::run_outcome_type(context, target);
+
+    for index in [0, 1] {
+        let field = builder
+            .build_struct_gep(ty, outcome, index, "outcome.clear")
+            .map_err(CodegenFailure::backend_library)?;
+
+        let zero = ty
+            .get_field_type_at_index(index)
+            .expect("native outcome field exists")
+            .const_zero();
+
+        builder
+            .build_store(field, zero)
+            .map_err(CodegenFailure::backend_library)?;
+    }
+
+    let report = builder
+        .build_struct_gep(ty, outcome, 2, "outcome.report.clear")
+        .map_err(CodegenFailure::backend_library)?;
+
+    clear_report_slot(context, builder, report)
+}
+
 pub(crate) fn report_slot_has_ownership<'context>(
     context: &'context Context,
     builder: &Builder<'context>,
@@ -238,13 +304,7 @@ pub(crate) fn report_has_ownership<'context>(
 ) -> Result<inkwell::values::IntValue<'context>, CodegenFailure> {
     let mut present = context.bool_type().const_zero();
 
-    // Primary, provider, incident chain and unused reservation own independent resources.
-    for index in [
-        bray_runtime_interface::NATIVE_PANIC_REPORT_PRIMARY_PRESENT,
-        bray_runtime_interface::NATIVE_PANIC_REPORT_PROVIDER_CALLBACKS,
-        bray_runtime_interface::NATIVE_PANIC_REPORT_INCIDENT_COUNT,
-        bray_runtime_interface::NATIVE_PANIC_REPORT_RESERVED,
-    ] {
+    for index in REPORT_OWNERSHIP_FIELDS {
         let value = field(index)?;
 
         let owned = match value {

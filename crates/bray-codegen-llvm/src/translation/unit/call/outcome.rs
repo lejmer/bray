@@ -1,5 +1,4 @@
 use super::super::core::UnitTranslator;
-use super::super::support::llvm;
 use bray_codegen::{CodegenCallableSignature, CodegenFailure, CodegenHelperMapping};
 use inkwell::values::{BasicValueEnum, PointerValue};
 
@@ -32,7 +31,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let ty = crate::native::run_outcome_type(self.types.context(), self.request.target());
         let context = self.allocate_temporary(ty, "call.panic.report.context")?;
 
-        llvm(self.builder.build_store(context, ty.const_zero()))?;
+        self.clear_outcome_slot(context)?;
 
         Ok(context)
     }
