@@ -26,9 +26,7 @@ pub(super) fn verify(mut arguments: impl Iterator<Item = String>) -> Result<(), 
         verify_source_targets,
     )?;
 
-    let directory = tempfile::Builder::new()
-        .prefix("bray-standard-library-verification-")
-        .tempdir()
+    let directory = crate::workspace::scratch_directory("bray-standard-library-verification-")
         .map_err(BuildError::TemporaryDirectory)?;
 
     crate::progress::run("Verifying the standard library bundle", || {

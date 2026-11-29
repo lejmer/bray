@@ -2,7 +2,7 @@ use std::fmt;
 use std::fs::{File, OpenOptions};
 use std::hash::{Hash, Hasher};
 use std::io::{self, Cursor, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -84,9 +84,8 @@ pub struct ArtifactSpoolWriter {
 }
 
 impl ArtifactSpoolWriter {
-    /// Creates a compiler-owned spool in private temporary storage.
-    pub fn create() -> Result<Self, ArtifactSpoolError> {
-        let directory = std::env::temp_dir();
+    /// Creates a compiler-owned spool in `directory`, which belongs to the owning build.
+    pub fn create(directory: &Path) -> Result<Self, ArtifactSpoolError> {
         let process = std::process::id();
         let mut last_collision = None;
 
@@ -483,7 +482,9 @@ mod tests {
 
     #[test]
     fn finalized_spools_own_hidden_read_only_content() {
-        let Ok(mut writer) = ArtifactSpoolWriter::create() else {
+        let directory = bray_testing::temporary_directory();
+
+        let Ok(mut writer) = ArtifactSpoolWriter::create(directory.path()) else {
             panic!("test spool must be created");
         };
 
@@ -521,7 +522,9 @@ mod tests {
             panic!("test memory content must be valid");
         };
 
-        let Ok(mut writer) = ArtifactSpoolWriter::create() else {
+        let directory = bray_testing::temporary_directory();
+
+        let Ok(mut writer) = ArtifactSpoolWriter::create(directory.path()) else {
             panic!("test spool must be created");
         };
 

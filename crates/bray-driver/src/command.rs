@@ -11,6 +11,7 @@ pub use build::{
     DriverRuntimeSelection,
 };
 pub use cli::DriverCliError;
+pub(crate) use cli::expand_compiler_request;
 pub(crate) use compilation::CliCompilationOptions;
 pub use compilation::{DriverCompilationConfiguration, DriverDependencyInterface};
 pub use model::{DriverCommand, DriverCommandKind, DriverInvocation, DriverOptions};

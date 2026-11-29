@@ -236,9 +236,7 @@ fn build_components(
     target: NativeTarget,
     components: &[(BrayRuntimeComponent, &Path)],
 ) -> Result<(), String> {
-    let support = tempfile::Builder::new()
-        .prefix("bray-runtime-components-")
-        .tempdir()
+    let support = crate::workspace::scratch_directory("bray-runtime-components-")
         .map_err(|error| format!("could not create bootstrap build directory: {error}"))?;
 
     let standard_library = standard_library_directory(root, target);

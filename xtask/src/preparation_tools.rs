@@ -109,6 +109,10 @@ fn provider_paths(
 
     configure_c_toolchain(&mut command, root, target, compilation);
 
+    // cc may probe the compiler with files in its output directory.
+    let scratch = crate::workspace::scratch_directory("bray-provider-tools-")
+        .map_err(|error| format!("could not create provider tool directory: {error}"))?;
+
     // Use the same cc resolver as both C++ provider build scripts, including target overrides.
     let mut build = cc::Build::new();
 
@@ -118,7 +122,7 @@ fn provider_paths(
         .cpp(true)
         .opt_level(3)
         .cargo_metadata(false)
-        .out_dir(env::temp_dir());
+        .out_dir(scratch.path());
 
     for (key, value) in command.get_envs() {
         if let Some(value) = value {

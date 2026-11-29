@@ -26,7 +26,7 @@ mod toolchain;
 #[cfg(feature = "build-identity")]
 pub use build_identity::reusable_build_identity_mismatch_diagnostics;
 pub use compiler_request::{
-    COMPILER_REQUEST_ARGUMENT, read_compiler_request, write_compiler_request,
+    COMPILER_REQUEST_ARGUMENT, encode_compiler_request, read_compiler_request,
 };
 #[cfg(feature = "analysis")]
 pub use inspection::{
