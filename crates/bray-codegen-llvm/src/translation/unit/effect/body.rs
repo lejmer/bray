@@ -27,16 +27,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 destination,
                 normal_report,
             } => {
-                let context = self
-                    .panic_report_context
-                    .expect("an inlined report transfer requires its Bray incoming context");
-
-                let report = normal_report
-                    .as_ref()
-                    .map(|report| self.operand(report))
-                    .transpose()?;
-
-                self.take_completed_call_report(context, destination, report)?;
+                self.translate_incoming_report_take(destination, normal_report.as_ref())?;
 
                 None
             }
@@ -263,6 +254,20 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         Ok(())
+    }
+
+    fn translate_incoming_report_take(
+        &mut self,
+        destination: &MirPlace,
+        normal_report: Option<&bray_ir::MirOperand>,
+    ) -> Result<(), CodegenFailure> {
+        let context = self
+            .panic_report_context
+            .expect("an inlined report transfer requires its Bray incoming context");
+
+        let report = normal_report.map(|report| self.operand(report)).transpose()?;
+
+        self.take_completed_call_report(context, destination, report)
     }
 
     fn translate_report_suppression(
