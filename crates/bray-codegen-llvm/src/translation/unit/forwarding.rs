@@ -46,6 +46,107 @@ pub(super) fn forwarded_reports(
     forwarded
 }
 
+/// The report storage that every failure propagation of a unit moves to its caller,
+/// placed directly in the incoming outcome context.
+pub(super) struct ResidentReport {
+    storage: MirStorageId,
+    region: BTreeSet<MirBlockId>,
+}
+
+impl ResidentReport {
+    pub(super) const fn storage(&self) -> MirStorageId {
+        self.storage
+    }
+
+    /// Returns whether the resident report may hold a value when `block` runs. Calls
+    /// there need their own outcome context.
+    pub(super) fn may_be_live(&self, block: MirBlockId) -> bool {
+        self.region.contains(&block)
+    }
+}
+
+/// Finds the unique report storage moved by every failure propagation. The blocks
+/// reachable from its references cover every point where it may hold a report, and
+/// none of them may complete normally, so the caller never observes a stale report.
+pub(super) fn resident_report(
+    unit: &MirUnit,
+    is_report: impl Fn(bray_symbols::TypeId) -> bool,
+) -> Option<ResidentReport> {
+    let mut propagated = None;
+
+    for block in unit.blocks() {
+        let (MirTerminatorKind::PropagatePanic { report, .. }
+        | MirTerminatorKind::PropagateCancellation { report, .. }) = block.terminator().kind()
+        else {
+            continue;
+        };
+
+        match report {
+            MirOperand::Immediate { .. } => {}
+            MirOperand::Move(place)
+                if place.projections().is_empty()
+                    && propagated.is_none_or(|storage| storage == place.storage()) =>
+            {
+                propagated = Some(place.storage());
+            }
+            _ => return None,
+        }
+    }
+
+    let storage = propagated?;
+    let declaration = unit.storage(storage)?;
+
+    if !matches!(declaration.kind(), bray_ir::MirStorageKind::Temporary) || !is_report(declaration.ty()) {
+        return None;
+    }
+
+    let mut pending = Vec::new();
+
+    for (id, block) in unit.blocks_with_ids() {
+        let mut references = false;
+
+        for operation in block.operations() {
+            bray_ir::for_each_operation_storage(
+                unit.operation(*operation)
+                    .expect("MIR block retains its operations")
+                    .kind(),
+                |referenced| references |= referenced == storage,
+            );
+        }
+
+        bray_ir::for_each_terminator_storage(block.terminator().kind(), |referenced| {
+            references |= referenced == storage;
+        });
+
+        if references {
+            pending.push(id);
+        }
+    }
+
+    let mut region = BTreeSet::new();
+
+    while let Some(id) = pending.pop() {
+        if !region.insert(id) {
+            continue;
+        }
+
+        let terminator = unit.block(id)?.terminator().kind();
+
+        if matches!(
+            terminator,
+            MirTerminatorKind::Return { .. }
+                | MirTerminatorKind::Suspend { .. }
+                | MirTerminatorKind::ForwardRunResult { .. }
+        ) {
+            return None;
+        }
+
+        terminator.for_each_successor(|successor| pending.push(successor));
+    }
+
+    Some(ResidentReport { storage, region })
+}
+
 fn forward_failure_edges(unit: &MirUnit, forwarded: &mut ForwardedReports) {
     let mut predecessors = BTreeMap::<MirBlockId, usize>::new();
     let mut references = BTreeMap::<MirStorageId, usize>::new();
@@ -315,12 +416,13 @@ mod tests {
     };
     use bray_runtime_interface::RuntimeAbiRole;
 
-    use super::forwarded_reports;
+    use super::{forwarded_reports, resident_report};
 
     struct Fixture {
         builder: MirUnitBuilder,
         source: MirSourceAnchor,
         entry: MirBlockId,
+        completed: MirBlockId,
         panicked: MirBlockId,
         report: MirPlace,
         primary: MirPlace,
@@ -402,7 +504,7 @@ mod tests {
             builder.set_terminator(block, source.clone(), terminator);
         }
 
-        Fixture { builder, source, entry, panicked, report, primary }
+        Fixture { builder, source, entry, completed, panicked, report, primary }
     }
 
     fn forwarded(unit: &MirUnit, panicked: MirBlockId) -> Option<MirPlace> {
@@ -470,7 +572,7 @@ mod tests {
 
     #[test]
     fn destination_readers_on_other_paths_keep_forwarding() {
-        let Fixture { mut builder, source, entry, panicked, report, primary } = fixture();
+        let Fixture { mut builder, source, entry, panicked, report, primary, .. } = fixture();
 
         let unit = {
             let earlier = builder
@@ -566,5 +668,44 @@ mod tests {
         let (unit, parameter, _) = joined(1);
 
         assert_eq!(forwarded_reports(&unit, |_| false).parameter(parameter), None);
+    }
+
+    #[test]
+    fn the_propagated_report_rests_in_the_outcome_while_it_may_be_live() {
+        let Fixture { builder, entry, completed, panicked, primary, .. } = fixture();
+
+        let unit = builder.finish(entry);
+        let resident = resident_report(&unit, |_| true).expect("the panic route propagates one slot");
+
+        assert_eq!(resident.storage(), primary.storage());
+        assert!(resident.may_be_live(panicked));
+        assert!(!resident.may_be_live(entry));
+        assert!(!resident.may_be_live(completed));
+    }
+
+    #[test]
+    fn reports_reaching_normal_completion_stay_local() {
+        let Fixture { mut builder, source, entry, completed, primary, .. } = fixture();
+
+        builder
+            .push_operation(
+                completed,
+                source,
+                MirOperationKind::Store {
+                    kind: MirStoreKind::Initialize,
+                    destination: primary.clone(),
+                    value: MirOperand::Immediate {
+                        value: bray_ir::MirImmediateValue::EmptyPanicReport,
+                        ty: primary.ty(),
+                    },
+                },
+                None,
+            )
+            .expect("fixture operation must fit its identity space");
+
+        let unit = builder.finish(entry);
+
+        assert!(resident_report(&unit, |_| true).is_none());
+        assert!(resident_report(&fixture().builder.finish(entry), |_| false).is_none());
     }
 }

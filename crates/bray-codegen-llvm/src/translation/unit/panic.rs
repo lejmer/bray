@@ -129,6 +129,32 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let source = self.place(place)?;
         let ty = crate::native::run_outcome_type(self.types.context(), self.request.target());
 
+        // The resident report already rests in the outcome. Only its header changes.
+        if self.is_resident_report(place) {
+            let state_field = llvm(self.builder.build_struct_gep(ty, context, 0, "outcome.state"))?;
+
+            let payload_field =
+                llvm(self.builder.build_struct_gep(ty, context, 1, "outcome.payload"))?;
+
+            llvm(self.builder.build_store(
+                state_field,
+                self.types
+                    .context()
+                    .i32_type()
+                    .const_int(u64::from(state.code()), false),
+            ))?;
+
+            llvm(
+                self.builder
+                    .build_store(payload_field, self.types.context().i64_type().const_zero()),
+            )?;
+
+            self.clear_moved_reports()?;
+            self.return_propagated_outcome()?;
+
+            return Ok(true);
+        }
+
         crate::translation::panic::clear_outcome_slot(
             self.types.context(),
             &self.builder,
@@ -238,7 +264,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 )
             });
 
-        if let Some(incoming) = self.panic_report_context {
+        if let Some(incoming) = self
+            .panic_report_context
+            .filter(|_| !self.resident_report_may_be_live())
+        {
             assert_eq!(
                 context, incoming,
                 "checked calls must reuse the incoming outcome context"

@@ -23,7 +23,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
     /// Returns the incoming outcome context when abnormal completion returns through it.
     fn forwarded_outcome_context(&self) -> Option<PointerValue<'context>> {
-        self.panic_report_context.filter(|_| !self.frame_broadcast)
+        self.panic_report_context
+            .filter(|_| !self.frame_broadcast && !self.resident_report_may_be_live())
     }
 
     pub(super) fn checked_panic_report_context(
@@ -229,8 +230,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &mut self,
     ) -> Result<PointerValue<'context>, CodegenFailure> {
         match self.panic_report_context {
-            Some(context) => Ok(context),
-            None => self.allocate_panic_report_context(),
+            Some(context) if !self.resident_report_may_be_live() => Ok(context),
+            _ => self.allocate_panic_report_context(),
         }
     }
 }

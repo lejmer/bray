@@ -14,7 +14,7 @@ use super::support::{extract_value, pointer_value};
 
 pub(super) fn reachable_blocks(
     unit: &MirUnit,
-    forwards_call_outcomes: bool,
+    forwards_call_outcomes: impl Fn(MirBlockId) -> bool,
     entries: impl IntoIterator<Item = MirBlockId>,
 ) -> BTreeSet<MirBlockId> {
     let mut reachable = BTreeSet::new();
@@ -24,6 +24,8 @@ pub(super) fn reachable_blocks(
         if !reachable.insert(block) {
             continue;
         }
+
+        let forwards_call_outcomes = forwards_call_outcomes(block);
 
         let Some(block) = unit.block(block) else {
             continue;
@@ -479,6 +481,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         context: PointerValue<'context>,
         destination: &MirPlace,
     ) -> Result<(), CodegenFailure> {
+        if self.panic_report_context == Some(context) && self.is_resident_report(destination) {
+            return self.keep_resident_call_report(context);
+        }
+
         let layout = self
             .type_mapping(destination.ty())
             .and_then(bray_codegen::CodegenTypeMapping::layout)
@@ -510,6 +516,42 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ))?;
 
         self.clear_outcome_slot(context)
+    }
+
+    /// Completes the outcome header after a failure whose report already rests in the
+    /// resident report slot.
+    fn keep_resident_call_report(
+        &self,
+        context: PointerValue<'context>,
+    ) -> Result<(), CodegenFailure> {
+        let outcome_type =
+            crate::native::run_outcome_type(self.types.context(), self.request.target());
+
+        let state = llvm(self.builder.build_struct_gep(
+            outcome_type,
+            context,
+            0,
+            "call.outcome.state",
+        ))?;
+
+        let payload = llvm(self.builder.build_struct_gep(
+            outcome_type,
+            context,
+            1,
+            "call.outcome.payload",
+        ))?;
+
+        llvm(
+            self.builder
+                .build_store(state, self.types.context().i32_type().const_zero()),
+        )?;
+
+        llvm(
+            self.builder
+                .build_store(payload, self.types.context().i64_type().const_zero()),
+        )?;
+
+        Ok(())
     }
 
     pub(super) fn clear_outcome_slot(
@@ -693,12 +735,12 @@ mod tests {
         let unit = builder.finish(entry);
 
         assert_eq!(
-            reachable_blocks(&unit, true, [unit.entry()]),
+            reachable_blocks(&unit, |_| true, [unit.entry()]),
             [entry, completed].into()
         );
 
         assert_eq!(
-            reachable_blocks(&unit, false, [unit.entry()]),
+            reachable_blocks(&unit, |_| false, [unit.entry()]),
             [entry, completed, panicked, cancelled].into()
         );
     }
@@ -713,12 +755,12 @@ mod tests {
         let unit = builder.finish(entry);
 
         assert_eq!(
-            reachable_blocks(&unit, true, [entry]),
+            reachable_blocks(&unit, |_| true, [entry]),
             [entry, completed].into()
         );
 
         assert_eq!(
-            reachable_blocks(&unit, false, [entry]),
+            reachable_blocks(&unit, |_| false, [entry]),
             [entry, completed, panicked].into()
         );
     }
@@ -737,7 +779,7 @@ mod tests {
         let unit = builder.finish(entry);
 
         assert_eq!(
-            reachable_blocks(&unit, true, [unit.entry()]),
+            reachable_blocks(&unit, |_| true, [unit.entry()]),
             [entry, completed, panicked].into()
         );
     }
@@ -769,7 +811,7 @@ mod tests {
         let unit = builder.finish(entry);
 
         assert_eq!(
-            reachable_blocks(&unit, true, [unit.entry()]),
+            reachable_blocks(&unit, |_| true, [unit.entry()]),
             [entry, completed, panicked, cancelled].into()
         );
     }
@@ -796,7 +838,7 @@ mod tests {
         let unit = builder.finish(entry);
 
         assert_eq!(
-            reachable_blocks(&unit, true, [unit.entry()]),
+            reachable_blocks(&unit, |_| true, [unit.entry()]),
             [entry, completed, panicked].into()
         );
     }
@@ -862,7 +904,7 @@ mod tests {
         let unit = builder.finish(entry);
 
         assert_eq!(
-            reachable_blocks(&unit, true, [unit.entry()]),
+            reachable_blocks(&unit, |_| true, [unit.entry()]),
             [entry, completed, cancelled].into()
         );
     }
