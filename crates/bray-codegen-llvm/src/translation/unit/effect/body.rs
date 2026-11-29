@@ -337,9 +337,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.pointer_integer_type().const_int(layout.size(), false),
             ))?;
 
-            llvm(
-                self.builder
-                    .build_store(source_pointer, self.types.map(source.ty())?.const_zero()),
+            crate::translation::panic::clear_report_slot(
+                self.types.context(),
+                &self.builder,
+                source_pointer,
             )?;
 
             return Ok(());
