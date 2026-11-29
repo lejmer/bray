@@ -282,11 +282,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 .context()
                 .append_basic_block(function, "call.inspect_panic");
 
-            llvm(self.builder.build_conditional_branch(
+            crate::translation::panic::build_failure_branch(
+                self.types.context(),
+                &self.builder,
                 cancelled,
                 propagate_cancellation,
                 inspect_panic,
-            ))?;
+            )?;
 
             self.builder.position_at_end(propagate_cancellation);
 
@@ -333,9 +335,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.builder.position_at_end(source);
 
-        llvm(
-            self.builder
-                .build_conditional_branch(pending, panicked_route, completed_route),
+        crate::translation::panic::build_failure_branch(
+            self.types.context(),
+            &self.builder,
+            pending,
+            panicked_route,
+            completed_route,
         )?;
 
         Ok(())

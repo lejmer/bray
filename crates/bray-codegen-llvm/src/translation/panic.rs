@@ -10,6 +10,33 @@ use inkwell::values::{BasicValueEnum, PointerValue};
 
 use super::unit::{native_run_outcome, native_run_state_is};
 
+/// Branches to `failed` when `condition` holds, weighting the failure as cold.
+pub(crate) fn build_failure_branch<'context>(
+    context: &'context Context,
+    builder: &Builder<'context>,
+    condition: inkwell::values::IntValue<'context>,
+    failed: BasicBlock<'context>,
+    continued: BasicBlock<'context>,
+) -> Result<(), CodegenFailure> {
+    let branch = builder
+        .build_conditional_branch(condition, failed, continued)
+        .map_err(CodegenFailure::backend_library)?;
+
+    let weight = context.i32_type();
+
+    let weights = context.metadata_node(&[
+        context.metadata_string("branch_weights").into(),
+        weight.const_int(1, false).into(),
+        weight.const_int(2000, false).into(),
+    ]);
+
+    branch
+        .set_metadata(weights, context.get_kind_id("prof"))
+        .expect("conditional branches accept branch weights");
+
+    Ok(())
+}
+
 pub(crate) fn branch_on_pending_outcome<'context>(
     context: &'context Context,
     builder: &Builder<'context>,
@@ -46,9 +73,11 @@ pub(crate) fn branch_on_pending_outcome<'context>(
     let inspect = context.append_basic_block(function, "call.outcome.inspect");
     let cancelled = context.append_basic_block(function, "call.cancelled.propagate");
 
-    builder
-        .build_conditional_branch(completed, continued, inspect)
+    let failed = builder
+        .build_not(completed, "call.failed")
         .map_err(CodegenFailure::backend_library)?;
+
+    build_failure_branch(context, builder, failed, inspect, continued)?;
 
     builder.position_at_end(inspect);
 
