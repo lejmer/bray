@@ -60,6 +60,10 @@ pub trait SyntheticLoweringContext {
         helper: MirStandardLibraryHelper,
     ) -> Result<CallableInstanceData, Self::Error>;
 
+    /// Returns whether the standard deallocation is total, so generated backing
+    /// releases complete without an outcome.
+    fn standard_deallocation_completes(&self) -> Result<bool, Self::Error>;
+
     /// Returns whether this selected callable can transfer a normal owned report.
     fn callable_completion_reports(
         &self,

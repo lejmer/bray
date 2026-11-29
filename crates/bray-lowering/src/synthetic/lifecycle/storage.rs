@@ -236,7 +236,13 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 let block = self
                     .push_buffer_prefix_lifecycle(builder, block, source, role, place, element)?;
 
-                let outcome = self.cleanup_outcome(builder, block, source)?;
+                // A total deallocation cannot fail, so its release needs no outcome.
+                let outcome = if self.context.standard_deallocation_completes()? {
+                    None
+                } else {
+                    Some(self.cleanup_outcome(builder, block, source)?)
+                };
+
                 let values = self.context.semantic_values();
 
                 let borrowed = values
@@ -276,6 +282,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     MirOperationKind::Memory(Box::new(release)),
                 )?;
 
+                let Some(outcome) = outcome else {
+                    return Ok(block);
+                };
+
                 let block = outcome
                     .check(builder, block, source, false)
                     .map_err(|cause| self.capacity_error(cause))?;
@@ -283,7 +293,12 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 return self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None);
             }
             bray_bound_tree::LifecycleAction::ReleaseString => {
-                let outcome = self.cleanup_outcome(builder, block, source)?;
+                // A string release only deallocates, so a total deallocation needs no outcome.
+                let outcome = if self.context.standard_deallocation_completes()? {
+                    None
+                } else {
+                    Some(self.cleanup_outcome(builder, block, source)?)
+                };
 
                 if let Some(retirement) = retirement {
                     self.push_lifecycle_operation(builder, block, source, retirement)?;
@@ -300,6 +315,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                         None,
                     )),
                 )?;
+
+                let Some(outcome) = outcome else {
+                    return Ok(block);
+                };
 
                 let block = outcome
                     .check(builder, block, source, false)

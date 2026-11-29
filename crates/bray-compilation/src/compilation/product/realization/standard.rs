@@ -37,6 +37,44 @@ impl Compilation {
             .ok_or_else(|| missing_helper(&MirHelperReference::StandardLibrary(helper)))
     }
 
+    /// Returns whether the declared standard deallocation is total. Total execution
+    /// terminates normally on valid inputs, so releasing backing through it cannot fail.
+    pub(in crate::compilation) fn standard_deallocation_is_total(
+        &self,
+        binding_context: &crate::compilation::binder::CompilationBindingContext<'_>,
+    ) -> Result<bool, crate::fact::FactQueryError> {
+        use bray_binder::BindingQueryContext;
+
+        // Without a declared standard deallocation there is no total release to rely on.
+        let Ok(Some(callable)) = self.declared_standard_library_helper(
+            MirStandardLibraryHelper::MemoryDeallocate,
+            binding_context.cancellation(),
+        ) else {
+            return Ok(false);
+        };
+
+        let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
+
+        let Some(signature) =
+            self.resolve_callable_instance_signature(binding_context, callable, &mut diagnostics)?
+        else {
+            return Ok(false);
+        };
+
+        let bray_symbols::TypeData::Callable(behavior) = binding_context
+            .semantic_values()
+            .type_data(signature.callable_type())
+        else {
+            return Ok(false);
+        };
+
+        Ok(behavior
+            .phase_behaviors()
+            .invocation()
+            .execution_properties()
+            .contains(&bray_symbols::ExecutionProperty::Total))
+    }
+
     /// Returns the standard-library helper declaration, or `None` when the selected
     /// standard library does not declare it.
     pub(in crate::compilation) fn declared_standard_library_helper(

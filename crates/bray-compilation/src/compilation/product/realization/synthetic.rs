@@ -83,6 +83,12 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
         Ok(action)
     }
 
+    fn standard_deallocation_completes(&self) -> Result<bool, Self::Error> {
+        let binding = self.compilation.binding_context(self.cancellation)?;
+
+        Ok(self.compilation.standard_deallocation_is_total(&binding)?)
+    }
+
     fn callable_completion_reports(
         &self,
         callable: CallableInstanceData,

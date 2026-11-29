@@ -214,10 +214,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .context()
             .append_basic_block(self.function, "memory.buffer.released");
 
-        // Even the empty branch publishes the initialized checked-call context.
+        // Even the empty branch publishes the initialized checked-call context. A release
+        // without an outcome check has a total deallocation that never writes it.
         let outcome = self.checked_call_panic_report_context()?;
 
-        self.set_pending_call_context(outcome)?;
+        if self.checked_call_operations.contains(&operation) {
+            self.set_pending_call_context(outcome)?;
+        }
 
         llvm(
             self.builder
