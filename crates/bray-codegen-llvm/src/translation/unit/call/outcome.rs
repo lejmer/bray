@@ -1,4 +1,5 @@
 use super::super::core::UnitTranslator;
+use super::super::support::llvm;
 use bray_codegen::{CodegenCallableSignature, CodegenFailure, CodegenHelperMapping};
 use inkwell::values::{BasicValueEnum, PointerValue};
 
@@ -11,7 +12,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(None);
         }
 
+        // Boundary failures propagate without cleanup, so the callee can publish
+        // straight into this unit's outcome instead of a local copy.
+        if let Some(context) = self.forwarded_outcome_context() {
+            return Ok(Some(context));
+        }
+
         self.allocate_panic_report_context().map(Some)
+    }
+
+    /// Returns the incoming outcome context when abnormal completion returns through it.
+    fn forwarded_outcome_context(&self) -> Option<PointerValue<'context>> {
+        self.panic_report_context.filter(|_| !self.frame_broadcast)
     }
 
     pub(super) fn checked_panic_report_context(
@@ -42,6 +54,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<(), CodegenFailure> {
         let ty = crate::native::run_outcome_type(self.types.context(), self.request.target());
 
+        if self.forwarded_outcome_context() == Some(context) {
+            return self.return_forwarded_outcome(context);
+        }
+
         let (report, continued, cancelled) = crate::translation::branch_on_pending_outcome(
             self.types.context(),
             &self.builder,
@@ -60,6 +76,56 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.propagate_failure(bray_runtime_abi::NativeRunState::CANCELLED, report, runtime)?;
 
+        self.builder.position_at_end(continued);
+
+        Ok(())
+    }
+
+    /// Returns when the callee published abnormal completion into the incoming context.
+    fn return_forwarded_outcome(
+        &mut self,
+        context: PointerValue<'context>,
+    ) -> Result<(), CodegenFailure> {
+        let ty = crate::native::run_outcome_type(self.types.context(), self.request.target());
+
+        let state_pointer = llvm(self.builder.build_struct_gep(ty, context, 0, "call.outcome.state"))?;
+
+        let state = llvm(self.builder.build_load(
+            self.types.context().i32_type(),
+            state_pointer,
+            "call.outcome.state",
+        ))?
+        .into_int_value();
+
+        let completed = super::super::native_run_state_is(
+            &self.builder,
+            state,
+            bray_runtime_abi::NativeRunState::COMPLETED,
+            "call.completed",
+        )?;
+
+        let failed = llvm(self.builder.build_not(completed, "call.failed"))?;
+
+        let propagate = self
+            .types
+            .context()
+            .append_basic_block(self.function, "call.outcome.forward");
+
+        let continued = self
+            .types
+            .context()
+            .append_basic_block(self.function, "call.outcome.continue");
+
+        crate::translation::panic::build_failure_branch(
+            self.types.context(),
+            &self.builder,
+            failed,
+            propagate,
+            continued,
+        )?;
+
+        self.builder.position_at_end(propagate);
+        self.return_propagated_outcome()?;
         self.builder.position_at_end(continued);
 
         Ok(())
