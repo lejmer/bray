@@ -91,6 +91,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirTerminatorKind::InlineAssembly(assembly) => {
                 self.translate_inline_assembly_terminator(block, assembly)?;
             }
+            // Its report construction already wrote the incoming outcome.
+            MirTerminatorKind::Panic { .. } | MirTerminatorKind::PropagatePanic { .. }
+                if self.forwarded_reports.is_direct_panic(block)
+                    && self.outcome_receives_direct_panics() =>
+            {
+                self.return_direct_panic()?;
+            }
             MirTerminatorKind::Panic { cleanup, .. }
             | MirTerminatorKind::CancelCurrentRun { cleanup } => {
                 self.add_edge_arguments(cleanup.edge())?;

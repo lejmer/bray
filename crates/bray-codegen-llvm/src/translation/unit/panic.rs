@@ -218,6 +218,55 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(())
     }
 
+    /// Returns whether direct panics publish straight into the incoming outcome.
+    pub(in crate::translation::unit) fn outcome_receives_direct_panics(&self) -> bool {
+        self.panic_report_context.is_some() && !self.frame_broadcast && self.frame_context.is_none()
+    }
+
+    /// Returns the incoming outcome report when a direct panic can construct into it.
+    pub(in crate::translation::unit) fn direct_panic_outcome_report(
+        &self,
+    ) -> Result<Option<inkwell::values::PointerValue<'context>>, CodegenFailure> {
+        let Some(context) = self
+            .panic_report_context
+            .filter(|_| self.outcome_receives_direct_panics())
+        else {
+            return Ok(None);
+        };
+
+        let ty = crate::native::run_outcome_type(self.types.context(), self.request.target());
+
+        llvm(self.builder.build_struct_gep(ty, context, 2, "outcome.report")).map(Some)
+    }
+
+    /// Completes a direct panic whose report was constructed in the incoming outcome.
+    pub(in crate::translation::unit) fn return_direct_panic(&mut self) -> Result<(), CodegenFailure> {
+        let context = self
+            .panic_report_context
+            .expect("a direct panic constructs into the incoming outcome");
+
+        let ty = crate::native::run_outcome_type(self.types.context(), self.request.target());
+        let state = llvm(self.builder.build_struct_gep(ty, context, 0, "outcome.state"))?;
+        let payload = llvm(self.builder.build_struct_gep(ty, context, 1, "outcome.payload"))?;
+
+        llvm(self.builder.build_store(
+            state,
+            self.types
+                .context()
+                .i32_type()
+                .const_int(u64::from(NativeRunState::PANICKED.code()), false),
+        ))?;
+
+        llvm(
+            self.builder
+                .build_store(payload, self.types.context().i64_type().const_zero()),
+        )?;
+
+        self.clear_moved_reports()?;
+
+        self.return_propagated_outcome()
+    }
+
     pub(in crate::translation::unit) fn propagate_failure(
         &mut self,
         state: NativeRunState,

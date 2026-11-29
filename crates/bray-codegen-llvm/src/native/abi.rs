@@ -201,6 +201,25 @@ pub(super) fn invoke_runtime<'context>(
     arguments: &[BasicMetadataValueEnum<'context>],
     name: &str,
 ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
+    invoke_runtime_into(context, builder, target, role, function, arguments, name, None)
+}
+
+/// Invokes a native runtime role. An indirect result is written to `destination` when
+/// given, and returned as a value otherwise.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "runtime invocation keeps its LLVM inputs explicit alongside the result destination"
+)]
+pub(crate) fn invoke_runtime_into<'context>(
+    context: &'context Context,
+    builder: &Builder<'context>,
+    target: &CodegenTarget,
+    role: RuntimeAbiRole,
+    function: FunctionValue<'context>,
+    arguments: &[BasicMetadataValueEnum<'context>],
+    name: &str,
+    destination: Option<inkwell::values::PointerValue<'context>>,
+) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
     let signature = role
         .native_signature()
         .unwrap_or_else(|| panic!("runtime invocation requires a native ABI role, got {role:?}"));
@@ -215,9 +234,17 @@ pub(super) fn invoke_runtime<'context>(
 
     let result = runtime_indirect_result_type(context, target, role);
 
-    let storage = result
-        .map(|result| crate::translation::allocate_temporary(context, builder, result, name))
-        .transpose()?;
+    assert!(
+        destination.is_none() || result.is_some(),
+        "only an indirect runtime result can be written to a destination for {role:?}"
+    );
+
+    let storage = match destination {
+        Some(destination) => Some(destination),
+        None => result
+            .map(|result| crate::translation::allocate_temporary(context, builder, result, name))
+            .transpose()?,
+    };
 
     let mut native_arguments = storage.into_iter().map(Into::into).collect::<Vec<_>>();
 
@@ -285,6 +312,10 @@ pub(super) fn invoke_runtime<'context>(
 
     for (location, attribute) in runtime_attributes(context, target, role)? {
         call.add_attribute(location, attribute);
+    }
+
+    if destination.is_some() {
+        return Ok(None);
     }
 
     if let (Some(result), Some(storage)) = (result, storage) {

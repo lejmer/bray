@@ -54,6 +54,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         runtime: bray_ir::MirRuntimeReference,
         arguments: &[BasicValueEnum<'context>],
     ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
+        self.invoke_native_runtime_into(runtime, arguments, None)
+    }
+
+    /// Invokes a native runtime role, writing an indirect result to `destination` when given.
+    pub(in crate::translation::unit) fn invoke_native_runtime_into(
+        &self,
+        runtime: bray_ir::MirRuntimeReference,
+        arguments: &[BasicValueEnum<'context>],
+        destination: Option<inkwell::values::PointerValue<'context>>,
+    ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
         let key = bray_codegen::CodegenSymbolKey::Runtime(runtime);
 
         let symbol = self.request.mappings().symbol(&key).unwrap_or_else(|| {
@@ -74,14 +84,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .map(Into::into)
             .collect::<Vec<_>>();
 
-        crate::native::invoke_function(
+        crate::native::invoke_runtime_into(
             self.types.context(),
             &self.builder,
             self.request.target(),
-            &key,
+            runtime.role(),
             function,
             &native_arguments,
             runtime.role().as_str(),
+            destination,
         )
     }
 

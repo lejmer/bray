@@ -124,6 +124,23 @@ pub(super) fn direct_panic_propagation(unit: &MirUnit, edge: &MirCallFailureEdge
     }
 }
 
+/// Returns whether a panic terminator reaches the caller through empty cleanup.
+pub(super) fn direct_panic(unit: &MirUnit, terminator: &MirTerminatorKind) -> bool {
+    let MirTerminatorKind::Panic { report, cleanup } = terminator else {
+        return false;
+    };
+
+    let Some((destination, report)) = empty_cleanup_destination(unit, cleanup, Some(report.clone()))
+    else {
+        return false;
+    };
+
+    matches!(destination.terminator().kind(), MirTerminatorKind::PropagatePanic {
+        report: propagated,
+        ..
+    } if Some(propagated) == report.as_ref())
+}
+
 pub(super) fn direct_cancellation_propagation(unit: &MirUnit, edge: &MirCallFailureEdge) -> bool {
     let Some(block) = unit.block(edge.target()) else {
         return false;

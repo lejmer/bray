@@ -12,6 +12,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         id: bray_ir::MirOperationId,
         operation: &MirOperation,
     ) -> Result<(), CodegenFailure> {
+        if let MirOperationKind::PanicReport(cause) = operation.kind()
+            && let Some(destination) = self.forwarded_report_destination(id)?
+        {
+            self.translate_panic_report(id, cause, Some(destination))?;
+            self.clear_moved_reports()?;
+
+            return Ok(());
+        }
+
         // Keep this exhaustive so every MIR operation requires an explicit translation.
         let result = match operation.kind() {
             MirOperationKind::TakeIncomingReport {
@@ -209,7 +218,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     *pattern_operation,
                 )?)
             }
-            MirOperationKind::PanicReport(cause) => self.translate_panic_report(id, cause)?,
+            MirOperationKind::PanicReport(cause) => self.translate_panic_report(id, cause, None)?,
             MirOperationKind::AnonymousCallable(unit) => {
                 Some(self.translate_anonymous_callable(id, unit)?)
             }
@@ -353,10 +362,29 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.store_value(destination, value, ty)
     }
 
+    /// Returns where a forwarded report construction writes its report.
+    fn forwarded_report_destination(
+        &mut self,
+        operation: bray_ir::MirOperationId,
+    ) -> Result<Option<inkwell::values::PointerValue<'context>>, CodegenFailure> {
+        match self.forwarded_reports.result(operation) {
+            Some(super::super::forwarding::ReportDestination::Place(place)) => {
+                let place = place.clone();
+
+                self.place(&place).map(Some)
+            }
+            Some(super::super::forwarding::ReportDestination::Outcome) => {
+                Ok(self.direct_panic_outcome_report()?)
+            }
+            None => Ok(None),
+        }
+    }
+
     fn translate_panic_report(
         &mut self,
         operation: bray_ir::MirOperationId,
         cause: &bray_ir::MirPanicCause,
+        destination: Option<inkwell::values::PointerValue<'context>>,
     ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
         let (cause, message) = match cause {
             bray_ir::MirPanicCause::Message(message) => (
@@ -438,7 +466,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             ))
             .collect::<Vec<_>>();
 
-        self.invoke_native_runtime(*runtime, &arguments)
+        self.invoke_native_runtime_into(*runtime, &arguments, destination)
     }
 
     fn native_string_view(

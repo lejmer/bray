@@ -4,7 +4,7 @@ mod core;
 mod product;
 mod source;
 
-pub(crate) use abi::{call_void_intrinsic, declare_callback, runtime_attributes};
+pub(crate) use abi::{call_void_intrinsic, declare_callback, invoke_runtime_into, runtime_attributes};
 
 pub(crate) use core::{
     declare_runtime_function, frame_operation_function, frame_parameter_index, frame_progress_type,
