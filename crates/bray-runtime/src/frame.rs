@@ -291,7 +291,7 @@ impl RuntimePanic {
     ) {
         incident.reserve_from(admitted);
 
-        self.report = crate::report_provider::bray_runtime_panic_report_suppression(
+        crate::report_provider::bray_runtime_panic_report_suppression(
             &mut self.report,
             &mut incident.report,
         );

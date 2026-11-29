@@ -31,6 +31,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 None
             }
+            MirOperationKind::SuppressReport {
+                report,
+                incident,
+                runtime,
+            } => {
+                self.translate_report_suppression(report, incident, *runtime)?;
+
+                None
+            }
             MirOperationKind::Store {
                 destination, value, ..
             } => {
@@ -245,6 +254,26 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         Ok(())
+    }
+
+    fn translate_report_suppression(
+        &mut self,
+        report: &MirPlace,
+        incident: &MirPlace,
+        runtime: bray_ir::MirRuntimeReference,
+    ) -> Result<(), CodegenFailure> {
+        let report = self.place(report)?;
+        let incident = self.place(incident)?;
+
+        crate::translation::panic::suppress_report_slot(
+            self.module,
+            self.types.context(),
+            &self.builder,
+            self.request.target(),
+            runtime.abi_version(),
+            report,
+            incident,
+        )
     }
 
     fn translate_store(

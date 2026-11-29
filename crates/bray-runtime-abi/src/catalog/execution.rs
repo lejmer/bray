@@ -1730,11 +1730,11 @@ macro_rules! runtime_role_catalog {
                 effects: [TransferCleanupIncident]
             }
             PanicReportSuppression {
-                "Attach an owned cleanup incident to the primary panic report.", "panic_report_suppression",
-                native: (PANIC_REPORT_SUPPRESSION_SYMBOL = "bray_runtime_panic_report_suppression", [PanicReportPointer, PanicReportPointer] -> PanicReport),
+                "Attach an owned cleanup incident to the primary panic report in place and empty the incident slot.", "panic_report_suppression",
+                native: (PANIC_REPORT_SUPPRESSION_SYMBOL = "bray_runtime_panic_report_suppression", [PanicReportPointer, PanicReportPointer] -> Void),
                 service: Host,
                 call_hook: (),
-                compiler: Bray [PanicReport, PanicReport] -> PanicReport,
+                compiler: Bray [Pointer, Pointer] -> Void,
                 owner: Host, availability: All, bootstrap: ("panic_report_suppression"), host_control: false,
                 capabilities: [],
                 effects: [TransferCleanupIncident]

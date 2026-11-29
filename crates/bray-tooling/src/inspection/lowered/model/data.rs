@@ -734,6 +734,15 @@ fn operation_parts(
 
             "take_incoming_report"
         }
+        MirOperationKind::SuppressReport {
+            report,
+            incident,
+            runtime,
+        } => {
+            report_suppression_parts(report, incident, *runtime, parts, context)?;
+
+            "suppress_report"
+        }
         MirOperationKind::Borrow { kind, place } => {
             parts.attribute("borrow_kind", borrow_kind(*kind));
             parts.place("place", place, context)?;
@@ -903,6 +912,20 @@ fn operation_parts(
     };
 
     Ok(kind)
+}
+
+fn report_suppression_parts(
+    report: &MirPlace,
+    incident: &MirPlace,
+    runtime: MirRuntimeReference,
+    parts: &mut OperationParts,
+    context: &MirInspectionContext<'_>,
+) -> Result<(), MirInspectionModelError> {
+    parts.place("report", report, context)?;
+    parts.place("incident", incident, context)?;
+    runtime_reference("runtime", runtime, parts);
+
+    Ok(())
 }
 
 fn outgoing_owner_parts(

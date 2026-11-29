@@ -1,9 +1,8 @@
 use super::model::CleanupOutcome;
 use crate::continuation::{forward_cleanup_edge, forward_cleanup_result};
-use bray_bound_tree::BoundCallResult;
 use bray_ir::{
-    MirBlockId, MirCall, MirCallTarget, MirCapacityError, MirCleanupState, MirEdge, MirOperand,
-    MirOperationKind, MirRuntimeReference, MirSourceAnchor, MirTerminatorKind, MirUnitBuilder,
+    MirBlockId, MirCapacityError, MirCleanupState, MirEdge, MirOperand, MirOperationKind,
+    MirRuntimeReference, MirSourceAnchor, MirTerminatorKind, MirUnitBuilder,
 };
 use bray_runtime_interface::RuntimeAbiRole;
 
@@ -133,6 +132,8 @@ impl CleanupOutcome {
         let (to_retained, retained_result) =
             forward_cleanup_edge(builder, source, retained, &primary_result)?;
 
+        // Normal collections may not have initialized their report yet, so the first
+        // failure moves into it instead of reading it.
         self.switch(
             builder,
             block,
@@ -155,31 +156,18 @@ impl CleanupOutcome {
             MirTerminatorKind::Goto(to_retained),
         );
 
-        let merged = builder.push_operation(
+        builder.push_operation(
             suppressed,
             source.clone(),
-            MirOperationKind::Call(MirCall::protocol(
-                MirCallTarget::Runtime(MirRuntimeReference::new(
+            MirOperationKind::SuppressReport {
+                report: self.report.clone(),
+                incident: incoming_report,
+                runtime: MirRuntimeReference::new(
                     RuntimeAbiRole::PanicReportSuppression,
                     self.runtime_abi,
-                )),
-                BoundCallResult::Immediate(self.report.ty()),
-                [self.report(), MirOperand::Move(incoming_report.clone())],
-                [],
-            )),
-            Some(self.report.ty()),
-        )?;
-
-        let value = merged
-            .result()
-            .expect("value-producing MIR operation must publish a result");
-
-        self.store(
-            builder,
-            suppressed,
-            source,
-            &self.report,
-            MirOperand::Value(value),
+                ),
+            },
+            None,
         )?;
 
         builder.set_terminator(

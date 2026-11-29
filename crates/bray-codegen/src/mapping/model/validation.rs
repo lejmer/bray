@@ -239,7 +239,8 @@ fn operation_runtime_references(
     let references = match operation {
         MirOperationKind::TakeIncomingReport { .. } => [None, None, None],
         MirOperationKind::AdmitOutgoing { runtime, .. }
-        | MirOperationKind::DischargeOutgoing { runtime, .. } => [Some(*runtime), None, None],
+        | MirOperationKind::DischargeOutgoing { runtime, .. }
+        | MirOperationKind::SuppressReport { runtime, .. } => [Some(*runtime), None, None],
         MirOperationKind::Async(
             MirAsyncOperation::BroadcastInactiveFrame { runtime, .. }
             | MirAsyncOperation::ResolveInactiveFrame { runtime, .. }

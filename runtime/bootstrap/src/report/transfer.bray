@@ -75,7 +75,7 @@ trusted internal func take_primary_report(
 trusted internal func panic_report_suppression(
     pos primary: DataPointer<PanicReportData>,
     pos incident: DataPointer<PanicReportData>
-) -> PanicReportData
+)
     requires(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         trusted native_report_slot_callbacks(pointer = primary),
@@ -95,12 +95,26 @@ trusted internal func panic_report_suppression(
         trusted core.memory.valid_read<PanicReportData>(pointer = incident, count = 1),
         trusted core.memory.initialized_as<PanicReportData>(pointer = incident)
     )
-    ensures(trusted native_report_callbacks(report = &result))
+    ensures(
+        trusted native_report_slot_callbacks(pointer = primary),
+        trusted native_report_slot_callbacks(pointer = incident)
+    )
+    uses(raw_memory, unchecked_init)
 {
     let report: PanicReportData = trusted take_primary_report(primary, incident);
     let suppressed: PanicReportData = trusted take_report(incident);
+    let merged = trusted suppress_report(report, suppressed);
 
-    return trusted suppress_report(report, suppressed);
+    // The caller's disjoint primary slot stays writable while only the incident is taken.
+    let retained = trusted lambda(pos slot: DataPointer<PanicReportData>)
+        ensures(
+            trusted core.memory.valid_write<PanicReportData>(pointer = slot, count = 1),
+            trusted core.memory.aligned_for<PanicReportData>(pointer = slot),
+        )
+        executes(pure, total) {};
+
+    trusted retained(primary);
+    trusted std.memory.write<PanicReportData>(primary, merged);
 }
 
 trusted internal func suppress_report(pos report: PanicReportData, pos suppressed: PanicReportData) -> PanicReportData

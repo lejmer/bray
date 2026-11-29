@@ -84,6 +84,21 @@ pub(super) fn validate_operation(
                 }
             }
         }
+        MirOperationKind::SuppressReport {
+            report,
+            incident,
+            runtime,
+        } => {
+            validate_place(unit, report, block, Some(id))?;
+            validate_place(unit, incident, block, Some(id))?;
+
+            // Both reports may share a frame root, but the incident must be another slot.
+            if report.ty() != incident.ty() || report == incident {
+                return None;
+            }
+
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::PanicReportSuppression)?
+        }
         MirOperationKind::Borrow { place, .. }
         | MirOperationKind::Quiesce { place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }
@@ -219,6 +234,7 @@ fn validate_operation_block(block_kind: MirBlockKind, kind: &MirOperationKind) -
         | MirOperationKind::DeclaredCallable(_)
         | MirOperationKind::Store { .. }
         | MirOperationKind::TakeIncomingReport { .. }
+        | MirOperationKind::SuppressReport { .. }
         | MirOperationKind::Borrow { .. }
         | MirOperationKind::TraitView { .. }
         | MirOperationKind::TraitViewMethod { .. }
@@ -284,6 +300,7 @@ fn validate_operation_result(unit: &MirUnit, operation: &MirOperation) -> Option
             | MirOperationKind::DischargeOutgoing { .. }
             | MirOperationKind::Store { .. }
             | MirOperationKind::TakeIncomingReport { .. }
+            | MirOperationKind::SuppressReport { .. }
             | MirOperationKind::ReleaseBuffer { .. }
             | MirOperationKind::Quiesce { .. }
             | MirOperationKind::Destroy { .. }

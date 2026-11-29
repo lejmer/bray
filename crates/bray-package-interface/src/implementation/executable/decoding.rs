@@ -657,6 +657,11 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 owner: self.outgoing_owner()?,
                 runtime: self.runtime_reference()?,
             }),
+            32 => Ok(MirOperationKind::SuppressReport {
+                report: self.place()?,
+                incident: self.place()?,
+                runtime: self.runtime_reference()?,
+            }),
             1 => Ok(MirOperationKind::Store {
                 kind: self.store_kind()?,
                 destination: self.place()?,

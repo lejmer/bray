@@ -1049,7 +1049,7 @@ fn foreign_callbacks_resolve_abnormal_outcomes_before_boundary_release() {
             _Exit(11);
         }}
 
-        Report {suppress}(Report* first, Report* second)
+        void {suppress}(Report* first, Report* second)
         {{
             (void)first;
             (void)second;
@@ -1483,19 +1483,28 @@ fn entry_cleanup_panic_preserves_completion_or_appends_after_the_body_panic() {
             return 0;
         }}
 
-        Report {suppress}(Report* first, Report* second)
+        void {suppress}(Report* first, Report* second)
         {{
-            if (first->source[0] != 11 || second->source[0] != 22)
+            if (second->source[0] != 22)
                 _Exit(2);
+
+            // Suppressing into an empty primary moves the incident, as the runtime does.
+            if (!first->primary_present && !first->count)
+            {{
+                *first = *second;
+                *second = (Report){{0}};
+                return;
+            }}
+
+            if (first->source[0] != 11)
+                _Exit(10);
 
             Report result = first->primary_present ? *first : *second;
             result.count = first->count;
-            *first = (Report){{0}};
             *second = (Report){{0}};
             result.source[1] = 22;
+            *first = result;
             ++merged;
-
-            return result;
         }}
 
         extern unsigned {entry}(void*, uintptr_t, unsigned, Outcome*);

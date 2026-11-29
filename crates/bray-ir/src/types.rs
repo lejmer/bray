@@ -79,6 +79,12 @@ fn collect_operation_types(operation: &MirOperationKind, types: &mut BTreeSet<Ty
                 collect_operand_types(report, types);
             }
         }
+        MirOperationKind::SuppressReport {
+            report, incident, ..
+        } => {
+            collect_place_types(report, types);
+            collect_place_types(incident, types);
+        }
         MirOperationKind::Borrow { place, .. }
         | MirOperationKind::Quiesce { place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }

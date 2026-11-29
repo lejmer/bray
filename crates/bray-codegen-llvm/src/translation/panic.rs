@@ -142,7 +142,7 @@ pub(crate) fn merge_pending_outcomes<'context>(
         .build_struct_gep(ty, secondary, 2, "outcome.second.report")
         .map_err(CodegenFailure::backend_library)?;
 
-    merge_report_slots(
+    suppress_report_slot(
         module,
         context,
         builder,
@@ -159,75 +159,45 @@ pub(crate) fn merge_pending_outcomes<'context>(
     Ok(())
 }
 
-fn merge_report_slots<'context>(
+/// Attaches an owned incident to a retained report in place, leaving the incident slot empty.
+pub(crate) fn suppress_report_slot<'context>(
     module: &Module<'context>,
     context: &'context Context,
     builder: &Builder<'context>,
     target: &CodegenTarget,
     runtime_abi: RuntimeAbiVersion,
-    first: PointerValue<'context>,
-    second: PointerValue<'context>,
+    report: PointerValue<'context>,
+    incident: PointerValue<'context>,
 ) -> Result<(), CodegenFailure> {
     let function = builder
         .get_insert_block()
         .and_then(BasicBlock::get_parent)
-        .expect("LLVM report merge requires an active function");
+        .expect("LLVM report suppression requires an active function");
 
-    let inspect = context.append_basic_block(function, "report.inspect.first");
-    let replace = context.append_basic_block(function, "report.replace");
-    let merge = context.append_basic_block(function, "report.merge");
-    let finished = context.append_basic_block(function, "report.finished");
-    let incoming = report_slot_has_ownership(context, builder, second)?;
+    let suppress = context.append_basic_block(function, "report.suppress");
+    let finished = context.append_basic_block(function, "report.suppressed");
 
-    builder
-        .build_conditional_branch(incoming, inspect, finished)
-        .map_err(CodegenFailure::backend_library)?;
-
-    builder.position_at_end(inspect);
-
-    let retained = report_slot_has_ownership(context, builder, first)?;
+    // An empty incident owns nothing, so the retained report is already complete.
+    let owned = report_slot_has_ownership(context, builder, incident)?;
 
     builder
-        .build_conditional_branch(retained, merge, replace)
+        .build_conditional_branch(owned, suppress, finished)
         .map_err(CodegenFailure::backend_library)?;
 
-    builder.position_at_end(replace);
-
-    let report = builder
-        .build_load(
-            crate::native::panic_report_type(context),
-            second,
-            "report.incoming",
-        )
-        .map_err(CodegenFailure::backend_library)?;
-
-    builder
-        .build_store(first, report)
-        .map_err(CodegenFailure::backend_library)?;
-
-    builder
-        .build_unconditional_branch(finished)
-        .map_err(CodegenFailure::backend_library)?;
-
-    builder.position_at_end(merge);
+    builder.position_at_end(suppress);
 
     let role = RuntimeAbiRole::PanicReportSuppression;
     let runtime = crate::native::declare_runtime_function(module, context, target, role)?;
 
-    let report = crate::native::invoke_function(
+    crate::native::invoke_function(
         context,
         builder,
         target,
         &CodegenSymbolKey::Runtime(bray_ir::MirRuntimeReference::new(role, runtime_abi)),
         runtime,
-        &[first.into(), second.into()],
-        "outcome.suppressed.report",
-    )?
-    .expect("report suppression returns the combined owner");
-
-    builder
-        .build_store(first, report)
-        .map_err(CodegenFailure::backend_library)?;
+        &[report.into(), incident.into()],
+        "report.suppression",
+    )?;
 
     builder
         .build_unconditional_branch(finished)
@@ -339,4 +309,130 @@ pub(crate) fn require_runtime_success<'context>(
     builder.position_at_end(succeeded);
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_codegen::CodegenTarget;
+    use bray_runtime_interface::RuntimeAbiVersion;
+    use bray_target::NativeTarget;
+    use inkwell::context::Context;
+    use inkwell::types::BasicTypeEnum;
+    use inkwell::values::AnyValue;
+
+    #[test]
+    fn report_suppression_passes_both_slots_only_for_owned_incidents() {
+        let context = Context::create();
+        let report = crate::native::panic_report_type(&context);
+
+        for native in NativeTarget::ALL {
+            let target = CodegenTarget::for_native(native);
+
+            let machine = crate::machine::LlvmTargetMachine::create(&target)
+                .expect("native report target creates an LLVM machine");
+
+            for owner in [
+                None,
+                Some(bray_runtime_interface::NATIVE_PANIC_REPORT_PRIMARY_PRESENT),
+                Some(bray_runtime_interface::NATIVE_PANIC_REPORT_PROVIDER_CALLBACKS),
+                Some(bray_runtime_interface::NATIVE_PANIC_REPORT_INCIDENT_COUNT),
+                Some(bray_runtime_interface::NATIVE_PANIC_REPORT_RESERVED),
+            ] {
+                let module = context.create_module("report.suppression");
+
+                module.set_data_layout(&machine.target_data().get_data_layout());
+
+                let builder = context.create_builder();
+                let pointer = context.ptr_type(inkwell::AddressSpace::default());
+
+                let wrapper = module.add_function(
+                    "wrapper",
+                    context.void_type().fn_type(&[pointer.into()], false),
+                    None,
+                );
+
+                builder.position_at_end(context.append_basic_block(wrapper, "entry"));
+
+                // Non-owning header fields do not make an incident worth transferring.
+                let mut incident = builder
+                    .build_insert_value(
+                        report.const_zero(),
+                        context.i32_type().const_int(1, false),
+                        0,
+                        "incident",
+                    )
+                    .expect("report source field exists")
+                    .into_struct_value();
+
+                if let Some(field) = owner {
+                    let owned: inkwell::values::BasicValueEnum<'_> = match report
+                        .get_field_type_at_index(field)
+                        .expect("ownership field exists")
+                    {
+                        BasicTypeEnum::IntType(integer) => integer.const_int(1, false).into(),
+                        BasicTypeEnum::PointerType(pointer) => {
+                            crate::native::pointer_integer_type(&context, &target)
+                                .const_int(1, false)
+                                .const_to_pointer(pointer)
+                                .into()
+                        }
+                        _ => panic!("native ownership fields are scalar values"),
+                    };
+
+                    incident = builder
+                        .build_insert_value(incident, owned, field, "owner")
+                        .expect("report ownership field exists")
+                        .into_struct_value();
+                }
+
+                let slot = builder
+                    .build_alloca(report, "incident.slot")
+                    .expect("incident has stack storage");
+
+                builder
+                    .build_store(slot, incident)
+                    .expect("incident slot is writable");
+
+                let retained = wrapper
+                    .get_nth_param(0)
+                    .expect("wrapper receives the retained report")
+                    .into_pointer_value();
+
+                super::suppress_report_slot(
+                    &module,
+                    &context,
+                    &builder,
+                    &target,
+                    RuntimeAbiVersion::new(1, 0),
+                    retained,
+                    slot,
+                )
+                .expect("report suppression lowers");
+
+                builder.build_return(None).expect("wrapper returns");
+
+                module.verify().expect("report suppression is valid LLVM");
+
+                machine
+                    .run_passes(&module, "default<O2>")
+                    .expect("report suppression optimizes");
+
+                let body = wrapper.print_to_string().to_string();
+
+                assert_eq!(
+                    body.contains("@bray_runtime_panic_report_suppression(ptr"),
+                    owner.is_some(),
+                    "{native:?} {owner:?}: {body}"
+                );
+
+                // The retained report is passed in place, never copied through a temporary.
+                if owner.is_some() {
+                    assert!(
+                        body.contains("@bray_runtime_panic_report_suppression(ptr %0,"),
+                        "{native:?} {owner:?}: {body}"
+                    );
+                }
+            }
+        }
+    }
 }
