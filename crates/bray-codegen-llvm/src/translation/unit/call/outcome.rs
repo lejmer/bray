@@ -18,7 +18,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(Some(context));
         }
 
-        self.allocate_panic_report_context().map(Some)
+        self.local_call_outcome().map(Some)
     }
 
     /// Returns the incoming outcome context when abnormal completion returns through it.
@@ -296,7 +296,51 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<PointerValue<'context>, CodegenFailure> {
         match self.panic_report_context {
             Some(context) if !self.resident_report_may_be_live() => Ok(context),
-            _ => self.allocate_panic_report_context(),
+            _ => self.local_call_outcome(),
         }
+    }
+
+    /// Returns this unit's own outcome for calls that cannot use the incoming one. Each call
+    /// leaves its outcome empty again, so one context cleared at entry serves every call.
+    /// Frames resume at several entries, so they clear a context at each call instead.
+    fn local_call_outcome(&mut self) -> Result<PointerValue<'context>, CodegenFailure> {
+        use inkwell::values::BasicValue;
+
+        if self.frame_context.is_some() {
+            return self.allocate_panic_report_context();
+        }
+
+        if let Some(context) = self.local_call_outcome {
+            return Ok(context);
+        }
+
+        let ty = crate::native::run_outcome_type(self.types.context(), self.request.target());
+        let context = self.allocate_temporary(ty, "call.panic.report.context")?;
+
+        let allocation = context
+            .as_instruction_value()
+            .expect("a local outcome is an allocation");
+
+        let builder = self.types.context().create_builder();
+
+        match allocation.get_next_instruction() {
+            Some(next) => builder.position_before(&next),
+            None => builder.position_at_end(
+                allocation
+                    .get_parent()
+                    .expect("a local outcome allocation belongs to the entry block"),
+            ),
+        }
+
+        crate::translation::panic::clear_outcome_slot(
+            self.types.context(),
+            &builder,
+            self.request.target(),
+            context,
+        )?;
+
+        self.local_call_outcome = Some(context);
+
+        Ok(context)
     }
 }
