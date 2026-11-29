@@ -72,34 +72,80 @@ pub(super) fn resident_report(
     unit: &MirUnit,
     is_report: impl Fn(bray_symbols::TypeId) -> bool,
 ) -> Option<ResidentReport> {
-    let mut propagated = None;
+    let mut incoming = BTreeMap::<MirBlockId, Vec<&[MirOperand]>>::new();
 
     for block in unit.blocks() {
-        let (MirTerminatorKind::PropagatePanic { report, .. }
-        | MirTerminatorKind::PropagateCancellation { report, .. }) = block.terminator().kind()
-        else {
-            continue;
-        };
+        block.terminator().kind().for_each_edge(|edge| {
+            incoming
+                .entry(edge.target())
+                .or_default()
+                .push(edge.arguments());
+        });
+    }
 
+    let propagated = unit.blocks().iter().filter_map(|block| match block.terminator().kind() {
+        MirTerminatorKind::PropagatePanic { report, .. }
+        | MirTerminatorKind::PropagateCancellation { report, .. } => Some(report),
+        _ => None,
+    });
+
+    let storage = published_storage(unit, &incoming, propagated)?;
+    let declaration = unit.storage(storage)?;
+
+    if !matches!(declaration.kind(), bray_ir::MirStorageKind::Temporary)
+        || !is_report(declaration.ty())
+    {
+        return None;
+    }
+
+    resident_region(unit, storage).map(|region| ResidentReport { storage, region })
+}
+
+/// Returns the one whole storage that every propagated report moves. Cleanup edges carry
+/// reports as block parameters, so the search follows them to their sources.
+fn published_storage<'unit>(
+    unit: &'unit MirUnit,
+    incoming: &BTreeMap<MirBlockId, Vec<&'unit [MirOperand]>>,
+    reports: impl Iterator<Item = &'unit MirOperand>,
+) -> Option<MirStorageId> {
+    let mut pending: Vec<_> = reports.collect();
+    let mut published = None;
+    let mut visited = BTreeSet::new();
+
+    while let Some(report) = pending.pop() {
         match report {
             MirOperand::Immediate { .. } => {}
             MirOperand::Move(place)
                 if place.projections().is_empty()
-                    && propagated.is_none_or(|storage| storage == place.storage()) =>
+                    && published.is_none_or(|storage| storage == place.storage()) =>
             {
-                propagated = Some(place.storage());
+                published = Some(place.storage());
             }
+            MirOperand::Value(value) if visited.insert(*value) => {
+                let bray_ir::MirValueOrigin::BlockParameter(block) = unit.value(*value)?.origin()
+                else {
+                    return None;
+                };
+
+                let index = unit
+                    .block(block)?
+                    .parameters()
+                    .iter()
+                    .position(|parameter| parameter == value)?;
+
+                for arguments in incoming.get(&block).into_iter().flatten() {
+                    pending.push(arguments.get(index)?);
+                }
+            }
+            MirOperand::Value(_) => {}
             _ => return None,
         }
     }
 
-    let storage = propagated?;
-    let declaration = unit.storage(storage)?;
+    published
+}
 
-    if !matches!(declaration.kind(), bray_ir::MirStorageKind::Temporary) || !is_report(declaration.ty()) {
-        return None;
-    }
-
+fn resident_region(unit: &MirUnit, storage: MirStorageId) -> Option<BTreeSet<MirBlockId>> {
     let mut pending = Vec::new();
 
     for (id, block) in unit.blocks_with_ids() {
@@ -144,7 +190,7 @@ pub(super) fn resident_report(
         terminator.for_each_successor(|successor| pending.push(successor));
     }
 
-    Some(ResidentReport { storage, region })
+    Some(region)
 }
 
 fn forward_failure_edges(unit: &MirUnit, forwarded: &mut ForwardedReports) {
@@ -687,6 +733,11 @@ mod tests {
     fn reports_reaching_normal_completion_stay_local() {
         let Fixture { mut builder, source, entry, completed, primary, .. } = fixture();
 
+        let other = builder
+            .push_storage(source.clone(), MirStorageKind::Temporary, primary.ty())
+            .map(|storage| MirPlace::new(storage, [], primary.ty()))
+            .expect("fixture storage must fit its identity space");
+
         builder
             .push_operation(
                 completed,
@@ -694,10 +745,7 @@ mod tests {
                 MirOperationKind::Store {
                     kind: MirStoreKind::Initialize,
                     destination: primary.clone(),
-                    value: MirOperand::Immediate {
-                        value: bray_ir::MirImmediateValue::EmptyPanicReport,
-                        ty: primary.ty(),
-                    },
+                    value: MirOperand::Move(other),
                 },
                 None,
             )
@@ -707,5 +755,66 @@ mod tests {
 
         assert!(resident_report(&unit, |_| true).is_none());
         assert!(resident_report(&fixture().builder.finish(entry), |_| false).is_none());
+    }
+
+    /// Adds a cancellation that propagates a report carried by a block parameter.
+    fn carried_cancellation(carried: impl FnOnce(&mut MirUnitBuilder, MirPlace) -> MirOperand) -> MirUnit {
+        let Fixture { mut builder, source, entry, primary, .. } = fixture();
+
+        let [carrier, propagation] = std::array::from_fn(|_| {
+            builder
+                .push_block(source.clone(), MirBlockKind::Ordinary)
+                .expect("fixture block must fit its identity space")
+        });
+
+        let parameter = builder
+            .push_block_parameter(propagation, source.clone(), primary.ty())
+            .expect("fixture parameter must fit its identity space");
+
+        let argument = carried(&mut builder, primary);
+
+        builder.set_terminator(
+            carrier,
+            source.clone(),
+            MirTerminatorKind::Goto(MirEdge::new(propagation, [argument])),
+        );
+
+        let runtime = builder.target().runtime_abi();
+
+        builder.set_terminator(
+            propagation,
+            source,
+            MirTerminatorKind::PropagateCancellation {
+                report: MirOperand::Value(parameter),
+                runtime: MirRuntimeReference::new(RuntimeAbiRole::PanicPropagation, runtime),
+            },
+        );
+
+        builder.finish(entry)
+    }
+
+    #[test]
+    fn carried_empty_reports_do_not_compete_for_residency() {
+        let unit = carried_cancellation(|_, primary| MirOperand::Immediate {
+            value: bray_ir::MirImmediateValue::EmptyPanicReport,
+            ty: primary.ty(),
+        });
+
+        assert!(resident_report(&unit, |_| true).is_some());
+    }
+
+    #[test]
+    fn carried_reports_from_another_slot_keep_both_local() {
+        let unit = carried_cancellation(|builder, primary| {
+            let source = MirSourceAnchor::from(bray_testing::test_bound_unit(612).key().source());
+
+            let other = builder
+                .push_storage(source, MirStorageKind::Temporary, primary.ty())
+                .expect("fixture storage must fit its identity space");
+
+            MirOperand::Move(MirPlace::new(other, [], primary.ty()))
+        });
+
+        assert!(resident_report(&unit, |_| true).is_none());
     }
 }

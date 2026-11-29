@@ -633,7 +633,7 @@ impl MirTerminatorKind {
     }
 
     /// Visits explicit edges in execution-selection order, excluding implicit result edges.
-    pub fn for_each_edge(&self, mut visit: impl FnMut(&MirEdge)) {
+    pub fn for_each_edge<'unit>(&'unit self, mut visit: impl FnMut(&'unit MirEdge)) {
         match self {
             Self::Goto(edge) => visit(edge),
             Self::Branch {
