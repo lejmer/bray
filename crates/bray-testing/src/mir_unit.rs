@@ -2,8 +2,8 @@ use std::hash::Hash;
 
 use bray_base::StableDigestHasher;
 use bray_ir::{
-    MirBlockKind, MirSourceAnchor, MirTargetContract, MirTerminatorKind, MirUnit, MirUnitBuilder,
-    MirUnitKind,
+    MirBlockId, MirBlockKind, MirPatternPredicate, MirSourceAnchor, MirTargetContract,
+    MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
 };
 use bray_runtime_interface::{
     BinarySymbolName, ExecutableEntryResult, ExecutableHostContract, ExecutableHostContractBuilder,
@@ -16,6 +16,21 @@ use bray_symbols::{PackageIdentity, ProductIdentity, SemanticValueStore, TypeDat
 use bray_target::TargetIdentity;
 
 use crate::test_bound_unit_with_declaration;
+
+/// Returns the present and absent targets of the first nullable presence branch in `unit`.
+pub fn nullable_presence_branch(unit: &MirUnit) -> Option<(MirBlockId, MirBlockId)> {
+    unit.blocks()
+        .iter()
+        .find_map(|block| match block.terminator().kind() {
+            MirTerminatorKind::PatternBranch {
+                predicate: MirPatternPredicate::NullablePresent,
+                matched,
+                unmatched,
+                ..
+            } => Some((matched.target(), unmatched.target())),
+            _ => None,
+        })
+}
 
 /// Hashes exact test MIR when no semantic value context is available.
 pub fn test_mir_content_identity(unit: &MirUnit) -> [u8; 32] {

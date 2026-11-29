@@ -72,6 +72,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         report: &MirOperand,
         runtime: bray_ir::MirRuntimeReference,
     ) -> Result<(), CodegenFailure> {
+        if self.propagate_report_slot(NativeRunState::PANICKED, report, runtime)? {
+            return Ok(());
+        }
+
         let report = self.operand(report)?;
 
         self.clear_moved_reports()?;
@@ -83,18 +87,184 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &mut self,
         report: &MirOperand,
     ) -> Result<(), CodegenFailure> {
+        let runtime = bray_ir::MirRuntimeReference::new(
+            bray_runtime_interface::RuntimeAbiRole::PanicPropagation,
+            self.unit.target().runtime_abi(),
+        );
+
+        if self.propagate_report_slot(NativeRunState::CANCELLED, report, runtime)? {
+            return Ok(());
+        }
+
         let report = self.operand(report)?;
 
         self.clear_moved_reports()?;
 
-        self.propagate_failure(
-            NativeRunState::CANCELLED,
-            report,
-            bray_ir::MirRuntimeReference::new(
-                bray_runtime_interface::RuntimeAbiRole::PanicPropagation,
-                self.unit.target().runtime_abi(),
-            ),
-        )
+        self.propagate_failure(NativeRunState::CANCELLED, report, runtime)
+    }
+
+    /// Copies a moved report slot straight into the incoming outcome instead of materializing
+    /// the report as a value. Units without an outcome consume the slot in place. Returns
+    /// false when the report is not a slot.
+    fn propagate_report_slot(
+        &mut self,
+        state: NativeRunState,
+        report: &MirOperand,
+        runtime: bray_ir::MirRuntimeReference,
+    ) -> Result<bool, CodegenFailure> {
+        let MirOperand::Move(place) = report else {
+            return Ok(false);
+        };
+
+        if self.frame_broadcast {
+            return Ok(false);
+        }
+
+        let Some(context) = self.panic_report_context else {
+            if self.frame_context.is_some() {
+                return Ok(false);
+            }
+
+            let source = self.place(place)?;
+
+            self.consume_failure_report(source, runtime)?;
+
+            return Ok(true);
+        };
+
+        let layout = self
+            .type_mapping(place.ty())
+            .and_then(bray_codegen::CodegenTypeMapping::layout)
+            .expect("propagated panic reports have represented codegen layouts");
+
+        let alignment =
+            crate::conversion::target_value(layout.alignment().get(), "panic_report_alignment")?;
+
+        let source = self.place(place)?;
+        let ty = crate::native::run_outcome_type(self.types.context(), self.request.target());
+
+        // The resident report already rests in the outcome. Only its header changes.
+        if self.is_resident_report(place) {
+            let state_field = llvm(self.builder.build_struct_gep(ty, context, 0, "outcome.state"))?;
+
+            let payload_field =
+                llvm(self.builder.build_struct_gep(ty, context, 1, "outcome.payload"))?;
+
+            llvm(self.builder.build_store(
+                state_field,
+                self.types
+                    .context()
+                    .i32_type()
+                    .const_int(u64::from(state.code()), false),
+            ))?;
+
+            llvm(
+                self.builder
+                    .build_store(payload_field, self.types.context().i64_type().const_zero()),
+            )?;
+
+            self.clear_moved_reports()?;
+            self.return_propagated_outcome()?;
+
+            return Ok(true);
+        }
+
+        crate::translation::panic::clear_outcome_slot(
+            self.types.context(),
+            &self.builder,
+            self.request.target(),
+            context,
+        )?;
+
+        let state_field = llvm(self.builder.build_struct_gep(ty, context, 0, "outcome.state"))?;
+
+        llvm(self.builder.build_store(
+            state_field,
+            self.types
+                .context()
+                .i32_type()
+                .const_int(u64::from(state.code()), false),
+        ))?;
+
+        let destination = llvm(self.builder.build_struct_gep(ty, context, 2, "outcome.report"))?;
+
+        llvm(self.builder.build_memcpy(
+            destination,
+            alignment,
+            source,
+            alignment,
+            self.pointer_integer_type().const_int(layout.size(), false),
+        ))?;
+
+        // The moved slot owns nothing once its report reaches the caller's outcome.
+        crate::translation::panic::clear_report_slot(self.types.context(), &self.builder, source)?;
+        self.clear_moved_reports()?;
+        self.return_propagated_outcome()?;
+
+        Ok(true)
+    }
+
+    /// Consumes an abnormal report slot and terminates. A fixed native result cannot carry
+    /// abnormal completion back to its caller.
+    pub(in crate::translation::unit) fn consume_failure_report(
+        &mut self,
+        report: inkwell::values::PointerValue<'context>,
+        runtime: bray_ir::MirRuntimeReference,
+    ) -> Result<(), CodegenFailure> {
+        self.clear_moved_reports()?;
+        self.invoke_runtime(runtime, &[report.into()])?;
+        llvm(self.builder.build_unreachable())?;
+
+        Ok(())
+    }
+
+    /// Returns whether direct panics publish straight into the incoming outcome.
+    pub(in crate::translation::unit) fn outcome_receives_direct_panics(&self) -> bool {
+        self.panic_report_context.is_some() && !self.frame_broadcast && self.frame_context.is_none()
+    }
+
+    /// Returns the incoming outcome report when a direct panic can construct into it.
+    pub(in crate::translation::unit) fn direct_panic_outcome_report(
+        &self,
+    ) -> Result<Option<inkwell::values::PointerValue<'context>>, CodegenFailure> {
+        let Some(context) = self
+            .panic_report_context
+            .filter(|_| self.outcome_receives_direct_panics())
+        else {
+            return Ok(None);
+        };
+
+        let ty = crate::native::run_outcome_type(self.types.context(), self.request.target());
+
+        llvm(self.builder.build_struct_gep(ty, context, 2, "outcome.report")).map(Some)
+    }
+
+    /// Completes a direct panic whose report was constructed in the incoming outcome.
+    pub(in crate::translation::unit) fn return_direct_panic(&mut self) -> Result<(), CodegenFailure> {
+        let context = self
+            .panic_report_context
+            .expect("a direct panic constructs into the incoming outcome");
+
+        let ty = crate::native::run_outcome_type(self.types.context(), self.request.target());
+        let state = llvm(self.builder.build_struct_gep(ty, context, 0, "outcome.state"))?;
+        let payload = llvm(self.builder.build_struct_gep(ty, context, 1, "outcome.payload"))?;
+
+        llvm(self.builder.build_store(
+            state,
+            self.types
+                .context()
+                .i32_type()
+                .const_int(u64::from(NativeRunState::PANICKED.code()), false),
+        ))?;
+
+        llvm(
+            self.builder
+                .build_store(payload, self.types.context().i64_type().const_zero()),
+        )?;
+
+        self.clear_moved_reports()?;
+
+        self.return_propagated_outcome()
     }
 
     pub(in crate::translation::unit) fn propagate_failure(
@@ -171,7 +341,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 )
             });
 
-        if let Some(incoming) = self.panic_report_context {
+        if let Some(incoming) = self
+            .panic_report_context
+            .filter(|_| !self.resident_report_may_be_live())
+        {
             assert_eq!(
                 context, incoming,
                 "checked calls must reuse the incoming outcome context"
@@ -215,11 +388,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 .context()
                 .append_basic_block(function, "call.inspect_panic");
 
-            llvm(self.builder.build_conditional_branch(
+            crate::translation::panic::build_failure_branch(
+                self.types.context(),
+                &self.builder,
                 cancelled,
                 propagate_cancellation,
                 inspect_panic,
-            ))?;
+            )?;
 
             self.builder.position_at_end(propagate_cancellation);
 
@@ -266,9 +441,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.builder.position_at_end(source);
 
-        llvm(
-            self.builder
-                .build_conditional_branch(pending, panicked_route, completed_route),
+        crate::translation::panic::build_failure_branch(
+            self.types.context(),
+            &self.builder,
+            pending,
+            panicked_route,
+            completed_route,
         )?;
 
         Ok(())

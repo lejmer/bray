@@ -216,6 +216,12 @@ pub(crate) struct UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) blocks: BTreeMap<MirBlockId, BasicBlock<'context>>,
     pub(super) reachable_blocks: BTreeSet<MirBlockId>,
     pub(super) checked_call_operations: BTreeSet<MirOperationId>,
+    pub(super) forwarded_reports: super::forwarding::ForwardedReports,
+    pub(super) resident_report: Option<super::forwarding::ResidentReport>,
+    pub(super) local_call_outcome: Option<PointerValue<'context>>,
+    pub(super) local_outcome_aliases: BTreeSet<MirStorageId>,
+    pub(super) unobservable_shields: BTreeSet<bray_ir::MirOperationId>,
+    pub(super) current_block: Option<MirBlockId>,
     pub(super) phis: BTreeMap<MirValueId, PhiValue<'context>>,
     pub(super) storages: BTreeMap<MirStorageId, PointerValue<'context>>,
     pub(super) values: BTreeMap<MirValueId, BasicValueEnum<'context>>,
@@ -244,6 +250,35 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         name: &str,
     ) -> Result<PointerValue<'context>, CodegenFailure> {
         crate::translation::allocate_temporary(self.types.context(), &self.builder, ty, name)
+    }
+
+    /// Returns whether the resident report may hold a value in the block being translated.
+    pub(super) fn resident_report_may_be_live(&self) -> bool {
+        self.resident_report
+            .as_ref()
+            .zip(self.current_block)
+            .is_some_and(|(resident, block)| resident.may_be_live(block))
+    }
+
+    /// Returns whether a report taken from `context` into `destination` already rests there.
+    pub(super) fn rests_in_outcome(
+        &self,
+        context: PointerValue<'context>,
+        destination: &bray_ir::MirPlace,
+    ) -> bool {
+        destination.projections().is_empty()
+            && ((self.panic_report_context == Some(context) && self.is_resident_report(destination))
+                || (self.local_call_outcome == Some(context)
+                    && self.local_outcome_aliases.contains(&destination.storage())))
+    }
+
+    /// Returns whether `place` is the resident report in the incoming outcome context.
+    pub(super) fn is_resident_report(&self, place: &bray_ir::MirPlace) -> bool {
+        place.projections().is_empty()
+            && self
+                .resident_report
+                .as_ref()
+                .is_some_and(|resident| resident.storage() == place.storage())
     }
 
     pub(super) fn type_mapping(
@@ -314,11 +349,53 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let unit = instance.mir();
         let builder = context.create_builder();
 
-        let reachable_blocks =
-            reachable_blocks(unit, signature.has_panic_report_context(), [unit.entry()]);
+        let is_report = |ty| {
+            request
+                .mappings()
+                .instance_ty(instance.key(), ty)
+                .and_then(CodegenTypeMapping::behavior)
+                == Some(bray_codegen::CodegenTypeBehavior::PanicReport)
+        };
+
+        let resident_report = signature
+            .has_panic_report_context()
+            .then(|| super::forwarding::resident_report(unit, is_report))
+            .flatten();
+
+        // Calls that may run while the resident report holds a value use their own outcome.
+        let reachable_blocks = reachable_blocks(
+            unit,
+            |block| {
+                signature.has_panic_report_context()
+                    && !resident_report
+                        .as_ref()
+                        .is_some_and(|resident| resident.may_be_live(block))
+            },
+            [unit.entry()],
+        );
 
         let blocks = create_blocks(context, function, unit, Some(&reachable_blocks));
         let checked_call_operations = checked_call_operations(unit);
+        let forwarded_reports = super::forwarding::forwarded_reports(unit, is_report);
+
+        // Units without an incoming outcome run every call through one local outcome.
+        let local_outcome_aliases = if signature.has_panic_report_context() {
+            BTreeSet::new()
+        } else {
+            super::forwarding::local_outcome_aliases(unit, is_report)
+        };
+
+        let unobservable_shields = super::shield::unobservable_shields(unit, |operation| {
+            request
+                .mappings()
+                .operation(instance.key(), operation)
+                .is_some_and(|mapping| {
+                    mapping
+                        .helpers()
+                        .iter()
+                        .all(|helper| helper.symbol().is_none() || helper.cancellation_free())
+                })
+        });
 
         let panic_report_context = super::panic::incoming_panic_report_context(function, signature);
 
@@ -336,6 +413,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             blocks,
             reachable_blocks,
             checked_call_operations,
+            forwarded_reports,
+            resident_report,
+            local_call_outcome: None,
+            local_outcome_aliases,
+            unobservable_shields,
+            current_block: None,
             phis: BTreeMap::new(),
             storages: BTreeMap::new(),
             values: BTreeMap::new(),
@@ -401,7 +484,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 }
             });
 
-        let reachable_blocks = reachable_blocks(unit, false, entries);
+        let reachable_blocks = reachable_blocks(unit, |_| false, entries);
         let blocks = create_blocks(context, function, unit, Some(&reachable_blocks));
         let checked_call_operations = checked_call_operations(unit);
 
@@ -419,6 +502,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             blocks,
             reachable_blocks,
             checked_call_operations,
+            forwarded_reports: super::forwarding::ForwardedReports::default(),
+            resident_report: None,
+            local_call_outcome: None,
+            local_outcome_aliases: BTreeSet::new(),
+            unobservable_shields: BTreeSet::new(),
+            current_block: None,
             phis: BTreeMap::new(),
             storages: BTreeMap::new(),
             values: BTreeMap::new(),
@@ -452,6 +541,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             };
 
             self.builder.position_at_end(llvm_block);
+            self.current_block = Some(id);
 
             if !self.reachable_blocks.contains(&id) {
                 llvm(self.builder.build_unreachable())?;
@@ -460,6 +550,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
 
             for operation_id in block.operations() {
+                if self.forwarded_reports.is_forwarded(*operation_id) {
+                    continue;
+                }
+
                 let operation = self
                     .unit
                     .operation(*operation_id)
@@ -677,10 +771,29 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
             let ty = self.types.map(storage.ty())?;
 
-            let pointer = llvm(
-                self.builder
-                    .build_alloca(ty, &format!("storage.{}", id.slot())),
-            )?;
+            // Resident reports and local outcome aliases rest in an outcome's report slot.
+            let outcome = match (self.panic_report_context, &self.resident_report) {
+                (Some(context), Some(resident)) if resident.storage() == id => Some(context),
+                _ if self.local_outcome_aliases.contains(&id) => Some(self.local_call_outcome()?),
+                _ => None,
+            };
+
+            let pointer = if let Some(outcome) = outcome {
+                let outcome_type =
+                    crate::native::run_outcome_type(self.types.context(), self.request.target());
+
+                llvm(self.builder.build_struct_gep(
+                    outcome_type,
+                    outcome,
+                    2,
+                    &format!("storage.{}", id.slot()),
+                ))?
+            } else {
+                llvm(
+                    self.builder
+                        .build_alloca(ty, &format!("storage.{}", id.slot())),
+                )?
+            };
 
             self.storages.insert(id, pointer);
 

@@ -186,5 +186,5 @@ unsafe extern "C" {
     pub(crate) safe fn bray_runtime_panic_report_suppression(
         primary: &mut NativePanicReport,
         incident: &mut NativePanicReport,
-    ) -> NativePanicReport;
+    );
 }

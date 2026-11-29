@@ -359,6 +359,7 @@ impl MirOperationKind {
                 });
             }
             Self::TakeIncomingReport { .. }
+            | Self::SuppressReport { .. }
             | Self::Store { .. }
             | Self::Borrow { .. }
             | Self::Unary { .. }

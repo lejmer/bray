@@ -163,6 +163,12 @@ fn collect_operation_values(operation: &MirOperationKind, demands: &mut Constant
                 collect_operand_value(report, demands);
             }
         }
+        MirOperationKind::SuppressReport {
+            report, incident, ..
+        } => {
+            collect_place_values(report, demands);
+            collect_place_values(incident, demands);
+        }
         MirOperationKind::Borrow { place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }
         | MirOperationKind::Quiesce { place, .. }

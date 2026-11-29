@@ -83,6 +83,12 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
         Ok(action)
     }
 
+    fn standard_deallocation_completes(&self) -> Result<bool, Self::Error> {
+        let binding = self.compilation.binding_context(self.cancellation)?;
+
+        Ok(self.compilation.standard_deallocation_is_total(&binding)?)
+    }
+
     fn callable_completion_reports(
         &self,
         callable: CallableInstanceData,
@@ -302,6 +308,43 @@ impl Compilation {
 
         CompilationSyntheticLoweringContext::new(self, None, cancellation)?
             .lifecycle_action(ty, role.phase())
+    }
+
+    /// Returns the lifecycle that a selected helper reference lowers to. A synchronous
+    /// lifecycle resolution of an owner without a finalizer only destroys it ordinarily, so
+    /// it shares the ordinary destruction lifecycle instead of forwarding to it.
+    pub(in crate::compilation::product) fn canonical_lifecycle_reference(
+        &self,
+        reference: MirHelperReference,
+        cancellation: &CancellationToken,
+    ) -> Result<MirHelperReference, CodegenPreparationError> {
+        let MirHelperReference::Cleanup {
+            phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+            ty,
+        } = reference
+        else {
+            return Ok(reference);
+        };
+
+        let ordinary = bray_ir::MirGeneratedLifecycleRole::Destroy(
+            bray_ir::MirDestructionDisposition::Ordinary,
+        );
+
+        let context = CompilationSyntheticLoweringContext::new(self, None, cancellation)?;
+
+        let destroys = matches!(
+            context.lifecycle_action(ty, bray_bound_tree::LifecyclePhase::Resolve)?,
+            bray_bound_tree::LifecycleAction::Resolve
+        ) && matches!(
+            context.lifecycle_action(ty, bray_bound_tree::LifecyclePhase::Finalize)?,
+            bray_bound_tree::LifecycleAction::None
+        ) && !self.lifecycle_requires_frame(ty, ordinary, cancellation)?;
+
+        Ok(if destroys {
+            MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Ordinary)
+        } else {
+            reference
+        })
     }
 }
 

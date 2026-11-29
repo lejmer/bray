@@ -87,6 +87,81 @@ fn lifecycle_helpers_use_distinct_type_aware_instance_dependencies() {
 }
 
 #[test]
+fn ordinary_lifecycle_resolution_shares_the_ordinary_destruction_lifecycle() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        struct Leaf
+        {
+            destruct() {}
+        }
+
+        struct Value
+        {
+            finalize() -> Result<unit, Leaf>
+            {
+                return Error(Leaf {});
+            }
+        }
+    "#,
+    );
+
+    assert!(!compilation.check_diagnostics().has_errors());
+
+    let target = codegen_target(&compilation);
+
+    let symbols = compilation
+        .symbol_graph()
+        .expect("fixture compilation must build its symbol graph");
+
+    let values = compilation
+        .semantic_value_store()
+        .expect("semantic values must resolve");
+
+    let structure = |finalized: bool| {
+        let definition = symbols
+            .structures()
+            .iter()
+            .find(|value| {
+                value.origin() == bray_symbols::SymbolOrigin::Source
+                    && value.finalizers().is_empty() != finalized
+            })
+            .expect("fixture declares both structures");
+
+        crate::compilation::substitution::named_type(
+            values,
+            bray_symbols::NamedTypeSymbolId::Struct(definition.id()),
+        )
+        .expect("fixture structure type must intern")
+    };
+
+    let realize = |reference| {
+        compilation
+            .concrete_codegen_lifecycle(reference, &target)
+            .expect("lifecycle instance must realize")
+    };
+
+    let resolution = |ty| MirHelperReference::Cleanup {
+        phase: MirCleanupPhase::LifecycleResolution,
+        ty,
+    };
+
+    let leaf = structure(false);
+    let ordinary = MirHelperReference::Destroy(leaf, bray_ir::MirDestructionDisposition::Ordinary);
+    let shared = realize(resolution(leaf));
+
+    assert_eq!(shared.key(), realize(ordinary.clone()).key());
+    assert_eq!(shared.generated_lifecycle_reference(), Some(&ordinary));
+
+    // A fallible finalizer runs before destruction, so its resolution keeps its own lifecycle.
+    let finalized = structure(true);
+    let resolved = realize(resolution(finalized));
+
+    assert_eq!(resolved.generated_lifecycle_reference(), Some(&resolution(finalized)));
+}
+
+#[test]
 fn lifecycle_identity_is_stable_and_payload_remains_compilation_local() {
     let first = compilation("module app; func main() {}");
     let second = compilation("module app; func main() {}");
@@ -219,4 +294,95 @@ fn declaration_helpers_require_the_exact_concrete_dependency() {
     let message = bray_testing::panic_payload_text(panic.as_ref());
 
     assert!(message.contains("MissingHelperInstance"));
+}
+
+#[test]
+fn lifecycles_without_cancellation_sources_are_cancellation_free() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        struct Leaf
+        {
+            destruct()
+            {
+                panic("stop");
+            }
+        }
+
+        struct Holder
+        {
+            leaf: Leaf;
+        }
+    "#,
+    );
+
+    assert!(!compilation.check_diagnostics().has_errors());
+
+    let target = codegen_target(&compilation);
+
+    let symbols = compilation
+        .symbol_graph()
+        .expect("fixture compilation must build its symbol graph");
+
+    let values = compilation
+        .semantic_value_store()
+        .expect("semantic values must resolve");
+
+    // The leaf declares the destructor and the holder declares the field.
+    let structure = |destructs: bool| {
+        let definition = symbols
+            .structures()
+            .iter()
+            .find(|value| {
+                value.origin() == bray_symbols::SymbolOrigin::Source
+                    && value.destructors().is_empty() != destructs
+            })
+            .expect("fixture declares the structure");
+
+        crate::compilation::substitution::named_type(
+            values,
+            bray_symbols::NamedTypeSymbolId::Struct(definition.id()),
+        )
+        .expect("fixture structure type must intern")
+    };
+
+    let realize = |ty, dependencies: Vec<CodegenInstanceKey>| {
+        let reference =
+            MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Ordinary);
+
+        let owner = compilation
+            .concrete_codegen_lifecycle(reference.clone(), &target)
+            .expect("lifecycle instance must realize");
+
+        let mir = compilation
+            .codegen_generated_lifecycle_mir(
+                owner.key(),
+                &reference,
+                bray_ir::MirUnitId::new(194),
+                &crate::CancellationToken::new(),
+            )
+            .expect("generated lifecycle MIR must realize");
+
+        let instance = CodegenInstance::try_new(
+            owner.key().clone(),
+            mir,
+            dependencies
+                .into_iter()
+                .map(CodegenInstanceDependency::definition),
+        )
+        .expect("generated lifecycle instance must validate");
+
+        (instance, owner)
+    };
+
+    let leaf = realize(structure(true), Vec::new());
+    let holder = realize(structure(false), vec![leaf.0.key().clone()]);
+
+    let free = crate::compilation::product::realization::cancellation_free_lifecycles([
+        (&leaf.0, &leaf.1),
+        (&holder.0, &holder.1),
+    ]);
+
+    assert_eq!(free, BTreeSet::from([leaf.0.key().clone(), holder.0.key().clone()]));
 }

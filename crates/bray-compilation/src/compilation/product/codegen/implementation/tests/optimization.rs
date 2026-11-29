@@ -239,10 +239,11 @@ fn completed_empty_reports_do_not_copy_or_reset_the_incoming_context() {
 
     assert!(!empty_routes.is_empty(), "{ir}");
 
+    // An empty report clears only its four ownership fields.
     for route in empty_routes {
         assert!(!route.contains("memcpy"), "{route}");
-        assert_eq!(route.matches("store ").count(), 1, "{route}");
-        assert!(route.contains("zeroinitializer"), "{route}");
+        assert_eq!(route.matches("store ").count(), 4, "{route}");
+        assert_eq!(route.matches("report.ownership.clear").count(), 8, "{route}");
     }
 
     assert!(ir.contains("call.report.owned:"), "{ir}");
@@ -350,9 +351,10 @@ fn inlined_normal_reports_transfer_directly_without_republishing_the_context() {
 
         assert!(!routes.is_empty(), "{configuration:?}: {ir}");
 
+        // One report store, then the context's state, payload and ownership fields clear.
         for route in routes {
-            assert_eq!(route.matches("store ").count(), 2, "{route}");
-            assert!(route.contains("zeroinitializer"), "{route}");
+            assert_eq!(route.matches("store ").count(), 7, "{route}");
+            assert!(route.contains("outcome.clear"), "{route}");
             assert!(!route.contains("insertvalue"), "{route}");
             assert!(!route.contains("llvm.memcpy"), "{route}");
         }

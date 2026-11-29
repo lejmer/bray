@@ -89,9 +89,7 @@ fn probe(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
         .probe(requested)
         .ok_or_else(|| format!("no OS binding probe exists for {requested}"))?;
 
-    let directory = tempfile::Builder::new()
-        .prefix("bray-os-binding-probe-")
-        .tempdir()
+    let directory = crate::workspace::scratch_directory("bray-os-binding-probe-")
         .map_err(|error| format!("could not create native probe directory: {error}"))?;
 
     let executable_name =

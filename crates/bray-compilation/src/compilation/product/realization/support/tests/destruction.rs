@@ -229,18 +229,7 @@ fn nullable_lifecycle_resolves_only_the_present_payload() {
         78,
     );
 
-    let branch = generated
-        .blocks()
-        .iter()
-        .find_map(|block| match block.terminator().kind() {
-            MirTerminatorKind::PatternBranch {
-                predicate: bray_ir::MirPatternPredicate::NullablePresent,
-                matched,
-                unmatched,
-                ..
-            } => Some((matched.target(), unmatched.target())),
-            _ => None,
-        })
+    let branch = bray_testing::nullable_presence_branch(&generated)
         .expect("nullable destruction must branch on presence");
 
     let absent = generated.block(branch.1).expect("absent block must exist");
@@ -577,18 +566,7 @@ fn owned_indirection_uses_storage_policy_teardown() {
         })
         .expect("storage projection checks its failure outcome");
 
-    let reachable = bray_base::transitive_dependencies([failed], |id| {
-        let mut successors = Vec::new();
-
-        broadcast
-            .block(*id)
-            .expect("fixture MIR block must exist")
-            .terminator()
-            .kind()
-            .for_each_successor(|next| successors.push(next));
-
-        successors
-    });
+    let reachable = bray_ir::reachable_blocks(&broadcast, [failed], &Default::default());
 
     assert!(reachable.iter().any(|id| broadcast.block(*id).expect("fixture broadcast must retain its selected MIR block").operations().iter().any(|id|
         matches!(broadcast.operation(*id).expect("fixture MIR operation must exist").kind(),
@@ -692,18 +670,31 @@ fn completed_unit_finalizer_omits_only_its_invocation() {
 
         let target = codegen_target(&compilation);
 
-        let finalized = generated_lifecycle(
-            &compilation,
-            &target,
-            MirHelperReference::Cleanup {
-                phase: MirCleanupPhase::LifecycleResolution,
-                ty,
-            },
-            190,
+        let resolution = MirHelperReference::Cleanup {
+            phase: MirCleanupPhase::LifecycleResolution,
+            ty,
+        };
+
+        // An omitted finalizer leaves only ordinary destruction, so resolution shares its lifecycle.
+        let selected = if calls == 0 {
+            MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Ordinary)
+        } else {
+            resolution.clone()
+        };
+
+        assert_eq!(
+            compilation
+                .concrete_codegen_lifecycle(resolution.clone(), &target)
+                .expect("lifecycle instance must realize")
+                .generated_lifecycle_reference(),
+            Some(&selected)
         );
 
+        let finalized = generated_lifecycle(&compilation, &target, resolution, 190);
+
+        // The retained finalizer or the shared destructor is the only direct invocation.
         assert_eq!(finalized.operations().iter().filter(|operation|
-            matches!(operation.kind(), MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Direct(_)))).count(), calls);
+            matches!(operation.kind(), MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Direct(_)))).count(), 1);
 
         assert_eq!(
             finalized
@@ -722,6 +713,7 @@ fn completed_unit_finalizer_omits_only_its_invocation() {
 
         for operation in finalized.operations() {
             if let MirOperationKind::Call(call) = operation.kind()
+                && calls != 0
                 && matches!(call.target(), MirCallTarget::Direct(_))
             {
                 assert!(
@@ -1136,20 +1128,7 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
 
     assert_eq!(requirements[0].len(), 1);
 
-    let reachable = |start| {
-        bray_base::transitive_dependencies([start], |id| {
-            let mut successors = Vec::new();
-
-            generated
-                .block(*id)
-                .expect("fixture MIR block must exist")
-                .terminator()
-                .kind()
-                .for_each_successor(|next| successors.push(next));
-
-            successors
-        })
-    };
+    let reachable = |start| bray_ir::reachable_blocks(&generated, [start], &Default::default());
 
     assert_eq!(broadcast_complete.edge().target(), resolution_id);
 
@@ -1272,4 +1251,80 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
         )),
         "the transferred payload stays owned by the incident chain"
     );
+}
+
+#[test]
+fn destructors_that_cannot_cancel_leave_their_cancelled_route_unreachable() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        struct Value
+        {
+            destruct()
+            {
+                panic("stop");
+            }
+        }
+    "#,
+    );
+
+    assert!(!compilation.check_diagnostics().has_errors());
+
+    let symbols = compilation
+        .symbol_graph()
+        .expect("fixture compilation must build its symbol graph");
+
+    let definition = symbols
+        .structures()
+        .iter()
+        .find(|value| value.origin() == SymbolOrigin::Source)
+        .expect("fixture declares its structure");
+
+    let ty = named_type(
+        compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store"),
+        NamedTypeSymbolId::Struct(definition.id()),
+    )
+    .expect("fixture structure type must intern");
+
+    let target = codegen_target(&compilation);
+
+    let destroyed = generated_lifecycle(
+        &compilation,
+        &target,
+        MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Ordinary),
+        193,
+    );
+
+    let route = |target: bray_ir::MirBlockId| {
+        destroyed
+            .block(target)
+            .expect("checked call outcome retains its routes")
+    };
+
+    let [(panicked, cancelled)] = destroyed
+        .blocks()
+        .iter()
+        .filter_map(|block| match block.terminator().kind() {
+            MirTerminatorKind::CheckCallOutcome {
+                panicked,
+                cancelled,
+                ..
+            } => Some((route(panicked.target()), route(cancelled.target()))),
+            _ => None,
+        })
+        .collect::<Vec<_>>()[..]
+    else {
+        panic!("the destructor call has one checked outcome");
+    };
+
+    let unreachable = |block: &bray_ir::MirBlock| {
+        block.operations().is_empty()
+            && matches!(block.terminator().kind(), MirTerminatorKind::Unreachable)
+    };
+
+    assert!(unreachable(cancelled), "the destructor cannot enter cancellation");
+    assert!(!unreachable(panicked), "the destructor can still panic");
 }

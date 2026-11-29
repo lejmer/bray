@@ -8,12 +8,24 @@ pub(crate) use bray_llvm_toolchain::workspace_root as root;
 /// Test outputs, including built fixture executables, must stay inside the repository.
 #[cfg(any(test, feature = "full"))]
 pub(crate) fn test_directory(prefix: &str) -> std::io::Result<tempfile::TempDir> {
-    let parent = Path::new(env!("CARGO_MANIFEST_DIR"))
+    private_directory(&repository().join("target/test-tmp"), prefix)
+}
+
+/// Creates a private build directory beneath the Cargo target directory.
+///
+/// Repository tooling keeps intermediate files in its build tree, never in system temporary storage.
+pub(crate) fn scratch_directory(prefix: &str) -> std::io::Result<tempfile::TempDir> {
+    private_directory(&cargo_target(repository()).join("xtask-tmp"), prefix)
+}
+
+fn repository() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("xtask must live directly beneath the repository root")
-        .join("target/test-tmp");
+}
 
-    std::fs::create_dir_all(&parent)?;
+fn private_directory(parent: &Path, prefix: &str) -> std::io::Result<tempfile::TempDir> {
+    std::fs::create_dir_all(parent)?;
 
     tempfile::Builder::new().prefix(prefix).tempdir_in(parent)
 }

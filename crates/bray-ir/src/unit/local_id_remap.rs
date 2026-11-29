@@ -69,6 +69,12 @@ pub(super) fn remap_operation(operation: &mut MirOperationKind, mappings: &impl 
                 report.remap_local_ids(mappings);
             }
         }
+        MirOperationKind::SuppressReport {
+            report, incident, ..
+        } => {
+            report.remap_local_ids(mappings);
+            incident.remap_local_ids(mappings);
+        }
         MirOperationKind::Borrow { place, .. }
         | MirOperationKind::Quiesce { place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }

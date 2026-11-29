@@ -101,10 +101,9 @@ mod tests {
 
         assert!(!admit(usize::MAX));
 
-        let mut report = bray_runtime_panic_report_suppression(
-            &mut primary.take_report(),
-            &mut incident.take_report(),
-        );
+        let mut report = primary.take_report();
+
+        bray_runtime_panic_report_suppression(&mut report, &mut incident.take_report());
 
         assert!(RELEASES.with_borrow(Vec::is_empty));
         assert!(report.consume(false).is_success());

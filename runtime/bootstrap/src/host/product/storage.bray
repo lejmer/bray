@@ -90,6 +90,10 @@ trusted internal func reserve_product_locked(
         return ProductReservation.Failed(5);
     }
 
+    let cleanup: bray.runtime.bootstrap.host.DomainCleanup = cleanup_domains;
+
+    host.domain_cleanup = cleanup;
+
     if let ?products = host.products
     {
         if let ?product = trusted find_product(&mut products, key)

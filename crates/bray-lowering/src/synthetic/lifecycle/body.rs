@@ -349,6 +349,10 @@ mod tests {
     impl SyntheticLoweringContext for TupleContext {
         type Error = SyntheticLoweringError;
 
+        fn standard_deallocation_completes(&self) -> Result<bool, Self::Error> {
+            Ok(false)
+        }
+
         fn lifecycle_requires_frame(
             &self,
             _: TypeId,

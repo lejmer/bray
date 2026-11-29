@@ -408,6 +408,16 @@ impl MirCall {
         })
     }
 
+    /// Returns whether this immediate invocation can enter cancellation of the current run.
+    pub fn may_enter_current_run_cancellation(&self) -> bool {
+        !matches!(self.result, BoundCallResult::Immediate(_))
+            || !self.has_non_unwinding_invocation()
+                && self.phase_behaviors().is_none_or(|behavior| {
+                    behavior.invocation().current_run_cancellation()
+                        == bray_symbols::CurrentRunCancellation::MayEnter
+                })
+    }
+
     /// Returns whether this call can propagate a panic through the synchronous Bray ABI.
     pub fn may_propagate_panic(&self) -> bool {
         self.invocation == bray_symbols::CallableInvocation::Bray

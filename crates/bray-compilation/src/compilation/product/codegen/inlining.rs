@@ -326,7 +326,19 @@ impl Compilation {
                 .is_empty()
         });
 
-        if !borrows_input || has_bindings {
+        // A single block that only stores and constructs values cannot fail, so
+        // expanding it never duplicates failure routes.
+        let trivial = body.blocks().len() == 1
+            && body.operations().iter().all(|operation| {
+                matches!(
+                    operation.kind(),
+                    MirOperationKind::Store { .. }
+                        | MirOperationKind::Construct(_)
+                        | MirOperationKind::Aggregate(_)
+                )
+            });
+
+        if !(borrows_input || trivial) || has_bindings {
             return self
                 .scalar_body_is_eligible(instance, body, cancellation)
                 .map(|types| types.map(|types| (types, true)));
@@ -871,6 +883,38 @@ mod tests {
         let full = reachability(source, crate::BuildConfiguration::Release.codegen_options());
 
         assert!(basic.graph().instances().len() > full.graph().instances().len());
+        assert_eq!(full.graph().instances().len(), 1);
+        assert_eq!(direct_calls(&full), 0);
+    }
+
+    #[test]
+    fn call_free_constructors_inline_into_their_callers() {
+        let source = r#"
+            module app;
+
+            struct Pair
+            {
+                first: i32;
+                second: i32;
+            }
+
+            func unused() {}
+
+            func empty_pair() -> Pair
+            {
+                return { first = 0, second = 0 };
+            }
+
+            func main()
+            {
+                let pair: Pair = empty_pair();
+
+                if pair.first == 1 { unused(); }
+            }
+        "#;
+
+        let full = reachability(source, crate::BuildConfiguration::Release.codegen_options());
+
         assert_eq!(full.graph().instances().len(), 1);
         assert_eq!(direct_calls(&full), 0);
     }

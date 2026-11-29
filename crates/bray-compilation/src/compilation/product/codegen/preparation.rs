@@ -101,6 +101,8 @@ impl Compilation {
                         &native_statics,
                     );
 
+                    super::host::retain_report_host_control(&mut roles);
+
                     if kind == ProductKind::Library
                         && (roles
                             .contains(&bray_runtime_interface::RuntimeAbiRole::ProductHostControl)

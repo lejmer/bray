@@ -1,5 +1,6 @@
 mod abi;
 mod aggregate;
+mod cancellation;
 mod contextual_self;
 mod debug;
 mod defaults;
@@ -36,6 +37,7 @@ pub(in crate::compilation::product) use contextual_self::{
 pub(in crate::compilation) use names::generated_frame_symbol_name;
 pub(in crate::compilation) use names::{generated_identity, generated_symbol_name};
 pub(in crate::compilation::product) use storage::{NativeCallableEffects, ProductStaticHostEntry};
+pub(in crate::compilation::product) use cancellation::cancellation_free_lifecycles;
 pub(super) use support::closed_array_length;
 #[cfg(test)]
 pub(in crate::compilation::product) use symbols::NativeBoundaryMapping;

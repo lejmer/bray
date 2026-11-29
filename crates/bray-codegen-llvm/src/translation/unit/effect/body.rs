@@ -12,22 +12,31 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         id: bray_ir::MirOperationId,
         operation: &MirOperation,
     ) -> Result<(), CodegenFailure> {
+        if let MirOperationKind::PanicReport(cause) = operation.kind()
+            && let Some(destination) = self.forwarded_report_destination(id)?
+        {
+            self.translate_panic_report(id, cause, Some(destination))?;
+            self.clear_moved_reports()?;
+
+            return Ok(());
+        }
+
         // Keep this exhaustive so every MIR operation requires an explicit translation.
         let result = match operation.kind() {
             MirOperationKind::TakeIncomingReport {
                 destination,
                 normal_report,
             } => {
-                let context = self
-                    .panic_report_context
-                    .expect("an inlined report transfer requires its Bray incoming context");
+                self.translate_incoming_report_take(destination, normal_report.as_ref())?;
 
-                let report = normal_report
-                    .as_ref()
-                    .map(|report| self.operand(report))
-                    .transpose()?;
-
-                self.take_completed_call_report(context, destination, report)?;
+                None
+            }
+            MirOperationKind::SuppressReport {
+                report,
+                incident,
+                runtime,
+            } => {
+                self.translate_report_suppression(report, incident, *runtime)?;
 
                 None
             }
@@ -200,7 +209,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     *pattern_operation,
                 )?)
             }
-            MirOperationKind::PanicReport(cause) => self.translate_panic_report(id, cause)?,
+            MirOperationKind::PanicReport(cause) => self.translate_panic_report(id, cause, None)?,
             MirOperationKind::AnonymousCallable(unit) => {
                 Some(self.translate_anonymous_callable(id, unit)?)
             }
@@ -247,16 +256,76 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(())
     }
 
+    fn translate_incoming_report_take(
+        &mut self,
+        destination: &MirPlace,
+        normal_report: Option<&bray_ir::MirOperand>,
+    ) -> Result<(), CodegenFailure> {
+        let context = self
+            .panic_report_context
+            .expect("an inlined report transfer requires its Bray incoming context");
+
+        let report = normal_report.map(|report| self.operand(report)).transpose()?;
+
+        self.take_completed_call_report(context, destination, report)
+    }
+
+    fn translate_report_suppression(
+        &mut self,
+        report: &MirPlace,
+        incident: &MirPlace,
+        runtime: bray_ir::MirRuntimeReference,
+    ) -> Result<(), CodegenFailure> {
+        let report = self.place(report)?;
+        let incident = self.place(incident)?;
+
+        crate::translation::panic::suppress_report_slot(
+            self.module,
+            self.types.context(),
+            &self.builder,
+            self.request.target(),
+            runtime.abi_version(),
+            report,
+            incident,
+        )
+    }
+
     fn translate_store(
         &mut self,
         destination: &MirPlace,
         value: &bray_ir::MirOperand,
     ) -> Result<(), CodegenFailure> {
-        if let bray_ir::MirOperand::Move(source) = value
-            && self
-                .type_mapping(destination.ty())
-                .is_some_and(|mapping| mapping.behavior() == Some(CodegenTypeBehavior::PanicReport))
+        if self
+            .type_mapping(destination.ty())
+            .is_some_and(|mapping| mapping.behavior() == Some(CodegenTypeBehavior::PanicReport))
         {
+            // Report transfer installs the native empty representation before a possibly
+            // overlapping destination receives its already-evaluated value.
+            if !matches!(value, bray_ir::MirOperand::Move(_)) {
+                self.clear_moved_reports()?;
+            }
+
+            return self.transfer_report(destination, value);
+        }
+
+        let ty = destination.ty();
+        let destination = self.place(destination)?;
+        let value = self.operand(value)?;
+
+        // Report transfer installs the native empty representation before a possibly
+        // overlapping destination receives its already-evaluated value.
+        self.clear_moved_reports()?;
+
+        self.store_value(destination, value, ty)
+    }
+
+    /// Initializes a report place. A moved report slot is copied in memory and emptied.
+    pub(in crate::translation::unit) fn transfer_report(
+        &mut self,
+        destination: &MirPlace,
+        value: &bray_ir::MirOperand,
+    ) -> Result<(), CodegenFailure> {
+        if let bray_ir::MirOperand::Move(source) = value {
             if source == destination {
                 return Ok(());
             }
@@ -282,9 +351,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.pointer_integer_type().const_int(layout.size(), false),
             ))?;
 
-            llvm(
-                self.builder
-                    .build_store(source_pointer, self.types.map(source.ty())?.const_zero()),
+            crate::translation::panic::clear_report_slot(
+                self.types.context(),
+                &self.builder,
+                source_pointer,
             )?;
 
             return Ok(());
@@ -294,17 +364,32 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let destination = self.place(destination)?;
         let value = self.operand(value)?;
 
-        // Report transfer installs the native empty representation before a possibly
-        // overlapping destination receives its already-evaluated value.
-        self.clear_moved_reports()?;
-
         self.store_value(destination, value, ty)
+    }
+
+    /// Returns where a forwarded report construction writes its report.
+    fn forwarded_report_destination(
+        &mut self,
+        operation: bray_ir::MirOperationId,
+    ) -> Result<Option<inkwell::values::PointerValue<'context>>, CodegenFailure> {
+        match self.forwarded_reports.result(operation) {
+            Some(super::super::forwarding::ReportDestination::Place(place)) => {
+                let place = place.clone();
+
+                self.place(&place).map(Some)
+            }
+            Some(super::super::forwarding::ReportDestination::Outcome) => {
+                Ok(self.direct_panic_outcome_report()?)
+            }
+            None => Ok(None),
+        }
     }
 
     fn translate_panic_report(
         &mut self,
         operation: bray_ir::MirOperationId,
         cause: &bray_ir::MirPanicCause,
+        destination: Option<inkwell::values::PointerValue<'context>>,
     ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
         let (cause, message) = match cause {
             bray_ir::MirPanicCause::Message(message) => (
@@ -386,7 +471,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             ))
             .collect::<Vec<_>>();
 
-        self.invoke_native_runtime(*runtime, &arguments)
+        self.invoke_native_runtime_into(*runtime, &arguments, destination)
     }
 
     fn native_string_view(

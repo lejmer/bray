@@ -1,8 +1,8 @@
 use super::model::CleanupOutcome;
 use crate::continuation::check_call_outcome;
 use bray_ir::{
-    MirBlockId, MirCapacityError, MirCleanupState, MirEdge, MirOperand, MirSourceAnchor,
-    MirTerminatorKind, MirUnitBuilder,
+    MirBlockId, MirCapacityError, MirCleanupState, MirEdge, MirOperand, MirOperationKind,
+    MirSourceAnchor, MirTerminatorKind, MirUnitBuilder,
 };
 
 impl CleanupOutcome {
@@ -97,6 +97,12 @@ impl CleanupOutcome {
         let cancelled = builder.push_block(source.clone(), kind)?;
         let continuation = builder.push_block(source.clone(), kind)?;
 
+        // A checked invocation that excludes current-run cancellation never takes that route.
+        let cancels = !matches!(
+            builder.last_operation(block).map(bray_ir::MirOperation::kind),
+            Some(MirOperationKind::Call(call)) if !call.may_enter_current_run_cancellation()
+        );
+
         let (completed, mut value) = check_call_outcome(
             builder,
             block,
@@ -114,13 +120,17 @@ impl CleanupOutcome {
             completed
         };
 
-        self.retain_failure(
-            builder,
-            cancelled,
-            source,
-            MirEdge::new(continuation, []),
-            MirCleanupState::Cancelled,
-        )?;
+        if cancels {
+            self.retain_failure(
+                builder,
+                cancelled,
+                source,
+                MirEdge::new(continuation, []),
+                MirCleanupState::Cancelled,
+            )?;
+        } else {
+            builder.set_terminator(cancelled, source.clone(), MirTerminatorKind::Unreachable);
+        }
 
         self.retain_failure(
             builder,

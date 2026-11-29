@@ -218,6 +218,7 @@ trusted internal func leave_domain(pos identity: u64, pos key: usize, pos explic
     return trusted progress(key, current, identity);
 }
 
+@abi(c)
 trusted internal func cleanup_domains(pos identity: u64)
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(intrinsic, raw_memory)

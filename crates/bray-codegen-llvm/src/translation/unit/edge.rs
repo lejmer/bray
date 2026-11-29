@@ -14,7 +14,7 @@ use super::support::{extract_value, pointer_value};
 
 pub(super) fn reachable_blocks(
     unit: &MirUnit,
-    forwards_call_outcomes: bool,
+    forwards_call_outcomes: impl Fn(MirBlockId) -> bool,
     entries: impl IntoIterator<Item = MirBlockId>,
 ) -> BTreeSet<MirBlockId> {
     let mut reachable = BTreeSet::new();
@@ -24,6 +24,8 @@ pub(super) fn reachable_blocks(
         if !reachable.insert(block) {
             continue;
         }
+
+        let forwards_call_outcomes = forwards_call_outcomes(block);
 
         let Some(block) = unit.block(block) else {
             continue;
@@ -120,6 +122,23 @@ pub(super) fn direct_panic_propagation(unit: &MirUnit, edge: &MirCallFailureEdge
         }
         _ => false,
     }
+}
+
+/// Returns whether a panic terminator reaches the caller through empty cleanup.
+pub(super) fn direct_panic(unit: &MirUnit, terminator: &MirTerminatorKind) -> bool {
+    let MirTerminatorKind::Panic { report, cleanup } = terminator else {
+        return false;
+    };
+
+    let Some((destination, report)) = empty_cleanup_destination(unit, cleanup, Some(report.clone()))
+    else {
+        return false;
+    };
+
+    matches!(destination.terminator().kind(), MirTerminatorKind::PropagatePanic {
+        report: propagated,
+        ..
+    } if Some(propagated) == report.as_ref())
 }
 
 pub(super) fn direct_cancellation_propagation(unit: &MirUnit, edge: &MirCallFailureEdge) -> bool {
@@ -283,7 +302,39 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(route);
         }
 
-        self.take_call_report(context, edge.report())?;
+        // Without an outcome to publish to, the same path consumes the report where it rests.
+        if direct
+            && self.panic_report_context.is_none()
+            && !self.frame_broadcast
+            && self.frame_context.is_none()
+        {
+            let outcome_type =
+                crate::native::run_outcome_type(self.types.context(), self.request.target());
+
+            let report = llvm(self.builder.build_struct_gep(
+                outcome_type,
+                context,
+                2,
+                "call.outcome.report",
+            ))?;
+
+            let runtime = bray_ir::MirRuntimeReference::new(
+                bray_runtime_interface::RuntimeAbiRole::PanicPropagation,
+                self.unit.target().runtime_abi(),
+            );
+
+            self.consume_failure_report(report, runtime)?;
+
+            return Ok(route);
+        }
+
+        let report = self
+            .forwarded_reports
+            .destination(edge.target())
+            .unwrap_or(edge.report())
+            .clone();
+
+        self.take_call_report(context, &report)?;
 
         self.finish_route(edge.target())?;
 
@@ -307,6 +358,80 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.finish_route(edge.target())?;
 
         Ok(route)
+    }
+
+    /// Returns whether normal reports can move from their slots into the incoming outcome.
+    pub(super) fn publishes_report_slots(&self) -> bool {
+        self.panic_report_context.is_some() && !self.frame_broadcast
+    }
+
+    /// Publishes an owned report slot by copying it into the empty incoming outcome.
+    pub(super) fn publish_normal_report_slot(
+        &mut self,
+        place: &MirPlace,
+    ) -> Result<(), CodegenFailure> {
+        let destination = self
+            .panic_report_context
+            .expect("slot publication requires the incoming outcome");
+
+        let layout = self
+            .type_mapping(place.ty())
+            .and_then(bray_codegen::CodegenTypeMapping::layout)
+            .expect("normal reports have represented codegen layouts");
+
+        let alignment =
+            crate::conversion::target_value(layout.alignment().get(), "normal_report_alignment")?;
+
+        let source = self.place(place)?;
+
+        let owned = crate::translation::panic::report_slot_has_ownership(
+            self.types.context(),
+            &self.builder,
+            source,
+        )?;
+
+        let publish = self
+            .types
+            .context()
+            .append_basic_block(self.function, "return.report.publish");
+
+        let returned = self
+            .types
+            .context()
+            .append_basic_block(self.function, "return.report.complete");
+
+        // Callers supply an empty completed outcome, so only an owned report changes it.
+        llvm(
+            self.builder
+                .build_conditional_branch(owned, publish, returned),
+        )?;
+
+        self.builder.position_at_end(publish);
+
+        let outcome_type =
+            crate::native::run_outcome_type(self.types.context(), self.request.target());
+
+        let report = llvm(self.builder.build_struct_gep(
+            outcome_type,
+            destination,
+            2,
+            "return.report",
+        ))?;
+
+        llvm(self.builder.build_memcpy(
+            report,
+            alignment,
+            source,
+            alignment,
+            self.pointer_integer_type().const_int(layout.size(), false),
+        ))?;
+
+        crate::translation::panic::clear_report_slot(self.types.context(), &self.builder, source)?;
+
+        llvm(self.builder.build_unconditional_branch(returned))?;
+        self.builder.position_at_end(returned);
+
+        Ok(())
     }
 
     pub(super) fn publish_normal_report(
@@ -412,10 +537,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
             // Publishing this owner and immediately collecting it has the same
             // destination and empty outcome, without copying through the context.
+            let rests = self.rests_in_outcome(context, destination);
             let destination = self.place(destination)?;
 
             llvm(self.builder.build_store(destination, report))?;
-            llvm(self.builder.build_store(context, outcome_type.const_zero()))?;
+
+            if rests {
+                self.keep_resident_call_report(context)?;
+            } else {
+                self.clear_outcome_slot(context)?;
+            }
+
             llvm(self.builder.build_unconditional_branch(continued))?;
             self.builder.position_at_end(incoming);
         }
@@ -454,10 +586,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         // An empty completed context already satisfies the next call's entry contract.
         // Canonicalize the logical report without copying or rewriting that context.
-        let ty = self.types.map(destination.ty())?;
         let destination = self.place(destination)?;
 
-        llvm(self.builder.build_store(destination, ty.const_zero()))?;
+        crate::translation::panic::clear_report_slot(
+            self.types.context(),
+            &self.builder,
+            destination,
+        )?;
+
         llvm(self.builder.build_unconditional_branch(continued))?;
         self.builder.position_at_end(continued);
 
@@ -469,6 +605,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         context: PointerValue<'context>,
         destination: &MirPlace,
     ) -> Result<(), CodegenFailure> {
+        if self.rests_in_outcome(context, destination) {
+            return self.keep_resident_call_report(context);
+        }
+
         let layout = self
             .type_mapping(destination.ty())
             .and_then(bray_codegen::CodegenTypeMapping::layout)
@@ -499,9 +639,55 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             self.pointer_integer_type().const_int(layout.size(), false),
         ))?;
 
-        super::support::llvm(self.builder.build_store(context, outcome_type.const_zero()))?;
+        self.clear_outcome_slot(context)
+    }
+
+    /// Completes the outcome header after a failure whose report already rests in the
+    /// resident report slot.
+    fn keep_resident_call_report(
+        &self,
+        context: PointerValue<'context>,
+    ) -> Result<(), CodegenFailure> {
+        let outcome_type =
+            crate::native::run_outcome_type(self.types.context(), self.request.target());
+
+        let state = llvm(self.builder.build_struct_gep(
+            outcome_type,
+            context,
+            0,
+            "call.outcome.state",
+        ))?;
+
+        let payload = llvm(self.builder.build_struct_gep(
+            outcome_type,
+            context,
+            1,
+            "call.outcome.payload",
+        ))?;
+
+        llvm(
+            self.builder
+                .build_store(state, self.types.context().i32_type().const_zero()),
+        )?;
+
+        llvm(
+            self.builder
+                .build_store(payload, self.types.context().i64_type().const_zero()),
+        )?;
 
         Ok(())
+    }
+
+    pub(super) fn clear_outcome_slot(
+        &self,
+        outcome: PointerValue<'context>,
+    ) -> Result<(), CodegenFailure> {
+        crate::translation::panic::clear_outcome_slot(
+            self.types.context(),
+            &self.builder,
+            self.request.target(),
+            outcome,
+        )
     }
 
     fn begin_route(&mut self, name: &str, moved_reports: &[MirPlace]) -> BasicBlock<'context> {
@@ -534,6 +720,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             self.builder.position_at_end(llvm_block);
 
             for parameter in block.parameters() {
+                // Incoming edges initialize the forwarded destination instead of a carrier.
+                if self.forwarded_reports.parameter(*parameter).is_some() {
+                    continue;
+                }
+
                 let semantic = self
                     .unit
                     .value(*parameter)
@@ -585,6 +776,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 .value(*parameter)
                 .expect("block parameter has its checked type")
                 .ty();
+
+            if let Some(destination) = self.forwarded_reports.parameter(*parameter).cloned() {
+                let rests = matches!(argument, MirOperand::Value(value)
+                    if self.forwarded_reports.rests_in(*value, &destination));
+
+                if !rests {
+                    self.transfer_report(&destination, argument)?;
+                }
+
+                continue;
+            }
 
             let value = self.operand(argument)?;
 
@@ -662,12 +864,12 @@ mod tests {
         let unit = builder.finish(entry);
 
         assert_eq!(
-            reachable_blocks(&unit, true, [unit.entry()]),
+            reachable_blocks(&unit, |_| true, [unit.entry()]),
             [entry, completed].into()
         );
 
         assert_eq!(
-            reachable_blocks(&unit, false, [unit.entry()]),
+            reachable_blocks(&unit, |_| false, [unit.entry()]),
             [entry, completed, panicked, cancelled].into()
         );
     }
@@ -682,12 +884,12 @@ mod tests {
         let unit = builder.finish(entry);
 
         assert_eq!(
-            reachable_blocks(&unit, true, [entry]),
+            reachable_blocks(&unit, |_| true, [entry]),
             [entry, completed].into()
         );
 
         assert_eq!(
-            reachable_blocks(&unit, false, [entry]),
+            reachable_blocks(&unit, |_| false, [entry]),
             [entry, completed, panicked].into()
         );
     }
@@ -706,7 +908,7 @@ mod tests {
         let unit = builder.finish(entry);
 
         assert_eq!(
-            reachable_blocks(&unit, true, [unit.entry()]),
+            reachable_blocks(&unit, |_| true, [unit.entry()]),
             [entry, completed, panicked].into()
         );
     }
@@ -738,7 +940,7 @@ mod tests {
         let unit = builder.finish(entry);
 
         assert_eq!(
-            reachable_blocks(&unit, true, [unit.entry()]),
+            reachable_blocks(&unit, |_| true, [unit.entry()]),
             [entry, completed, panicked, cancelled].into()
         );
     }
@@ -765,7 +967,7 @@ mod tests {
         let unit = builder.finish(entry);
 
         assert_eq!(
-            reachable_blocks(&unit, true, [unit.entry()]),
+            reachable_blocks(&unit, |_| true, [unit.entry()]),
             [entry, completed, panicked].into()
         );
     }
@@ -831,7 +1033,7 @@ mod tests {
         let unit = builder.finish(entry);
 
         assert_eq!(
-            reachable_blocks(&unit, true, [unit.entry()]),
+            reachable_blocks(&unit, |_| true, [unit.entry()]),
             [entry, completed, cancelled].into()
         );
     }

@@ -181,33 +181,31 @@ impl DriverRunResult {
     }
 }
 
-/// Runs the Bray compiler driver for the provided process arguments.
+/// Runs the Bray compiler driver for the provided process arguments. A lone compiler request
+/// argument reads the ordered arguments from standard input.
 pub fn run(arguments: impl IntoIterator<Item = OsString>) -> ExitCode {
-    let result = run_result(arguments);
+    let result = run_request(arguments, io::stdin().lock());
     let mut stdout = io::stdout().lock();
     let mut stderr = io::stderr().lock();
 
     write_run_result(&result, &mut stdout, &mut stderr)
 }
 
+fn run_request(
+    arguments: impl IntoIterator<Item = OsString>,
+    input: impl io::Read,
+) -> DriverRunResult {
+    match crate::command::expand_compiler_request(arguments.into_iter().collect(), input) {
+        Ok(arguments) => run_result(arguments),
+        Err(error) => invalid_invocation(error),
+    }
+}
+
 /// Runs the Bray compiler driver and returns its structured outcome.
 pub fn run_result(arguments: impl IntoIterator<Item = OsString>) -> DriverRunResult {
     let invocation = match DriverInvocation::try_from_arguments(arguments) {
         Ok(invocation) => invocation,
-        Err(error) => {
-            let exit_code = error.exit_code();
-            let output_format = error.output_format();
-
-            let (diagnostics, stdout, stderr) = error.into_diagnostics_and_output();
-
-            return DriverRunResult::with_output(
-                exit_code,
-                diagnostics,
-                output_format,
-                stdout,
-                stderr,
-            );
-        }
+        Err(error) => return invalid_invocation(error),
     };
 
     let (options, command, report_file) = invocation.into_parts();
@@ -615,6 +613,15 @@ fn publish_artifact(
     })
 }
 
+fn invalid_invocation(error: crate::command::DriverCliError) -> DriverRunResult {
+    let exit_code = error.exit_code();
+    let output_format = error.output_format();
+
+    let (diagnostics, stdout, stderr) = error.into_diagnostics_and_output();
+
+    DriverRunResult::with_output(exit_code, diagnostics, output_format, stdout, stderr)
+}
+
 #[cfg(test)]
 fn run_with_writers(
     arguments: impl IntoIterator<Item = OsString>,
@@ -653,13 +660,14 @@ mod tests {
     use bray_target::NativeTarget;
     use bray_testing::TemporaryFile;
 
-    use super::{compilation_request, run_result, run_with_writers};
+    use super::{
+        compilation_request, run_request, run_result, run_with_writers, write_run_result,
+    };
     use crate::{DriverCompilationConfiguration, DriverOptions, OutputFormat};
 
     #[test]
     fn compiler_request_runs_the_same_source_identity_check() {
         let file = TemporaryFile::write("main.bray", b"module app;\n");
-        let request = TemporaryFile::write("request.json", b"");
 
         let arguments = vec![
             OsString::from("--expected-source-digest"),
@@ -670,14 +678,15 @@ mod tests {
             file.path().as_os_str().to_os_string(),
         ];
 
-        bray_tooling::write_compiler_request(request.path(), &arguments)
-            .expect("fixture `bray_tooling::write_compiler_request` call must succeed");
+        let request = bray_tooling::encode_compiler_request(&arguments);
 
-        let result = run_result([
-            OsString::from("brayc"),
-            OsString::from(bray_tooling::COMPILER_REQUEST_ARGUMENT),
-            request.path().as_os_str().to_os_string(),
-        ]);
+        let result = run_request(
+            [
+                OsString::from("brayc"),
+                OsString::from(bray_tooling::COMPILER_REQUEST_ARGUMENT),
+            ],
+            request.as_slice(),
+        );
 
         assert_eq!(result.exit_code(), ExitCode::FAILURE);
 
@@ -736,19 +745,18 @@ mod tests {
 
     #[test]
     fn malformed_compiler_request_returns_structured_json() {
-        let request = TemporaryFile::write("request.json", b"[");
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
 
-        let result = run_with_writers(
+        let result = run_request(
             [
                 OsString::from("brayc"),
                 OsString::from(bray_tooling::COMPILER_REQUEST_ARGUMENT),
-                request.path().as_os_str().to_os_string(),
             ],
-            &mut stdout,
-            &mut stderr,
+            &b"["[..],
         );
+
+        let result = write_run_result(&result, &mut stdout, &mut stderr);
 
         let json: serde_json::Value =
             serde_json::from_slice(&stdout).expect("fixture data must deserialize");
@@ -758,7 +766,6 @@ mod tests {
         assert_eq!(result, ExitCode::FAILURE);
         assert!(rendered.contains("compiler_request"));
         assert!(rendered.contains("unexpected_end"));
-        assert!(rendered.contains("request.json"));
     }
 
     #[test]

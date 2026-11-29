@@ -251,7 +251,7 @@ unsafe extern "C" {
     safe fn bray_runtime_panic_report_suppression(
         primary: &mut PanicReport,
         incident: &mut PanicReport,
-    ) -> PanicReport;
+    );
     safe fn bray_runtime_panic_reporting(report: &mut PanicReport) -> Status;
     safe fn bray_runtime_panic_report_destruction(report: &mut PanicReport) -> Status;
     safe fn bray_runtime_entry_failure_reporting(payload: usize, size: usize) -> Status;
@@ -789,7 +789,20 @@ fn admitted_reports_survive_failed_reservation() {
         admission.state = RunState::COMPLETED;
     }
 
-    let mut report = bray_runtime_panic_report_suppression(&mut primary, &mut incident);
+    bray_runtime_panic_report_suppression(&mut primary, &mut incident);
+
+    // In-place suppression leaves no owned resource in the incident slot.
+    assert_eq!(
+        (
+            incident.primary_present,
+            incident.provider_callbacks,
+            incident.count,
+            incident.reserved
+        ),
+        (0, 0, 0, 0)
+    );
+
+    let mut report = primary;
 
     assert_eq!(report.source, [1, 17, 23, 29]);
     assert_eq!(report.source_version, 31);

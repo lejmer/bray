@@ -62,9 +62,7 @@ pub(crate) fn archive_bytes(
         ));
     }
 
-    let directory = tempfile::Builder::new()
-        .prefix("bray-native-archive-")
-        .tempdir()?;
+    let directory = crate::workspace::scratch_directory("bray-native-archive-")?;
 
     let archive = directory.path().join("members.lib");
     let mut names = Vec::with_capacity(members.len());

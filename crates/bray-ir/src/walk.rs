@@ -156,6 +156,12 @@ impl MirOperationKind {
                     visit_operand(report, &mut visit);
                 }
             }
+            Self::SuppressReport {
+                report, incident, ..
+            } => {
+                visit_place_operands(report, &mut visit);
+                visit_place_operands(incident, &mut visit);
+            }
             Self::Borrow { place, .. }
             | Self::Quiesce { place, .. }
             | Self::ReleaseBuffer { place, .. }
@@ -450,7 +456,12 @@ pub fn for_each_operation_storage(
             source,
             destination,
             ..
-        }) => {
+        })
+        | MirOperationKind::SuppressReport {
+            report: destination,
+            incident: source,
+            ..
+        } => {
             visit(source.storage());
             visit(destination.storage());
         }

@@ -57,6 +57,15 @@ enum CleanupOperation<Temporary> {
     Temporary(Temporary),
 }
 
+impl<Temporary: Clone> CleanupStep<Temporary> {
+    pub(super) fn without_occurrence(&self) -> Self {
+        Self {
+            occurrence: None,
+            operation: self.operation.clone(),
+        }
+    }
+}
+
 impl<Temporary> CleanupStep<Temporary> {
     pub(super) fn conditional(
         occurrence: Option<BoundExecutionSite>,

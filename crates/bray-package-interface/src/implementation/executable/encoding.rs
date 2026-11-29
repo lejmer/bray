@@ -515,6 +515,16 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             MirOperationKind::TakeIncomingReport { .. } => {
                 return Err(ExecutableTemplateEncodeError::InvalidUnitKind);
             }
+            MirOperationKind::SuppressReport {
+                report,
+                incident,
+                runtime,
+            } => {
+                self.wire.write_u32(32);
+                self.place(report)?;
+                self.place(incident)?;
+                self.runtime_reference(*runtime);
+            }
             MirOperationKind::AnonymousCallable(reference) => {
                 self.wire.write_u32(20);
 

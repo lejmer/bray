@@ -17,6 +17,15 @@ using internal std.thread;
 
 internal callable AttachmentCleanup = @abi(c) func(pos identity: u64) -> u32;
 
+// Product host support registers this with its first product. Only products create
+// thread domains, so a host without one leaves no domain for thread exit to clean.
+internal callable DomainCleanup = @abi(c) trusted func(pos identity: u64)
+    requires(
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    uses(intrinsic, raw_memory);
+
 @layout(c)
 internal struct ExecutionAcquisition
 {
@@ -84,6 +93,7 @@ internal struct HostOwner
 {
     mut storage: HostStorage?;
     mut products: std.memory.RawBuffer<bray.runtime.bootstrap.host.product.Product>?;
+    mut domain_cleanup: DomainCleanup?;
     mut next_identity: u64;
     mut executions: usize;
     mut transitioning: bool;
@@ -121,6 +131,7 @@ internal static HOST_OWNER: Uninit<HostOwner> = core.memory.uninit_from<HostOwne
     {
         storage = none,
         products = none,
+        domain_cleanup = none,
         next_identity = 1,
         executions = 0,
         transitioning = false,

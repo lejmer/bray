@@ -30,6 +30,8 @@ pub(in crate::lowering) enum CleanupStart {
 pub(in crate::lowering) struct AbnormalCleanupMachine {
     outcome: CleanupOutcome,
     selector: bray_ir::MirPlace,
+    /// Shared end of lifecycle resolution for both failure kinds.
+    end: MirBlockId,
     panic_dispatcher: MirBlockId,
     cancellation_end: MirBlockId,
     cancellation_dispatcher: MirBlockId,
@@ -52,10 +54,31 @@ impl AbnormalCleanupMachine {
             &[]
         };
 
+        let ends = if block == self.end {
+            self.end_targets()
+        } else {
+            [None, None]
+        };
+
         routes
             .iter()
             .filter(move |route| route.panicking == panicking)
             .map(|route| route.target)
+            .chain(ends.into_iter().flatten())
+    }
+
+    /// Selects the kind-specific dispatcher for each failure kind that has a route.
+    fn end_targets(&self) -> [Option<MirBlockId>; 2] {
+        [
+            self.routes
+                .iter()
+                .any(|route| route.panicking)
+                .then_some(self.panic_dispatcher),
+            self.routes
+                .iter()
+                .any(|route| !route.panicking)
+                .then_some(self.cancellation_end),
+        ]
     }
 }
 
@@ -217,10 +240,13 @@ impl Lowerer<'_> {
             None,
         )?;
 
-        machine.outcome.begin(&mut self.builder, current, source)?;
+        machine.outcome.reset(&mut self.builder, current, source)?;
 
         let current =
             self.seed_pending_failure(&machine.outcome, current, source, failure, destination)?;
+
+        // Seeding only moves reports, so the shield can start after the report reaches its slot.
+        machine.outcome.enter_shield(&mut self.builder, current, source)?;
 
         let mut temporaries = self.input_cleanup(input_exit);
 
@@ -251,18 +277,15 @@ impl Lowerer<'_> {
             }
         };
 
-        let lifecycle_continuation = if panicking {
-            machine.panic_dispatcher
-        } else {
-            machine.cancellation_end
-        };
+        // Both failure kinds share one end, so equal cleanup steps share one suffix.
+        let end = machine.end;
 
         let lifecycle = self.shared_abnormal_cleanup_suffix(
             &mut machine,
             source,
             MirCleanupPhase::LifecycleResolution,
             lifecycle_steps,
-            lifecycle_continuation,
+            end,
         )?;
 
         if lifecycle_only {
@@ -346,6 +369,11 @@ impl Lowerer<'_> {
             selector_type,
         )?;
 
+        let end = self.builder.push_block(
+            Self::retained_source(source),
+            MirBlockKind::LifecycleResolution,
+        )?;
+
         let panic_dispatcher = self.builder.push_block(
             Self::retained_source(source),
             MirBlockKind::LifecycleResolution,
@@ -396,6 +424,7 @@ impl Lowerer<'_> {
         Ok(AbnormalCleanupMachine {
             outcome,
             selector: bray_ir::MirPlace::new(selector, [], selector_type),
+            end,
             panic_dispatcher,
             cancellation_end,
             cancellation_dispatcher,
@@ -467,10 +496,18 @@ impl Lowerer<'_> {
         steps: Vec<CleanupStep>,
         mut continuation: MirBlockId,
     ) -> Result<MirBlockId, LoweringError> {
+        // Only a protected frame can suspend during cleanup and needs the exit occurrence.
+        // Elsewhere equal steps from different exits generate the same code and share it.
+        let shares_exits = self.input.unit_kind().protected_frame().is_none();
+
         for step in steps.into_iter().rev() {
             let suffix = AbnormalCleanupSuffix {
                 phase,
-                step: step.clone(),
+                step: if shares_exits {
+                    step.without_occurrence()
+                } else {
+                    step.clone()
+                },
                 continuation,
             };
 
@@ -543,6 +580,8 @@ impl Lowerer<'_> {
             return Ok(());
         };
 
+        self.set_abnormal_cleanup_end(&machine, source)?;
+
         self.set_abnormal_cleanup_dispatcher(
             machine.panic_dispatcher,
             source,
@@ -556,6 +595,55 @@ impl Lowerer<'_> {
             &machine.selector,
             machine.routes.iter().filter(|route| !route.panicking),
         )
+    }
+
+    fn set_abnormal_cleanup_end(
+        &mut self,
+        machine: &AbnormalCleanupMachine,
+        source: &MirSourceAnchor,
+    ) -> Result<(), LoweringError> {
+        let terminator = match machine.end_targets() {
+            [None, None] => MirTerminatorKind::Unreachable,
+            [Some(target), None] | [None, Some(target)] => {
+                MirTerminatorKind::Goto(MirEdge::new(target, []))
+            }
+            [Some(_), Some(_)] => {
+                let invalid = self.builder.push_block(
+                    Self::retained_source(source),
+                    MirBlockKind::LifecycleResolution,
+                )?;
+
+                self.set_terminator(
+                    invalid,
+                    Self::retained_source(source),
+                    MirTerminatorKind::Unreachable,
+                )?;
+
+                // Route selectors are unique, so each one names the failure kind it began with.
+                MirTerminatorKind::Switch {
+                    discriminant: MirOperand::Copy(machine.selector.clone()),
+                    cases: Arc::from(
+                        machine
+                            .routes
+                            .iter()
+                            .map(|route| {
+                                let target = if route.panicking {
+                                    machine.panic_dispatcher
+                                } else {
+                                    machine.cancellation_end
+                                };
+
+                                MirSwitchCase::new(route.value, MirEdge::new(target, []))
+                            })
+                            .collect::<Vec<_>>(),
+                    ),
+                    otherwise: MirEdge::new(invalid, []),
+                }
+            }
+        };
+
+        self.set_terminator(machine.end, Self::retained_source(source), terminator)
+            .map_err(Into::into)
     }
 
     fn set_abnormal_cleanup_dispatcher<'route>(

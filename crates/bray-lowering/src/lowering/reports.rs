@@ -210,8 +210,25 @@ impl Lowerer<'_> {
             ),
         };
 
-        let mut value = Some(report);
-        let mut block = block;
+        // The failure seeds the outcome first, so its report moves straight into the slot.
+        // Pending incidents then join it as suppressed entries, as they would have absorbed
+        // it, without carrying the failure report across the incident transfer.
+        let completed = self.builder.push_block(
+            Self::retained_source(source),
+            self.builder.block_kind(block),
+        )?;
+
+        outcome.retain_report(
+            &mut self.builder,
+            block,
+            source,
+            bray_ir::MirEdge::new(completed, []),
+            state,
+            report,
+        )?;
+
+        let mut block = completed;
+        let mut value = None;
 
         if self.completion_cleanup.is_none()
             && target.is_none()
@@ -241,20 +258,6 @@ impl Lowerer<'_> {
             }
         }
 
-        let completed = self.builder.push_block(
-            Self::retained_source(source),
-            self.builder.block_kind(block),
-        )?;
-
-        outcome.retain_report(
-            &mut self.builder,
-            block,
-            source,
-            bray_ir::MirEdge::new(completed, []),
-            state,
-            value.expect("pending failure retains its report"),
-        )?;
-
-        Ok(completed)
+        Ok(block)
     }
 }

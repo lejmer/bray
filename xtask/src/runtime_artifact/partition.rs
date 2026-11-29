@@ -220,9 +220,7 @@ pub(super) fn extract_members(
         .map(str::to_owned)
         .collect::<Vec<_>>();
 
-    let directory = tempfile::Builder::new()
-        .prefix("bray-runtime-members-")
-        .tempdir()
+    let directory = crate::workspace::scratch_directory("bray-runtime-members-")
         .map_err(CommandError::TemporaryDirectory)?;
 
     let extraction = Command::new(tool)

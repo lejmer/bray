@@ -39,6 +39,25 @@ impl CleanupOutcome {
     ) -> Result<(), MirCapacityError> {
         self.store_state(builder, block, source, MirCleanupState::Normal)?;
 
+        self.enter_shield(builder, block, source)
+    }
+
+    /// Resets the collection without entering cleanup shielding yet.
+    pub(crate) fn reset(
+        &self,
+        builder: &mut MirUnitBuilder,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+    ) -> Result<(), MirCapacityError> {
+        self.store_state(builder, block, source, MirCleanupState::Normal)
+    }
+
+    pub(crate) fn enter_shield(
+        &self,
+        builder: &mut MirUnitBuilder,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+    ) -> Result<(), MirCapacityError> {
         self.shield(builder, block, source, RuntimeAbiRole::CleanupShieldEnter)
     }
 

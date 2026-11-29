@@ -690,6 +690,15 @@ pub enum MirOperationKind {
         /// Explicit normal return report, published only when it owns resources.
         normal_report: Option<MirOperand>,
     },
+    /// Attach an owned incident report to a retained report in place.
+    SuppressReport {
+        /// Retained report that receives the incident; it may be empty.
+        report: MirPlace,
+        /// Disjoint incident report; it becomes empty.
+        incident: MirPlace,
+        /// Selected private report-suppression ABI role.
+        runtime: MirRuntimeReference,
+    },
     /// Create a capture-free anonymous callable value for an independently lowered unit.
     AnonymousCallable(MirAnonymousCallableReference),
     /// Materialize the address of one declared callable instance.

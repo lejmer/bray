@@ -91,6 +91,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirTerminatorKind::InlineAssembly(assembly) => {
                 self.translate_inline_assembly_terminator(block, assembly)?;
             }
+            // Its report construction already wrote the incoming outcome.
+            MirTerminatorKind::Panic { .. } | MirTerminatorKind::PropagatePanic { .. }
+                if self.forwarded_reports.is_direct_panic(block)
+                    && self.outcome_receives_direct_panics() =>
+            {
+                self.return_direct_panic()?;
+            }
             MirTerminatorKind::Panic { cleanup, .. }
             | MirTerminatorKind::CancelCurrentRun { cleanup } => {
                 self.add_edge_arguments(cleanup.edge())?;
@@ -636,10 +643,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(());
         }
 
-        if let Some(report) = report {
-            let report = self.operand(report)?;
+        match report {
+            Some(MirOperand::Move(place)) if self.publishes_report_slots() => {
+                self.publish_normal_report_slot(place)?;
+            }
+            Some(report) => {
+                let report = self.operand(report)?;
 
-            self.publish_normal_report(report)?;
+                self.publish_normal_report(report)?;
+            }
+            None => {}
         }
 
         match self.signature.result() {
