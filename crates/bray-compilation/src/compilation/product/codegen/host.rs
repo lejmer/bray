@@ -388,8 +388,6 @@ impl Compilation {
             runtime_roles.insert(RuntimeAbiRole::CleanupIncidentReporting);
         }
 
-        retain_report_host_control(&mut runtime_roles);
-
         let requirements =
             self.product_runtime_requirements(runtime, target, &runtime_roles, capabilities)?;
 
@@ -748,12 +746,10 @@ pub(super) fn native_host_runtime_roles(
         ]);
     }
 
-    retain_report_host_control(&mut roles);
-
     roles
 }
 
-fn retain_report_host_control(roles: &mut BTreeSet<RuntimeAbiRole>) {
+pub(super) fn retain_report_host_control(roles: &mut BTreeSet<RuntimeAbiRole>) {
     if roles.iter().copied().any(requires_native_product_host) {
         roles.insert(RuntimeAbiRole::ProductHostControl);
     }

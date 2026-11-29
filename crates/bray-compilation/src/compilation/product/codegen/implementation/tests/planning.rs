@@ -55,7 +55,7 @@ fn compiler_lowered_roots_do_not_select_a_product_report_provider() {
 
 #[test]
 #[ignore = "tier:native"]
-fn synchronous_report_publishers_retain_their_product_host_control() {
+fn synchronous_report_publishers_link_no_product_host_control() {
     for source in [
         r#"
         module application;
@@ -76,19 +76,23 @@ fn synchronous_report_publishers_retain_their_product_host_control() {
     ] {
         let (_, plan) = runtime_native_plan(source);
 
+        // Linked runtime reports resolve the descriptor, but a resident executable uses
+        // the null provider and never controls its product host.
         let host = plan
             .product_host()
-            .expect("a report publisher retains its product host");
+            .expect("a report publisher retains its product descriptor");
 
-        // The linker may only root the control surface that the owner unit defines.
-        assert_eq!(
-            plan.preservation_roots()
-                .any(|symbol| symbol == host.control_symbol()),
-            host.requires_control()
+        assert!(!host.requires_control());
+
+        assert!(
+            !plan
+                .preservation_roots()
+                .any(|symbol| symbol == host.control_symbol())
         );
 
         assert!(
-            plan.executable_host()
+            !plan
+                .executable_host()
                 .expect("the executable retains its root")
                 .requirements()
                 .requires_role(RuntimeAbiRole::ProductHostControl)
