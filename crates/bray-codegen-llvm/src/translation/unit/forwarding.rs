@@ -12,6 +12,7 @@ pub(super) struct ForwardedReports {
     destinations: BTreeMap<MirBlockId, MirPlace>,
     parameters: BTreeMap<MirValueId, MirPlace>,
     results: BTreeMap<MirOperationId, ReportDestination>,
+    constructed: BTreeMap<MirValueId, MirPlace>,
     direct_panics: BTreeSet<MirBlockId>,
     moves: BTreeSet<MirOperationId>,
 }
@@ -33,6 +34,13 @@ impl ForwardedReports {
     /// Returns the storage each incoming edge initializes in place of this parameter.
     pub(super) fn parameter(&self, parameter: MirValueId) -> Option<&MirPlace> {
         self.parameters.get(&parameter)
+    }
+
+    /// Returns whether a value's report already rests in `destination`, so an edge that
+    /// carries it to a parameter resting there transfers nothing.
+    pub(super) fn rests_in(&self, value: MirValueId, destination: &MirPlace) -> bool {
+        self.parameters.get(&value) == Some(destination)
+            || self.constructed.get(&value) == Some(destination)
     }
 
     /// Returns where a report construction writes its report instead of producing a value.
@@ -404,6 +412,111 @@ fn forward_parameters(
             forwarded.moves.insert(operation);
         }
     }
+
+    // A parameter that its block only carries on to parameters resting in one storage rests
+    // there too, so cleanup edges pass a report along without materializing it.
+    loop {
+        let mut changed = false;
+
+        for (id, block) in unit.blocks_with_ids() {
+            for parameter in block.parameters() {
+                let ty = unit
+                    .value(*parameter)
+                    .expect("block parameter has its checked type")
+                    .ty();
+
+                if !is_report(ty) || forwarded.parameters.contains_key(parameter) {
+                    continue;
+                }
+
+                let Some(destination) = carried_destination(unit, forwarded, &uses, id, *parameter)
+                else {
+                    continue;
+                };
+
+                if entering
+                    .get(&id)
+                    .is_some_and(|storages| storages.contains(&destination.storage()))
+                {
+                    continue;
+                }
+
+                forwarded.parameters.insert(*parameter, destination);
+                changed = true;
+            }
+        }
+
+        if !changed {
+            break;
+        }
+    }
+}
+
+/// Returns the storage a value rests in when its block's terminator only carries it along
+/// edges to parameters that all rest in that storage, and the block never touches it.
+fn carried_destination(
+    unit: &MirUnit,
+    forwarded: &ForwardedReports,
+    uses: &BTreeMap<MirValueId, usize>,
+    block: MirBlockId,
+    value: MirValueId,
+) -> Option<MirPlace> {
+    let operand = MirOperand::Value(value);
+    let home = unit.block(block)?;
+    let terminator = home.terminator().kind();
+    let mut destination: Option<MirPlace> = None;
+    let mut carried = 0;
+    let mut consistent = true;
+
+    terminator.for_each_edge(|edge| {
+        let parameters = unit.block(edge.target()).map(bray_ir::MirBlock::parameters);
+
+        for (index, argument) in edge.arguments().iter().enumerate() {
+            if argument != &operand {
+                continue;
+            }
+
+            carried += 1;
+
+            let target = parameters
+                .and_then(|parameters| parameters.get(index))
+                .and_then(|parameter| forwarded.parameters.get(parameter));
+
+            match (target, &destination) {
+                (Some(target), None) => destination = Some(target.clone()),
+                (Some(target), Some(existing)) if target == existing => {}
+                _ => consistent = false,
+            }
+        }
+    });
+
+    // A panic terminator names its report besides carrying it along its cleanup edge.
+    let named = usize::from(
+        matches!(terminator, MirTerminatorKind::Panic { report, .. } if report == &operand),
+    );
+
+    let destination = destination.filter(|_| consistent)?;
+
+    if uses.get(&value) != Some(&(carried + named)) {
+        return None;
+    }
+
+    let mut touched = false;
+
+    for operation in home.operations() {
+        bray_ir::for_each_operation_storage(
+            unit.operation(*operation)
+                .expect("MIR block retains its operations")
+                .kind(),
+            |storage| touched |= storage == destination.storage(),
+        );
+    }
+
+    bray_ir::for_each_terminator_storage(terminator, |storage| {
+        touched |= storage == destination.storage();
+    });
+
+    (!touched).then_some(destination)
 }
 
 fn forward_constructions(unit: &MirUnit, forwarded: &mut ForwardedReports) {
@@ -471,6 +584,19 @@ fn forward_constructions(unit: &MirUnit, forwarded: &mut ForwardedReports) {
             {
                 forwarded.results.insert(*operation_id, ReportDestination::Outcome);
                 forwarded.direct_panics.insert(id);
+
+                continue;
+            }
+
+            // A report that cleanup edges carry to one slot is constructed in that slot.
+            if position + 1 == operations.len()
+                && let Some(destination) = carried_destination(unit, forwarded, &uses, id, result)
+            {
+                forwarded.constructed.insert(result, destination.clone());
+
+                forwarded
+                    .results
+                    .insert(*operation_id, ReportDestination::Place(destination));
 
                 continue;
             }
@@ -1094,5 +1220,77 @@ mod tests {
         let resident = resident_report(&unit, |_| true).expect("the panic slot can rest in the outcome");
 
         assert_eq!(resident.storage(), primary.storage());
+    }
+
+    #[test]
+    fn cleanup_carried_panics_build_in_their_final_slot() {
+        let mut carriers = Vec::new();
+
+        let (unit, construction, _, primary) = constructed(|builder, block, report, primary| {
+            let source = MirSourceAnchor::from(bray_testing::test_bound_unit(612).key().source());
+
+            let broadcast = builder
+                .push_block(source.clone(), MirBlockKind::CleanupBroadcast)
+                .expect("fixture block must fit its identity space");
+
+            let resolution = builder
+                .push_block(source.clone(), MirBlockKind::LifecycleResolution)
+                .expect("fixture block must fit its identity space");
+
+            let [carried, received] = [broadcast, resolution].map(|target| {
+                builder
+                    .push_block_parameter(target, source.clone(), primary.ty())
+                    .expect("fixture parameter must fit its identity space")
+            });
+
+            carriers.extend([carried, received]);
+
+            builder.set_terminator(
+                block,
+                source.clone(),
+                MirTerminatorKind::Panic {
+                    report: report.clone(),
+                    cleanup: bray_ir::MirCleanupEdge::new(
+                        bray_ir::MirCleanupPhase::TaskCancellation,
+                        MirEdge::new(broadcast, [report]),
+                    ),
+                },
+            );
+
+            builder.set_terminator(
+                broadcast,
+                source.clone(),
+                MirTerminatorKind::ContinueCleanup(bray_ir::MirCleanupEdge::new(
+                    bray_ir::MirCleanupPhase::LifecycleResolution,
+                    MirEdge::new(resolution, [MirOperand::Value(carried)]),
+                )),
+            );
+
+            builder
+                .push_operation(
+                    resolution,
+                    source.clone(),
+                    MirOperationKind::Store {
+                        kind: MirStoreKind::Initialize,
+                        destination: primary.clone(),
+                        value: MirOperand::Value(received),
+                    },
+                    None,
+                )
+                .expect("fixture operation must fit its identity space");
+
+            builder.set_terminator(resolution, source, MirTerminatorKind::Unreachable);
+        });
+
+        let reports = forwarded_reports(&unit, |_| true);
+
+        assert!(matches!(
+            reports.result(construction),
+            Some(super::ReportDestination::Place(place)) if *place == primary
+        ));
+
+        for carrier in carriers {
+            assert_eq!(reports.parameter(carrier), Some(&primary));
+        }
     }
 }

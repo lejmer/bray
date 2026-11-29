@@ -771,7 +771,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 .ty();
 
             if let Some(destination) = self.forwarded_reports.parameter(*parameter).cloned() {
-                self.transfer_report(&destination, argument)?;
+                let rests = matches!(argument, MirOperand::Value(value)
+                    if self.forwarded_reports.rests_in(*value, &destination));
+
+                if !rests {
+                    self.transfer_report(&destination, argument)?;
+                }
 
                 continue;
             }
