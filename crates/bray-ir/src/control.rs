@@ -632,6 +632,62 @@ impl MirTerminatorKind {
         Ok(())
     }
 
+    /// Visits explicit edges in execution-selection order, excluding implicit result edges.
+    pub fn for_each_edge(&self, mut visit: impl FnMut(&MirEdge)) {
+        match self {
+            Self::Goto(edge) => visit(edge),
+            Self::Branch {
+                then_edge,
+                else_edge,
+                ..
+            } => {
+                visit(then_edge);
+                visit(else_edge);
+            }
+            Self::PatternBranch {
+                matched, unmatched, ..
+            } => {
+                visit(matched);
+                visit(unmatched);
+            }
+            Self::RangeIterate { exhausted, .. } => visit(exhausted),
+            Self::Switch {
+                cases, otherwise, ..
+            } => {
+                for case in cases.iter() {
+                    visit(&case.edge);
+                }
+
+                visit(otherwise);
+            }
+            Self::Suspend {
+                resume,
+                cancellation,
+                ..
+            } => {
+                visit(resume);
+                visit(&cancellation.edge);
+            }
+            Self::ForwardRunResult { edges, .. } => {
+                visit(&edges.completed);
+                visit(&edges.panicked.edge);
+                visit(&edges.cancelled.edge);
+            }
+            Self::CheckCallOutcome { completed, .. } | Self::TakeCallReport { completed, .. } => {
+                visit(completed);
+            }
+            Self::BeginCleanup(cleanup)
+            | Self::ContinueCleanup(cleanup)
+            | Self::Panic { cleanup, .. }
+            | Self::CancelCurrentRun { cleanup } => visit(&cleanup.edge),
+            Self::InlineAssembly(_)
+            | Self::Return { .. }
+            | Self::Unreachable
+            | Self::PropagatePanic { .. }
+            | Self::PropagateCancellation { .. } => {}
+        }
+    }
+
     /// Visits every control-flow successor in deterministic operand order.
     pub fn for_each_successor(&self, mut visit: impl FnMut(MirBlockId)) {
         match self {

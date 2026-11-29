@@ -281,11 +281,37 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         destination: &MirPlace,
         value: &bray_ir::MirOperand,
     ) -> Result<(), CodegenFailure> {
-        if let bray_ir::MirOperand::Move(source) = value
-            && self
-                .type_mapping(destination.ty())
-                .is_some_and(|mapping| mapping.behavior() == Some(CodegenTypeBehavior::PanicReport))
+        if self
+            .type_mapping(destination.ty())
+            .is_some_and(|mapping| mapping.behavior() == Some(CodegenTypeBehavior::PanicReport))
         {
+            // Report transfer installs the native empty representation before a possibly
+            // overlapping destination receives its already-evaluated value.
+            if !matches!(value, bray_ir::MirOperand::Move(_)) {
+                self.clear_moved_reports()?;
+            }
+
+            return self.transfer_report(destination, value);
+        }
+
+        let ty = destination.ty();
+        let destination = self.place(destination)?;
+        let value = self.operand(value)?;
+
+        // Report transfer installs the native empty representation before a possibly
+        // overlapping destination receives its already-evaluated value.
+        self.clear_moved_reports()?;
+
+        self.store_value(destination, value, ty)
+    }
+
+    /// Initializes a report place. A moved report slot is copied in memory and emptied.
+    pub(in crate::translation::unit) fn transfer_report(
+        &mut self,
+        destination: &MirPlace,
+        value: &bray_ir::MirOperand,
+    ) -> Result<(), CodegenFailure> {
+        if let bray_ir::MirOperand::Move(source) = value {
             if source == destination {
                 return Ok(());
             }
@@ -322,10 +348,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let ty = destination.ty();
         let destination = self.place(destination)?;
         let value = self.operand(value)?;
-
-        // Report transfer installs the native empty representation before a possibly
-        // overlapping destination receives its already-evaluated value.
-        self.clear_moved_reports()?;
 
         self.store_value(destination, value, ty)
     }

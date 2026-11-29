@@ -554,6 +554,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             self.builder.position_at_end(llvm_block);
 
             for parameter in block.parameters() {
+                // Incoming edges initialize the forwarded destination instead of a carrier.
+                if self.forwarded_reports.parameter(*parameter).is_some() {
+                    continue;
+                }
+
                 let semantic = self
                     .unit
                     .value(*parameter)
@@ -605,6 +610,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 .value(*parameter)
                 .expect("block parameter has its checked type")
                 .ty();
+
+            if let Some(destination) = self.forwarded_reports.parameter(*parameter).cloned() {
+                self.transfer_report(&destination, argument)?;
+
+                continue;
+            }
 
             let value = self.operand(argument)?;
 

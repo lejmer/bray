@@ -320,7 +320,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let blocks = create_blocks(context, function, unit, Some(&reachable_blocks));
         let checked_call_operations = checked_call_operations(unit);
-        let forwarded_reports = super::forwarding::forwarded_reports(unit);
+
+        let forwarded_reports = super::forwarding::forwarded_reports(unit, |ty| {
+            request
+                .mappings()
+                .instance_ty(instance.key(), ty)
+                .and_then(CodegenTypeMapping::behavior)
+                == Some(bray_codegen::CodegenTypeBehavior::PanicReport)
+        });
 
         let panic_report_context = super::panic::incoming_panic_report_context(function, signature);
 

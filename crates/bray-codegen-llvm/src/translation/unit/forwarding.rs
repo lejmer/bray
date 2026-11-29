@@ -2,14 +2,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_ir::{
     MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirStorageId,
-    MirStoreKind, MirTerminatorKind, MirUnit,
+    MirStoreKind, MirTerminatorKind, MirUnit, MirValueId,
 };
 
-/// Call failure reports that their routes take straight into the storage that
-/// first receives them, so the intermediate report storage is never written.
+/// Reports that their producers write straight into the storage that first receives
+/// them, so the intermediate report storage or block parameter is never materialized.
 #[derive(Default)]
 pub(super) struct ForwardedReports {
     destinations: BTreeMap<MirBlockId, MirPlace>,
+    parameters: BTreeMap<MirValueId, MirPlace>,
     moves: BTreeSet<MirOperationId>,
 }
 
@@ -19,15 +20,33 @@ impl ForwardedReports {
         self.destinations.get(&target)
     }
 
-    /// Returns whether a move is already performed by its failure route.
+    /// Returns the storage each incoming edge initializes in place of this parameter.
+    pub(super) fn parameter(&self, parameter: MirValueId) -> Option<&MirPlace> {
+        self.parameters.get(&parameter)
+    }
+
+    /// Returns whether a move is already performed by its producer.
     pub(super) fn is_forwarded(&self, operation: MirOperationId) -> bool {
         self.moves.contains(&operation)
     }
 }
 
-/// Finds failure edges whose single-predecessor target initializes another storage by
-/// moving the otherwise unused edge report.
-pub(super) fn forwarded_reports(unit: &MirUnit) -> ForwardedReports {
+/// Finds report transfers that can initialize their destination directly. A failure
+/// edge forwards when its single-predecessor target moves the otherwise unused edge
+/// report. A report block parameter forwards when its only use initializes a storage.
+pub(super) fn forwarded_reports(
+    unit: &MirUnit,
+    is_report: impl Fn(bray_symbols::TypeId) -> bool,
+) -> ForwardedReports {
+    let mut forwarded = ForwardedReports::default();
+
+    forward_failure_edges(unit, &mut forwarded);
+    forward_parameters(unit, &is_report, &mut forwarded);
+
+    forwarded
+}
+
+fn forward_failure_edges(unit: &MirUnit, forwarded: &mut ForwardedReports) {
     let mut predecessors = BTreeMap::<MirBlockId, usize>::new();
     let mut references = BTreeMap::<MirStorageId, usize>::new();
 
@@ -51,8 +70,6 @@ pub(super) fn forwarded_reports(unit: &MirUnit) -> ForwardedReports {
             });
         }
     }
-
-    let mut forwarded = ForwardedReports::default();
 
     for block in unit.blocks() {
         let MirTerminatorKind::CheckCallOutcome {
@@ -113,8 +130,129 @@ pub(super) fn forwarded_reports(unit: &MirUnit) -> ForwardedReports {
             forwarded.moves.insert(operation);
         }
     }
+}
 
-    forwarded
+fn forward_parameters(
+    unit: &MirUnit,
+    is_report: &impl Fn(bray_symbols::TypeId) -> bool,
+    forwarded: &mut ForwardedReports,
+) {
+    let mut uses = BTreeMap::<MirValueId, usize>::new();
+
+    // Storages read or written by terminators whose edges enter each block.
+    let mut entering = BTreeMap::<MirBlockId, BTreeSet<MirStorageId>>::new();
+
+    let mut count = |operand: &MirOperand| {
+        if let MirOperand::Value(value) = operand {
+            *uses.entry(*value).or_default() += 1;
+        }
+    };
+
+    for block in unit.blocks() {
+        for operation in block.operations() {
+            unit.operation(*operation)
+                .expect("MIR block retains its operations")
+                .kind()
+                .for_each_operand(&mut count);
+        }
+
+        let terminator = block.terminator().kind();
+        let mut storages = BTreeSet::new();
+
+        terminator.for_each_input(&mut count);
+
+        bray_ir::for_each_terminator_storage(terminator, |storage| {
+            storages.insert(storage);
+        });
+
+        terminator.for_each_edge(|edge| {
+            for argument in edge.arguments() {
+                argument.for_each_operand(&mut count);
+            }
+
+            entering
+                .entry(edge.target())
+                .or_default()
+                .extend(storages.iter().copied());
+        });
+    }
+
+    for (id, block) in unit.blocks_with_ids() {
+        for parameter in block.parameters() {
+            let ty = unit
+                .value(*parameter)
+                .expect("block parameter has its checked type")
+                .ty();
+
+            if !is_report(ty) || uses.get(parameter) != Some(&1) {
+                continue;
+            }
+
+            let Some((operation, destination)) = first_parameter_move(unit, id, *parameter, ty)
+            else {
+                continue;
+            };
+
+            // Each incoming edge writes the destination before its other arguments settle.
+            if entering
+                .get(&id)
+                .is_some_and(|storages| storages.contains(&destination.storage()))
+            {
+                continue;
+            }
+
+            forwarded.parameters.insert(*parameter, destination);
+            forwarded.moves.insert(operation);
+        }
+    }
+}
+
+fn first_parameter_move(
+    unit: &MirUnit,
+    target: MirBlockId,
+    parameter: MirValueId,
+    ty: bray_symbols::TypeId,
+) -> Option<(MirOperationId, MirPlace)> {
+    let value = MirOperand::Value(parameter);
+    let mut earlier = BTreeSet::new();
+
+    for id in unit.block(target)?.operations() {
+        let operation = unit
+            .operation(*id)
+            .expect("MIR block retains its operations");
+
+        let mut reads = false;
+
+        operation
+            .kind()
+            .for_each_operand(|operand| reads |= operand == &value);
+
+        if !reads {
+            bray_ir::for_each_operation_storage(operation.kind(), |storage| {
+                earlier.insert(storage);
+            });
+
+            continue;
+        }
+
+        let MirOperationKind::Store {
+            kind: MirStoreKind::Initialize,
+            destination,
+            value: stored,
+        } = operation.kind()
+        else {
+            return None;
+        };
+
+        // Earlier operations run after the edges write the destination, so they must not see it.
+        return (stored == &value
+            && destination.projections().is_empty()
+            && destination.ty() == ty
+            && !earlier.contains(&destination.storage()))
+        .then(|| (*id, destination.clone()));
+    }
+
+    None
 }
 
 fn first_report_move(
@@ -173,7 +311,7 @@ mod tests {
     use bray_ir::{
         MirBlockId, MirBlockKind, MirCallFailureEdge, MirEdge, MirOperand, MirOperationKind,
         MirPlace, MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirStoreKind,
-        MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
+        MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind, MirValueId,
     };
     use bray_runtime_interface::RuntimeAbiRole;
 
@@ -268,7 +406,7 @@ mod tests {
     }
 
     fn forwarded(unit: &MirUnit, panicked: MirBlockId) -> Option<MirPlace> {
-        forwarded_reports(unit).destination(panicked).cloned()
+        forwarded_reports(unit, |_| true).destination(panicked).cloned()
     }
 
     #[test]
@@ -276,7 +414,7 @@ mod tests {
         let Fixture { builder, entry, panicked, primary, .. } = fixture();
 
         let unit = builder.finish(entry);
-        let reports = forwarded_reports(&unit);
+        let reports = forwarded_reports(&unit, |_| true);
 
         assert_eq!(reports.destination(panicked), Some(&primary));
 
@@ -363,5 +501,70 @@ mod tests {
 
         // A reader elsewhere in the unit does not affect this route.
         assert_eq!(forwarded(&unit, panicked), Some(primary));
+    }
+
+    /// A join whose report parameter initializes `primary`, entered with `report` moved.
+    fn joined(uses: usize) -> (MirUnit, MirValueId, MirPlace) {
+        let Fixture { mut builder, source, entry, report, primary, .. } = fixture();
+
+        let join = builder
+            .push_block(source.clone(), MirBlockKind::Ordinary)
+            .expect("fixture block must fit its identity space");
+
+        let parameter = builder
+            .push_block_parameter(join, source.clone(), report.ty())
+            .expect("fixture parameter must fit its identity space");
+
+        for _ in 0..uses {
+            builder
+                .push_operation(
+                    join,
+                    source.clone(),
+                    MirOperationKind::Store {
+                        kind: MirStoreKind::Initialize,
+                        destination: primary.clone(),
+                        value: MirOperand::Value(parameter),
+                    },
+                    None,
+                )
+                .expect("fixture operation must fit its identity space");
+        }
+
+        builder.set_terminator(join, source.clone(), MirTerminatorKind::Unreachable);
+
+        let start = builder
+            .push_block(source.clone(), MirBlockKind::Ordinary)
+            .expect("fixture block must fit its identity space");
+
+        builder.set_terminator(
+            start,
+            source,
+            MirTerminatorKind::Goto(MirEdge::new(join, [MirOperand::Move(report)])),
+        );
+
+        (builder.finish(entry), parameter, primary)
+    }
+
+    #[test]
+    fn report_parameters_initialize_their_single_destination() {
+        let (unit, parameter, primary) = joined(1);
+
+        let reports = forwarded_reports(&unit, |_| true);
+
+        assert_eq!(reports.parameter(parameter), Some(&primary));
+    }
+
+    #[test]
+    fn reused_report_parameters_keep_their_carrier() {
+        let (unit, parameter, _) = joined(2);
+
+        assert_eq!(forwarded_reports(&unit, |_| true).parameter(parameter), None);
+    }
+
+    #[test]
+    fn other_parameters_keep_their_carrier() {
+        let (unit, parameter, _) = joined(1);
+
+        assert_eq!(forwarded_reports(&unit, |_| false).parameter(parameter), None);
     }
 }
