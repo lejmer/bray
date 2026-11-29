@@ -240,10 +240,13 @@ impl Lowerer<'_> {
             None,
         )?;
 
-        machine.outcome.begin(&mut self.builder, current, source)?;
+        machine.outcome.reset(&mut self.builder, current, source)?;
 
         let current =
             self.seed_pending_failure(&machine.outcome, current, source, failure, destination)?;
+
+        // Seeding only moves reports, so the shield can start after the report reaches its slot.
+        machine.outcome.enter_shield(&mut self.builder, current, source)?;
 
         let mut temporaries = self.input_cleanup(input_exit);
 
