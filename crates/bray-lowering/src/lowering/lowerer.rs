@@ -850,7 +850,8 @@ mod tests {
             different_occurrence_edge.edge().target()
         );
 
-        assert_ne!(first_edge.edge().target(), panic_edge.edge().target());
+        // Failure kinds dispatch after the shared end, so equal steps share one suffix.
+        assert_eq!(first_edge.edge().target(), panic_edge.edge().target());
 
         let routes = mir
             .blocks()
