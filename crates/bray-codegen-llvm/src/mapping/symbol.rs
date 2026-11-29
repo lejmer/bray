@@ -258,13 +258,22 @@ fn apply_linkage(
 
     function.set_linkage(linkage);
 
-    if mapping.linkage() == CodegenLinkage::LinkOnce && defines_symbol {
-        crate::comdat::attach_any(
+    match (mapping.linkage(), defines_symbol) {
+        (CodegenLinkage::LinkOnce, true) => crate::comdat::attach_any(
             module,
             function.as_global_value(),
             mapping.name().as_str(),
             target.machine().object_format(),
-        );
+        ),
+        // Bray-internal definitions have no observable address identity, so identical
+        // bodies may fold into one.
+        (CodegenLinkage::Internal, true) => crate::comdat::attach_unique(
+            module,
+            function.as_global_value(),
+            mapping.name().as_str(),
+            target.machine().object_format(),
+        ),
+        _ => {}
     }
 
     if matches!(
@@ -741,6 +750,56 @@ mod tests {
         );
 
         assert_eq!(reference.get_linkage(), Linkage::External);
+    }
+
+    #[test]
+    fn internal_definitions_fold_only_where_the_linker_folds_comdats() {
+        let fixture = codegen_request();
+        let request = fixture.request();
+        let mapping = &request.mappings().symbols()[0];
+
+        let internal = CodegenSymbolMapping::new(
+            mapping.key().clone(),
+            mapping.name().clone(),
+            CodegenLinkage::Internal,
+            mapping.signature().clone(),
+        );
+
+        let context = Context::create();
+
+        let selection = |target: NativeTarget, defines: bool| {
+            let module = context.create_module("internal");
+
+            let function = module.add_function(
+                internal.name().as_str(),
+                context.void_type().fn_type(&[], false),
+                None,
+            );
+
+            assert_eq!(
+                apply_linkage(
+                    &module,
+                    function,
+                    &internal,
+                    &CodegenTarget::for_native(target),
+                    defines,
+                ),
+                Ok(())
+            );
+
+            function
+                .as_global_value()
+                .get_comdat()
+                .map(inkwell::comdat::Comdat::get_selection_kind)
+        };
+
+        assert_eq!(
+            selection(NativeTarget::X86_64WindowsMsvc, true),
+            Some(inkwell::comdat::ComdatSelectionKind::NoDuplicates)
+        );
+
+        assert_eq!(selection(NativeTarget::X86_64WindowsMsvc, false), None);
+        assert_eq!(selection(NativeTarget::X86_64LinuxGnu, true), None);
     }
 
     #[test]
