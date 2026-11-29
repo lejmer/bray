@@ -24,6 +24,7 @@ internal struct AttachmentExit
     identity: u64;
     native_thread: u64;
     mut cleanup: AttachmentCleanup?;
+    mut domain_cleanup: DomainCleanup?;
 }
 
 // Finish the selected closing owner explicitly. The caller retains its native
@@ -209,7 +210,11 @@ internal struct AttachmentSlot
 
 trusted internal predicate retained_attachment_exit(slot: &AttachmentSlot, lease: &HostLease);
 
-trusted internal func take_attachment_exit(pos lease: &HostLease, pos slot: &AttachmentSlot) -> AttachmentExit
+trusted internal func take_attachment_exit(
+    pos lease: &HostLease,
+    pos slot: &AttachmentSlot,
+    pos domain_cleanup: DomainCleanup?
+) -> AttachmentExit
     requires(
         trusted host_access_live(owner = &lease.acquisition),
         trusted retained_attachment_exit(slot = slot, lease = lease),
@@ -225,7 +230,9 @@ trusted internal func take_attachment_exit(pos lease: &HostLease, pos slot: &Att
 {
     let value = slot.value;
     let storage = slot.storage;
-    let selected: AttachmentExit = trusted std.memory.read<AttachmentExit>(value);
+    let mut selected: AttachmentExit = trusted std.memory.read<AttachmentExit>(value);
+
+    selected.domain_cleanup = domain_cleanup;
 
     trusted std.memory.write<(AttachmentExit?)>(storage, none);
     return selected;
@@ -461,7 +468,10 @@ trusted internal func finish_attachment(pos scope: &bray.runtime.bootstrap.threa
             return selected.status;
         }
 
-        let owner = trusted take_attachment_exit(&lease, &selected.slot);
+        // Read the product hook under the same lease that selects this exit.
+        let domain_cleanup = trusted host_value(&lease, &mut anchor).domain_cleanup;
+
+        let owner = trusted take_attachment_exit(&lease, &selected.slot, domain_cleanup);
 
         yield trusted release_attachment_exit(lease, owner);
     };
@@ -539,7 +549,10 @@ trusted internal func cleanup_attachment_domains(
         trusted enter_attachment_execution(execution);
     }
 
-    trusted bray.runtime.bootstrap.host.product.cleanup_domains(owner.identity);
+    if let ?cleanup = owner.domain_cleanup
+    {
+        trusted cleanup(owner.identity);
+    }
 
     // Source TLS cleanup has completed. Clear both native callback slots before
     // the optional external callback, while its selected owner still retains context.

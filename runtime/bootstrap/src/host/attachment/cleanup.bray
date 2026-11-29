@@ -172,7 +172,8 @@ trusted internal func prepare_attachment_cleanup(
         {
             identity = identity,
             native_thread = native_thread,
-            cleanup = cleanup
+            cleanup = cleanup,
+            domain_cleanup = none
         }
     );
 }
