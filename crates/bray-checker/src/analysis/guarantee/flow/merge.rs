@@ -3,6 +3,7 @@ use crate::execution_guarantees::ExecutionObservationKind as ObservationKind;
 use std::collections::BTreeMap;
 
 use crate::execution_guarantees::common_components;
+use bray_base::{Difference, PersistentMap};
 
 use crate::execution_guarantees::ExecutionCondition;
 
@@ -115,26 +116,24 @@ pub(super) fn join_states(target: &mut ExecutionState, incoming: &ExecutionState
     let (incoming_joined, mut changed) = join_observations(target, incoming, join);
 
     let incoming = &incoming_joined;
-    let dependencies = target.completion_dependencies.len();
 
-    target
-        .completion_dependencies
-        .extend(incoming.completion_dependencies.iter().copied());
+    changed |= target.completion_dependencies.union_with(&incoming.completion_dependencies);
 
-    changed |= dependencies != target.completion_dependencies.len();
+    // Intersection reports changed retained evidence. It can also edit values in place without a report.
+    let entries = target.entries.differences(&incoming.entries).into_iter().filter_map(|difference| match difference {
+        Difference::Left(..) => None,
+        Difference::Right(site, evidence) => Some((*site, evidence.clone(), true)),
+        Difference::Both(site, previous, evidence) => {
+            let mut intersected = previous.clone();
+            let reported = std::sync::Arc::make_mut(&mut intersected).intersect(evidence, &target.proofs);
 
-    for (expression, evidence) in &incoming.entries {
-        match target.entries.entry(*expression) {
-            std::collections::btree_map::Entry::Vacant(entry) => {
-                entry.insert(evidence.clone());
-                changed = true;
-            }
-            std::collections::btree_map::Entry::Occupied(mut entry) => {
-                if entry.get() != evidence {
-                    changed |= std::sync::Arc::make_mut(entry.get_mut()).intersect(evidence, &target.proofs);
-                }
-            }
+            (reported || intersected != *previous).then_some((*site, intersected, reported))
         }
+    }).collect::<Vec<_>>();
+
+    for (site, evidence, reported) in entries {
+        changed |= reported;
+        target.entries.insert(site, evidence);
     }
 
     let before = target.assumptions.clone();
@@ -144,17 +143,9 @@ pub(super) fn join_states(target: &mut ExecutionState, incoming: &ExecutionState
     let alternatives = (!matches!(join, ExecutionJoin::LoopHeader(_)))
         .then(|| super::joins::ordinary_alternatives(&target.assumptions, &incoming.assumptions));
 
-    let boundaries_before = target.trust_boundaries.len();
+    changed |= target.trust_boundaries.intersect_with(&incoming.trust_boundaries);
 
-    target
-        .trust_boundaries
-        .retain(|boundary| incoming.trust_boundaries.contains(boundary));
-
-    changed |= boundaries_before != target.trust_boundaries.len();
-
-    target
-        .assumptions
-        .retain(|condition| incoming.assumptions.contains(condition));
+    target.assumptions.intersect_with(&incoming.assumptions);
 
     if let Some(alternatives) = alternatives
         && !matches!(alternatives.kind(), crate::ExecutionConditionKind::Boolean(_) | crate::ExecutionConditionKind::Unknown)
@@ -165,25 +156,20 @@ pub(super) fn join_states(target: &mut ExecutionState, incoming: &ExecutionState
     changed |= before != target.assumptions;
 
     // Proven truth is intersected below; retain every possible carrier obligation.
-    for (carrier, witness) in &incoming.witnesses {
-        if let Some(previous) = target.witnesses.get_mut(carrier) {
-            changed |= previous.merge(witness);
-        } else {
-            target
-                .witnesses
-                .insert(carrier.clone(), std::sync::Arc::clone(witness));
+    let witnesses = target.witnesses.differences(&incoming.witnesses).into_iter().filter_map(|difference| match difference {
+        Difference::Left(..) => None,
+        Difference::Right(carrier, witness) => Some((carrier.clone(), std::sync::Arc::clone(witness))),
+        Difference::Both(carrier, previous, witness) => {
+            let mut merged = std::sync::Arc::clone(previous);
 
-            changed = true;
+            merged.merge(witness).then(|| (carrier.clone(), merged))
         }
-    }
+    }).collect::<Vec<_>>();
 
-    let before = target.trusted_assumptions.len();
+    changed |= !witnesses.is_empty();
+    target.witnesses.extend(witnesses);
 
-    target
-        .trusted_assumptions
-        .retain(|condition| incoming.trusted_assumptions.contains(condition));
-
-    changed |= before != target.trusted_assumptions.len();
+    changed |= target.trusted_assumptions.intersect_with(&incoming.trusted_assumptions);
 
     changed |= target.merge_allocation_owners(incoming);
 
@@ -472,6 +458,21 @@ fn predecessor_slots<'a>(
     observed: &std::collections::BTreeSet<&'a crate::ExecutionPlace>,
 ) -> Vec<PredecessorSlot<'a>> {
     observed.iter().map(|&place| {
+        if target.current.shares_root(&incoming.current, place) {
+            // A shared root holds the same slot. Only a guarded availability can resolve differently.
+            let value = place.value_in(&target.current);
+            let availability = target.current.availability(place);
+
+            let available = match availability {
+                ValueAvailability::Guarded(_) => [
+                    resolve_availability(target, &availability), resolve_availability(incoming, &availability),
+                ],
+                _ => [availability.clone(), availability],
+            };
+
+            return (place, [value.clone(), value], available);
+        }
+
         let values = [place.value_in(&target.current), place.value_in(&incoming.current)];
         let available = [resolved_availability(target, place), resolved_availability(incoming, place)];
 
@@ -492,8 +493,8 @@ type JoinedRoots = Option<std::collections::BTreeSet<crate::execution_guarantees
 fn proportional_places(
     slots: &[PredecessorSlot<'_>],
     join: ExecutionJoin,
-    left_results: &BTreeMap<bray_bound_tree::BoundExpressionId, ExecutionCondition>,
-    right_results: &BTreeMap<bray_bound_tree::BoundExpressionId, ExecutionCondition>,
+    left_results: &PersistentMap<bray_bound_tree::BoundExpressionId, ExecutionCondition>,
+    right_results: &PersistentMap<bray_bound_tree::BoundExpressionId, ExecutionCondition>,
 ) -> (JoinedRoots, JoinedRoots) {
     // A published result replaces its storage with a joined identity.
     if matches!(join, ExecutionJoin::Result { published: Some(_), .. }) { return (None, None); }
@@ -692,27 +693,47 @@ pub(super) fn stable_observations(
     let mut values = std::collections::BTreeSet::new();
     let mut identities = std::collections::BTreeSet::new();
 
-    for (place, value) in left.current.live_entries() {
-        let Some(other) = right.current.live_entry(&place) else { continue; };
+    let absent = |place: &crate::ExecutionPlace| {
+        resolved_availability(left, place) == ValueAvailability::Absent
+            || resolved_availability(right, place) == ValueAvailability::Absent
+    };
 
-        if resolved_availability(left, &place) == ValueAvailability::Absent
-            || resolved_availability(right, &place) == ValueAvailability::Absent
-        {
+    for (shared, root_place, root) in left.current.live_roots(&right.current) {
+        if shared {
+            // Both predecessors hold this root version, so each live entry equals itself.
+            for form in left.current.stable_forms(root_place, root) {
+                if absent(&form.place) { continue; }
+
+                if let Some((_, owner)) = form.value.ownership_identity() {
+                    identities.insert(owner.clone());
+                }
+
+                values.insert(form.predicate.clone());
+                values.insert(form.borrowed.clone());
+                values.insert(form.value.clone());
+            }
+
             continue;
         }
 
-        if let Some((role, owner)) = value.ownership_identity()
-            && other.ownership_identity() == Some((role, owner))
-        {
-            identities.insert(owner.clone());
-        }
+        for (place, value) in left.current.root_live_entries(root_place, root) {
+            let Some(other) = right.current.live_entry(place) else { continue; };
 
-        if &value == other {
-            let borrowed = value.clone().borrowed();
+            if absent(place) { continue; }
 
-            values.insert(borrowed.predicate_observation());
-            values.insert(borrowed);
-            values.insert(value);
+            if let Some((role, owner)) = value.ownership_identity()
+                && other.ownership_identity() == Some((role, owner))
+            {
+                identities.insert(owner.clone());
+            }
+
+            if value == other {
+                let borrowed = value.clone().borrowed();
+
+                values.insert(borrowed.predicate_observation());
+                values.insert(borrowed);
+                values.insert(value.clone());
+            }
         }
     }
 
@@ -1093,26 +1114,19 @@ fn reached_data_replacements(
     }
 }
 
-fn merge_values<K: Ord + Clone>(
-    target: &mut BTreeMap<K, ExecutionCondition>,
-    incoming: &BTreeMap<K, ExecutionCondition>,
+/// Values that differ between predecessors become unknown, as do values only one predecessor has.
+fn merge_values<K: Ord + Clone + std::hash::Hash>(
+    target: &mut PersistentMap<K, ExecutionCondition>,
+    incoming: &PersistentMap<K, ExecutionCondition>,
 ) -> bool {
-    let mut changed = false;
+    let unknown = target.differences(incoming).into_iter().filter_map(|difference| match difference {
+        Difference::Left(key, value) | Difference::Both(key, value, _) => (!value.is_unknown()).then(|| key.clone()),
+        Difference::Right(key, _) => Some(key.clone()),
+    }).collect::<Vec<_>>();
 
-    for (key, value) in target.iter_mut() {
-        if incoming.get(key) != Some(value) && *value != ExecutionCondition::unknown() {
-            *value = ExecutionCondition::unknown();
-            changed = true;
-        }
-    }
+    let changed = !unknown.is_empty();
 
-    for key in incoming.keys() {
-        // Join keys are small identities or share immutable field paths.
-        if let std::collections::btree_map::Entry::Vacant(entry) = target.entry(key.clone()) {
-            entry.insert(ExecutionCondition::unknown());
-            changed = true;
-        }
-    }
+    target.extend(unknown.into_iter().map(|key| (key, ExecutionCondition::unknown())));
 
     changed
 }

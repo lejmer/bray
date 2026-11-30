@@ -65,5 +65,5 @@ pub use clause::ExecutionClauseId;
 pub(crate) use trusted_implication::trusted_condition_closure;
 
 pub(crate) use witness::{
-    AddressDependencies, ExecutionGuarantee, ExecutionWitness, rename_witnesses,
+    AddressDependencies, ExecutionGuarantee, ExecutionWitness, ExecutionWitnesses, rename_witnesses,
 };

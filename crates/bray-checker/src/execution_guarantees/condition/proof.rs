@@ -295,6 +295,19 @@ impl ExecutionCondition {
         });
     }
 
+    /// Whether assuming this condition establishes exactly this one fact.
+    pub(crate) fn assumes_only_itself(&self, value: bool) -> bool {
+        match self.kind() {
+            K::Unknown | K::CapturedValue { .. } | K::DeferredValue { .. } | K::Observation { .. } | K::Borrowed(_)
+            | K::Trusted(_) => false,
+            K::Entry { condition, captured: true } if !condition.contains_trusted() && !condition.observes_live(None) => false,
+            K::Operation(BoundOperator::LogicalNot, operands) if operands.len() == 1 => false,
+            K::Operation(BoundOperator::LogicalAnd, _) if value => false,
+            K::Operation(BoundOperator::LogicalOr, _) if !value => false,
+            _ => !self.contains_unknown(),
+        }
+    }
+
     pub(crate) fn assume_with(self, value: bool, insert: &mut impl FnMut(Self, bool)) {
         self.assume_proof(value, true, insert);
     }

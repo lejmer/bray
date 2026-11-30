@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 
 use crate::execution_guarantees::ExecutionValues;
+use bray_base::PersistentMap;
 use crate::{ExecutionCondition, ExecutionPlace};
 
 /// Whether the observation has a value, separately from knowledge of its data.
@@ -31,6 +32,16 @@ pub(super) struct CurrentRoot {
     // The owning CurrentValues keeps the same immutable observation shape across forks.
     live_parts: OnceLock<Arc<[(ExecutionPlace, ExecutionCondition)]>>,
     scalar_data: OnceLock<Arc<[ExecutionCondition]>>,
+    stable_forms: OnceLock<Arc<[StableForm]>>,
+}
+
+/// A live entry with the borrowed and predicate forms that joins compare.
+#[derive(Debug)]
+pub(super) struct StableForm {
+    pub(super) place: ExecutionPlace,
+    pub(super) value: ExecutionCondition,
+    pub(super) borrowed: ExecutionCondition,
+    pub(super) predicate: ExecutionCondition,
 }
 
 impl CurrentRoot {
@@ -39,6 +50,7 @@ impl CurrentRoot {
 
         root.live_parts.take();
         root.scalar_data.take();
+        root.stable_forms.take();
 
         root
     }
@@ -59,7 +71,7 @@ impl Eq for CurrentRoot {}
 /// that tree, so readers never need to reconstruct an aggregate from overlays.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(super) struct CurrentValues {
-    roots: BTreeMap<ExecutionPlace, Arc<CurrentRoot>>,
+    roots: PersistentMap<ExecutionPlace, Arc<CurrentRoot>>,
     observed_types: Arc<BTreeMap<ExecutionPlace, Option<bray_symbols::TypeId>>>,
     absent_at_entry: Arc<BTreeSet<ExecutionPlace>>,
     entry_borrows: Arc<BTreeSet<ExecutionPlace>>,
@@ -97,6 +109,7 @@ impl CurrentValues {
             observed_components: BTreeSet::new(),
             live_parts: OnceLock::new(),
             scalar_data: OnceLock::new(),
+            stable_forms: OnceLock::new(),
         }));
 
         if !place.projections.is_empty() && !current.observed_components.contains(place) {
@@ -166,6 +179,45 @@ impl CurrentValues {
         root.availability.clone()
     }
 
+    /// Live entries grouped by root, with whether the other values share that root.
+    pub(super) fn live_roots<'a>(&'a self, other: &'a Self)
+        -> impl Iterator<Item = (bool, &'a ExecutionPlace, &'a CurrentRoot)> {
+        self.roots.iter().map(move |(place, root)| {
+            let shared = other.roots.get(place).is_some_and(|other| Arc::ptr_eq(root, other));
+
+            (shared, place, root.as_ref())
+        })
+    }
+
+    pub(super) fn root_live_entries<'a>(&'a self, place: &'a ExecutionPlace, root: &'a CurrentRoot)
+        -> impl Iterator<Item = (&'a ExecutionPlace, &'a ExecutionCondition)> {
+        self.live_entries_at(place, root)
+    }
+
+    /// The root's live entries with their joined comparison forms, built once per root version.
+    pub(super) fn stable_forms<'a>(&'a self, place: &'a ExecutionPlace, root: &'a CurrentRoot) -> &'a [StableForm] {
+        root.stable_forms.get_or_init(|| self.live_entries_at(place, root).map(|(place, value)| {
+            let borrowed = value.clone().borrowed();
+
+            StableForm {
+                place: place.clone(),
+                value: value.clone(),
+                predicate: borrowed.predicate_observation(),
+                borrowed,
+            }
+        }).collect())
+    }
+
+    /// Whether both values hold the same version of this place's root.
+    pub(super) fn shares_root(&self, other: &Self, place: &ExecutionPlace) -> bool {
+        let root = root_place(place);
+
+        match (self.roots.get(&root), other.roots.get(&root)) {
+            (Some(left), Some(right)) => Arc::ptr_eq(left, right),
+            _ => false,
+        }
+    }
+
     pub(super) fn is_subtree_absent(&self, place: &ExecutionPlace) -> bool {
         self.availability(place) == ValueAvailability::Absent
             && self.roots.get(&root_place(place)).is_none_or(|root| {
@@ -212,13 +264,16 @@ impl CurrentValues {
         storage: Option<&[bray_bound_tree::StorageProjection]>) {
         let root_key = root_place(&place);
 
-        let root = self.roots.entry(root_key).or_insert_with_key(|root| Arc::new(CurrentRoot {
+        let availability = missing_availability(&self.absent_at_entry, &root_key);
+
+        let root = self.roots.entry(root_key).or_insert_with(|| Arc::new(CurrentRoot {
             value: ExecutionCondition::unknown(),
-            availability: missing_availability(&self.absent_at_entry, root),
+            availability,
             components: BTreeMap::new(),
             observed_components: BTreeSet::new(),
             live_parts: OnceLock::new(),
             scalar_data: OnceLock::new(),
+            stable_forms: OnceLock::new(),
         }));
 
         let root = CurrentRoot::edit(root);
@@ -298,7 +353,7 @@ impl CurrentValues {
             matches!(availability, ValueAvailability::Guarded(guard) if guard.depends_on(mutation))
         };
 
-        for root in self.roots.values_mut() {
+        self.roots.update_values(|_, root| {
             if std::iter::once(&root.availability).chain(root.components.values()).any(&stale) {
                 let root = CurrentRoot::edit(root);
 
@@ -306,7 +361,7 @@ impl CurrentValues {
                     *availability = ValueAvailability::Unknown;
                 }
             }
-        }
+        });
     }
 
     pub(super) fn keys(&self) -> impl Iterator<Item = &ExecutionPlace> {
@@ -409,13 +464,13 @@ impl CurrentValues {
     }
 
     pub(super) fn update_values(&mut self, mut update: impl FnMut(&ExecutionCondition) -> ExecutionCondition) {
-        for root in self.roots.values_mut() {
+        self.roots.update_values(|_, root| {
             let value = update(&root.value);
 
             if !std::ptr::eq(value.kind(), root.value.kind()) {
                 CurrentRoot::edit(root).value = value;
             }
-        }
+        });
     }
 
     pub(super) fn install_rewritten_values(
@@ -534,7 +589,7 @@ impl ExecutionValues for CurrentValues {
 impl<'a> IntoIterator for &'a CurrentValues {
     type Item = (&'a ExecutionPlace, &'a ExecutionCondition);
     type IntoIter = std::iter::Map<
-        std::collections::btree_map::Iter<'a, ExecutionPlace, Arc<CurrentRoot>>,
+        bray_base::Iter<'a, ExecutionPlace, Arc<CurrentRoot>>,
         fn((&'a ExecutionPlace, &'a Arc<CurrentRoot>)) -> Self::Item,
     >;
 
@@ -988,7 +1043,7 @@ mod tests {
                     [(marker, right_value.clone()), (progress, ExecutionCondition::boolean(false))].into()));
 
                 if !both_proven {
-                    right.witnesses.clear();
+                    right.witnesses = Default::default();
                     right.trusted_assumptions.clear();
                 }
 

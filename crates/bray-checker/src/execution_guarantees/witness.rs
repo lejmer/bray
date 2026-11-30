@@ -3,32 +3,43 @@ use std::sync::Arc;
 
 use super::{ExecutionCondition, ExecutionPlace};
 
+/// Witnesses keyed by the complete carrier that retains their evidence.
+pub(crate) type ExecutionWitnesses = bray_base::PersistentMap<ExecutionCondition, Arc<ExecutionWitness>>;
+
+/// Renames carriers and their clauses as if every renamed witness were merged
+/// into an empty map. Witnesses that keep their carrier and clauses stay shared.
 pub(crate) fn rename_witnesses(
-    witnesses: &mut BTreeMap<ExecutionCondition, Arc<ExecutionWitness>>,
+    witnesses: &mut ExecutionWitnesses,
     rename: &impl Fn(&ExecutionCondition) -> ExecutionCondition,
     rename_identity: &impl Fn(&ExecutionCondition) -> ExecutionCondition,
 ) {
-    let mut renamed = BTreeMap::<ExecutionCondition, Arc<ExecutionWitness>>::new();
+    let moved = witnesses.iter().filter_map(|(carrier, witness)| {
+        let renamed_carrier = rename_identity(carrier);
 
-    for (carrier, witness) in witnesses.iter() {
-        let carrier = rename_identity(carrier);
-
-        if carrier == ExecutionCondition::unknown() {
-            continue;
-        }
-
-        let witness = witness
+        let renamed = witness
             .try_map_conditions(|condition| Ok::<_, std::convert::Infallible>(rename(condition)))
             .expect("witness substitution is infallible");
 
-        if let Some(previous) = renamed.get_mut(&carrier) {
-            previous.merge(&witness);
-        } else {
-            renamed.insert(carrier, witness);
-        }
+        (renamed_carrier != *carrier || carrier.is_unknown() || !Arc::ptr_eq(&renamed, witness))
+            .then(|| (carrier.clone(), renamed_carrier, renamed))
+    }).collect::<Vec<_>>();
+
+    for (carrier, _, _) in &moved {
+        witnesses.remove(carrier);
     }
 
-    *witnesses = renamed;
+    // Merging is commutative, so retained witnesses can absorb renamed ones in any order.
+    for (_, carrier, witness) in moved {
+        if carrier.is_unknown() {
+            continue;
+        }
+
+        if let Some(previous) = witnesses.get_mut(&carrier) {
+            previous.merge(&witness);
+        } else {
+            witnesses.insert(carrier, witness);
+        }
+    }
 }
 
 /// Physical storage required by access conditions on captured addresses.
@@ -91,6 +102,21 @@ impl ExecutionWitness {
         self: &Arc<Self>,
         mut map: impl FnMut(&ExecutionCondition) -> Result<ExecutionCondition, E>,
     ) -> Result<Arc<Self>, E> {
+        let mut unchanged = true;
+
+        for (condition, guarantee) in &self.conditions {
+            unchanged &= map(condition)? == *condition;
+
+            for address in guarantee.addresses.keys() {
+                unchanged &= map(address)? == *address;
+            }
+        }
+
+        // Mapping is pure, so a witness whose conditions all map to themselves is unchanged.
+        if unchanged {
+            return Ok(Arc::clone(self));
+        }
+
         let mut conditions = WitnessConditions::new();
 
         for (condition, guarantee) in &self.conditions {
@@ -376,9 +402,13 @@ impl super::ExecutionCallEvidence {
             .try_map_failure_guards(|value| Ok::<_, std::convert::Infallible>(rename(value)))
             .expect("value substitution is total");
 
-        let mut witness_inputs = self.witness_inputs.clone();
+        let mut witness_inputs = self.witness_inputs.iter()
+            .map(|(carrier, witness)| (carrier.clone(), Arc::clone(witness)))
+            .collect::<ExecutionWitnesses>();
 
         rename_witnesses(&mut witness_inputs, rename, rename_owner);
+
+        let witness_inputs = witness_inputs.into_iter().collect::<BTreeMap<_, _>>();
 
         let witness_allocations = self
             .witness_allocations
