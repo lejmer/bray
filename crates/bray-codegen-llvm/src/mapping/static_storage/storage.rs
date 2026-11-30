@@ -276,14 +276,21 @@ fn declare_static_accessor<'context>(
         let product_host = product_host
             .expect("static-storage realization requires an established mapping or value");
 
-        let registration = declare_thread_static_registration(
-            module,
-            product_host,
-            mapping,
-            callbacks,
-            pointer,
-            types,
-        )?;
+        // Storage without cleanup is only reinitialized for each new attachment. It has
+        // nothing for the attachment to finalize, so it never enrolls for cleanup.
+        let registration = mapping
+            .has_lifecycle()
+            .then(|| {
+                declare_thread_static_registration(
+                    module,
+                    product_host,
+                    mapping,
+                    callbacks,
+                    pointer,
+                    types,
+                )
+            })
+            .transpose()?;
 
         let descriptor = module
             .get_global(product_host.descriptor_symbol().as_str())
@@ -369,41 +376,44 @@ fn declare_static_accessor<'context>(
             .build_store(storage, initializer)
             .map_err(CodegenFailure::backend_library)?;
 
-        let register = crate::native::declare_runtime_function(
-            module,
-            context,
-            types.target(),
-            bray_runtime_interface::RuntimeAbiRole::ThreadStaticCleanupRegistration,
-        )?;
+        if let Some(registration) = registration {
+            let register = crate::native::declare_runtime_function(
+                module,
+                context,
+                types.target(),
+                bray_runtime_interface::RuntimeAbiRole::ThreadStaticCleanupRegistration,
+            )?;
 
-        let status = builder
-            .build_call(
-                register,
-                &[registration.as_pointer_value().into()],
-                "static.register",
-            )
-            .map_err(CodegenFailure::backend_library)?
-            .try_as_basic_value()
-            .basic()
-            .expect("static-storage realization requires an established mapping or value")
-            .into_int_value();
+            let status = builder
+                .build_call(
+                    register,
+                    &[registration.as_pointer_value().into()],
+                    "static.register",
+                )
+                .map_err(CodegenFailure::backend_library)?
+                .try_as_basic_value()
+                .basic()
+                .expect("static-storage realization requires an established mapping or value")
+                .into_int_value();
 
-        let registered = builder
-            .build_int_compare(
-                IntPredicate::EQ,
-                status,
-                context.i32_type().const_zero(),
-                "static.registered",
-            )
-            .map_err(CodegenFailure::backend_library)?;
+            let registered = builder
+                .build_int_compare(
+                    IntPredicate::EQ,
+                    status,
+                    context.i32_type().const_zero(),
+                    "static.registered",
+                )
+                .map_err(CodegenFailure::backend_library)?;
 
-        let registered_block = context.append_basic_block(accessor, "static.attachment.registered");
+            let registered_block =
+                context.append_basic_block(accessor, "static.attachment.registered");
 
-        builder
-            .build_conditional_branch(registered, registered_block, unavailable)
-            .map_err(CodegenFailure::backend_library)?;
+            builder
+                .build_conditional_branch(registered, registered_block, unavailable)
+                .map_err(CodegenFailure::backend_library)?;
 
-        builder.position_at_end(registered_block);
+            builder.position_at_end(registered_block);
+        }
 
         builder
             .build_store(attachment, current)

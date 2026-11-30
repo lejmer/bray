@@ -463,8 +463,10 @@ impl ProductStaticHostEntry {
         &self.runtime_dependencies
     }
 
-    pub(in crate::compilation::product) const fn requires_host(&self) -> bool {
+    /// Exact-thread storage always needs the host's attachment identity, even without cleanup.
+    pub(in crate::compilation::product) fn requires_host(&self) -> bool {
         self.cleanup_execution.is_some()
+            || self.key.duration() == bray_symbols::StaticStorageDuration::ExactThread
     }
 
     pub(in crate::compilation::product) const fn cleanup_execution(

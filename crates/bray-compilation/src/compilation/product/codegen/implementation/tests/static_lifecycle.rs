@@ -353,7 +353,7 @@ fn shared_library_runtime_roles_do_not_require_static_storage() {
 #[test]
 #[ignore = "tier:native"]
 fn shared_library_tls_retains_only_demanded_worker_execution() {
-    let source = r#"
+    let trivial = r#"
         module app;
 
         @thread_local
@@ -364,7 +364,32 @@ fn shared_library_tls_retains_only_demanded_worker_execution() {
         func read() -> i32 { return VALUE; }
     "#;
 
-    for cooperative in [false, true] {
+    let cleaned = r#"
+        module app;
+
+        struct Counter
+        {
+            value: i32;
+
+            destruct() {}
+        }
+
+        @thread_local
+        internal static VALUE: Counter = Counter { value = 42 };
+
+        @abi(c)
+        @symbol(name = "read_tls")
+        func read() -> i32 { return VALUE.value; }
+    "#;
+
+    // Exact-thread storage without cleanup never enrolls with its attachment, so
+    // worker execution is needed only for storage that has cleanup.
+    for (source, cooperative, execution) in [
+        (trivial, false, None),
+        (trivial, true, None),
+        (cleaned, false, None),
+        (cleaned, true, Some(bray_symbols::CallableExecution::Synchronous)),
+    ] {
         let (_, compilation) = codegen_compilation(source_request_with_runtime(
             &[source],
             CompilationOptions::new(
@@ -394,7 +419,7 @@ fn shared_library_tls_retains_only_demanded_worker_execution() {
             plan.product_host()
                 .expect("TLS retains a product host")
                 .execution(),
-            cooperative.then_some(bray_symbols::CallableExecution::Synchronous),
+            execution,
         );
     }
 }

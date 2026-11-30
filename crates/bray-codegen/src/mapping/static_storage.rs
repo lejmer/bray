@@ -269,6 +269,12 @@ impl CodegenStaticStorageMapping {
         self.destroy.as_ref()
     }
 
+    /// Returns whether ending this storage runs cleanup: a finalizer, destruction, or
+    /// outgoing obligations of its initialized owners.
+    pub fn has_lifecycle(&self) -> bool {
+        self.finalization.is_some() || self.destroy.is_some() || !self.outgoing_requirements.is_empty()
+    }
+
     /// Returns the coalesced accessor symbol paired with this storage symbol.
     pub fn accessor_name(&self) -> String {
         format!("{}.access", self.symbol.as_str())

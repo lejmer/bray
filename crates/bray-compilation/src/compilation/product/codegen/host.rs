@@ -733,17 +733,23 @@ pub(super) fn native_host_runtime_roles(
         ]);
     }
 
+    let exact_thread = |duration| duration == bray_symbols::StaticStorageDuration::ExactThread;
+
+    if statics.iter().any(|entry| exact_thread(entry.key().duration()))
+        || native_statics.iter().any(|entry| exact_thread(entry.duration()))
+    {
+        roles.insert(RuntimeAbiRole::ThreadAttachmentIdentity);
+    }
+
+    // Only exact-thread storage with cleanup enrolls with its attachment.
     if statics
         .iter()
-        .any(|entry| entry.key().duration() == bray_symbols::StaticStorageDuration::ExactThread)
+        .any(|entry| exact_thread(entry.key().duration()) && entry.cleanup_execution().is_some())
         || native_statics
             .iter()
-            .any(|entry| entry.duration() == bray_symbols::StaticStorageDuration::ExactThread)
+            .any(|entry| exact_thread(entry.duration()) && entry.cleanup_execution().is_some())
     {
-        roles.extend([
-            RuntimeAbiRole::ThreadAttachmentIdentity,
-            RuntimeAbiRole::ThreadStaticCleanupRegistration,
-        ]);
+        roles.insert(RuntimeAbiRole::ThreadStaticCleanupRegistration);
     }
 
     roles
