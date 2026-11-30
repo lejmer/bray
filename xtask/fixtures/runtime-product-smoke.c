@@ -201,7 +201,8 @@ static void check_shutdown_during_product_admission(void)
     assert(bray_runtime_product_host_control((uintptr_t)&descriptor, 0, &result) == 0);
     assert(!atomic_load(&shutdown_on_allocation) && allocation_shutdown_status == 0);
     assert(result.status == 5 && result.initialized_statics == 0);
-    assert(bray_runtime_structured_shutdown() == 0);
+    // The shutdown during admission completed. A further shutdown finds no formed product.
+    assert(bray_runtime_structured_shutdown() == 1);
     assert(atomic_load(&live_allocations) == 0);
 }
 
