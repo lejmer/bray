@@ -199,6 +199,19 @@ impl NativeUnitSummary {
             .chain(opaque)
     }
 
+    /// Iterates deferred fallback-provider definitions, which the link keeps only without another provider.
+    pub fn fallback_symbols(&self) -> impl Iterator<Item = &NativeSymbolIdentity> {
+        let definitions = match self {
+            Self::Exact { definitions, .. } => definitions.as_ref(),
+            Self::Opaque { .. } | Self::LazyArchive { .. } => &[][..],
+        };
+
+        definitions
+            .iter()
+            .filter(|definition| definition.selection() == &NativeDefinitionSelection::Fallback)
+            .map(|definition| definition.symbol().identity())
+    }
+
     /// Combines known member symbols while retaining an archive as an opaque linker input.
     pub fn opaque_archive(
         provided: impl IntoIterator<Item = NativeSymbolIdentity>,
@@ -414,8 +427,45 @@ fn sorted<T: Clone + Ord>(items: Arc<[T]>) -> Arc<[T]> {
 
 #[cfg(test)]
 mod tests {
-    use super::{NativeContentDigest, NativeUnitKind};
+    use super::{
+        NativeContentDigest, NativeDefinition, NativeDefinitionSelection, NativeSymbolContract,
+        NativeSymbolIdentity, NativeUnitKind, NativeUnitSummary,
+    };
+    use bray_symbols::{NativeSymbolBinding, NativeSymbolPresence};
     use bray_target::NativeTarget;
+
+    #[test]
+    fn fallback_definitions_are_listed_apart_from_physical_definitions() {
+        let definition = |name: &str, selection| {
+            NativeDefinition::new(
+                NativeSymbolContract::new(
+                    NativeSymbolIdentity::Name(
+                        bray_base::NonEmptySharedStr::try_new(name).expect("fixture symbol name is nonempty"),
+                    ),
+                    None,
+                    NativeSymbolBinding::Strong,
+                    NativeSymbolPresence::Required,
+                ),
+                selection,
+            )
+        };
+
+        let summary = NativeUnitSummary::Exact {
+            definitions: [
+                definition("physical", NativeDefinitionSelection::Ordinary),
+                definition("provider", NativeDefinitionSelection::Fallback),
+            ]
+            .into(),
+            references: [].into(),
+            roots: [].into(),
+        };
+
+        let defined = summary.defined_symbols().filter_map(NativeSymbolIdentity::name).collect::<Vec<_>>();
+        let fallback = summary.fallback_symbols().filter_map(NativeSymbolIdentity::name).collect::<Vec<_>>();
+
+        assert_eq!(defined, ["physical"]);
+        assert_eq!(fallback, ["provider"]);
+    }
 
     #[test]
     fn payload_names_follow_target_object_and_archive_formats() {

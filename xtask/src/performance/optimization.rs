@@ -74,10 +74,13 @@ impl OptimizationCatalog {
                     path: artifact.path().to_owned(),
                     bytes: artifact.byte_len(),
                     fallback: fallback.path().to_owned(),
+                    // A retained fallback definition also attributes its provider to this partition.
                     symbols: index
                         .units()
                         .iter()
-                        .flat_map(|unit| unit.summary().defined_symbols())
+                        .flat_map(|unit| {
+                            unit.summary().defined_symbols().chain(unit.summary().fallback_symbols())
+                        })
                         .filter_map(|identity| identity.name().map(str::to_owned))
                         .collect(),
                 })
