@@ -333,6 +333,8 @@ mod tests {
 
     #[test]
     fn recovered_parameter_names_keep_every_query_available() {
+        // `consume` is a keyword on purpose. The parser recovers it as a parameter without a
+        // name, which leaves `consume` without a complete callable signature.
         let document = document(concat!(
             "module app;\n",
             "\n",

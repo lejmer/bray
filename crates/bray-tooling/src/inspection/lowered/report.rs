@@ -940,23 +940,17 @@ mod tests {
 
     #[test]
     fn recovered_parameter_names_report_syntax_diagnostics_without_units() {
+        // `consume` is a keyword on purpose. The parser recovers it as a parameter without a
+        // name, which leaves `consume` without a complete callable signature.
         let compilation = compilation(concat!(
-            "module app;
-",
-            "
-",
-            "func consume(value: u64) -> u64
-",
-            "{
-",
-            "    return value;
-",
-            "}
-",
-            "
-",
-            "func main() {}
-",
+            "module app;\n",
+            "\n",
+            "func consume(value: u64) -> u64\n",
+            "{\n",
+            "    return value;\n",
+            "}\n",
+            "\n",
+            "func main() {}\n",
         ));
 
         let target = InspectionTarget::source(0);
