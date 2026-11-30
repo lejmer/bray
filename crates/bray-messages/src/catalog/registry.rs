@@ -88,6 +88,15 @@ impl MessageCatalog {
         }
     }
 
+    pub(crate) const fn build_progress_artifact(
+        self,
+        kind: bray_diagnostics::DiagnosticArtifactKind,
+    ) -> &'static str {
+        match self.locale {
+            DiagnosticLocale::English => super::english::build_progress_artifact(kind),
+        }
+    }
+
     pub(crate) fn build_progress_unit_count(self, completed: u64, total: u64) -> String {
         match self.locale {
             DiagnosticLocale::English => {

@@ -23,8 +23,10 @@ impl DiagnosticArg {
 pub enum DiagnosticArtifactKind {
     /// Human-readable target assembly.
     Assembly,
-    /// Human-readable backend low-level IR.
+    /// Human-readable backend low-level IR after the backend optimization pipeline.
     BackendIr,
+    /// Human-readable backend low-level IR as translated, before backend optimization.
+    UnoptimizedBackendIr,
     /// Backend binary IR or bitcode.
     BackendBitcode,
     /// Relocatable native object.
@@ -59,6 +61,7 @@ impl DiagnosticArtifactKind {
         match self {
             Self::Assembly => "assembly",
             Self::BackendIr => "backend_ir",
+            Self::UnoptimizedBackendIr => "unoptimized_backend_ir",
             Self::BackendBitcode => "backend_bitcode",
             Self::RelocatableObject => "relocatable_object",
             Self::ExecutableModule => "executable_module",

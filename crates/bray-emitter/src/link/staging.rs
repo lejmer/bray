@@ -496,6 +496,7 @@ const fn linked_kind(kind: ArtifactKind) -> Option<LinkedArtifactKind> {
         ArtifactKind::LinkedCompanion => Some(LinkedArtifactKind::DebugCompanion),
         ArtifactKind::Assembly
         | ArtifactKind::BackendIr
+        | ArtifactKind::UnoptimizedBackendIr
         | ArtifactKind::BackendBitcode
         | ArtifactKind::RelocatableObject
         | ArtifactKind::ExecutableModule

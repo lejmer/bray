@@ -32,6 +32,8 @@ const LLVM_REVISION: &str = env!("BRAY_LLVM_REVISION");
 const LLVM_TOOLCHAIN_IDENTITY: &str = env!("BRAY_LLVM_TOOLCHAIN_IDENTITY");
 const LLVM_TARGETS: &str = env!("BRAY_LLVM_TARGETS");
 
+type SerializedArtifact = (ArtifactContent, Option<bray_native_artifact::NativeUnit>);
+
 /// LLVM implementation of Bray's coarse code generation contract.
 pub struct LlvmCodeGenerator {
     identity: BackendIdentity,
@@ -175,6 +177,30 @@ impl LlvmCodeGenerator {
 
         verify_generated_module(&module, request.target(), "before optimization");
 
+        let mut serialized: BTreeMap<BackendArtifactKind, Result<SerializedArtifact, CodegenFailure>> =
+            BTreeMap::new();
+
+        // Unoptimized IR is the only artifact taken before the pipeline. Builds that do not
+        // request it never print the module.
+        if request
+            .artifacts()
+            .entries()
+            .iter()
+            .any(|entry| entry.id().kind() == BackendArtifactKind::UnoptimizedBackendIr)
+        {
+            let kind = BackendArtifactKind::UnoptimizedBackendIr;
+
+            match self.serialize_artifact(request, &machine, &module, kind) {
+                Ok(None) => return Ok(CodegenOutcome::cancelled(DiagnosticBag::new())),
+                Ok(Some(content)) => {
+                    serialized.insert(kind, Ok(content));
+                }
+                Err(failure) => {
+                    serialized.insert(kind, Err(failure));
+                }
+            }
+        }
+
         if request.cancellation().is_cancelled() {
             return Ok(CodegenOutcome::cancelled(DiagnosticBag::new()));
         }
@@ -187,11 +213,6 @@ impl LlvmCodeGenerator {
 
         verify_generated_module(&module, request.target(), "after optimization");
 
-        let mut serialized: BTreeMap<
-            BackendArtifactKind,
-            (ArtifactContent, Option<bray_native_artifact::NativeUnit>),
-        > = BTreeMap::new();
-
         let mut contributions = Vec::new();
 
         for entry in request.artifacts().entries() {
@@ -201,23 +222,29 @@ impl LlvmCodeGenerator {
 
             let kind = entry.id().kind();
 
-            let (content, native_unit) = if let Some(content) = serialized.get(&kind) {
+            let serialized = if let Some(serialized) = serialized.get(&kind) {
                 // Artifact bytes and native obligations share immutable storage across repeated requests.
-                content.clone()
+                serialized.clone()
             } else {
-                match self.serialize_artifact(request, &machine, &module, kind) {
-                    Ok(None) => return Ok(CodegenOutcome::cancelled(DiagnosticBag::new())),
-                    Ok(Some(content)) => {
-                        // The cache retains the immutable bytes for later same-kind entries.
-                        serialized.insert(kind, content.clone());
+                let Some(result) = self
+                    .serialize_artifact(request, &machine, &module, kind)
+                    .transpose()
+                else {
+                    return Ok(CodegenOutcome::cancelled(DiagnosticBag::new()));
+                };
 
-                        content
-                    }
-                    Err(_) if entry.requirement() == BackendArtifactRequirement::Optional => {
-                        continue;
-                    }
-                    Err(failure) => return Err(failure),
+                // The cache retains the immutable result for later same-kind entries.
+                serialized.insert(kind, result.clone());
+
+                result
+            };
+
+            let (content, native_unit) = match serialized {
+                Ok(content) => content,
+                Err(_) if entry.requirement() == BackendArtifactRequirement::Optional => {
+                    continue;
                 }
+                Err(failure) => return Err(failure),
             };
 
             let mut contribution = BackendArtifactContribution::new(
@@ -250,8 +277,7 @@ impl LlvmCodeGenerator {
         machine: &LlvmTargetMachine,
         module: &Module<'_>,
         kind: BackendArtifactKind,
-    ) -> Result<Option<(ArtifactContent, Option<bray_native_artifact::NativeUnit>)>, CodegenFailure>
-    {
+    ) -> Result<Option<SerializedArtifact>, CodegenFailure> {
         let content = serialize_artifact(machine, module, kind)?;
 
         let content = if kind == BackendArtifactKind::BackendBitcode
@@ -383,6 +409,7 @@ fn capabilities(supports_thin_lto: bool) -> Result<BackendCapabilities, CodegenF
                 BackendArtifactKind::RelocatableObject,
                 BackendArtifactKind::Assembly,
                 BackendArtifactKind::BackendIr,
+                BackendArtifactKind::UnoptimizedBackendIr,
                 BackendArtifactKind::BackendBitcode,
             ],
             [DebugInformationMode::None, DebugInformationMode::LineTables],
@@ -660,6 +687,88 @@ mod tests {
             let function = parsed.get_function("bray_test_0").expect("the emitted module retains the mapped function");
 
             assert_ne!(function.count_basic_blocks(), 0);
+        }
+    }
+
+    #[test]
+    fn unoptimized_ir_precedes_the_pipeline_without_changing_generated_objects() {
+        let Ok(backend) = LlvmCodeGenerator::try_new() else {
+            panic!("LLVM backend constants must be valid");
+        };
+
+        let generate = |inspections: &[BackendArtifactKind]| {
+            let fixture = codegen_request_for_backend(backend.identity().clone())
+                .with_optimization(bray_codegen::OptimizationLevel::Full)
+                .with_inspections(inspections);
+
+            let outcome = backend.generate(fixture.request());
+
+            assert!(matches!(outcome.status(), CodegenStatus::Complete(_)));
+
+            outcome
+                .artifacts()
+                .unwrap_or_else(|| panic!("successful generation must publish artifacts"))
+                .iter()
+                .map(|contribution| {
+                    let bytes = contribution
+                        .content()
+                        .read_shared()
+                        .expect("generated artifact bytes are readable");
+
+                    (contribution.id().kind(), bytes.to_vec())
+                })
+                .collect::<Vec<_>>()
+        };
+
+        let plain = generate(&[]);
+
+        let inspected = generate(&[
+            BackendArtifactKind::UnoptimizedBackendIr,
+            BackendArtifactKind::BackendIr,
+        ]);
+
+        let objects = |artifacts: &[(BackendArtifactKind, Vec<u8>)]| {
+            artifacts
+                .iter()
+                .filter(|(kind, _)| *kind == BackendArtifactKind::RelocatableObject)
+                .map(|(_, bytes)| bytes.clone())
+                .collect::<Vec<_>>()
+        };
+
+        assert!(!objects(&plain).is_empty());
+        assert_eq!(objects(&plain), objects(&inspected));
+
+        let text = |kind| {
+            let (_, bytes) = inspected
+                .iter()
+                .find(|(candidate, _)| *candidate == kind)
+                .unwrap_or_else(|| panic!("{kind:?} must be published"));
+
+            String::from_utf8(bytes.clone()).expect("backend IR is text")
+        };
+
+        let unoptimized = text(BackendArtifactKind::UnoptimizedBackendIr);
+        let optimized = text(BackendArtifactKind::BackendIr);
+
+        assert_ne!(unoptimized, optimized);
+
+        let context = inkwell::context::Context::create();
+
+        for ir in [unoptimized, optimized] {
+            let terminated = ir.bytes().chain([0]).collect::<Vec<_>>();
+
+            let buffer = inkwell::memory_buffer::MemoryBuffer::create_from_memory_range(
+                &terminated,
+                "inspected LLVM text",
+            );
+
+            let module = context
+                .create_module_from_ir(buffer)
+                .expect("inspected LLVM text parses");
+
+            module.verify().expect("inspected LLVM text verifies");
+
+            assert!(module.get_function("bray_test_0").is_some());
         }
     }
 

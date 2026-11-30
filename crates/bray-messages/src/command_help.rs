@@ -177,7 +177,8 @@ pub const TEST_CATALOG: &str = "Publish the emitted test catalog with the native
 /// Describes requested build artifacts.
 pub const ARTIFACT: &str = "Emit ARTIFACT. Repeat to request multiple artifact kinds";
 /// Describes backend inspection artifacts.
-pub const INSPECTION_ARTIFACT: &str = "Retain and report backend ARTIFACT for inspection";
+pub const INSPECTION_ARTIFACT: &str =
+    "Retain and report backend ARTIFACT for inspection, one file per code generation unit";
 /// Describes package interface output.
 pub const EMIT_INTERFACE: &str = "Write the checked package interface to PATH";
 
@@ -203,7 +204,11 @@ pub const TARGET_AARCH64_MACOS: &str = "Apple silicon macOS";
 /// Describes an assembly artifact.
 pub const ARTIFACT_ASSEMBLY: &str = "Backend-generated assembly source";
 /// Describes textual backend IR.
-pub const ARTIFACT_BACKEND_IR: &str = "Backend textual intermediate representation";
+pub const ARTIFACT_BACKEND_IR: &str =
+    "Backend textual intermediate representation after backend optimization";
+/// Describes textual backend IR before backend optimization.
+pub const ARTIFACT_UNOPTIMIZED_BACKEND_IR: &str =
+    "Backend textual intermediate representation as translated, before backend optimization";
 /// Describes backend bitcode.
 pub const ARTIFACT_BACKEND_BITCODE: &str = "Backend binary intermediate representation";
 /// Describes a relocatable object.

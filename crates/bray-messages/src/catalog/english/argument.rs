@@ -15,7 +15,7 @@ mod value;
 
 #[cfg(test)]
 pub(super) use catalog::USER_FACING_SOURCES;
-pub(crate) use source::{format_source_location, format_source_span};
+pub(crate) use source::{format_english_artifact_kind, format_source_location, format_source_span};
 pub(crate) use value::format_value;
 
 #[cfg(test)]

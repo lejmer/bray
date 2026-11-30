@@ -170,6 +170,7 @@ pub(super) const fn permission_key(kind: ArtifactKind) -> &'static str {
         ArtifactKind::Executable | ArtifactKind::ExecutableModule => "executable",
         ArtifactKind::Assembly
         | ArtifactKind::BackendIr
+        | ArtifactKind::UnoptimizedBackendIr
         | ArtifactKind::BackendBitcode
         | ArtifactKind::RelocatableObject
         | ArtifactKind::DebugCompanion

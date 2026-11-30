@@ -489,20 +489,10 @@ fn target_outputs(
     artifacts: &[TargetOutputKind],
     configuration: &DriverProductConfiguration,
 ) -> TargetOutputDescription {
-    let inspections =
-        configuration
-            .inspections()
-            .iter()
-            .copied()
-            .map(|inspection| match inspection.artifact_kind() {
-                ArtifactKind::Assembly => TargetOutputKind::Assembly,
-                ArtifactKind::BackendIr => TargetOutputKind::BackendIr,
-                ArtifactKind::BackendBitcode => TargetOutputKind::BackendBitcode,
-                ArtifactKind::RelocatableObject => TargetOutputKind::RelocatableObject,
-                _ => {
-                    unreachable!("driver inspection selections cover only backend inspection kinds")
-                }
-            });
+    let inspections = configuration
+        .inspections()
+        .iter()
+        .map(|inspection| inspection.target_output_kind());
 
     TargetOutputDescription::for_native(target, artifacts.iter().copied().chain(inspections))
 }
@@ -520,7 +510,10 @@ fn emission_request(
     });
 
     let inspections = configuration.inspections().iter().copied().map(|artifact| {
-        RequestedArtifact::new(artifact.artifact_kind(), ArtifactRequirement::Optional)
+        RequestedArtifact::new(
+            ArtifactKind::from(artifact.target_output_kind()),
+            ArtifactRequirement::Optional,
+        )
     });
 
     let destination = configuration.managed_output_directory().map_or_else(

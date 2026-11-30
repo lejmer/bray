@@ -172,6 +172,7 @@ pub(crate) enum TackCommand {
         selection: TackSelection,
         configuration: TackBuildConfiguration,
         linker_map: bool,
+        inspections: Vec<bray_target::TargetOutputKind>,
     },
     Run {
         selection: TackSelection,

@@ -530,6 +530,8 @@ mod tests {
             "--require-capability",
             "performance-observation",
             "--inspect",
+            "unoptimized-backend-ir",
+            "--inspect",
             "backend-ir",
             "--artifact",
             "executable",
@@ -589,7 +591,10 @@ mod tests {
 
         assert_eq!(
             configuration.inspections(),
-            &[DriverInspectionArtifact::BackendIr]
+            &[
+                DriverInspectionArtifact::BackendIr,
+                DriverInspectionArtifact::UnoptimizedBackendIr,
+            ]
         );
 
         assert_eq!(configuration.output_root(), std::path::Path::new("out"));

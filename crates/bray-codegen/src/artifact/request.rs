@@ -11,8 +11,10 @@ pub enum BackendArtifactKind {
     RelocatableObject,
     /// Human-readable target assembly.
     Assembly,
-    /// Human-readable backend low-level IR.
+    /// Human-readable backend low-level IR after the backend optimization pipeline.
     BackendIr,
+    /// Human-readable backend low-level IR as translated, before backend optimization.
+    UnoptimizedBackendIr,
     /// Backend-owned binary IR or bitcode.
     BackendBitcode,
     /// Directly executable module that does not require native linking.
@@ -28,6 +30,7 @@ impl BackendArtifactKind {
             Self::RelocatableObject => DiagnosticArtifactKind::RelocatableObject,
             Self::Assembly => DiagnosticArtifactKind::Assembly,
             Self::BackendIr => DiagnosticArtifactKind::BackendIr,
+            Self::UnoptimizedBackendIr => DiagnosticArtifactKind::UnoptimizedBackendIr,
             Self::BackendBitcode => DiagnosticArtifactKind::BackendBitcode,
             Self::ExecutableModule => DiagnosticArtifactKind::ExecutableModule,
             Self::DebugCompanion => DiagnosticArtifactKind::DebugCompanion,

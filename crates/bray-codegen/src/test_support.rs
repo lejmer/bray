@@ -91,6 +91,45 @@ impl CodegenRequestFixture {
         self
     }
 
+    /// Returns the fixture with the selected optimization level.
+    pub fn with_optimization(mut self, optimization: OptimizationLevel) -> Self {
+        self.options = CodegenOptions::new(
+            optimization,
+            self.options.size_preference(),
+            self.options.debug_information(),
+            self.options.reproducibility(),
+            self.options.runtime_observations(),
+        );
+
+        self
+    }
+
+    /// Returns the fixture with optional inspection contributions beside its requested objects.
+    pub fn with_inspections(mut self, kinds: &[BackendArtifactKind]) -> Self {
+        let entries = self
+            .artifacts
+            .entries()
+            .iter()
+            .cloned()
+            .chain(kinds.iter().map(|&kind| {
+                BackendArtifactRequestEntry::new(
+                    BackendArtifactId::new(self.unit.key().clone(), kind, 0),
+                    BackendArtifactRequirement::Optional,
+                )
+            }))
+            .collect::<Vec<_>>();
+
+        self.artifacts = BackendArtifactRequest::new(
+            self.unit.key().clone(),
+            entries,
+            self.artifacts.debug_information(),
+            self.artifacts.linkable_artifact(),
+            self.artifacts.serialization(),
+        );
+
+        self
+    }
+
     /// Returns the fixture with one required and one optional summarized bitcode contribution.
     pub fn with_thin_lto_bitcode(mut self) -> Self {
         self.required_artifact = BackendArtifactId::new(

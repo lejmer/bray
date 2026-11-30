@@ -98,6 +98,7 @@ const fn artifact_mode(kind: ArtifactKind) -> u32 {
         ArtifactKind::Executable | ArtifactKind::ExecutableModule => 0o755,
         ArtifactKind::Assembly
         | ArtifactKind::BackendIr
+        | ArtifactKind::UnoptimizedBackendIr
         | ArtifactKind::BackendBitcode
         | ArtifactKind::RelocatableObject
         | ArtifactKind::DebugCompanion

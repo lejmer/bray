@@ -345,6 +345,7 @@ const fn artifact_matches_product(kind: ArtifactKind, product: ProductKind) -> b
         ArtifactKind::TestCatalog => matches!(product, ProductKind::Test),
         ArtifactKind::Assembly
         | ArtifactKind::BackendIr
+        | ArtifactKind::UnoptimizedBackendIr
         | ArtifactKind::BackendBitcode
         | ArtifactKind::RelocatableObject
         | ArtifactKind::DebugCompanion
@@ -380,6 +381,7 @@ fn request_requires_codegen_units(request: &EmissionRequest) -> bool {
                     | ArtifactKind::SharedLibrary
                     | ArtifactKind::Assembly
                     | ArtifactKind::BackendIr
+                    | ArtifactKind::UnoptimizedBackendIr
                     | ArtifactKind::BackendBitcode
                     | ArtifactKind::RelocatableObject
                     | ArtifactKind::DebugCompanion

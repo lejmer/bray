@@ -138,10 +138,11 @@ pub(super) fn format_english_artifact_digest(digest: &DiagnosticArtifactDigest) 
     formatted
 }
 
-pub(super) const fn format_english_artifact_kind(kind: DiagnosticArtifactKind) -> &'static str {
+pub(crate) const fn format_english_artifact_kind(kind: DiagnosticArtifactKind) -> &'static str {
     match kind {
         DiagnosticArtifactKind::Assembly => "assembly",
         DiagnosticArtifactKind::BackendIr => "backend IR",
+        DiagnosticArtifactKind::UnoptimizedBackendIr => "unoptimized backend IR",
         DiagnosticArtifactKind::BackendBitcode => "bitcode",
         DiagnosticArtifactKind::RelocatableObject => "relocatable object",
         DiagnosticArtifactKind::ExecutableModule => "executable module",

@@ -19,8 +19,8 @@ mod tests;
 
 pub(crate) use argument::{format_source_location, format_source_span, format_value};
 pub(crate) use build_progress::{
-    action as build_progress_action, fields as build_progress_fields,
-    heading as build_progress_heading, operation as build_progress_operation,
+    action as build_progress_action, artifact as build_progress_artifact,
+    fields as build_progress_fields, heading as build_progress_heading, operation as build_progress_operation,
     unit_count as build_progress_unit_count,
 };
 pub(crate) use diagnostics::{

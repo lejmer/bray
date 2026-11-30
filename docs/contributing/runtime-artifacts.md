@@ -6,7 +6,7 @@ first, and follow the [artifact storage rules](build-artifacts.md) when sharing 
 ## Build a bundle
 
 ```text
-cargo xtask runtime-artifact build --output <directory> [--target <triple>] [--profile <profile>]
+cargo xtask runtime-artifact build --output <directory> [--target <triple>] [--profile <profile>] [--inspect <artifact>]...
 ```
 
 The target defaults to the compiler host and the Cargo profile defaults to `release`. The command creates a
@@ -19,6 +19,22 @@ cargo xtask runtime-artifact build --output target/release/lib/bray/runtime
 
 The bundle records its source, dependency, compiler, profile, target, and packaging inputs. Repeated builds authenticate
 the metadata and every component archive, then reuse a current runtime without rebuilding it.
+
+## Inspect generated runtime code
+
+`--inspect <artifact>` retains backend inspection files for every code generation unit of the Bray runtime products. It
+accepts the artifacts that `bray build --inspect` accepts and can be repeated. An inspected build always rebuilds the
+runtime, because the files come from code generation. Each product keeps its files in the release product directory of
+the runtime workspace, such as `runtime/build/x86-64-linux/release/bray_runtime_bootstrap`. That is the directory that
+`bray build --release` uses for the product, and the files are named as in a
+[project build](../tools/bray.md#inspect-generated-code).
+For example, this keeps the IR of the bootstrap before and after the LLVM pipeline:
+
+```text
+cargo xtask runtime-artifact build --output target/release/lib/bray/runtime --inspect unoptimized-backend-ir --inspect backend-ir
+```
+
+`smoke-test` accepts the same option after `--output`.
 
 ## Verify packaging and native linking
 

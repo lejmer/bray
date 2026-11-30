@@ -16,7 +16,10 @@ pub(crate) fn serialize_artifact(
         BackendArtifactKind::Assembly => machine
             .serialize(module, FileType::Assembly)
             .map_err(|failure| artifact_serialization_failure(kind, failure))?,
-        BackendArtifactKind::BackendIr => module.print_to_string().to_bytes().to_vec(),
+        // The caller selects the module state. Unoptimized IR is printed before the pipeline runs.
+        BackendArtifactKind::BackendIr | BackendArtifactKind::UnoptimizedBackendIr => {
+            module.print_to_string().to_bytes().to_vec()
+        }
         BackendArtifactKind::BackendBitcode => bitcode_bytes(module),
         BackendArtifactKind::ExecutableModule | BackendArtifactKind::DebugCompanion => {
             return Err(CodegenFailure::UnsupportedArtifact(kind));
