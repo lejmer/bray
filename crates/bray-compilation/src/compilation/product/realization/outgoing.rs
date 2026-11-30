@@ -425,26 +425,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
 "#,
         );
 
-        let lowered = compilation
-            .lowered_unit(crate::test_support::source_function_body_key(
-                &compilation,
-                "abandon",
-            ))
-            .expect("fixture callable must lower successfully");
-
-        assert!(!lowered.diagnostics().has_errors(), "{lowered:?}");
-
-        let owner = lowered
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR")
-            .storages()
-            .iter()
-            .find(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::Parameter(0)))
-            .expect("fixture lookup must find its expected value")
-            .ty();
+        let owner = crate::test_support::source_function_parameter_type(&compilation, "abandon");
 
         compilation
             .state
@@ -516,26 +497,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
                 "{source}: {certified:#?}"
             );
 
-            let disposal = compilation
-                .lowered_unit(crate::test_support::source_function_body_key(
-                    &compilation,
-                    "dispose",
-                ))
-                .expect("fixture callable must lower successfully");
-
-            assert!(!disposal.diagnostics().has_errors(), "{disposal:#?}");
-
-            let ty = disposal
-                .value()
-                .as_ref()
-                .expect("fixture optional value must be present")
-                .mir()
-                .expect("fixture instance must retain its MIR")
-                .storages()
-                .iter()
-                .find(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::Parameter(0)))
-                .expect("authorized consumer retains its owner parameter")
-                .ty();
+            let ty = crate::test_support::source_function_parameter_type(&compilation, "dispose");
 
             assert_eq!(
                 compilation
@@ -889,26 +851,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
         "#,
         );
 
-        let lowered = compilation
-            .lowered_unit(crate::test_support::source_function_body_key(
-                &compilation,
-                "probe",
-            ))
-            .expect("production lease consumer must lower");
-
-        assert!(!lowered.diagnostics().has_errors(), "{lowered:#?}");
-
-        let ty = lowered
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR")
-            .storages()
-            .iter()
-            .find(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::Parameter(0)))
-            .expect("consumer must retain its lease parameter")
-            .ty();
+        let ty = crate::test_support::source_function_parameter_type(&compilation, "probe");
 
         assert_eq!(
             compilation

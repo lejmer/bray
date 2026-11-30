@@ -2545,26 +2545,7 @@ fn imported_total_cleanup_certification_preserves_the_entry_domain() {
 
             assert!(!bound.diagnostics().has_errors(), "{bound:#?}");
 
-            let lowered = application
-                .lowered_unit(crate::test_support::source_function_body_key(
-                    application,
-                    "dispose",
-                ))
-                .expect("fixture callable must lower successfully");
-
-            assert!(!lowered.diagnostics().has_errors(), "{lowered:#?}");
-
-            let ty = lowered
-                .value()
-                .as_ref()
-                .expect("fixture optional value must be present")
-                .mir()
-                .expect("fixture instance must retain its MIR")
-                .storages()
-                .iter()
-                .find(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::Parameter(0)))
-                .expect("fixture lookup must find its expected value")
-                .ty();
+            let ty = crate::test_support::source_function_parameter_type(application, "dispose");
 
             let cancellation = crate::CancellationToken::new();
 
