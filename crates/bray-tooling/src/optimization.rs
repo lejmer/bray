@@ -1,13 +1,13 @@
 use std::ffi::OsString;
-use std::fs::File;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use bray_base::Cancellation;
 use bray_codegen::{
-    ArtifactContent, BackendBitcodeOptimizationOutcome, BackendBitcodeOptimizer, CodeGenerator,
-    CodeGeneratorRegistry, CodegenConfiguration, CodegenFailure,
+    ArtifactContent, BackendArtifactKind, BackendBitcodeOptimizationOutcome,
+    BackendBitcodeOptimizer, CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration,
+    CodegenFailure,
 };
 use bray_codegen_llvm::LlvmCodeGenerator;
 use bray_compilation::{Compilation, CompilationRequest};
@@ -50,11 +50,11 @@ pub fn load_llvm_compilation(
 
 pub(super) struct NativeBitcodeOptimizer {
     program: PathBuf,
-    host: Arc<NativeExternalToolHost>,
+    host: Arc<dyn ExternalToolHost>,
 }
 
 impl NativeBitcodeOptimizer {
-    pub(super) const fn new(program: PathBuf, host: Arc<NativeExternalToolHost>) -> Self {
+    pub(super) fn new(program: PathBuf, host: Arc<dyn ExternalToolHost>) -> Self {
         Self { program, host }
     }
 }
@@ -69,29 +69,33 @@ impl BackendBitcodeOptimizer for NativeBitcodeOptimizer {
             return Ok(BackendBitcodeOptimizationOutcome::Cancelled);
         }
 
-        let directory = tempfile::tempdir().map_err(CodegenFailure::backend_library)?;
-        let input = directory.path().join("input.bc");
-        let output = directory.path().join("summarized.bc");
+        let bitcode = bitcode
+            .read_shared()
+            .map_err(|error| CodegenFailure::ArtifactRead {
+                artifact: BackendArtifactKind::BackendBitcode,
+                operation: error.operation(),
+                kind: error.source().map_or(io::ErrorKind::Other, io::Error::kind),
+            })?;
 
-        write_artifact(bitcode, &input).map_err(CodegenFailure::backend_library)?;
-
+        // The bitcode streams through `opt` so no scratch file is written.
         let invocation = ExternalToolInvocation::try_new(
             self.program.clone(),
             [
-                input.into_os_string(),
+                OsString::from("-"),
                 OsString::from("-module-summary"),
                 OsString::from("-module-hash"),
                 OsString::from("-o"),
-                output.clone().into_os_string(),
+                OsString::from("-"),
             ],
             [],
             None,
             [],
         )
-        .map_err(CodegenFailure::invalid_configuration)?;
+        .map_err(CodegenFailure::invalid_configuration)?
+        .with_standard_input(bitcode);
 
-        match self.host.run(&invocation, cancellation) {
-            Ok(output) if output.success() => {}
+        let output = match self.host.run(&invocation, cancellation) {
+            Ok(output) if output.success() => output,
             Err(ExternalToolFailure::Cancelled) => {
                 return Ok(BackendBitcodeOptimizationOutcome::Cancelled);
             }
@@ -108,17 +112,11 @@ impl BackendBitcodeOptimizer for NativeBitcodeOptimizer {
             Err(error) => {
                 return Err(CodegenFailure::backend_library(format!("{error:?}")));
             }
-        }
+        };
 
-        if cancellation.is_cancelled() {
-            return Ok(BackendBitcodeOptimizationOutcome::Cancelled);
-        }
-
-        let bytes = std::fs::read(output).map_err(CodegenFailure::backend_library)?;
-
-        let content = ArtifactContent::try_memory(bytes).map_err(|cause| {
+        let content = ArtifactContent::try_memory(output.standard_output()).map_err(|cause| {
             CodegenFailure::InvalidArtifactContent {
-                artifact: bray_codegen::BackendArtifactKind::BackendBitcode,
+                artifact: BackendArtifactKind::BackendBitcode,
                 cause,
             }
         })?;
@@ -127,15 +125,88 @@ impl BackendBitcodeOptimizer for NativeBitcodeOptimizer {
     }
 }
 
-fn write_artifact(content: &ArtifactContent, destination: &std::path::Path) -> io::Result<()> {
-    let mut destination = File::create(destination)?;
+#[cfg(test)]
+mod tests {
+    use std::num::NonZeroUsize;
+    use std::sync::{Arc, Mutex};
 
-    let mut source = content.open_reader().map_err(|error| {
-        io::Error::new(
-            error.source().map_or(io::ErrorKind::Other, io::Error::kind),
-            "artifact content is unavailable",
-        )
-    })?;
+    use bray_base::Cancellation;
+    use bray_codegen::{ArtifactContent, BackendBitcodeOptimizationOutcome, BackendBitcodeOptimizer};
+    use bray_linker::{
+        ExternalToolFailure, ExternalToolHost, ExternalToolInvocation, ExternalToolOutput,
+        ExternalToolProcessBudget, NativeExternalToolHost,
+    };
 
-    io::copy(&mut source, &mut destination).map(|_| ())
+    use super::NativeBitcodeOptimizer;
+    use crate::toolchain::llvm_tool_path;
+
+    /// Runs the native host while retaining each invocation for inspection.
+    struct RecordingHost {
+        native: NativeExternalToolHost,
+        invocations: Mutex<Vec<ExternalToolInvocation>>,
+    }
+
+    impl ExternalToolHost for RecordingHost {
+        fn run(
+            &self,
+            invocation: &ExternalToolInvocation,
+            cancellation: &dyn Cancellation,
+        ) -> Result<ExternalToolOutput, ExternalToolFailure> {
+            self.invocations
+                .lock()
+                .expect("recorded invocations must be available")
+                .push(invocation.clone());
+
+            self.native.run(invocation, cancellation)
+        }
+    }
+
+    #[test]
+    fn thin_lto_summary_streams_through_the_optimizer_without_scratch_files() {
+        let program = llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::Optimizer)
+            .unwrap_or_else(|error| panic!("LLVM optimizer must be available: {error:?}"));
+
+        let host = Arc::new(RecordingHost {
+            native: NativeExternalToolHost::new(ExternalToolProcessBudget::new(NonZeroUsize::MIN)),
+            invocations: Mutex::new(Vec::new()),
+        });
+
+        let optimizer = NativeBitcodeOptimizer::new(program, Arc::clone(&host) as Arc<dyn ExternalToolHost>);
+
+        // `opt` reads textual IR from standard input in the same way as bitcode.
+        let module = ArtifactContent::try_memory(b"define void @f() {\n  ret void\n}\n".as_slice())
+            .unwrap_or_else(|error| panic!("test module content must be valid: {error:?}"));
+
+        let outcome = optimizer
+            .add_thin_lto_summary(&module, &|| false)
+            .unwrap_or_else(|error| panic!("ThinLTO summary must complete: {error:?}"));
+
+        let BackendBitcodeOptimizationOutcome::Complete(content) = outcome else {
+            panic!("uncancelled ThinLTO summary must complete");
+        };
+
+        let bytes = content
+            .read_shared()
+            .unwrap_or_else(|error| panic!("summarized bitcode must be readable: {error:?}"));
+
+        assert!(bytes.starts_with(b"BC\xC0\xDE"), "the summary output must be bitcode");
+
+        let invocations = host
+            .invocations
+            .lock()
+            .expect("recorded invocations must be available");
+
+        let [invocation] = invocations.as_slice() else {
+            panic!("one optimizer invocation must run: {invocations:?}");
+        };
+
+        assert_eq!(
+            invocation.arguments(),
+            ["-", "-module-summary", "-module-hash", "-o", "-"],
+            "the optimizer must read and write standard streams instead of files"
+        );
+
+        assert!(invocation.response_files().is_empty());
+        assert!(invocation.current_directory().is_none());
+    }
 }

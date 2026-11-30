@@ -44,4 +44,9 @@ pub enum ExternalToolFailure {
         /// Stable host I/O failure category.
         kind: io::ErrorKind,
     },
+    /// Writing the supplied standard input failed before the tool closed it.
+    InputDelivery {
+        /// Stable host I/O failure category.
+        kind: io::ErrorKind,
+    },
 }

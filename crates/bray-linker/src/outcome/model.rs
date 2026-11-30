@@ -545,6 +545,14 @@ impl LinkOutcome {
                     kind,
                 ),
             ),
+            ExternalToolFailure::InputDelivery { kind } => Self::failed_with_diagnostics(
+                LinkFailure::Invocation,
+                external_tool_io_diagnostics(
+                    plan,
+                    DiagnosticExternalToolOperation::StandardInputDelivery,
+                    kind,
+                ),
+            ),
         }
     }
 

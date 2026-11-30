@@ -28,6 +28,7 @@ pub(crate) const fn format_english_external_tool_operation(
         DiagnosticExternalToolOperation::SocketSend => "send socket data",
         DiagnosticExternalToolOperation::StandardOutputPipe => "open the standard-output pipe",
         DiagnosticExternalToolOperation::StandardErrorPipe => "open the standard-error pipe",
+        DiagnosticExternalToolOperation::StandardInputDelivery => "write standard input",
         DiagnosticExternalToolOperation::StandardOutputCapture => "read standard output",
         DiagnosticExternalToolOperation::StandardErrorCapture => "read standard error",
         DiagnosticExternalToolOperation::StandardOutputReader => "join the standard-output reader",
