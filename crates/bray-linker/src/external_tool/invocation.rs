@@ -57,6 +57,7 @@ pub struct ExternalToolInvocation {
     environment: Arc<[(OsString, OsString)]>,
     current_directory: Option<PathBuf>,
     response_files: Arc<[ExternalToolResponseFile]>,
+    standard_input: Option<Arc<[u8]>>,
 }
 
 impl ExternalToolInvocation {
@@ -90,7 +91,16 @@ impl ExternalToolInvocation {
             environment,
             current_directory,
             response_files,
+            standard_input: None,
         })
+    }
+
+    /// Supplies these exact bytes as the tool's standard input, which otherwise reads nothing.
+    #[must_use]
+    pub fn with_standard_input(mut self, input: impl Into<Arc<[u8]>>) -> Self {
+        self.standard_input = Some(input.into());
+
+        self
     }
 
     /// Returns the exact native executable path.
@@ -116,6 +126,11 @@ impl ExternalToolInvocation {
     /// Returns response files in canonical path order.
     pub fn response_files(&self) -> &[ExternalToolResponseFile] {
         &self.response_files
+    }
+
+    /// Returns the bytes delivered as standard input, when the tool reads any.
+    pub fn standard_input(&self) -> Option<&[u8]> {
+        self.standard_input.as_deref()
     }
 }
 

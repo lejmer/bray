@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use bray_base::Cancellation;
 use bray_platform::{
-    NativeChildProcess, NativeExitStatus, NativePipeReader, NativeProcessCommand, NativeStdio,
+    NativeChildProcess, NativeExitStatus, NativePipeReader, NativePipeWriter, NativeProcessCommand,
+    NativeStdio,
 };
 
 use super::{
@@ -60,8 +61,14 @@ impl NativeExternalToolHost {
             command.current_dir(directory);
         }
 
+        let stdin = if invocation.standard_input().is_some() {
+            NativeStdio::Piped
+        } else {
+            NativeStdio::Null
+        };
+
         command
-            .stdin(NativeStdio::Null)
+            .stdin(stdin)
             .stdout(NativeStdio::Piped)
             .stderr(NativeStdio::Piped);
 
@@ -71,7 +78,7 @@ impl NativeExternalToolHost {
 
         let mut child = command.spawn().map_err(ExternalToolFailure::Process)?;
 
-        capture_output(&mut child, cancellation)
+        capture_output(&mut child, invocation.standard_input(), cancellation)
     }
 }
 
@@ -112,8 +119,21 @@ impl ExternalToolHost for NativeExternalToolHost {
 
 fn capture_output(
     child: &mut NativeChildProcess,
+    input: Option<&[u8]>,
     cancellation: &dyn Cancellation,
 ) -> Result<ExternalToolOutput, ExternalToolFailure> {
+    let stdin = input.map(|input| {
+        let Some(stdin) = child.take_stdin() else {
+            let cleanup = terminate_and_reap(child);
+
+            panic!(
+                "spawned native tool must retain its configured StandardInput pipe: cleanup={cleanup:?}"
+            );
+        };
+
+        (stdin, input)
+    });
+
     let Some(stdout) = child.take_stdout() else {
         let cleanup = terminate_and_reap(child);
 
@@ -131,6 +151,8 @@ fn capture_output(
     };
 
     thread::scope(|scope| {
+        let stdin_writer = stdin.map(|(stdin, input)| scope.spawn(move || write_input(stdin, input)));
+
         let stdout_reader =
             scope.spawn(move || read_output(stdout, ExternalToolStream::StandardOutput));
 
@@ -138,10 +160,14 @@ fn capture_output(
             scope.spawn(move || read_output(stderr, ExternalToolStream::StandardError));
 
         let status = wait_for_process(child, cancellation);
-        let stdout = join_output(stdout_reader);
-        let stderr = join_output(stderr_reader);
+        let delivery = stdin_writer.map_or(Ok(()), join_thread);
+        let stdout = join_thread(stdout_reader);
+        let stderr = join_thread(stderr_reader);
 
         let status = status?;
+
+        delivery?;
+
         let stdout = stdout?;
         let stderr = stderr?;
 
@@ -156,6 +182,16 @@ fn capture_output(
             stderr,
         ))
     })
+}
+
+fn write_input(mut writer: NativePipeWriter, input: &[u8]) -> Result<(), ExternalToolFailure> {
+    // Dropping the writer closes the pipe so the tool observes the end of its input.
+    match writer.write_all(input) {
+        Ok(()) => Ok(()),
+        // The tool stopped reading early, and its exit status reports why.
+        Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
+        Err(error) => Err(ExternalToolFailure::InputDelivery { kind: error.kind() }),
+    }
 }
 
 fn read_output(
@@ -174,10 +210,10 @@ fn read_output(
     Ok(output)
 }
 
-fn join_output(
-    reader: thread::ScopedJoinHandle<'_, Result<Vec<u8>, ExternalToolFailure>>,
-) -> Result<Vec<u8>, ExternalToolFailure> {
-    reader
+fn join_thread<Value>(
+    thread: thread::ScopedJoinHandle<'_, Result<Value, ExternalToolFailure>>,
+) -> Result<Value, ExternalToolFailure> {
+    thread
         .join()
         .unwrap_or_else(|payload| std::panic::resume_unwind(payload))
 }
@@ -337,7 +373,7 @@ mod tests {
             std::thread::scope(|scope| {
                 let reader = scope.spawn(|| std::panic::panic_any(21_u64));
 
-                super::join_output(reader)
+                super::join_thread::<()>(reader)
             })
         })
         .expect_err("compiler invariant must panic");

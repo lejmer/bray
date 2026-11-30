@@ -1037,6 +1037,23 @@ impl<'project> ProjectCompiler<'project> {
             })
     }
 
+    /// Begins private managed storage for running the planned test product's host.
+    pub(crate) fn test_host_scratch(
+        &self,
+        planned: &PlannedProduct,
+    ) -> Result<bray_emitter::ManagedOperation, DiagnosticBag> {
+        let product = self.project_product(planned)?;
+        let output_root = self.graph.output_root().beneath(self.workspace_root);
+
+        bray_emitter::ManagedOperation::begin(
+            &output_root,
+            product.identity(),
+            planned.target(),
+            &|| false,
+        )
+        .map_err(storage_diagnostics)
+    }
+
     fn managed_destination(
         &self,
         product: &ProjectProduct,

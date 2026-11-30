@@ -153,10 +153,21 @@ impl<'planner> PlanBuilder<'planner> {
         &mut self,
         requested: RequestedArtifact,
     ) -> Result<(), EmissionPlanningError> {
+        let producer = self.compiler_artifact_producer(requested.kind());
+
+        // A link transaction stages its inputs and outputs in managed storage.
+        if matches!(producer, ArtifactProducer::Linker(_))
+            && !matches!(
+                self.request.destination(),
+                RequestedArtifactDestination::FilesystemDirectory(_)
+            )
+        {
+            return Err(EmissionPlanningError::ManagedProductDestinationRequired);
+        }
+
         let id = self.next_artifact_id(requested.kind())?;
         let role = compiler_artifact_role(requested.kind());
         let destination = self.published_destination(&id, None, role)?;
-        let producer = self.compiler_artifact_producer(requested.kind());
 
         self.artifacts.push(PlannedArtifact::new(
             id,
@@ -548,7 +559,7 @@ mod tests {
     };
     use crate::{
         ArtifactKind, ArtifactRequirement, BackendEmissionPolicy, EmissionBackend,
-        ManagedArtifactPath, OutputSink, PlannedArtifactDestination, ProductKind,
+        ManagedArtifactPath, OutputSink, OutputSinkId, PlannedArtifactDestination, ProductKind,
         RequestedArtifact, RequestedArtifactDestination,
     };
 
@@ -651,6 +662,37 @@ mod tests {
         );
 
         assert_eq!(first_plan.staged_artifacts().count(), 2);
+    }
+
+    #[test]
+    fn linked_artifacts_require_managed_storage() {
+        let planner = planner(
+            backend_capabilities(),
+            [codegen_unit_key(1)],
+            backend_policy(Some(LinkableArtifactKind::RelocatableObject)),
+        );
+
+        let sink = OutputSinkId::try_new("test.linked")
+            .unwrap_or_else(|| panic!("test sink identity must be valid"));
+
+        for destination in [
+            RequestedArtifactDestination::Memory(sink.clone()),
+            RequestedArtifactDestination::Stream(sink),
+        ] {
+            let request = emission_request_for(
+                ProductKind::Executable,
+                destination,
+                [RequestedArtifact::new(
+                    ArtifactKind::Executable,
+                    ArtifactRequirement::Required,
+                )],
+            );
+
+            assert_eq!(
+                planner.plan(request),
+                Err(EmissionPlanningError::ManagedProductDestinationRequired)
+            );
+        }
     }
 
     #[test]

@@ -30,7 +30,7 @@ pub(super) fn run_host(
     admission: &TestAdmission,
     location: &HostLocation,
 ) -> TestInvocationResult {
-    let Ok(result_path) = result_path() else {
+    let Ok(result_path) = result_path(&location.scratch) else {
         return infrastructure_result(admission);
     };
 
@@ -459,8 +459,8 @@ fn empty_stream(capture: TestCapturePolicy) -> CapturedStream {
     }
 }
 
-fn result_path() -> Result<PathBuf, ()> {
-    let file = tempfile::NamedTempFile::new().map_err(|_| ())?;
+fn result_path(scratch: &Path) -> Result<PathBuf, ()> {
+    let file = tempfile::NamedTempFile::new_in(scratch).map_err(|_| ())?;
 
     let (_, path) = file.keep().map_err(|_| ())?;
 
@@ -513,6 +513,9 @@ mod tests {
         let directory = bray_testing::temporary_directory();
         let source = directory.path().join("host.rs");
         let executable = directory.path().join("host.exe");
+        let scratch = directory.path().join("scratch");
+
+        std::fs::create_dir(&scratch).expect("create host scratch directory");
 
         std::fs::write(&source, HOST).expect("write native host fixture");
 
@@ -539,6 +542,7 @@ mod tests {
                 executable,
                 entry: TestCatalogEntryId::new(0),
                 catalog_digest: TestCatalogDigest::from_bytes([4; 32]),
+                scratch,
             },
         )
     }
@@ -677,6 +681,35 @@ mod tests {
 
             assert_reports(result, TestHostTermination::Signal { signal: 6 });
         }
+    }
+
+    #[test]
+    fn result_files_stay_in_the_host_scratch_directory() {
+        let (directory, location) = fixture("record");
+
+        let result = run_host(directory.path(), &captured_admission(), &location);
+
+        let TestOutcome::InfrastructureFailed(failure) = result.outcome() else {
+            panic!("a host without a terminal result must fail");
+        };
+
+        assert_eq!(failure.kind(), TestInfrastructureFailureKind::MissingOutcome);
+
+        let recorded = std::fs::read_to_string(directory.path().join("result-path"))
+            .expect("host records its result path");
+
+        assert_eq!(
+            std::path::Path::new(&recorded).parent(),
+            Some(location.scratch.as_path())
+        );
+
+        assert!(
+            std::fs::read_dir(&location.scratch)
+                .expect("scratch directory remains readable")
+                .next()
+                .is_none(),
+            "the runner removes the result file after reading it"
+        );
     }
 
     #[test]

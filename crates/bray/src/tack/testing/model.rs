@@ -6,6 +6,7 @@ use bray_base::StableDigestHasher;
 use bray_diagnostics::{
     DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
 };
+use bray_emitter::ManagedOperation;
 use bray_test_protocol::{
     TestCatalog, TestCatalogDecodeError, TestCatalogDigest, TestCatalogEntryId, TestProtocolError,
     decode_test_catalog, protocol_version,
@@ -17,16 +18,19 @@ struct TestHostPublicationIdentity {
     executable: [u8; 32],
 }
 
+/// A published test host and the managed scratch storage that its runs write into.
 pub(crate) struct BuiltTestHost {
     executable: PathBuf,
     catalog_path: PathBuf,
     publication: TestHostPublicationIdentity,
+    scratch: ManagedOperation,
 }
 
 impl BuiltTestHost {
     pub(crate) fn try_new(
         executable: PathBuf,
         catalog_path: PathBuf,
+        scratch: ManagedOperation,
     ) -> Result<Self, DiagnosticProjectCommandFailure> {
         let (_, publication) = read_host(&executable, &catalog_path)?;
 
@@ -34,6 +38,7 @@ impl BuiltTestHost {
             executable,
             catalog_path,
             publication,
+            scratch,
         })
     }
 
@@ -56,6 +61,7 @@ impl BuiltTestHost {
             executable: self.executable,
             catalog,
             digest: publication.catalog,
+            scratch: self.scratch,
         })
     }
 }
@@ -64,6 +70,7 @@ pub(super) struct LoadedTestHost {
     pub(super) executable: PathBuf,
     pub(super) catalog: TestCatalog,
     pub(super) digest: TestCatalogDigest,
+    pub(super) scratch: ManagedOperation,
 }
 
 #[derive(Clone)]
@@ -71,6 +78,8 @@ pub(super) struct HostLocation {
     pub(super) executable: PathBuf,
     pub(super) entry: TestCatalogEntryId,
     pub(super) catalog_digest: TestCatalogDigest,
+    /// Private directory of the host's managed operation, which receives result files.
+    pub(super) scratch: PathBuf,
 }
 
 fn read_host(
@@ -145,7 +154,7 @@ fn read_host(
 mod tests {
     use std::path::Path;
 
-    use super::super::test_support::write_empty_test_host;
+    use super::super::test_support::{scratch_operation, write_empty_test_host};
     use super::BuiltTestHost;
     use crate::tack::error::operation_diagnostics;
     use bray_diagnostics::{
@@ -159,7 +168,7 @@ mod tests {
 
         let (executable, catalog_path) = write_empty_test_host(directory.path());
 
-        let host = BuiltTestHost::try_new(executable.clone(), catalog_path)
+        let host = BuiltTestHost::try_new(executable.clone(), catalog_path, scratch_operation(directory.path()))
             .unwrap_or_else(|failure| panic!("valid publication: {failure:?}"));
 
         std::fs::write(&executable, b"host-two").expect("replacement executable");
@@ -178,7 +187,7 @@ mod tests {
                 let (executable, catalog_path) = write_empty_test_host(directory.path());
 
                 let host = after_publication.then(|| {
-                    BuiltTestHost::try_new(executable.clone(), catalog_path.clone())
+                    BuiltTestHost::try_new(executable.clone(), catalog_path.clone(), scratch_operation(directory.path()))
                         .unwrap_or_else(|failure| panic!("valid publication: {failure:?}"))
                 });
 
@@ -189,7 +198,7 @@ mod tests {
 
                 let failure = match host {
                     Some(host) => host.load().err(),
-                    None => BuiltTestHost::try_new(executable.clone(), catalog_path.clone()).err(),
+                    None => BuiltTestHost::try_new(executable.clone(), catalog_path.clone(), scratch_operation(directory.path())).err(),
                 }
                 .expect("missing host file must remain an operational failure");
 
@@ -223,7 +232,7 @@ mod tests {
 
             let (executable, catalog_path) = write_empty_test_host(directory.path());
 
-            let host = BuiltTestHost::try_new(executable, catalog_path.clone())
+            let host = BuiltTestHost::try_new(executable, catalog_path.clone(), scratch_operation(directory.path()))
                 .unwrap_or_else(|failure| panic!("valid publication: {failure:?}"));
 
             let actual = bray_test_protocol::protocol_version() + 1;

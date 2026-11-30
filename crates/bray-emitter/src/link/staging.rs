@@ -20,7 +20,7 @@ const LINK_TRANSACTION_PREFIX: &str = ".bray-link-transaction-";
 /// Transactional emitter-owned storage for one native link operation.
 pub struct LinkStaging {
     _transaction: TempDir,
-    _operation: Option<crate::ManagedOperation>,
+    _operation: crate::ManagedOperation,
     inputs: Arc<[StagedArtifact]>,
     outputs: Arc<[LinkOutputStaging]>,
 }
@@ -48,11 +48,13 @@ impl LinkStaging {
             .first()
             .ok_or(LinkStagingError::MissingArtifacts)?;
 
-        let transaction = transaction_directory(
-            plan,
-            transaction_owner,
-            operation.as_ref().map(crate::ManagedOperation::directory),
-        )?;
+        let transaction = Builder::new()
+            .prefix(LINK_TRANSACTION_PREFIX)
+            .tempdir_in(operation.directory())
+            .map_err(|error| LinkStagingError::Create {
+                artifact: transaction_owner.id().clone(),
+                kind: error.kind(),
+            })?;
 
         let mut inputs = Vec::new();
 
@@ -361,32 +363,21 @@ fn reserve_output(
         return Err(LinkStagingError::Cancelled);
     }
 
-    let suffix = match planned.destination() {
-        PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem { artifact, .. }) => {
-            artifact
-                .to_path_buf()
-                .file_name()
-                .filter(|name| !name.is_empty())
-                .map(ToOwned::to_owned)
-                .ok_or_else(|| LinkStagingError::InvalidStagingPath(planned.id().clone()))?
-        }
-        PlannedArtifactDestination::Publish(OutputSink::Filesystem(destination)) => destination
-            .file_name()
-            .filter(|name| !name.is_empty())
-            .map(ToOwned::to_owned)
-            .ok_or_else(|| LinkStagingError::InvalidStagingPath(planned.id().clone()))?,
-        PlannedArtifactDestination::Publish(OutputSink::Memory { .. } | OutputSink::Stream(_)) => {
-            format!(
-                "{}-{}",
-                planned.id().kind().machine_key(),
-                planned.id().ordinal()
-            )
-            .into()
-        }
-        PlannedArtifactDestination::Stage => {
-            return Err(LinkStagingError::UnsupportedOutput(planned.id().clone()));
-        }
+    let PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem { artifact, .. }) =
+        planned.destination()
+    else {
+        panic!(
+            "planning publishes linked artifact {:?} to managed storage",
+            planned.id()
+        );
     };
+
+    let suffix = artifact
+        .to_path_buf()
+        .file_name()
+        .filter(|name| !name.is_empty())
+        .map(ToOwned::to_owned)
+        .ok_or_else(|| LinkStagingError::InvalidStagingPath(planned.id().clone()))?;
 
     let directory = transaction.join(format!(
         "output-{}-{}",
@@ -403,48 +394,6 @@ fn reserve_output(
     })?;
 
     Ok(directory.join(suffix))
-}
-
-fn transaction_directory(
-    plan: &EmissionPlan,
-    owner: &PlannedArtifact,
-    managed_metadata: Option<&Path>,
-) -> Result<TempDir, LinkStagingError> {
-    let mut builder = Builder::new();
-
-    builder.prefix(LINK_TRANSACTION_PREFIX);
-
-    let filesystem_parent = plan.artifacts().iter().find_map(|artifact| {
-        if !matches!(artifact.producer(), ArtifactProducer::Linker(_)) {
-            return None;
-        }
-
-        let PlannedArtifactDestination::Publish(OutputSink::Filesystem(destination)) =
-            artifact.destination()
-        else {
-            return None;
-        };
-
-        Some(
-            destination
-                .parent()
-                .filter(|path| !path.as_os_str().is_empty())
-                .unwrap_or_else(|| Path::new(".")),
-        )
-    });
-
-    let directory = if let Some(managed_metadata) = managed_metadata {
-        builder.tempdir_in(managed_metadata)
-    } else if let Some(filesystem_parent) = filesystem_parent {
-        builder.tempdir_in(filesystem_parent)
-    } else {
-        builder.tempdir()
-    };
-
-    directory.map_err(|error| LinkStagingError::Create {
-        artifact: owner.id().clone(),
-        kind: error.kind(),
-    })
 }
 
 fn transaction_input_name(artifact: &ArtifactId) -> String {
@@ -464,8 +413,8 @@ fn transaction_input_name(artifact: &ArtifactId) -> String {
 fn managed_operation(
     plan: &EmissionPlan,
     cancellation: &dyn Cancellation,
-) -> Result<Option<crate::ManagedOperation>, LinkStagingError> {
-    let Some(root) = plan
+) -> Result<crate::ManagedOperation, LinkStagingError> {
+    let root = plan
         .published_artifacts()
         .find_map(|artifact| match artifact.destination() {
             PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem { root, .. }) => {
@@ -473,19 +422,15 @@ fn managed_operation(
             }
             _ => None,
         })
-    else {
-        return Ok(None);
-    };
+        .expect("planning publishes linked artifacts to managed storage");
 
-    crate::ManagedOperation::for_plan(root, plan, cancellation)
-        .map(Some)
-        .map_err(|error| {
-            if matches!(error.kind(), crate::StorageErrorKind::Cancelled) {
-                LinkStagingError::Cancelled
-            } else {
-                LinkStagingError::Storage(Box::new(error))
-            }
-        })
+    crate::ManagedOperation::for_plan(root, plan, cancellation).map_err(|error| {
+        if matches!(error.kind(), crate::StorageErrorKind::Cancelled) {
+            LinkStagingError::Cancelled
+        } else {
+            LinkStagingError::Storage(Box::new(error))
+        }
+    })
 }
 
 const fn linked_kind(kind: ArtifactKind) -> Option<LinkedArtifactKind> {

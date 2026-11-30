@@ -54,6 +54,12 @@ fn main() {
         std::process::abort();
     }
 
+    if mode == "record" {
+        let result = std::env::var_os("BRAY_TEST_RESULT_PATH").expect("result path");
+
+        std::fs::write("result-path", result.to_string_lossy().as_bytes()).expect("record result path");
+    }
+
     if mode == "malformed" {
         std::fs::write(std::env::var_os("BRAY_TEST_RESULT_PATH").expect("result path"), b"not a host result")
             .expect("malformed terminal result");
@@ -65,5 +71,5 @@ fn main() {
         }
     }
 
-    std::process::exit(if mode == "missing" || mode == "malformed" { 0 } else { 37 });
+    std::process::exit(if mode == "missing" || mode == "malformed" || mode == "record" { 0 } else { 37 });
 }

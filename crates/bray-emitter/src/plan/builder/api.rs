@@ -127,7 +127,7 @@ pub enum EmissionPlanningError {
     InvalidExplicitFileName,
     /// An explicit filesystem output name conflicts with target suffix policy.
     ExplicitOutputSuffixMismatch(ArtifactKind),
-    /// A product or companion artifact selected an independent filesystem file.
+    /// A product, companion or linked artifact selected a destination outside managed storage.
     ManagedProductDestinationRequired,
     /// One artifact category exceeds the logical ordinal range.
     ArtifactOrdinalOverflow(ArtifactKind),
