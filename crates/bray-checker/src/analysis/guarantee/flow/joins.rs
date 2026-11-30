@@ -307,6 +307,63 @@ mod tests {
     }
 
     #[test]
+    fn joined_variants_of_one_produced_value_keep_its_variant_tests() {
+        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+        let variant = |id| UnionVariantSymbolId::from_symbol_id(SymbolId::new(id));
+
+        let (success, failure) = (variant(930), variant(931));
+
+        let payload = |variant, id| StorageProjection::ActiveUnionPayloadField {
+            variant, field: UnionPayloadFieldSymbolId::from_symbol_id(SymbolId::new(id)),
+        };
+
+        let produced = input(0);
+
+        let result = |variant, field, value| ExecutionCondition::constructed(
+            ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(variant, Arc::new(produced.clone()))),
+            [(field, value)].into(),
+        );
+
+        let absent = ExecutionCondition::new(crate::ExecutionConditionKind::Literal(Arc::new(bray_symbols::ConstantValueData::new(
+            crate::test_support::error_type(), bray_symbols::ConstantValueKind::NullableAbsent,
+        ))));
+
+        // Two normal completions return different owned payloads before the failure path joins.
+        let owner = input(1).project(StorageProjection::NullableValue);
+
+        let present = ExecutionCondition::constructed(
+            ExecutionCondition::new(crate::ExecutionConditionKind::Present(Arc::new(owner.clone()))),
+            [(StorageProjection::NullableValue, ExecutionCondition::owned_value(owner.clone(), owner))].into(),
+        );
+
+        let completions = [
+            result(success, payload(success, 932), ExecutionCondition::owned_value(input(1), absent)),
+            result(success, payload(success, 932), present),
+        ];
+
+        let failed = result(failure, payload(failure, 933), ExecutionCondition::unknown());
+
+        let conditions = Default::default();
+        let cache = crate::execution_guarantees::ExecutionProofCache::default();
+        let conditions = cache.ordinary_proof(&conditions);
+
+        let join = |left: &ExecutionCondition, right: &ExecutionCondition| common_components(
+            left, right, Some(input(2)), (&conditions, &conditions), &mut Vec::new(), &mut { ExecutionCondition::WORK_LIMIT },
+        );
+
+        for [first, second] in [completions.clone(), [completions[1].clone(), completions[0].clone()]] {
+            let completed = join(&first, &second);
+
+            for joined in [join(&completed, &failed), join(&failed, &completed)] {
+                for variant in [success, failure] {
+                    assert_eq!(joined.clone().matches_variant(variant), produced.clone().matches_variant(variant),
+                        "the joined result selects the produced value's recorded variant tests");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn scalar_joins_produce_usable_stable_data_without_owner_authority() {
         let literal = |value| ExecutionCondition::new(crate::ExecutionConditionKind::Literal(Arc::new(bray_symbols::ConstantValueData::new(
             crate::test_support::error_type(),
