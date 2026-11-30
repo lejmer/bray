@@ -3044,6 +3044,51 @@ fn caught_nullable_results_preserve_container_evidence() {
 }
 
 #[test]
+fn values_moved_out_of_a_consumed_owner_do_not_depend_on_it() {
+    // The future moved out of `pending` carries only its own dependencies. Destroying the
+    // consumed owner at exit must not count as storage that the future depends on.
+    let source = r#"
+        module app;
+
+        using std.memory;
+
+        struct Holder
+        {
+            mut pending: Future<unit>?;
+
+            destruct() {}
+
+            async consume mut func take() -> Future<unit>
+            {
+                match consume std.memory.replace_value(&mut self.pending, none)
+                {
+                    case ?pending { return pending; }
+                    case none { panic("taken twice"); }
+                }
+            }
+        }
+    "#;
+
+    let application = super::fixtures::standard_library_compilation([
+        include_str!("../../../../../../../standard-library/std/src/std.bray"),
+        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
+        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
+        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
+        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
+        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
+        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
+        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+        source,
+    ]);
+
+    assert!(
+        application.check_diagnostics().is_empty(),
+        "{:#?}",
+        application.check_diagnostics()
+    );
+}
+
+#[test]
 fn ending_a_mutable_view_preserves_an_independent_borrowed_owner() {
     let declarations = r#"trusted module api;
 

@@ -75,9 +75,19 @@ impl StorageFlowInput {
 
         if roots.is_empty() { return; }
 
+        // A borrow occurrence produces a reference to the storage. What that reference
+        // retains belongs to the borrowing value, not to the borrowed storage's value.
+        let borrows = storage
+            .access_plans()
+            .iter()
+            .filter(|plan| matches!(plan.purpose(), bray_bound_tree::StorageAccessPurpose::Borrow(_)))
+            .map(|plan| plan.occurrence())
+            .collect::<std::collections::BTreeSet<_>>();
+
         for plan in storage.access_plans() {
             if let Some(root) = storage.root_identity(plan.access())
                 && roots.contains(&root)
+                && !borrows.contains(&plan.occurrence())
             {
                 let mut retained = effects.retained_by(plan.occurrence()).peekable();
 
