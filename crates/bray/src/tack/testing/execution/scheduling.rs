@@ -270,6 +270,7 @@ fn host_locations(
                     executable: host.executable.clone(),
                     entry: TestCatalogEntryId::new(index),
                     catalog_digest: host.digest,
+                    scratch: host.scratch.directory().to_owned(),
                 },
             );
         }
@@ -434,7 +435,7 @@ mod tests {
     use bray_messages::DiagnosticRenderer;
     use bray_test_protocol::{TestBatchPlan, TestBatchRequest};
 
-    use super::super::super::test_support::write_empty_test_host;
+    use super::super::super::test_support::{scratch_operation, write_empty_test_host};
     use super::{BuiltTestHost, cancellation_handler_diagnostics};
 
     #[test]
@@ -504,7 +505,7 @@ mod tests {
 
         let (executable, catalog) = write_empty_test_host(directory.path());
 
-        let host = BuiltTestHost::try_new(executable, catalog)
+        let host = BuiltTestHost::try_new(executable, catalog, scratch_operation(directory.path()))
             .unwrap_or_else(|failure| panic!("fresh test host should be valid: {failure:?}"));
 
         let first = TestBatchPlan::try_new("first", [], 1, None)

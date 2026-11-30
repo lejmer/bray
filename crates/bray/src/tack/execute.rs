@@ -718,7 +718,7 @@ fn run_tests(
                     Err(diagnostics) => return failure(diagnostics, output_format),
                 };
 
-            let host = match test_host_from_generation(&retained) {
+            let host = match test_host_from_generation(&compiler, &product, &retained) {
                 Ok(host) => host,
                 Err(diagnostics) => return failure(diagnostics, output_format),
             };
@@ -767,7 +767,7 @@ fn run_tests(
                 Err(diagnostics) => return failure(diagnostics, output_format),
             };
 
-        let host = match test_host_from_generation(&retained) {
+        let host = match test_host_from_generation(&compiler, &product, &retained) {
             Ok(host) => host,
             Err(diagnostics) => return failure(diagnostics, output_format),
         };
@@ -854,6 +854,8 @@ fn retain_matching_test_product(
 }
 
 fn test_host_from_generation(
+    compiler: &ProjectCompiler<'_>,
+    product: &PlannedProduct,
     retained: &bray_emitter::RetainedProductGeneration,
 ) -> Result<BuiltTestHost, DiagnosticBag> {
     let executable = retained
@@ -868,7 +870,9 @@ fn test_host_from_generation(
             selection_diagnostics(DiagnosticProjectSelectionProblem::MissingTestCatalogOutput)
         })?;
 
-    BuiltTestHost::try_new(executable.to_path_buf(), test_catalog.to_path_buf())
+    let scratch = compiler.test_host_scratch(product)?;
+
+    BuiltTestHost::try_new(executable.to_path_buf(), test_catalog.to_path_buf(), scratch)
         .map_err(operation_diagnostics)
 }
 
