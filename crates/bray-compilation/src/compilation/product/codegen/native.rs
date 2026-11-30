@@ -666,8 +666,25 @@ impl NativeLibraries {
                 })
             }));
 
+        // Code generation can call compiler builtins that no unit summary names. The linker
+        // extracts only the builtins that the generated code actually calls.
+        let seeds = self
+            .artifacts
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, artifact))| {
+                artifact.identity().interface().package().as_str()
+                    == bray_standard_library::COMPILER_SUPPORT_PACKAGE_IDENTITY
+            })
+            .flat_map(|(artifact, _)| {
+                resolver.artifacts()[artifact].units().iter().map(move |unit| {
+                    bray_native_artifact::NativeUnitLocation { artifact, digest: unit.digest() }
+                })
+            })
+            .collect::<Vec<_>>();
+
         resolver
-            .select_with_provided(demands, provided, static_demands, native_links)
+            .select_with_provided(demands, provided, seeds, static_demands, native_links)
             .map_err(NativeProductPlanningError::NativeResolution)
     }
 

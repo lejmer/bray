@@ -6,6 +6,9 @@ pub const PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY: &str = "std";
 /// Canonical public standard library product identity.
 pub const PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY: &str = "library";
 
+/// Native package that supplies the compiler builtins generated code can call.
+pub const COMPILER_SUPPORT_PACKAGE_IDENTITY: &str = "native.bray_compiler_support";
+
 /// Canonical public standard library surface identity.
 pub const PUBLIC_STANDARD_LIBRARY_SURFACE_IDENTITY: &str = "public";
 
