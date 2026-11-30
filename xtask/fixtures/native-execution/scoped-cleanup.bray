@@ -390,7 +390,7 @@ async func replace_task_result(pos panics: bool)
         {
             assert(capability);
 
-            if panics
+            yield if panics
             {
                 let task = panic_before_displacement().start();
 
@@ -401,8 +401,10 @@ async func replace_task_result(pos panics: bool)
 
                 yield task;
             }
-
-            yield wait_for_displaced_task_cancellation().start();
+            else
+            {
+                yield wait_for_displaced_task_cancellation().start();
+            };
         };
 
         let replaced = match consume outcome
