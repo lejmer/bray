@@ -68,6 +68,41 @@ impl ExecutionAssumptions {
     }
 }
 
+impl ExecutionAssumptions {
+    /// Renames every fact as if each renamed fact were assumed into an empty set.
+    /// A fact whose condition keeps its name and establishes only itself stays,
+    /// so a rename that changes no fact keeps the snapshot.
+    pub(crate) fn rename(&mut self, rename: impl Fn(&ExecutionCondition) -> ExecutionCondition) {
+        let moved = self.0.iter().filter_map(|(condition, holds)| {
+            let renamed = rename(condition);
+
+            (renamed != *condition || !condition.assumes_only_itself(*holds))
+                .then(|| ((condition.clone(), *holds), renamed))
+        }).collect::<Vec<_>>();
+
+        if moved.is_empty() { return; }
+
+        let facts = Arc::make_mut(&mut self.0);
+
+        for (fact, _) in &moved { facts.remove(fact); }
+
+        for ((_, holds), renamed) in moved { renamed.assume(holds, facts); }
+
+        if facts.is_empty() { *self = Self::default(); }
+    }
+
+    /// Keeps only facts the other snapshot also holds and reports whether any was removed.
+    pub(crate) fn intersect_with(&mut self, other: &Self) -> bool {
+        if Arc::ptr_eq(&self.0, &other.0) { return false; }
+
+        let count = self.len();
+
+        self.retain(|condition| other.contains(condition));
+
+        count != self.len()
+    }
+}
+
 impl Extend<(ExecutionCondition, bool)> for ExecutionAssumptions {
     fn extend<T: IntoIterator<Item = (ExecutionCondition, bool)>>(&mut self, conditions: T) {
         for condition in conditions { self.insert(condition); }

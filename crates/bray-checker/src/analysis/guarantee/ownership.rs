@@ -1,5 +1,6 @@
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::persistent::PersistentMap;
 
 use crate::execution_guarantees::ExecutionObservationKind as ObservationKind;
 use super::state::ExecutionState;
@@ -11,7 +12,7 @@ type OwnedLayout = DependencyOwnedResult<StorageProjection, ExecutionCondition>;
 
 /// Formal lineage is indexed by logical contents. Physical capture coordinates do not name a different value.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub(super) struct OwnedResults(Arc<BTreeMap<ExecutionCondition, OwnedLayout>>);
+pub(super) struct OwnedResults(PersistentMap<ExecutionCondition, OwnedLayout>);
 
 impl OwnedResults {
     pub(super) fn get(&self, value: &ExecutionCondition) -> Option<&OwnedLayout> {
@@ -33,30 +34,51 @@ impl OwnedResults {
             return false;
         }
 
-        Arc::make_mut(&mut self.0).insert(value, layout);
+        self.0.insert(value, layout);
 
         true
     }
 
-    pub(super) fn entry(&mut self, value: ExecutionCondition)
-        -> std::collections::btree_map::Entry<'_, ExecutionCondition, OwnedLayout>
-    {
-        Arc::make_mut(&mut self.0).entry(value.without_captured_storage())
+    pub(super) fn entry(&mut self, value: ExecutionCondition) -> crate::persistent::Entry<'_, ExecutionCondition, OwnedLayout> {
+        self.0.entry(value.without_captured_storage())
     }
 
     pub(super) fn retain(&mut self, mut keep: impl FnMut(&ExecutionCondition) -> bool) {
-        if let Some(layouts) = Arc::get_mut(&mut self.0) {
-            layouts.retain(|value, _| keep(value));
-            return;
+        self.0.retain(|value, _| keep(value));
+    }
+
+    /// Renames values as if every renamed layout were recorded in an empty ledger
+    /// in value order. Layouts whose value keeps its name stay shared, unless a
+    /// renamed layout joins them, which keeps the order of competing layouts.
+    pub(super) fn rename(&mut self, rename: impl Fn(&ExecutionCondition) -> ExecutionCondition) {
+        let renamed = self.0.iter().filter_map(|(value, _)| {
+            let target = rename(value).without_captured_storage();
+
+            (target != *value || target.is_unknown()).then(|| (value.clone(), target))
+        }).collect::<BTreeMap<_, _>>();
+
+        if renamed.is_empty() { return; }
+
+        let targets = renamed.values().collect::<BTreeSet<_>>();
+
+        let moved = self.0.iter().filter_map(|(value, layout)| {
+            let target = renamed.get(value).or_else(|| targets.contains(value).then_some(value))?;
+
+            Some((value.clone(), target.clone(), layout.clone()))
+        }).collect::<Vec<_>>();
+
+        for (value, _, _) in &moved {
+            self.0.remove(value);
         }
 
-        let removed = self.0.keys().filter(|value| !keep(value)).cloned().collect::<Vec<_>>();
+        for (_, target, layout) in moved {
+            if target.is_unknown() { continue; }
 
-        if !removed.is_empty() {
-            let layouts = Arc::make_mut(&mut self.0);
-
-            for value in removed {
-                layouts.remove(&value);
+            match self.0.get_mut(&target) {
+                Some(previous) => *previous = DependencyOwnedResult::choice([previous.clone(), layout]),
+                None => {
+                    self.0.insert(target, layout);
+                }
             }
         }
     }
@@ -70,9 +92,9 @@ impl OwnedResults {
 
 impl IntoIterator for OwnedResults {
     type Item = (ExecutionCondition, OwnedLayout);
-    type IntoIter = std::collections::btree_map::IntoIter<ExecutionCondition, OwnedLayout>;
+    type IntoIter = <PersistentMap<ExecutionCondition, OwnedLayout> as IntoIterator>::IntoIter;
 
-    fn into_iter(self) -> Self::IntoIter { Arc::unwrap_or_clone(self.0).into_iter() }
+    fn into_iter(self) -> Self::IntoIter { self.0.into_iter() }
 }
 
 impl ExecutionState {

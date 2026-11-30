@@ -341,6 +341,13 @@ impl ExecutionCondition {
     /// admits every subterm, including inputs that have no identified root.
     pub(crate) fn may_contain(&self, roots: u64) -> bool { roots == u64::MAX || self.0.roots & roots != 0 }
 
+    /// Whether a subterm can equal a condition with exactly these root bits. A
+    /// condition without identified roots can equal any subterm.
+    pub(super) fn may_contain_all(&self, roots: u64) -> bool { roots & !self.0.roots == 0 }
+
+    /// Whether a bounded walk of the complete tree stays within the work limit.
+    pub(super) fn fits_work_limit(&self) -> bool { self.0.size as usize <= Self::WORK_LIMIT }
+
     pub(super) fn may_depend_on(&self, mutation: bray_bound_tree::StorageMutation) -> bool {
         self.0.mutations & super::traversal::mutation_bit(mutation.occurrence()) != 0
     }

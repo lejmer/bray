@@ -69,9 +69,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         if self.dependencies.condition_references().is_empty() { return; }
 
-        for witness in state.witnesses.values_mut().filter(|witness| witness.available) {
+        let (trusted, ordinary, proofs) = (&mut state.trusted_assumptions, &state.assumptions, &state.proofs);
+
+        state.witnesses.update_values(|_, witness| {
+            if !witness.available { return; }
+
             let mut derived = Vec::new();
-            let proof = state.proofs.proof(&state.trusted_assumptions, &state.assumptions);
+            let proof = proofs.proof(trusted, ordinary);
 
             for (condition, guarantee) in &witness.conditions {
                 if proof.prove_trusted(condition) != Some(true) {
@@ -79,7 +83,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 }
 
                 let normalized = condition.with_reference_origins(
-                    self.request.semantic_values(), self.dependencies, &state.assumptions);
+                    self.request.semantic_values(), self.dependencies, ordinary);
 
                 if normalized != *condition {
                     derived.push((normalized, guarantee.witness, guarantee.addresses.clone()));
@@ -88,9 +92,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             for (condition, owning, addresses) in derived {
                 witness.carry(&condition, owning, &addresses);
-                condition.assume(true, &mut state.trusted_assumptions);
+                condition.assume(true, trusted);
             }
-        }
+        });
     }
     pub(super) fn branch_condition(
         &self,

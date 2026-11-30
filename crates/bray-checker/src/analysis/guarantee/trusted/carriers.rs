@@ -651,17 +651,13 @@ impl ExecutionState {
     pub(in crate::analysis::guarantee) fn refine_witnesses(&mut self) {
         // Ordinary closure belongs to proof preparation. Publishing it as new
         // assumptions makes joins multiply clauses by their own consequences.
-        for witness in self
-            .witnesses
-            .values_mut()
-            .filter(|witness| witness.available)
-        {
-            witness.refine(
-                &mut self.trusted_assumptions,
-                &mut self.assumptions,
-                &self.proofs,
-            );
-        }
+        let (trusted, ordinary, proofs) = (&mut self.trusted_assumptions, &mut self.assumptions, &self.proofs);
+
+        self.witnesses.update_values(|_, witness| {
+            if witness.available {
+                witness.refine(trusted, ordinary, proofs);
+            }
+        });
 
         self.refine_deferred_witnesses();
     }

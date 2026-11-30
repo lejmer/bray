@@ -42,11 +42,35 @@ pub(super) fn changes_any<'a>(
     entries.any(|(before, after)| before != after)
 }
 
+/// The root bits of each changing entry, without sets that contain another one.
+/// A condition that contains a superset also contains the smaller set.
+fn changing_roots(maps: [&BTreeMap<ExecutionCondition, ExecutionCondition>; 2]) -> Vec<u64> {
+    let mut roots = maps.into_iter().flatten()
+        .filter(|(before, after)| before != after)
+        .map(|(before, _)| before.roots())
+        .collect::<Vec<_>>();
+
+    roots.sort_unstable_by_key(|roots| roots.count_ones());
+    roots.dedup();
+
+    let mut minimal = Vec::new();
+
+    for candidate in roots {
+        if !minimal.iter().any(|roots: &u64| roots & !candidate == 0) {
+            minimal.push(candidate);
+        }
+    }
+
+    minimal
+}
+
 /// Reuse pure bounded rewriting across one forest and one immutable pair of maps.
 /// Structural identity can be shared with the body, while results stay within these maps.
 pub(crate) struct ExecutionSubstitution<'a> {
     values: RewriteMap<'a>,
     owners: RewriteMap<'a>,
+    // The distinct root bits of entries that change their input.
+    changing: Vec<u64>,
     mapped: RewriteMemo,
 }
 
@@ -55,6 +79,7 @@ impl<'a> ExecutionSubstitution<'a> {
         Self {
             values: RewriteMap::new(values),
             owners: RewriteMap::new(owners),
+            changing: changing_roots([values, owners]),
             mapped: RewriteMemo::new(),
         }
     }
@@ -72,11 +97,36 @@ impl<'a> ExecutionSubstitution<'a> {
     pub(crate) fn is_empty(&self) -> bool { self.values.entries.is_empty() && self.owners.entries.is_empty() }
 
     pub(crate) fn value(&self, value: &ExecutionCondition) -> ExecutionCondition {
+        if self.preserves(value) {
+            debug_assert_eq!(&super::rewriting::joined_value(value, self.values, self.owners, None), value,
+                "a condition without a changing root rewrites to itself");
+
+            return value.clone();
+        }
+
         super::rewriting::joined_value(value, self.values, self.owners, Some(&self.mapped))
     }
 
     pub(crate) fn owner(&self, value: &ExecutionCondition) -> ExecutionCondition {
+        let owner = value.owner_identity();
+
+        if self.preserves(owner) && owner.owner_identity() == owner {
+            debug_assert_eq!(&super::rewriting::joined_owner(value, self.values, self.owners, None), owner,
+                "an owner without a changing root rewrites to itself");
+
+            return owner.clone();
+        }
+
         super::rewriting::joined_owner(value, self.values, self.owners, Some(&self.mapped))
+    }
+
+    /// Whether the complete rewrite returns this condition unchanged. A changing
+    /// entry can occur only inside a condition that has all of its root bits, and
+    /// walking an unchanged tree that fits the work limit cannot exhaust the budget.
+    fn preserves(&self, value: &ExecutionCondition) -> bool {
+        !self.changing.iter().any(|roots| value.may_contain_all(*roots))
+            && value.fits_work_limit()
+            && !(self.mapped.rebind_frames && value.contains_deferred())
     }
 }
 

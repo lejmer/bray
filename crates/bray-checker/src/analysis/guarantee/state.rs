@@ -8,49 +8,48 @@ use bray_bound_tree::BoundExpressionId;
 use crate::ExecutionCondition;
 use crate::analysis::outcomes::{CleanupProgress, OutcomeState};
 use crate::execution_guarantees::ExecutionProof;
+use crate::persistent::{PersistentMap, PersistentSet};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ExecutionState {
     pub(super) proofs: std::sync::Arc<crate::execution_guarantees::ExecutionProofCache>,
-    pub(super) trust_boundaries: BTreeSet<BoundExpressionId>,
+    pub(super) trust_boundaries: PersistentSet<BoundExpressionId>,
     pub(super) assumptions: ExecutionAssumptions,
-    pub(super) witnesses:
-        BTreeMap<ExecutionCondition, std::sync::Arc<crate::execution_guarantees::ExecutionWitness>>,
+    pub(super) witnesses: crate::execution_guarantees::ExecutionWitnesses,
     pub(super) trusted_assumptions: ExecutionAssumptions,
-    pub(super) allocation_owners: BTreeMap<ExecutionCondition, ExecutionCondition>,
+    pub(super) allocation_owners: PersistentMap<ExecutionCondition, ExecutionCondition>,
     pub(super) current: super::current::CurrentValues,
-    pub(super) expressions: BTreeMap<BoundExpressionId, ExecutionCondition>,
-    pub(super) pending_results: BTreeMap<BoundExpressionId, ExecutionCondition>,
+    pub(super) expressions: PersistentMap<BoundExpressionId, ExecutionCondition>,
+    pub(super) pending_results: PersistentMap<BoundExpressionId, ExecutionCondition>,
     pub(super) owned_results: super::ownership::OwnedResults,
-    pub(super) entries:
-        BTreeMap<bray_bound_tree::BoundExecutionSite, std::sync::Arc<crate::ExecutionCallEvidence>>,
+    pub(super) entries: PersistentMap<bray_bound_tree::BoundExecutionSite, std::sync::Arc<crate::ExecutionCallEvidence>>,
     // The input operation's evaluated check, consumed by its admission edges.
     pub(super) entry_check: Option<(bray_bound_tree::BoundExecutionSite, ExecutionCondition)>,
     pub(super) cleanup: Option<CleanupProgress>,
     // Replay retains the already-admitted attempt through the suspension edge.
     pub(super) admitted_failure:
         Option<(bray_bound_tree::BoundExecutionSite, std::sync::Arc<Self>)>,
-    pub(super) completion_dependencies: BTreeSet<crate::ExecutionCompletionDependency>,
+    pub(super) completion_dependencies: PersistentSet<crate::ExecutionCompletionDependency>,
 }
 
 impl Default for ExecutionState {
     fn default() -> Self {
         Self {
             proofs: Default::default(),
-            trust_boundaries: BTreeSet::new(),
+            trust_boundaries: PersistentSet::new(),
             assumptions: Default::default(),
-            witnesses: BTreeMap::new(),
+            witnesses: Default::default(),
             trusted_assumptions: Default::default(),
-            allocation_owners: BTreeMap::new(),
+            allocation_owners: PersistentMap::new(),
             current: super::current::CurrentValues::default(),
-            expressions: BTreeMap::new(),
-            pending_results: BTreeMap::new(),
+            expressions: PersistentMap::new(),
+            pending_results: PersistentMap::new(),
             owned_results: super::ownership::OwnedResults::default(),
-            entries: BTreeMap::new(),
+            entries: PersistentMap::new(),
             entry_check: None,
             cleanup: None,
             admitted_failure: None,
-            completion_dependencies: BTreeSet::new(),
+            completion_dependencies: PersistentSet::new(),
         }
     }
 }
@@ -62,24 +61,47 @@ impl OutcomeState for ExecutionState {
 }
 
 fn merge_allocation_owner(
-    owners: &mut BTreeMap<ExecutionCondition, ExecutionCondition>,
+    owners: &mut PersistentMap<ExecutionCondition, ExecutionCondition>,
     condition: &ExecutionCondition,
     owner: &ExecutionCondition,
 ) -> bool {
-    use std::collections::btree_map::Entry;
-
-    match owners.entry(condition.clone()) {
-        Entry::Vacant(entry) => {
-            entry.insert(owner.clone());
+    match owners.get(condition) {
+        None => {
+            owners.insert(condition.clone(), owner.clone());
 
             true
         }
-        Entry::Occupied(mut entry) if entry.get() != owner && !entry.get().is_unknown() => {
-            entry.insert(ExecutionCondition::unknown());
+        Some(previous) if previous != owner && !previous.is_unknown() => {
+            owners.insert(condition.clone(), ExecutionCondition::unknown());
 
             true
         }
-        Entry::Occupied(_) => false,
+        Some(_) => false,
+    }
+}
+
+/// Renames associations as if every renamed one were merged into an empty map.
+/// Merging is order independent, so unchanged associations stay in place.
+fn rename_allocation_owners(
+    owners: &mut PersistentMap<ExecutionCondition, ExecutionCondition>,
+    rename: &impl Fn(&ExecutionCondition) -> ExecutionCondition,
+    rename_identity: &impl Fn(&ExecutionCondition) -> ExecutionCondition,
+) {
+    let moved = owners.iter().filter_map(|(condition, owner)| {
+        let renamed = (rename(condition), rename_identity(owner));
+
+        (renamed.0 != *condition || renamed.1 != *owner || condition.is_unknown())
+            .then(|| (condition.clone(), renamed))
+    }).collect::<Vec<_>>();
+
+    for (condition, _) in &moved {
+        owners.remove(condition);
+    }
+
+    for (_, (condition, owner)) in moved {
+        if !condition.is_unknown() {
+            merge_allocation_owner(owners, &condition, &owner);
+        }
     }
 }
 
@@ -319,28 +341,19 @@ impl ExecutionState {
     ) {
         self.current.update_values(&mut update);
 
-        Self::update_evaluated_values(
-            self.expressions
-                .values_mut()
-                .chain(self.pending_results.values_mut()),
-            &mut self.entries,
-            update,
-        );
+        Self::update_evaluated_values([&mut self.expressions, &mut self.pending_results], &mut self.entries, update);
     }
 
-    fn update_evaluated_values<'a>(
-        values: impl Iterator<Item = &'a mut ExecutionCondition>,
-        entries: &mut BTreeMap<
-            bray_bound_tree::BoundExecutionSite,
-            std::sync::Arc<crate::ExecutionCallEvidence>,
-        >,
+    fn update_evaluated_values(
+        evaluated: [&mut PersistentMap<BoundExpressionId, ExecutionCondition>; 2],
+        entries: &mut PersistentMap<bray_bound_tree::BoundExecutionSite, std::sync::Arc<crate::ExecutionCallEvidence>>,
         mut update: impl FnMut(&ExecutionCondition) -> ExecutionCondition,
     ) {
-        for value in values {
-            *value = update(value);
+        for values in evaluated {
+            values.update_values(|_, value| *value = update(value));
         }
 
-        for entry in entries.values_mut() {
+        entries.update_values(|_, entry| {
             if entry
                 .conditions()
                 .any(|value| !std::ptr::eq(update(value).kind(), value.kind()))
@@ -353,7 +366,7 @@ impl ExecutionState {
                         .expect("updating carried frame records is infallible"),
                 );
             }
-        }
+        });
     }
 
     /// Replace the actual shared frame record, without searching by a reconstructed owner key.
@@ -403,11 +416,11 @@ impl ExecutionState {
                 .clone()
         };
 
-        for entry in self.entries.values_mut() {
+        self.entries.update_values(|_, entry| {
             if let Some(replacement) = update(entry) {
                 *entry = replacement;
             }
-        }
+        });
 
         self.update_stored_values(ExecutionCondition::mapping_frames(
             |_| true,
@@ -707,9 +720,16 @@ impl ExecutionState {
 
         // An association restricts existing evidence. An absent association
         // adds no restriction, while conflicting owners deny its use.
-        for (condition, owner) in &incoming.allocation_owners {
-            changed |= merge_allocation_owner(&mut self.allocation_owners, condition, owner);
-        }
+        let merged = self.allocation_owners.differences(&incoming.allocation_owners).into_iter().filter_map(|difference| match difference {
+            crate::persistent::Difference::Left(..) => None,
+            crate::persistent::Difference::Right(condition, owner) => Some((condition.clone(), owner.clone())),
+            crate::persistent::Difference::Both(condition, previous, _) => {
+                (!previous.is_unknown()).then(|| (condition.clone(), ExecutionCondition::unknown()))
+            }
+        }).collect::<Vec<_>>();
+
+        changed |= !merged.is_empty();
+        self.allocation_owners.extend(merged);
 
         changed
     }
@@ -837,13 +857,11 @@ impl ExecutionState {
         self.allocation_owners
             .retain(|condition, owner| !stale(condition) && !stale(owner));
 
-        for entry in self
-            .entries
-            .values_mut()
-            .filter(|entry| entry.observes_retiring_evaluation(&stale))
-        {
-            std::sync::Arc::make_mut(entry).retire_evaluation(mutation, &stale);
-        }
+        self.entries.update_values(|_, entry| {
+            if entry.observes_retiring_evaluation(&stale) {
+                std::sync::Arc::make_mut(entry).retire_evaluation(mutation, &stale);
+            }
+        });
 
         self.update_stored_values(ExecutionCondition::mapping_frames(
             |_| true,
@@ -853,12 +871,8 @@ impl ExecutionState {
         self.current
             .update_values(|value| value.without_evaluation(mutation));
 
-        for value in self
-            .expressions
-            .values_mut()
-            .chain(self.pending_results.values_mut())
-        {
-            *value = value.without_evaluation(mutation);
+        for values in [&mut self.expressions, &mut self.pending_results] {
+            values.update_values(|_, value| *value = value.without_evaluation(mutation));
         }
     }
 
@@ -1117,13 +1131,7 @@ impl ExecutionState {
         let rename_identity = |value: &ExecutionCondition| substitution.owner(value);
 
         for facts in [&mut self.assumptions, &mut self.trusted_assumptions] {
-            let mut renamed = ExecutionAssumptions::default();
-
-            for (condition, value) in facts.iter() {
-                rename(condition).assume(*value, &mut renamed);
-            }
-
-            *facts = renamed;
+            facts.rename(rename);
         }
 
         crate::execution_guarantees::rename_witnesses(
@@ -1132,46 +1140,11 @@ impl ExecutionState {
             &rename_identity,
         );
 
-        for (condition, owner) in std::mem::take(&mut self.allocation_owners) {
-            let condition = rename(&condition);
+        rename_allocation_owners(&mut self.allocation_owners, &rename, &rename_identity);
 
-            if !condition.is_unknown() {
-                merge_allocation_owner(
-                    &mut self.allocation_owners,
-                    &condition,
-                    &rename_identity(&owner),
-                );
-            }
+        if keep_owned_results {
+            self.owned_results.rename(rename);
         }
-
-        if !keep_owned_results {
-            return;
-        }
-
-        let mut ownership = super::ownership::OwnedResults::default();
-
-        for (value, result) in std::mem::take(&mut self.owned_results) {
-            let value = rename(&value);
-
-            if value != ExecutionCondition::unknown() {
-                ownership
-                    .entry(value)
-                    .and_modify(
-                        |previous: &mut bray_symbols::DependencyOwnedResult<
-                            bray_bound_tree::StorageProjection,
-                            ExecutionCondition,
-                        >| {
-                            *previous = bray_symbols::DependencyOwnedResult::choice([
-                                previous.clone(),
-                                result.clone(),
-                            ]);
-                        },
-                    )
-                    .or_insert(result);
-            }
-        }
-
-        self.owned_results = ownership;
     }
 
     fn join_frame_values(&mut self, substitution: &ExecutionSubstitution<'_>) {
@@ -1214,13 +1187,7 @@ impl ExecutionState {
             },
         );
 
-        Self::update_evaluated_values(
-            self.expressions
-                .values_mut()
-                .chain(self.pending_results.values_mut()),
-            &mut self.entries,
-            update,
-        );
+        Self::update_evaluated_values([&mut self.expressions, &mut self.pending_results], &mut self.entries, update);
     }
 
     pub(super) fn assign(
@@ -3218,7 +3185,7 @@ mod tests {
         // that carrier must revoke the condition even though the pointer is unchanged.
         let external = input(2);
 
-        state.witnesses.clear();
+        state.witnesses = Default::default();
         state.carry_guarantee(external.clone(), spatial.clone());
 
         state.invalidate_contents(
@@ -3612,9 +3579,7 @@ mod tests {
             captured: false,
         });
 
-        for witness in state.witnesses.values_mut() {
-            std::sync::Arc::make_mut(witness).conditions.clear();
-        }
+        state.witnesses.update_values(|_, witness| std::sync::Arc::make_mut(witness).conditions.clear());
 
         state.carry_guarantee(child.clone(), live.clone());
         state.trusted_assumptions = ExecutionAssumptions::from([(live, true)]);

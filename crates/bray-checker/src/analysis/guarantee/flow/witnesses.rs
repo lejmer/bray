@@ -85,18 +85,7 @@ pub(super) fn conditional_facts<'value>(
             [selector.clone(), ExecutionCondition::operation(BoundOperator::LogicalNot, vec![selector])]
         }).collect::<BTreeSet<_>>()
     } else {
-        let [first, second] = [left, right].map(|(state, substitution)| {
-            state.assumptions.iter()
-                .filter(|(condition, _)| !condition.contains_trusted() && !condition.observes_live(None))
-                .map(|(condition, holds)| (substitution.value(condition), *holds))
-                .collect::<BTreeSet<_>>()
-        });
-
-        first.iter()
-            .filter(|(condition, holds)| second.contains(&(condition.clone(), !holds)))
-            .flat_map(|(condition, _)| {
-                [condition.clone(), ExecutionCondition::operation(BoundOperator::LogicalNot, vec![condition.clone()])]
-            }).collect::<BTreeSet<_>>()
+        opposed_path_guards(left, right)
     };
 
     let ordinary_proofs = [left.0, right.0].map(|state| state.ordinary_proof());
@@ -601,6 +590,40 @@ mod tests {
         assert!(retained.is_empty());
         assert!(facts.contains(&(guard, false)));
     }
+}
+
+/// Guards on ordinary facts that one predecessor holds and the other refutes,
+/// compared after renaming each predecessor's facts into the joined state.
+fn opposed_path_guards(
+    (left, left_substitution): (&ExecutionState, &ExecutionSubstitution<'_>),
+    (right, right_substitution): (&ExecutionState, &ExecutionSubstitution<'_>),
+) -> BTreeSet<ExecutionCondition> {
+    let ordinary = |condition: &ExecutionCondition| !condition.contains_trusted() && !condition.observes_live(None);
+
+    // Facts that keep their condition are read from the predecessor itself.
+    let renamed_right = right.assumptions.iter()
+        .filter(|(condition, _)| ordinary(condition))
+        .filter_map(|(condition, holds)| {
+            let renamed = right_substitution.value(condition);
+
+            (renamed != *condition).then_some((renamed, *holds))
+        })
+        .collect::<BTreeSet<_>>();
+
+    let opposed = |condition: &ExecutionCondition, holds: bool| {
+        let fact = (condition.clone(), !holds);
+
+        renamed_right.contains(&fact)
+            || right.assumptions.contains(&fact) && ordinary(condition) && right_substitution.value(condition) == *condition
+    };
+
+    left.assumptions.iter()
+        .filter(|(condition, _)| ordinary(condition))
+        .map(|(condition, holds)| (left_substitution.value(condition), *holds))
+        .filter(|(condition, holds)| opposed(condition, *holds))
+        .flat_map(|(condition, _)| {
+            [condition.clone(), ExecutionCondition::operation(BoundOperator::LogicalNot, vec![condition])]
+        }).collect()
 }
 
 /// Keep the same proven clause on its complete carrier after identity renaming.

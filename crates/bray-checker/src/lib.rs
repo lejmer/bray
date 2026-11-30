@@ -20,6 +20,7 @@ mod numeric;
 mod outcome;
 pub use numeric::{normalize_numeric_phase_requirements, normalize_numeric_requirements};
 mod pattern;
+mod persistent;
 mod representation;
 pub use representation::{integer_conversion_representations, representation_type_for_context};
 mod selection;
