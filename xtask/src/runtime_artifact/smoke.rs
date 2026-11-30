@@ -206,18 +206,36 @@ pub(super) fn add_package_dependencies(
         .filter(|link| !bundled.contains(link.name()))
         .collect();
 
+    // An owned fallback provider links only beside its component's archive, because it may
+    // reference that component's other units.
+    let (owned, inputs): (Vec<_>, Vec<_>) =
+        inputs.into_iter().partition(|input| input.owner.is_some());
+
+    package.components.extend(owned.into_iter().map(|input| {
+        let owner = input
+            .owner
+            .expect("partitioned input belongs to an owned component");
+
+        PackageComponent {
+            kind: Some(super::bootstrap::BrayRuntimeComponent::ALL[owner].archive_kind()),
+            archive: input.path,
+        }
+    }));
+
     // Plain objects always link. One archive lets each smoke executable retain
     // only the dependency members its own runtime components reach. Fallback
     // providers stay plain objects because an archive index cannot select them,
     // and the linker discards their unreferenced definitions.
     let (objects, inputs): (Vec<_>, Vec<_>) = inputs
         .into_iter()
-        .partition(|(kind, _, fallback)| *kind == NativeUnitKind::Object && !fallback);
+        .partition(|input| input.kind == NativeUnitKind::Object && !input.fallback);
 
     if !objects.is_empty() {
         let members = objects
             .iter()
-            .map(|(_, path, _)| fs::read(path).map_err(|error| CommandError::read(path, error)))
+            .map(|input| {
+                fs::read(&input.path).map_err(|error| CommandError::read(&input.path, error))
+            })
             .collect::<Result<Vec<_>, _>>()?;
 
         let archiver = llvm_tool_path(DiagnosticLlvmToolRole::Archiver)
@@ -242,9 +260,9 @@ pub(super) fn add_package_dependencies(
 
     package
         .components
-        .extend(inputs.into_iter().map(|(_, archive, _)| PackageComponent {
+        .extend(inputs.into_iter().map(|input| PackageComponent {
             kind: None,
-            archive,
+            archive: input.path,
         }));
 
     Ok(())
@@ -516,17 +534,22 @@ pub(super) fn component_archives<'package>(
     package: &'package Package,
     kinds: &[RuntimeArchiveKind],
 ) -> Result<Vec<&'package Path>, CommandError> {
-    let mut archives = kinds
-        .iter()
-        .map(|kind| {
-            package
-                .components
-                .iter()
-                .find(|component| component.kind == Some(*kind))
-                .map(|component| component.archive.as_path())
-                .ok_or(CommandError::MetadataContract)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut archives = Vec::new();
+
+    for kind in kinds {
+        let selected = package
+            .components
+            .iter()
+            .filter(|component| component.kind == Some(*kind))
+            .map(|component| component.archive.as_path())
+            .collect::<Vec<_>>();
+
+        if selected.is_empty() {
+            return Err(CommandError::MetadataContract);
+        }
+
+        archives.extend(selected);
+    }
 
     archives.extend(
         package
@@ -535,6 +558,11 @@ pub(super) fn component_archives<'package>(
             .filter(|component| component.kind.is_none())
             .map(|component| component.archive.as_path()),
     );
+
+    // Components share identical staged units, which link once.
+    let mut seen = std::collections::BTreeSet::new();
+
+    archives.retain(|archive| seen.insert(*archive));
 
     Ok(archives)
 }
