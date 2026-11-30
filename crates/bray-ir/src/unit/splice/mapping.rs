@@ -101,10 +101,18 @@ pub(super) fn copy_unit_layout<'unit>(
     blocks: impl Clone + Iterator<Item = (MirBlockId, &'unit crate::MirBlock)>,
     storages: impl Iterator<Item = (MirStorageId, &'unit crate::MirStorage)>,
     storage_kind: impl Fn(&MirStorageKind) -> MirStorageKind,
+    region: crate::MirBlockKind,
 ) -> Result<(), MirCapacityError> {
+    // Copied ordinary code continues the destination region. Cleanup blocks keep
+    // their own phase, which the region's cleanup transitions still order.
     for (old, block) in blocks.clone() {
+        let kind = match block.kind() {
+            crate::MirBlockKind::Ordinary => region,
+            kind => kind,
+        };
+
         ids.blocks[old.to_index().expect("valid block")] =
-            Some(builder.push_block(block.source().clone(), block.kind())?);
+            Some(builder.push_block(block.source().clone(), kind)?);
     }
 
     for (old, storage) in storages {

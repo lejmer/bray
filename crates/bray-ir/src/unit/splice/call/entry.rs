@@ -332,6 +332,7 @@ fn copy_inline_layout(
         caller.blocks_with_ids(),
         caller.storages_with_ids(),
         MirStorageKind::clone,
+        MirBlockKind::Ordinary,
     )?;
 
     copy_unit_layout(
@@ -344,6 +345,8 @@ fn copy_inline_layout(
             MirStorageKind::Parameter(_) | MirStorageKind::Return => MirStorageKind::Local,
             kind => kind.clone(),
         },
+        // Inlining splices only into ordinary call blocks.
+        MirBlockKind::Ordinary,
     )?;
 
     Ok(())

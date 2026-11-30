@@ -1328,3 +1328,55 @@ fn destructors_that_cannot_cancel_leave_their_cancelled_route_unreachable() {
     assert!(unreachable(cancelled), "the destructor cannot enter cancellation");
     assert!(!unreachable(panicked), "the destructor can still panic");
 }
+
+#[test]
+fn receiver_tails_continue_the_lifecycle_resolution_that_destroys_their_owner() {
+    // An owner's destructor leaves its future field to its receiver tail. Abnormal exit
+    // destroys the owner after its finalizer, during lifecycle resolution, so the tail
+    // is spliced into that resolution region.
+    let compilation = compilation(
+        r#"
+        module app;
+        async func idle() {}
+        struct Owner
+        {
+            pending: Future<unit>;
+            async finalize() {}
+            destruct() {}
+        }
+        async func fail()
+        {
+            let owner = Owner { pending = idle() };
+            panic("");
+        }
+    "#,
+    );
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
+
+    let lowered = compilation
+        .lowered_unit(crate::test_support::source_function_body_key(&compilation, "fail"))
+        .expect("abnormal owner exit must lower");
+
+    let mir = lowered
+        .value()
+        .as_ref()
+        .expect("checked owner exit has a body")
+        .mir()
+        .expect("owner exit retains source MIR");
+
+    let cancellation = CancellationToken::new();
+
+    let context = crate::compilation::product::realization::synthetic::CompilationSyntheticLoweringContext::new(
+        &compilation, None, &cancellation).expect("owner lifecycle context must resolve");
+
+    let expanded = bray_lowering::expand_lifecycle_continuations(&context, mir)
+        .expect("owner cleanup must expand into its enclosing frame")
+        .expect("owner exit contains selected cleanup");
+
+    assert!(expanded.is_valid());
+}
