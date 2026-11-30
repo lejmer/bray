@@ -344,7 +344,8 @@ fn collect_edge_lifetime_ends(
                     Some((invocation, Some(bray_bound_tree::StorageValueConsumptionPhase::Admission)))
                 }
                 Some(AnalysisRefinement::InvocationEntry { invocation, admitted: false }
-                    | AnalysisRefinement::InvocationBackingFailure(invocation)) => {
+                    | AnalysisRefinement::InvocationBackingFailure(invocation)
+                    | AnalysisRefinement::CleanupAdmissionFailure(invocation)) => {
                     Some((invocation, None))
                 }
                 _ => None,

@@ -294,11 +294,16 @@ where
             return true;
         };
 
-        let Some(bray_bound_tree::SemanticSelection::Call(call)) = self
+        let selection = self
             .selections()
-            .and_then(|selections| selections.expression(expression))
-        else {
-            return true;
+            .and_then(|selections| selections.expression(expression));
+
+        let Some(bray_bound_tree::SemanticSelection::Call(call)) = selection else {
+            // A constructed owner's admission fails only by panicking. A type form also invokes its constructor.
+            return !self.admitting_operations.contains(&expression)
+                || matches!(selection, Some(bray_bound_tree::SemanticSelection::Operation(
+                    bray_bound_tree::SelectedOperation::Construction(construction),
+                )) if matches!(construction.target(), bray_bound_tree::ConstructionTarget::TypeForm { .. }));
         };
 
         call.may_enter_current_run_cancellation()

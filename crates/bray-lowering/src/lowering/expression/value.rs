@@ -181,7 +181,7 @@ impl Lowerer<'_> {
                                 expression,
                                 continuation,
                                 &source,
-                                value,
+                                value, true,
                             )?;
 
                             let (continuation, value) = self.convert_operand(

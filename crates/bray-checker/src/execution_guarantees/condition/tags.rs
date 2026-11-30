@@ -29,6 +29,12 @@ impl ExecutionCondition {
         let (left, right) = (source(self), source(other));
 
         if !left.is_unknown() && left == right && (self.has_discriminant() || other.has_discriminant()) {
+            // A tag that names its produced value keeps that subject. A later join with
+            // another variant of the same value still selects its recorded variant tests.
+            if matches!(left.kind(), K::Tagged(_, subject) if !subject.is_unknown()) {
+                return Some(left.clone());
+            }
+
             return Some(left.discriminant());
         }
 

@@ -1,8 +1,5 @@
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{
-    MirGeneratedLifecycleRole, MirHelperReference, MirOperationKind, MirOutgoingOwner,
-    MirStorageKind,
-};
+use bray_ir::{MirGeneratedLifecycleRole, MirHelperReference, MirOperationKind, MirOutgoingOwner};
 use bray_symbols::TypeData;
 
 use super::lifecycle_fixtures::{generated_lifecycle, standard_memory_request};
@@ -310,23 +307,7 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
             "imported={imported}: {diagnostics:?}"
         );
 
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, "inspect"))
-            .expect("fixture callable must lower successfully");
-
-        let mir = lowered
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR");
-
-        let buffer = mir
-            .storages()
-            .iter()
-            .find(|storage| matches!(storage.kind(), MirStorageKind::Parameter(0)))
-            .expect("fixture lookup must find its expected value")
-            .ty();
+        let buffer = crate::test_support::source_function_parameter_type(&compilation, "inspect");
 
         let values = compilation
             .semantic_value_store()
@@ -354,21 +335,7 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
             "wrapping buffers transfers their existing allowances without readmission"
         );
 
-        let boxed = compilation
-            .lowered_unit(source_function_body_key(&compilation, "dispose_boxed"))
-            .expect("fixture callable must lower successfully");
-
-        let boxed = boxed
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR")
-            .storages()
-            .iter()
-            .find(|storage| matches!(storage.kind(), MirStorageKind::Parameter(0)))
-            .expect("fixture lookup must find its expected value")
-            .ty();
+        let boxed = crate::test_support::source_function_parameter_type(&compilation, "dispose_boxed");
 
         let frames = compilation
             .owner_outgoing_calls(boxed, &cancellation)
@@ -392,21 +359,7 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
 
         for (function, suspends) in [("plain", false), ("recursive", true), ("shared", true)] {
             if suspends {
-                let lowered = compilation
-                    .lowered_unit(source_function_body_key(&compilation, "node"))
-                    .expect("fixture callable must lower successfully");
-
-                let node = lowered
-                    .value()
-                    .as_ref()
-                    .expect("fixture optional value must be present")
-                    .mir()
-                    .expect("fixture instance must retain its MIR")
-                    .storages()
-                    .iter()
-                    .find(|storage| matches!(storage.kind(), MirStorageKind::Parameter(0)))
-                    .expect("fixture lookup must find its expected value")
-                    .ty();
+                let node = crate::test_support::source_function_parameter_type(&compilation, "node");
 
                 assert_eq!(
                     compilation
@@ -417,23 +370,7 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
                 );
             }
 
-            let lowered = compilation
-                .lowered_unit(source_function_body_key(&compilation, function))
-                .expect("fixture callable must lower successfully");
-
-            let mir = lowered
-                .value()
-                .as_ref()
-                .expect("fixture optional value must be present")
-                .mir()
-                .expect("fixture instance must retain its MIR");
-
-            let ty = mir
-                .storages()
-                .iter()
-                .find(|storage| matches!(storage.kind(), MirStorageKind::Parameter(0)))
-                .expect("fixture lookup must find its expected value")
-                .ty();
+            let ty = crate::test_support::source_function_parameter_type(&compilation, function);
 
             let capacity = compilation
                 .owner_outgoing_capacity(ty, &cancellation)

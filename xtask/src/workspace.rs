@@ -14,16 +14,19 @@ pub(crate) fn test_directory(prefix: &str) -> std::io::Result<tempfile::TempDir>
 /// Creates a private build directory beneath the Cargo target directory.
 ///
 /// Repository tooling keeps intermediate files in its build tree, never in system temporary storage.
+#[cfg(feature = "full")]
 pub(crate) fn scratch_directory(prefix: &str) -> std::io::Result<tempfile::TempDir> {
     private_directory(&cargo_target(repository()).join("xtask-tmp"), prefix)
 }
 
+#[cfg(any(test, feature = "full"))]
 fn repository() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("xtask must live directly beneath the repository root")
 }
 
+#[cfg(any(test, feature = "full"))]
 fn private_directory(parent: &Path, prefix: &str) -> std::io::Result<tempfile::TempDir> {
     std::fs::create_dir_all(parent)?;
 

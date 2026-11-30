@@ -40,7 +40,7 @@ impl Lowerer<'_> {
             expression: call, ordinal: bray_symbols::SymbolOrdinal::new(0),
         };
 
-        let (current, operand) = self.consume_staged_input(input, receiver.expression(), current, source, operand)?;
+        let (current, operand) = self.consume_staged_input(input, receiver.expression(), current, source, operand, true)?;
 
         let operand = self.materialize_call_input(input, current, source, operand, ty)?;
 
@@ -70,7 +70,7 @@ impl Lowerer<'_> {
 
         let operand = lowered.value.expect("selected argument produces its evaluated value");
 
-        let (current, operand) = self.consume_staged_input(input, *expression, current, source, operand)?;
+        let (current, operand) = self.consume_staged_input(input, *expression, current, source, operand, true)?;
 
         let (current, operand) = self.convert_operand(call, current, Self::retained_source(source), operand, conversion)?;
 

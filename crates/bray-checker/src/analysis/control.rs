@@ -174,13 +174,16 @@ where
 
             current = self.begin_invocation(invocation, current, checks_requirements);
 
-            if reserves_backing {
-                // Admission follows the requirements and leaves the receiver with the caller on failure.
-                current = self.push_storage_admission(
-                    current, id.into(),
-                    Some(super::model::AnalysisRefinement::InvocationBackingFailure(invocation)),
-                );
-            }
+            // Admission follows the requirements and leaves the receiver with the caller on failure.
+            // Backing also secures the exit's capacity. Otherwise the exit admits it alone.
+            current = self.push_storage_admission(
+                current, id.into(),
+                Some(if reserves_backing {
+                    super::model::AnalysisRefinement::InvocationBackingFailure(invocation)
+                } else {
+                    super::model::AnalysisRefinement::CleanupAdmissionFailure(invocation)
+                }),
+            );
 
             self.push_call(
                 current,

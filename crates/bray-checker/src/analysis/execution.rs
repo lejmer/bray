@@ -499,7 +499,15 @@ pub(crate) fn exclude_impossible_call_outcomes<C: CheckerRequestContext + ?Sized
     excluded: &mut std::collections::BTreeSet<super::id::AnalysisEdgeId>,
 ) {
     excluded.extend(graph.edges().iter().filter_map(|edge| {
-        let super::model::AnalysisRefinement::InvocationFailure(invocation, kind) = edge.refinement()? else { return None; };
+        let (invocation, kind) = match edge.refinement()? {
+            super::model::AnalysisRefinement::InvocationFailure(invocation, kind) => (invocation, kind),
+            // Scoped exit admission is keyed by its scope expression, like an owner's construction.
+            super::model::AnalysisRefinement::CleanupAdmissionFailure(invocation) => (
+                bray_bound_tree::BoundExecutionSite::Node(invocation.node()),
+                bray_symbols::DependencyFailureKind::Panic,
+            ),
+            _ => return None,
+        };
 
         let bray_bound_tree::BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(
             expression,

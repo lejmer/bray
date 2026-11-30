@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_binder::{SymbolQueryProvider, semantic_unit_context};
@@ -11,6 +11,18 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 
 use crate::compilation::{Compilation, checker::checker_result};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
+
+/// Restricts behavior reached through cleanup admission, which fails only by panicking.
+fn admitted_unwind(behavior: UnwindBehavior, admission: bool) -> UnwindBehavior {
+    if admission {
+        UnwindBehavior::new(
+            behavior.may_unwind(),
+            bray_symbols::CurrentRunCancellation::NotEntered,
+        )
+    } else {
+        behavior
+    }
+}
 
 impl Compilation {
     fn unwind_candidate(
@@ -90,39 +102,57 @@ impl Compilation {
             key.clone(),
             cancellation,
             |cancellation| {
-                let mut pending = vec![key.clone()];
-                let mut visited = BTreeSet::new();
+                // A body reached only through cleanup admission contributes its panic, not its cancellation.
+                let mut pending = vec![(key.clone(), false)];
+                let mut visited = BTreeMap::new();
                 let mut diagnostics = DiagnosticBag::new();
                 let mut behavior = UnwindBehavior::NONE;
 
-                while let Some(key) = pending.pop() {
+                while let Some((key, admission)) = pending.pop() {
                     cancellation.check()?;
 
-                    if !visited.insert(key.clone()) {
+                    if visited.get(&key).is_some_and(|visited: &bool| !*visited || admission) {
                         continue;
                     }
+
+                    visited.insert(key.clone(), admission);
 
                     let candidate = self.unwind_candidate(key.clone(), cancellation)?;
 
                     diagnostics = diagnostics.merged(candidate.result().diagnostics());
 
-                    behavior = behavior.merge(if candidate.result().diagnostics().has_errors() {
-                        UnwindBehavior::ANY
-                    } else {
-                        candidate.result().value().behavior()
-                    });
+                    behavior = behavior.merge(admitted_unwind(
+                        if candidate.result().diagnostics().has_errors() {
+                            UnwindBehavior::ANY
+                        } else {
+                            candidate.result().value().behavior()
+                        },
+                        admission,
+                    ));
 
                     if behavior == UnwindBehavior::ANY {
                         break;
                     }
 
-                    for target in candidate.result().value().dependencies() {
-                        behavior = behavior.merge(self.queue_unwind_dependency(
-                            *target,
-                            candidate.result().value().entry_conditions(),
-                            &mut pending,
-                            cancellation,
-                        )?);
+                    let value = candidate.result().value();
+
+                    // Codegen sizes cleanup capacity without the admitting caller's facts.
+                    let no_entry = BTreeSet::new();
+
+                    for (target, admission, entry) in value
+                        .dependencies()
+                        .iter()
+                        .map(|target| (target, admission, value.entry_conditions()))
+                        .chain(value.admissions().iter().map(|target| (target, true, &no_entry)))
+                    {
+                        let mut queued = Vec::new();
+
+                        behavior = behavior.merge(admitted_unwind(
+                            self.queue_unwind_dependency(*target, entry, &mut queued, cancellation)?,
+                            admission,
+                        ));
+
+                        pending.extend(queued.into_iter().map(|key| (key, admission)));
                     }
                 }
 
@@ -323,7 +353,16 @@ impl Compilation {
         }
 
         if let Some(body) = self.callable_body_key(instance.definition())? {
-            pending.push(body);
+            // Certification verifies a declared unconditional total body.
+            let declared = self.execution_unit_declaration(&body)?;
+
+            if declared.diagnostics().has_errors()
+                || !declared.value().properties().iter().any(|declared| {
+                    declared.property == bray_symbols::ExecutionProperty::Total
+                })
+            {
+                pending.push(body);
+            }
 
             return Ok(entry);
         }
@@ -339,8 +378,36 @@ impl Compilation {
         } else {
             let behavior = contract.value().phase_behaviors().invocation();
 
-            UnwindBehavior::new(behavior.may_unwind(), behavior.current_run_cancellation())
+            // A declared total invocation was certified where its body was checked.
+            if behavior.execution_properties().contains(&bray_symbols::ExecutionProperty::Total) {
+                UnwindBehavior::NONE
+            } else {
+                UnwindBehavior::new(behavior.may_unwind(), behavior.current_run_cancellation())
+            }
         }))
+    }
+
+    /// Resolves the complete unwind behavior of one invoked target under the given entry facts.
+    pub(in crate::compilation) fn target_unwind_behavior(
+        &self,
+        target: bray_checker::ExecutionDependencyTarget,
+        entry: &BTreeSet<bray_checker::ExecutionCondition>,
+        cancellation: &CancellationToken,
+    ) -> Result<UnwindBehavior, FactQueryError> {
+        let mut pending = Vec::new();
+        let mut behavior = self.queue_unwind_dependency(target, entry, &mut pending, cancellation)?;
+
+        for key in pending {
+            let dependency = self.unwind_behavior(key, cancellation)?;
+
+            behavior = behavior.merge(if dependency.result().diagnostics().has_errors() {
+                UnwindBehavior::ANY
+            } else {
+                *dependency.result().value()
+            });
+        }
+
+        Ok(behavior)
     }
 
     fn unwind_requirements(
@@ -391,29 +458,18 @@ impl Compilation {
         }
 
         let candidate = candidate.result().value();
-        let mut behaviors = std::collections::BTreeMap::new();
+        let mut behaviors = BTreeMap::new();
+        let no_entry = BTreeSet::new();
 
-        for target in candidate.dependencies() {
-            let mut pending = Vec::new();
+        for target in candidate.dependencies().iter().chain(candidate.admissions()) {
+            // Admitted lifecycles use the same caller-independent behavior as codegen.
+            let entry = if candidate.admissions().contains(target) {
+                &no_entry
+            } else {
+                candidate.entry_conditions()
+            };
 
-            let mut behavior = self.queue_unwind_dependency(
-                *target,
-                candidate.entry_conditions(),
-                &mut pending,
-                cancellation,
-            )?;
-
-            for key in pending {
-                let dependency = self.unwind_behavior(key, cancellation)?;
-
-                behavior = behavior.merge(if dependency.result().diagnostics().has_errors() {
-                    UnwindBehavior::ANY
-                } else {
-                    *dependency.result().value()
-                });
-            }
-
-            behaviors.insert(*target, behavior);
+            behaviors.insert(*target, self.target_unwind_behavior(*target, entry, cancellation)?);
         }
 
         let calls = candidate

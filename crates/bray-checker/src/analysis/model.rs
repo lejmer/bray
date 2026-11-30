@@ -361,6 +361,9 @@ pub(crate) enum AnalysisRefinement {
         admitted: bool,
     },
     InvocationBackingFailure(bray_bound_tree::BoundExecutionSite),
+    /// Securing cleanup capacity for the invocation's scoped exit fails before entry.
+    /// Unlike backing, it fails only when that exit can unwind.
+    CleanupAdmissionFailure(bray_bound_tree::BoundExecutionSite),
     InvocationFailure(bray_bound_tree::BoundExecutionSite, bray_symbols::DependencyFailureKind),
     GeneratorStorageFailure(BoundExpressionId),
     InvocationCompletion(bray_bound_tree::BoundExecutionSite),
@@ -453,6 +456,7 @@ impl AnalysisEdge {
             self.refinement,
             Some(
                 AnalysisRefinement::InvocationFailure(..)
+                    | AnalysisRefinement::CleanupAdmissionFailure(_)
                     | AnalysisRefinement::CleanupOutcome { failure: Some(_), .. }
             )
         )
@@ -883,6 +887,7 @@ impl ControlFlowGraph {
                 AnalysisRefinement::InvocationFailure(invocation, _)
                 | AnalysisRefinement::InvocationEntry { invocation, .. }
                 | AnalysisRefinement::InvocationBackingFailure(invocation)
+                | AnalysisRefinement::CleanupAdmissionFailure(invocation)
                 | AnalysisRefinement::InvocationCompletion(invocation)
                 | AnalysisRefinement::InvocationPresence(invocation, _)
                 | AnalysisRefinement::InvocationVariant(invocation, _)

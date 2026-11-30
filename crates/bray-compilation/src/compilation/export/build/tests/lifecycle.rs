@@ -2639,13 +2639,15 @@ fn imported_owners_keep_their_admitted_cleanup_storage_identity() {
     let provider = compilation(
         r#"
                     module api;
+                    func fail() { panic("cleanup"); }
                     struct Owner
                     {
                         marker: u32;
 
-                        finalize() {}
+                        // Lifecycles that can unwind admit capacity for their incidents.
+                        finalize() { fail(); }
 
-                        destruct() {}
+                        destruct() { fail(); }
                     }
 
                     func dispose(pos owner: Owner) {}
@@ -2669,26 +2671,7 @@ fn imported_owners_keep_their_admitted_cleanup_storage_identity() {
     );
 
     let requirements = |compilation: &crate::Compilation| {
-        let lowered = compilation
-            .lowered_unit(crate::test_support::source_function_body_key(
-                compilation,
-                "dispose",
-            ))
-            .expect("fixture callable must lower successfully");
-
-        assert!(!lowered.diagnostics().has_errors(), "{lowered:#?}");
-
-        let ty = lowered
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR")
-            .storages()
-            .iter()
-            .find(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::Parameter(0)))
-            .expect("fixture lookup must find its expected value")
-            .ty();
+        let ty = crate::test_support::source_function_parameter_type(compilation, "dispose");
 
         compilation
             .owner_outgoing_requirements(ty, &crate::CancellationToken::new())

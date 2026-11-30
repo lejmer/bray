@@ -463,7 +463,7 @@ fn check_expression_execution<C: CheckerRequestContext + ?Sized>(
         )?;
     }
 
-    valid &= super::operation::check_construction_admission(
+    valid &= super::operation::check_cleanup_admission(
         request,
         expression,
         property,
@@ -471,7 +471,8 @@ fn check_expression_execution<C: CheckerRequestContext + ?Sized>(
         storage,
         dependencies,
         diagnostics,
-    )?;
+    )?
+    .unwrap_or(true);
 
     Ok(valid)
 }

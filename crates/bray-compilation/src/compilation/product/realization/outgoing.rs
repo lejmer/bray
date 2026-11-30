@@ -373,14 +373,19 @@ impl Compilation {
     ) -> Result<bool, CodegenPreparationError> {
         let unit = self.codegen_representation_type(RepresentationRole::Unit)?;
 
-        // Only a certificate covering every legal input can remove backing.
-        Ok(!(execution == CallableExecution::Synchronous
-            && result == unit
-            && self.certified_entry_property(
-                callable,
-                bray_checker::ExecutionProperty::Total,
-                cancellation,
-            )?))
+        if execution != CallableExecution::Synchronous || result != unit {
+            return Ok(true);
+        }
+
+        // Backing retains the incident of an invocation that unwinds. The checker admits the
+        // same lifecycle with this caller-independent behavior, so both agree on failure.
+        let target = bray_checker::ExecutionDependencyTarget::Callable(
+            bray_bound_tree::BoundCallableTarget::Declaration(callable),
+        );
+
+        Ok(self
+            .target_unwind_behavior(target, &std::collections::BTreeSet::new(), cancellation)?
+            .may_unwind())
     }
 
     pub(super) fn outgoing_requirement(
@@ -425,26 +430,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
 "#,
         );
 
-        let lowered = compilation
-            .lowered_unit(crate::test_support::source_function_body_key(
-                &compilation,
-                "abandon",
-            ))
-            .expect("fixture callable must lower successfully");
-
-        assert!(!lowered.diagnostics().has_errors(), "{lowered:?}");
-
-        let owner = lowered
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR")
-            .storages()
-            .iter()
-            .find(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::Parameter(0)))
-            .expect("fixture lookup must find its expected value")
-            .ty();
+        let owner = crate::test_support::source_function_parameter_type(&compilation, "abandon");
 
         compilation
             .state
@@ -466,15 +452,43 @@ async func abandon(pos owner: Owner) { panic("body"); }
     }
 
     #[test]
+    fn only_unwinding_lifecycles_require_outgoing_capacity() {
+        // A destructor that cannot unwind never produces an incident, even when it is not total.
+        for (destructor, capacity) in [
+            ("destruct() { while true {} }", 0),
+            ("destruct() { panic(\"cleanup\"); }", 1),
+        ] {
+            let source = format!(
+                "module app; struct Value {{ ready: bool; {destructor} }} func dispose(pos value: Value) {{}}"
+            );
+
+            let compilation = crate::test_support::compilation(&source);
+
+            let ty = crate::test_support::source_function_parameter_type(&compilation, "dispose");
+
+            assert_eq!(
+                compilation
+                    .owner_outgoing_capacity(ty, &crate::CancellationToken::new())
+                    .expect("fixture `owner_outgoing_capacity` call must succeed"),
+                capacity,
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
     fn lifecycle_total_certification_keeps_requirements_and_guards_distinct() {
-        for (guarantee, body, total) in [
-            ("executes(total)", "", true),
+        // Capacity follows the accepted contract. A declared total body that can panic
+        // fails certification instead of admitting capacity.
+        for (guarantee, body, total, capacity) in [
+            ("executes(total)", "", true, 0),
             (
                 "when(self.ready) { executes(total) }",
                 "if !self.ready { panic(\"not ready\"); }",
                 false,
+                1,
             ),
-            ("executes(total)", "panic(\"failed\");", false),
+            ("executes(total)", "panic(\"failed\");", false, 0),
         ] {
             let source = format!(
                 r#"
@@ -516,32 +530,13 @@ async func abandon(pos owner: Owner) { panic("body"); }
                 "{source}: {certified:#?}"
             );
 
-            let disposal = compilation
-                .lowered_unit(crate::test_support::source_function_body_key(
-                    &compilation,
-                    "dispose",
-                ))
-                .expect("fixture callable must lower successfully");
-
-            assert!(!disposal.diagnostics().has_errors(), "{disposal:#?}");
-
-            let ty = disposal
-                .value()
-                .as_ref()
-                .expect("fixture optional value must be present")
-                .mir()
-                .expect("fixture instance must retain its MIR")
-                .storages()
-                .iter()
-                .find(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::Parameter(0)))
-                .expect("authorized consumer retains its owner parameter")
-                .ty();
+            let ty = crate::test_support::source_function_parameter_type(&compilation, "dispose");
 
             assert_eq!(
                 compilation
                     .owner_outgoing_capacity(ty, &crate::CancellationToken::new())
                     .expect("fixture `owner_outgoing_capacity` call must succeed"),
-                u32::from(!total)
+                capacity
             );
 
             let forged = compilation
@@ -773,15 +768,15 @@ async func abandon(pos owner: Owner) { panic("body"); }
 
         for (body, valid) in [
             (
-                "let selected = trusted take_attachment_exit(lease, slot);",
+                "let selected = trusted take_attachment_exit(lease, slot, none);",
                 true,
             ),
             (
-                "let copied: AttachmentSlot = { value = slot.value, storage = slot.storage }; let selected = trusted take_attachment_exit(lease, &copied);",
+                "let copied: AttachmentSlot = { value = slot.value, storage = slot.storage }; let selected = trusted take_attachment_exit(lease, &copied, none);",
                 false,
             ),
             (
-                "let selected = trusted take_attachment_exit(other, slot);",
+                "let selected = trusted take_attachment_exit(other, slot, none);",
                 false,
             ),
         ] {
@@ -889,26 +884,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
         "#,
         );
 
-        let lowered = compilation
-            .lowered_unit(crate::test_support::source_function_body_key(
-                &compilation,
-                "probe",
-            ))
-            .expect("production lease consumer must lower");
-
-        assert!(!lowered.diagnostics().has_errors(), "{lowered:#?}");
-
-        let ty = lowered
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR")
-            .storages()
-            .iter()
-            .find(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::Parameter(0)))
-            .expect("consumer must retain its lease parameter")
-            .ty();
+        let ty = crate::test_support::source_function_parameter_type(&compilation, "probe");
 
         assert_eq!(
             compilation

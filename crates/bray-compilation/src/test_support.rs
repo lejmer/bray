@@ -706,6 +706,30 @@ pub(crate) fn source_function_body_key(compilation: &Compilation, name: &str) ->
     source_symbol_body_key(compilation, symbols, function.into())
 }
 
+/// Lowers a source function without errors and returns the type of its first parameter.
+pub(crate) fn source_function_parameter_type(
+    compilation: &Compilation,
+    name: &str,
+) -> bray_symbols::TypeId {
+    let lowered = compilation
+        .lowered_unit(source_function_body_key(compilation, name))
+        .unwrap_or_else(|error| panic!("fixture `{name}` must lower: {error:?}"));
+
+    assert!(!lowered.diagnostics().has_errors(), "{name}: {lowered:#?}");
+
+    lowered
+        .value()
+        .as_ref()
+        .expect("fixture lowering must publish its unit")
+        .mir()
+        .expect("fixture unit must retain its MIR")
+        .storages()
+        .iter()
+        .find(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::Parameter(0)))
+        .unwrap_or_else(|| panic!("fixture `{name}` must retain its first parameter"))
+        .ty()
+}
+
 pub(crate) fn source_module_function_body_key(
     compilation: &Compilation,
     module: &[&str],

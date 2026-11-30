@@ -147,7 +147,11 @@ fn transfers(
                     }
                 }
                 // Invocation operands remain live through the sibling admission continuation.
-                Some(AnalysisRefinement::InvocationEntry { .. } | AnalysisRefinement::InvocationBackingFailure(_)) => {}
+                Some(
+                    AnalysisRefinement::InvocationEntry { .. }
+                    | AnalysisRefinement::InvocationBackingFailure(_)
+                    | AnalysisRefinement::CleanupAdmissionFailure(_),
+                ) => {}
                 // These edges select control flow without reading another cached value.
                 Some(
                     AnalysisRefinement::TrustBoundary(_)

@@ -4436,7 +4436,8 @@ fn total_destructor_has_no_failure_continuation() {
         let variants = consumer.available_compiler_known_symbols()
             .result_representation().expect("fixture has the Result representation");
 
-        for (name, may_panic) in [("recover_total", false), ("recover_transfer", false), ("recover_panicking", true)] {
+        // Admitting the transferred guard's cleanup capacity can fail before it is published.
+        for (name, may_panic) in [("recover_total", false), ("recover_transfer", true), ("recover_panicking", true)] {
             let key = source_function_body_key(&consumer, name);
             let result = consumer.lowered_unit(key).expect("catch around cleanup lowers");
 
@@ -4578,7 +4579,13 @@ fn cleanup_failure_retains_the_abandoned_return_report() {
         let failures = summary.failure_outcomes().expect("body publishes its reached failures");
 
         if name == "delivered" || name == "after_abandonment" {
-            assert!(summary.normal_completion() && failures.is_empty(), "{name}: {summary:#?}");
+            assert!(summary.normal_completion(), "{name}: {summary:#?}");
+
+            // Admission of the delivered owner fails before the result exists, so it reports no dependency.
+            assert_eq!(failures.len(), usize::from(name == "delivered"), "{name}: {failures:#?}");
+
+            assert!(failures.iter().all(|row| row.kind == Some(DependencyFailureKind::Panic)
+                && row.report.as_deref().is_none_or(|report| !report.contains(&expected))), "{name}: {failures:#?}");
 
             let selected = SymbolOrdinal::new(u32::from(name == "after_abandonment"));
 

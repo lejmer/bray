@@ -510,7 +510,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         if let Some(
             crate::analysis::model::AnalysisRefinement::InvocationEntry { invocation, admitted: false }
-            | crate::analysis::model::AnalysisRefinement::InvocationBackingFailure(invocation),
+            | crate::analysis::model::AnalysisRefinement::InvocationBackingFailure(invocation)
+            | crate::analysis::model::AnalysisRefinement::CleanupAdmissionFailure(invocation),
         ) = edge.refinement()
         {
             state.entries.remove(&invocation);

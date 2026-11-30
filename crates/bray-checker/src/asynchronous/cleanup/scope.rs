@@ -100,9 +100,11 @@ pub(crate) fn graph_cleanup_requirements<C>(
     cleanup_shapes: &mut crate::asynchronous::CleanupShapeResolver<'_, C>,
     request: CheckerUnitView<'_, C>,
     storage: &StoragePlan,
+    selections: &bray_bound_tree::CheckedSemanticSelections,
 ) -> crate::CheckerQueryResult<
     (
         Arc<StorageCleanupRequirements>,
+        BTreeSet<bray_bound_tree::BoundExpressionId>,
         BTreeSet<bray_bound_tree::BoundExpressionId>,
     ),
     C::UpstreamError,
@@ -148,7 +150,31 @@ where
             .filter_map(|(expression, free)| free.then_some(expression)),
     );
 
-    Ok((requirements, cleanup_free_operations))
+    // Lowering secures an owner's cleanup capacity before publishing the constructed value.
+    // Static formation admits its materialized owners separately.
+    let mut admitting_operations = BTreeSet::new();
+
+    if !request.unit().key().is_static_initializer() {
+        for entry in selections.entries() {
+            let ty = match entry.selection() {
+                bray_bound_tree::SemanticSelection::Operation(
+                    bray_bound_tree::SelectedOperation::Construction(construction),
+                ) => construction.result_type(),
+                bray_bound_tree::SemanticSelection::Operation(
+                    bray_bound_tree::SelectedOperation::Member(member),
+                ) if matches!(member.member(), bray_symbols::AnySymbolId::UnionVariant(_)) => {
+                    member.result_type()
+                }
+                _ => continue,
+            };
+
+            if cleanup_shapes.requirement(ty)? != AsyncStorageCleanupRequirement::None {
+                admitting_operations.insert(entry.expression());
+            }
+        }
+    }
+
+    Ok((requirements, cleanup_free_operations, admitting_operations))
 }
 
 type PreparedCleanup = (

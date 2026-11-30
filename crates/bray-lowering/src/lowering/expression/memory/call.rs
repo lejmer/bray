@@ -27,6 +27,7 @@ impl Lowerer<'_> {
 
         let mut arguments = Vec::with_capacity(operation.arguments().len());
         let mut inline_assembly_labels = None;
+        let mut released_receiver = false;
 
         for (ordinal, expression, conversion, reborrow) in &selected_arguments
         {
@@ -87,8 +88,17 @@ impl Lowerer<'_> {
                     .expect("checked memory argument ordinal fits its selected signature")),
             )).expect("memory input retains its checked private staging occurrence");
 
+            // A destructor that deallocates its own receiver releases it without another
+            // lifecycle, so the republished owner needs no allowance to admit or discharge.
+            released_receiver |= matches!(kind, CheckedMemoryOperationKind::Deallocate)
+                && self
+                    .find_storage_decision_matching(input, |plan| {
+                        plan.purpose() == bray_bound_tree::StorageAccessPurpose::Move
+                    })
+                    .is_some_and(|decision| self.moves_destructor_receiver(decision.access()));
+
             let (continuation, operand) = self.consume_staged_input(
-                input, *expression, current, &source, operand,
+                input, *expression, current, &source, operand, !released_receiver,
             )?;
 
             current = continuation;
@@ -188,7 +198,7 @@ impl Lowerer<'_> {
         .then_some(result_type);
 
         // Deallocation consumes its owner without running the owner's lifecycle.
-        let released_owner = matches!(kind, CheckedMemoryOperationKind::Deallocate)
+        let released_owner = (matches!(kind, CheckedMemoryOperationKind::Deallocate) && !released_receiver)
             .then(|| operand_types[0]);
 
         let check_outcome = kind.requires_checked_outcome()
