@@ -30,6 +30,7 @@ pub(crate) struct ProjectCompiler<'project> {
     profile: Option<&'project TackProfileConfiguration>,
     native_link_inputs: Vec<String>,
     linker_map: bool,
+    inspections: Vec<TargetOutputKind>,
     executor: &'project dyn ToolExecutor,
     interfaces: BTreeMap<(ProductIdentity, TargetIdentity), CheckedInterface>,
 }
@@ -71,6 +72,7 @@ impl<'project> ProjectCompiler<'project> {
             profile,
             native_link_inputs: Vec::new(),
             linker_map: false,
+            inspections: Vec::new(),
             executor,
             interfaces: BTreeMap::new(),
         }
@@ -78,6 +80,13 @@ impl<'project> ProjectCompiler<'project> {
 
     pub(crate) const fn with_linker_map(mut self, linker_map: bool) -> Self {
         self.linker_map = linker_map;
+
+        self
+    }
+
+    /// Requests backend inspection artifacts for each selected product build.
+    pub(crate) fn with_inspections(mut self, inspections: Vec<TargetOutputKind>) -> Self {
+        self.inspections = inspections;
 
         self
     }
@@ -266,6 +275,7 @@ impl<'project> ProjectCompiler<'project> {
                 build_identity: evidence.map(|evidence| evidence.identity().clone()),
                 expected_source_digest: evidence
                     .and_then(|evidence| evidence.source_inputs(product.identity())),
+                inspections: self.inspections.clone(),
             },
             progress,
         )?;
@@ -369,6 +379,12 @@ impl<'project> ProjectCompiler<'project> {
                 .map(|path| display_path(path, self.workspace_root))
                 .unwrap_or_else(|| display_path(&output_directory, self.workspace_root)),
             packages,
+        )
+        .with_inspections(
+            self.inspections
+                .iter()
+                .map(|&kind| bray_emitter::ArtifactKind::from(kind))
+                .collect(),
         ))
     }
 
@@ -516,6 +532,7 @@ impl<'project> ProjectCompiler<'project> {
                 test_catalog: product.kind() == ProductKind::Test,
                 build_identity: None,
                 expected_source_digest: source_inputs,
+                inspections: Vec::new(),
             };
 
             (interface, None, action)
@@ -1148,6 +1165,7 @@ enum CompilerAction {
         test_catalog: bool,
         build_identity: Option<bray_emitter::ProductBuildIdentity>,
         expected_source_digest: Option<[u8; 32]>,
+        inspections: Vec<TargetOutputKind>,
     },
     Inspect {
         inspection: TackInspection,
@@ -1217,6 +1235,7 @@ impl CompilerAction {
                 test_catalog,
                 build_identity,
                 expected_source_digest: _,
+                inspections,
             } => {
                 request.arg("build");
 
@@ -1266,6 +1285,10 @@ impl CompilerAction {
                 for kind in product.outputs() {
                     request.arg("--artifact").arg(artifact_text(*kind));
                 }
+
+                for kind in inspections {
+                    request.arg("--inspect").arg(artifact_text(kind));
+                }
             }
             Self::Inspect {
                 inspection,
@@ -1306,6 +1329,7 @@ fn artifact_text(kind: TargetOutputKind) -> &'static str {
     match kind {
         TargetOutputKind::Assembly => "assembly",
         TargetOutputKind::BackendIr => "backend-ir",
+        TargetOutputKind::UnoptimizedBackendIr => "unoptimized-backend-ir",
         TargetOutputKind::BackendBitcode => "backend-bitcode",
         TargetOutputKind::RelocatableObject => "relocatable-object",
         TargetOutputKind::ExecutableModule => "executable-module",

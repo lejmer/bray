@@ -282,6 +282,7 @@ impl<'planner> PlanBuilder<'planner> {
             | ArtifactKind::LinkedCompanion => ArtifactProducer::Linker(LinkerProducerId::new(0)),
             ArtifactKind::Assembly
             | ArtifactKind::BackendIr
+            | ArtifactKind::UnoptimizedBackendIr
             | ArtifactKind::BackendBitcode
             | ArtifactKind::RelocatableObject
             | ArtifactKind::ExecutableModule
@@ -468,6 +469,7 @@ fn published_backend_role(kind: ArtifactKind) -> ArtifactRole {
     match kind {
         ArtifactKind::Assembly
         | ArtifactKind::BackendIr
+        | ArtifactKind::UnoptimizedBackendIr
         | ArtifactKind::BackendBitcode
         | ArtifactKind::RelocatableObject => ArtifactRole::Inspection,
         ArtifactKind::ExecutableModule => ArtifactRole::Product,
@@ -499,6 +501,7 @@ fn compiler_artifact_role(kind: ArtifactKind) -> ArtifactRole {
         | ArtifactKind::LinkedCompanion => ArtifactRole::Companion,
         ArtifactKind::Assembly
         | ArtifactKind::BackendIr
+        | ArtifactKind::UnoptimizedBackendIr
         | ArtifactKind::BackendBitcode
         | ArtifactKind::RelocatableObject
         | ArtifactKind::ExecutableModule

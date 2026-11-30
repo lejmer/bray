@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use bray_base::NonEmptySharedStr;
 use bray_compilation::{BuildConfiguration, WorkerBudget};
 use bray_driver::{
-    BuildPhase, DriverBackend, DriverCompilationConfiguration, DriverOptions,
-    DriverProductConfiguration, OutputFormat, run_build_request,
+    BuildPhase, DriverBackend, DriverCompilationConfiguration, DriverInspectionArtifact,
+    DriverOptions, DriverProductConfiguration, OutputFormat, run_build_request,
 };
 use bray_emitter::ArtifactKind;
 use bray_project::{PackageRole, ProjectGraph, ProjectPackage, ProjectProduct, load_project_graph};
@@ -120,6 +120,7 @@ pub fn build(
         root,
         target,
         &[(BrayRuntimeComponent::Bootstrap, destination)],
+        &[],
     )?;
 
     let output = destination
@@ -220,6 +221,7 @@ pub(super) fn build_runtime_components(
     target: NativeTarget,
     bootstrap: &Path,
     observation: &Path,
+    inspections: &[DriverInspectionArtifact],
 ) -> Result<(), String> {
     build_components(
         root,
@@ -228,13 +230,45 @@ pub(super) fn build_runtime_components(
             (BrayRuntimeComponent::Bootstrap, bootstrap),
             (BrayRuntimeComponent::Observation, observation),
         ],
+        inspections,
     )
+}
+
+/// Returns the release product directory that `bray build` uses for one runtime component, so
+/// its inspection files sit in the runtime workspace's own output root.
+fn inspection_directory(
+    workspace: &Path,
+    graph: &ProjectGraph,
+    target: NativeTarget,
+    component: BrayRuntimeComponent,
+) -> Result<PathBuf, String> {
+    let identity = target.identity();
+
+    let target_name = graph
+        .targets()
+        .iter()
+        .find(|candidate| candidate.identity() == &identity)
+        .map(|candidate| candidate.name())
+        .ok_or_else(|| {
+            format!(
+                "runtime project does not support target {}",
+                identity.as_str()
+            )
+        })?;
+
+    Ok(graph
+        .output_root()
+        .beneath(workspace)
+        .join(target_name)
+        .join("release")
+        .join(component.package()))
 }
 
 fn build_components(
     root: &Path,
     target: NativeTarget,
     components: &[(BrayRuntimeComponent, &Path)],
+    inspections: &[DriverInspectionArtifact],
 ) -> Result<(), String> {
     let support = crate::workspace::scratch_directory("bray-runtime-components-")
         .map_err(|error| format!("could not create bootstrap build directory: {error}"))?;
@@ -254,6 +288,14 @@ fn build_components(
         .map_err(|error| format!("could not load bootstrap project: {error:?}"))?;
 
     for (component, destination) in components {
+        // An inspected build emits into a retained directory, so its inspection files outlive
+        // the temporary support directory. Product outputs are copied out of either alike.
+        let output = if inspections.is_empty() {
+            support.path().join(component.product()).join("emission")
+        } else {
+            inspection_directory(&workspace, &graph, target, *component)?
+        };
+
         crate::progress::run(
             &format!("Building the {} product", component.product()),
             || {
@@ -262,25 +304,39 @@ fn build_components(
                     &graph,
                     &standard_library,
                     target,
-                    support.path(),
                     *component,
                     destination,
+                    &output,
+                    inspections,
                 )
             },
         )?;
+
+        if !inspections.is_empty() {
+            crate::progress::message(&format!(
+                "Retained {} inspection files in {}",
+                component.product(),
+                output.display()
+            ));
+        }
     }
 
     Ok(())
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one runtime component build keeps its project, toolchain, outputs, and inspections explicit"
+)]
 fn build_component(
     workspace: &Path,
     graph: &ProjectGraph,
     standard_library: &Path,
     target: NativeTarget,
-    support: &Path,
     component: BrayRuntimeComponent,
     destination: &Path,
+    output: &Path,
+    inspections: &[DriverInspectionArtifact],
 ) -> Result<(), String> {
     let (package, product) = selected_product(graph, target, component)?;
 
@@ -323,17 +379,15 @@ fn build_component(
         PackageSourceAuthority::Ordinary,
     );
 
-    let output = support.join(component.product()).join("emission");
-
     let build = DriverProductConfiguration::new(
         DriverBackend::Llvm,
         BuildConfiguration::ObjectRelease,
         None,
         Vec::new(),
-        output.clone(),
+        output.to_path_buf(),
         false,
         product.outputs().to_vec(),
-        Vec::new(),
+        inspections.to_vec(),
     );
 
     let result = run_build_request(&options, build, sources, |phase| {
@@ -361,7 +415,7 @@ fn build_component(
         ));
     }
 
-    publish_outputs(product, &output, destination)
+    publish_outputs(product, output, destination)
 }
 
 fn selected_product(

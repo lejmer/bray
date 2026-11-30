@@ -492,6 +492,7 @@ const fn linked_product_kind(kind: ArtifactKind) -> Option<LinkedProductKind> {
         ArtifactKind::SharedLibrary => Some(LinkedProductKind::SharedLibrary),
         ArtifactKind::Assembly
         | ArtifactKind::BackendIr
+        | ArtifactKind::UnoptimizedBackendIr
         | ArtifactKind::BackendBitcode
         | ArtifactKind::RelocatableObject
         | ArtifactKind::ExecutableModule

@@ -12,7 +12,7 @@ use super::model::{
 };
 use super::presentation::max_column_width;
 use super::terminal::TerminalBuildProgress;
-use super::text::{message_action, message_configuration, render_line};
+use super::text::{message_action, message_configuration, render_inspection_line, render_line};
 use crate::tack::result::TackRunResult;
 
 pub(crate) struct WorkflowProgress {
@@ -206,7 +206,7 @@ impl BuildProgressSession<'_> {
         );
 
         if let Some(terminal) = &self.terminal {
-            terminal.finish(&self.plan, status);
+            terminal.finish(&self.plan, status, report.inspections());
         }
 
         self.workflow.push(report);
@@ -260,7 +260,13 @@ fn render_plain(reports: &[BuildProgressReport], verbose: bool) -> String {
                 .packages()
                 .iter()
                 .map(PackageProgressReport::package)
-                .chain(std::iter::once(report.artifact())),
+                .chain(std::iter::once(report.artifact()))
+                .chain(
+                    report
+                        .inspections()
+                        .iter()
+                        .map(|inspection| messages.artifact(inspection.diagnostic_kind())),
+                ),
         );
 
         let path_width = max_column_width(
@@ -325,6 +331,18 @@ fn render_plain(reports: &[BuildProgressReport], verbose: bool) -> String {
 
         output.push_str(&line);
         output.push('\n');
+
+        for inspection in report.inspections() {
+            let subject = messages.artifact(inspection.diagnostic_kind());
+
+            output.push_str(&render_inspection_line(
+                messages,
+                &format!("{subject:<subject_width$}"),
+                &path,
+            ));
+
+            output.push('\n');
+        }
     }
 
     output
@@ -548,6 +566,73 @@ mod tests {
     }
 
     #[test]
+    fn successful_builds_report_retained_inspections_in_the_product_directory() {
+        let inspections = vec![
+            bray_emitter::ArtifactKind::BackendIr,
+            bray_emitter::ArtifactKind::UnoptimizedBackendIr,
+        ];
+
+        let progress = WorkflowProgress::new(false, false);
+        let session = progress.begin(plan().with_inspections(inspections.clone()));
+
+        session.start_package("std");
+        session.finish_package_work("std", 12, true);
+        session.start_package("hello_world");
+        session.finish_package_work("hello_world", 3, true);
+        session.finish(true);
+
+        let mut result = TackRunResult::new(
+            std::process::ExitCode::SUCCESS,
+            DiagnosticBag::new(),
+            OutputFormat::Text,
+        );
+
+        assert_eq!(progress.write_to_result(&mut result), Ok(()));
+
+        let lines = result.stderr().lines().collect::<Vec<_>>();
+
+        assert_eq!(lines.len(), 6, "{:#?}", result.stderr());
+
+        let directory = lines[3]
+            .find("build/native/debug")
+            .expect("the finished line names the output directory");
+
+        for (line, subject) in [
+            (lines[4], "backend IR"),
+            (lines[5], "unoptimized backend IR"),
+        ] {
+            assert!(line.starts_with(&format!("   ✓ Retained {subject}")), "{line}");
+            assert_eq!(line.find("build/native/debug"), Some(directory), "{line}");
+        }
+
+        for (success, expected) in [
+            (
+                true,
+                serde_json::json!(["backend_ir", "unoptimized_backend_ir"]),
+            ),
+            (false, serde_json::Value::Null),
+        ] {
+            let progress = WorkflowProgress::new(false, false);
+            let session = progress.begin(plan().with_inspections(inspections.clone()));
+
+            session.finish(success);
+
+            let mut result = TackRunResult::new(
+                std::process::ExitCode::SUCCESS,
+                DiagnosticBag::new(),
+                OutputFormat::Json,
+            );
+
+            assert_eq!(progress.write_to_result(&mut result), Ok(()));
+
+            let report: serde_json::Value = serde_json::from_str(result.stdout())
+                .unwrap_or_else(|error| panic!("progress JSON must parse: {error:?}"));
+
+            assert_eq!(report["build_progress"][0]["inspections"], expected);
+        }
+    }
+
+    #[test]
     fn noninteractive_verbose_progress_retains_compiler_action_detail() {
         let progress = WorkflowProgress::new(false, true);
         let session = progress.begin(plan());
@@ -594,6 +679,7 @@ mod tests {
         );
 
         assert_eq!(report["build_progress"][0]["packages"][0]["package"], "std");
+        assert!(report["build_progress"][0].get("inspections").is_none());
         assert!(result.stdout().find("Compiling").is_none());
     }
 

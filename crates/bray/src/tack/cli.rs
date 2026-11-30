@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
@@ -7,6 +8,7 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind,
 };
 use bray_messages::command_help as help;
+use bray_target::TargetOutputKind;
 use bray_test_protocol::{TestCaptureLimits, TestCapturePolicy};
 use bray_tooling::{OutputFormat, clap_styles, exit_code_from_diagnostics, render_styled_text};
 use clap::error::ErrorKind as ClapErrorKind;
@@ -305,6 +307,13 @@ impl CliCommand {
                     selection: build.selection.into(),
                     configuration,
                     linker_map: build.linker_map,
+                    inspections: build
+                        .inspections
+                        .into_iter()
+                        .map(TargetOutputKind::from)
+                        .collect::<BTreeSet<_>>()
+                        .into_iter()
+                        .collect(),
                 }
             }
             Self::Run(execution) => {
@@ -437,6 +446,39 @@ struct CliBuild {
     linker_map: bool,
     #[arg(long, help = help::RELEASE)]
     release: bool,
+    #[arg(
+        long = "inspect",
+        value_enum,
+        value_name = "ARTIFACT",
+        help = help::INSPECTION_ARTIFACT
+    )]
+    inspections: Vec<CliInspectionArtifact>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
+enum CliInspectionArtifact {
+    #[value(help = help::ARTIFACT_ASSEMBLY)]
+    Assembly,
+    #[value(help = help::ARTIFACT_BACKEND_IR)]
+    BackendIr,
+    #[value(help = help::ARTIFACT_UNOPTIMIZED_BACKEND_IR)]
+    UnoptimizedBackendIr,
+    #[value(help = help::ARTIFACT_BACKEND_BITCODE)]
+    BackendBitcode,
+    #[value(help = help::ARTIFACT_OBJECT)]
+    RelocatableObject,
+}
+
+impl From<CliInspectionArtifact> for TargetOutputKind {
+    fn from(inspection: CliInspectionArtifact) -> Self {
+        match inspection {
+            CliInspectionArtifact::Assembly => Self::Assembly,
+            CliInspectionArtifact::BackendIr => Self::BackendIr,
+            CliInspectionArtifact::UnoptimizedBackendIr => Self::UnoptimizedBackendIr,
+            CliInspectionArtifact::BackendBitcode => Self::BackendBitcode,
+            CliInspectionArtifact::RelocatableObject => Self::RelocatableObject,
+        }
+    }
 }
 
 impl CliBuild {

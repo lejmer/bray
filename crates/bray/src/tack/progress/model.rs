@@ -59,6 +59,7 @@ pub(crate) struct BuildProgressPlan {
     output_path: String,
     path: String,
     packages: Vec<BuildProgressPackage>,
+    inspections: Vec<bray_emitter::ArtifactKind>,
 }
 
 impl BuildProgressPlan {
@@ -77,7 +78,15 @@ impl BuildProgressPlan {
             output_path: output_path.into(),
             path: path.into(),
             packages,
+            inspections: Vec::new(),
         }
+    }
+
+    /// Adds the inspection kinds that the product build retains beside its outputs.
+    pub(crate) fn with_inspections(mut self, inspections: Vec<bray_emitter::ArtifactKind>) -> Self {
+        self.inspections = inspections;
+
+        self
     }
 
     pub(crate) fn product(&self) -> &str {
@@ -106,6 +115,10 @@ impl BuildProgressPlan {
 
     pub(crate) fn total_units(&self) -> u64 {
         self.packages.iter().map(BuildProgressPackage::units).sum()
+    }
+
+    pub(crate) fn inspections(&self) -> &[bray_emitter::ArtifactKind] {
+        &self.inspections
     }
 }
 
@@ -194,6 +207,8 @@ pub(super) struct BuildProgressReport {
     )]
     duration: Duration,
     packages: Vec<PackageProgressReport>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    inspections: Vec<bray_emitter::ArtifactKind>,
 }
 
 impl BuildProgressReport {
@@ -219,6 +234,11 @@ impl BuildProgressReport {
             total_units: plan.total_units(),
             duration,
             packages,
+            // Inspection files exist only after a successful build.
+            inspections: match status {
+                BuildProgressStatus::Complete => plan.inspections().to_vec(),
+                BuildProgressStatus::Failed => Vec::new(),
+            },
         }
     }
 
@@ -256,6 +276,10 @@ impl BuildProgressReport {
 
     pub(super) fn packages(&self) -> &[PackageProgressReport] {
         &self.packages
+    }
+
+    pub(super) fn inspections(&self) -> &[bray_emitter::ArtifactKind] {
+        &self.inspections
     }
 }
 

@@ -789,6 +789,14 @@
       }
     },
     {
+      "name": "UnoptimizedBackendIr",
+      "disposition": "serialized",
+      "production": {
+        "path": "crates/bray-codegen-llvm/src/serialization.rs",
+        "symbol": "BackendArtifactKind::UnoptimizedBackendIr"
+      }
+    },
+    {
       "name": "BackendBitcode",
       "disposition": "serialized",
       "production": {

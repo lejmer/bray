@@ -375,8 +375,10 @@ fn execute_invocation_with_progress(
             selection,
             configuration,
             linker_map,
+            inspections,
         } => run_build(
             linker_map,
+            inspections,
             &workspace_root,
             &graph,
             &toolchain,
@@ -511,6 +513,7 @@ fn run_check(
 )]
 fn run_build(
     linker_map: bool,
+    inspections: Vec<bray_target::TargetOutputKind>,
     workspace_root: &Path,
     graph: &ProjectGraph,
     toolchain: &Toolchain,
@@ -536,7 +539,8 @@ fn run_build(
         profile,
         executor,
     )
-    .with_linker_map(linker_map);
+    .with_linker_map(linker_map)
+    .with_inspections(inspections);
 
     let mut outputs = Vec::new();
 
@@ -2307,6 +2311,48 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn build_forwards_requested_inspections_to_the_product_compiler() {
+        let workspace = ProjectWorkspace::basic();
+        let executor = RecordingExecutor::default();
+
+        let result = run_tack_result_with_input(
+            [
+                "bray".into(),
+                "--workspace".into(),
+                workspace.path().as_os_str().to_os_string(),
+                "build".into(),
+                "--release".into(),
+                "--inspect".into(),
+                "unoptimized-backend-ir".into(),
+                "--inspect".into(),
+                "backend-ir".into(),
+                "--inspect".into(),
+                "unoptimized-backend-ir".into(),
+            ],
+            &executor,
+            Cursor::new(Vec::new()),
+        );
+
+        assert_eq!(result.exit_code(), ExitCode::SUCCESS, "{}", result.stderr());
+
+        let requests = executor.requests();
+
+        let [request] = requests.as_slice() else {
+            panic!("build should invoke exactly one compiler: {requests:#?}");
+        };
+
+        let inspections = request
+            .arguments
+            .windows(2)
+            .filter(|pair| pair[0] == "--inspect")
+            .map(|pair| pair[1].clone())
+            .collect::<Vec<_>>();
+
+        // Repeated kinds are requested once, in canonical order.
+        assert_eq!(inspections, ["backend-ir", "unoptimized-backend-ir"]);
     }
 
     #[test]

@@ -170,7 +170,8 @@ fn require_disposition(rows: &[CoverageRow], expected: Disposition) -> Result<()
 fn require_artifact_dispositions(rows: &[CoverageRow]) -> Result<(), String> {
     for row in rows {
         let expected = match row.name.as_str() {
-            "RelocatableObject" | "Assembly" | "BackendIr" | "BackendBitcode" => {
+            "RelocatableObject" | "Assembly" | "BackendIr" | "UnoptimizedBackendIr"
+            | "BackendBitcode" => {
                 Disposition::Serialized
             }
             "ExecutableModule" | "DebugCompanion" => Disposition::CapabilityFailure,

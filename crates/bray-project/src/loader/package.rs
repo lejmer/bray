@@ -683,6 +683,7 @@ const fn output_kind_name(kind: TargetOutputKind) -> &'static str {
     match kind {
         TargetOutputKind::Assembly => "assembly",
         TargetOutputKind::BackendIr => "backend_ir",
+        TargetOutputKind::UnoptimizedBackendIr => "unoptimized_backend_ir",
         TargetOutputKind::BackendBitcode => "backend_bitcode",
         TargetOutputKind::RelocatableObject => "relocatable_object",
         TargetOutputKind::ExecutableModule => "executable_module",

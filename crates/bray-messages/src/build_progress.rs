@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use bray_diagnostics::DiagnosticArtifactKind;
+
 use crate::DiagnosticLocale;
 use crate::catalog::MessageCatalog;
 use crate::units;
@@ -15,6 +17,8 @@ pub enum BuildProgressOperation {
     Compiled,
     /// A product build completed successfully.
     Finished,
+    /// A completed product build retained inspection artifacts.
+    Retained,
     /// Work failed.
     Failed,
 }
@@ -67,6 +71,8 @@ pub enum BuildProgressLineKind {
     ActiveProduct,
     /// The completed aggregate product build.
     FinishedProduct,
+    /// Inspection artifacts of one kind retained by a completed product build.
+    Inspection,
 }
 
 /// Locale-aware renderer for build progress.
@@ -106,6 +112,11 @@ impl BuildProgressMessageRenderer {
     /// Renders one detailed compiler action.
     pub fn action(self, action: BuildProgressAction) -> &'static str {
         self.catalog.build_progress_action(action)
+    }
+
+    /// Renders an inspected artifact category.
+    pub fn artifact(self, kind: DiagnosticArtifactKind) -> &'static str {
+        self.catalog.build_progress_artifact(kind)
     }
 
     /// Renders a completed and total work-unit count.

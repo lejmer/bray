@@ -63,6 +63,25 @@ manifests, caches, and staging state remain beneath `<output_root>/.bray/`. Conf
 run, and test commands from reusing or replacing artifacts from another configuration. Check and semantic inspection
 remain configuration-independent.
 
+## Inspect generated code
+
+`bray build --inspect <artifact>` also retains backend inspection files for each selected product. Repeat the option to
+retain several kinds:
+
+- `unoptimized-backend-ir` is the LLVM IR as translated from Bray, before the LLVM pipeline runs,
+- `backend-ir` is the LLVM IR after the LLVM pipeline,
+- `backend-bitcode`, `assembly` and `relocatable-object` are the other backend outputs of each unit.
+
+Inspection files share the product directory. A product with one code generation unit gets one file per kind, such as
+`application.unoptimized.ll` and `application.ll`. A product with several units adds the unit ordinal, such as
+`application.0.ll` and `application.1.ll`. Files of different kinds with the same ordinal come from the same unit. When
+the link performs link-time optimization, `backend-ir` shows each unit before cross-unit optimization. Requesting
+inspection files does not change the produced objects or executables.
+The finished build lists each retained kind and its directory. Builds without `--inspect` do not produce or print these
+files.
+
+## Build results
+
 Structured build results report every complete stable artifact path directly. Progress JSON also includes the full
 stable product path as one field, while retaining the filename and directory fields used by terminal presentation. Run
 and test hold the product's shared publication lock for the lifetime of native execution so a concurrent build cannot

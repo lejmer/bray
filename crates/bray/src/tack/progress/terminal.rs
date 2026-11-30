@@ -6,8 +6,8 @@ use indicatif::{MultiProgress, ProgressBar, ProgressStyle};
 
 use super::model::{BuildProgressPackage, BuildProgressPlan, BuildProgressStatus};
 use super::presentation::{
-    ProgressVisualState, max_column_width, padded, terminal_heading, terminal_line_style,
-    terminal_progress,
+    ProgressVisualState, empty_count, empty_percentage, max_column_width, padded,
+    terminal_heading, terminal_line_style, terminal_progress,
 };
 use super::text::{message_action, message_configuration};
 
@@ -155,7 +155,12 @@ impl TerminalBuildProgress {
         self.aggregate.set_position(completed);
     }
 
-    pub(super) fn finish(&self, plan: &BuildProgressPlan, status: BuildProgressStatus) {
+    pub(super) fn finish(
+        &self,
+        plan: &BuildProgressPlan,
+        status: BuildProgressStatus,
+        inspections: &[bray_emitter::ArtifactKind],
+    ) {
         self.aggregate.disable_steady_tick();
 
         if status == BuildProgressStatus::Complete {
@@ -175,6 +180,30 @@ impl TerminalBuildProgress {
         );
 
         self.aggregate.finish();
+
+        for inspection in inspections {
+            let line = self.progress.add(ProgressBar::new(0));
+
+            line.set_style(terminal_line_style(
+                self.messages.fields(BuildProgressLineKind::Inspection),
+                ProgressVisualState::Complete,
+                padded(plan.output_path(), self.path_column_width),
+                String::new(),
+                empty_count,
+                |_| String::new(),
+                empty_percentage,
+            ));
+
+            line.set_prefix(self.messages.operation(BuildProgressOperation::Retained));
+
+            line.set_message(padded(
+                self.messages.artifact(inspection.diagnostic_kind()),
+                self.subject_column_width,
+            ));
+
+            line.finish();
+        }
+
         self.heading.finish();
     }
 }

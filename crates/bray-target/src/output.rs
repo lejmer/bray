@@ -9,8 +9,10 @@ use crate::{NativeTarget, ObjectFormat, TargetIdentity, TargetMachineProperties,
 pub enum TargetOutputKind {
     /// Human-readable target assembly.
     Assembly,
-    /// Human-readable backend low-level IR.
+    /// Human-readable backend low-level IR after the backend optimization pipeline.
     BackendIr,
+    /// Human-readable backend low-level IR as translated, before backend optimization.
+    UnoptimizedBackendIr,
     /// Backend-owned binary IR or bitcode.
     BackendBitcode,
     /// Relocatable native object.
@@ -215,6 +217,7 @@ const fn native_name_fragments(
     match kind {
         TargetOutputKind::Assembly => ("", ".s"),
         TargetOutputKind::BackendIr => ("", ".ll"),
+        TargetOutputKind::UnoptimizedBackendIr => ("", ".unoptimized.ll"),
         TargetOutputKind::BackendBitcode => ("", ".bc"),
         TargetOutputKind::RelocatableObject => match format {
             ObjectFormat::Coff => ("", ".obj"),

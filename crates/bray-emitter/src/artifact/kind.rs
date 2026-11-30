@@ -13,8 +13,10 @@ use crate::{DependencyMetadataProducerId, LinkerProducerId};
 pub enum ArtifactKind {
     /// Human-readable target assembly.
     Assembly,
-    /// Human-readable backend low-level IR.
+    /// Human-readable backend low-level IR after the backend optimization pipeline.
     BackendIr,
+    /// Human-readable backend low-level IR as translated, before backend optimization.
+    UnoptimizedBackendIr,
     /// Backend-owned binary IR or bitcode.
     BackendBitcode,
     /// Relocatable native object.
@@ -53,6 +55,7 @@ impl ArtifactKind {
         match self {
             Self::Assembly => DiagnosticArtifactKind::Assembly,
             Self::BackendIr => DiagnosticArtifactKind::BackendIr,
+            Self::UnoptimizedBackendIr => DiagnosticArtifactKind::UnoptimizedBackendIr,
             Self::BackendBitcode => DiagnosticArtifactKind::BackendBitcode,
             Self::RelocatableObject => DiagnosticArtifactKind::RelocatableObject,
             Self::ExecutableModule => DiagnosticArtifactKind::ExecutableModule,
@@ -76,6 +79,7 @@ impl ArtifactKind {
         match self {
             Self::Assembly => Some(BackendArtifactKind::Assembly),
             Self::BackendIr => Some(BackendArtifactKind::BackendIr),
+            Self::UnoptimizedBackendIr => Some(BackendArtifactKind::UnoptimizedBackendIr),
             Self::BackendBitcode => Some(BackendArtifactKind::BackendBitcode),
             Self::RelocatableObject => Some(BackendArtifactKind::RelocatableObject),
             Self::ExecutableModule => Some(BackendArtifactKind::ExecutableModule),
@@ -96,6 +100,7 @@ impl ArtifactKind {
         match self {
             Self::Assembly => TargetOutputKind::Assembly,
             Self::BackendIr => TargetOutputKind::BackendIr,
+            Self::UnoptimizedBackendIr => TargetOutputKind::UnoptimizedBackendIr,
             Self::BackendBitcode => TargetOutputKind::BackendBitcode,
             Self::RelocatableObject => TargetOutputKind::RelocatableObject,
             Self::ExecutableModule => TargetOutputKind::ExecutableModule,
@@ -125,6 +130,7 @@ impl ArtifactKind {
             ),
             Self::Assembly
             | Self::BackendIr
+            | Self::UnoptimizedBackendIr
             | Self::BackendBitcode
             | Self::RelocatableObject
             | Self::ExecutableModule
@@ -144,6 +150,7 @@ impl From<BackendArtifactKind> for ArtifactKind {
             BackendArtifactKind::RelocatableObject => Self::RelocatableObject,
             BackendArtifactKind::Assembly => Self::Assembly,
             BackendArtifactKind::BackendIr => Self::BackendIr,
+            BackendArtifactKind::UnoptimizedBackendIr => Self::UnoptimizedBackendIr,
             BackendArtifactKind::BackendBitcode => Self::BackendBitcode,
             BackendArtifactKind::ExecutableModule => Self::ExecutableModule,
             BackendArtifactKind::DebugCompanion => Self::DebugCompanion,
@@ -156,6 +163,7 @@ impl From<TargetOutputKind> for ArtifactKind {
         match kind {
             TargetOutputKind::Assembly => Self::Assembly,
             TargetOutputKind::BackendIr => Self::BackendIr,
+            TargetOutputKind::UnoptimizedBackendIr => Self::UnoptimizedBackendIr,
             TargetOutputKind::BackendBitcode => Self::BackendBitcode,
             TargetOutputKind::RelocatableObject => Self::RelocatableObject,
             TargetOutputKind::ExecutableModule => Self::ExecutableModule,
@@ -255,6 +263,7 @@ mod tests {
             BackendArtifactKind::RelocatableObject,
             BackendArtifactKind::Assembly,
             BackendArtifactKind::BackendIr,
+            BackendArtifactKind::UnoptimizedBackendIr,
             BackendArtifactKind::BackendBitcode,
             BackendArtifactKind::ExecutableModule,
             BackendArtifactKind::DebugCompanion,
@@ -273,6 +282,7 @@ mod tests {
         let output_kinds = [
             TargetOutputKind::Assembly,
             TargetOutputKind::BackendIr,
+            TargetOutputKind::UnoptimizedBackendIr,
             TargetOutputKind::BackendBitcode,
             TargetOutputKind::RelocatableObject,
             TargetOutputKind::ExecutableModule,

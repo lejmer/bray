@@ -12,6 +12,7 @@ use crate::bundle::{
     NativeBuildOptionsError,
 };
 use crate::workspace;
+use bray_driver::DriverInspectionArtifact;
 use bray_runtime_interface::{
     BinarySymbolName, PanicAbiIdentity, PlatformServiceRole, ProtectedFrameAbiVersions,
     RuntimeAbiRole, RuntimeArtifactComponentMetadata, RuntimeArtifactId, RuntimeArtifactMetadata,
@@ -22,8 +23,8 @@ use bray_symbols::NativeLinkRequirement;
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 
 const USAGE: &str = "usage: cargo xtask runtime-artifact \
-    <build --output <directory> [--target <triple>] [--profile <profile>] | \
-    smoke-test [--output <directory> [--profile <profile>]]>";
+    <build --output <directory> [--target <triple>] [--profile <profile>] [--inspect <artifact>]... | \
+    smoke-test [--output <directory> [--profile <profile>] [--inspect <artifact>]...]>";
 pub(super) const METADATA_FILE_NAME: &str = "bray-runtime.brayrt";
 const RUNTIME_IDENTITY: &str = "bray.runtime.reference";
 const PANIC_ABI: &str = "bray.panic.unwind";
@@ -83,7 +84,7 @@ fn build_command(arguments: impl Iterator<Item = String>) -> Result<Package, Com
 
     let output = options.native.target_output(target);
 
-    build(target, &output, &options.profile)
+    build(target, &output, &options.profile, &options.inspections)
 }
 
 fn smoke_test_command(arguments: impl Iterator<Item = String>) -> Result<(), CommandError> {
@@ -116,9 +117,13 @@ fn smoke_test_command(arguments: impl Iterator<Item = String>) -> Result<(), Com
         .as_ref()
         .map_or("release", |options| options.profile.as_str());
 
+    let inspections = options
+        .as_ref()
+        .map_or(&[][..], |options| options.inspections.as_slice());
+
     // Persistent smoke inputs use the same freshness checks and rebuild path as
     // ordinary artifact construction. Executables remain isolated per smoke run.
-    let package = build(target, &output, profile)?;
+    let package = build(target, &output, profile, inspections)?;
 
     run_smoke(package, target)
 }
@@ -149,11 +154,16 @@ pub(crate) fn readiness_directory(root: &Path, target: NativeTarget) -> PathBuf 
 }
 
 pub(crate) fn build_for_readiness(target: NativeTarget, output: &Path) -> Result<Package, String> {
-    build(target, output, "release")
+    build(target, output, "release", &[])
         .map_err(|error| error.to_string())
 }
 
-fn build(target: NativeTarget, output: &Path, profile: &str) -> Result<Package, CommandError> {
+fn build(
+    target: NativeTarget,
+    output: &Path,
+    profile: &str,
+    inspections: &[DriverInspectionArtifact],
+) -> Result<Package, CommandError> {
     DirectoryPublication::recover(output).map_err(CommandError::Publication)?;
 
     let root = workspace::root().map_err(CommandError::Workspace)?;
@@ -195,7 +205,9 @@ fn build(target: NativeTarget, output: &Path, profile: &str) -> Result<Package, 
         super::bootstrap::cache_identity(&root, target, output, &input, &expected_archives)
             .map_err(CommandError::Bootstrap)?;
 
-    if let Some(identity) = existing_identity
+    // Inspection files come from code generation, so an inspected build never reuses archives.
+    if inspections.is_empty()
+        && let Some(identity) = existing_identity
         && super::reuse::current(output, &existing_package.metadata, &identity)
             .map_err(CommandError::InputIdentity)?
     {
@@ -210,7 +222,7 @@ fn build(target: NativeTarget, output: &Path, profile: &str) -> Result<Package, 
     let producer = bray_native_artifact::NativeContentDigest::from_hex(&input)
         .expect("computed runtime input identity must be a SHA-256 digest");
 
-    build_contents(target, publication.contents(), profile, producer)?;
+    build_contents(target, publication.contents(), profile, producer, inspections)?;
 
     let archives = package(publication.contents(), target)
         .components
@@ -274,6 +286,7 @@ fn build_contents(
     output: &Path,
     profile: &str,
     producer: bray_native_artifact::NativeContentDigest,
+    inspections: &[DriverInspectionArtifact],
 ) -> Result<(), CommandError> {
     let root = workspace::root().map_err(CommandError::Workspace)?;
 
@@ -357,6 +370,7 @@ fn build_contents(
             target,
             &output.join(archive_file_name(target, RuntimeArchiveKind::Bootstrap)),
             &output.join(archive_file_name(target, RuntimeArchiveKind::Observation)),
+            inspections,
         )
         .map_err(CommandError::Bootstrap)
     })?;
@@ -608,12 +622,14 @@ pub(super) fn archive_file_name(target: NativeTarget, kind: RuntimeArchiveKind) 
 struct BuildOptions {
     native: NativeBuildOptions,
     profile: String,
+    inspections: Vec<DriverInspectionArtifact>,
 }
 
 impl BuildOptions {
     fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Self, CommandError> {
         let mut native = NativeBuildOptionsBuilder::default();
         let mut profile = "release".to_owned();
+        let mut inspections = Vec::new();
 
         while let Some(argument) = arguments.next() {
             if native
@@ -627,6 +643,11 @@ impl BuildOptions {
                 "--profile" => {
                     profile = required_value(&mut arguments, "--profile")?;
                 }
+                "--inspect" => {
+                    let artifact = required_value(&mut arguments, "--inspect")?;
+
+                    inspections.push(inspection_artifact(&artifact)?);
+                }
                 _ => return Err(CommandError::UnexpectedArgument(argument)),
             }
         }
@@ -637,7 +658,23 @@ impl BuildOptions {
             return Err(CommandError::Usage);
         }
 
-        Ok(Self { native, profile })
+        Ok(Self {
+            native,
+            profile,
+            inspections,
+        })
+    }
+}
+
+/// Accepts the inspection artifact names that `brayc build --inspect` accepts.
+fn inspection_artifact(name: &str) -> Result<DriverInspectionArtifact, CommandError> {
+    match name {
+        "assembly" => Ok(DriverInspectionArtifact::Assembly),
+        "backend-ir" => Ok(DriverInspectionArtifact::BackendIr),
+        "unoptimized-backend-ir" => Ok(DriverInspectionArtifact::UnoptimizedBackendIr),
+        "backend-bitcode" => Ok(DriverInspectionArtifact::BackendBitcode),
+        "relocatable-object" => Ok(DriverInspectionArtifact::RelocatableObject),
+        _ => Err(CommandError::UnknownInspection(name.to_owned())),
     }
 }
 
@@ -767,6 +804,7 @@ impl RuntimeArchiveKind {
 pub(super) enum CommandError {
     Usage,
     UnexpectedArgument(String),
+    UnknownInspection(String),
     MissingValue(&'static str),
     BuildOptions(NativeBuildOptionsError),
     Publication(DirectoryPublicationError),
@@ -847,6 +885,11 @@ impl fmt::Display for CommandError {
                     "unexpected runtime-artifact argument: {argument}"
                 )
             }
+            Self::UnknownInspection(artifact) => write!(
+                formatter,
+                "unknown --inspect artifact {artifact}, expected assembly, backend-ir, \
+                 unoptimized-backend-ir, backend-bitcode, or relocatable-object"
+            ),
             Self::MissingValue(option) => {
                 write!(formatter, "{option} requires a value")
             }
@@ -977,6 +1020,7 @@ mod tests {
         PlatformServiceRole, RuntimeAbiRole, RuntimeArtifactDigest, RuntimeArtifactPurpose,
         RuntimeNativeIndexMetadata,
     };
+    use bray_driver::DriverInspectionArtifact;
     use bray_target::NativeTarget;
 
     use super::{
@@ -1009,6 +1053,39 @@ mod tests {
         assert_eq!(options.native.target(), None);
         assert_eq!(options.native.output(), std::path::Path::new("runtime"));
         assert_eq!(options.profile, "ci");
+        assert!(options.inspections.is_empty());
+    }
+
+    #[test]
+    fn build_options_accept_repeated_inspections_and_reject_unknown_artifacts() {
+        let arguments = |inspection: &str| {
+            [
+                "--output",
+                "runtime",
+                "--inspect",
+                "unoptimized-backend-ir",
+                "--inspect",
+                inspection,
+            ]
+            .map(str::to_owned)
+            .into_iter()
+        };
+
+        let options = BuildOptions::parse(arguments("backend-ir"))
+            .unwrap_or_else(|error| panic!("inspected runtime build options must parse: {error}"));
+
+        assert_eq!(
+            options.inspections,
+            [
+                DriverInspectionArtifact::UnoptimizedBackendIr,
+                DriverInspectionArtifact::BackendIr,
+            ]
+        );
+
+        assert!(matches!(
+            BuildOptions::parse(arguments("llvm-ir")),
+            Err(CommandError::UnknownInspection(artifact)) if artifact == "llvm-ir"
+        ));
     }
 
     #[test]

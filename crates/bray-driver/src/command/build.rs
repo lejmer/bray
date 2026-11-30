@@ -49,8 +49,10 @@ impl DriverRuntimeProfile {
 pub enum DriverInspectionArtifact {
     /// Human-readable target assembly.
     Assembly,
-    /// Human-readable backend low-level IR.
+    /// Human-readable backend low-level IR after backend optimization.
     BackendIr,
+    /// Human-readable backend low-level IR as translated, before backend optimization.
+    UnoptimizedBackendIr,
     /// Backend-owned binary IR or bitcode.
     BackendBitcode,
     /// Relocatable native object.
@@ -58,12 +60,13 @@ pub enum DriverInspectionArtifact {
 }
 
 impl DriverInspectionArtifact {
-    pub(crate) const fn artifact_kind(self) -> bray_emitter::ArtifactKind {
+    pub(crate) const fn target_output_kind(self) -> TargetOutputKind {
         match self {
-            Self::Assembly => bray_emitter::ArtifactKind::Assembly,
-            Self::BackendIr => bray_emitter::ArtifactKind::BackendIr,
-            Self::BackendBitcode => bray_emitter::ArtifactKind::BackendBitcode,
-            Self::RelocatableObject => bray_emitter::ArtifactKind::RelocatableObject,
+            Self::Assembly => TargetOutputKind::Assembly,
+            Self::BackendIr => TargetOutputKind::BackendIr,
+            Self::UnoptimizedBackendIr => TargetOutputKind::UnoptimizedBackendIr,
+            Self::BackendBitcode => TargetOutputKind::BackendBitcode,
+            Self::RelocatableObject => TargetOutputKind::RelocatableObject,
         }
     }
 }
@@ -435,6 +438,8 @@ enum CliInspectionArtifact {
     Assembly,
     #[value(help = help::ARTIFACT_BACKEND_IR)]
     BackendIr,
+    #[value(help = help::ARTIFACT_UNOPTIMIZED_BACKEND_IR)]
+    UnoptimizedBackendIr,
     #[value(help = help::ARTIFACT_BACKEND_BITCODE)]
     BackendBitcode,
     #[value(help = help::ARTIFACT_OBJECT)]
@@ -446,6 +451,7 @@ impl From<CliInspectionArtifact> for DriverInspectionArtifact {
         match artifact {
             CliInspectionArtifact::Assembly => Self::Assembly,
             CliInspectionArtifact::BackendIr => Self::BackendIr,
+            CliInspectionArtifact::UnoptimizedBackendIr => Self::UnoptimizedBackendIr,
             CliInspectionArtifact::BackendBitcode => Self::BackendBitcode,
             CliInspectionArtifact::RelocatableObject => Self::RelocatableObject,
         }
