@@ -659,6 +659,16 @@ static uint32_t attachment_cleanup(uint64_t identity)
     return 1;
 }
 
+static atomic_uint registered_cleanup_calls;
+
+static uint32_t registered_cleanup(uint64_t identity)
+{
+    (void)identity;
+    atomic_fetch_add(&registered_cleanup_calls, 1);
+
+    return 0;
+}
+
 static int attach_with_cleanup(void)
 {
     uint32_t entered = bray_runtime_thread_attachment_enter();
@@ -921,34 +931,28 @@ static int check_primitive_attachment(void)
     if (bray_runtime_thread_attachment_enter() != 0)
         return 31;
 
-    uint64_t rejected_owner_identity = bray_runtime_current_native_thread_identity();
+    uint64_t registered_owner_identity = bray_runtime_current_native_thread_identity();
+    unsigned registration_allocations = atomic_load(&allocation_attempts);
 
-    // The cumulative allocation byte count exceeds twice the pool's record count.
-    // Reserve that much capacity so registration must grow instead of using warm records.
-    CleanupBundle held = { atomic_load(&allocated_bytes) + 1, NULL, 0 };
-    RunOutcome reserved = { 0 };
-
-    bray_runtime_outgoing_admission(&held, &reserved);
-
-    if (reserved.state != 0)
-        return 32;
-
+    // A native cleanup callback cannot unwind into the runtime, so registering it
+    // admits no report capacity. It succeeds while allocation is rejected.
     atomic_store(&reject_allocations, 1);
-    uint32_t rejected_registration = bray_runtime_thread_attachment_cleanup(attachment_cleanup);
+    uint32_t registration = bray_runtime_thread_attachment_cleanup(registered_cleanup);
 
     if (
-        rejected_registration != 4 ||
-        bray_runtime_current_native_thread_identity() != rejected_owner_identity ||
+        registration != 0 ||
+        atomic_load(&allocation_attempts) != registration_allocations ||
+        bray_runtime_current_native_thread_identity() != registered_owner_identity ||
         bray_runtime_thread_attachment_leave() != 0 ||
         bray_runtime_current_native_thread_identity() != 0 ||
+        atomic_load(&registered_cleanup_calls) != 1 ||
         atomic_load(&attachment_cleanup_calls) != 0
     )
     {
-        fprintf(stderr, "failed cleanup registration changed attachment state: status=%u\n", rejected_registration);
+        fprintf(stderr, "cleanup registration changed allocation or attachment state: status=%u\n", registration);
         return 32;
     }
 
-    bray_runtime_outgoing_discharge(&held);
     atomic_store(&reject_allocations, 0);
 
     int status = attach_with_cleanup();
@@ -3313,12 +3317,25 @@ int main(void)
 
     atomic_store(&reject_key_destruction, 0);
 
+    // The failed attempt restored the formed product, so a complete retry succeeds.
+    uint32_t retried_shutdown = shutdown_product();
+
     if (
-        shutdown_product() != 1 ||
+        retried_shutdown != 0 ||
         atomic_load(&key_destruction_attempts) != destruction_before + 6 ||
         atomic_load(&live_keys) != 0
     )
+    {
+        fprintf(
+            stderr,
+            "retried shutdown did not release thread keys: status=%u attempts=%u live=%u\n",
+            retried_shutdown,
+            atomic_load(&key_destruction_attempts) - destruction_before,
+            atomic_load(&live_keys)
+        );
+
         return 35;
+    }
 #endif
 
     int worker_status = check_worker_runtime();
@@ -3326,8 +3343,15 @@ int main(void)
     if (worker_status != 0)
         return worker_status;
 
-    if (bray_runtime_initialization() != 0 || bray_runtime_initialization() != 2)
+    // Host formation is idempotent. Execution infrastructure starts with its first root.
+    uint32_t initialized = bray_runtime_initialization();
+    uint32_t repeated = bray_runtime_initialization();
+
+    if (initialized != 0 || repeated != 0)
+    {
+        fprintf(stderr, "runtime reinitialization failed: first=%u repeated=%u\n", initialized, repeated);
         return 1;
+    }
 
     int numeric_status = check_numeric_runtime();
 
@@ -3372,7 +3396,9 @@ int main(void)
     if (bray_runtime_panic_report_destruction(&handled) != 0)
         return 4;
 
-    if (shutdown_product() != 1 || shutdown_product() != 1)
+    // The refused attempt left the product formed. Its next shutdown completes, and
+    // a further shutdown finds no formed product.
+    if (shutdown_product() != 0 || shutdown_product() != 1)
         return 5;
 
     if (bray_runtime_initialization() != 0 || shutdown_product() != 0)

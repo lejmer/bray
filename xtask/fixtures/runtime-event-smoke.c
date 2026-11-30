@@ -40,12 +40,15 @@ static int check_event_cold_shutdown(void)
 
     bray_runtime_event_release(&event);
 
-    if (
-        bray_runtime_structured_shutdown() != 0 ||
-        atomic_load(&live_allocations) != 0 ||
-        bray_runtime_event_signal(identity) != 3
-    )
+    uint32_t shutdown = bray_runtime_structured_shutdown();
+    unsigned live = atomic_load(&live_allocations);
+    uint32_t signalled = bray_runtime_event_signal(identity);
+
+    if (shutdown != 0 || live != 0 || signalled != 3)
+    {
+        fprintf(stderr, "cold event shutdown: status=%u live=%u signal=%u\n", shutdown, live, signalled);
         return 226;
+    }
 
     return 0;
 }
