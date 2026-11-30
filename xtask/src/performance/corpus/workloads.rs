@@ -106,7 +106,6 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         batching: BatchingPolicy::SingleExecution,
         source: r#"module borrowed_text;
 
-using std.bytes;
 using std.format;
 using std.format.ByteSinkFormatting;
 using std.format.StringFormat;
@@ -211,7 +210,6 @@ func main()
         batching: BatchingPolicy::SingleExecution,
         source: r#"module format_numbers;
 
-using std.bytes;
 using std.format;
 using std.format.ByteSinkFormatting;
 using std.format.U32Format;
@@ -257,7 +255,6 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         batching: BatchingPolicy::SingleExecution,
         source: r#"module format_large_width;
 
-using std.bytes;
 using std.format;
 using std.format.ByteSinkFormatting;
 using std.format.U32Format;
@@ -332,7 +329,6 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         batching: BatchingPolicy::SingleExecution,
         source: r#"module format_writer;
 
-using std.bytes;
 using std.format;
 using std.format.U32Format;
 using std.io;
