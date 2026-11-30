@@ -18,12 +18,18 @@ extern void bray_runtime_event_clear(uint64_t);
 
 static int check_event_cold_shutdown(void)
 {
+    // Events and task arenas need an initialized execution domain. Shutdown
+    // before any root runs must still wait for a live event.
+    if (bray_runtime_initialization() != 0)
+        return 224;
+
     EventReference event = {0};
     TaskArenaReference arena = {0};
     uint64_t runtime = bray_runtime_task_control_creation(&arena);
     uintptr_t identity = bray_runtime_event_creation(runtime, &event);
 
-    bray_runtime_task_control_arena_release(&arena);
+    if (runtime != 0)
+        bray_runtime_task_control_arena_release(&arena);
 
     if (
         !identity ||

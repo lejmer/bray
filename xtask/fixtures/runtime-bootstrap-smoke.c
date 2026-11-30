@@ -3279,11 +3279,6 @@ int main(void)
         return 0;
     }
 
-    int event_shutdown_status = check_event_cold_shutdown();
-
-    if (event_shutdown_status != 0)
-        return event_shutdown_status;
-
     int attachment_status = check_primitive_attachment();
 
     if (attachment_status != 0)
@@ -3385,6 +3380,12 @@ int main(void)
 
     if (bray_runtime_initialization() != 0 || shutdown_product() != 0)
         return 6;
+
+    // A live event blocks shutdown of a product that has run no root.
+    int event_shutdown_status = check_event_cold_shutdown();
+
+    if (event_shutdown_status != 0)
+        return event_shutdown_status;
 
     int retirement_status = check_pool_retirement();
 
