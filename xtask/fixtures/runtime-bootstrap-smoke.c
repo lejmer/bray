@@ -390,7 +390,8 @@ static void reenter_pool_on_release(void)
         bray_runtime_outgoing_discharge(&empty);
 }
 
-extern PanicReport bray_runtime_panic_report_suppression(PanicReport* primary, PanicReport* incident);
+// Attaches the incident to the primary report in place and leaves the incident empty.
+extern void bray_runtime_panic_report_suppression(PanicReport* primary, PanicReport* incident);
 
 typedef uint32_t (*ReportConsumer)(PanicReport*, uint32_t);
 
@@ -591,7 +592,9 @@ static int consume_after_allocator_failure(void)
     bray_runtime_outgoing_retirement(second, NULL, &incident);
     bray_runtime_outgoing_discharge(&(CleanupBundle){ 2, NULL, 0 });
 
-    PanicReport report = bray_runtime_panic_report_suppression(&primary.report, &incident.report);
+    bray_runtime_panic_report_suppression(&primary.report, &incident.report);
+
+    PanicReport report = primary.report;
 
     if (
         bray_runtime_panic_reporting(&report) != 0 ||
@@ -3053,14 +3056,13 @@ static int check_retained_incidents(unsigned count, uint32_t outcome)
 
     PanicReport empty_primary = { 0 };
     PanicReport empty_incident = { 0 };
-    PanicReport empty_combined = bray_runtime_panic_report_suppression(&empty_primary, &empty_incident);
+    bray_runtime_panic_report_suppression(&empty_primary, &empty_incident);
 
     if (
-        empty_combined.primary_present != 0 ||
-        empty_combined.count != 0 ||
-        empty_combined.reserved != 0 ||
-        empty_combined.provider_callbacks != 0 ||
         empty_primary.primary_present != 0 ||
+        empty_primary.count != 0 ||
+        empty_primary.reserved != 0 ||
+        empty_primary.provider_callbacks != 0 ||
         empty_incident.primary_present != 0
     )
         return 189;
@@ -3077,20 +3079,15 @@ static int check_retained_incidents(unsigned count, uint32_t outcome)
     };
 
     PanicReport incoming = { .primary_present = 1, .cause = 1, .consume = bray_runtime_report_consumer };
-    PanicReport combined = bray_runtime_panic_report_suppression(&report, &incoming);
+    bray_runtime_panic_report_suppression(&report, &incoming);
 
     if (
-        combined.primary_present != 1 ||
-        combined.cause != 1 ||
-        combined.count != 1 ||
-        report.primary_present != 0 ||
-        report.count != 0 ||
+        report.primary_present != 1 ||
+        report.cause != 1 ||
+        report.count != 1 ||
         incoming.primary_present != 0
     )
         return 188;
-
-    report = combined;
-
 
     uint32_t status = bray_runtime_panic_report_destruction(&report);
 
