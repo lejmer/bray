@@ -620,12 +620,17 @@ trusted internal func shutdown_host() -> u32
                 return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
             }
 
+            // Partial formation keeps an incomplete key set that never admitted the product.
+            let mut formed = false;
+
             if let ?storage = host.storage
             {
                 if storage.active != 0
                 {
                     return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
                 }
+
+                formed = storage.usable();
 
                 // Unattached control lookups borrow the key without taking this lock.
                 // Unpublish before observing readers. retirement never waits for them.
@@ -648,7 +653,16 @@ trusted internal func shutdown_host() -> u32
             }
 
             host.transitioning = true;
-            return bray.runtime.bootstrap.STATUS_SUCCESS;
+
+            // A product without host storage still retires its tables, but reports that it was inactive.
+            return if formed
+            {
+                yield bray.runtime.bootstrap.STATUS_SUCCESS;
+            }
+            else
+            {
+                yield bray.runtime.bootstrap.STATUS_NOT_INITIALIZED;
+            };
         };
 
         let (selected, mut retired) =
@@ -667,7 +681,8 @@ trusted internal func shutdown_host() -> u32
             yield (selected, empty);
         };
 
-        if selected != bray.runtime.bootstrap.STATUS_SUCCESS
+        if selected != bray.runtime.bootstrap.STATUS_SUCCESS && selected !=
+            bray.runtime.bootstrap.STATUS_NOT_INITIALIZED
         {
             return (selected, retired, succeeded);
         }
@@ -797,7 +812,7 @@ trusted internal func shutdown_host() -> u32
 
     let (selected, mut retired, destroyed) = trusted retire_storage();
 
-    if selected != bray.runtime.bootstrap.STATUS_SUCCESS
+    if selected != bray.runtime.bootstrap.STATUS_SUCCESS && selected != bray.runtime.bootstrap.STATUS_NOT_INITIALIZED
     {
         return selected;
     }
@@ -815,5 +830,12 @@ trusted internal func shutdown_host() -> u32
     };
 
     // The caught report remains owned until the transition has been resolved.
-    return status;
+    return if status == bray.runtime.bootstrap.STATUS_SUCCESS
+    {
+        yield selected;
+    }
+    else
+    {
+        yield status;
+    };
 }
