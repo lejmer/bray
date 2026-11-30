@@ -331,6 +331,65 @@ mod tests {
         );
     }
 
+    #[test]
+    fn recovered_parameter_names_keep_every_query_available() {
+        let document = document(concat!(
+            "module app;\n",
+            "\n",
+            "func consume(value: u64) -> u64\n",
+            "{\n",
+            "    return value;\n",
+            "}\n",
+            "\n",
+            "func main() {}\n",
+        ));
+
+        let cancellation = bray_compilation::CancellationToken::new();
+
+        let report = diagnostics(&document, &cancellation)
+            .unwrap_or_else(|error| panic!("diagnostics should complete: {error:?}"));
+
+        assert!(
+            report.items.iter().any(|item| item.severity == 1),
+            "recovered syntax must publish its syntax error: {:?}",
+            report.items
+        );
+
+        for position in [
+            Position {
+                line: 2,
+                character: 6,
+            },
+            Position {
+                line: 2,
+                character: 14,
+            },
+            Position {
+                line: 4,
+                character: 12,
+            },
+            Position {
+                line: 7,
+                character: 6,
+            },
+        ] {
+            hover(&document, position, &cancellation)
+                .unwrap_or_else(|error| panic!("hover should complete: {error:?}"));
+
+            definition(&document, position, &cancellation)
+                .unwrap_or_else(|error| panic!("definition should complete: {error:?}"));
+
+            references(&document, position, true, &cancellation)
+                .unwrap_or_else(|error| panic!("references should complete: {error:?}"));
+
+            completion(&document, position, &cancellation)
+                .unwrap_or_else(|error| panic!("completion should complete: {error:?}"));
+
+            signature_help(&document, position, &cancellation)
+                .unwrap_or_else(|error| panic!("signature help should complete: {error:?}"));
+        }
+    }
+
     fn feature_document() -> DocumentSnapshot {
         document(concat!(
             "module app;\n",

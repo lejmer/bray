@@ -122,6 +122,14 @@ impl Compilation {
         ))
     }
 
+    /// Reports whether the package sources can be bound and semantically analyzed.
+    ///
+    /// Recovered nameless parameters cannot form complete callable signatures, and any unit can
+    /// depend on those signatures. Other syntax recovery still binds into recovered units.
+    pub(in crate::compilation) fn admits_semantic_analysis(&self) -> bool {
+        !self.source_diagnostics().has_errors() && !self.has_incomplete_callable_parameters()
+    }
+
     fn has_incomplete_callable_parameters(&self) -> bool {
         if !self.syntax_tree_result().diagnostics().has_errors() {
             return false;
@@ -157,9 +165,7 @@ impl Compilation {
         &self,
         cancellation: &CancellationToken,
     ) -> Result<SemanticDiagnosticPublication, FactQueryError> {
-        // Recovered nameless parameters cannot form complete callable signatures.
-        // Other syntax recovery can still publish useful semantic diagnostics.
-        if self.source_diagnostics().has_errors() || self.has_incomplete_callable_parameters() {
+        if !self.admits_semantic_analysis() {
             return Ok(SemanticDiagnosticPublication {
                 diagnostics: DiagnosticBag::new(),
                 callable_contracts: BTreeMap::new(),

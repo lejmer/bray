@@ -939,6 +939,46 @@ mod tests {
     }
 
     #[test]
+    fn recovered_parameter_names_report_syntax_diagnostics_without_units() {
+        let compilation = compilation(concat!(
+            "module app;
+",
+            "
+",
+            "func consume(value: u64) -> u64
+",
+            "{
+",
+            "    return value;
+",
+            "}
+",
+            "
+",
+            "func main() {}
+",
+        ));
+
+        let target = InspectionTarget::source(0);
+
+        let lowered = render_lowered_inspection(&compilation, target, OutputFormat::Json)
+            .unwrap_or_else(|error| panic!("lowered inspection should render: {error:?}"));
+
+        let mir = render_mir_inspection(&compilation, target, OutputFormat::Json, false)
+            .unwrap_or_else(|error| panic!("MIR inspection should render: {error:?}"));
+
+        for output in [lowered, mir] {
+            let (json, diagnostics) = output.into_parts();
+
+            let value: Value = serde_json::from_str(&json)
+                .unwrap_or_else(|error| panic!("inspection JSON must parse: {error}"));
+
+            assert!(value["units"].as_array().is_some_and(Vec::is_empty));
+            assert!(diagnostics.has_errors(), "{diagnostics:?}");
+        }
+    }
+
+    #[test]
     fn source_inspection_keeps_compile_time_and_synthesized_units_visible() {
         let source = concat!(
             "module app;\n",

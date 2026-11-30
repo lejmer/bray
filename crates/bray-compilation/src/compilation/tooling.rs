@@ -297,6 +297,8 @@ impl Compilation {
     }
 
     /// Returns the innermost independently checked bound unit covering a source position.
+    ///
+    /// Packages that do not admit semantic analysis have no bound units.
     pub fn bound_unit_at(
         &self,
         source_id: SourceId,
@@ -315,6 +317,8 @@ impl Compilation {
     }
 
     /// Returns every independently checked bound unit rooted in one source.
+    ///
+    /// Packages that do not admit semantic analysis have no bound units.
     pub fn bound_units_for_source(
         &self,
         source_id: SourceId,
@@ -322,6 +326,10 @@ impl Compilation {
         priority: QueryPriority,
     ) -> Result<Vec<BoundUnitResult>, FactQueryError> {
         self.run_semantic_query(cancellation, priority, || {
+            if !self.admits_semantic_analysis() {
+                return Ok(Vec::new());
+            }
+
             let mut keys = self
                 .declared_unit_keys()?
                 .iter()
@@ -973,6 +981,10 @@ impl Compilation {
         syntax: SyntaxAnchor,
         cancellation: &CancellationToken,
     ) -> Result<Option<SyntaxBoundUnit>, FactQueryError> {
+        if !self.admits_semantic_analysis() {
+            return Ok(None);
+        }
+
         let keys = self.declared_unit_keys()?;
 
         let Some(key) = keys
