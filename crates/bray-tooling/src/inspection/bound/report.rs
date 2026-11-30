@@ -941,6 +941,41 @@ func main()
         assert!(diagnostics.has_errors());
     }
 
+    #[test]
+    fn recovered_parameter_names_report_syntax_diagnostics_without_units() {
+        // `consume` is a keyword on purpose. The parser recovers it as a parameter without a
+        // name, which leaves `consume` without a complete callable signature.
+        let source = concat!(
+            "module example;\n",
+            "\n",
+            "func consume(value: u64) -> u64\n",
+            "{\n",
+            "    return value;\n",
+            "}\n",
+            "\n",
+            "func main() {}\n",
+        );
+
+        let compilation = compilation(source);
+
+        for target in [
+            InspectionTarget::source(0),
+            target_at(source, "return value"),
+            target_at(source, "main"),
+        ] {
+            let (value, diagnostics) = json_inspection(&compilation, target);
+
+            assert!(
+                value
+                    .get("units")
+                    .and_then(Value::as_array)
+                    .is_some_and(Vec::is_empty)
+            );
+
+            assert!(diagnostics.has_errors(), "{diagnostics:?}");
+        }
+    }
+
     fn target_at(source: &str, needle: &str) -> InspectionTarget {
         let offset = source
             .find(needle)
