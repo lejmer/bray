@@ -1380,3 +1380,73 @@ fn receiver_tails_continue_the_lifecycle_resolution_that_destroys_their_owner() 
 
     assert!(expanded.is_valid());
 }
+
+#[test]
+fn inactive_frame_broadcast_completes_without_retaining_a_report() {
+    // Phase-one broadcast only requests cancellation. A completed broadcast must leave the
+    // collection's state unchanged, so callers that prove no incidents stay consistent.
+    let compilation = compilation(
+        r#"
+        module app;
+        async func idle() {}
+        async func hold() { let pending = idle(); }
+    "#,
+    );
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
+
+    let lowered = compilation
+        .lowered_unit(crate::test_support::source_function_body_key(&compilation, "hold"))
+        .expect("inactive local must lower");
+
+    let mir = lowered
+        .value()
+        .as_ref()
+        .expect("checked function has a body")
+        .mir()
+        .expect("function retains source MIR");
+
+    let future = mir
+        .operations()
+        .iter()
+        .find_map(|operation| match operation.kind() {
+            MirOperationKind::Cleanup { phase: MirCleanupPhase::TaskCancellation, place, .. } => {
+                Some(place.ty())
+            }
+            _ => None,
+        })
+        .expect("the inactive local receives a cancellation broadcast");
+
+    let broadcast = generated_lifecycle(
+        &compilation,
+        &codegen_target(&compilation),
+        MirHelperReference::Cleanup { phase: MirCleanupPhase::TaskCancellation, ty: future },
+        140,
+    );
+
+    let block = broadcast
+        .blocks()
+        .iter()
+        .find(|block| {
+            block.operations().iter().any(|operation| {
+                matches!(
+                    broadcast.operation(*operation).map(bray_ir::MirOperation::kind),
+                    Some(MirOperationKind::Async(bray_ir::MirAsyncOperation::BroadcastInactiveFrame { .. }))
+                )
+            })
+        })
+        .expect("the future lifecycle broadcasts to its inactive frame");
+
+    assert!(
+        matches!(
+            block.terminator().kind(),
+            MirTerminatorKind::CheckCallOutcome { completed_report: None, .. }
+        ),
+        "{:?}",
+        block.terminator().kind()
+    );
+}

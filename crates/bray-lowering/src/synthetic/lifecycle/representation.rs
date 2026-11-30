@@ -145,8 +145,15 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     MirOperationKind::Async(operation),
                 )?;
 
+                // Cancellation broadcast only issues requests and completes without incidents,
+                // as task broadcast does. Resolution and destruction can retain them.
+                let reports = role
+                    != bray_ir::MirGeneratedLifecycleRole::Cleanup(
+                        bray_ir::MirCleanupPhase::TaskCancellation,
+                    );
+
                 outcome
-                    .check(builder, block, source, true)
+                    .check(builder, block, source, reports)
                     .map_err(|cause| self.capacity_error(cause))
             }
             LifecycleAction::Members(members) => {
