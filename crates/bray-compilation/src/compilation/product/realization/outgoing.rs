@@ -1,7 +1,10 @@
+use bray_binder::SymbolQueryProvider;
 use bray_codegen::{CodegenCleanupRequirement, CodegenTarget};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirCleanupPhase, MirHelperReference, MirOperationKind};
-use bray_symbols::{CallableExecution, CallableInstanceData, TypeId};
+use bray_symbols::{
+    CallableContractsQuery, CallableExecution, CallableInstanceData, SymbolQueryRequest, TypeId,
+};
 
 use super::super::specialization::ConcreteCodegenInstance;
 use crate::compilation::{CodegenPreparationError, Compilation};
@@ -373,14 +376,31 @@ impl Compilation {
     ) -> Result<bool, CodegenPreparationError> {
         let unit = self.codegen_representation_type(RepresentationRole::Unit)?;
 
-        // Only a certificate covering every legal input can remove backing.
-        Ok(!(execution == CallableExecution::Synchronous
-            && result == unit
-            && self.certified_entry_property(
-                callable,
-                bray_checker::ExecutionProperty::Total,
-                cancellation,
-            )?))
+        if execution != CallableExecution::Synchronous || result != unit {
+            return Ok(true);
+        }
+
+        // Backing retains the incident of an invocation that unwinds. Only behavior covering
+        // every legal input can remove it, and callers check that same invocation behavior.
+        let context = self.binding_context(cancellation)?;
+
+        let contract = context
+            .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(
+                callable.definition().callable_symbol(),
+            ))
+            .map_err(crate::compilation::binder::binding_query_error)?;
+
+        if !contract.diagnostics().has_errors()
+            && !contract.value().invocation_behavior().may_unwind()
+        {
+            return Ok(false);
+        }
+
+        Ok(!self.certified_entry_property(
+            callable,
+            bray_checker::ExecutionProperty::Total,
+            cancellation,
+        )?)
     }
 
     pub(super) fn outgoing_requirement(
@@ -444,6 +464,31 @@ async func abandon(pos owner: Owner) { panic("body"); }
 
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].2, bray_symbols::CallableExecution::Asynchronous);
+    }
+
+    #[test]
+    fn only_unwinding_lifecycles_require_outgoing_capacity() {
+        // A destructor that cannot unwind never produces an incident, even when it is not total.
+        for (destructor, capacity) in [
+            ("destruct() { while true {} }", 0),
+            ("destruct() { panic(\"cleanup\"); }", 1),
+        ] {
+            let source = format!(
+                "module app; struct Value {{ ready: bool; {destructor} }} func dispose(pos value: Value) {{}}"
+            );
+
+            let compilation = crate::test_support::compilation(&source);
+
+            let ty = crate::test_support::source_function_parameter_type(&compilation, "dispose");
+
+            assert_eq!(
+                compilation
+                    .owner_outgoing_capacity(ty, &crate::CancellationToken::new())
+                    .expect("fixture `owner_outgoing_capacity` call must succeed"),
+                capacity,
+                "{source}"
+            );
+        }
     }
 
     #[test]

@@ -33,6 +33,7 @@ where
         None,
         None,
         Default::default(),
+        Default::default(),
         None,
         None,
     )
@@ -46,8 +47,8 @@ pub(crate) fn build_storage_control_flow_graph<C: CheckerRequestContext + ?Sized
     patterns: Option<&bray_bound_tree::CheckedPatterns>,
     completion_semantics: Option<&bray_bound_tree::CheckedExpressionSemantics>,
 ) -> ControlFlowGraphBuildOutcome<C::UpstreamError> {
-    let (cleanup_requirements, cleanup_free_operations) =
-        match crate::asynchronous::graph_cleanup_requirements(cleanup_shapes, request, storage) {
+    let (cleanup_requirements, cleanup_free_operations, admitting_operations) =
+        match crate::asynchronous::graph_cleanup_requirements(cleanup_shapes, request, storage, selections) {
             Ok(scopes) => scopes,
             Err(crate::CheckerQueryError::Cancelled) => {
                 return ControlFlowGraphBuildOutcome::Cancelled;
@@ -63,6 +64,7 @@ pub(crate) fn build_storage_control_flow_graph<C: CheckerRequestContext + ?Sized
         Some(selections),
         Some(cleanup_requirements),
         cleanup_free_operations,
+        admitting_operations,
         patterns,
         completion_semantics,
     )
@@ -74,6 +76,7 @@ fn build_control_flow_graph_with_storage<C, E>(
     selections: Option<&bray_bound_tree::CheckedSemanticSelections>,
     cleanup_requirements: Option<std::sync::Arc<crate::asynchronous::StorageCleanupRequirements>>,
     cleanup_free_operations: std::collections::BTreeSet<BoundExpressionId>,
+    admitting_operations: std::collections::BTreeSet<BoundExpressionId>,
     patterns: Option<&bray_bound_tree::CheckedPatterns>,
     completion_semantics: Option<&bray_bound_tree::CheckedExpressionSemantics>,
 ) -> ControlFlowGraphBuildOutcome<E>
@@ -86,6 +89,7 @@ where
         selections,
         cleanup_requirements,
         cleanup_free_operations,
+        admitting_operations,
     );
 
     builder.patterns = patterns;
@@ -133,6 +137,8 @@ where
     selections: Option<&'view bray_bound_tree::CheckedSemanticSelections>,
     pub(super) cleanup_requirements: Option<std::sync::Arc<crate::asynchronous::StorageCleanupRequirements>>,
     cleanup_free_operations: std::collections::BTreeSet<BoundExpressionId>,
+    /// Constructions whose owner admits cleanup capacity before publication.
+    pub(super) admitting_operations: std::collections::BTreeSet<BoundExpressionId>,
     pub(super) scoped_uses: std::collections::BTreeMap<StorageScope, BoundExpressionId>,
     pub(super) patterns: Option<&'view bray_bound_tree::CheckedPatterns>,
     pub(super) completion_semantics: Option<&'view bray_bound_tree::CheckedExpressionSemantics>,
@@ -171,6 +177,7 @@ where
         selections: Option<&'view bray_bound_tree::CheckedSemanticSelections>,
         cleanup_requirements: Option<std::sync::Arc<crate::asynchronous::StorageCleanupRequirements>>,
         cleanup_free_operations: std::collections::BTreeSet<BoundExpressionId>,
+        admitting_operations: std::collections::BTreeSet<BoundExpressionId>,
     ) -> Self {
         let scoped_uses: std::collections::BTreeMap<_, _> = selections
             .into_iter()
@@ -206,6 +213,7 @@ where
             selections,
             cleanup_requirements,
             cleanup_free_operations,
+            admitting_operations,
             scoped_uses,
             generator_yields: Default::default(),
             patterns: None,
@@ -561,8 +569,10 @@ where
                     return false;
                 }
 
-                operation.may_propagate_synchronous_panic(self.request.view().expression(expression)
-                    .expect("checked operation retains its bound expression"))
+                // Admitting an owner's cleanup capacity can fail before publication.
+                self.admitting_operations.contains(&expression)
+                    || operation.may_propagate_synchronous_panic(self.request.view().expression(expression)
+                        .expect("checked operation retains its bound expression"))
             }
             Some(SemanticSelection::Iteration(selection)) => !matches!(
                 self.request

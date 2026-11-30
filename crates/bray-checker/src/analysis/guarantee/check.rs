@@ -471,7 +471,8 @@ fn check_expression_execution<C: CheckerRequestContext + ?Sized>(
         storage,
         dependencies,
         diagnostics,
-    )?;
+    )?
+    .unwrap_or(true);
 
     Ok(valid)
 }

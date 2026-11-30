@@ -501,8 +501,9 @@ fn implicit_async_cleanup_retains_pending_owners_and_dependencies() {
         let known = application.available_compiler_known_symbols();
         let symbols = application.symbol_graph().expect("local owner types are declared");
 
-        let (pending, owner_type) = {
+        let (pending, owner, owner_type) = {
             let mut pending = None;
+            let mut owner = None;
             let mut owner_type = None;
 
             for (id, identity) in plan.identity_entries() {
@@ -522,11 +523,16 @@ fn implicit_async_cleanup_retains_pending_owners_and_dependencies() {
                 } = values.type_data(ty)
                     && symbols.member_name((*definition).into()).is_some_and(|name| name.as_str() == "Owner")
                 {
+                    assert!(owner.replace(id).is_none());
                     assert!(owner_type.replace(ty).is_none());
                 }
             }
 
-            (pending.expect("the pending task owns a local slot"), owner_type.expect("the owner has a checked type"))
+            (
+                pending.expect("the pending task owns a local slot"),
+                owner.expect("the owner owns a local slot"),
+                owner_type.expect("the owner has a checked type"),
+            )
         };
 
         let owner_finalizer = application.selected_lifecycle_signature(
@@ -537,9 +543,10 @@ fn implicit_async_cleanup_retains_pending_owners_and_dependencies() {
 
         let (finalizer, _) = owner_finalizer.value().as_ref().expect("Owner has a finalizer");
 
-        let task_exit = flow.value().exits().iter().find(|exit|
-            exit.lifecycle_resolution().iter().any(|access| plan.root_identity(*access) == Some(pending))
-        ).expect("the lexical exit resolves the pending Task");
+        // A failed owner admission also resolves the Task before the owner exists.
+        let task_exit = flow.value().exits().iter().find(|exit| [pending, owner].into_iter().all(|root|
+            exit.lifecycle_resolution().iter().any(|access| plan.root_identity(*access) == Some(root))
+        )).expect("the lexical exit resolves the pending Task and the owner");
 
         let task_point = cleanup.iter().find(|point|
             point.occurrence() == bray_bound_tree::BoundExecutionSite::Cleanup(task_exit.exit())

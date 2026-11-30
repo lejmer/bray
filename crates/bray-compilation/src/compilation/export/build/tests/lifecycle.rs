@@ -2639,13 +2639,15 @@ fn imported_owners_keep_their_admitted_cleanup_storage_identity() {
     let provider = compilation(
         r#"
                     module api;
+                    func fail() { panic("cleanup"); }
                     struct Owner
                     {
                         marker: u32;
 
-                        finalize() {}
+                        // Lifecycles that can unwind admit capacity for their incidents.
+                        finalize() { fail(); }
 
-                        destruct() {}
+                        destruct() { fail(); }
                     }
 
                     func dispose(pos owner: Owner) {}

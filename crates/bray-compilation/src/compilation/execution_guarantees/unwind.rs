@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_binder::{SymbolQueryProvider, semantic_unit_context};
@@ -11,6 +11,18 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 
 use crate::compilation::{Compilation, checker::checker_result};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
+
+/// Restricts behavior reached through cleanup admission, which fails only by panicking.
+fn admitted_unwind(behavior: UnwindBehavior, admission: bool) -> UnwindBehavior {
+    if admission {
+        UnwindBehavior::new(
+            behavior.may_unwind(),
+            bray_symbols::CurrentRunCancellation::NotEntered,
+        )
+    } else {
+        behavior
+    }
+}
 
 impl Compilation {
     fn unwind_candidate(
@@ -90,39 +102,59 @@ impl Compilation {
             key.clone(),
             cancellation,
             |cancellation| {
-                let mut pending = vec![key.clone()];
-                let mut visited = BTreeSet::new();
+                // A body reached only through cleanup admission contributes its panic, not its cancellation.
+                let mut pending = vec![(key.clone(), false)];
+                let mut visited = BTreeMap::new();
                 let mut diagnostics = DiagnosticBag::new();
                 let mut behavior = UnwindBehavior::NONE;
 
-                while let Some(key) = pending.pop() {
+                while let Some((key, admission)) = pending.pop() {
                     cancellation.check()?;
 
-                    if !visited.insert(key.clone()) {
+                    if visited.get(&key).is_some_and(|visited: &bool| !*visited || admission) {
                         continue;
                     }
+
+                    visited.insert(key.clone(), admission);
 
                     let candidate = self.unwind_candidate(key.clone(), cancellation)?;
 
                     diagnostics = diagnostics.merged(candidate.result().diagnostics());
 
-                    behavior = behavior.merge(if candidate.result().diagnostics().has_errors() {
-                        UnwindBehavior::ANY
-                    } else {
-                        candidate.result().value().behavior()
-                    });
+                    behavior = behavior.merge(admitted_unwind(
+                        if candidate.result().diagnostics().has_errors() {
+                            UnwindBehavior::ANY
+                        } else {
+                            candidate.result().value().behavior()
+                        },
+                        admission,
+                    ));
 
                     if behavior == UnwindBehavior::ANY {
                         break;
                     }
 
-                    for target in candidate.result().value().dependencies() {
-                        behavior = behavior.merge(self.queue_unwind_dependency(
-                            *target,
-                            candidate.result().value().entry_conditions(),
-                            &mut pending,
-                            cancellation,
-                        )?);
+                    let value = candidate.result().value();
+
+                    for (target, admission) in value
+                        .dependencies()
+                        .iter()
+                        .map(|target| (target, admission))
+                        .chain(value.admissions().iter().map(|target| (target, true)))
+                    {
+                        let mut queued = Vec::new();
+
+                        behavior = behavior.merge(admitted_unwind(
+                            self.queue_unwind_dependency(
+                                *target,
+                                value.entry_conditions(),
+                                &mut queued,
+                                cancellation,
+                            )?,
+                            admission,
+                        ));
+
+                        pending.extend(queued.into_iter().map(|key| (key, admission)));
                     }
                 }
 
@@ -391,9 +423,9 @@ impl Compilation {
         }
 
         let candidate = candidate.result().value();
-        let mut behaviors = std::collections::BTreeMap::new();
+        let mut behaviors = BTreeMap::new();
 
-        for target in candidate.dependencies() {
+        for target in candidate.dependencies().iter().chain(candidate.admissions()) {
             let mut pending = Vec::new();
 
             let mut behavior = self.queue_unwind_dependency(

@@ -389,6 +389,8 @@ pub(super) fn invocation_dependency(
     }
 }
 
+/// Checks an owner's cleanup admission at this construction or destructor republication.
+/// Returns `None` when the expression admits no owner.
 pub(super) fn check_construction_admission<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
@@ -397,11 +399,11 @@ pub(super) fn check_construction_admission<C: CheckerRequestContext + ?Sized>(
     storage: &StoragePlan,
     dependencies: &mut Vec<ExecutionDependency>,
     diagnostics: &mut bray_diagnostics::DiagnosticBag,
-) -> Result<bool, crate::CheckerQueryError<C::UpstreamError>> {
+) -> Result<Option<bool>, crate::CheckerQueryError<C::UpstreamError>> {
     // Static product formation admits the materialized owner separately. Actual
     // initializer cleanup still follows its guarded scope operations.
     if request.unit().key().is_static_initializer() {
-        return Ok(true);
+        return Ok(None);
     }
 
     let constructed = matches!(expressions.selections().expression(expression), Some(SemanticSelection::Operation(operation)) if matches!(operation, SelectedOperation::Construction(_)) || matches!(operation, SelectedOperation::Member(member) if matches!(member.member(), bray_symbols::AnySymbolId::UnionVariant(_))));
@@ -413,7 +415,7 @@ pub(super) fn check_construction_admission<C: CheckerRequestContext + ?Sized>(
     );
 
     if !constructed && republished.is_none() {
-        return Ok(true);
+        return Ok(None);
     }
 
     let Some(ty) = republished.or_else(|| {
@@ -422,7 +424,7 @@ pub(super) fn check_construction_admission<C: CheckerRequestContext + ?Sized>(
             .expression(expression)
             .map(|entry| entry.ty())
     }) else {
-        return Ok(false);
+        return Ok(Some(false));
     };
 
     let admission = crate::asynchronous::execution_cleanup_dependencies(
@@ -440,7 +442,7 @@ pub(super) fn check_construction_admission<C: CheckerRequestContext + ?Sized>(
     dependencies.extend(admission.into_iter().flatten());
     diagnostics.add_range(admission_diagnostics);
 
-    Ok(valid)
+    Ok(Some(valid))
 }
 
 pub(super) fn check_input<C: CheckerRequestContext + ?Sized>(

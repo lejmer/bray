@@ -79,6 +79,100 @@ fn empty_construction_skips_admission_but_preserves_implicit_calls() {
 }
 
 #[test]
+fn owner_admission_failure_propagates_only_when_its_cleanup_can_unwind() {
+    // Each result reports whether the block ending in a matching operation keeps a panic route.
+    fn panic_routes(
+        mir: &bray_ir::MirUnit,
+        matches: impl Fn(&MirOperationKind) -> bool,
+    ) -> Vec<bool> {
+        mir.blocks()
+            .iter()
+            .filter(|block| {
+                block.operations().last().is_some_and(|id| {
+                    matches(
+                        mir.operation(*id)
+                            .expect("fixture MIR operation must exist")
+                            .kind(),
+                    )
+                })
+            })
+            .map(|block| match block.terminator().kind() {
+                MirTerminatorKind::CheckCallOutcome { panicked, .. } => !matches!(
+                    mir.block(panicked.target())
+                        .expect("fixture failure target must exist")
+                        .terminator()
+                        .kind(),
+                    MirTerminatorKind::Unreachable
+                ),
+                _ => false,
+            })
+            .collect()
+    }
+
+    for (destructor, unwinds) in [
+        ("destruct() { if self.status == 0 { fail(); } }", true),
+        ("destruct() { while self.status == 0 {} }", false),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+            func fail() {{ panic("cleanup"); }}
+            struct Owner {{ status: u32; {destructor} }}
+            func root() -> u32
+            {{
+                let inactive = lambda() -> Owner {{ return {{ status = 4 }}; }};
+                let owner = inactive();
+                return owner.status;
+            }}
+        "#
+        );
+
+        let compilation = compilation(&source);
+        let root = source_function_body_key(&compilation, "root");
+
+        let inactive = compilation
+            .bound_unit(root.clone())
+            .expect("fixture root must bind")
+            .value()
+            .nested_units()
+            .first()
+            .expect("fixture root must contain its lambda")
+            .clone();
+
+        let lambda = compilation
+            .lowered_unit(inactive)
+            .expect("fixture lambda must lower successfully");
+
+        assert!(!lambda.diagnostics().has_errors(), "{source}: {lambda:#?}");
+
+        assert_eq!(
+            panic_routes(lowered_mir(&lambda), |kind| matches!(
+                kind,
+                MirOperationKind::AdmitOutgoing { .. }
+            )),
+            [unwinds],
+            "{source}"
+        );
+
+        let caller = compilation
+            .lowered_unit(root)
+            .expect("fixture root must lower successfully");
+
+        assert!(!caller.diagnostics().has_errors(), "{source}: {caller:#?}");
+
+        assert_eq!(
+            panic_routes(lowered_mir(&caller), |kind| matches!(
+                kind,
+                MirOperationKind::Call(call)
+                    if matches!(call.target(), bray_ir::MirCallTarget::Indirect { .. })
+            )),
+            [unwinds],
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn empty_adapted_constructions_keep_checker_and_lowering_exit_plans_aligned() {
     for (result, body) in [
         (

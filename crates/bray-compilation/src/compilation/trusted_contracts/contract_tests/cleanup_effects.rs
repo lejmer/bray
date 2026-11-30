@@ -935,17 +935,9 @@ fn nested_owner_cleanup_preserves_its_required_authority() {
             {
             }
         }
-        trusted func make() -> Outer
-            ensures(trusted live(&result.owner.instance))
-        {
-            return
-            {
-                owner =
-                {
-                    instance = Marker {}
-                }
-            };
-        }
+        // Constructing the owner here could fail its admission before its authority exists.
+        extern trusted func make() -> Outer
+            ensures(trusted live(&result.owner.instance));
         func caller()
         {
             let value = make();

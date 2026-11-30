@@ -15,6 +15,7 @@ pub struct UnwindCandidate {
     behavior: UnwindBehavior,
     entry_conditions: BTreeSet<crate::ExecutionCondition>,
     dependencies: BTreeSet<crate::ExecutionDependencyTarget>,
+    admissions: BTreeSet<crate::ExecutionDependencyTarget>,
     calls: BTreeMap<bray_bound_tree::BoundExpressionId, UnwindCall>,
 }
 
@@ -37,6 +38,12 @@ impl UnwindCandidate {
     /// Call targets whose unwind behavior contributes to this body.
     pub fn dependencies(&self) -> &BTreeSet<crate::ExecutionDependencyTarget> {
         &self.dependencies
+    }
+
+    /// Lifecycle targets whose unwinding can fail an owner's cleanup admission.
+    /// A failed admission panics, so these targets never contribute cancellation.
+    pub fn admissions(&self) -> &BTreeSet<crate::ExecutionDependencyTarget> {
+        &self.admissions
     }
 }
 
@@ -114,6 +121,7 @@ pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
     }
 
     let mut dependencies = Vec::new();
+    let mut admissions = Vec::new();
     let mut diagnostics = DiagnosticBag::new();
     let mut calls = BTreeMap::new();
 
@@ -158,6 +166,39 @@ pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
         );
 
         may_unwind |= !valid;
+
+        // Securing an owner's cleanup capacity fails only when an admitted lifecycle can unwind.
+        let first_admission = admissions.len();
+
+        match super::operation::check_construction_admission(
+            request,
+            expression,
+            ExecutionProperty::Total,
+            expressions,
+            storage,
+            &mut admissions,
+            &mut diagnostics,
+        ) {
+            Ok(Some(admitted)) => {
+                may_unwind |= !admitted;
+
+                calls.insert(
+                    expression,
+                    UnwindCall {
+                        locally_non_unwinding: admitted,
+                        dependencies: admissions[first_admission..]
+                            .iter()
+                            .map(|dependency| dependency.target)
+                            .collect(),
+                    },
+                );
+            }
+            Ok(None) => {}
+            Err(CheckerQueryError::Cancelled) => return CheckerOutcome::Cancelled,
+            Err(CheckerQueryError::Upstream(error)) => {
+                return CheckerOutcome::UpstreamFailure(error);
+            }
+        }
 
         if matches!(
             expressions.selections().expression(expression),
@@ -306,6 +347,10 @@ pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
             entry_conditions,
             calls,
             dependencies: dependencies
+                .into_iter()
+                .map(|dependency| dependency.target)
+                .collect(),
+            admissions: admissions
                 .into_iter()
                 .map(|dependency| dependency.target)
                 .collect(),
