@@ -171,6 +171,22 @@
       }
     },
     {
+      "name": "SuppressReport",
+      "disposition": "translated",
+      "production": {
+        "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
+        "symbol": "MirOperationKind::SuppressReport"
+      }
+    },
+    {
+      "name": "TakeIncomingReport",
+      "disposition": "translated",
+      "production": {
+        "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
+        "symbol": "MirOperationKind::TakeIncomingReport"
+      }
+    },
+    {
       "name": "Quiesce",
       "disposition": "translated",
       "production": {
