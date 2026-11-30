@@ -1108,11 +1108,16 @@ mod tests {
 
     #[test]
     fn task_start_queries_initial_state_once_before_publication() {
-        static QUERIES: AtomicUsize = AtomicUsize::new(0);
         static LOCKED: AtomicUsize = AtomicUsize::new(0);
 
+        // Publication lets a worker dispatch the task and query its state again
+        // before the start call returns. Count only the starting thread's queries.
+        thread_local! {
+            static QUERIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+        }
+
         extern "C" fn state(_: usize, _: u32, _: u32, _: usize) -> NativeFrameState {
-            QUERIES.fetch_add(1, Ordering::Relaxed);
+            QUERIES.set(QUERIES.get() + 1);
 
             let task = bray_runtime_task_allocation()
                 .task()
@@ -1129,7 +1134,6 @@ mod tests {
 
         let _isolation = super::super::state::test_runtime_isolation();
 
-        QUERIES.store(0, Ordering::Relaxed);
         LOCKED.store(0, Ordering::Relaxed);
 
         assert!(
@@ -1155,7 +1159,7 @@ mod tests {
             .is_success()
         );
 
-        assert_eq!(QUERIES.load(Ordering::Relaxed), 1);
+        assert_eq!(QUERIES.get(), 1);
         assert_eq!(LOCKED.load(Ordering::Relaxed), 0);
 
         assert_eq!(
