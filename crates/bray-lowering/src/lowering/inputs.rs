@@ -268,6 +268,8 @@ impl Lowerer<'_> {
 
     /// Consume the checked source before conversions can invoke another callable.
     /// Staged inputs have a separate transfer occurrence from their preparatory read.
+    /// A republished destructor receiver admits a fresh allowance unless its consumer
+    /// releases it without a lifecycle.
     pub(super) fn consume_staged_input(
         &mut self,
         input: bray_bound_tree::BoundExecutionSite,
@@ -275,6 +277,7 @@ impl Lowerer<'_> {
         block: MirBlockId,
         source: &MirSourceAnchor,
         value: MirOperand,
+        admits_receiver: bool,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         use bray_bound_tree::StorageAccessPurpose;
 
@@ -302,20 +305,23 @@ impl Lowerer<'_> {
             return Ok((block, MirOperand::Copy(place)));
         }
 
-        let block = if self.input.storage_plan().resolved_projections(decision.access()) == Some(&[])
-            && self.input.storage_plan().root_identity(decision.access()).is_some_and(|identity|
-                bray_bound_tree::storage_identity_is_destructor_receiver(
-            self.input.unit(),
-            self.input.storage_plan(),
-            identity,
-        ))
-        {
+        let block = if admits_receiver && self.moves_destructor_receiver(decision.access()) {
             self.admit_outgoing_owner(expression, block, source, place.ty())?
         } else {
             block
         };
 
         Ok((block, MirOperand::Move(place)))
+    }
+
+    /// Whether an access moves the whole receiver of the executing destructor.
+    pub(super) fn moves_destructor_receiver(&self, access: bray_bound_tree::StorageAccessId) -> bool {
+        let plan = self.input.storage_plan();
+
+        plan.resolved_projections(access) == Some(&[])
+            && plan.root_identity(access).is_some_and(|identity| {
+                bray_bound_tree::storage_identity_is_destructor_receiver(self.input.unit(), plan, identity)
+            })
     }
 
     pub(super) fn materialize_call_input(

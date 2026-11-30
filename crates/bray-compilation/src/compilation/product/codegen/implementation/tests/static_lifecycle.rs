@@ -551,11 +551,13 @@ fn private_lifecycle_static_is_a_retained_product_root() {
 fn static_mapping_retains_selected_lifecycle_helpers() {
     let source = concat!(
         "module app;\n",
+        "func fail() { panic(\"cleanup\"); }\n",
         "struct Resource { mut state: i32; }\n",
         "impl Resource\n",
         "{\n",
-        "    finalize() { self.state = 2; }\n",
-        "    destruct() { self.state = 3; }\n",
+        // Lifecycles that can unwind admit capacity for their incidents.
+        "    finalize() { if self.state == 0 { fail(); } self.state = 2; }\n",
+        "    destruct() { if self.state == 0 { fail(); } self.state = 3; }\n",
         "}\n",
         "static RESOURCE: Resource = Resource { state = 1 };\n",
         "func main() {}\n",
@@ -611,7 +613,9 @@ fn static_admission_counts_repeated_constant_owners() {
     let (_, plan) = runtime_native_plan(
         r#"
             module app;
-            struct Resource { value: i32; destruct() {} }
+            func fail() { panic("cleanup"); }
+            // A destructor that can unwind admits capacity for its incident.
+            struct Resource { value: i32; destruct() { if self.value == 0 { fail(); } } }
             static ONE: Resource = Resource { value = 1 };
             static TWO: [Resource; 2] = [Resource { value = 1 }, Resource { value = 1 }];
             func main() {}

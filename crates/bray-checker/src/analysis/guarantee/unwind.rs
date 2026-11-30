@@ -170,7 +170,7 @@ pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
         // Securing an owner's cleanup capacity fails only when an admitted lifecycle can unwind.
         let first_admission = admissions.len();
 
-        match super::operation::check_construction_admission(
+        match super::operation::check_cleanup_admission(
             request,
             expression,
             ExecutionProperty::Total,

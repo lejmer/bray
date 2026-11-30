@@ -1,10 +1,7 @@
-use bray_binder::SymbolQueryProvider;
 use bray_codegen::{CodegenCleanupRequirement, CodegenTarget};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirCleanupPhase, MirHelperReference, MirOperationKind};
-use bray_symbols::{
-    CallableContractsQuery, CallableExecution, CallableInstanceData, SymbolQueryRequest, TypeId,
-};
+use bray_symbols::{CallableExecution, CallableInstanceData, TypeId};
 
 use super::super::specialization::ConcreteCodegenInstance;
 use crate::compilation::{CodegenPreparationError, Compilation};
@@ -380,27 +377,15 @@ impl Compilation {
             return Ok(true);
         }
 
-        // Backing retains the incident of an invocation that unwinds. Only behavior covering
-        // every legal input can remove it, and callers check that same invocation behavior.
-        let context = self.binding_context(cancellation)?;
+        // Backing retains the incident of an invocation that unwinds. The checker admits the
+        // same lifecycle with this caller-independent behavior, so both agree on failure.
+        let target = bray_checker::ExecutionDependencyTarget::Callable(
+            bray_bound_tree::BoundCallableTarget::Declaration(callable),
+        );
 
-        let contract = context
-            .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(
-                callable.definition().callable_symbol(),
-            ))
-            .map_err(crate::compilation::binder::binding_query_error)?;
-
-        if !contract.diagnostics().has_errors()
-            && !contract.value().invocation_behavior().may_unwind()
-        {
-            return Ok(false);
-        }
-
-        Ok(!self.certified_entry_property(
-            callable,
-            bray_checker::ExecutionProperty::Total,
-            cancellation,
-        )?)
+        Ok(self
+            .target_unwind_behavior(target, &std::collections::BTreeSet::new(), cancellation)?
+            .may_unwind())
     }
 
     pub(super) fn outgoing_requirement(
@@ -493,14 +478,17 @@ async func abandon(pos owner: Owner) { panic("body"); }
 
     #[test]
     fn lifecycle_total_certification_keeps_requirements_and_guards_distinct() {
-        for (guarantee, body, total) in [
-            ("executes(total)", "", true),
+        // Capacity follows the accepted contract. A declared total body that can panic
+        // fails certification instead of admitting capacity.
+        for (guarantee, body, total, capacity) in [
+            ("executes(total)", "", true, 0),
             (
                 "when(self.ready) { executes(total) }",
                 "if !self.ready { panic(\"not ready\"); }",
                 false,
+                1,
             ),
-            ("executes(total)", "panic(\"failed\");", false),
+            ("executes(total)", "panic(\"failed\");", false, 0),
         ] {
             let source = format!(
                 r#"
@@ -548,7 +536,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
                 compilation
                     .owner_outgoing_capacity(ty, &crate::CancellationToken::new())
                     .expect("fixture `owner_outgoing_capacity` call must succeed"),
-                u32::from(!total)
+                capacity
             );
 
             let forged = compilation

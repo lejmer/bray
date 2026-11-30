@@ -389,9 +389,9 @@ pub(super) fn invocation_dependency(
     }
 }
 
-/// Checks an owner's cleanup admission at this construction or destructor republication.
-/// Returns `None` when the expression admits no owner.
-pub(super) fn check_construction_admission<C: CheckerRequestContext + ?Sized>(
+/// Checks the cleanup admission at this construction, destructor republication or scoped use.
+/// Returns `None` when the expression admits no cleanup capacity that can fail by unwinding.
+pub(super) fn check_cleanup_admission<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
     property: ExecutionProperty,
@@ -404,6 +404,33 @@ pub(super) fn check_construction_admission<C: CheckerRequestContext + ?Sized>(
     // initializer cleanup still follows its guarded scope operations.
     if request.unit().key().is_static_initializer() {
         return Ok(None);
+    }
+
+    if let Some(SemanticSelection::ScopedUse(scoped)) = expressions.selections().expression(expression) {
+        let exit = scoped.exit_result();
+
+        // Backing secures an asynchronous or result-carrying exit and fails independently.
+        if matches!(exit, bray_bound_tree::BoundCallResult::LazyFuture(_))
+            || matches!(scoped.enter_result(), bray_bound_tree::BoundCallResult::LazyFuture(_))
+            || request.available_compiler_known_symbols()
+                .result_payloads(request.semantic_values(), exit.completion_type()).is_some()
+        {
+            return Ok(None);
+        }
+
+        if crate::representation::type_representation(request, exit.completion_type())
+            != Some(bray_compiler_known::RepresentationRole::Unit)
+        {
+            return Ok(Some(false));
+        }
+
+        dependencies.push(invocation_dependency(
+            expressions.selections(),
+            bray_bound_tree::BoundExecutionSite::ScopedExit(expression),
+            property,
+        ));
+
+        return Ok(Some(true));
     }
 
     let constructed = matches!(expressions.selections().expression(expression), Some(SemanticSelection::Operation(operation)) if matches!(operation, SelectedOperation::Construction(_)) || matches!(operation, SelectedOperation::Member(member) if matches!(member.member(), bray_symbols::AnySymbolId::UnionVariant(_))));

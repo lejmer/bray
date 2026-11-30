@@ -123,6 +123,7 @@ impl RefinementUniverse {
             | AnalysisRefinement::InvocationFailure(..)
             | AnalysisRefinement::InvocationEntry { .. }
             | AnalysisRefinement::InvocationBackingFailure(_)
+            | AnalysisRefinement::CleanupAdmissionFailure(_)
             | AnalysisRefinement::InvocationCompletion(_) => Vec::new(),
             AnalysisRefinement::InvocationPresence(invocation, value) => {
                 let access = storage

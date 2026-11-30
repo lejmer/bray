@@ -1,10 +1,9 @@
-use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::CompletedFinalizer;
 use bray_checker::{
     ExecutionCallEvidence, ExecutionObligation, ExecutionProperty, FinalizerCompletion,
 };
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{CallableContractsQuery, CallableInstanceData, SymbolQueryRequest};
+use bray_symbols::CallableInstanceData;
 
 use crate::compilation::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -739,77 +738,6 @@ impl Compilation {
         Ok((failure.is_none() && !diagnostics.has_errors()).then_some(selected))
     }
 
-    /// Certifies a property on every legal input, without authorizing any invocation.
-    pub(in crate::compilation) fn certified_entry_property(
-        &self,
-        callable: CallableInstanceData,
-        property: ExecutionProperty,
-        cancellation: &CancellationToken,
-    ) -> Result<bool, FactQueryError> {
-        if let Some(body) = self.callable_body_key(callable.definition())? {
-            let certified = self.certified_execution_with_cancellation(body, cancellation)?;
-
-            return Ok(!certified.result().diagnostics().has_errors()
-                && certified.result().value().properties.contains(&property));
-        }
-
-        let context = self.binding_context(cancellation)?;
-
-        let contract = context
-            .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(
-                callable.definition().callable_symbol(),
-            ))
-            .map_err(crate::compilation::binder::binding_query_error)?;
-
-        if contract.diagnostics().has_errors()
-            || !contract
-                .value()
-                .phase_behaviors()
-                .deferred_execution()
-                .unwrap_or_else(|| contract.value().invocation_behavior())
-                .execution_properties()
-                .contains(&property)
-        {
-            return Ok(false);
-        }
-
-        let requirements = contract
-            .value()
-            .invocation_preconditions()
-            .iter()
-            .filter_map(|clause| {
-                clause
-                    .predicate()
-                    .and_then(|predicate| predicate.condition())
-            })
-            .collect::<std::collections::BTreeSet<_>>();
-
-        // Compare terms in the declaration's own domain. A guarded promise applies only
-        // when its entire entry follows from the callable's required inputs.
-        let Some(domain) = contract
-            .value()
-            .execution_contract()
-            .domains
-            .iter()
-            .find(|domain| {
-                domain.properties.contains(&property) && domain.requires_only(&requirements)
-            })
-        else {
-            return Ok(false);
-        };
-
-        Ok(self
-            .verified_imported_execution_obligation(
-                callable,
-                ExecutionObligation::Property(
-                    property,
-                    Some(bray_checker::ExecutionClauseId::Imported(domain.ordinal)),
-                ),
-                DiagnosticBag::new(),
-                cancellation,
-            )?
-            .is_some())
-    }
 }
 
 #[cfg(test)]

@@ -2495,7 +2495,7 @@ fn imported_static_owner_retains_initializer_authority() {
 }
 
 #[test]
-fn imported_total_cleanup_certification_preserves_the_entry_domain() {
+fn imported_cleanup_capacity_follows_the_destructor_unwind_behavior() {
     for (guarantee, body, total) in [
         ("executes(total)", "", true),
         (
@@ -2562,15 +2562,17 @@ fn imported_total_cleanup_certification_preserves_the_entry_domain() {
                 .as_ref()
                 .expect("fixture optional value must be present");
 
+            // Capacity covers the incident of a destructor that can unwind on any legal input.
+            let destructor = bray_checker::ExecutionDependencyTarget::Callable(
+                bray_bound_tree::BoundCallableTarget::Declaration(*callable),
+            );
+
             assert_eq!(
                 application
-                    .certified_entry_property(
-                        *callable,
-                        bray_checker::ExecutionProperty::Total,
-                        &cancellation
-                    )
-                    .expect("fixture `certified_entry_property` call must succeed"),
-                total
+                    .target_unwind_behavior(destructor, &std::collections::BTreeSet::new(), &cancellation)
+                    .expect("fixture `target_unwind_behavior` call must succeed")
+                    .may_unwind(),
+                !total
             );
 
             assert!(
