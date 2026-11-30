@@ -3,7 +3,7 @@ use crate::execution_guarantees::ExecutionObservationKind as ObservationKind;
 use std::collections::BTreeMap;
 
 use crate::execution_guarantees::common_components;
-use crate::persistent::{Difference, PersistentMap};
+use bray_base::{Difference, PersistentMap};
 
 use crate::execution_guarantees::ExecutionCondition;
 

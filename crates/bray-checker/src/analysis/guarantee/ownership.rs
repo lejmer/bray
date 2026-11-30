@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::persistent::PersistentMap;
+use bray_base::PersistentMap;
 
 use crate::execution_guarantees::ExecutionObservationKind as ObservationKind;
 use super::state::ExecutionState;
@@ -39,7 +39,7 @@ impl OwnedResults {
         true
     }
 
-    pub(super) fn entry(&mut self, value: ExecutionCondition) -> crate::persistent::Entry<'_, ExecutionCondition, OwnedLayout> {
+    pub(super) fn entry(&mut self, value: ExecutionCondition) -> bray_base::Entry<'_, ExecutionCondition, OwnedLayout> {
         self.0.entry(value.without_captured_storage())
     }
 

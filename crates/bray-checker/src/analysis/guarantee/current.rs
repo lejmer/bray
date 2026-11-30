@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 
 use crate::execution_guarantees::ExecutionValues;
-use crate::persistent::PersistentMap;
+use bray_base::PersistentMap;
 use crate::{ExecutionCondition, ExecutionPlace};
 
 /// Whether the observation has a value, separately from knowledge of its data.
@@ -589,7 +589,7 @@ impl ExecutionValues for CurrentValues {
 impl<'a> IntoIterator for &'a CurrentValues {
     type Item = (&'a ExecutionPlace, &'a ExecutionCondition);
     type IntoIter = std::iter::Map<
-        crate::persistent::Iter<'a, ExecutionPlace, Arc<CurrentRoot>>,
+        bray_base::Iter<'a, ExecutionPlace, Arc<CurrentRoot>>,
         fn((&'a ExecutionPlace, &'a Arc<CurrentRoot>)) -> Self::Item,
     >;
 

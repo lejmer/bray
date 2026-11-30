@@ -8,7 +8,7 @@ use bray_bound_tree::BoundExpressionId;
 use crate::ExecutionCondition;
 use crate::analysis::outcomes::{CleanupProgress, OutcomeState};
 use crate::execution_guarantees::ExecutionProof;
-use crate::persistent::{PersistentMap, PersistentSet};
+use bray_base::{PersistentMap, PersistentSet};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ExecutionState {
@@ -721,9 +721,9 @@ impl ExecutionState {
         // An association restricts existing evidence. An absent association
         // adds no restriction, while conflicting owners deny its use.
         let merged = self.allocation_owners.differences(&incoming.allocation_owners).into_iter().filter_map(|difference| match difference {
-            crate::persistent::Difference::Left(..) => None,
-            crate::persistent::Difference::Right(condition, owner) => Some((condition.clone(), owner.clone())),
-            crate::persistent::Difference::Both(condition, previous, _) => {
+            bray_base::Difference::Left(..) => None,
+            bray_base::Difference::Right(condition, owner) => Some((condition.clone(), owner.clone())),
+            bray_base::Difference::Both(condition, previous, _) => {
                 (!previous.is_unknown()).then(|| (condition.clone(), ExecutionCondition::unknown()))
             }
         }).collect::<Vec<_>>();

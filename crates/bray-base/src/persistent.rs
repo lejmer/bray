@@ -1,9 +1,11 @@
-//! Persistent ordered maps for flow states.
+//! Persistent ordered maps and sets.
 //!
 //! A map is a treap whose node priorities derive from key hashes. Equal key sets
-//! therefore have equal shapes, so maps derived from a common state keep sharing
+//! therefore have equal shapes, so versions derived from a common map keep sharing
 //! unchanged subtrees. Cloning is constant time, and comparisons and differences
-//! skip every shared subtree.
+//! skip every shared subtree. Lookups match an ordered map, while iteration and
+//! construction cost more, so the map suits values that are copied and compared
+//! more often than they are scanned.
 
 use std::borrow::Borrow;
 use std::cmp::Ordering;
@@ -248,7 +250,7 @@ fn find_mut<'a, K: Ord + Clone + Borrow<Q>, V: Clone, Q: Ord + ?Sized>(link: &'a
 
 /// One entry that differs between two maps.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Difference<'a, K, V> {
+pub enum Difference<'a, K, V> {
     Left(&'a K, &'a V),
     Right(&'a K, &'a V),
     Both(&'a K, &'a V, &'a V),
@@ -342,7 +344,22 @@ fn differences<'a, K: Ord, V: PartialEq>(
 }
 
 /// An immutable ordered map that shares unchanged structure between versions.
-pub(crate) struct PersistentMap<K, V> {
+///
+/// Cloning is constant time. Edits copy only the path to the changed entry, and
+/// differences skip every subtree that both versions share.
+///
+/// ```
+/// use bray_base::{Difference, PersistentMap};
+///
+/// let before = (0..100).map(|key| (key, key)).collect::<PersistentMap<u32, u32>>();
+/// let mut after = before.clone();
+///
+/// after.insert(7, 0);
+///
+/// assert_eq!(before.get(&7), Some(&7));
+/// assert_eq!(before.differences(&after), vec![Difference::Both(&7, &7, &0)]);
+/// ```
+pub struct PersistentMap<K, V> {
     root: Link<K, V>,
 }
 
@@ -359,19 +376,23 @@ impl<K, V> Default for PersistentMap<K, V> {
 }
 
 impl<K, V> PersistentMap<K, V> {
-    pub(crate) fn new() -> Self {
+    /// Creates an empty map.
+    pub fn new() -> Self {
         Self::default()
     }
 
-    pub(crate) fn len(&self) -> usize {
+    /// The number of entries.
+    pub fn len(&self) -> usize {
         size(&self.root)
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
+    /// Whether the map has no entries.
+    pub fn is_empty(&self) -> bool {
         self.root.is_none()
     }
 
-    pub(crate) fn iter(&self) -> Iter<'_, K, V> {
+    /// Entries in key order.
+    pub fn iter(&self) -> Iter<'_, K, V> {
         let mut iter = Iter::new(self.len());
 
         iter.descend(&self.root);
@@ -379,17 +400,19 @@ impl<K, V> PersistentMap<K, V> {
         iter
     }
 
-    pub(crate) fn keys(&self) -> impl Iterator<Item = &K> + Clone {
+    /// Keys in order.
+    pub fn keys(&self) -> impl Iterator<Item = &K> + Clone {
         self.iter().map(|(key, _)| key)
     }
 
-    pub(crate) fn values(&self) -> impl Iterator<Item = &V> + Clone {
+    /// Values in key order.
+    pub fn values(&self) -> impl Iterator<Item = &V> + Clone {
         self.iter().map(|(_, value)| value)
     }
 
     /// Whether both maps are the same version.
     #[cfg(test)]
-    pub(crate) fn shares(&self, other: &Self) -> bool {
+    fn shares(&self, other: &Self) -> bool {
         match (&self.root, &other.root) {
             (None, None) => true,
             (Some(left), Some(right)) => Arc::ptr_eq(left, right),
@@ -399,21 +422,24 @@ impl<K, V> PersistentMap<K, V> {
 }
 
 impl<K: Ord, V> PersistentMap<K, V> {
-    pub(crate) fn get<Q: Ord + ?Sized>(&self, key: &Q) -> Option<&V>
+    /// The value stored for the key.
+    pub fn get<Q: Ord + ?Sized>(&self, key: &Q) -> Option<&V>
     where
         K: Borrow<Q>,
     {
         find(&self.root, key).map(|node| &node.value)
     }
 
-    pub(crate) fn get_key_value<Q: Ord + ?Sized>(&self, key: &Q) -> Option<(&K, &V)>
+    /// The stored key and value equal to the key.
+    pub fn get_key_value<Q: Ord + ?Sized>(&self, key: &Q) -> Option<(&K, &V)>
     where
         K: Borrow<Q>,
     {
         find(&self.root, key).map(|node| (&node.key, &node.value))
     }
 
-    pub(crate) fn contains_key<Q: Ord + ?Sized>(&self, key: &Q) -> bool
+    /// Whether the map holds the key.
+    pub fn contains_key<Q: Ord + ?Sized>(&self, key: &Q) -> bool
     where
         K: Borrow<Q>,
     {
@@ -423,7 +449,7 @@ impl<K: Ord, V> PersistentMap<K, V> {
 
 impl<K: Ord, V: PartialEq> PersistentMap<K, V> {
     /// Visits the entries that differ, in key order, skipping shared structure.
-    pub(crate) fn differences<'a>(&'a self, other: &'a Self) -> Vec<Difference<'a, K, V>> {
+    pub fn differences<'a>(&'a self, other: &'a Self) -> Vec<Difference<'a, K, V>> {
         let mut found = Vec::new();
 
         differences(Window { lower: None, upper: None }, &self.root, &other.root, &mut |difference| {
@@ -437,33 +463,38 @@ impl<K: Ord, V: PartialEq> PersistentMap<K, V> {
 }
 
 impl<K: Ord + Clone + Hash, V: Clone> PersistentMap<K, V> {
-    pub(crate) fn insert(&mut self, key: K, value: V) -> Option<V> {
+    /// Stores the value for the key and returns the value it replaces. Only the
+    /// path to the entry is copied when other versions share it.
+    pub fn insert(&mut self, key: K, value: V) -> Option<V> {
         let priority = priority(&key);
 
         insert(&mut self.root, key, value, priority)
     }
 
-    pub(crate) fn remove<Q: Ord + ?Sized>(&mut self, key: &Q) -> Option<V>
+    /// Removes the key and returns its value.
+    pub fn remove<Q: Ord + ?Sized>(&mut self, key: &Q) -> Option<V>
     where
         K: Borrow<Q>,
     {
         remove(&mut self.root, key)
     }
 
-    pub(crate) fn get_mut<Q: Ord + ?Sized>(&mut self, key: &Q) -> Option<&mut V>
+    /// Mutable access to the value, copying the shared path to it first.
+    pub fn get_mut<Q: Ord + ?Sized>(&mut self, key: &Q) -> Option<&mut V>
     where
         K: Borrow<Q>,
     {
         find_mut(&mut self.root, key)
     }
 
-    pub(crate) fn entry(&mut self, key: K) -> Entry<'_, K, V> {
+    /// The key's place in the map, for inserting a missing value.
+    pub fn entry(&mut self, key: K) -> Entry<'_, K, V> {
         Entry { map: self, key }
     }
 
     /// Keeps the entries the predicate accepts, with any edits it makes to their
     /// values. Only the paths to removed and edited entries are copied.
-    pub(crate) fn retain(&mut self, mut keep: impl FnMut(&K, &mut V) -> bool)
+    pub fn retain(&mut self, mut keep: impl FnMut(&K, &mut V) -> bool)
     where
         V: PartialEq,
     {
@@ -495,7 +526,7 @@ impl<K: Ord + Clone + Hash, V: Clone> PersistentMap<K, V> {
     }
 
     /// Edits values in place, copying only the paths to changed values.
-    pub(crate) fn update_values(&mut self, mut update: impl FnMut(&K, &mut V))
+    pub fn update_values(&mut self, mut update: impl FnMut(&K, &mut V))
     where
         V: PartialEq,
     {
@@ -508,13 +539,14 @@ impl<K: Ord + Clone + Hash, V: Clone> PersistentMap<K, V> {
 }
 
 /// A key's place in a map that may not hold it yet.
-pub(crate) struct Entry<'a, K, V> {
+pub struct Entry<'a, K, V> {
     map: &'a mut PersistentMap<K, V>,
     key: K,
 }
 
 impl<'a, K: Ord + Clone + Hash, V: Clone> Entry<'a, K, V> {
-    pub(crate) fn or_insert_with(self, value: impl FnOnce() -> V) -> &'a mut V {
+    /// Inserts the computed value when the key is missing and returns the stored value.
+    pub fn or_insert_with(self, value: impl FnOnce() -> V) -> &'a mut V {
         if !self.map.contains_key(&self.key) {
             self.map.insert(self.key.clone(), value());
         }
@@ -522,7 +554,8 @@ impl<'a, K: Ord + Clone + Hash, V: Clone> Entry<'a, K, V> {
         self.map.get_mut(&self.key).expect("the entry exists")
     }
 
-    pub(crate) fn or_default(self) -> &'a mut V
+    /// Inserts the default value when the key is missing and returns the stored value.
+    pub fn or_default(self) -> &'a mut V
     where
         V: Default,
     {
@@ -616,7 +649,7 @@ impl<'a, K, V> Pending<'a, K, V> {
 }
 
 /// In-order iteration over borrowed entries.
-pub(crate) struct Iter<'a, K, V> {
+pub struct Iter<'a, K, V> {
     stack: Pending<'a, K, V>,
     remaining: usize,
 }
@@ -694,7 +727,7 @@ impl<K: Clone, V: Clone> IntoIterator for PersistentMap<K, V> {
 }
 
 /// An immutable ordered set that shares unchanged structure between versions.
-pub(crate) struct PersistentSet<K>(PersistentMap<K, ()>);
+pub struct PersistentSet<K>(PersistentMap<K, ()>);
 
 impl<K> Clone for PersistentSet<K> {
     fn clone(&self) -> Self {
@@ -717,22 +750,25 @@ impl<K: Ord> PartialEq for PersistentSet<K> {
 impl<K: Ord> Eq for PersistentSet<K> {}
 
 impl<K> PersistentSet<K> {
-    pub(crate) fn new() -> Self {
+    /// Creates an empty set.
+    pub fn new() -> Self {
         Self(PersistentMap::new())
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
+    /// Whether the set has no keys.
+    pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
-    pub(crate) fn iter(&self) -> impl Iterator<Item = &K> + Clone {
+    /// Keys in order.
+    pub fn iter(&self) -> impl Iterator<Item = &K> + Clone {
         self.0.keys()
     }
 }
 
 impl<K: Ord> PersistentSet<K> {
     /// Keys of this set that the other set lacks.
-    pub(crate) fn difference<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = &'a K> {
+    pub fn difference<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = &'a K> {
         self.0.differences(&other.0).into_iter().filter_map(|difference| match difference {
             Difference::Left(key, _) => Some(key),
             Difference::Right(..) | Difference::Both(..) => None,
@@ -741,7 +777,8 @@ impl<K: Ord> PersistentSet<K> {
 }
 
 impl<K: Ord + Clone + Hash> PersistentSet<K> {
-    pub(crate) fn insert(&mut self, key: K) -> bool {
+    /// Adds the key and reports whether it was missing.
+    pub fn insert(&mut self, key: K) -> bool {
         if self.0.contains_key(&key) {
             return false;
         }
@@ -751,7 +788,7 @@ impl<K: Ord + Clone + Hash> PersistentSet<K> {
         true
     }
 
-    pub(crate) fn remove<Q: Ord + ?Sized>(&mut self, key: &Q) -> bool
+    pub fn remove<Q: Ord + ?Sized>(&mut self, key: &Q) -> bool
     where
         K: Borrow<Q>,
     {
@@ -759,7 +796,7 @@ impl<K: Ord + Clone + Hash> PersistentSet<K> {
     }
 
     /// Adds the keys of the other set and reports whether any was missing.
-    pub(crate) fn union_with(&mut self, other: &Self) -> bool {
+    pub fn union_with(&mut self, other: &Self) -> bool {
         let added = self.0.differences(&other.0).into_iter().filter_map(|difference| match difference {
             Difference::Right(key, ()) => Some(key.clone()),
             Difference::Left(..) | Difference::Both(..) => None,
@@ -775,7 +812,7 @@ impl<K: Ord + Clone + Hash> PersistentSet<K> {
     }
 
     /// Keeps only keys of the other set and reports whether any was removed.
-    pub(crate) fn intersect_with(&mut self, other: &Self) -> bool {
+    pub fn intersect_with(&mut self, other: &Self) -> bool {
         let removed = self.difference(other).cloned().collect::<Vec<_>>();
         let changed = !removed.is_empty();
 

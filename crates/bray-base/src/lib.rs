@@ -10,6 +10,7 @@ mod file_staging;
 mod graph;
 mod hex;
 mod path;
+mod persistent;
 mod slice;
 mod text;
 #[cfg(test)]
@@ -25,5 +26,6 @@ pub use file_staging::{
 pub use graph::{strongly_connected_components, transitive_dependencies};
 pub use hex::{decode_lowercase_hex, is_lowercase_hex, lowercase_hex};
 pub use path::is_canonical_relative_path;
+pub use persistent::{Difference, Entry, Iter, PersistentMap, PersistentSet};
 pub use slice::{shared_slice, sorted_unique_shared_slice};
 pub use text::{NonEmptySharedStr, shared_str};

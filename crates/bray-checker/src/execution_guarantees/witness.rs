@@ -4,7 +4,7 @@ use std::sync::Arc;
 use super::{ExecutionCondition, ExecutionPlace};
 
 /// Witnesses keyed by the complete carrier that retains their evidence.
-pub(crate) type ExecutionWitnesses = crate::persistent::PersistentMap<ExecutionCondition, Arc<ExecutionWitness>>;
+pub(crate) type ExecutionWitnesses = bray_base::PersistentMap<ExecutionCondition, Arc<ExecutionWitness>>;
 
 /// Renames carriers and their clauses as if every renamed witness were merged
 /// into an empty map. Witnesses that keep their carrier and clauses stay shared.
