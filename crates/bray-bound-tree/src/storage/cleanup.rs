@@ -127,9 +127,17 @@ impl CheckedDependencyContracts {
         for (site, owner) in sources {
             let entries = contracts.entry(owner).or_default();
 
-            entries.extend(bound(self.expression(site)));
+            // A call result retains only its result dependencies. The call expression also
+            // requires inputs that the invocation borrows only until it completes, and those
+            // must not order the result's cleanup after theirs.
+            match self.calls().get(&site) {
+                Some(call) => {
+                    entries.insert(call.result());
+                }
+                None => entries.extend(bound(self.expression(site))),
+            }
+
             entries.extend(bound(self.deferred_expression(site)));
-            entries.extend(self.calls().get(&site).map(|call| call.result()));
         }
 
         let dependencies = contracts
