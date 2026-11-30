@@ -61,8 +61,21 @@ pub(super) fn claim<'context>(
         )
         .map_err(CodegenFailure::backend_library)?;
 
+    // A first-class zero store of the whole context makes instruction selection expand
+    // every padded field. Over-aligned members make that expansion crash the backend.
+    let target_data = types.target_data();
+
+    let size = context
+        .i64_type()
+        .const_int(target_data.get_abi_size(&context_type), false);
+
     builder
-        .build_store(storage, context_type.const_zero())
+        .build_memset(
+            storage,
+            target_data.get_abi_alignment(&context_type),
+            context.i8_type().const_zero(),
+            size,
+        )
         .map_err(CodegenFailure::backend_library)?;
 
     let header = header_pointer(builder, context_type, storage)?;
