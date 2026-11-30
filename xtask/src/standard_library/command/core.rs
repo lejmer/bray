@@ -377,9 +377,14 @@ fn build_bundle(
         let compiler_support_bytes = fs::read(&compiler_support_archive)
             .map_err(|error| BuildError::read(&compiler_support_archive, error))?;
 
+        // Product links seed this package by its identity. Foreign packages prefix `native.`.
+        let compiler_support_name = bray_standard_library::COMPILER_SUPPORT_PACKAGE_IDENTITY
+            .strip_prefix("native.")
+            .expect("compiler support is a foreign native package");
+
         let compiler_support_path = format!(
             "{target_path}/{}",
-            platform_abi_archive_name(native, "bray_compiler_support")?
+            platform_abi_archive_name(native, compiler_support_name)?
         );
 
         let compiler_support = publish_bundle_artifact(
@@ -449,7 +454,7 @@ fn build_bundle(
         };
 
         let support_package =
-            foreign_package("bray_compiler_support", &compiler_support_bytes, None, &[])?;
+            foreign_package(compiler_support_name, &compiler_support_bytes, None, &[])?;
 
         let implementation = publish_bundle_artifact(
             bundle,

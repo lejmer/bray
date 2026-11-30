@@ -63,6 +63,13 @@ pub(super) fn smoke_test(
             "",
         ),
         (
+            "wide-division",
+            include_str!("../../fixtures/native-execution/sync-wide-division.bray"),
+            0,
+            "",
+            "",
+        ),
+        (
             "panic",
             include_str!("../../fixtures/native-execution/sync-panic.bray"),
             1,

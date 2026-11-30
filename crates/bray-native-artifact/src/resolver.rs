@@ -282,15 +282,23 @@ impl NativeUnitResolver {
     }
 
     /// Closes demand with product definitions, allowing ordinary strong units to displace weak ones.
-    /// Declared native libraries resolve unknown definitions at the final linker.
+    /// Declared native libraries resolve unknown definitions at the final linker. A seeded lazy
+    /// archive stays a linker input without selecting any member.
     pub fn select_with_provided(
         &self,
         demands: impl IntoIterator<Item = NativeSymbolContract>,
         provided: impl IntoIterator<Item = (NativeSymbolIdentity, NativeSymbolBinding)>,
+        seeds: impl IntoIterator<Item = NativeUnitLocation>,
         static_demands: impl IntoIterator<Item = [u8; 32]>,
         native_links: &[bray_symbols::NativeLinkRequirement],
     ) -> Result<NativeUnitSelection, NativeResolutionError> {
         let demands = demands
+            .into_iter()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>();
+
+        let seeds = seeds
             .into_iter()
             .collect::<BTreeSet<_>>()
             .into_iter()
@@ -307,7 +315,7 @@ impl NativeUnitResolver {
         self.select_uncached(
             &demands,
             &definitions,
-            &[],
+            &seeds,
             static_demands,
             !native_links.is_empty(),
         )
@@ -1141,7 +1149,7 @@ mod tests {
         };
 
         let selected = resolver
-            .select_with_provided([required("caller")], [provided("second.host")], [], &[])
+            .select_with_provided([required("caller")], [provided("second.host")], [], [], &[])
             .expect("fixture selection must accept its provided inputs");
 
         assert_eq!(selected.units(), [location(1), location(3)]);
@@ -1163,7 +1171,7 @@ mod tests {
         );
 
         let selected = resolver
-            .select_with_provided([], [provided("second.host")], [[2; 32]], &[])
+            .select_with_provided([], [provided("second.host")], [], [[2; 32]], &[])
             .expect("fixture selection must accept its provided inputs");
 
         assert_eq!(selected.units(), [location(3)]);
@@ -1180,7 +1188,7 @@ mod tests {
         let selected = resolver
             .select_with_provided(
                 [],
-                [provided("second.host"), provided("third.host")],
+                [provided("second.host"), provided("third.host")], [],
                 [[2; 32]],
                 &[],
             )
@@ -1277,7 +1285,7 @@ mod tests {
         let selected = resolver
             .select_with_provided(
                 [required("caller"), required("observer")],
-                [provided("fallback"), provided("state.host")],
+                [provided("fallback"), provided("state.host")], [],
                 [],
                 &[],
             )
@@ -1305,7 +1313,7 @@ mod tests {
         );
 
         let selected = resolver
-            .select_with_provided([required("caller")], [provided("fallback")], [], &[])
+            .select_with_provided([required("caller")], [provided("fallback")], [], [], &[])
             .expect("fixture selection must accept its provided inputs");
 
         assert_eq!(selected.units(), [location(1)]);
@@ -1715,7 +1723,7 @@ mod tests {
         let selection = NativeUnitResolver::new([index([callee, caller], [])])
             .select_with_provided(
                 [required("caller")],
-                [(provided, NativeSymbolBinding::Strong)],
+                [(provided, NativeSymbolBinding::Strong)], [],
                 [],
                 &[],
             )
@@ -1783,14 +1791,14 @@ mod tests {
             [caller.clone(), strong, weak.clone(), fallback.clone()],
             [],
         )])
-        .select_with_provided([required("caller")], [provided()], [], &[])
+        .select_with_provided([required("caller")], [provided()], [], [], &[])
         .expect("strong provider overrides weak product definition");
 
         assert_eq!(selected.units(), [location(1), location(2)]);
 
         for provider in [weak, fallback] {
             let selected = NativeUnitResolver::new([index([caller.clone(), provider], [])])
-                .select_with_provided([required("caller")], [provided()], [], &[])
+                .select_with_provided([required("caller")], [provided()], [], [], &[])
                 .expect("weak product definition satisfies reference");
 
             assert_eq!(selected.units(), [location(1)]);
@@ -1819,13 +1827,13 @@ mod tests {
         )];
 
         assert_eq!(
-            resolver.select_with_provided([required("unknown")], [], [], &[]),
+            resolver.select_with_provided([required("unknown")], [], [], [], &[]),
             Err(NativeResolutionError::Unresolved(required("unknown")))
         );
 
         assert_eq!(
             resolver
-                .select_with_provided([required("unknown"), required("known")], [], [], &links)
+                .select_with_provided([required("unknown"), required("known")], [], [], [], &links)
                 .expect("unknown native-library definitions resolve at the linker")
                 .units(),
             [location(1)]
@@ -2127,7 +2135,7 @@ mod tests {
 
         let selected = |caller, links: &[NativeLinkRequirement]| {
             NativeUnitResolver::new([index([archive.clone(), caller], [])])
-                .select_with_provided([required("caller")], [], [], links)
+                .select_with_provided([required("caller")], [], [], [], links)
                 .expect("the import closes")
                 .units()
                 .iter()
@@ -2497,7 +2505,7 @@ mod tests {
                         [(
                             required("service").identity().clone(),
                             NativeSymbolBinding::Strong
-                        )],
+                        )], [],
                         [],
                         &[],
                     )
