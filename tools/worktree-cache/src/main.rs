@@ -7,8 +7,9 @@
 //! checkout. Registry crates compile outside any checkout at the same path everywhere and use the
 //! default server.
 
-use std::env;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
+use std::{env, fs};
 use std::process::{Command, ExitCode};
 
 /// The first port of the range that checkout servers use.
@@ -19,14 +20,19 @@ const PORTS: u16 = 8_000;
 
 fn main() -> ExitCode {
     let arguments = env::args_os().skip(1).collect::<Vec<_>>();
+    let crate_types = crate_types(&arguments);
     let mut command = Command::new("sccache");
 
-    command.args(&arguments);
+    if cfg!(windows) && builds_only_archives(&crate_types) {
+        command.args(with_verbatim_out_dir(&arguments));
+    } else {
+        command.args(&arguments);
+    }
 
     // sccache cannot cache proc-macros, and their dependents hash the linked library. The MSVC
     // linker otherwise writes a timestamp and the absolute PDB path into it, so each checkout
     // would produce a different library and miss every dependent crate.
-    if cfg!(target_env = "msvc") && is_proc_macro(&arguments) {
+    if cfg!(target_env = "msvc") && crate_types.contains(&"proc-macro") {
         command.args(["-C", "link-arg=/Brepro", "-C", "link-arg=/PDBALTPATH:%_PDB%"]);
     }
 
@@ -49,11 +55,67 @@ fn main() -> ExitCode {
     }
 }
 
-/// Whether the wrapped `rustc` invocation builds a proc-macro library.
-fn is_proc_macro(arguments: &[std::ffi::OsString]) -> bool {
-    arguments
-        .windows(2)
-        .any(|pair| pair[0] == "--crate-type" && pair[1] == "proc-macro")
+/// Returns the crate types that the wrapped `rustc` invocation builds.
+fn crate_types(arguments: &[OsString]) -> Vec<&str> {
+    let mut arguments = arguments.iter().filter_map(|argument| argument.to_str());
+    let mut crate_types = Vec::new();
+
+    while let Some(argument) = arguments.next() {
+        let value = if argument == "--crate-type" {
+            arguments.next()
+        } else {
+            argument.strip_prefix("--crate-type=")
+        };
+
+        crate_types.extend(value.into_iter().flat_map(|value| value.split(',')));
+    }
+
+    crate_types
+}
+
+/// Whether the invocation builds only libraries that `rustc` archives itself. `sccache` caches
+/// exactly these invocations and leaves linked crate types to the compiler.
+fn builds_only_archives(crate_types: &[&str]) -> bool {
+    !crate_types.is_empty()
+        && crate_types
+            .iter()
+            .all(|crate_type| matches!(*crate_type, "lib" | "rlib" | "staticlib"))
+}
+
+/// Returns the `rustc` arguments with the output directory in verbatim `\\?\` form.
+///
+/// `sccache` restores a cache hit by moving each output into place with Win32 calls that reject
+/// paths of `MAX_PATH` characters or more unless they are verbatim, and the outputs of Cargo's
+/// nested build directories reach that length. `sccache` leaves the output directory out of the
+/// cache key, so the verbatim form shares cache entries with the plain one. Only archive builds
+/// take this form, because the MSVC linker does not reliably open verbatim paths. A missing
+/// directory keeps its plain form, because `rustc` creates it.
+fn with_verbatim_out_dir(arguments: &[OsString]) -> Vec<OsString> {
+    let verbatim = |directory: &OsStr| {
+        fs::canonicalize(directory).map_or_else(|_| directory.to_owned(), PathBuf::into_os_string)
+    };
+
+    let mut rewritten = Vec::with_capacity(arguments.len());
+    let mut arguments = arguments.iter();
+
+    while let Some(argument) = arguments.next() {
+        if argument == "--out-dir" {
+            rewritten.push(argument.clone());
+            rewritten.extend(arguments.next().map(|directory| verbatim(directory)));
+        } else if let Some(directory) = argument
+            .to_str()
+            .and_then(|argument| argument.strip_prefix("--out-dir="))
+        {
+            let mut joined = OsString::from("--out-dir=");
+
+            joined.push(verbatim(OsStr::new(directory)));
+            rewritten.push(joined);
+        } else {
+            rewritten.push(argument.clone());
+        }
+    }
+
+    rewritten
 }
 
 /// Returns the nearest ancestor that holds a Git checkout, the main one or a linked worktree.
@@ -82,9 +144,59 @@ fn port(root: &Path) -> u16 {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
     use std::path::Path;
 
-    use super::port;
+    use super::{builds_only_archives, crate_types, port};
+
+    #[test]
+    fn only_archive_builds_qualify_in_both_argument_forms() {
+        let qualifies = |arguments: &[&str]| {
+            let arguments = arguments.iter().map(OsString::from).collect::<Vec<_>>();
+
+            builds_only_archives(&crate_types(&arguments))
+        };
+
+        assert!(qualifies(&["--crate-type", "lib"]));
+        assert!(qualifies(&["--crate-type=rlib,staticlib"]));
+        assert!(!qualifies(&["--crate-type", "staticlib", "--crate-type=cdylib"]));
+        assert!(!qualifies(&["--crate-type", "proc-macro"]));
+        assert!(!qualifies(&["--crate-type", "bin"]));
+        assert!(!qualifies(&["--crate-name", "build_script_build"]));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn output_directories_become_verbatim_in_both_argument_forms() {
+        use super::with_verbatim_out_dir;
+
+        let source = std::fs::canonicalize("src").expect("the package has a source directory");
+
+        let arguments = ["--crate-name", "probe", "--out-dir", "src", "--out-dir=src"]
+            .map(OsString::from)
+            .to_vec();
+
+        let mut joined = OsString::from("--out-dir=");
+
+        joined.push(&source);
+
+        assert!(source.to_string_lossy().starts_with(r"\\?\"));
+
+        assert_eq!(
+            with_verbatim_out_dir(&arguments),
+            [
+                OsString::from("--crate-name"),
+                OsString::from("probe"),
+                OsString::from("--out-dir"),
+                source.into_os_string(),
+                joined,
+            ]
+        );
+
+        let missing = ["--out-dir", "missing"].map(OsString::from).to_vec();
+
+        assert_eq!(with_verbatim_out_dir(&missing), missing);
+    }
 
     #[test]
     fn checkout_roots_select_stable_ports_regardless_of_case() {
