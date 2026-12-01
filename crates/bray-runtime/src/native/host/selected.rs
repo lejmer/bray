@@ -316,6 +316,114 @@ mod tests {
     }
 
     #[test]
+    fn selected_test_host_records_the_observed_async_root_outcome() {
+        use bray_runtime_abi::{
+            NativeFrameAffinity, NativeFrameExit, NativeFrameProgress, NativeFrameProgressKind,
+            NativeFrameState, NativeInactiveFrameTransfer, NativeLaneRequirements,
+            NativeRuntimeConfiguration,
+        };
+
+        use super::super::super::export;
+
+        extern "C" fn main_thread(_: usize, _: u32, _: u32, _: usize) -> NativeFrameState {
+            NativeFrameState::new(
+                NativeFrameAffinity::MAIN_THREAD,
+                NativeLaneRequirements::MAIN_THREAD,
+            )
+        }
+
+        extern "C-unwind" fn complete(destination: &mut NativeFrameProgress, _: usize) {
+            *destination = NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 0, 17);
+        }
+
+        extern "C-unwind" fn cancel(destination: &mut NativeFrameProgress, _: usize) {
+            *destination = NativeFrameProgress::new(NativeFrameProgressKind::CANCELLED, 0, 0);
+        }
+
+        extern "C-unwind" fn broadcast(_: &mut NativeFrameProgress, _: usize) {}
+
+        extern "C-unwind" fn resolve(_: &mut NativeFrameProgress, _: usize, _: NativeFrameExit) {}
+
+        extern "C-unwind" fn move_completion(_: usize, _: usize) {}
+
+        extern "C-unwind" fn destroy(_: usize) {}
+
+        fn count_timeout(_: RootCancellationHandle) {
+            OBSERVED.with_borrow_mut(|observed| observed.timeouts += 1);
+        }
+
+        let _isolation = super::super::super::state::test_runtime_isolation();
+
+        OBSERVED.set(Observations::default());
+
+        // A generated host starts its main-thread lane without native task
+        // callbacks before it selects the test entry.
+        assert!(
+            export::bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(2, 1))
+                .is_success()
+        );
+
+        let callbacks = super::NativeHostCallbacks::new(
+            active,
+            output,
+            count_timeout,
+            record_outcome,
+            record_report,
+            record_returned_error,
+            record_cleanup_failure,
+            finish,
+        );
+
+        assert!(super::register_host_callbacks(callbacks).is_success());
+
+        let frame = super::super::super::fixtures::admit(
+            0,
+            bray_runtime_abi::NativeActivationDescriptor {
+                storage: bray_runtime_abi::NativeCleanupStorageShape::new([7; 32], 8, 8),
+                header: 0,
+                completion: 0,
+                completion_bytes: 8,
+                completion_align: 8,
+                states: 2,
+                state: main_thread,
+                resume: complete,
+                cancel,
+                broadcast,
+                resolve,
+                move_completion,
+                destroy,
+            },
+        );
+
+        let start = export::bray_runtime_root_execution(
+            NativeInactiveFrameTransfer::new(&frame).address(),
+            &mut NativeRunOutcome::new(NativeRunState::COMPLETED, 0),
+        );
+
+        let root = start.root().expect("the async root must start");
+
+        OBSERVED.with_borrow(|observed| assert_eq!(observed.outcomes, 0));
+
+        let outcome = export::bray_runtime_root_terminal_observation(root);
+
+        assert_eq!(outcome.state(), NativeRunState::COMPLETED);
+
+        OBSERVED.with_borrow(|observed| {
+            assert_eq!(observed.timeouts, 1);
+            assert_eq!(observed.outcomes, 1);
+            assert_eq!(observed.payload, outcome.payload());
+        });
+
+        assert!(export::bray_runtime_root_completion_resolution(root).is_success());
+        assert!(export::bray_runtime_execution_shutdown().is_success());
+
+        OBSERVED.with_borrow(|observed| {
+            assert_eq!(observed.cleanup_failures, 0);
+            assert!(observed.finished);
+        });
+    }
+
+    #[test]
     fn final_attachment_cleanup_retains_the_selected_report_observer() {
         fn capture(
             primary: &bray_runtime_abi::NativePanicPrimary,
