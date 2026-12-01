@@ -41,7 +41,9 @@ trusted internal func request_cancel(pos owner: &mut Invocation)
     }
 }
 
-trusted internal func wait_terminal(pos owner: &Invocation) -> u32
+// Register the current task as a waiter for the observed task's terminal
+// state or, with retirement 1, for its frame retirement.
+trusted internal func wait_task(pos owner: &Invocation, pos retirement: u8) -> u32
     requires(
         trusted invoked(owner = &owner.acquisition.claim),
         trusted bray.runtime.bootstrap.host.product.native_host()
@@ -64,7 +66,7 @@ trusted internal func wait_terminal(pos owner: &Invocation) -> u32
 
     let parent = trusted bray.runtime.bootstrap.execution.take_task_view(&task);
 
-    return trusted bray.runtime.bootstrap.task.wait_references(trusted task_reference(owner), parent, 0);
+    return trusted bray.runtime.bootstrap.task.wait_references(trusted task_reference(owner), parent, retirement);
 }
 
 trusted internal func stage(
@@ -186,7 +188,7 @@ trusted internal func poll(pos owner: &mut Invocation) -> bray.runtime.bootstrap
 
         while !trusted observe(owner)
         {
-            let status = trusted wait_terminal(&owner);
+            let status = trusted wait_task(&owner, 0);
 
             if status == 6
             {
@@ -206,10 +208,26 @@ trusted internal func poll(pos owner: &mut Invocation) -> bray.runtime.bootstrap
 
         if status == 6
         {
-            return progress(0);
-        }
+            // The retiring task releases its frames only when dispatched, and
+            // its retirement notification resumes this observation.
+            _ = trusted bray.runtime.bootstrap.execution.wake_reference(
+                trusted task_reference(&owner),
+                bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT
+            );
 
-        if status != 0
+            let waited = trusted wait_task(&owner, 1);
+
+            if waited == 6
+            {
+                return progress(0);
+            }
+
+            if waited != 0
+            {
+                trusted core.target.abort();
+            }
+        }
+        else if status != 0
         {
             trusted core.target.abort();
         }
