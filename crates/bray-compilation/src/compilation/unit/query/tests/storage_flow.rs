@@ -1003,6 +1003,43 @@ fn repeated_scoped_exit_paths_preserve_later_parameter_uses() {
 }
 
 #[test]
+fn declared_scoped_results_type_body_yields_from_the_success_payload() {
+    let compilation = compilation(
+        r#"
+        module app;
+        struct Resource {}
+        impl Resource
+        {
+            enter() -> bool { return true; }
+            exit(pos lease: bool) -> Result<unit, u32> { return Error(83); }
+        }
+        func direct(pos resource: Resource) -> Result<u32, u32>
+        {
+            let result: Result<u32, u32> = with lease = resource
+            {
+                yield 1;
+            };
+
+            return result;
+        }
+        func nested(pos resource: Resource, pos first: bool) -> Result<u32, u32>
+        {
+            let result: Result<u32, u32> = with lease = resource
+            {
+                yield if first { yield 1; } else { yield 2; };
+            };
+
+            return result;
+        }
+        "#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(!diagnostics.has_errors(), "{diagnostics:?}");
+}
+
+#[test]
 fn storage_flow_rejects_mutation_without_parameter_authority() {
     let compilation = compilation(concat!(
         "module app;\n",

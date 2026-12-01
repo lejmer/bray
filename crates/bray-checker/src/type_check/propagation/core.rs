@@ -110,7 +110,10 @@ where
                 {
                     let mut expected_success = None;
 
-                    if let Some(expected) = inference.unique_expectation(variable)
+                    // A declared destination supplies the with result as evidence.
+                    if let Some(expected) = inference
+                        .unique_expectation(variable)
+                        .or_else(|| inference.evidence(variable))
                         && type_representation(request, expected)
                             == Some(RepresentationRole::Result)
                         && let TypeData::Named { substitution, .. } =
