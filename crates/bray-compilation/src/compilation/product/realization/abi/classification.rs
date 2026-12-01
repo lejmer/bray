@@ -8,7 +8,7 @@ use bray_codegen::{
 use bray_symbols::{BorrowKind, CallableAbi, TypeId};
 
 use super::super::support::{
-    direct_abi_coercion, indirect_abi_value, indirect_parameter_kind, is_aggregate, windows_x64_abi,
+    direct_abi_coercion, indirect_abi_value, indirect_parameter_kind, is_aggregate,
 };
 use super::sysv;
 use crate::compilation::{CodegenPreparationError, Compilation};
@@ -155,14 +155,11 @@ impl Compilation {
             .layout()
             .expect("classified parameter has a sized layout");
 
+        // Win64 callers such as Clang and rustc align aggregate temporaries only to their type.
         let alignment = if sysv::applies(abi, target) {
             layout
                 .alignment()
                 .max(NonZeroU64::new(8).expect("SysV stack alignment"))
-        } else if windows_x64_abi(abi, target) {
-            layout
-                .alignment()
-                .max(NonZeroU64::new(16).expect("Win64 aggregate temporary alignment"))
         } else {
             layout.alignment()
         };
@@ -331,7 +328,7 @@ mod tests {
     }
 
     #[test]
-    fn windows_aggregates_use_one_integer_register_or_an_aligned_temporary() {
+    fn windows_aggregates_use_one_integer_register_or_a_naturally_aligned_temporary() {
         let compilation = compilation("module app;");
         let target = CodegenTarget::for_native(NativeTarget::X86_64WindowsMsvc);
 
@@ -388,7 +385,7 @@ mod tests {
                     assert!(
                         matches!(signature.parameters(), [CodegenParameterMapping::Indirect {
                         alignment, kind: CodegenIndirectParameterKind::Reference, ..
-                    }] if alignment.get() == 16)
+                    }] if alignment.get() == 1)
                     );
 
                     assert!(matches!(
