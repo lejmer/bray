@@ -120,59 +120,38 @@ pub(crate) fn build_thin_lto_rust_static_library(
     )
 }
 
+/// Locates the LLVM compiler-rt builtins that implement the calls LLVM code generation emits.
 pub(crate) fn target_compiler_support(target: NativeTarget) -> Result<PathBuf, BuildError> {
-    let output = Command::new("rustc")
-        .args(["--print", "target-libdir", "--target", target.as_str()])
+    let driver =
+        bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)
+            .map_err(|error| BuildError::CompilerSupport(error.to_string()))?;
+
+    let output = Command::new(driver)
+        .arg(format!("--target={}", target.as_str()))
+        .args(["--rtlib=compiler-rt", "-print-libgcc-file-name"])
         .output()
-        .map_err(|error| BuildError::CompilerSupport(format!("could not query rustc: {error}")))?;
+        .map_err(|error| {
+            BuildError::CompilerSupport(format!("could not query the compiler driver: {error}"))
+        })?;
 
     if !output.status.success() {
         return Err(BuildError::CompilerSupport(format!(
-            "rustc could not locate support for {}: {}",
+            "the compiler driver could not locate builtins for {}: {}",
             target.as_str(),
             String::from_utf8_lossy(&output.stderr).trim()
         )));
     }
 
-    let directory = String::from_utf8(output.stdout).map_err(|_| {
-        BuildError::CompilerSupport("rustc reported a non-UTF-8 directory".to_owned())
+    let archive = String::from_utf8(output.stdout).map_err(|_| {
+        BuildError::CompilerSupport("the compiler driver reported a non-UTF-8 path".to_owned())
     })?;
 
-    let directory = PathBuf::from(directory.trim());
+    let archive = PathBuf::from(archive.trim());
 
-    let entries = std::fs::read_dir(&directory).map_err(|error| {
-        BuildError::CompilerSupport(format!(
-            "could not inspect {}: {error}",
-            directory.display()
-        ))
-    })?;
-
-    let paths = entries
-        .map(|entry| entry.map(|entry| entry.path()))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| {
-            BuildError::CompilerSupport(format!(
-                "could not inspect {}: {error}",
-                directory.display()
-            ))
-        })?;
-
-    let mut archives = paths.into_iter().filter(|path| {
-        path.file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| {
-                name.starts_with("libcompiler_builtins-") && name.ends_with(".rlib")
-            })
-    });
-
-    let archive = archives.next().ok_or_else(|| {
-        BuildError::CompilerSupport(format!("missing from {}", directory.display()))
-    })?;
-
-    if archives.next().is_some() {
+    if !archive.is_file() {
         return Err(BuildError::CompilerSupport(format!(
-            "ambiguous in {}",
-            directory.display()
+            "missing at {}",
+            archive.display()
         )));
     }
 
