@@ -15,10 +15,10 @@ trusted internal func anchor_index(pos value: &bray.runtime.bootstrap.numeric.nu
     {
         let guard_index: usize = std.numeric.truncate_to<usize>(-shift - 1);
 
-        let guard: bool = (bray.runtime.bootstrap.numeric.integer.slice_word(source, guard_index / 64) & (1 <<
-            std.numeric.truncate_to<u64>(guard_index % 64))) != 0;
+        let guard: bool = bray.runtime.bootstrap.numeric.integer.slice_word(source, guard_index / 64) & 1 <<
+            std.numeric.truncate_to<u64>(guard_index % 64) != 0;
 
-        if guard && ((index & 1) != 0 || bray.runtime.bootstrap.numeric.integer.words_below(source, guard_index))
+        if guard && (index & 1 != 0 || bray.runtime.bootstrap.numeric.integer.words_below(source, guard_index))
         {
             index += 1;
         }
@@ -40,8 +40,8 @@ trusted internal func nearest_integer(
     let mut magnitude = trusted bray.runtime.bootstrap.numeric.integer.shift_right(&value.mantissa, shift);
 
     if trusted bray.runtime.bootstrap.numeric.integer.bit(&value.mantissa, shift - 1) &&
-        (trusted bray.runtime.bootstrap.numeric.integer.has_low_bits(&value.mantissa, shift - 1) ||
-        trusted bray.runtime.bootstrap.numeric.integer.bit(&magnitude, 0))
+        trusted bray.runtime.bootstrap.numeric.integer.has_low_bits(&value.mantissa, shift - 1) ||
+        trusted bray.runtime.bootstrap.numeric.integer.bit(&magnitude, 0)
     {
         trusted bray.runtime.bootstrap.numeric.integer.increment(&mut magnitude);
     }
@@ -126,7 +126,7 @@ trusted internal func arctangent(
         }
     }
 
-    while (reductions < desired) && (trusted bray.runtime.bootstrap.numeric.number.exponent(&x) > -8)
+    while reductions < desired && (trusted bray.runtime.bootstrap.numeric.number.exponent(&x) > -8)
     {
         let squared = trusted bray.runtime.bootstrap.numeric.number.product(&x, &x, work);
         let radicand = trusted bray.runtime.bootstrap.numeric.number.sum(&one, &squared, work);
@@ -149,7 +149,7 @@ trusted internal func arctangent(
         trusted bray.runtime.bootstrap.numeric.number.copy_from(&mut term, &power);
         trusted bray.runtime.bootstrap.numeric.number.divide_small_assign(&mut term, index * 2 + 1, work);
 
-        term.negative = x.negative != ((index & 1) != 0);
+        term.negative = x.negative != (index & 1 != 0);
 
         if bray.runtime.bootstrap.numeric.number.is_zero(&term) ||
             trusted bray.runtime.bootstrap.numeric.number.exponent(&term) <
@@ -260,7 +260,7 @@ trusted internal func sine_cosine(
         }
         else
         {
-            quadrant = (quadrant << 1) & 3;
+            quadrant = quadrant << 1 & 3;
         }
     }
 
@@ -311,8 +311,8 @@ trusted internal func sine_cosine(
             work
         );
 
-        sine_term.negative = (index & 1) != 0 && !reduced.negative || (index & 1) == 0 && reduced.negative;
-        cosine_term.negative = (index & 1) != 0;
+        sine_term.negative = index & 1 != 0 && !reduced.negative || index & 1 == 0 && reduced.negative;
+        cosine_term.negative = index & 1 != 0;
 
         let sine_small: bool = bray.runtime.bootstrap.numeric.number.is_zero(&sine_term) ||
             trusted bray.runtime.bootstrap.numeric.number.exponent(&sine_term) <

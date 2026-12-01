@@ -38,7 +38,7 @@ trusted internal func prepare_signal(pos value: &Domain, pos state: &State) -> u
         if state.waiters[group] != 0 && core.atomic.load<u32, 1>(&value.signals[group]) == 0
         {
             core.atomic.store<u32, 4>(&value.signals[group], 1);
-            notifications |= 1 << (std.numeric.truncate_to<u32, usize>(group));
+            notifications |= 1 << std.numeric.truncate_to<u32, usize>(group);
         }
 
         group += 1;
@@ -51,12 +51,12 @@ trusted internal func notify(pos value: &Domain, pos notifications: u32)
 {
     // Target notification runs after collection release. With no parked
     // consumers, queue transitions make no wait-system call at all.
-    if (notifications & 1) != 0
+    if notifications & 1 != 0
     {
         core.atomic.notify_all<u32>(&value.signals[0]);
     }
 
-    if (notifications & 2) != 0
+    if notifications & 2 != 0
     {
         core.atomic.notify_all<u32>(&value.signals[1]);
     }

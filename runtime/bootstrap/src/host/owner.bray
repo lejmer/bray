@@ -459,9 +459,9 @@ trusted internal func find_attachment(
 
     while index < count
     {
-        if entries[index].identity != 0 && (entries[index].identity == identity || (native_thread != 0 && entries[
+        if entries[index].identity != 0 && (entries[index].identity == identity || native_thread != 0 && entries[
             index
-        ].native_thread == native_thread))
+        ].native_thread == native_thread)
         {
             let mut result: (&mut Attachment)? = none;
 

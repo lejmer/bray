@@ -338,8 +338,8 @@ trusted internal func select_attachment_slot(
     let cleanup_key = storage.cleanup_key;
     let attached = trusted load_attachment_identity(key);
 
-    if scope.identity == 0 || storage.active == 0 || (attached != 0 && attached != scope.identity) || (!scope.native &&
-        attached != scope.identity)
+    if scope.identity == 0 || storage.active == 0 || attached != 0 && attached != scope.identity || !scope.native &&
+        attached != scope.identity
     {
         return rejected;
     }

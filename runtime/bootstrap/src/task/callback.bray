@@ -74,7 +74,7 @@ trusted internal func enter_callback(
         let mut guard = trusted lock_cell(reference);
         let control = trusted guard.get();
 
-        if execution.address == 0 || (resumable && (!control.dispatching || control.callback != 0))
+        if execution.address == 0 || resumable && (!control.dispatching || control.callback != 0)
         {
             trusted core.target.abort();
         }

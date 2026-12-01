@@ -139,7 +139,7 @@ trusted internal func evaluate(
 
             while count != 0
             {
-                if (count & 1) != 0
+                if count & 1 != 0
                 {
                     result = trusted multiply_guarded(&result, &factor, precision);
                 }
@@ -227,9 +227,9 @@ trusted internal func complex_power(
     pos exponent: [u128; 2]
 ) -> [u128; 2]
 {
-    if (bray.runtime.bootstrap.numeric.format.is_zero(format, exponent[0]) &&
-        bray.runtime.bootstrap.numeric.format.is_zero(format, exponent[1])) || (base[0] == format.one &&
-        bray.runtime.bootstrap.numeric.format.is_zero(format, base[1]))
+    if bray.runtime.bootstrap.numeric.format.is_zero(format, exponent[0]) &&
+        bray.runtime.bootstrap.numeric.format.is_zero(format, exponent[1]) || base[0] == format.one &&
+        bray.runtime.bootstrap.numeric.format.is_zero(format, base[1])
     {
         return[format.one, 0];
     }

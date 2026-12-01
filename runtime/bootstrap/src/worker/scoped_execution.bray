@@ -221,7 +221,7 @@ trusted internal func scope_execution(pos owner: &Scope) -> &(bray.runtime.boots
     requires(trusted scope_live(owner = &owner.marker))
     ensures(
         trusted scope_live(owner = &owner.marker),
-        (result matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &result))
+        result matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &result)
     )
     uses(raw_memory, unchecked_alias)
 {

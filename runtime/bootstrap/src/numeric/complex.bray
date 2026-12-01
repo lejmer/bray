@@ -70,8 +70,8 @@ trusted internal func multiply(
     pos right: [u128; 2],
 ) -> [u128; 2]
 {
-    if ((left[0] & ~format.sign) < format.infinity) && ((left[1] & ~format.sign) < format.infinity) && ((right[0] &
-        ~format.sign) < format.infinity) && ((right[1] & ~format.sign) < format.infinity)
+    if left[0] & ~format.sign < format.infinity && left[1] & ~format.sign < format.infinity && right[0] & ~format.sign <
+        format.infinity && right[1] & ~format.sign < format.infinity
     {
         return bray.runtime.bootstrap.numeric.fixed.multiply(format, left, right);
     }
@@ -120,7 +120,7 @@ trusted internal func divide(
         right[1]
     )
     {
-        let scale = trusted bray.runtime.bootstrap.numeric.number.special(1, (right[0] & format.sign) != 0);
+        let scale = trusted bray.runtime.bootstrap.numeric.number.special(1, right[0] & format.sign != 0);
         let values = trusted decode(format, left, false);
 
         return trusted encode_scaled(format, &values[0], &values[1], &scale);
@@ -131,8 +131,8 @@ trusted internal func divide(
         return[format.nan; 2];
     }
 
-    if ((left[0] & ~format.sign) < format.infinity) && ((left[1] & ~format.sign) < format.infinity) && ((right[0] &
-        ~format.sign) < format.infinity) && ((right[1] & ~format.sign) < format.infinity)
+    if left[0] & ~format.sign < format.infinity && left[1] & ~format.sign < format.infinity && right[0] & ~format.sign <
+        format.infinity && right[1] & ~format.sign < format.infinity
     {
         match consume bray.runtime.bootstrap.numeric.fixed.divide(format, left, right)
         {

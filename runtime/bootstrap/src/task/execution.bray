@@ -55,8 +55,8 @@ internal func snapshot_value(pos owner: &Control) -> Snapshot
         callback = owner.callback,
         phase = phase,
         resumable = flag(owner.resumable),
-        retiring = flag((owner.retirement matches Retirement.Requested | Retirement.Complete)),
-        retired = flag((owner.retirement matches Retirement.Complete)),
+        retiring = flag(owner.retirement matches Retirement.Requested | Retirement.Complete),
+        retired = flag(owner.retirement matches Retirement.Complete),
         dispatching = flag(owner.dispatching),
         execution = execution_value(owner)
     };

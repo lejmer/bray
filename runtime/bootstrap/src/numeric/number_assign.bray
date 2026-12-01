@@ -73,8 +73,8 @@ trusted internal func store_rounded(
         let shift: usize = bits - precision;
         let index: usize = shift - 1;
 
-        let guard: bool = (bray.runtime.bootstrap.numeric.integer.slice_word(&words, index / 64) & (1 <<
-            std.numeric.truncate_to<u64>(index % 64))) != 0;
+        let guard: bool = bray.runtime.bootstrap.numeric.integer.slice_word(&words, index / 64) & 1 <<
+            std.numeric.truncate_to<u64>(index % 64) != 0;
 
         let sticky: bool = bray.runtime.bootstrap.numeric.integer.words_below(&words, index);
         let mut ordinal: usize = 0;
@@ -93,7 +93,7 @@ trusted internal func store_rounded(
             ordinal += 1;
         }
 
-        if guard && (sticky || (words[0] & 1) != 0)
+        if guard && (sticky || words[0] & 1 != 0)
         {
             let mut carry: u128 = 1;
 
@@ -101,7 +101,7 @@ trusted internal func store_rounded(
 
             while ordinal < count && carry != 0
             {
-                let combined: u128 = (words[ordinal] as u128) + carry;
+                let combined: u128 = words[ordinal] as u128 + carry;
 
                 words[ordinal] = std.numeric.truncate_to<u64>(combined);
                 carry = combined >> 64;

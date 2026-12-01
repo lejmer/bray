@@ -11,8 +11,8 @@ using internal bray.runtime.bootstrap;
 // Exchange whole, thread-bound execution owners on the actual current
 // attachment. Their acquisition or OS-entry scope keeps that attachment live.
 trusted internal func exchange_attachment_execution(pos execution: ExecutionOwner?) -> (u32, ExecutionOwner?)
-    requires((execution matches none || trusted execution_option_owned(owner = &execution)))
-    ensures((result.1 matches none || trusted execution_option_owned(owner = &result.1)))
+    requires(execution matches none || trusted execution_option_owned(owner = &execution))
+    ensures(result.1 matches none || trusted execution_option_owned(owner = &result.1))
     when(execution matches ?_)
     {
         ensures(result.0 == 0 || result.1 matches ?_)
@@ -113,7 +113,7 @@ trusted internal func take_attachment_execution(pos owner: &AttachmentExit) -> E
     requires(trusted attachment_exit_selected(owner = owner))
     ensures(
         trusted attachment_exit_selected(owner = owner),
-        (result matches none || trusted execution_option_owned(owner = &result))
+        result matches none || trusted execution_option_owned(owner = &result)
     )
     uses(intrinsic)
 {
@@ -146,7 +146,7 @@ trusted internal func take_attachment_execution(pos owner: &AttachmentExit) -> E
 }
 
 trusted internal func take_execution_owner(pos owner: ExecutionOwner?) -> ExecutionOwner
-    requires(owner matches ?_, (owner matches none || trusted execution_option_owned(owner = &owner)))
+    requires(owner matches ?_, owner matches none || trusted execution_option_owned(owner = &owner))
     ensures(trusted execution_owned(owner = &result))
     executes(pure, total)
     uses(intrinsic)
@@ -197,7 +197,7 @@ trusted internal func enter_attachment_execution(pos owner: &mut(ExecutionOwner?
 trusted internal func retire_attachment_execution(pos owner: ExecutionOwner?, pos scope: &AttachmentExit) -> u32
     requires(
         owner matches ?_,
-        (owner matches none || trusted execution_option_owned(owner = &owner)),
+        owner matches none || trusted execution_option_owned(owner = &owner),
         trusted attachment_exit_selected(owner = scope)
     )
 {
@@ -213,7 +213,7 @@ trusted internal func retire_attachment_execution(pos owner: ExecutionOwner?, po
 trusted internal func retire_execution(pos owner: ExecutionOwner?, pos identity: u64) -> u32
     requires(
         owner matches ?_,
-        (owner matches none || trusted execution_option_owned(owner = &owner)),
+        owner matches none || trusted execution_option_owned(owner = &owner),
         identity == 0 || trusted execution_exit()
     )
     uses(foreign_call)

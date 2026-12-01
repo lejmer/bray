@@ -146,7 +146,7 @@ trusted internal func integer_power(
 
     while remaining != 0
     {
-        if (remaining & 1) != 0
+        if remaining & 1 != 0
         {
             result = trusted bray.runtime.bootstrap.numeric.number.product(&result, &factor, precision);
         }
@@ -187,7 +187,7 @@ trusted internal func magnitude_power(
 
     if exponent.kind == 1
     {
-        let grows: bool = (trusted bray.runtime.bootstrap.numeric.number.order(base, &one) > 0) != exponent.negative;
+        let grows: bool = trusted bray.runtime.bootstrap.numeric.number.order(base, &one) > 0 != exponent.negative;
 
         return trusted bray.runtime.bootstrap.numeric.number.special(
             if grows
@@ -204,7 +204,7 @@ trusted internal func magnitude_power(
 
     if bray.runtime.bootstrap.numeric.number.is_zero(base) || base.kind == 1
     {
-        let grows: bool = (!exponent.negative) == (base.kind == 1);
+        let grows: bool = !exponent.negative == (base.kind == 1);
 
         return trusted bray.runtime.bootstrap.numeric.number.special(
             if grows
@@ -272,7 +272,7 @@ trusted internal func real_power(
     }
 
     let magnitude: u128 = base & ~format.sign;
-    let negative_exponent: bool = (exponent & format.sign) != 0;
+    let negative_exponent: bool = exponent & format.sign != 0;
 
     if bray.runtime.bootstrap.numeric.format.is_infinite(format, exponent)
     {
@@ -292,7 +292,7 @@ trusted internal func real_power(
     let exponent_value = trusted bray.runtime.bootstrap.numeric.format.decode(format, exponent);
     let integer: i64 = trusted integer_modulo_four(&exponent_value);
 
-    let sign: u128 = if (base & format.sign) != 0 && integer >= 0 && (integer & 1) != 0
+    let sign: u128 = if base & format.sign != 0 && integer >= 0 && integer & 1 != 0
     {
         yield format.sign;
     }
@@ -325,7 +325,7 @@ trusted internal func real_power(
         };
     }
 
-    if (base & format.sign) != 0 && integer < 0
+    if base & format.sign != 0 && integer < 0
     {
         return format.nan;
     }

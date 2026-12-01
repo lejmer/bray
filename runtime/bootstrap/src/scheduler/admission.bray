@@ -179,7 +179,7 @@ trusted internal func try_admit(
         };
 
         state.free = next;
-        return Ok((std.numeric.truncate_to<u64, u32>(generation) << 32) | std.numeric.truncate_to<u64, usize>(index));
+        return Ok(std.numeric.truncate_to<u64, u32>(generation) << 32 | std.numeric.truncate_to<u64, usize>(index));
     }
 }
 

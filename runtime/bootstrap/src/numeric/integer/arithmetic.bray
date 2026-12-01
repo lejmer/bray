@@ -21,7 +21,7 @@ trusted internal func shift_left(pos value: &Natural, pos count: usize) -> Natur
 
     while index < source.length()
     {
-        let combined: u128 = ((source[index] as u128) << remainder) | carry;
+        let combined: u128 = source[index] as u128 << remainder | carry;
 
         destination[index + whole] = std.numeric.truncate_to<u64>(combined);
         carry = combined >> 64;
@@ -53,7 +53,7 @@ trusted internal func shift_right(pos value: &Natural, pos count: usize) -> Natu
 
         if remainder != 0 && index + whole + 1 < source.length()
         {
-            combined |= source[index + whole + 1] << (64 - remainder);
+            combined |= source[index + whole + 1] << 64 - remainder;
         }
 
         destination[index] = combined;
@@ -179,7 +179,7 @@ internal func multiply_to(pos left: &[u64], pos right: &[u64], pos destination: 
         while right_index < right.length()
         {
             let slot: usize = left_index + right_index;
-            let combined: u128 = factor * (right[right_index] as u128) + (destination[slot] as u128) + carry;
+            let combined: u128 = factor * right[right_index] as u128 + destination[slot] as u128 + carry;
 
             destination[slot] = std.numeric.truncate_to<u64>(combined);
             carry = combined >> 64;

@@ -98,7 +98,7 @@ trusted internal func write_complex(pos pointer: DataPointer<ComplexBits>, pos v
 
 internal func real_bits(pos value: RealBits) -> u128
 {
-    return (value.words[0] as u128) | ((value.words[1] as u128) << 64);
+    return value.words[0] as u128 | value.words[1] as u128 << 64;
 }
 
 internal func complex_bits(pos value: ComplexBits) -> [u128; 2]

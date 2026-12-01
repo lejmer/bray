@@ -186,7 +186,7 @@ trusted internal func synchronous_finalizer(pos callback: SynchronousStart) -> u
 
     _ = trusted bray.runtime.bootstrap.consume_primary(result.primary, result.remaining, result.reserved, 1);
 
-    let invalid: usize = if status > 1 || (status == 1 && published == 0)
+    let invalid: usize = if status > 1 || status == 1 && published == 0
     {
         yield 1;
     }

@@ -422,8 +422,8 @@ trusted internal func take_pin(pos owner: Reference?) -> Reference
 
 // This optional owner comes directly from task-storage recycling. It is not a
 // snapshot, and its actual pin ends only after the retired control is destroyed.
-internal predicate optional_pin(owner: &(Reference?)) = owner matches none || (retained(owner = pin_reference(owner)) &&
-    pinned(owner = pin_reference(owner)));
+internal predicate optional_pin(owner: &(Reference?)) = owner matches none || retained(owner = pin_reference(owner)) &&
+    pinned(owner = pin_reference(owner));
 
 internal const func pin_reference(pos owner: &(Reference?)) -> &Reference
     requires(owner matches ?_)

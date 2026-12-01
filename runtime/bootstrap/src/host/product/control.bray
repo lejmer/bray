@@ -59,7 +59,7 @@ trusted internal func invoke_thread_control(pos key: usize, pos operation: u32) 
 
             yield if let ?domain = trusted domain_in_host(host, identity, key)
             {
-                yield (operation == 11 && domain.depth != 0) || (operation == 10 && domain.depth == 0);
+                yield operation == 11 && domain.depth != 0 || operation == 10 && domain.depth == 0;
             }
             else
             {

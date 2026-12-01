@@ -48,8 +48,8 @@ trusted internal func withdraw_wait(pos parent: &Reference, pos preserve_unready
 
         // A stale wake or shielded recovery retains an event wait until delivery.
         // Neither an unready link nor committed delivery admits another producer callback.
-        if committed || (preserve_unready_event && registration.resources.target matches WaitTarget.Event(_, _, _) |
-            WaitTarget.ExecutionEvent(_, _))
+        if committed || preserve_unready_event && registration.resources.target matches WaitTarget.Event(_, _, _) |
+            WaitTarget.ExecutionEvent(_, _)
         {
             trusted store_registration(registration, &lease);
             return false;
@@ -99,7 +99,7 @@ trusted internal func wait_committed(
     }
     else
     {
-        yield (child.retirement matches Retirement.Complete);
+        yield child.retirement matches Retirement.Complete;
     };
 }
 

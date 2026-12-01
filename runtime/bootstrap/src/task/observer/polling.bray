@@ -35,7 +35,7 @@ trusted internal func request_cancel(pos owner: &mut Invocation)
     let reference = trusted task_reference(&owner);
     let requested = trusted bray.runtime.bootstrap.task.cancellation_change(reference, 1);
 
-    if (requested & 2) != 0
+    if requested & 2 != 0
     {
         _ = trusted bray.runtime.bootstrap.execution.wake_reference(reference, 3);
     }

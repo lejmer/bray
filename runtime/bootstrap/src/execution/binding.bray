@@ -46,7 +46,7 @@ trusted internal func install_binding(pos owner: &Current, pos binding: Binding)
     let value = trusted context(owner);
     let pointer = std.memory.uninit_pointer<(Binding?)>(&value.binding);
 
-    if !(trusted binding_storage(owner) matches none)
+    if !trusted binding_storage(owner) matches none
     {
         trusted core.target.abort();
     }

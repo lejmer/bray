@@ -75,7 +75,7 @@ trusted internal func publish(
 
 trusted internal func begin_dispatch(pos owner: &mut Control) -> bool
 {
-    if owner.phase matches Phase.Admitted || owner.dispatching || (owner.retirement matches Retirement.Complete) ||
+    if owner.phase matches Phase.Admitted || owner.dispatching || owner.retirement matches Retirement.Complete ||
         !trusted retain(owner)
     {
         return false;

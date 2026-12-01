@@ -279,7 +279,7 @@ trusted internal func bit(pos value: &Natural, pos index: usize) -> bool
     let one: u64 = 1;
     let shift: u64 = std.numeric.truncate_to<u64>(index % 64);
 
-    return (trusted word(value, index / 64) & (one << shift)) != 0;
+    return (trusted word(value, index / 64) & one << shift) != 0;
 }
 
 trusted internal func has_low_bits(pos value: &Natural, pos count: usize) -> bool
@@ -301,5 +301,5 @@ trusted internal func has_low_bits(pos value: &Natural, pos count: usize) -> boo
     let remainder: u64 = std.numeric.truncate_to<u64>(count % 64);
     let one: u64 = 1;
 
-    return remainder != 0 && (trusted word(value, whole) & ((one << remainder) - 1)) != 0;
+    return remainder != 0 && (trusted word(value, whole) & (one << remainder) - 1) != 0;
 }

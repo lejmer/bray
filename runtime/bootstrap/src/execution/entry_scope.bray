@@ -163,7 +163,7 @@ trusted internal func publish_native_scope(pos storage: &mut Uninit<EntryScope>,
     // A containing native boundary returns zero if construction unwinds.
     let committed: u64 = 1;
 
-    return (committed << 32) | (status as u64);
+    return committed << 32 | status as u64;
 }
 
 trusted internal func borrow_native_scope(pos input: &DataPointer<u8>) -> &EntryScope
@@ -235,9 +235,9 @@ trusted internal func entry_scope(pos isolate: bool) -> EntryScope
     ensures(
         trusted view_owned(owner = &result.current.acquisition),
         trusted optional_current(owner = &result.operation),
-        (result.previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(
+        result.previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(
             owner = &result.previous
-        ))
+        )
     )
     when(trusted bray.runtime.bootstrap.entry.native_entry())
     {

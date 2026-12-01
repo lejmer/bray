@@ -171,7 +171,7 @@ trusted internal func query_requirements(
 
     let context_view = trusted std.memory.borrow_from<Context, QueryInvocation>(&owner, pointer);
 
-    if (operation == 3 && argument != 0) || (operation < 2 && state == 1)
+    if operation == 3 && argument != 0 || operation < 2 && state == 1
     {
         return context_view.requirements;
     }

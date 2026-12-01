@@ -41,7 +41,7 @@ internal func format(pos width: u32) -> Format
     let one: u128 = 1;
     let bias: u128 = (one << std.numeric.truncate_to<u128>(exponent - 1)) - 1;
 
-    let infinity: u128 = ((one << std.numeric.truncate_to<u128>(exponent)) - 1) << std.numeric.truncate_to<u128>(
+    let infinity: u128 = (one << std.numeric.truncate_to<u128>(exponent)) - 1 << std.numeric.truncate_to<u128>(
         fraction
     );
 
@@ -52,29 +52,29 @@ internal func format(pos width: u32) -> Format
         bias = std.numeric.truncate_to<i64>(bias),
         sign = one << std.numeric.truncate_to<u128>(fraction + exponent),
         infinity = infinity,
-        nan = infinity | (one << std.numeric.truncate_to<u128>(fraction - 1)),
+        nan = infinity | one << std.numeric.truncate_to<u128>(fraction - 1),
         one = bias << std.numeric.truncate_to<u128>(fraction)
     };
 }
 
 internal func is_nan(pos format: &Format, pos bits: u128) -> bool
 {
-    return (bits & ~format.sign) > format.infinity;
+    return bits & ~format.sign > format.infinity;
 }
 
 internal func is_infinite(pos format: &Format, pos bits: u128) -> bool
 {
-    return (bits & ~format.sign) == format.infinity;
+    return bits & ~format.sign == format.infinity;
 }
 
 internal func is_zero(pos format: &Format, pos bits: u128) -> bool
 {
-    return (bits & ~format.sign) == 0;
+    return bits & ~format.sign == 0;
 }
 
 trusted internal func decode(pos format: &Format, pos bits: u128) -> bray.runtime.bootstrap.numeric.number.Number
 {
-    let negative: bool = (bits & format.sign) != 0;
+    let negative: bool = bits & format.sign != 0;
     let magnitude: u128 = bits & ~format.sign;
 
     if magnitude > format.infinity
@@ -105,7 +105,7 @@ internal func finite_parts(pos format: &Format, pos bits: u128) -> (u128, i64)
     let shift: u128 = std.numeric.truncate_to<u128>(format.fraction_bits);
     let one: u128 = 1;
     let mut field: u128 = magnitude >> shift;
-    let mut significand: u128 = magnitude & ((one << shift) - 1);
+    let mut significand: u128 = magnitude & (one << shift) - 1;
 
     if field != 0
     {
@@ -202,26 +202,26 @@ internal func encode_finite(pos format: &Format, pos negative: bool, pos words: 
 
         if remainder != 0
         {
-            low |= bray.runtime.bootstrap.numeric.integer.slice_word(words, whole + 1) << (64 - remainder);
-            high |= bray.runtime.bootstrap.numeric.integer.slice_word(words, whole + 2) << (64 - remainder);
+            low |= bray.runtime.bootstrap.numeric.integer.slice_word(words, whole + 1) << 64 - remainder;
+            high |= bray.runtime.bootstrap.numeric.integer.slice_word(words, whole + 2) << 64 - remainder;
         }
 
-        significand = (low as u128) | ((high as u128) << 64);
+        significand = low as u128 | high as u128 << 64;
 
         let guard_index: usize = shift - 1;
 
-        let guard: bool = (bray.runtime.bootstrap.numeric.integer.slice_word(words, guard_index / 64) & (1 <<
-            std.numeric.truncate_to<u64>(guard_index % 64))) != 0;
+        let guard: bool = bray.runtime.bootstrap.numeric.integer.slice_word(words, guard_index / 64) & 1 <<
+            std.numeric.truncate_to<u64>(guard_index % 64) != 0;
 
-        if guard && ((significand & 1) != 0 || bray.runtime.bootstrap.numeric.integer.words_below(words, guard_index))
+        if guard && (significand & 1 != 0 || bray.runtime.bootstrap.numeric.integer.words_below(words, guard_index))
         {
             significand += 1;
         }
     }
     else
     {
-        significand = (bray.runtime.bootstrap.numeric.integer.slice_word(words, 0) as u128) |
-            ((bray.runtime.bootstrap.numeric.integer.slice_word(words, 1) as u128) << 64);
+        significand = bray.runtime.bootstrap.numeric.integer.slice_word(words, 0) as u128 |
+            bray.runtime.bootstrap.numeric.integer.slice_word(words, 1) as u128 << 64;
 
         significand <<= std.numeric.truncate_to<u128>(count - bits);
     }
@@ -231,6 +231,6 @@ internal func encode_finite(pos format: &Format, pos negative: bool, pos words: 
         return sign | significand;
     }
 
-    return sign | ((std.numeric.truncate_to<u128>(field - 1) << std.numeric.truncate_to<u128>(format.fraction_bits)) +
-        significand);
+    return sign | (std.numeric.truncate_to<u128>(field - 1) << std.numeric.truncate_to<u128>(format.fraction_bits)) +
+        significand;
 }

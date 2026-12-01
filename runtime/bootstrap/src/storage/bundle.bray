@@ -44,7 +44,7 @@ trusted internal func reserve_bundle(
         acquired += 1;
     }
 
-    pool.remaining_epochs -= (count as u64) * 2;
+    pool.remaining_epochs -= count as u64 * 2;
     return Ok(true);
 }
 

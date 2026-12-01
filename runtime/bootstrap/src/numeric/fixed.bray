@@ -44,8 +44,7 @@ internal func product(
         {
             let index: usize = row + column;
 
-            let combined: u128 = (factors[row] as u128) * (multipliers[column] as u128) + (result[index] as u128) +
-                carry;
+            let combined: u128 = factors[row] as u128 * multipliers[column] as u128 + result[index] as u128 + carry;
 
             result[index] = std.numeric.truncate_to<u64>(combined);
             carry = combined >> 64;
@@ -60,7 +59,7 @@ internal func product(
     {
         words = result,
         scale = a_scale + b_scale,
-        negative = (((left ^ right) & format.sign) != 0) != subtract
+        negative = ((left ^ right) & format.sign != 0) != subtract
     };
 }
 
@@ -219,7 +218,7 @@ internal func divide_component(
 
     let a_count: usize = (a_bits + a_shift + 63) / 64;
     let b_count: usize = (b_bits + b_shift + 63) / 64;
-    let normalization: usize = (64 - ((b_bits + b_shift) % 64)) % 64;
+    let normalization: usize = (64 - (b_bits + b_shift) % 64) % 64;
     let mut u: [u64; 12] = [0; 12];
     let mut v: [u64; 12] = [0; 12];
     let mut q: [u64; 12] = [0; 12];
@@ -252,7 +251,7 @@ internal func divide_component(
     let q_count: usize = a_count - b_count + 1;
 
     let inexact: bool = bray.runtime.bootstrap.numeric.integer.divide_normalized(
-        &mut u[0..(a_count + 1)],
+        &mut u[0..a_count + 1],
         &v[0..b_count],
         &mut q[0..q_count]
     );

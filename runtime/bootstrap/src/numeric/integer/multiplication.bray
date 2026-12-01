@@ -35,7 +35,7 @@ internal func multiply_words(
             while index < count
             {
                 let slot: usize = output + row + index;
-                let combined: u128 = factor * (storage[right + index] as u128) + (storage[slot] as u128) + carry;
+                let combined: u128 = factor * storage[right + index] as u128 + storage[slot] as u128 + carry;
 
                 storage[slot] = std.numeric.truncate_to<u64>(combined);
                 carry = combined >> 64;
@@ -97,8 +97,8 @@ internal func multiply_words(
 
     while index < half
     {
-        let mut left_delta: i128 = (storage[left + index] as i128) - (storage[left + half + index] as i128);
-        let mut right_delta: i128 = (storage[right + index] as i128) - (storage[right + half + index] as i128);
+        let mut left_delta: i128 = storage[left + index] as i128 - storage[left + half + index] as i128;
+        let mut right_delta: i128 = storage[right + index] as i128 - storage[right + half + index] as i128;
 
         if left_order < 0
         {
@@ -129,7 +129,7 @@ internal func multiply_words(
 
     while index < count
     {
-        let mut middle: i128 = (storage[output + index] as i128) + (storage[output + count + index] as i128) + carry;
+        let mut middle: i128 = storage[output + index] as i128 + storage[output + count + index] as i128 + carry;
 
         if (left_order < 0) != (right_order < 0)
         {
@@ -154,7 +154,7 @@ internal func multiply_words(
     while index <= count
     {
         let slot: usize = output + half + index;
-        let sum: u128 = (storage[slot] as u128) + (storage[cross + index] as u128) + addition;
+        let sum: u128 = storage[slot] as u128 + storage[cross + index] as u128 + addition;
 
         storage[slot] = std.numeric.truncate_to<u64>(sum);
         addition = sum >> 64;
@@ -164,7 +164,7 @@ internal func multiply_words(
     while addition != 0
     {
         let slot: usize = output + half + index;
-        let sum: u128 = (storage[slot] as u128) + addition;
+        let sum: u128 = storage[slot] as u128 + addition;
 
         storage[slot] = std.numeric.truncate_to<u64>(sum);
         addition = sum >> 64;

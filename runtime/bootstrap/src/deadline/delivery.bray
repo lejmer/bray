@@ -80,7 +80,7 @@ trusted internal func find(pos owner: &State, pos now: u64, pos identity: u64, p
 
             while index < entries.initialized
             {
-                if (identity != 0 && rows[index].identity == identity) || (scope != 0 && rows[index].scope == scope)
+                if identity != 0 && rows[index].identity == identity || scope != 0 && rows[index].scope == scope
                 {
                     return index;
                 }

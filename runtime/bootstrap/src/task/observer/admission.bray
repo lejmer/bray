@@ -95,7 +95,7 @@ internal func storage_shape(
 ) -> (bray.runtime.bootstrap.storage.Descriptor, usize, usize)?
 {
     let header_align = std.memory.align_of<bray.runtime.bootstrap.activation.Header>();
-    let header = (std.memory.size_of<Context>() + header_align - 1) & ~(header_align - 1);
+    let header = std.memory.size_of<Context>() + header_align - 1 & ~(header_align - 1);
     let after_header = header + std.memory.size_of<bray.runtime.bootstrap.activation.Header>();
     let maximum = std.numeric.USIZE_MAX >> 1;
 
@@ -105,7 +105,7 @@ internal func storage_shape(
         return none;
     }
 
-    let result = (after_header + layout.alignment - 1) & ~(layout.alignment - 1);
+    let result = after_header + layout.alignment - 1 & ~(layout.alignment - 1);
 
     if layout.size > maximum - result
     {
@@ -173,8 +173,8 @@ internal func storage_shape(
 
     while index < 8
     {
-        identity[16 + index] = std.numeric.truncate_to<u8, usize>(bytes >> (index * 8));
-        identity[24 + index] = std.numeric.truncate_to<u8, usize>(alignment >> (index * 8));
+        identity[16 + index] = std.numeric.truncate_to<u8, usize>(bytes >> index * 8);
+        identity[24 + index] = std.numeric.truncate_to<u8, usize>(alignment >> index * 8);
         index += 1;
     }
 

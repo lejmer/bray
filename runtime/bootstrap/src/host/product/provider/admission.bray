@@ -56,7 +56,7 @@ trusted internal func dependency_value(pos binding: &ProviderBinding, pos index:
 internal func dependency_less(pos left: ProviderHandle, pos right: ProviderHandle) -> bool
     executes(pure, total)
 {
-    return left.key < right.key || (left.key == right.key && left.epoch < right.epoch);
+    return left.key < right.key || left.key == right.key && left.epoch < right.epoch;
 }
 
 // Canonicalize once at admission, in place, with bounded stack and O(n log n)
@@ -183,9 +183,9 @@ trusted internal func prepare_provider(
 
             while index < rows.length()
             {
-                if rows[index].handle.key == key || rows[index].handle.epoch == 0 || (index != 0 && rows[
+                if rows[index].handle.key == key || rows[index].handle.epoch == 0 || index != 0 && rows[
                     index - 1
-                ].handle.key == rows[index].handle.key)
+                ].handle.key == rows[index].handle.key
                 {
                     return Error(3);
                 }

@@ -9,7 +9,7 @@ using internal bray.runtime.bootstrap.event;
 
 trusted internal func earlier(pos left: &Entry, pos right: &Entry) -> bool
 {
-    return left.deadline < right.deadline || (left.deadline == right.deadline && left.identity < right.identity);
+    return left.deadline < right.deadline || left.deadline == right.deadline && left.identity < right.identity;
 }
 
 trusted internal func swap(pos entries: &mut std.memory.RawBuffer<Entry>, pos left: usize, pos right: usize)

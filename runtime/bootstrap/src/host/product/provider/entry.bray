@@ -86,8 +86,8 @@ trusted internal func form_provider(
     let selected = trusted descriptor(key);
     let mut result = invalid_provider(3);
 
-    if binding.version == bray.runtime.bootstrap.host.product.ABI_VERSION && (binding.services & 1) != 0 &&
-        (binding.services & ~3) == 0 && (core.memory.is_null<u8>(selected.execution) || (binding.services & 2) != 0) &&
+    if binding.version == bray.runtime.bootstrap.host.product.ABI_VERSION && binding.services & 1 != 0 &&
+        binding.services & ~3 == 0 && (core.memory.is_null<u8>(selected.execution) || binding.services & 2 != 0) &&
         !core.memory.is_null<core.atomic.Atomic<usize>>(selected.activation) && !core.memory.is_null<
         ProviderOperations
     >(selected.provider) && !core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(
@@ -210,8 +210,8 @@ trusted internal func acquire_provider_root(
             {
                 if let ?provider = product.provider
                 {
-                    if product.state.phase matches Open || (product.state.phase matches Closing &&
-                        (product.state.active_entries != 0 || trusted provider_roots(&provider) != 0))
+                    if product.state.phase matches Open || product.state.phase matches Closing &&
+                        (product.state.active_entries != 0 || trusted provider_roots(&provider) != 0)
                     {
                         // An admitted callback can transfer a derived report or
                         // incident while its enclosing owner remains live.
@@ -271,9 +271,9 @@ trusted internal func notify_provider(
                         if product.state.phase matches Closing | WaitingForWorkers | Closed | Failed &&
                             provider.native.context == context && (trusted core.target.expose_address<
                             bray.runtime.bootstrap.provider.Callbacks
-                        >(provider.native.callbacks)) == (trusted core.target.expose_address<
+                        >(provider.native.callbacks)) == trusted core.target.expose_address<
                             bray.runtime.bootstrap.provider.Callbacks
-                        >(callbacks))
+                        >(callbacks)
                         {
                             epoch = (trusted provider_residency(&provider)).epoch;
                             pinned = trusted pin_provider(&provider);
