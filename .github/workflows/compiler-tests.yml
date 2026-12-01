@@ -58,6 +58,11 @@ jobs:
         with:
           path: target/toolchains/llvm/active
           key: ${{ steps.llvm.outputs.cache-primary-key }}
+      # Bray links with the MSVC libraries named by the developer environment rather than
+      # discovering Visual Studio itself.
+      - name: Enter the MSVC developer environment
+        if: ${{ runner.os == 'Windows' }}
+        uses: ilammy/msvc-dev-cmd@v1
       - name: Prepare compiler tests and dependency-light runner
         id: prepare
         run: |
@@ -122,6 +127,9 @@ jobs:
           path: target/toolchains/llvm/downloads
           key: llvm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('toolchains/llvm.json') }}
       - run: cargo llvm fetch
+      - name: Enter the MSVC developer environment
+        if: ${{ runner.os == 'Windows' }}
+        uses: ilammy/msvc-dev-cmd@v1
       - name: Run runtime tests
         run: cargo test --profile ci -p bray-runtime --lib
 
@@ -160,6 +168,9 @@ jobs:
           path: target/toolchains/llvm/downloads
           key: llvm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('toolchains/llvm.json') }}
       - run: cargo llvm fetch
+      - name: Enter the MSVC developer environment
+        if: ${{ runner.os == 'Windows' }}
+        uses: ilammy/msvc-dev-cmd@v1
       # Builds, links and runs the Bray runtime products and the native execution fixtures.
       - name: Run runtime artifact smoke tests
         run: cargo run --profile ci --bin xtask -- runtime-artifact smoke-test
