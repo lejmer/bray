@@ -22,12 +22,26 @@ pub(crate) fn copy_dynamic_library(source: &Path, destination_directory: &Path) 
     Ok(())
 }
 
+/// Returns the build-dir profile directory that holds this build script's `build` directory.
+///
+/// Cargo places `OUT_DIR` at `<profile>/build/<package>/<hash>/out`, or at
+/// `<profile>/build/<package>-<hash>/out` in older releases.
+pub(crate) fn build_profile_directory(output_directory: &Path) -> Option<&Path> {
+    output_directory
+        .ancestors()
+        .find(|directory| directory.file_name() == Some(OsStr::new("build")))
+        .and_then(Path::parent)
+}
+
+/// Returns the artifact-dir profile directory that mirrors a build-dir profile directory.
+///
+/// Custom profiles such as `ci` keep their own directory name, which Cargo's `PROFILE`
+/// variable does not report.
 pub(crate) fn artifact_profile_directory(
     workspace_directory: &Path,
     configured_target_directory: Option<OsString>,
     build_profile_directory: &Path,
     target: &OsStr,
-    profile: &OsStr,
 ) -> PathBuf {
     let mut target_directory = match configured_target_directory
         .filter(|directory| !directory.is_empty())
@@ -42,7 +56,11 @@ pub(crate) fn artifact_profile_directory(
         target_directory.push(target);
     }
 
-    target_directory.push(profile);
+    target_directory.push(
+        build_profile_directory
+            .file_name()
+            .expect("the build profile directory has a name"),
+    );
 
     target_directory
 }
@@ -52,7 +70,7 @@ mod tests {
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
 
-    use super::{artifact_profile_directory, copy_dynamic_library};
+    use super::{artifact_profile_directory, build_profile_directory, copy_dynamic_library};
 
     #[test]
     fn staged_library_is_created_and_replaced_when_content_changes() {
@@ -138,6 +156,11 @@ mod tests {
                 PathBuf::from(format!("workspace/target/cargo/{target}/release")),
                 PathBuf::from(format!("workspace/target/{target}/release")),
             ),
+            (
+                None,
+                PathBuf::from("workspace/target/cargo/ci"),
+                PathBuf::from("workspace/target/ci"),
+            ),
         ];
 
         for (configured, build_profile, expected) in cases {
@@ -147,10 +170,24 @@ mod tests {
                     configured,
                     &build_profile,
                     target.as_ref(),
-                    "release".as_ref(),
                 ),
                 expected
             );
         }
+    }
+
+    #[test]
+    fn build_profile_directory_holds_the_build_script_output_in_every_cargo_layout() {
+        for output in [
+            "target/cargo/ci/build/bray-codegen-llvm/1906740c944dd3f4/out",
+            "target/cargo/ci/build/bray-codegen-llvm-1906740c944dd3f4/out",
+        ] {
+            assert_eq!(
+                build_profile_directory(Path::new(output)),
+                Some(Path::new("target/cargo/ci"))
+            );
+        }
+
+        assert_eq!(build_profile_directory(Path::new("target/out")), None);
     }
 }
