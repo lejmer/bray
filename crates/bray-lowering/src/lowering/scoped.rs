@@ -128,7 +128,12 @@ impl Lowerer<'_> {
                     invocation_result,
                     false,
                     None,
-                    std::sync::Arc::new(callable_type.phase_behaviors().clone()),
+                    std::sync::Arc::new(
+                        callable_type
+                            .phase_behaviors()
+                            .clone()
+                            .with_signature_cancellation(callable_type.abi()),
+                    ),
                     |operation, ty| {
                         lowerer.push_operation(
                             current,
@@ -435,7 +440,12 @@ impl Lowerer<'_> {
                         invocation_result,
                         true,
                         None,
-                        std::sync::Arc::new(callable_type.phase_behaviors().clone()),
+                        std::sync::Arc::new(
+                            callable_type
+                                .phase_behaviors()
+                                .clone()
+                                .with_signature_cancellation(callable_type.abi()),
+                        ),
                         |operation, ty| {
                             lowerer.push_operation(
                                 block,

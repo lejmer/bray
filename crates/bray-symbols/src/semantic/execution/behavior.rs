@@ -378,6 +378,33 @@ impl CallablePhaseBehaviors {
         self
     }
 
+    /// Replaces the invocation's current-run cancellation while retaining its other contracts.
+    pub fn with_invocation_current_run_cancellation(
+        mut self,
+        cancellation: CurrentRunCancellation,
+    ) -> Self {
+        Arc::make_mut(&mut self.invocation).current_run_cancellation = cancellation;
+
+        self
+    }
+
+    /// Returns the cancellation that a selected signature establishes before its body is checked.
+    /// Only a total Bray invocation, or a foreign one, excludes current-run cancellation.
+    pub fn with_signature_cancellation(self, abi: crate::CallableAbi) -> Self {
+        let total = self
+            .invocation
+            .execution_properties()
+            .contains(&crate::ExecutionProperty::Total);
+
+        let cancellation = if abi == crate::CallableAbi::Bray && !total {
+            CurrentRunCancellation::MayEnter
+        } else {
+            CurrentRunCancellation::NotEntered
+        };
+
+        self.with_invocation_current_run_cancellation(cancellation)
+    }
+
     /// Returns behavior retained until deferred async execution.
     pub fn deferred_execution(&self) -> Option<&CallablePhaseBehavior> {
         self.deferred_execution.as_deref()

@@ -153,7 +153,12 @@ impl Lowerer<'_> {
             BoundCallResult::Immediate(call.result()),
             cleanup,
             None,
-            std::sync::Arc::new(signature.phase_behaviors().clone()),
+            std::sync::Arc::new(
+                signature
+                    .phase_behaviors()
+                    .clone()
+                    .with_signature_cancellation(CallableAbi::Bray),
+            ),
             |operation, result| {
                 self.push_operation(block, Self::retained_source(source), operation, result)
             },

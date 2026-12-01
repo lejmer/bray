@@ -61,7 +61,26 @@ impl Compilation {
             }
         };
 
-        Ok(Some(selected))
+        self.checked_lifecycle_cancellation(selected, cancellation).map(Some)
+    }
+
+    /// Replaces a selected signature's cancellation with its checked body behavior.
+    fn checked_lifecycle_cancellation(
+        &self,
+        selected: LifecycleCallable,
+        cancellation: &CancellationToken,
+    ) -> Result<LifecycleCallable, CodegenPreparationError> {
+        let Some(body) = self.callable_body_key(selected.callable.definition())? else {
+            return Ok(selected);
+        };
+
+        let checked = self
+            .unwind_behavior(body, cancellation)?
+            .result()
+            .value()
+            .current_run_cancellation();
+
+        Ok(selected.with_checked_cancellation(checked))
     }
 
     pub(in crate::compilation::product::realization) fn storage_lifecycle_callable(
@@ -113,12 +132,19 @@ impl Compilation {
             );
         };
 
-        Ok(LifecycleCallable {
+        let selected = LifecycleCallable {
             callable: *callable,
             abi: callable_type.abi(),
-            phase_behaviors: std::sync::Arc::new(callable_type.phase_behaviors().clone()),
+            phase_behaviors: std::sync::Arc::new(
+                callable_type
+                    .phase_behaviors()
+                    .clone()
+                    .with_signature_cancellation(callable_type.abi()),
+            ),
             receiver: parameter.ty(),
             result: bray_bound_tree::BoundCallResult::Immediate(signature.result()),
-        })
+        };
+
+        self.checked_lifecycle_cancellation(selected, cancellation)
     }
 }

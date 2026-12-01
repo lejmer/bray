@@ -1269,6 +1269,70 @@ fn assert_frame_admission_retains_capture(source: &str) {
 }
 
 #[test]
+fn finalizer_cleanup_keeps_the_cancellation_its_body_can_enter() {
+    // The finalizer signature carries no checked body behavior. Its body forwards a
+    // cancelled run, so both replacement and scope-exit cleanup retain that route.
+    let compilation = compilation(
+        r#"
+        module app;
+        struct Guard
+        {
+            cancel: bool = false;
+
+            finalize()
+            {
+                if self.cancel
+                {
+                    let outcome: RunResult<unit> = Cancelled;
+
+                    try outcome;
+                }
+            }
+        }
+        func replace()
+        {
+            let mut value: Guard = Guard { cancel = true };
+
+            value = Guard {};
+        }
+        "#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+    let lowered = compilation
+        .lowered_unit(source_function_body_key(&compilation, "replace"))
+        .expect("replacement must lower");
+
+    let mir = lowered_mir(&lowered);
+
+    let cancellations = mir
+        .blocks()
+        .iter()
+        .filter(|block| {
+            block.operations().last().and_then(|operation| mir.operation(*operation)).is_some_and(
+                |operation| matches!(operation.kind(), MirOperationKind::Call(call) if call.is_cleanup()),
+            )
+        })
+        .filter_map(|block| match block.terminator().kind() {
+            MirTerminatorKind::CheckCallOutcome { cancelled, .. } => mir.block(cancelled.target()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(cancellations.len(), 2, "{mir:?}");
+
+    assert!(
+        cancellations
+            .iter()
+            .all(|block| !matches!(block.terminator().kind(), MirTerminatorKind::Unreachable)),
+        "{mir:?}"
+    );
+}
+
+#[test]
 fn caught_replacement_lowers_cancellation_only_on_checked_routes() {
     // The old value finalizer panics or cancels only when its flags are set. A known clear
     // cancellation flag leaves only the panic route, which stops at the catch. The checker
