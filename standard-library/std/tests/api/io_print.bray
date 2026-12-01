@@ -2,6 +2,7 @@ module bray.standard_library_tests.io_print;
 
 using std.bytes;
 using std.io;
+using std.numeric;
 using std.io.IoErrorKindEquatable;
 using internal std.io.BufferedReaderSourceReader;
 using internal std.io.BufferedWriterSinkWriter;
@@ -238,7 +239,7 @@ impl CountingReaderIo = CountingReader(std.io.Reader)
 
         while index < transferred
         {
-            destination[index] = (self.remaining - index) as u8;
+            destination[index] = std.numeric.truncate_to<u8>(self.remaining - index);
             index += 1;
         }
 

@@ -42,7 +42,7 @@ func file_transfers_preserve_empty_requests_partial_reads_and_eof() -> Result<un
     let empty_read: usize = std.testing.assert_ok<usize, std.io.IoError>(file.read(&mut destination[0..0]));
     let empty_write: usize = std.testing.assert_ok<usize, std.io.IoError>(file.write(&source[0..0]));
 
-    try file.write_all(&source[..]);
+    std.testing.assert_ok<unit, std.io.IoError>(file.write_all(&source[..]));
 
     let position: u64 = std.testing.assert_ok<u64, std.io.IoError>(
         file.seek(offset = 0, origin = std.io.SeekOrigin.Start),
@@ -52,13 +52,13 @@ func file_transfers_preserve_empty_requests_partial_reads_and_eof() -> Result<un
 
     while read < source.length()
     {
-        let count = try file.read(&mut destination[read..]);
+        let count: usize = std.testing.assert_ok<usize, std.io.IoError>(file.read(&mut destination[read..]));
 
         assert(count > 0 && count <= source.length() - read);
         read += count;
     }
 
-    let eof = try file.read(&mut destination[read..]);
+    let eof: usize = std.testing.assert_ok<usize, std.io.IoError>(file.read(&mut destination[read..]));
 
     assert(empty_read == 0);
     assert(empty_write == 0);
@@ -228,7 +228,7 @@ async func asynchronous_file_operations_preserve_data_and_metadata() -> Result<u
 
     let bytes: bytes = b"XY";
 
-    try await file.write_all_async(&bytes[..]);
+    std.testing.assert_ok<unit, std.io.IoError>(await file.write_all_async(&bytes[..]));
 
     std.testing.assert_ok<unit, std.io.IoError>(await file.flush_async());
 
@@ -243,14 +243,14 @@ async func asynchronous_file_operations_preserve_data_and_metadata() -> Result<u
 
     while read_count < bytes.length()
     {
-        let count = try await file.read_async(&mut read[read_count..]);
+        let count: usize = std.testing.assert_ok<usize, std.io.IoError>(await file.read_async(&mut read[read_count..]));
 
         assert(count > 0 && count <= bytes.length() - read_count);
         read_count += count;
     }
 
     let mut extra: bytes<1> = [0];
-    let eof = try await file.read_async(&mut extra[..]);
+    let eof: usize = std.testing.assert_ok<usize, std.io.IoError>(await file.read_async(&mut extra[..]));
 
     assert(eof == 0);
     assert(read[0] == 88);
@@ -499,14 +499,14 @@ func assert_renamed_byte(
     let options = std.fs.OpenOptions(access = std.fs.FileAccess.Read, creation = std.fs.FileCreation.OpenExisting);
     let mut moved = try std.fs.File.open(current, options = options);
     let mut contents: bytes<1> = [0];
-    let count = try moved.read(&mut contents[..]);
+    let count: usize = std.testing.assert_ok<usize, std.io.IoError>(moved.read(&mut contents[..]));
 
     assert(count == 1 && contents[0] == value);
 
-    let eof = try moved.read(&mut contents[..]);
+    let eof: usize = std.testing.assert_ok<usize, std.io.IoError>(moved.read(&mut contents[..]));
 
     assert(eof == 0);
-    try moved.close();
+    std.testing.assert_ok<unit, std.io.IoError>(moved.close());
 
     return Ok(unit);
 }

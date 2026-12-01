@@ -3,6 +3,7 @@ trusted module bray.standard_library_tests.memory;
 using core.memory;
 using std.memory;
 using internal std.memory;
+using std.testing;
 
 struct BorrowOutput
 {

@@ -1,5 +1,6 @@
 module bray.standard_library_tests.sync;
 
+using core.atomic;
 using std.atomic;
 using std.memory;
 using std.sync;

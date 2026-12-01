@@ -808,13 +808,13 @@ trusted func hash_map_produces_mutable_iteration_entries() -> Result<unit, std.m
 trusted func hash_map_supports_shared_and_consuming_iteration() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut map: std.collection.HashMap<u64, u64> = try trusted std.collection.HashMap<u64, u64>();
-    let mut key: u64 = 0;
+    let mut inserted: u64 = 0;
 
-    while key < 128
+    while inserted < 128
     {
-        _ = try trusted map.insert(key, key * 10);
+        _ = try trusted map.insert(inserted, inserted * 10);
 
-        key += 1;
+        inserted += 1;
     }
 
     let mut visited: usize = 0;
@@ -830,13 +830,18 @@ trusted func hash_map_supports_shared_and_consuming_iteration() -> Result<unit, 
             {
                 case ?entry
                 {
-                    let key: u64 = entry.key;
+                    let mut candidate: u64 = 0;
 
-                    assert(key < 128);
-                    assert(entry.value == key * 10);
-                    assert(!seen[key as usize]);
+                    while entry.key != candidate
+                    {
+                        candidate += 1;
+                    }
 
-                    seen[key as usize] = true;
+                    assert(candidate < 128);
+                    assert(entry.value == candidate * 10);
+                    assert(!seen[candidate as usize]);
+
+                    seen[candidate as usize] = true;
                     visited += 1;
                 }
                 case none { break; }
