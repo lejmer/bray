@@ -173,6 +173,8 @@ pub enum DiagnosticNoteKind {
     TrustedObligationEvidenceRequired,
     /// Prove the compound execution condition from entry authority or a value branch.
     ExecutionRequirementEvidenceRequired,
+    /// Start work that an async execution root lane cannot run so the runtime selects a compatible lane.
+    StartOnCompatibleLane,
     /// Supply constant values that establish the selected callable requirements.
     ConstantCallArgumentsMustSatisfyRequirements,
     /// Preserve the owner and dependencies when transferring a witness.
@@ -267,6 +269,7 @@ impl DiagnosticNoteKind {
             Self::ResolveFinalization => "resolve_finalization",
             Self::TrustedObligationEvidenceRequired => "trusted_obligation_evidence_required",
             Self::ExecutionRequirementEvidenceRequired => "execution_requirement_evidence_required",
+            Self::StartOnCompatibleLane => "start_on_compatible_lane",
             Self::ConstantCallArgumentsMustSatisfyRequirements => {
                 "constant_call_arguments_must_satisfy_requirements"
             }

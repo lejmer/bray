@@ -53,7 +53,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             behavior = behavior.with_anonymous_unit(unit.clone());
         }
 
-        if let Some(expression) = self.request.view().expression(origin) {
+        // Lane requirements belong to the operation that drives the body, such as its await.
+        if let Some(expression) = self.request.view().expression(execution.expression().unwrap_or(origin)) {
             behavior = behavior.with_source(expression.origin().source_anchor());
         }
 
