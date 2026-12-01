@@ -16,6 +16,8 @@ pub enum BodyBehaviorPhase {
     Invocation,
     /// Behavior evaluated when a lazy callable body is driven.
     DeferredExecution,
+    /// Behavior of a lazy callable body that a started task drives on its own selected lane.
+    StartedExecution,
 }
 
 /// One selected callable whose checked behavior contributes to a body summary.
