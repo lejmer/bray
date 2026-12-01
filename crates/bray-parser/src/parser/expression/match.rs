@@ -60,6 +60,7 @@ impl Parser {
                 parsed_any = true;
                 builder.push_match_arm(self.parse_match_arm());
             } else {
+                self.report_unexpected_token(SyntaxKind::CaseKeyword);
                 self.recover_current_and_until_predicate(builder, Parser::at_match_arm_boundary);
             }
         }
@@ -149,6 +150,22 @@ mod tests {
         let diagnostic_kinds = diagnostic_kinds(&diagnostics);
 
         assert!(diagnostic_kinds.contains(&DiagnosticKind::LexicalInvalidCharacter));
+    }
+
+    #[test]
+    fn parser_reports_skipped_match_body_tokens() {
+        let (expression, diagnostics) =
+            parse_expression_to_eof_for_test("match value { garbage case item { yield item; } }");
+
+        let match_expression = first_match_expression(&expression);
+
+        assert_eq!(match_expression.match_body().match_arms().count(), 1);
+        assert_eq!(match_expression.match_body().skipped_syntax().count(), 1);
+
+        assert_eq!(
+            diagnostic_kinds(&diagnostics),
+            [DiagnosticKind::SyntaxExpectedToken]
+        );
     }
 
     #[test]

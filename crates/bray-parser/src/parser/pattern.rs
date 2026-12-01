@@ -543,6 +543,8 @@ impl Parser {
         let start = self.peek().full_range().start();
         let mut builder = PatternBuilder::new(context, self, start);
 
+        self.report_unexpected_token(SyntaxKind::IdentifierToken);
+
         self.recover_current_and_until_predicate(&mut builder, |parser| {
             at_boundary(parser) || at_pattern_hard_boundary(parser.peek().kind())
         });
@@ -840,5 +842,28 @@ mod tests {
             diagnostic_kinds(&diagnostics),
             [DiagnosticKind::SyntaxExpectedToken]
         );
+    }
+
+    #[test]
+    fn parser_reports_skipped_keywords_in_pattern_position() {
+        for source_text in ["view", "while"] {
+            let sources = source_store([source_text]);
+            let snapshot = source(&sources, 0);
+
+            let mut parser = Parser::new(snapshot);
+            let mut boundary = |parser: &mut Parser| parser.at(SyntaxKind::EndOfFileToken);
+
+            let pattern = parser.parse_irrefutable_pattern_until(&mut boundary);
+            let diagnostics = parser.finish();
+
+            assert_eq!(pattern.full_text(), source_text);
+            assert_eq!(pattern.skipped_syntax().count(), 1, "{source_text}");
+
+            assert_eq!(
+                diagnostic_kinds(&diagnostics),
+                [DiagnosticKind::SyntaxExpectedToken],
+                "{source_text}"
+            );
+        }
     }
 }

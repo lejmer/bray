@@ -182,7 +182,7 @@ fn storage_plans_cover_receiver_predicate_and_anonymous_parameters() {
         "}\n",
         "func main()\n",
         "{\n",
-        "    let callable = lambda(value: i32)\n",
+        "    let handler = lambda(value: i32)\n",
         "    {\n",
         "        value;\n",
         "    };\n",

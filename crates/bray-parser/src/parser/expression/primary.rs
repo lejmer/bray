@@ -560,6 +560,8 @@ impl Parser {
                 builder.push_close_paren_token(self.expect(SyntaxKind::CloseParenToken));
             }
             _ => {
+                self.report_unexpected_token(SyntaxKind::IdentifierToken);
+
                 self.recover_current_and_until_predicate(&mut builder, |parser| {
                     parser.at_primary_tail_boundary(at_boundary)
                 });
@@ -800,6 +802,19 @@ mod tests {
         assert_eq!(
             diagnostic_kinds(&diagnostics),
             [DiagnosticKind::SyntaxExpectedExpression]
+        );
+    }
+
+    #[test]
+    fn parser_reports_skipped_internal_access_targets() {
+        let (expression, diagnostics) = parse_expression_until_semicolon_for_test("internal 5;");
+
+        assert_eq!(expression.full_text(), "internal 5");
+        assert!(expression.is_recovered());
+
+        assert_eq!(
+            diagnostic_kinds(&diagnostics),
+            [DiagnosticKind::SyntaxExpectedToken]
         );
     }
 
