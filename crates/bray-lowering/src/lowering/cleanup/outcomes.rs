@@ -23,6 +23,9 @@ pub(in crate::lowering) enum CleanupStart {
     Resume {
         broadcast_depth: usize,
         occurrence: Option<BoundExecutionSite>,
+        /// Steps that complete the failed cleanup action.
+        completing: Vec<CleanupStep>,
+        /// Later cleanup of the failed scope and the scopes it leaves.
         remaining: Vec<CleanupStep>,
     },
 }
@@ -253,10 +256,12 @@ impl Lowerer<'_> {
         let lifecycle_only = matches!(&start, CleanupStart::Lifecycle);
 
         let lifecycle_steps = match start {
-            CleanupStart::Resume { broadcast_depth, occurrence, remaining } => {
+            CleanupStart::Resume { broadcast_depth, occurrence, completing, remaining } => {
                 temporaries.retain(|temporary| temporary.scope_depth <= broadcast_depth);
 
-                let mut steps = Vec::new();
+                // The failed action completes before the undelivered transfer, which
+                // precedes the rest of its scope like an exit that fails before cleanup.
+                let mut steps = completing;
 
                 if let Some(place) = abandoned {
                     steps.push(CleanupStep::abandonment(place, occurrence, source));

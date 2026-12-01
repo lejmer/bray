@@ -1269,6 +1269,130 @@ fn assert_frame_admission_retains_capture(source: &str) {
 }
 
 #[test]
+fn failed_finalizer_owner_is_destroyed_before_the_abandoned_result() {
+    // A local finalizer panics after the returned value was produced. The failed owner
+    // completes its destruction before cleanup reaches the undelivered result.
+    let compilation = compilation(
+        r#"
+        module app;
+        struct Guard
+        {
+            fail: bool = false;
+
+            finalize()
+            {
+                if self.fail
+                {
+                    panic("old finalizer");
+                }
+            }
+
+            destruct() {}
+        }
+        func pending(pos fail: bool) -> Guard
+        {
+            let local: Guard = Guard { fail = fail };
+
+            return Guard {};
+        }
+        "#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+    let lowered = compilation
+        .lowered_unit(source_function_body_key(&compilation, "pending"))
+        .expect("pending return must lower");
+
+    let mir = lowered_mir(&lowered);
+
+    let storages = |kind: bray_ir::MirStorageKind| {
+        mir.storages_with_ids()
+            .filter(|(_, storage)| *storage.kind() == kind)
+            .map(|(id, _)| id)
+            .collect::<Vec<_>>()
+    };
+
+    let destroyed = |storage| mir.operations().iter().any(|operation| {
+        matches!(operation.kind(), MirOperationKind::Destroy { place, .. } if place.storage() == storage)
+    });
+
+    let [local] = storages(bray_ir::MirStorageKind::Local).into_iter().filter(|storage| destroyed(*storage))
+        .collect::<Vec<_>>()[..]
+    else {
+        panic!("fixture has one local owner: {mir:?}");
+    };
+
+    // Each returned value storage holds the produced result until delivery.
+    let results = storages(bray_ir::MirStorageKind::Return);
+
+    // Cancellation broadcast precedes lifecycle resolution, so only resolution steps order owners.
+    let touches = |operation: &bray_ir::MirOperation, storages: &[bray_ir::MirStorageId]| match operation.kind() {
+        MirOperationKind::Borrow { place, .. }
+        | MirOperationKind::Destroy { place, .. }
+        | MirOperationKind::Cleanup { phase: bray_ir::MirCleanupPhase::LifecycleResolution, place, .. } => {
+            storages.contains(&place.storage())
+        }
+        _ => false,
+    };
+
+    let operations = |block: &bray_ir::MirBlock| {
+        block.operations().iter().filter_map(|operation| mir.operation(*operation)).collect::<Vec<_>>()
+    };
+
+    // The first cleanup reached after the local finalizer panics on the return route.
+    let first_cleanup = |start| {
+        let mut pending = vec![start];
+        let mut visited = BTreeSet::new();
+
+        while let Some(id) = pending.pop() {
+            if !visited.insert(id) {
+                continue;
+            }
+
+            let block = mir.block(id).expect("successor belongs to the unit");
+
+            for operation in operations(block) {
+                if matches!(operation.kind(), MirOperationKind::Destroy { place, .. } if place.storage() == local) {
+                    return Some(local);
+                }
+
+                if touches(operation, &results) {
+                    return Some(results[0]);
+                }
+            }
+
+            let mut successors = Vec::new();
+
+            block.terminator().kind().for_each_successor(|successor| successors.push(successor));
+            pending.extend(successors.into_iter().rev());
+        }
+
+        None
+    };
+
+    let routes = mir
+        .blocks()
+        .iter()
+        .filter(|block| {
+            let operations = operations(block);
+
+            operations.iter().any(|operation| touches(operation, &[local]))
+                && matches!(operations.last().map(|operation| operation.kind()), Some(MirOperationKind::Call(call)) if call.is_cleanup())
+        })
+        .filter_map(|block| match block.terminator().kind() {
+            MirTerminatorKind::CheckCallOutcome { panicked, .. } => first_cleanup(panicked.target()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert!(routes.contains(&local), "{mir:?}");
+    assert!(!routes.contains(&results[0]), "{mir:?}");
+}
+
+#[test]
 fn finalizer_cleanup_keeps_the_cancellation_its_body_can_enter() {
     // The finalizer signature carries no checked body behavior. Its body forwards a
     // cancelled run, so both replacement and scope-exit cleanup retain that route.

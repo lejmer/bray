@@ -282,8 +282,8 @@ impl Lowerer<'_> {
                 InputExit::All
             };
 
-            let remaining = prefix.iter().cloned()
-                .chain(following.iter().filter(|step| step.crosses(depth, crossing)).map(|step| step.step.clone().into_owned()))
+            let remaining = following.iter().filter(|step| step.crosses(depth, crossing))
+                .map(|step| step.step.clone().into_owned())
                 .collect();
 
             let newly_exited = if depth < ordinary.broadcast_depth {
@@ -296,6 +296,7 @@ impl Lowerer<'_> {
                 super::CleanupStart::Resume {
                     broadcast_depth: ordinary.broadcast_depth,
                     occurrence: reached.occurrence(),
+                    completing: prefix.to_vec(),
                     remaining,
                 },
                 block,
