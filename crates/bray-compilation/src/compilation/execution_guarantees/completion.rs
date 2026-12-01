@@ -1424,6 +1424,78 @@ mod tests {
         assert_cleanup_selection(source, false);
     }
 
+    #[test]
+    fn statically_selected_trait_defaults_keep_later_completion_proofs() {
+        for (execution, call) in [
+            ("", "value.reset()"),
+            ("async ", "await value.reset_async()"),
+        ] {
+            let source = format!(
+                r#"
+                module app;
+
+                trait Reset
+                {{
+                    mut func reset() -> Result<unit, bool>
+                    {{
+                        return Ok(unit);
+                    }}
+
+                    mut async func reset_async() -> Result<unit, bool>
+                    {{
+                        return Ok(unit);
+                    }}
+                }}
+
+                struct Value
+                {{
+                    mut open: bool;
+
+                    finalize() -> Result<unit, bool>
+                        when(!self.open)
+                        {{
+                            executes(pure, total)
+                            ensures(result matches Ok(_))
+                        }}
+                    {{
+                        if self.open
+                        {{
+                            return Error(true);
+                        }}
+
+                        return Ok(unit);
+                    }}
+
+                    mut func close()
+                        ensures(!self.open)
+                    {{
+                        self.open = false;
+                    }}
+                }}
+
+                impl ValueReset = Value(Reset) {{}}
+
+                extern func opaque();
+
+                {execution}func root(pos mut value: Value)
+                {{
+                    _ = {call};
+                    value.close();
+                    opaque();
+                }}
+            "#
+            );
+
+            let compilation = compilation(&source);
+
+            assert!(
+                !compilation.check_diagnostics().has_errors(),
+                "{source}: {:?}",
+                compilation.check_diagnostics()
+            );
+        }
+    }
+
     fn assert_cleanup_selection(source: &str, completed: bool) -> bray_ir::MirUnit {
         let compilation = compilation(source);
 

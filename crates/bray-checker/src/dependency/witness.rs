@@ -49,6 +49,37 @@ pub(super) fn deferred_result<C: CheckerRequestContext + ?Sized>(
     )
 }
 
+/// Returns the member that a trait-dispatched call statically selects, with its `Self` context.
+pub(super) fn selected_callable<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    call: &SelectedCall,
+    requirement: bray_symbols::ImplementationRequirementKey,
+) -> Result<
+    Option<(bray_symbols::CallableInstanceData, bray_symbols::SelfTypeContext)>,
+    CheckerQueryError<C::UpstreamError>,
+> {
+    let instance = call
+        .resolution()
+        .declaration_source()
+        .expect("a trait-dispatched call retains its declared member");
+
+    let callable = request
+        .semantic_values()
+        .intern_callable_instance(instance)
+        .expect("selected callable belongs to the current semantic store");
+
+    let witnesses = call
+        .dispatch_implementation()
+        .into_iter()
+        .chain(call.resolution().implementation_witnesses().iter().copied())
+        .collect::<Vec<_>>();
+
+    Ok(request
+        .context()
+        .witness_callable(callable, requirement, &witnesses)?
+        .map(|(selected, context, _)| (selected, context)))
+}
+
 pub(in crate::dependency) fn deferred_outputs<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     instance: bray_symbols::CallableInstanceData,

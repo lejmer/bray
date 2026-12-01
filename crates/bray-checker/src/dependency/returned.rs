@@ -106,11 +106,28 @@ pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
         store
             .empty_dependency_contract_template()
             .expect("predicate outputs have no retained ownership")
-    } else if requirement.is_some() {
-        let template = super::witness::deferred_result(request, call, requirement)?;
+    } else if let Some(requirement) = requirement {
+        match super::witness::selected_callable(request, call, requirement)? {
+            // A statically selected member, including a trait default, supplies its checked
+            // summary. Only an abstract selection keeps the opaque dispatched contract.
+            Some((selected, context)) => {
+                let template = declaration(selected.definition().callable_symbol())?;
 
-        store
-            .intern_dependency_contract_template(template).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in call_result_template: {error:?}"))
+                let template = store
+                    .substitute_dependency_contract(template, selected.substitution())
+                    .expect("a selected member summary accepts its own substitution");
+
+                store
+                    .substitute_contextual_self_in_dependency_contract(template, context, requirement.subject())
+                    .expect("a selected member summary accepts its dispatched Self type")
+            }
+            None => {
+                let template = super::witness::deferred_result(request, call, Some(requirement))?;
+
+                store
+                    .intern_dependency_contract_template(template).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in call_result_template: {error:?}"))
+            }
+        }
     } else if let BoundCallableTarget::Anonymous(_) = call.target() {
         request.anonymous_result_dependencies(
             call.resolution()
