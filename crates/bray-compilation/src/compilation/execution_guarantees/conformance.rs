@@ -52,7 +52,7 @@ impl Compilation {
         let source = graph
             .declaration_syntax_anchor(fulfillment)
             .or_else(|| graph.declaration_syntax_anchor(requirement))
-            .map(|anchor| bray_source::SourceSpan::new(anchor.source_id(), anchor.full_range()));
+            .map(|anchor| bray_source::SourceSpan::new(anchor.source_id(), anchor.range()));
 
         for domain in required.value() {
             let mut properties = std::collections::BTreeSet::new();

@@ -36,7 +36,7 @@ pub(super) fn hover(
                     declaration_label(source, record)
                 ));
 
-                range = lsp_range(source, record.full_range());
+                range = lsp_range(source, record.range());
             }
         }
         SemanticAvailability::Recovered(None) | SemanticAvailability::Unavailable => {}
@@ -196,7 +196,7 @@ fn symbols_in_container(
         .filter(|declaration| declaration.source_id() == source_id)
         .filter_map(|declaration| {
             let name = declaration_name(declaration.name())?;
-            let range = lsp_range(source, declaration.full_range())?;
+            let range = lsp_range(source, declaration.range())?;
 
             let children = declaration
                 .child_container()

@@ -126,7 +126,7 @@ impl Compilation {
 
         let mut diagnostics = DiagnosticBag::new();
         let anchor = key.source().syntax();
-        let source = SourceSpan::new(anchor.source_id(), anchor.full_range());
+        let source = SourceSpan::new(anchor.source_id(), anchor.range());
 
         for property in [ExecutionProperty::Pure, ExecutionProperty::Total] {
             let obligation = ExecutionObligation::Property(property, None);

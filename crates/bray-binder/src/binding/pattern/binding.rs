@@ -87,7 +87,7 @@ macro_rules! define_pattern_binder {
                     let anchor = self.unit().local_symbol_syntax_anchor((*binding).into());
                     (
                         name.clone(),
-                        bray_source::SourceSpan::new(anchor.source_id(), anchor.full_range()),
+                        bray_source::SourceSpan::new(anchor.source_id(), anchor.range()),
                     )
                 })
                 .collect::<BTreeMap<_, _>>();
@@ -364,7 +364,7 @@ where
             };
 
             let span =
-                bray_source::SourceSpan::new(first_anchor.source_id(), first_anchor.full_range());
+                bray_source::SourceSpan::new(first_anchor.source_id(), first_anchor.range());
 
             if !name_text_is_available(self, context, name.as_str(), span) {
                 continue;
@@ -559,10 +559,10 @@ where
     }
 
     fn report_incoherent_alternative_pattern(&mut self, syntax: &impl SourceSyntaxNode) {
-        let span = bray_source::SourceSpan::new(syntax.source().source_id(), syntax.full_range());
+        let span = bray_source::SourceSpan::new(syntax.source().source_id(), syntax.range());
 
         let diagnostic = Diagnostic::new(
-            DiagnosticId::new(syntax.full_range().start().bytes()),
+            DiagnosticId::new(syntax.range().start().bytes()),
             DiagnosticKind::BindingIncoherentAlternativePattern,
             SeverityKind::Error,
         )

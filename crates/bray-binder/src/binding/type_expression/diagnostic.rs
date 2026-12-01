@@ -30,11 +30,11 @@ pub(super) fn callable_abi_diagnostic(
     syntax: &impl SourceSyntaxNode,
     kind: DiagnosticKind,
 ) -> Diagnostic {
-    let span = SourceSpan::new(syntax.source().source_id(), syntax.full_range());
+    let span = SourceSpan::new(syntax.source().source_id(), syntax.range());
 
     let spelling = syntax
         .source()
-        .text_slice(syntax.full_range())
+        .text_slice(syntax.range())
         .unwrap_or_default();
 
     Diagnostic::new(
@@ -51,13 +51,13 @@ pub(super) fn callable_abi_diagnostic(
 }
 
 pub(super) fn cyclic_type_definition_diagnostic(reference: &impl SourceSyntaxNode) -> Diagnostic {
-    let span = SourceSpan::new(reference.source().source_id(), reference.full_range());
+    let span = SourceSpan::new(reference.source().source_id(), reference.range());
 
     source_diagnostic(reference, DiagnosticKind::BindingCyclicTypeDefinition)
         .with_arg(DiagnosticArg::referenced_name(
             reference
                 .source()
-                .text_slice(reference.full_range())
+                .text_slice(reference.range())
                 .unwrap_or_default(),
         ))
         .with_label(DiagnosticLabel::primary(
@@ -70,7 +70,7 @@ pub(super) fn source_diagnostic(
     syntax: &impl SourceSyntaxNode,
     kind: DiagnosticKind,
 ) -> Diagnostic {
-    let span = SourceSpan::new(syntax.source().source_id(), syntax.full_range());
+    let span = SourceSpan::new(syntax.source().source_id(), syntax.range());
 
     Diagnostic::new(
         DiagnosticId::new(span.range().start().bytes()),
@@ -84,13 +84,13 @@ pub(super) fn generic_diagnostic(
     syntax: &impl SourceSyntaxNode,
     kind: DiagnosticKind,
 ) -> Diagnostic {
-    let span = SourceSpan::new(syntax.source().source_id(), syntax.full_range());
+    let span = SourceSpan::new(syntax.source().source_id(), syntax.range());
 
     source_diagnostic(syntax, kind)
         .with_arg(DiagnosticArg::token_text(
             syntax
                 .source()
-                .text_slice(syntax.full_range())
+                .text_slice(syntax.range())
                 .unwrap_or_default(),
         ))
         .with_label(DiagnosticLabel::primary(

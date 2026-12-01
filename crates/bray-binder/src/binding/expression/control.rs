@@ -46,7 +46,7 @@ impl ExpressionBinder {
                     u64::try_from(count).expect("source argument count fits diagnostic counts"),
                 ),
                 DiagnosticNoteKind::PanicRequiresOneMessage,
-                SourceSpan::new(source.source_id(), list.full_range()),
+                SourceSpan::new(source.source_id(), list.range()),
             )
         } else {
             let first = first.expect("one panic argument retains its syntax");

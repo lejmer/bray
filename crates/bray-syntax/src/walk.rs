@@ -48,6 +48,11 @@ impl<'syntax> SyntaxNodeView<'syntax> {
         full_range_from_width(self.start, self.node.full_width(), "syntax node view")
     }
 
+    /// Returns the source byte range from this node's first token text to its last token text.
+    pub fn range(&self) -> TextRange {
+        self.node.range(self.start)
+    }
+
     /// Returns whether this node contains explicit parser recovery.
     pub fn is_recovered(&self) -> bool {
         self.kind() == SyntaxKind::SkippedSyntax || self.node.contains_recovery(self.start)
@@ -90,6 +95,10 @@ impl SyntaxNode for SyntaxNodeView<'_> {
 
     fn full_range(&self) -> TextRange {
         SyntaxNodeView::full_range(self)
+    }
+
+    fn range(&self) -> TextRange {
+        SyntaxNodeView::range(self)
     }
 
     fn is_recovered(&self) -> bool {

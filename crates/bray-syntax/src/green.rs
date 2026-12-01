@@ -96,6 +96,27 @@ impl GreenNode {
         })
     }
 
+    /// Returns the source range from the first to the last descendant token text, excluding the
+    /// trivia before the first token and after the last one.
+    ///
+    /// A node without source text or trivia, such as one holding only missing tokens, returns an
+    /// empty range at `start`.
+    pub(crate) fn range(&self, start: TextSize) -> TextRange {
+        let (Some(first), Some(last)) = (
+            outer_token(self.children(), false),
+            outer_token(self.children(), true),
+        ) else {
+            return TextRange::empty(start);
+        };
+
+        let end = checked_add(start, self.full_width(), "green node end");
+
+        TextRange::new(
+            checked_add(start, first.leading_trivia_width(), "green node text start"),
+            checked_sub(end, last.trailing_trivia_width(), "green node text end"),
+        )
+    }
+
     /// Returns the last descendant token kind and presence in source order.
     pub(crate) fn last_token(&self) -> Option<(SyntaxKind, SyntaxTokenPresence)> {
         last_token(self.children())
@@ -231,6 +252,14 @@ impl GreenToken {
 
     fn full_width(&self) -> TextSize {
         self.full_width
+    }
+
+    fn leading_trivia_width(&self) -> TextSize {
+        trivia_width(&self.leading_trivia)
+    }
+
+    fn trailing_trivia_width(&self) -> TextSize {
+        trivia_width(&self.trailing_trivia)
     }
 
     pub(crate) fn syntax_token(&self, start: TextSize) -> SyntaxToken {
@@ -436,6 +465,38 @@ fn last_token(children: &[GreenElement]) -> Option<(SyntaxKind, SyntaxTokenPrese
     }
 }
 
+/// Descends to the first or last token that covers source text or trivia.
+///
+/// Zero-width children, such as missing tokens, never shift that token's offset, so the descent
+/// needs no backtracking or offset bookkeeping.
+fn outer_token(children: &[GreenElement], from_end: bool) -> Option<&GreenToken> {
+    let has_width = |child: &&GreenElement| child.full_width() != TextSize::ZERO;
+    let mut children = children;
+
+    loop {
+        let child = if from_end {
+            children.iter().rfind(has_width)
+        } else {
+            children.iter().find(has_width)
+        }?;
+
+        match child {
+            GreenElement::Token(token) => return Some(token),
+            GreenElement::Node(node) => children = node.children(),
+        }
+    }
+}
+
+fn trivia_width(trivia: &[GreenTrivia]) -> TextSize {
+    let mut width = TextSize::ZERO;
+
+    for item in trivia {
+        width = checked_add(width, item.width, "green trivia width");
+    }
+
+    width
+}
+
 fn full_width_for_token(
     width: TextSize,
     leading_trivia: &[GreenTrivia],
@@ -469,6 +530,13 @@ pub(crate) fn checked_add(lhs: TextSize, rhs: TextSize, message: &'static str) -
     match lhs.checked_add(rhs) {
         Some(value) => value,
         None => panic!("{message} overflow"),
+    }
+}
+
+fn checked_sub(lhs: TextSize, rhs: TextSize, message: &'static str) -> TextSize {
+    match lhs.checked_sub(rhs) {
+        Some(value) => value,
+        None => panic!("{message} underflow"),
     }
 }
 
@@ -662,6 +730,38 @@ mod tests {
             parent.first_child_token(TextSize::ZERO, SyntaxKind::IdentifierToken),
             Some(direct)
         );
+    }
+
+    #[test]
+    fn green_node_ranges_skip_outer_trivia_and_missing_tokens() {
+        let range = |start, end| TextRange::new(TextSize::new(start), TextSize::new(end));
+
+        let keyword = SyntaxToken::new(SyntaxKind::FuncKeyword, range(3, 7))
+            .with_leading_trivia([SyntaxTrivia::whitespace(range(0, 3))]);
+
+        let name = SyntaxToken::new(SyntaxKind::IdentifierToken, range(8, 12))
+            .with_leading_trivia([SyntaxTrivia::whitespace(range(7, 8))])
+            .with_trailing_trivia([SyntaxTrivia::whitespace(range(12, 14))]);
+
+        let missing = || SyntaxToken::missing(SyntaxKind::SemicolonToken, TextSize::ZERO);
+
+        let node = GreenNode::new(
+            SyntaxKind::SourceUnit,
+            [
+                GreenElement::from(missing()),
+                GreenElement::from(GreenNode::new(
+                    SyntaxKind::SourceUnit,
+                    [GreenElement::from(missing()), GreenElement::from(keyword)],
+                )),
+                GreenElement::from(name),
+                GreenElement::from(missing()),
+            ],
+        );
+
+        let only_missing = GreenNode::new(SyntaxKind::SourceUnit, [GreenElement::from(missing())]);
+
+        assert_eq!(node.range(TextSize::new(20)), range(23, 32));
+        assert_eq!(only_missing.range(TextSize::new(5)), TextRange::empty(TextSize::new(5)));
     }
 
     #[test]

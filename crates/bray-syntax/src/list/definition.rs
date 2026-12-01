@@ -158,6 +158,11 @@ macro_rules! define_list_syntax {
                 $crate::SyntaxNode::full_range(self)
             }
 
+            /// Returns the source range from the first to the last token text of this list.
+            pub fn range(&self) -> bray_source::TextRange {
+                $crate::SyntaxNode::range(self)
+            }
+
             /// Returns whether this list contains parser recovery.
             pub fn is_recovered(&self) -> bool {
                 self.list.is_recovered()

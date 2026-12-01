@@ -38,7 +38,7 @@ pub(super) fn bare_directive_argument_name(
     let access = expression.primary_expression()?.access_expression()?;
     let identifier = access.identifier_token()?;
 
-    if identifier.range() != expression.full_range() {
+    if identifier.range() != expression.range() {
         return None;
     }
 
@@ -53,7 +53,7 @@ pub(super) fn directive_source_text<'compilation>(
 
     compilation
         .source(syntax.source_id())
-        .and_then(|source| source.text_slice(syntax.full_range()))
+        .and_then(|source| source.text_slice(syntax.range()))
         .ok_or_else(|| {
             ForeignQueryFailure::missing(
                 ForeignQueryContext::Directive(syntax),

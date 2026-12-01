@@ -2078,11 +2078,11 @@ impl Compilation {
             if let Some(shared) = shared {
                 let anchor = index.origin().source_anchor().syntax();
 
-                let span = SourceSpan::new(anchor.source_id(), anchor.full_range());
+                let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
                 diagnostics.add(
                     Diagnostic::new(
-                        DiagnosticId::new(anchor.full_range().start().bytes()),
+                        DiagnosticId::new(anchor.range().start().bytes()),
                         DiagnosticKind::CheckingMutableIndexContractRequired,
                         SeverityKind::Error,
                     )

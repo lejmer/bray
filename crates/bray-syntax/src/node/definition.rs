@@ -286,6 +286,11 @@ macro_rules! define_source_syntax_node {
                 $crate::SyntaxNode::full_range(self)
             }
 
+            /// Returns the source range from the first to the last token text of this node.
+            pub fn range(&self) -> bray_source::TextRange {
+                $crate::SyntaxNode::range(self)
+            }
+
             /// Returns whether this node contains parser recovery.
             pub fn is_recovered(&self) -> bool {
                 $crate::node::contains_recovery(&self.node, self.start)

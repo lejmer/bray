@@ -22,7 +22,7 @@ pub fn bind_callable_abi(
         return DiagnosticResult::without_diagnostics(CallableAbi::Bray);
     };
 
-    let first_span = SourceSpan::new(directive.source().source_id(), directive.full_range());
+    let first_span = SourceSpan::new(directive.source().source_id(), directive.range());
 
     let abi = parse_abi(&directive).unwrap_or_else(|| {
         diagnostics.add(

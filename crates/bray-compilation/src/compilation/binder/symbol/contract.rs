@@ -1028,7 +1028,7 @@ fn trusted_capability_diagnostic(
 
     let origins = origins.into_iter().collect::<BTreeSet<_>>();
     let anchor = origins.first().copied().unwrap_or(fallback);
-    let span = SourceSpan::new(anchor.source_id(), anchor.full_range());
+    let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
     let mut diagnostic = source_diagnostic(anchor, kind)
         .with_arg(DiagnosticArg::referenced_name(name.as_str()))
@@ -1040,7 +1040,7 @@ fn trusted_capability_diagnostic(
     for origin in origins.into_iter().skip(1) {
         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
             DiagnosticRelatedLocationKind::RequirementOrigin,
-            SourceSpan::new(origin.source_id(), origin.full_range()),
+            SourceSpan::new(origin.source_id(), origin.range()),
         ));
     }
 

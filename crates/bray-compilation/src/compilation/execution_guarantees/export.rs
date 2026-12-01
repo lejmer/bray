@@ -401,7 +401,7 @@ impl Compilation {
                                 ExecutionObligation::Postcondition(
                                     bray_source::SourceSpan::new(
                                         post.source_id(),
-                                        post.full_range(),
+                                        post.range(),
                                     )
                                     .into(),
                                 ),
@@ -546,7 +546,7 @@ impl Compilation {
                 .copied()
                 .filter(|post| {
                     demanded.contains(&ExecutionObligation::Postcondition(
-                        bray_source::SourceSpan::new(post.source_id(), post.full_range()).into(),
+                        bray_source::SourceSpan::new(post.source_id(), post.range()).into(),
                     ))
                 })
                 .collect::<Vec<_>>();

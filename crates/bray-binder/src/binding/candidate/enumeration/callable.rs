@@ -393,7 +393,7 @@ where
             outcome
         }
         MemberLookupResult::UndeclaredDependency => {
-            let reference = crate::lookup::NameReference::from_path(&path, path.full_range());
+            let reference = crate::lookup::NameReference::from_path(&path, path.range());
 
             diagnostics.add(
                 crate::lookup::lookup_diagnostic(

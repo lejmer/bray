@@ -115,6 +115,10 @@ impl SyntaxNode for CompilationUnitSyntax {
     fn full_range(&self) -> TextRange {
         self.full_range()
     }
+
+    fn range(&self) -> TextRange {
+        self.full_range()
+    }
 }
 
 /// Root syntax node for one parsed source snapshot.
@@ -158,6 +162,11 @@ impl SourceUnitSyntax {
     /// Returns the full source text range.
     pub fn full_range(&self) -> TextRange {
         SyntaxNode::full_range(self)
+    }
+
+    /// Returns the source range from the first to the last token text, excluding outer trivia.
+    pub fn range(&self) -> TextRange {
+        SyntaxNode::range(self)
     }
 
     /// Returns whether this source unit contains parser recovery syntax.

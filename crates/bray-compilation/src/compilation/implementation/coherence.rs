@@ -303,7 +303,7 @@ impl Compilation {
                         crate::compilation::SemanticQueryViolation::Missing(
                             crate::compilation::SemanticDataKind::Syntax,
                         ),
-                        SourceSpan::new(family_anchor.source_id(), family_anchor.full_range()),
+                        SourceSpan::new(family_anchor.source_id(), family_anchor.range()),
                     )
                 })?;
 
@@ -336,7 +336,7 @@ impl Compilation {
                             crate::compilation::SemanticQueryViolation::Missing(
                                 crate::compilation::SemanticDataKind::Syntax,
                             ),
-                            SourceSpan::new(arm_anchor.source_id(), arm_anchor.full_range()),
+                            SourceSpan::new(arm_anchor.source_id(), arm_anchor.range()),
                         )
                     })?;
 
@@ -390,7 +390,7 @@ impl Compilation {
                         crate::compilation::SemanticQueryViolation::Missing(
                             crate::compilation::SemanticDataKind::ImplementationCandidate,
                         ),
-                        SourceSpan::new(arm_anchor.source_id(), arm_anchor.full_range()),
+                        SourceSpan::new(arm_anchor.source_id(), arm_anchor.range()),
                     )
                 })?;
 
@@ -599,7 +599,7 @@ fn implementation_overload_diagnostic(
     problem: DiagnosticImplementationOverloadProblem,
     previous: &[SyntaxAnchor],
 ) -> Diagnostic {
-    let span = SourceSpan::new(anchor.source_id(), anchor.full_range());
+    let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
     let label = if kind == DiagnosticKind::CheckingDuplicateImplementationOverloadArm {
         DiagnosticLabelKind::DuplicateOverloadArm
@@ -614,7 +614,7 @@ fn implementation_overload_diagnostic(
         |diagnostic, previous| {
             diagnostic.with_related_location(DiagnosticRelatedLocation::new(
                 DiagnosticRelatedLocationKind::FirstDeclaration,
-                SourceSpan::new(previous.source_id(), previous.full_range()),
+                SourceSpan::new(previous.source_id(), previous.range()),
             ))
         },
     )
@@ -727,7 +727,7 @@ fn participant_diagnostic(
         _ => unreachable!("participant diagnostics must describe implementation conflicts"),
     };
 
-    let span = SourceSpan::new(anchor.source_id(), anchor.full_range());
+    let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
     let diagnostic = source_diagnostic(anchor, kind)
         .with_label(DiagnosticLabel::primary(label, span))
@@ -742,7 +742,7 @@ fn participant_diagnostic(
 
     diagnostic.with_related_location(DiagnosticRelatedLocation::new(
         DiagnosticRelatedLocationKind::ConflictingDeclaration,
-        SourceSpan::new(related.source_id(), related.full_range()),
+        SourceSpan::new(related.source_id(), related.range()),
     ))
 }
 
@@ -762,7 +762,7 @@ fn coherence_limit_diagnostic(
         .map_or_else(
             || Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error),
             |anchor| {
-                let span = SourceSpan::new(anchor.source_id(), anchor.full_range());
+                let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
                 source_diagnostic(anchor, kind).with_label(DiagnosticLabel::primary(
                     DiagnosticLabelKind::ImplementationCoherenceLimitExceeded,

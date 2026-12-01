@@ -31,6 +31,14 @@ impl TextSize {
             None => None,
         }
     }
+
+    /// Subtracts a byte offset, returning `None` on underflow.
+    pub const fn checked_sub(self, rhs: Self) -> Option<Self> {
+        match self.0.checked_sub(rhs.0) {
+            Some(bytes) => Some(Self(bytes)),
+            None => None,
+        }
+    }
 }
 
 impl From<u32> for TextSize {

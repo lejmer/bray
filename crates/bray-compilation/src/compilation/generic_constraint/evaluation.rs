@@ -229,7 +229,7 @@ impl Compilation {
                 SemanticQueryFailure::located_contract(
                     SemanticQueryContext::Unit(key.clone()),
                     SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression),
-                    SourceSpan::new(syntax.source_id(), syntax.full_range()),
+                    SourceSpan::new(syntax.source_id(), syntax.range()),
                 )
             })?;
 
@@ -683,7 +683,7 @@ impl Compilation {
                     SemanticQueryFailure::located_contract(
                         SemanticQueryContext::Symbol(owner),
                         SemanticQueryViolation::Missing(SemanticDataKind::SourceAnchor),
-                        SourceSpan::new(syntax.source_id(), syntax.full_range()),
+                        SourceSpan::new(syntax.source_id(), syntax.range()),
                     )
                 })?
                 .version()
@@ -695,7 +695,7 @@ impl Compilation {
             SemanticQueryFailure::located_contract(
                 SemanticQueryContext::Symbol(owner),
                 SemanticQueryViolation::Missing(SemanticDataKind::BoundUnit),
-                SourceSpan::new(syntax.source_id(), syntax.full_range()),
+                SourceSpan::new(syntax.source_id(), syntax.range()),
             )
             .into()
         })

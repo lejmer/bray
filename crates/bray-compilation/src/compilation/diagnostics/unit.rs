@@ -32,7 +32,7 @@ pub(super) fn semantic_query_failure_diagnostics(
 
     let source = error
         .source()
-        .unwrap_or_else(|| SourceSpan::new(anchor.source_id(), anchor.full_range()));
+        .unwrap_or_else(|| SourceSpan::new(anchor.source_id(), anchor.range()));
 
     let failure =
         DiagnosticEmissionFailure::Evaluation(DiagnosticEmissionEvaluationFailure::SemanticQuery(
@@ -40,7 +40,7 @@ pub(super) fn semantic_query_failure_diagnostics(
         ));
 
     let diagnostic = Diagnostic::new(
-        DiagnosticId::new(anchor.full_range().start().bytes()),
+        DiagnosticId::new(anchor.range().start().bytes()),
         DiagnosticKind::CheckingCapacityExceeded,
         SeverityKind::Error,
     )

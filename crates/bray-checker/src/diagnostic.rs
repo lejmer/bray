@@ -226,7 +226,7 @@ pub(crate) fn expression_text<C: CheckerRequestContext + ?Sized>(
 
     request.source(request.unit().key().source()).text_for_range(span.range())
         .expect("a diagnostic expression lies within its checked source unit")
-        .trim().to_owned()
+        .to_owned()
 }
 
 pub(crate) fn bound_node_origin<C>(
@@ -499,7 +499,7 @@ pub(crate) fn report_cleanup_recursion_limit<C: crate::CheckerRequestContext + ?
     use bray_diagnostics::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 
     let source = request.unit().key().source().syntax();
-    let span = SourceSpan::new(source.source_id(), source.full_range());
+    let span = SourceSpan::new(source.source_id(), source.range());
 
     let name = owner
         .and_then(|owner| request.symbols().member_name(owner))

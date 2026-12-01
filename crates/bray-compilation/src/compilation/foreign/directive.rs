@@ -525,14 +525,13 @@ fn directive_source_text(
     })?;
 
     let text = source
-        .text_slice(syntax.full_range())
+        .text_slice(syntax.range())
         .ok_or_else(|| {
             missing_foreign_data(
                 ForeignQueryContext::Directive(syntax),
                 ForeignDataKind::SourceText,
             )
-        })?
-        .trim();
+        })?;
 
     Ok(text)
 }
@@ -681,7 +680,7 @@ fn invalid_native_directive(
     previous.map_or(diagnostic.clone(), |previous| {
         diagnostic.with_related_location(DiagnosticRelatedLocation::new(
             DiagnosticRelatedLocationKind::FirstDeclaration,
-            SourceSpan::new(previous.source_id(), previous.full_range()),
+            SourceSpan::new(previous.source_id(), previous.range()),
         ))
     })
 }

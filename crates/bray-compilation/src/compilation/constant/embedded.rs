@@ -48,7 +48,7 @@ impl Compilation {
                         expected: *entry.get(),
                         actual: occurrence.expected_type(),
                     },
-                    SourceSpan::new(syntax.source_id(), syntax.full_range()),
+                    SourceSpan::new(syntax.source_id(), syntax.range()),
                 )
                 .into());
             }
@@ -73,7 +73,7 @@ impl Compilation {
             SemanticQueryFailure::located_contract(
                 SemanticQueryContext::Symbol(occurrence.key().owner()),
                 SemanticQueryViolation::Missing(SemanticDataKind::SourceAnchor),
-                SourceSpan::new(syntax.source_id(), syntax.full_range()),
+                SourceSpan::new(syntax.source_id(), syntax.range()),
             )
         })?;
 
@@ -86,7 +86,7 @@ impl Compilation {
             SemanticQueryFailure::located_contract(
                 SemanticQueryContext::Symbol(occurrence.key().owner()),
                 SemanticQueryViolation::Missing(SemanticDataKind::BoundUnit),
-                SourceSpan::new(syntax.source_id(), syntax.full_range()),
+                SourceSpan::new(syntax.source_id(), syntax.range()),
             )
             .into()
         })
@@ -108,7 +108,7 @@ impl Compilation {
                     SemanticQueryViolation::Missing(SemanticDataKind::Type),
                     SourceSpan::new(
                         occurrence.syntax().source_id(),
-                        occurrence.syntax().full_range(),
+                        occurrence.syntax().range(),
                     ),
                 )
                 .into()

@@ -384,7 +384,7 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
             panic!("bound source {source_id:?} must exist in the immutable compilation snapshot");
         };
 
-        let span = SourceSpan::new(source_id, syntax.full_range());
+        let span = SourceSpan::new(source_id, syntax.range());
 
         let Some(text) = source.text_slice(span.range()) else {
             panic!("bound source span {span:?} must be a valid UTF-8 range in its snapshot");

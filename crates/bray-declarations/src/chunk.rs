@@ -69,9 +69,9 @@ impl DiscoveredModulePart {
         self.syntax.syntax_kind()
     }
 
-    /// Returns the full source range covered by this module declaration syntax.
-    pub const fn full_range(&self) -> bray_source::TextRange {
-        self.syntax.full_range()
+    /// Returns the source range from the first to the last token text of this module declaration syntax.
+    pub const fn range(&self) -> bray_source::TextRange {
+        self.syntax.range()
     }
 
     /// Returns whether this module part syntax contains parser recovery.
@@ -142,9 +142,9 @@ impl DiscoveredDeclaration {
         self.syntax.syntax_kind()
     }
 
-    /// Returns the full source range covered by this declaration syntax.
-    pub const fn full_range(&self) -> bray_source::TextRange {
-        self.syntax.full_range()
+    /// Returns the source range from the first to the last token text of this declaration syntax.
+    pub const fn range(&self) -> bray_source::TextRange {
+        self.syntax.range()
     }
 
     /// Returns whether this declaration syntax contains parser recovery.

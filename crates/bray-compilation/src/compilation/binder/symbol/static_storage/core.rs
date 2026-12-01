@@ -121,7 +121,7 @@ fn bind_static_instance_template(
     {
         let span = SourceSpan::new(
             directive.syntax().source_id(),
-            directive.syntax().full_range(),
+            directive.syntax().range(),
         );
 
         diagnostics.add(
@@ -564,7 +564,7 @@ fn raw_static_lifecycle_dependencies(
 
 fn static_source_diagnostic(key: &BoundUnitKey, kind: DiagnosticKind) -> Diagnostic {
     let syntax = key.source().syntax();
-    let span = SourceSpan::new(syntax.source_id(), syntax.full_range());
+    let span = SourceSpan::new(syntax.source_id(), syntax.range());
 
     Diagnostic::new(
         DiagnosticId::new(span.start().bytes()),

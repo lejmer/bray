@@ -361,10 +361,10 @@ pub(super) fn unqualified_variant_diagnostic(
     kind: DiagnosticKind,
 ) -> Diagnostic {
     let anchor = variant.origin().source_anchor().syntax();
-    let span = SourceSpan::new(anchor.source_id(), anchor.full_range());
+    let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
     Diagnostic::new(
-        DiagnosticId::new(anchor.full_range().start().bytes()),
+        DiagnosticId::new(anchor.range().start().bytes()),
         kind,
         SeverityKind::Error,
     )

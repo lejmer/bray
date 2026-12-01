@@ -1312,7 +1312,7 @@ fn conformance_diagnostic(
         }
     };
 
-    let primary_span = SourceSpan::new(anchor.source_id(), anchor.full_range());
+    let primary_span = SourceSpan::new(anchor.source_id(), anchor.range());
 
     let mut diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
         .with_primary_span(primary_span)
@@ -1330,7 +1330,7 @@ fn conformance_diagnostic(
 
         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
             kind,
-            SourceSpan::new(anchor.source_id(), anchor.full_range()),
+            SourceSpan::new(anchor.source_id(), anchor.range()),
         ));
     }
 

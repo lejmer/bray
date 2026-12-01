@@ -42,7 +42,7 @@ pub(super) fn duplicate_native_symbol(
     for previous in previous {
         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
             DiagnosticRelatedLocationKind::FirstDeclaration,
-            SourceSpan::new(previous.source_id(), previous.full_range()),
+            SourceSpan::new(previous.source_id(), previous.range()),
         ));
     }
 

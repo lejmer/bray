@@ -192,7 +192,7 @@ impl Compilation {
                         )))
                         .with_related_location(DiagnosticRelatedLocation::new(
                             DiagnosticRelatedLocationKind::FirstDeclaration,
-                            SourceSpan::new(previous.source_id(), previous.full_range()),
+                            SourceSpan::new(previous.source_id(), previous.range()),
                         ))
                         .with_note(DiagnosticNote::new(
                             DiagnosticNoteKind::UniqueTestIdentityRequired,

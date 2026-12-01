@@ -47,6 +47,11 @@ impl ModuleDirectivesSyntax {
         SyntaxNode::full_range(self)
     }
 
+    /// Returns the source range from the first to the last token text of this directive group.
+    pub fn range(&self) -> bray_source::TextRange {
+        SyntaxNode::range(self)
+    }
+
     /// Returns whether this directive group contains parser recovery.
     pub fn is_recovered(&self) -> bool {
         self.list.is_recovered()

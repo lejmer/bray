@@ -65,7 +65,7 @@ pub(crate) fn mir_source_anchor_value<'context>(
         Some(bray_ir::MirSourceAnchor::Source(origin)) => {
             let anchor = origin.source_anchor();
             let syntax = anchor.syntax();
-            let range = syntax.full_range();
+            let range = syntax.range();
 
             bray_runtime_abi::NativeSourceAnchor::new(
                 namespace,

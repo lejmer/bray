@@ -158,5 +158,5 @@ where
             .declaration_syntax_anchor(symbol)?,
     };
 
-    Some(SourceSpan::new(anchor.source_id(), anchor.full_range()))
+    Some(SourceSpan::new(anchor.source_id(), anchor.range()))
 }

@@ -103,7 +103,7 @@ impl ExpressionBinder {
         let reference = crate::lookup::NameReference::new(
             components.join("."),
             syntax.source().source_id(),
-            syntax.full_range(),
+            syntax.range(),
         );
 
         binder.add_diagnostic(

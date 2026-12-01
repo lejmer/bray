@@ -781,5 +781,5 @@ fn expression_span(expression: DeclarationExpressionTemplate) -> SourceSpan {
 }
 
 fn directive_span(syntax: SyntaxAnchor) -> SourceSpan {
-    SourceSpan::new(syntax.source_id(), syntax.full_range())
+    SourceSpan::new(syntax.source_id(), syntax.range())
 }

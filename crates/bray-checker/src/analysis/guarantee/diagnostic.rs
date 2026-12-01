@@ -238,7 +238,7 @@ fn place<C: CheckerRequestContext + ?Sized>(
                 AnyLocalSymbolId::AnonymousCallable(_) => {
                     let anchor = locals.syntax_anchor(*local).expect("condition callable has its source anchor");
 
-                    Condition::Source(domain.request.source_syntax(anchor).text().trim().to_owned())
+                    Condition::Source(domain.request.source_syntax(anchor).text().to_owned())
                 }
             }
         }

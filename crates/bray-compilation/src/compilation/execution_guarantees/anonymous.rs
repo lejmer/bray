@@ -144,7 +144,7 @@ impl Compilation {
                 .deferred_execution()
                 .unwrap_or(behavior.invocation());
 
-            let span = SourceSpan::new(anchor.source_id(), anchor.full_range());
+            let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
             if checked.diagnostics().has_errors() {
                 conditions.push((

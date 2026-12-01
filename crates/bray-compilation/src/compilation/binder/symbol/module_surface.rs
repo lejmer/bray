@@ -236,7 +236,7 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
 
             exported_names.insert(
                 name.clone(),
-                SourceSpan::new(declaration.source_id(), declaration.full_range()),
+                SourceSpan::new(declaration.source_id(), declaration.range()),
             );
 
             re_exports.push(ModuleReExport::new(
@@ -473,7 +473,7 @@ fn module_declared_child_spans(
         .module_parts()
         .iter()
         .filter_map(|id| declarations.module_part(*id))
-        .map(|part| SourceSpan::new(part.source_id(), part.full_range()))
+        .map(|part| SourceSpan::new(part.source_id(), part.range()))
         .collect()
 }
 
@@ -493,7 +493,7 @@ fn member_lookup_spans(
     candidates
         .iter()
         .filter_map(|candidate| symbols.declaration_syntax_anchor(*candidate))
-        .map(|anchor| SourceSpan::new(anchor.source_id(), anchor.full_range()))
+        .map(|anchor| SourceSpan::new(anchor.source_id(), anchor.range()))
         .collect()
 }
 
@@ -522,7 +522,7 @@ fn path_diagnostic(path: &PathSyntax, kind: DiagnosticKind) -> Diagnostic {
     let range = token
         .as_ref()
         .map(bray_syntax::SyntaxToken::range)
-        .unwrap_or_else(|| path.full_range());
+        .unwrap_or_else(|| path.range());
 
     let mut diagnostic = Diagnostic::new(
         DiagnosticId::new(range.start().bytes()),
@@ -549,10 +549,10 @@ fn export_conflict_diagnostic(
     name: &SymbolName,
     prior_spans: impl IntoIterator<Item = SourceSpan>,
 ) -> Diagnostic {
-    let primary_span = SourceSpan::new(declaration.source_id(), declaration.full_range());
+    let primary_span = SourceSpan::new(declaration.source_id(), declaration.range());
 
     let mut diagnostic = Diagnostic::new(
-        DiagnosticId::new(declaration.full_range().start().bytes()),
+        DiagnosticId::new(declaration.range().start().bytes()),
         DiagnosticKind::BindingConflictingModuleExport,
         SeverityKind::Error,
     )

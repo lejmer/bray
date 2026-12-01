@@ -213,7 +213,7 @@ fn encode_unit<C: ExecutableTemplateEncodeContext>(
 
                     Some((
                         source_namespace,
-                        SourceSpan::new(syntax.source_id(), syntax.full_range()),
+                        SourceSpan::new(syntax.source_id(), syntax.range()),
                         anchor.source_version(),
                     ))
                 }

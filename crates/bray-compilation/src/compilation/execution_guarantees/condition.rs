@@ -511,7 +511,7 @@ impl Compilation {
                 body.result().diagnostics(),
             ]);
 
-            let span = SourceSpan::new(anchor.source_id(), anchor.full_range());
+            let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
             let constants = self.execution_constant_inputs(
                 bound.result().value(),

@@ -367,7 +367,7 @@ impl Compilation {
 
         Ok(Some(bray_source::SourceSpan::new(
             anchor.source_id(),
-            anchor.full_range(),
+            anchor.range(),
         )))
     }
 }
