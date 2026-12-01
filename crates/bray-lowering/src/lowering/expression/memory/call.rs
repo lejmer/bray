@@ -393,7 +393,7 @@ impl Lowerer<'_> {
             )?;
         }
 
-        let completed = self.finish_replacement_cleanup(expression, current, source, &outcome)?;
+        let completed = self.finish_replacement_cleanup(expression, current, source, &outcome, true)?;
 
         self.cleanup_occurrence = previous_occurrence;
 

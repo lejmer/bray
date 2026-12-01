@@ -1269,6 +1269,77 @@ fn assert_frame_admission_retains_capture(source: &str) {
 }
 
 #[test]
+fn caught_replacement_lowers_cancellation_only_on_checked_routes() {
+    // The old value finalizer panics or cancels only when its flags are set. A known clear
+    // cancellation flag leaves only the panic route, which stops at the catch. The checker
+    // then plans no cleanup for the scopes outside the catch on this exit.
+    let compilation = compilation(
+        r#"
+        module app;
+        struct Guard
+        {
+            cancel: bool = false;
+            fail: bool = false;
+
+            finalize()
+            {
+                if self.fail
+                {
+                    panic("old value finalizer");
+                }
+
+                if self.cancel
+                {
+                    let outcome: RunResult<unit> = Cancelled;
+
+                    try outcome;
+                }
+            }
+        }
+        struct Slot { mut value: Guard; }
+        func replace(pos cancel: bool)
+        {
+            let mut slot: Slot = Slot { value = Guard { cancel = cancel, fail = true } };
+
+            let caught: Result<unit, PanicReport> = catch
+            {
+                slot.value = Guard {};
+
+                yield unit;
+            };
+        }
+        func replace_clear()
+        {
+            let mut slot: Slot = Slot { value = Guard { fail = true } };
+
+            let caught: Result<unit, PanicReport> = catch
+            {
+                slot.value = Guard {};
+
+                yield unit;
+            };
+        }
+        "#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+    for (name, cancels) in [("replace", true), ("replace_clear", false)] {
+        let lowered = compilation
+            .lowered_unit(source_function_body_key(&compilation, name))
+            .unwrap_or_else(|error| panic!("{name} must lower: {error:?}"));
+
+        let propagates = lowered_mir(&lowered).blocks().iter().any(|block| {
+            matches!(block.terminator().kind(), MirTerminatorKind::PropagateCancellation { .. })
+        });
+
+        assert_eq!(propagates, cancels, "{name}");
+    }
+}
+
+#[test]
 fn caught_construction_lowers_only_its_checked_failure_routes() {
     // The constructor's contract reports only panics. Its panic stops at the catch, so the
     // checker plans no cleanup for the function body on this exit.
