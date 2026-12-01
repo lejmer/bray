@@ -1040,6 +1040,65 @@ fn declared_scoped_results_type_body_yields_from_the_success_payload() {
 }
 
 #[test]
+fn suspending_scoped_results_publish_descriptor_retirements() {
+    let compilation = compilation(
+        r#"
+        module app;
+        struct Failure
+        {
+            marker: usize;
+            pending: Future<unit>;
+        }
+        struct Capability
+        {
+            outcome: Result<unit, Failure>;
+        }
+        async func pending() {}
+        struct AsyncScope
+        {
+            entry: Result<Capability, Failure>;
+            async consume enter() -> Result<Capability, Failure>
+            {
+                await pending();
+                return self.entry;
+            }
+            async exit(pos capability: Capability) -> Result<unit, Failure>
+            {
+                await pending();
+                return capability.outcome;
+            }
+        }
+        async func run(pos entry: Result<Capability, Failure>, pos scoped: bool)
+        {
+            let result: Result<i32, Failure> = if scoped
+            {
+                let scope = AsyncScope { entry = entry };
+
+                yield with capability = scope
+                {
+                    yield 42;
+                };
+            }
+            else
+            {
+                yield Ok(0);
+            };
+
+            match consume result
+            {
+                case Ok(value) { assert(value == 42 || value == 0); }
+                case Error(_) {}
+            }
+        }
+        "#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(!diagnostics.has_errors(), "{diagnostics:?}");
+}
+
+#[test]
 fn storage_flow_rejects_mutation_without_parameter_authority() {
     let compilation = compilation(concat!(
         "module app;\n",

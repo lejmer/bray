@@ -55,6 +55,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         if let AnalysisOperationKind::ScopedResult(transfer) = operation {
             self.transfer_scoped_result(state, transfer);
+            state.retire_captured_storage(&flow.operation_retirements(point.id(), StorageValueBoundary::Execution, None));
 
             return true;
         }

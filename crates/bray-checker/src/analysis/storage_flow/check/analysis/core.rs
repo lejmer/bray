@@ -948,6 +948,7 @@ where
             }
 
             self.transfer_scoped_storage(state, transfer);
+            self.publish_capture_retirements(state, (operation.id(), None), StorageValueBoundary::Execution);
 
             if self.publish && transfer.source.is_some() {
                 self.completions.record(
