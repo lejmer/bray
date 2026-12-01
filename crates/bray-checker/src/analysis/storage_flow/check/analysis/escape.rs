@@ -111,7 +111,7 @@ where
 
         let target = bray_bound_tree::StorageTarget::storage(bray_bound_tree::StoragePath::root(result));
 
-        state.memory.value_loans(&target).collect()
+        state.held_value_loans(&target).collect()
     }
 
     fn report_escaping_return_references(
