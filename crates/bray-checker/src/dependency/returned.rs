@@ -280,9 +280,11 @@ pub(crate) fn resolved_result_template<C: CheckerRequestContext + ?Sized>(
 
     let template = store.dependency_contract_template_data(template);
 
-    let mut result = super::witness::resolve(request, &template)?;
+    let result = super::witness::resolve(request, &template)?;
+    let recursive = instance.is_some_and(|instance| request.is_recursive_result(instance.definition().callable_symbol()));
+    let mut result = super::invocation::resolve(request, result, recursive)?;
 
-    if template
+    if result
         .effects()
         .iter()
         .any(|effect| matches!(effect, bray_symbols::DependencyStorageEffect::Direct { kind, .. }

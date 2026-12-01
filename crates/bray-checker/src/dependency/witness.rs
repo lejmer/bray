@@ -37,16 +37,58 @@ pub(super) fn deferred_result<C: CheckerRequestContext + ?Sized>(
         .deferred_execution()
         .unwrap_or(call.phase_behaviors().invocation());
 
+    let pending = requirement.map(|requirement| pending_invocation(request, call, instance, requirement));
+
     deferred_outputs(
         request,
         instance,
         requirement,
         roots,
+        pending,
         call.invocation() != bray_symbols::CallableInvocation::Native,
         !body
             .execution_properties()
             .contains(&bray_symbols::ExecutionProperty::Pure),
     )
+}
+
+/// Retains a call whose implementation the caller's types select. A borrowed input
+/// binds the callee's referent to the same reached storage.
+fn pending_invocation<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    call: &SelectedCall,
+    instance: bray_symbols::CallableInstanceData,
+    requirement: bray_symbols::ImplementationRequirementKey,
+) -> bray_symbols::DependencyStorageEffect {
+    let values = request.semantic_values();
+
+    let inputs = call.arguments().iter().map(bray_bound_tree::SelectedInput::Argument)
+        .chain(call.receiver().map(bray_bound_tree::SelectedInput::Receiver))
+        .map(|input| {
+            let root = DependencySubject::root(input.root());
+
+            let routes: std::sync::Arc<[_]> = if matches!(values.type_data(input.ty(values)), bray_symbols::TypeData::Borrow { .. }) {
+                [bray_symbols::DependencyStorageEffect::Indirect {
+                    addressed: true,
+                    reference: root.clone(),
+                    reads: [].into(),
+                    projections: [].into(),
+                    access_type: None,
+                    kind: bray_symbols::DependencyMutationKind::Write,
+                }].into()
+            } else {
+                [].into()
+            };
+
+            (root, routes)
+        })
+        .collect();
+
+    bray_symbols::DependencyStorageEffect::Invocation(std::sync::Arc::new(bray_symbols::DependencyEffectInvocation {
+        callable: values.intern_callable_instance(instance).expect("selected callable belongs to the current semantic store"),
+        requirement,
+        inputs,
+    }))
 }
 
 /// Returns the member that a trait-dispatched call statically selects, with its `Self` context.
@@ -85,6 +127,7 @@ pub(in crate::dependency) fn deferred_outputs<C: CheckerRequestContext + ?Sized>
     instance: bray_symbols::CallableInstanceData,
     requirement: Option<bray_symbols::ImplementationRequirementKey>,
     roots: impl IntoIterator<Item = DependencySubjectRoot>,
+    pending: Option<bray_symbols::DependencyStorageEffect>,
     publishes_reports: bool,
     normal_reports: bool,
 ) -> Result<DependencyContractTemplateData, CheckerQueryError<C::UpstreamError>> {
@@ -116,6 +159,10 @@ pub(in crate::dependency) fn deferred_outputs<C: CheckerRequestContext + ?Sized>
         inputs.iter().cloned(),
         bray_symbols::DependencyCallOutput::Value,
     )]);
+
+    if let Some(pending) = pending {
+        template = template.with_possible_effects([pending]);
+    }
 
     if requirement.is_some()
         || !request

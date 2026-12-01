@@ -865,6 +865,43 @@ impl DependencyContractTemplateData {
         Ok(result)
     }
 
+    /// Replaces each effect on every completion channel and outcome row by its resolution.
+    pub fn try_flat_map_effects<E>(
+        &self,
+        mut map: impl FnMut(&DependencyStorageEffect) -> Result<Vec<DependencyStorageEffect>, E>,
+    ) -> Result<Self, E> {
+        let mut flat_map = |effects: &[DependencyStorageEffect]| -> Result<Vec<_>, E> {
+            let mut mapped = Vec::with_capacity(effects.len());
+
+            for effect in effects {
+                mapped.extend(map(effect)?);
+            }
+
+            Ok(mapped)
+        };
+
+        let captured_values = self.captured_values.iter().map(|row| Ok(row.clone().with_effects(flat_map(&row.effects)?)))
+            .collect::<Result<Vec<_>, E>>()?;
+
+        let failure_outcomes = self.failure_outcomes.as_deref().map(|rows| rows.iter().map(|row| {
+            Ok(super::CapturedFailureOutcome {
+                effects: row.effects.as_deref().map(&mut flat_map).transpose()?.map(sorted_unique_shared_slice),
+                ..row.clone()
+            })
+        }).collect::<Result<Vec<_>, E>>()).transpose()?;
+
+        let effects = self.effects.try_flat_map(|effect| flat_map(std::slice::from_ref(effect)))?;
+
+        Ok(Self {
+            requirements: Arc::clone(&self.requirements),
+            failure_outcomes: failure_outcomes.map(sorted_unique_shared_slice),
+            captured_values: sorted_unique_shared_slice(captured_values),
+            effects,
+            synchronous_cleanup: Arc::clone(&self.synchronous_cleanup),
+            normal_completion: self.normal_completion,
+        })
+    }
+
     /// Enumerates requirements in every output of this callable.
     pub fn all_requirements(&self) -> impl Iterator<Item = &DependencyRequirement> {
         self.requirements

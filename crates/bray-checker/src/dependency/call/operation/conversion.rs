@@ -281,6 +281,9 @@ fn project_effect(
             // A uniform array summary cannot select one runtime element. Use the
             // existing unresolved-alias meaning, never a path in the element type.
             .unwrap_or_else(|| DependencyStorageEffect::unresolved(*kind, *access_type)),
+        DependencyStorageEffect::Invocation(invocation) => {
+            invocation.map_routes(|route| project_effect(route, ordinal, shape))
+        }
         DependencyStorageEffect::UnboundedMutation { .. }
         | DependencyStorageEffect::Atomic
         | DependencyStorageEffect::Escape

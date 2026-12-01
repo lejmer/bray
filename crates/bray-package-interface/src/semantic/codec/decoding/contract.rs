@@ -204,6 +204,39 @@ fn decode_dependency_effect(
 
             retirement.with_retirement_discharges(discharged.into())
         }
+        11 if admit_prefix => {
+            let callable = crate::InterfaceCallableInstanceId::new(read_u32(reader)?);
+
+            let requirement = (
+                crate::InterfaceTypeId::new(read_u32(reader)?),
+                crate::InterfaceTraitApplicationId::new(read_u32(reader)?),
+            );
+
+            let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
+            let mut inputs = context.allocate_items(reader, count)?;
+
+            for _ in 0..count {
+                let root = decode_dependency_subject(reader, limits, context)?;
+                let route_count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
+                let mut routes = context.allocate_items(reader, route_count)?;
+
+                for _ in 0..route_count {
+                    let route = decode_dependency_effect(reader, limits, context, false)?;
+
+                    if !matches!(route, DependencyStorageEffect::Indirect { .. }) {
+                        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency));
+                    }
+
+                    routes.push(route);
+                }
+
+                inputs.push((root, routes.into()));
+            }
+
+            DependencyStorageEffect::Invocation(std::sync::Arc::new(bray_symbols::DependencyEffectInvocation {
+                callable, requirement, inputs: inputs.into(),
+            }))
+        }
         7 => {
             let kind = decode_mutation(reader)?;
             let access_type = read_optional_u32(reader)?.map(crate::InterfaceTypeId::new);
@@ -1119,6 +1152,36 @@ mod tests {
 
             assert!(super::decode_predicate_summary(&mut WireReader::new(&bytes)).is_err());
         }
+    }
+
+    #[test]
+    fn pending_invocation_effects_round_trip_with_their_input_routes() {
+        let route = bray_symbols::DependencyStorageEffect::Indirect {
+            addressed: false,
+            reference: InterfaceDependencySubject::new(InterfaceDependencySubjectRoot::Parameter(SymbolOrdinal::new(1)), []),
+            reads: [].into(),
+            projections: [crate::InterfaceDependencyProjection::AnyElement].into(),
+            kind: bray_symbols::DependencyMutationKind::Write,
+            access_type: None,
+        };
+
+        let effect = crate::InterfaceStorageEffect::Invocation(std::sync::Arc::new(bray_symbols::DependencyEffectInvocation {
+            callable: crate::InterfaceCallableInstanceId::new(2),
+            requirement: (crate::InterfaceTypeId::new(3), crate::InterfaceTraitApplicationId::new(4)),
+            inputs: [(InterfaceDependencySubject::new(InterfaceDependencySubjectRoot::Receiver, []), [route].into())].into(),
+        }));
+
+        let mut encoder = crate::wire::WireEncoder::new();
+
+        crate::semantic::codec::encoding::contract::encode_dependency_effects(&mut encoder, std::slice::from_ref(&effect));
+
+        let limits = InterfaceValidationLimits::default();
+        let mut reader = WireReader::new(encoder.bytes());
+        let mut context = SemanticDecodeContext::new(limits);
+
+        assert_eq!(super::decode_dependency_effects(&mut reader, limits, &mut context), Ok(vec![effect]));
+
+        reader.finish().expect("a pending invocation consumes its complete encoding");
     }
 
     fn decode_storage_words(

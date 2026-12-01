@@ -33,6 +33,18 @@ pub(in crate::semantic::codec) fn encode_dependency_effects(
 
 fn encode_dependency_effect(encoder: &mut WireEncoder, effect: &crate::InterfaceStorageEffect) {
     match effect {
+        DependencyStorageEffect::Invocation(invocation) => {
+            encoder.write_u32(11);
+            encoder.write_u32(invocation.callable.raw());
+            encoder.write_u32(invocation.requirement.0.raw());
+            encoder.write_u32(invocation.requirement.1.raw());
+            write_count(encoder, invocation.inputs.len());
+
+            for (root, routes) in invocation.inputs.iter() {
+                encode_dependency_subject(encoder, root);
+                encode_dependency_effects(encoder, routes);
+            }
+        }
         DependencyStorageEffect::OrderedRetirement { retirement, discharged } => {
             encoder.write_u32(10);
             encode_dependency_effect(encoder, retirement);

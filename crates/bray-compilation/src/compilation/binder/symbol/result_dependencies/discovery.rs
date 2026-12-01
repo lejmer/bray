@@ -191,16 +191,60 @@ fn discovered_callees(
         .bound_unit_with_cancellation(key, context.cancellation)
         .map_err(binder_error)?;
 
-    Ok(Some(
-        body_callees(
-            context.semantic_values(),
-            bound.result().value(),
-            behavior.result().value(),
-            prepared.result().value(),
-            expressions.result().value(),
-        )
-        .collect(),
-    ))
+    let mut callees = body_callees(
+        context.semantic_values(),
+        bound.result().value(),
+        behavior.result().value(),
+        prepared.result().value(),
+        expressions.result().value(),
+    )
+    .collect::<Vec<_>>();
+
+    callees.extend(witness_members(context, expressions.result().value())?);
+
+    Ok(Some(callees))
+}
+
+/// Members that a selected callee's pending trait calls can select through the call's
+/// implementation witnesses. Their summaries bind into this body's call contracts.
+fn witness_members(
+    context: &CompilationBindingContext<'_>,
+    expressions: &bray_bound_tree::CheckedExpressionSemantics,
+) -> BindingQueryResult<Vec<ResultDependencyOwner>> {
+    let values = context.semantic_values();
+
+    let witnesses = expressions.selections().entries().iter()
+        .filter_map(|entry| match entry.selection() {
+            bray_bound_tree::SemanticSelection::Call(call) => Some(call),
+            _ => None,
+        })
+        .flat_map(|call| call.dispatch_implementation().into_iter()
+            .chain(call.resolution().implementation_witnesses().iter().copied()))
+        .collect::<BTreeSet<_>>();
+
+    let mut members = Vec::new();
+
+    for witness in witnesses {
+        let implementation = values.implementation_instance_data(witness).definition();
+
+        let fulfillments = crate::compilation::implementation::implementation_fulfillments(context, implementation)
+            .map_err(binder_error)?;
+
+        members.extend(fulfillments.callables.iter().map(|member| ResultDependencyOwner::Declaration(AnySymbolId::from(*member))));
+
+        // An omitted member selects the trait's default body.
+        let requirement = crate::compilation::implementation::implementation_instance_requirement(context, witness)
+            .map_err(binder_error)?;
+
+        let definition = values.trait_application_data(requirement.trait_application()).definition();
+
+        if let Some(declaration) = context.symbols().trait_symbol(definition) {
+            members.extend(declaration.callable_members().iter()
+                .map(|member| ResultDependencyOwner::Declaration(AnySymbolId::from(*member))));
+        }
+    }
+
+    Ok(members)
 }
 
 pub(super) fn body_key(

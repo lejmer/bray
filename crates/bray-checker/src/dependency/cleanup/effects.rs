@@ -237,6 +237,16 @@ fn expand_region<C: CheckerRequestContext + ?Sized>(
     expand(request, shapes, &value, active, &mut effects, resolve)?;
 
     for effect in effects {
+        if let Effect::Invocation(invocation) = &effect {
+            // A region bound has no route to the disposed value's referents.
+            resolved.push(invocation.map_routes(|route| match route {
+                Effect::Indirect { reference, .. } if reference.subject_root() == DependencySubjectRoot::Result => Effect::Unknown,
+                route => route.clone(),
+            }));
+
+            continue;
+        }
+
         let kind = match effect.retirement_parts().0 {
             Effect::Direct { subject, kind, .. } if subject.subject_root() == DependencySubjectRoot::Result => Some(*kind),
             Effect::Indirect { reference, kind, .. } if reference.subject_root() == DependencySubjectRoot::Result => Some(*kind),
@@ -291,6 +301,7 @@ fn project_captured_child(scope: &Effect, effect: Effect, include_inline: bool) 
             (*kind, *access_type, external)
         }
         Effect::Indirect { reference, kind, access_type, .. } if captures(reference.subject_root()) => (*kind, *access_type, true),
+        Effect::Invocation(invocation) => return Some(invocation.map_routes(|route| project_call_effect(scope, route, captures))),
         _ => return Some(effect),
     };
 
@@ -409,6 +420,7 @@ fn project_call_effect(scope: &Effect, effect: &Effect, uses_scope: fn(Dependenc
         // An unresolved escape retains the cleanup scope. An unknown performed
         // effect has no typed disposal to specialize again.
         Effect::Escape if !matches!(scope, Effect::UnboundedMutation { .. }) => scope.clone(),
+        Effect::Invocation(invocation) => invocation.map_routes(|route| project_call_effect(scope, route, uses_scope)),
         effect => effect.clone(),
     };
 

@@ -194,68 +194,73 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         retain_inputs: bool,
         (occurrence, mut prefix): (BoundExecutionSite, Option<&mut EffectPrefix>),
     ) -> ResolvedEscapes {
-        let all_inputs = retain_inputs
-            || effects.is_none_or(|effects| {
-                effects
-                    .iter()
-                    .any(|effect| matches!(effect, Effect::Escape(_) | Effect::BorrowedReach(_)))
+        // A pending invocation publishes its own input escapes once its member is selected.
+        let regions = |pending: bool| {
+            let selected = effects.into_iter().flatten()
+                .filter(move |effect| pending || !matches!(effect, Effect::Invocation { .. }));
+
+            let all_inputs = retain_inputs
+                || effects.is_none()
+                || selected.clone().any(|effect| matches!(effect, Effect::Escape(_) | Effect::BorrowedReach(_) | Effect::Invocation { .. }));
+
+            let targets = selected.clone()
+                .flat_map(Effect::escape_regions)
+                .cloned()
+                .map(|target| (target, bray_symbols::DependencyReferenceKind::Address))
+                .chain(roots.classified().filter(move |_| all_inputs))
+                .chain(
+                    selected.clone().flat_map(|effect| Effect::borrowed_reach_regions(std::slice::from_ref(effect)))
+                        .cloned()
+                        .map(|target| (target, bray_symbols::DependencyReferenceKind::Borrow)),
+                );
+
+            // Cleanup can publish references stored in the disposed value. Its own
+            // receiver address remains governed by the terminal receiver contract.
+            let cleanup_references = selected.flat_map(|effect| {
+                match effect {
+                    Effect::Mutation {
+                        footprint: target,
+                        kind,
+                        ..
+                    } if kind.cleanup_type().is_some() => Some(
+                        matches!(kind, DependencyMutationKind::Cleanup(_))
+                            .then_some((
+                                target.clone(),
+                                bray_symbols::DependencyReferenceKind::Address,
+                            ))
+                            .into_iter()
+                            .chain(memory.contained_reference_regions(target)),
+                    ),
+                    _ => None,
+                }
+                .into_iter()
+                .flatten()
             });
 
-        let targets = effects
-            .into_iter()
-            .flatten()
-            .flat_map(Effect::escape_regions)
-            .cloned()
-            .map(|target| (target, bray_symbols::DependencyReferenceKind::Address))
-            .chain(roots.classified().filter(|_| all_inputs))
-            .chain(
-                Effect::borrowed_reach_regions(effects.unwrap_or_default())
-                    .cloned()
-                    .map(|target| (target, bray_symbols::DependencyReferenceKind::Borrow)),
-            );
-
-        // Cleanup can publish references stored in the disposed value. Its own
-        // receiver address remains governed by the terminal receiver contract.
-        let cleanup_references = effects.into_iter().flatten().flat_map(|effect| {
-            match effect {
-                Effect::Mutation {
-                    footprint: target,
-                    kind,
-                    ..
-                } if kind.cleanup_type().is_some() => Some(
-                    matches!(kind, DependencyMutationKind::Cleanup(_))
-                        .then_some((
-                            target.clone(),
-                            bray_symbols::DependencyReferenceKind::Address,
-                        ))
-                        .into_iter()
-                        .chain(memory.contained_reference_regions(target)),
+            ReachedReferenceRegions::new(
+                targets.chain(cleanup_references).chain(
+                    Effect::captured_cleanup_reference_regions(effects.unwrap_or_default())
+                        .map(|(target, kind)| (target.clone(), kind)),
                 ),
-                _ => None,
-            }
-            .into_iter()
-            .flatten()
-        });
+            )
+        };
 
-        let roots = ReachedReferenceRegions::new(
-            targets.chain(cleanup_references).chain(
-                Effect::captured_cleanup_reference_regions(effects.unwrap_or_default())
-                    .map(|(target, kind)| (target.clone(), kind)),
-            ),
-        );
+        let published = regions(false);
 
         // A possible alias inside this body is not an unconditional raw-address
         // publication. Retain both safe-borrow operands and published raw operands
         // so callers resolve the effect using their actual storage.
-        let borrowed = roots.classified().filter_map(|(target, kind)| {
+        let borrowed = published.classified().filter_map(|(target, kind)| {
             (kind == bray_symbols::DependencyReferenceKind::Borrow).then_some(target)
         });
 
         let portable = memory
-            .escape_roots(roots.classified(), Some(occurrence))
+            .escape_roots(published.classified(), Some(occurrence))
             .into_iter()
             .chain(borrowed)
             .collect::<std::collections::BTreeSet<_>>();
+
+        let roots = regions(true);
 
         for target in portable {
             self.record_target_effect(

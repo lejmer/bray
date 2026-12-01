@@ -1080,7 +1080,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 && !effects.iter().any(|effect| {
                     matches!(
                         effect,
-                        Effect::Unknown | Effect::UnboundedMutation { ambient: false, .. }
+                        Effect::Unknown | Effect::Invocation { .. } | Effect::UnboundedMutation { ambient: false, .. }
                     ) && !effect.preserves_storage_lifetimes()
                 });
 

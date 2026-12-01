@@ -1429,6 +1429,8 @@ mod tests {
         for (execution, call) in [
             ("", "value.reset()"),
             ("async ", "await value.reset_async()"),
+            ("", "value.forward()"),
+            ("async ", "await value.forward_async()"),
         ] {
             let source = format!(
                 r#"
@@ -1436,6 +1438,10 @@ mod tests {
 
                 trait Reset
                 {{
+                    mut func step() -> Result<unit, bool>;
+
+                    mut async func step_async() -> Result<unit, bool>;
+
                     mut func reset() -> Result<unit, bool>
                     {{
                         return Ok(unit);
@@ -1444,6 +1450,16 @@ mod tests {
                     mut async func reset_async() -> Result<unit, bool>
                     {{
                         return Ok(unit);
+                    }}
+
+                    mut func forward() -> Result<unit, bool>
+                    {{
+                        return self.step();
+                    }}
+
+                    mut async func forward_async() -> Result<unit, bool>
+                    {{
+                        return await self.step_async();
                     }}
                 }}
 
@@ -1473,7 +1489,18 @@ mod tests {
                     }}
                 }}
 
-                impl ValueReset = Value(Reset) {{}}
+                impl ValueReset = Value(Reset)
+                {{
+                    mut func step() -> Result<unit, bool>
+                    {{
+                        return Ok(unit);
+                    }}
+
+                    mut async func step_async() -> Result<unit, bool>
+                    {{
+                        return Ok(unit);
+                    }}
+                }}
 
                 extern func opaque();
 
@@ -1493,6 +1520,82 @@ mod tests {
                 "{source}: {:?}",
                 compilation.check_diagnostics()
             );
+        }
+    }
+
+    #[test]
+    fn selected_trait_default_calls_keep_the_selected_member_writes() {
+        for (step, valid) in [("", true), ("self.open = true;", false)] {
+            let source = format!(
+                r#"
+                module app;
+
+                trait Step
+                {{
+                    mut func step();
+
+                    mut func forward()
+                    {{
+                        self.step();
+                    }}
+                }}
+
+                struct Value
+                {{
+                    mut open: bool;
+
+                    finalize() -> Result<unit, bool>
+                        when(!self.open)
+                        {{
+                            executes(pure, total)
+                            ensures(result matches Ok(_))
+                        }}
+                    {{
+                        if self.open
+                        {{
+                            return Error(true);
+                        }}
+
+                        return Ok(unit);
+                    }}
+
+                    mut func close()
+                        ensures(!self.open)
+                    {{
+                        self.open = false;
+                    }}
+                }}
+
+                impl ValueStep = Value(Step)
+                {{
+                    mut func step()
+                    {{
+                        {step}
+                    }}
+                }}
+
+                func root(pos mut value: Value)
+                {{
+                    value.close();
+                    value.forward();
+                }}
+            "#
+            );
+
+            let compilation = compilation(&source);
+
+            if valid {
+                assert!(
+                    !compilation.check_diagnostics().has_errors(),
+                    "{source}: {:?}",
+                    compilation.check_diagnostics()
+                );
+            } else {
+                bray_testing::assert_goal_state_diagnostic_kind(
+                    compilation.check_diagnostics(),
+                    bray_diagnostics::DiagnosticKind::CheckingUnresolvedFinalization,
+                );
+            }
         }
     }
 

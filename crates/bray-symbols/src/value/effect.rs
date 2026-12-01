@@ -203,7 +203,7 @@ impl<Effect> DependencyEffectOutcomes<Effect> {
     }
 }
 
-impl<Subject, Projection, Type> DependencyEffectOutcomes<DependencyStorageEffect<Subject, Projection, Type>> {
+impl<Subject, Projection, Type, Callable, Requirement> DependencyEffectOutcomes<DependencyStorageEffect<Subject, Projection, Type, Callable, Requirement>> {
     /// Whether normal execution changes no storage beyond admitted input ownership.
     pub fn preserves_storage_on_normal_return(&self) -> bool {
         self.normal.iter().all(DependencyStorageEffect::preserves_storage)
@@ -281,7 +281,12 @@ pub enum DependencyStorageEffect<
     Subject = DependencySubject,
     Projection = DependencyProjection,
     Type = super::TypeId,
+    Callable = crate::CallableInstanceId,
+    Requirement = crate::ImplementationRequirementKey,
 > {
+    /// The transitions of a trait member whose implementation is selected only by the
+    /// caller's types. Selection replaces it with that member's effects through these routes.
+    Invocation(Arc<DependencyEffectInvocation<Subject, Projection, Type, Callable, Requirement>>),
     /// A retirement and the typed discharges that precede it.
     OrderedRetirement {
         /// Actual captured operand, using the same route as other effects.
@@ -337,7 +342,53 @@ pub enum DependencyStorageEffect<
     },
 }
 
-impl<Subject, Projection, Type> DependencyStorageEffect<Subject, Projection, Type> {
+/// A trait member call retained until the caller's types select its implementation.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct DependencyEffectInvocation<
+    Subject = DependencySubject,
+    Projection = DependencyProjection,
+    Type = super::TypeId,
+    Callable = crate::CallableInstanceId,
+    Requirement = crate::ImplementationRequirementKey,
+> {
+    /// The trait member and its generic substitution.
+    pub callable: Callable,
+    /// The implemented subject and trait application that select the member.
+    pub requirement: Requirement,
+    /// Each callee input root with the routes through which entry values reach its referent.
+    /// A route is the indirect write that a write through the whole referent would perform.
+    pub inputs: Arc<[(Subject, Arc<[DependencyStorageEffect<Subject, Projection, Type, Callable, Requirement>]>)]>,
+}
+
+impl<Subject: Clone, Projection, Type, Callable: Clone, Requirement: Clone> DependencyEffectInvocation<Subject, Projection, Type, Callable, Requirement> {
+    /// Re-expresses each input route. An input with a route that is no longer indirect loses
+    /// its binding, so the member's effects on that input remain possible on every input.
+    pub fn map_routes(
+        &self,
+        mut route: impl FnMut(&DependencyStorageEffect<Subject, Projection, Type, Callable, Requirement>)
+            -> DependencyStorageEffect<Subject, Projection, Type, Callable, Requirement>,
+    ) -> DependencyStorageEffect<Subject, Projection, Type, Callable, Requirement> {
+        let inputs = self.inputs.iter().map(|(root, routes)| {
+            let mapped = routes.iter().map(&mut route).collect::<Vec<_>>();
+
+            let routes = if mapped.iter().all(|route| matches!(route, DependencyStorageEffect::Indirect { .. })) {
+                mapped.into()
+            } else {
+                Arc::from([])
+            };
+
+            (root.clone(), routes)
+        }).collect();
+
+        DependencyStorageEffect::Invocation(Arc::new(Self {
+            callable: self.callable.clone(),
+            requirement: self.requirement.clone(),
+            inputs,
+        }))
+    }
+}
+
+impl<Subject, Projection, Type, Callable, Requirement> DependencyStorageEffect<Subject, Projection, Type, Callable, Requirement> {
     /// Returns the actual mutation and any discharges established before it.
     pub fn retirement_parts(&self) -> (&Self, &[Self]) {
         match self {
@@ -367,35 +418,54 @@ impl<Subject, Projection, Type> DependencyStorageEffect<Subject, Projection, Typ
     }
 
     /// Translates an effect without changing its captured reads, precision or transition kind.
-    pub fn try_map<C, S, P, T, E>(
+    pub fn try_map<C, S, P, T, K, R, E>(
         &self,
         context: &mut C,
         mut subject: impl FnMut(&mut C, &Subject) -> Result<S, E>,
         mut projections: impl FnMut(&mut C, &[Projection]) -> Result<Arc<[P]>, E>,
         mut ty: impl FnMut(&mut C, Type) -> Result<T, E>,
-    ) -> Result<DependencyStorageEffect<S, P, T>, E>
+        mut callable: impl FnMut(&mut C, &Callable) -> Result<K, E>,
+        mut requirement: impl FnMut(&mut C, &Requirement) -> Result<R, E>,
+    ) -> Result<DependencyStorageEffect<S, P, T, K, R>, E>
     where Type: Copy {
         let (effect, discharged) = self.retirement_parts();
 
-        let mut map = |effect: &Self| effect.try_map_route(context, &mut subject, &mut projections, &mut ty);
+        let mut map = |effect: &Self| effect.try_map_route(context, &mut subject, &mut projections, &mut ty, &mut callable, &mut requirement);
         let mapped = map(effect)?;
         let discharged = discharged.iter().map(map).collect::<Result<Vec<_>, E>>()?;
 
         Ok(mapped.with_retirement_discharges(discharged.into()))
     }
 
-    fn try_map_route<C, S, P, T, E>(
+    fn try_map_route<C, S, P, T, K, R, E>(
         &self,
         context: &mut C,
         subject: &mut impl FnMut(&mut C, &Subject) -> Result<S, E>,
         projections: &mut impl FnMut(&mut C, &[Projection]) -> Result<Arc<[P]>, E>,
         ty: &mut impl FnMut(&mut C, Type) -> Result<T, E>,
-    ) -> Result<DependencyStorageEffect<S, P, T>, E>
+        callable: &mut impl FnMut(&mut C, &Callable) -> Result<K, E>,
+        requirement: &mut impl FnMut(&mut C, &Requirement) -> Result<R, E>,
+    ) -> Result<DependencyStorageEffect<S, P, T, K, R>, E>
     where Type: Copy {
         use DependencyStorageEffect as Effect;
 
         Ok(match self {
             Self::OrderedRetirement { .. } => unreachable!("retirement has only one discharge prefix"),
+            Self::Invocation(invocation) => {
+                let inputs = invocation.inputs.iter().map(|(root, routes)| {
+                    let routes = routes.iter()
+                        .map(|route| route.try_map_route(context, subject, projections, ty, callable, requirement))
+                        .collect::<Result<Arc<[_]>, E>>()?;
+
+                    Ok((subject(context, root)?, routes))
+                }).collect::<Result<Arc<[_]>, E>>()?;
+
+                Effect::Invocation(Arc::new(DependencyEffectInvocation {
+                    callable: callable(context, &invocation.callable)?,
+                    requirement: requirement(context, &invocation.requirement)?,
+                    inputs,
+                }))
+            }
             Self::Atomic => Effect::Atomic,
             Self::Ambient => Effect::Ambient,
             Self::Unknown => Effect::Unknown,
@@ -480,15 +550,23 @@ impl<Subject, Projection, Type> DependencyStorageEffect<Subject, Projection, Typ
             | Self::UnboundedMutation { kind: DependencyMutationKind::Discharge(_), .. } => false,
             Self::Indirect { reads, projections, .. } => reads.is_sorted()
                 && reads.last().is_none_or(|index| (*index as usize) <= projections.len()),
+            Self::Invocation(invocation) => invocation.inputs.iter().flat_map(|(_, routes)| routes.iter())
+                .all(|route| matches!(route, Self::Indirect { .. }) && route.is_valid_route()),
             _ => true,
         }
     }
 
-    /// The effect's route and any exact typed discharges carried with it.
+    /// The effect's route, any exact typed discharges carried with it, and the input
+    /// routes of a pending invocation.
     pub fn routes(&self) -> impl Iterator<Item = &Self> {
         let (effect, discharged) = self.retirement_parts();
 
-        std::iter::once(effect).chain(discharged)
+        let inputs = match effect {
+            Self::Invocation(invocation) => invocation.inputs.as_ref(),
+            _ => &[],
+        };
+
+        std::iter::once(effect).chain(discharged).chain(inputs.iter().flat_map(|(_, routes)| routes.iter()))
     }
 
     /// Entry slots needed to bind the effect and its definite discharges.
@@ -534,9 +612,10 @@ impl<Subject, Projection, Type> DependencyStorageEffect<Subject, Projection, Typ
         [Self::Ambient, Self::Escape]
     }
 
-    /// The broad fallback for a callable without checked normal effect rows.
+    /// The broad fallback for a callable without checked normal effect rows, including a callee
+    /// whose implementation is not yet selected.
     pub const fn is_opaque_call_fallback(&self) -> bool {
-        matches!(self, Self::Unknown | Self::Ambient | Self::Escape)
+        matches!(self, Self::Unknown | Self::Ambient | Self::Escape | Self::Invocation(_))
     }
 
     /// Describes a transition whose particular storage target is unresolved.
@@ -577,7 +656,7 @@ impl<Type> DependencyMutationKind<Type> {
     }
 }
 
-impl<Subject: Ord, Projection: Ord, Type: Ord> DependencyStorageEffect<Subject, Projection, Type> {
+impl<Subject: Ord, Projection: Ord, Type: Ord, Callable: Ord, Requirement: Ord> DependencyStorageEffect<Subject, Projection, Type, Callable, Requirement> {
     /// Normalizes possible effects while retaining known transitions beside opaque effects.
     pub fn normalize(effects: impl IntoIterator<Item = Self>) -> Arc<[Self]> {
         let mut effects = effects.into_iter().collect::<Vec<_>>();
