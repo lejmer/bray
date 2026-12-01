@@ -82,7 +82,7 @@ fn infer_reachable_results(
     }
 
     if let Some(result) = source_summary(context, root.into_any())? {
-        return Ok(result);
+        return replaceable_body_summary(context, root, result);
     }
 
     let allocation = if crate::compilation::standard_library::recognized_declaration(
@@ -137,6 +137,41 @@ fn infer_reachable_results(
         .expect("declared result dependency template satisfies the semantic store contract");
 
     Ok(DiagnosticResult::new(template, DiagnosticBag::new()))
+}
+
+/// A runtime provider can replace a platform service's standard-library body at product
+/// formation. The role contract bounds the provider's effects like the body's, but callers
+/// cannot learn the body's results.
+fn replaceable_body_summary(
+    context: &CompilationBindingContext<'_>,
+    root: CallableSymbolId,
+    summary: DiagnosticResult<DependencyContractTemplateId>,
+) -> BindingQueryResult<DiagnosticResult<DependencyContractTemplateId>> {
+    let CallableSymbolId::Function(function) = root else {
+        return Ok(summary);
+    };
+
+    let role = crate::compilation::foreign::platform::platform_service_role(
+        context.compilation(),
+        function,
+    )
+    .map_err(binder_error)?;
+
+    if role.is_none() {
+        return Ok(summary);
+    }
+
+    let values = context.semantic_values();
+    let body = values.dependency_contract_template_data(*summary.value());
+
+    let template = values
+        .intern_dependency_contract_template(
+            bray_symbols::DependencyContractTemplateData::new(body.requirements().iter().cloned())
+                .with_possible_effects(body.effects().iter().cloned()),
+        )
+        .expect("platform service result contract retains its body identities");
+
+    Ok(DiagnosticResult::new(template, summary.diagnostics().clone()))
 }
 
 pub(in crate::compilation) fn expression_result_dependencies(
