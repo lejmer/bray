@@ -38,18 +38,16 @@ trusted func main() uses(manual_alloc)
 
 #[test]
 fn unavailable_memory_operations_publish_structured_target_diagnostics() {
-    let compilation = compilation_with_target_operations(
-        r#"module app;
+    let source = r#"module app;
 
 using core.memory;
 func main()
 {
     let pointer = core.memory.null<i32>();
 }
-"#,
-        false,
-        false,
-    );
+"#;
+
+    let compilation = compilation_with_target_operations(source, false, false);
 
     let operations = match compilation.memory_operations(source_callable_body_key(&compilation)) {
         Ok(operations) => operations,
@@ -70,6 +68,9 @@ func main()
         diagnostic.kind(),
         DiagnosticKind::CheckingTargetMemoryOperationUnavailable
     );
+
+    // The span covers the operation name, its generic arguments and its arguments.
+    assert!(span_text(source, diagnostic.primary_span()).ends_with("null<i32>()"));
 
     assert_goal_state_diagnostic_kind(
         operations.diagnostics(),
@@ -180,8 +181,7 @@ trusted func main() uses(manual_alloc, raw_memory, unchecked_init)
 
 #[test]
 fn invalidated_memory_reports_every_branch_deallocation_origin() {
-    let compilation = compilation_with_target_operations(
-        r#"trusted module app;
+    let source = r#"trusted module app;
 
 using core.memory;
 trusted func main(pos condition: bool) uses(manual_alloc, raw_memory, unchecked_init)
@@ -199,10 +199,9 @@ trusted func main(pos condition: bool) uses(manual_alloc, raw_memory, unchecked_
     }
     trusted core.memory.write<u8>(pointer, 1);
 }
-"#,
-        true,
-        true,
-    );
+"#;
+
+    let compilation = compilation_with_target_operations(source, true, true);
 
     let flow = compilation
         .storage_flow(source_callable_body_key(&compilation))
@@ -229,6 +228,17 @@ trusted func main(pos condition: bool) uses(manual_alloc, raw_memory, unchecked_
     assert_eq!(origins.len(), 2, "{diagnostic:#?}");
     assert_eq!(allocations.len(), 1, "{diagnostic:#?}");
     assert_ne!(origins[0].span(), origins[1].span());
+
+    // Each span covers the operation name as well as its arguments.
+    assert!(span_text(source, diagnostic.primary_span()).ends_with("write<u8>(pointer, 1)"));
+    assert!(span_text(source, Some(allocations[0].span())).ends_with("allocate(bytes = 1, align = 1)"));
+
+    for origin in origins {
+        assert!(
+            span_text(source, Some(origin.span()))
+                .ends_with("deallocate(pointer = pointer, bytes = 1, align = 1)")
+        );
+    }
 
     assert_goal_state_diagnostic_kind(
         flow.diagnostics(),
@@ -825,4 +835,12 @@ fn cleanup_without_external_mutation_preserves_raw_initialization() {
             .status(),
         bray_bound_tree::MemoryOperationStatus::Valid
     );
+}
+
+fn span_text(source: &str, span: Option<bray_source::SourceSpan>) -> &str {
+    let range = span.expect("the diagnostic has a source span").range();
+    let start = usize::try_from(range.start().bytes()).expect("test offsets fit in usize");
+    let end = usize::try_from(range.end().bytes()).expect("test offsets fit in usize");
+
+    &source[start..end]
 }

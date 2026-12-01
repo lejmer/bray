@@ -17,7 +17,7 @@ use bray_symbols::{
 };
 
 use super::classification::classify_operation;
-use crate::diagnostic::{diagnostic_id, expression_span};
+use crate::diagnostic::{diagnostic_id, expression_extent_span};
 use crate::unit::assert_unit_inputs;
 use crate::{CheckerOutcome, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
 
@@ -83,7 +83,7 @@ where
                 continue;
             };
 
-            let span = expression_span(request, entry.expression());
+            let span = expression_extent_span(request, entry.expression());
 
             crate::memory_diagnostics::add_target_memory_operation_unavailable(
                 span,
@@ -147,7 +147,7 @@ where
                     );
                 };
 
-                let span = expression_span(request, entry.expression());
+                let span = expression_extent_span(request, entry.expression());
 
                 diagnostics.add(
                     Diagnostic::new(
@@ -177,7 +177,7 @@ where
             };
 
             if let Some(problem) = problem {
-                let span = expression_span(request, entry.expression());
+                let span = expression_extent_span(request, entry.expression());
 
                 diagnostics.add(
                     Diagnostic::new(

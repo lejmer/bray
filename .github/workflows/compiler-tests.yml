@@ -3,8 +3,11 @@ name: Compiler tests
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore:
-      - 'docs/**'
+    paths:
+      - '**'
+      - '!docs/**'
+      # The parser readiness audit checks this grammar against the parser coverage fixture.
+      - 'docs/language/syntax-grammar.ebnf'
   schedule:
     - cron: '23 1 * * *'
   workflow_dispatch:
@@ -171,9 +174,15 @@ jobs:
       - name: Enter the MSVC developer environment
         if: ${{ runner.os == 'Windows' }}
         uses: ilammy/msvc-dev-cmd@v1
+      # Checks the parser, semantic, diagnostic, lowering, memory, code generation, emission and
+      # linker coverage fixtures against the source tree. The audits need the full task runner,
+      # which this job builds for the smoke tests, and take seconds once it is built.
+      - name: Run readiness audits
+        run: cargo run --profile ci --bin xtask -- readiness
       # Builds, links and runs the Bray runtime products and the native execution fixtures, and
       # fails on Linux when the release hello world is larger than its Rust peer.
       - name: Run runtime artifact smoke tests
+        if: ${{ !cancelled() }}
         run: cargo run --profile ci --bin xtask -- runtime-artifact smoke-test
 
   # Builds and runs every performance workload once on each supported CI host for nightly and

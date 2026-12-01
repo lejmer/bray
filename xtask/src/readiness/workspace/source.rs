@@ -453,12 +453,15 @@ pub(super) fn asserted_diagnostic_kinds(block: &syn::Block) -> BTreeSet<String> 
 }
 
 #[derive(Default)]
-struct DiagnosticAssertionCollector {
+struct DiagnosticAssertionCollector<'syntax> {
     asserted: BTreeSet<String>,
     fabricated: BTreeSet<String>,
+    asserted_bindings: BTreeSet<String>,
+    fabricated_bindings: BTreeSet<String>,
+    locals: BTreeMap<String, &'syntax syn::Expr>,
 }
 
-impl<'syntax> Visit<'syntax> for DiagnosticAssertionCollector {
+impl<'syntax> Visit<'syntax> for DiagnosticAssertionCollector<'syntax> {
     fn visit_expr_call(&mut self, call: &'syntax syn::ExprCall) {
         let Some(path) = expression_path(&call.func) else {
             syn::visit::visit_expr_call(self, call);
@@ -466,20 +469,90 @@ impl<'syntax> Visit<'syntax> for DiagnosticAssertionCollector {
             return;
         };
 
-        if path_ends_with(path, &["assert_goal_state_diagnostic_kind"])
-            && call.args.len() == 2
-            && let Some(kind) = diagnostic_kind(call.args.iter().nth(1))
-        {
-            self.asserted.insert(kind);
+        if path_ends_with(path, &["assert_goal_state_diagnostic_kind"]) && call.args.len() == 2 {
+            let kind = call.args.iter().nth(1);
+
+            if let Some(kind) = diagnostic_kind(kind) {
+                self.asserted.insert(kind);
+            } else if let Some(binding) = kind.and_then(expression_path).and_then(syn::Path::get_ident) {
+                self.asserted_bindings.insert(binding.to_string());
+            }
         }
 
-        if path_ends_with(path, &["Diagnostic", "new"])
-            && let Some(kind) = diagnostic_kind(call.args.iter().nth(1))
-        {
-            self.fabricated.insert(kind);
+        if path_ends_with(path, &["Diagnostic", "new"]) {
+            let kind = call.args.iter().nth(1);
+
+            if let Some(kind) = diagnostic_kind(kind) {
+                self.fabricated.insert(kind);
+            } else if let Some(binding) = kind.and_then(expression_path).and_then(syn::Path::get_ident) {
+                self.fabricated_bindings.insert(binding.to_string());
+            }
         }
 
         syn::visit::visit_expr_call(self, call);
+    }
+
+    fn visit_local(&mut self, local: &'syntax syn::Local) {
+        if let syn::Pat::Ident(binding) = &local.pat
+            && let Some(init) = &local.init
+        {
+            self.locals.insert(binding.ident.to_string(), &init.expr);
+        }
+
+        syn::visit::visit_local(self, local);
+    }
+
+    // A table-driven test asserts every kind in the rows it iterates when the loop body asserts the
+    // kind that the loop pattern binds. Rows whose kind the body fabricates do not count.
+    fn visit_expr_for_loop(&mut self, table: &'syntax syn::ExprForLoop) {
+        let mut body = DiagnosticAssertionCollector::default();
+        let mut pattern = Mentions::default();
+
+        body.visit_block(&table.body);
+        pattern.visit_pat(&table.pat);
+
+        let asserted = !body.asserted_bindings.is_disjoint(&pattern.bindings);
+        let fabricated = !body.fabricated_bindings.is_disjoint(&pattern.bindings);
+
+        if asserted || fabricated {
+            let rows = expression_path(&table.expr)
+                .and_then(syn::Path::get_ident)
+                .and_then(|name| self.locals.get(&name.to_string()).copied())
+                .unwrap_or(&table.expr);
+
+            let mut mentions = Mentions::default();
+
+            mentions.visit_expr(rows);
+
+            if fabricated {
+                self.fabricated.extend(mentions.kinds);
+            } else {
+                self.asserted.extend(mentions.kinds);
+            }
+        }
+
+        syn::visit::visit_expr_for_loop(self, table);
+    }
+}
+
+/// Names bound by a pattern and diagnostic kinds named by an expression.
+#[derive(Default)]
+struct Mentions {
+    bindings: BTreeSet<String>,
+    kinds: BTreeSet<String>,
+}
+
+impl<'syntax> Visit<'syntax> for Mentions {
+    fn visit_pat_ident(&mut self, binding: &'syntax syn::PatIdent) {
+        self.bindings.insert(binding.ident.to_string());
+
+        syn::visit::visit_pat_ident(self, binding);
+    }
+
+    fn visit_expr_path(&mut self, path: &'syntax syn::ExprPath) {
+        if let Some(kind) = diagnostic_kind_path(&path.path) {
+            self.kinds.insert(kind);
+        }
     }
 }
 
@@ -492,7 +565,10 @@ fn expression_path(expression: &syn::Expr) -> Option<&syn::Path> {
 }
 
 fn diagnostic_kind(expression: Option<&syn::Expr>) -> Option<String> {
-    let path = expression_path(expression?)?;
+    diagnostic_kind_path(expression_path(expression?)?)
+}
+
+fn diagnostic_kind_path(path: &syn::Path) -> Option<String> {
     let mut segments = path.segments.iter().rev();
     let variant = segments.next()?.ident.to_string();
 
@@ -608,6 +684,72 @@ pub(super) mod tests {
                 "#,
             ),
             BTreeSet::from(["Multiline".to_owned()]),
+        );
+    }
+
+    #[test]
+    fn diagnostic_assertions_follow_tables_that_a_loop_asserts() {
+        assert_eq!(
+            assertions(
+                r#"
+                fn test() {
+                    let cases = [("a", DiagnosticKind::First), ("b", DiagnosticKind::Second)];
+
+                    for (source, expected) in cases {
+                        assert_goal_state_diagnostic_kind(check(source), expected);
+                    }
+                }
+                "#,
+            ),
+            BTreeSet::from(["First".to_owned(), "Second".to_owned()]),
+        );
+
+        assert_eq!(
+            assertions(
+                r#"
+                fn test() {
+                    for kind in [DiagnosticKind::Inline] {
+                        assert_goal_state_diagnostic_kind(&bag, kind);
+                    }
+                }
+                "#,
+            ),
+            BTreeSet::from(["Inline".to_owned()]),
+        );
+
+        assert!(
+            assertions(
+                r#"
+                fn test() {
+                    let expected = DiagnosticKind::Outer;
+
+                    for (source, kind) in [("a", DiagnosticKind::Unasserted)] {
+                        assert_eq!(check(source).kind(), kind);
+                        assert_goal_state_diagnostic_kind(check(source), expected);
+                    }
+                }
+                "#,
+            )
+            .is_empty()
+        );
+
+        assert!(
+            assertions(
+                r#"
+                fn test() {
+                    for kind in [DiagnosticKind::Fabricated] {
+                        let bag = DiagnosticBag::single(Diagnostic::new(
+                            DiagnosticId::new(0),
+                            kind,
+                            SeverityKind::Error,
+                        ));
+
+                        assert_goal_state_diagnostic_kind(&bag, kind);
+                    }
+                }
+                "#,
+            )
+            .is_empty()
         );
     }
 

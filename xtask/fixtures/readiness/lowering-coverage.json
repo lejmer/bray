@@ -41,7 +41,7 @@
     { "name": "ElementIndex", "production": "lower_index", "test": "structured_values_lower_to_aggregates_construction_and_projections" },
     { "name": "GeneralGenerator", "production": "lower_generator", "test": "checked_general_generators_lower_to_accumulation_operations" },
     { "name": "Loop", "production": "lower_loop", "test": "checked_control_patterns_and_iteration_lower_to_explicit_mir" },
-    { "name": "NullablePropagation", "production": "lower_nullable_propagation", "test": "lowering_makes_nullable_propagation_and_early_cleanup_explicit" },
+    { "name": "NullablePropagation", "production": "lower_nullable_propagation", "test": "lowering_branches_before_projecting_nullable_propagation" },
     { "name": "Panic", "production": "lower_panic", "test": "checked_assertion_lowers_to_explicit_failure_control" },
     { "name": "PatternBinding", "production": "lower_pattern_condition", "test": "checked_control_patterns_and_iteration_lower_to_explicit_mir" },
     { "name": "PatternTest", "production": "lower_pattern_test", "test": "checked_control_patterns_and_iteration_lower_to_explicit_mir" },
@@ -86,7 +86,7 @@
     { "name": "ExpressionTypes", "production": "expression_types", "test": "lowering_publishes_selected_binary_operations_and_returns" },
     { "name": "LiteralValues", "production": "literal_values", "test": "unrepresentable_literals_publish_recovery_values_and_diagnostics" },
     { "name": "Patterns", "production": "patterns", "test": "checked_control_patterns_and_iteration_lower_to_explicit_mir" },
-    { "name": "Refinements", "production": "refinements", "test": "lowering_makes_nullable_propagation_and_early_cleanup_explicit" }
+    { "name": "Refinements", "production": "refinements", "test": "lowering_branches_before_projecting_nullable_propagation" }
   ],
   "contracts": [
     { "name": "mir-validation", "production": "validate_unit", "test": "builders_publish_typed_storage_values_operations_and_edges" },
