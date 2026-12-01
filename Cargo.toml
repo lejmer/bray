@@ -46,6 +46,7 @@ members = [
     "crates/brayc",
     "tools/rust-style",
     "tools/llvm-toolchain",
+    "tools/worktree-cache",
     "xtask",
 ]
 # Select the developer tools together so named binary runs share dependency features.
