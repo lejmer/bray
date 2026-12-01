@@ -51,7 +51,7 @@ internal func is_zero(pos value: &Number) -> bool
 
 trusted internal func exponent(pos value: &Number) -> i64
 {
-    return (std.numeric.truncate_to<i64>(trusted bray.runtime.bootstrap.numeric.integer.bit_length(&value.mantissa))) +
+    return std.numeric.truncate_to<i64>(trusted bray.runtime.bootstrap.numeric.integer.bit_length(&value.mantissa)) +
         value.scale;
 }
 
@@ -169,12 +169,12 @@ trusted internal func magnitude_order(pos left: &Number, pos right: &Number) -> 
 
     if left.scale >= right.scale
     {
-        return -(trusted bray.runtime.bootstrap.numeric.integer.compare_shifted(
+        return -trusted bray.runtime.bootstrap.numeric.integer.compare_shifted(
             &right.mantissa,
             &left.mantissa,
             std.numeric.truncate_to<usize>(left.scale - right.scale),
             false
-        ));
+        );
     }
 
     return trusted bray.runtime.bootstrap.numeric.integer.compare_shifted(
@@ -220,7 +220,7 @@ trusted internal func product(pos left: &Number, pos right: &Number, pos precisi
 {
     let negative: bool = left.negative != right.negative;
 
-    if left.kind == 2 || right.kind == 2 || (left.kind == 1 && is_zero(right)) || (right.kind == 1 && is_zero(left))
+    if left.kind == 2 || right.kind == 2 || left.kind == 1 && is_zero(right) || right.kind == 1 && is_zero(left)
     {
         return trusted special(2, false);
     }
@@ -278,7 +278,7 @@ trusted internal func aligned(pos value: &Number, pos scale: i64) -> bray.runtim
 
 trusted internal func sum(pos left: &Number, pos right: &Number, pos precision: usize) -> Number
 {
-    if left.kind == 2 || right.kind == 2 || (left.kind == 1 && right.kind == 1 && left.negative != right.negative)
+    if left.kind == 2 || right.kind == 2 || left.kind == 1 && right.kind == 1 && left.negative != right.negative
     {
         return trusted special(2, false);
     }
@@ -329,7 +329,7 @@ trusted internal func sum(pos left: &Number, pos right: &Number, pos precision: 
             yield b - a;
         };
 
-        if gap > (std.numeric.truncate_to<i64>(precision)) + 4
+        if gap > std.numeric.truncate_to<i64>(precision) + 4
         {
             scale = if a > b
             {
@@ -339,7 +339,7 @@ trusted internal func sum(pos left: &Number, pos right: &Number, pos precision: 
             {
                 yield b;
             }
-            - (std.numeric.truncate_to<i64>(precision)) - 4;
+            - std.numeric.truncate_to<i64>(precision) - 4;
         }
     }
 
@@ -391,7 +391,7 @@ trusted internal func quotient(pos left: &Number, pos right: &Number, pos precis
 {
     let negative: bool = left.negative != right.negative;
 
-    if left.kind == 2 || right.kind == 2 || (left.kind == 1 && right.kind == 1) || (is_zero(left) && is_zero(right))
+    if left.kind == 2 || right.kind == 2 || left.kind == 1 && right.kind == 1 || is_zero(left) && is_zero(right)
     {
         return trusted special(2, false);
     }
@@ -409,8 +409,8 @@ trusted internal func quotient(pos left: &Number, pos right: &Number, pos precis
     let a: usize = trusted bray.runtime.bootstrap.numeric.integer.bit_length(&left.mantissa);
     let b: usize = trusted bray.runtime.bootstrap.numeric.integer.bit_length(&right.mantissa);
 
-    let shift: i64 = (std.numeric.truncate_to<i64>(precision)) + 4 + (std.numeric.truncate_to<i64>(b)) -
-        (std.numeric.truncate_to<i64>(a));
+    let shift: i64 = std.numeric.truncate_to<i64>(precision) + 4 + std.numeric.truncate_to<i64>(b) -
+        std.numeric.truncate_to<i64>(a);
 
     let numerator = trusted bray.runtime.bootstrap.numeric.integer.shift_left(
         &left.mantissa,
@@ -524,7 +524,7 @@ trusted internal func square_root(pos value: &Number, pos precision: usize) -> N
         shift = (precision + 4) * 2 - bits;
     }
 
-    if (value.scale - (std.numeric.truncate_to<i64>(shift))) % 2 != 0
+    if (value.scale - std.numeric.truncate_to<i64>(shift)) % 2 != 0
     {
         shift += 1;
     }
@@ -544,7 +544,7 @@ trusted internal func square_root(pos value: &Number, pos precision: usize) -> N
             negative = false,
             kind = 0,
             mantissa = root,
-            scale = (value.scale - (std.numeric.truncate_to<i64>(shift))) / 2
+            scale = (value.scale - std.numeric.truncate_to<i64>(shift)) / 2
         },
         precision
     );

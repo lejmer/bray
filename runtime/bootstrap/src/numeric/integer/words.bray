@@ -51,7 +51,7 @@ internal func words_below(pos words: &[u64], pos bits: usize) -> bool
     let remainder: u64 = std.numeric.truncate_to<u64>(bits % 64);
     let one: u64 = 1;
 
-    return remainder != 0 && (slice_word(words, whole) & ((one << remainder) - 1)) != 0;
+    return remainder != 0 && slice_word(words, whole) & (one << remainder) - 1 != 0;
 }
 
 internal func shifted_slice_word(pos words: &[u64], pos index: usize, pos shift: i64) -> u64
@@ -71,7 +71,7 @@ internal func shifted_slice_word(pos words: &[u64], pos index: usize, pos shift:
 
         if remainder != 0 && index > whole
         {
-            result |= slice_word(words, index - whole - 1) >> (64 - remainder);
+            result |= slice_word(words, index - whole - 1) >> 64 - remainder;
         }
 
         return result;
@@ -84,7 +84,7 @@ internal func shifted_slice_word(pos words: &[u64], pos index: usize, pos shift:
 
     if remainder != 0
     {
-        result |= slice_word(words, index + whole + 1) << (64 - remainder);
+        result |= slice_word(words, index + whole + 1) << 64 - remainder;
     }
 
     return result;

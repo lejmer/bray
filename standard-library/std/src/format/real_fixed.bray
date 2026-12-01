@@ -34,7 +34,7 @@ internal func round_real_integer(pos value: u128, pos shift: u32) -> u128
 
     if shift >= 128
     {
-        if shift == 128 && value > (one << 127)
+        if shift == 128 && value > one << 127
         {
             return 1;
         }
@@ -43,10 +43,10 @@ internal func round_real_integer(pos value: u128, pos shift: u32) -> u128
     }
 
     let half: u128 = one << (shift - 1) as u128;
-    let remainder: u128 = value & ((one << shift as u128) - 1);
+    let remainder: u128 = value & (one << shift as u128) - 1;
     let mut rounded: u128 = value >> shift as u128;
 
-    if remainder > half || (remainder == half && rounded % 2 != 0)
+    if remainder > half || remainder == half && rounded % 2 != 0
     {
         rounded += 1;
     }
@@ -207,7 +207,7 @@ internal func round_real_big(pos value: &mut RealBigDecimal, pos mut count: u32)
         {
             let half: u32 = divisor / 2;
 
-            if remainder > half || (remainder == half && (sticky || value.limbs[0] % 2 != 0))
+            if remainder > half || remainder == half && (sticky || value.limbs[0] % 2 != 0)
             {
                 increment_real_big(value);
             }
@@ -278,7 +278,7 @@ internal func fixed_real_decimal(pos mut significand: u128, pos mut exponent: i3
 
         while shift != 0
         {
-            if (significand & ((one << shift) - 1)) == 0
+            if significand & (one << shift) - 1 == 0
             {
                 significand >>= shift;
                 exponent += std.numeric.truncate_to<i32>(shift);

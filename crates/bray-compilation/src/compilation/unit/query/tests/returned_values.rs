@@ -414,7 +414,7 @@ fn returned_values_reject_local_storage_dependencies() {
 
                 func project(pos value: &Holder) -> &bool
                 {
-                    return &(same(value)).value;
+                    return &same(value).value;
                 }
 
                 func bad() -> &bool

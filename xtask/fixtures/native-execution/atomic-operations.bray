@@ -43,7 +43,7 @@ trusted func main() -> i32
     assert(core.atomic.fetch_and<u32, 2>(&counter, 15) == expected + 2);
     assert(core.atomic.fetch_or<u32, 3>(&counter, 16) == expected + 2);
     assert(core.atomic.fetch_xor<u32, 4>(&counter, 3) == expected + 18);
-    assert(core.atomic.load<u32, 1>(&counter) == ((expected + 18) ^ 3));
+    assert(core.atomic.load<u32, 1>(&counter) == expected + 18 ^ 3);
 
     core.atomic.fence<1>();
     core.atomic.compiler_fence<2>();

@@ -105,5 +105,5 @@ internal func same_shape(pos left: &Descriptor, pos right: &Descriptor) -> bool
 
 internal func valid_layout(pos descriptor: &Descriptor) -> bool
 {
-    return descriptor.align != 0 && descriptor.align & (descriptor.align - 1) == 0;
+    return descriptor.align != 0 && descriptor.align & descriptor.align - 1 == 0;
 }

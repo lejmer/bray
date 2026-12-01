@@ -73,10 +73,10 @@ internal func make_real_rendering(
 ) -> RealRendering
 {
     let one: u128 = 1;
-    let fraction: u128 = bits & ((one << fraction_bits as u128) - 1);
+    let fraction: u128 = bits & (one << fraction_bits as u128) - 1;
     let maximum_exponent: u128 = (one << exponent_bits as u128) - 1;
-    let exponent: u32 = std.numeric.truncate_to<u32>((bits >> fraction_bits as u128) & maximum_exponent);
-    let negative: bool = ((bits >> (fraction_bits + exponent_bits) as u128) & 1) != 0;
+    let exponent: u32 = std.numeric.truncate_to<u32>(bits >> fraction_bits as u128 & maximum_exponent);
+    let negative: bool = bits >> (fraction_bits + exponent_bits) as u128 & 1 != 0;
 
     if exponent as u128 == maximum_exponent
     {

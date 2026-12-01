@@ -104,7 +104,7 @@ trusted internal func matches_lease(pos pool: &mut bray.runtime.bootstrap.Report
 {
     let domain: usize = trusted bray.runtime.bootstrap.pool.identity();
 
-    if lease.domain != domain || lease.shape == 0 || lease.slot == 0 || (pool.storage matches none)
+    if lease.domain != domain || lease.shape == 0 || lease.slot == 0 || pool.storage matches none
     {
         return false;
     }

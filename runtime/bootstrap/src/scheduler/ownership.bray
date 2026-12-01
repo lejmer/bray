@@ -64,17 +64,17 @@ trusted internal func retain_reference(pos owner: &Reference) -> Reference
 trusted internal func release_reference(pos reference: Reference) -> Reference?
     requires(trusted retained(owner = &reference), trusted owned_reference(owner = &reference))
     ensures(
-        result matches none || (trusted retained(owner = optional_reference(&result)) && trusted retiring(
+        result matches none || trusted retained(owner = optional_reference(&result)) && trusted retiring(
             owner = optional_reference(&result)
-        ))
+        )
     )
 {
     let transition = trusted lambda(pos reference: Reference) -> Reference?
         requires(trusted retained(owner = &reference), trusted owned_reference(owner = &reference))
         ensures(
-            result matches none || (trusted retained(owner = optional_reference(&result)) && trusted retiring(
+            result matches none || trusted retained(owner = optional_reference(&result)) && trusted retiring(
                 owner = optional_reference(&result)
-            ))
+            )
         )
         uses(intrinsic)
     {

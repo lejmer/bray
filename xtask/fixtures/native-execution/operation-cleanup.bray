@@ -982,7 +982,7 @@ const func complete_production(pos flag: bool) -> bool
         }
     };
 
-    return finished && !all(values) && (any(values) == flag);
+    return finished && !all(values) && any(values) == flag;
 }
 
 const func complete_default(

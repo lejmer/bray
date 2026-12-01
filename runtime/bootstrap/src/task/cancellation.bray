@@ -19,7 +19,7 @@ trusted internal func cancellation_observable(pos owner: &Reference) -> bool
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    return core.atomic.load<usize, 1>(&((trusted cell(owner)).cancellation)) == CANCELLATION_REQUESTED;
+    return core.atomic.load<usize, 1>(&(trusted cell(owner)).cancellation) == CANCELLATION_REQUESTED;
 }
 
 trusted internal func close_cancellation(pos owner: &Reference)
@@ -29,7 +29,7 @@ trusted internal func close_cancellation(pos owner: &Reference)
     let value = trusted cell(owner);
     let mut state = core.atomic.load<usize, 1>(&value.cancellation);
 
-    while (state & CANCELLATION_TERMINAL) == 0
+    while state & CANCELLATION_TERMINAL == 0
     {
         let (previous, changed) = core.atomic.compare_exchange<usize, 3, 1>(
             &value.cancellation,
@@ -69,14 +69,14 @@ trusted internal func cancellation_change(pos reference: &Reference, pos operati
 
     if operation == 0
     {
-        return request_bits((state & CANCELLATION_REQUESTED) != 0, state == CANCELLATION_REQUESTED);
+        return request_bits(state & CANCELLATION_REQUESTED != 0, state == CANCELLATION_REQUESTED);
     }
 
     while true
     {
         let next = if operation == 1
         {
-            if (state & (CANCELLATION_REQUESTED | CANCELLATION_TERMINAL)) != 0
+            if state & (CANCELLATION_REQUESTED | CANCELLATION_TERMINAL) != 0
             {
                 return 0;
             }
@@ -158,5 +158,5 @@ trusted internal func cancellation_shielded(pos owner: &Reference) -> bool
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    return core.atomic.load<usize, 1>(&((trusted cell(owner)).cancellation)) >= CANCELLATION_SHIELD;
+    return core.atomic.load<usize, 1>(&(trusted cell(owner)).cancellation) >= CANCELLATION_SHIELD;
 }

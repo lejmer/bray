@@ -32,8 +32,8 @@ trusted internal func select_lane(
     {
         if let ?selected = driver
         {
-            if (selected.workload & lane.workload) != lane.workload || (lane.placement != 0 && lane.thread !=
-                selected.thread) || (lane.placement == 3 && selected.placement != 3)
+            if selected.workload & lane.workload != lane.workload || lane.placement != 0 && lane.thread !=
+                selected.thread || lane.placement == 3 && selected.placement != 3
             {
                 return (lane, 4);
             }

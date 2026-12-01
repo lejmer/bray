@@ -214,8 +214,8 @@ trusted internal func accept_progress(
         return;
     }
 
-    if progress.kind == 4 || (header.phase != bray.runtime.bootstrap.activation.CLEANUP && header.phase !=
-        bray.runtime.bootstrap.activation.RESOLVING)
+    if progress.kind == 4 || header.phase != bray.runtime.bootstrap.activation.CLEANUP && header.phase !=
+        bray.runtime.bootstrap.activation.RESOLVING
     {
         trusted core.target.abort();
     }

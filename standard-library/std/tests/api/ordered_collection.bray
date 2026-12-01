@@ -184,7 +184,7 @@ trusted func ordered_set_orders_replaces_removes_and_ranges() -> Result<unit, st
     while value < 96
     {
         assert(try trusted set.insert(value));
-        assert(!(try trusted set.insert(value)));
+        assert(!try trusted set.insert(value));
 
         value += 1;
     }
@@ -245,7 +245,7 @@ trusted func ordered_set_orders_replaces_removes_and_ranges() -> Result<unit, st
     assert(trusted set.remove(&0));
     assert(trusted set.remove(&47));
     assert(trusted set.remove(&95));
-    assert(!(trusted set.remove(&100)));
+    assert(!trusted set.remove(&100));
 
     assert(std.testing.assert_present(trusted set.take(&48)) == 48);
 

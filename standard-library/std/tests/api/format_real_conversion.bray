@@ -19,7 +19,7 @@ func assert_real_conversion(
 )
 {
     let one: u128 = 1;
-    let fraction: u128 = bits & ((one << fraction_bits as u128) - 1);
+    let fraction: u128 = bits & (one << fraction_bits as u128) - 1;
     let field: u32 = std.numeric.truncate_to<u32>(bits >> fraction_bits as u128);
     let actual = internal std.format.shortest_real_decimal(fraction, field, fraction_bits, exponent_bits);
 
@@ -40,7 +40,7 @@ func all_finite_positive_binary16_values_choose_the_closest_shortest_decimal()
     {
         let value = internal std.format.shortest_real_decimal((bits % 1024) as u128, bits / 1024, 10, 5);
 
-        checksum = (checksum << 7) | (checksum >> 57);
+        checksum = checksum << 7 | checksum >> 57;
         checksum ^= std.numeric.truncate_to<u64>(value.coefficient) ^ std.numeric.truncate_to<u64>(value.exponent);
         bits += 1;
     }
@@ -60,7 +60,7 @@ func real_power_checksum(pos inverse: bool, pos limit: u32) -> u64
 
         while part < 4
         {
-            checksum = (checksum << 7) | (checksum >> 57);
+            checksum = checksum << 7 | checksum >> 57;
             checksum ^= value[part];
             part += 1;
         }
@@ -121,7 +121,7 @@ trusted func every_ieee_width_preserves_zero_infinity_and_nan_signs()
         let fraction: u32 = widths[index];
         let exponent: u32 = exponents[index];
         let sign: u128 = one << (fraction + exponent) as u128;
-        let infinity: u128 = ((one << exponent as u128) - 1) << fraction as u128;
+        let infinity: u128 = (one << exponent as u128) - 1 << fraction as u128;
         let quiet: u128 = one << (fraction - 1) as u128;
 
         assert_binary_real_format(0, fraction, exponent, "0");
@@ -248,7 +248,7 @@ internal func real_coefficient_checksum(pos coefficient: &std.format.RealCoeffic
 
             loop
             {
-                checksum = (checksum << 7) | (checksum >> 57);
+                checksum = checksum << 7 | checksum >> 57;
                 checksum ^= std.numeric.truncate_to<u64>(remaining % 1000000000);
                 remaining /= 1000000000;
 
@@ -265,7 +265,7 @@ internal func real_coefficient_checksum(pos coefficient: &std.format.RealCoeffic
 
             while index < value.length
             {
-                checksum = (checksum << 7) | (checksum >> 57);
+                checksum = checksum << 7 | checksum >> 57;
                 checksum ^= value.limbs[index] as u64;
                 index += 1;
             }
@@ -324,7 +324,7 @@ trusted func every_ieee_width_formats_finite_decimal_and_radix_values()
         let fraction: u32 = widths[index];
         let exponent: u32 = exponents[index];
         let bias: u128 = (one << (exponent - 1) as u128) - 1;
-        let value: u128 = (bias << fraction as u128) | (one << (fraction - 1) as u128);
+        let value: u128 = bias << fraction as u128 | one << (fraction - 1) as u128;
 
         assert_binary_real_format(value, fraction, exponent, "1.5");
         assert_binary_real_format(value, fraction, exponent, "1.50", options = std.format.Options(precision = 2));
@@ -364,7 +364,7 @@ trusted func every_ieee_width_formats_finite_decimal_and_radix_values()
         index += 1;
     }
 
-    let maximum: u128 = (32767 * (one << 112)) - 1;
+    let maximum: u128 = 32767 * (one << 112) - 1;
 
     assert_binary_real_format(
         maximum,

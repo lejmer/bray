@@ -13,7 +13,7 @@ trusted internal func withdraw_inactive_driver(pos owner: &Current) -> bray.runt
     requires(trusted view_owned(owner = &owner.acquisition), owner.status == 0)
     ensures(
         trusted view_owned(owner = &owner.acquisition),
-        (result matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &result))
+        result matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &result)
     )
     uses(intrinsic)
 {

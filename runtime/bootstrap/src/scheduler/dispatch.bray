@@ -14,7 +14,7 @@ trusted internal func observation(pos state: &mut State, pos index: usize) -> Ob
     return
     {
         task = row.task,
-        registration = (std.numeric.truncate_to<u64, u32>(row.generation) << 32) | std.numeric.truncate_to<u64, usize>(
+        registration = std.numeric.truncate_to<u64, u32>(row.generation) << 32 | std.numeric.truncate_to<u64, usize>(
             index
         ),
         lane = row.lane,
@@ -149,9 +149,9 @@ internal func acquire(pos owner: &Reference, pos thread: u64, pos lanes: u32) ->
             }
 
             let lane = trusted queue(state, queue_index).lane;
-            let bit = 1 << (lane.placement * 4 + lane.workload);
+            let bit = 1 << lane.placement * 4 + lane.workload;
 
-            if (lanes & bit) != 0 && (lane.placement == 0 || lane.thread == thread)
+            if lanes & bit != 0 && (lane.placement == 0 || lane.thread == thread)
             {
                 let index = trusted queue(state, queue_index).head;
                 let result = trusted observation(state, index);

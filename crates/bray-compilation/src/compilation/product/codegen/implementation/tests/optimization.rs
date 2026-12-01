@@ -793,7 +793,7 @@ fn repeated_scalar_expression_uses_one_dominating_result() {
             "module app;\n",
             "func main() -> i32\n",
             "{\n",
-            "    return (6 * 7) + (6 * 7);\n",
+            "    return 6 * 7 + 6 * 7;\n",
             "}\n",
         )],
         CompilationOptions::new(

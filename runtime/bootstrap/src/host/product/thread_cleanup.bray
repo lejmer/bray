@@ -29,7 +29,7 @@ trusted internal func select_domain_exit_locked(
 
     if let ?domain = trusted domain_in_host(host, identity, key)
     {
-        if domain.busy || domain.closing || (explicit && domain.depth == 0) || (!explicit && domain.depth != 0)
+        if domain.busy || domain.closing || explicit && domain.depth == 0 || !explicit && domain.depth != 0
         {
             return 3;
         }

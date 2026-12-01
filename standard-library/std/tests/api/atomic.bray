@@ -97,7 +97,7 @@ func generic_atomic_wrapper_covers_the_complete_operation_surface()
     assert(counter.fetch_and(15, order = std.atomic.ReadModifyWriteOrder.Release) == previous + 2);
     assert(counter.fetch_or(16, order = std.atomic.ReadModifyWriteOrder.AcquireRelease) == previous + 2);
     assert(counter.fetch_xor(3, order = std.atomic.ReadModifyWriteOrder.SequentiallyConsistent) == previous + 18);
-    assert(counter.load(order = std.atomic.LoadOrder.Relaxed) == ((previous + 18) ^ 3));
+    assert(counter.load(order = std.atomic.LoadOrder.Relaxed) == previous + 18 ^ 3);
 
     std.atomic.fence(order = std.atomic.FenceOrder.Acquire);
     std.atomic.compiler_fence(order = std.atomic.FenceOrder.Release);

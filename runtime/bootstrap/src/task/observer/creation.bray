@@ -213,7 +213,7 @@ trusted internal func create(
     let mut owner = trusted prepare(input, shape);
 
     if owner.lease.slot == 0 || !(trusted reserve_records(&mut owner)) || !(trusted reserve_helper(&mut owner, true)) ||
-        !(trusted reserve_helper(&mut owner, false)) || !(trusted acquire_provider(&mut owner))
+        !(trusted reserve_helper(&mut owner, false)) || !trusted acquire_provider(&mut owner)
     {
         return trusted reject(owner);
     }

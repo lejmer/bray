@@ -568,8 +568,7 @@ trusted internal func force_child_termination(pos child: &mut ChildProcess) -> R
 
 trusted internal func close_retained_pipes(pos state: &mut ChildProcessState) -> Result<unit, ChildError>
     ensures(
-        result matches Error(_) || (state.standard_input == 0 && state.standard_output == 0 && state.standard_error ==
-            0)
+        result matches Error(_) || state.standard_input == 0 && state.standard_output == 0 && state.standard_error == 0
     )
     when(state.standard_input == 0 && state.standard_output == 0 && state.standard_error == 0)
     {

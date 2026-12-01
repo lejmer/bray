@@ -50,10 +50,10 @@ trusted internal func invoke(
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         operation < 6,
-        (operation < 4 || (operation == 4 && trusted completion_destination(
+        operation < 4 || (operation == 4 && trusted completion_destination(
             pointer = cursor.pointer,
             address = argument
-        )) || (operation == 5 && trusted retiring(pointer = cursor.pointer))),
+        )) || operation == 5 && trusted retiring(pointer = cursor.pointer),
         operation != 3 || argument < 7,
     )
     ensures(
@@ -259,7 +259,7 @@ trusted internal func invoke(
             cursor,
             callback,
             invocation,
-            operation == 3 || (operation == 0 && header.phase == bray.runtime.bootstrap.activation.RESOLVING)
+            operation == 3 || operation == 0 && header.phase == bray.runtime.bootstrap.activation.RESOLVING
         );
 
         let updated = trusted access(cursor);
@@ -305,10 +305,7 @@ trusted internal func invoke_retaining(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
-        operation < 4 || (operation == 4 && trusted completion_destination(
-            pointer = cursor.pointer,
-            address = argument
-        )),
+        operation < 4 || operation == 4 && trusted completion_destination(pointer = cursor.pointer, address = argument),
         operation != 3 || argument < 7,
     )
     ensures(
@@ -346,7 +343,7 @@ trusted internal func execute(
     requires(
         trusted owned(pointer = pointer),
         (operation < 4 || (operation == 4 && trusted completion_destination(pointer = pointer, address = argument)) ||
-            (operation == 5 && trusted retiring(pointer = pointer) && trusted observed(pointer = pointer))),
+            operation == 5 && trusted retiring(pointer = pointer) && trusted observed(pointer = pointer)),
         trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Invoke>(
             pointer = callback
         ),
@@ -363,7 +360,7 @@ trusted internal func execute(
 
     let admission = trusted std.memory.callable_from_pointer<bray.runtime.bootstrap.activation.callback.Ready>(ready);
 
-    if operation >= 6 || (operation == 3 && argument >= 7)
+    if operation >= 6 || operation == 3 && argument >= 7
     {
         return 3;
     }
@@ -386,10 +383,10 @@ trusted internal func execute(
     )
         requires(
             trusted owned(pointer = pointer),
-            (operation < 4 || (operation == 4 && trusted completion_destination(
+            operation < 4 || (operation == 4 && trusted completion_destination(
                 pointer = pointer,
                 address = argument
-            )) || (operation == 5 && trusted retiring(pointer = pointer) && trusted observed(pointer = pointer))),
+            )) || operation == 5 && trusted retiring(pointer = pointer) && trusted observed(pointer = pointer),
             trusted bray.runtime.bootstrap.entry.native_entry(),
             trusted bray.runtime.bootstrap.pool.protocol_access(),
             trusted destinations(pointer = pointer, output = output, records = records, incidents = incidents),
@@ -415,14 +412,14 @@ trusted internal func execute(
                 operation < 4 || (operation == 4 && trusted completion_destination(
                     pointer = pointer,
                     address = argument
-                )) || (operation == 5 && trusted retiring(pointer = pointer) && trusted observed(pointer = pointer)),
+                )) || operation == 5 && trusted retiring(pointer = pointer) && trusted observed(pointer = pointer),
             )
             ensures(
                 trusted bray.runtime.bootstrap.activation.run.selected(cursor = &result),
                 operation < 4 || (operation == 4 && trusted completion_destination(
                     pointer = result.pointer,
                     address = argument
-                )) || (operation == 5 && trusted retiring(pointer = result.pointer)),
+                )) || operation == 5 && trusted retiring(pointer = result.pointer),
             )
             executes(pure, total)
         {

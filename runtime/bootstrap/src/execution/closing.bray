@@ -11,9 +11,9 @@ using internal bray.runtime.bootstrap.host;
 trusted internal predicate driver_closing(owner: &Current);
 
 internal predicate acquired_attachment_option(owner: &(bray.runtime.bootstrap.host.attachment.Owner?)) = owner matches
-    none || (bray.runtime.bootstrap.host.attachment.acquired(owner = attachment_option(owner)) && attachment_option(
+    none || bray.runtime.bootstrap.host.attachment.acquired(owner = attachment_option(owner)) && attachment_option(
     owner
-).status == 0);
+).status == 0;
 
 internal const func attachment_option(
     pos owner: &(bray.runtime.bootstrap.host.attachment.Owner?)

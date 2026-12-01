@@ -1086,7 +1086,7 @@ fn integer_truncation_certifies_execution_without_certifying_other_calls_or_nume
         }
 
         func flags(pos value: u32) -> u32 executes(pure, total) {
-            return ((value | 1) & ~2) ^ 3;
+            return (value | 1) & ~2 ^ 3;
         }
         "#,
     ]);

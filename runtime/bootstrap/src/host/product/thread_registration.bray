@@ -44,7 +44,7 @@ trusted internal func registration_slot_locked(
 
     if let ?domain = trusted domain_in_host(host, attachment, key)
     {
-        if domain.closing || (!commit && domain.busy) || (commit && !domain.busy)
+        if domain.closing || !commit && domain.busy || commit && !domain.busy
         {
             return 4;
         }
@@ -199,7 +199,7 @@ trusted internal func access_thread_dependencies(pos key: usize, pos identity: I
                     {
                         found = true;
 
-                        if entry.order <= owner.order || (entry.duration == 1 && trusted entry.access() == 0)
+                        if entry.order <= owner.order || entry.duration == 1 && trusted entry.access() == 0
                         {
                             return false;
                         }

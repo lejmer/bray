@@ -13,7 +13,7 @@ trusted internal func square_root(pos value: &Natural) -> (Natural, bool)
     // by at most 2^shift, so one full-width Newton step is at most one integer
     // above the floor. Work grows geometrically instead of repeating full-width
     // division for every Newton iteration.
-    let shift: usize = ((bits + 1) / 2) / 2;
+    let shift: usize = (bits + 1) / 2 / 2;
 
     let leading = trusted shift_right(value, shift * 2);
     let (mut high_root, _) = trusted square_root(&leading);

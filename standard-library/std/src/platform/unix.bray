@@ -26,7 +26,7 @@ trusted internal func working_directory_storage() -> std.memory.RawBuffer<u8>
 {
     let mut capacity: usize = 256;
 
-    while capacity <= (std.numeric.USIZE_MAX >> 1)
+    while capacity <= std.numeric.USIZE_MAX >> 1
     {
         let mut buffer: std.memory.RawBuffer<u8> = trusted internal context_buffer(capacity);
 
@@ -128,11 +128,12 @@ trusted internal func native_text_cursor_entry(pos cursor: &NativeTextCursor) ->
     requires(trusted native_text_cursor_valid(cursor = cursor))
     ensures(
         trusted native_text_cursor_valid(cursor = cursor),
-        core.memory.is_null<u8>(result.0) || ((result.1 != std.numeric.USIZE_MAX) && (trusted core.memory.valid_read<
-            u8
-        >(pointer = result.0, count = result.1 + 1))),
-        core.memory.is_null<u8>(result.0) || ((result.1 != std.numeric.USIZE_MAX) &&
-            (trusted core.memory.initialized_range_as<u8>(pointer = result.0, count = result.1 + 1))),
+        core.memory.is_null<u8>(result.0) || result.1 != std.numeric.USIZE_MAX && trusted core.memory.valid_read<u8>(
+            pointer = result.0,
+            count = result.1 + 1
+        ),
+        core.memory.is_null<u8>(result.0) || result.1 != std.numeric.USIZE_MAX &&
+            trusted core.memory.initialized_range_as<u8>(pointer = result.0, count = result.1 + 1),
     )
 {
     let entry: DataPointer<u8> = trusted internal native_text_cursor_value(cursor);
@@ -142,7 +143,7 @@ trusted internal func native_text_cursor_entry(pos cursor: &NativeTextCursor) ->
         return (entry, 0);
     }
 
-    let length: usize = trusted internal terminated_byte_length(entry, limit = (std.numeric.USIZE_MAX >> 1));
+    let length: usize = trusted internal terminated_byte_length(entry, limit = std.numeric.USIZE_MAX >> 1);
 
     return (entry, length);
 }
@@ -402,8 +403,8 @@ trusted internal func append_context_terminator(pos buffer: &mut std.memory.RawB
 trusted internal func terminated_byte_length(pos pointer: DataPointer<u8>, limit: usize) -> usize
     requires(trusted core.memory.nul_terminated_read(pointer = pointer))
     ensures(
-        (result < limit) && (trusted core.memory.valid_read<u8>(pointer = pointer, count = result + 1)) &&
-            (trusted core.memory.initialized_range_as<u8>(pointer = pointer, count = result + 1)),
+        result < limit && (trusted core.memory.valid_read<u8>(pointer = pointer, count = result + 1)) &&
+            trusted core.memory.initialized_range_as<u8>(pointer = pointer, count = result + 1),
     )
 {
     let length: usize = trusted std.os.unix.narrow_string_length(pointer, limit);
@@ -538,7 +539,7 @@ internal const func descriptor_request_length(pos length: u64) -> usize
     executes(pure, total)
     ensures(result <= length as usize)
 {
-    let maximum: u64 = (std.numeric.U64_MAX >> 1);
+    let maximum: u64 = std.numeric.U64_MAX >> 1;
 
     if length > maximum
     {

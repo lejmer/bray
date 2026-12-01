@@ -74,7 +74,7 @@ const func open_owner(pos ownership: &Ownership) -> &Owner
 }
 
 predicate valid(owner: &Binding) = live(marker = &reference(&owner.ownership).marker) && (
-    (owner.ownership matches Ownership.Open(_, _) && service_owner(owner = open_owner(&owner.ownership))) ||
+    owner.ownership matches Ownership.Open(_, _) && service_owner(owner = open_owner(&owner.ownership)) ||
     owner.ownership matches Ownership.Cleanup(_)
 );
 

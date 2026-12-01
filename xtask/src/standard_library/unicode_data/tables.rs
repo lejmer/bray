@@ -131,10 +131,10 @@ impl Tables {
                 4,
             );
 
-            writeln!(output, "trusted internal func {name}(pos value: u32) -> bool\n{{\n    let leaf: usize = trusted classification_leaf(value);\n    let bit: usize = (value & 31) as usize;\n    let bits: usize = CLASSIFICATION_{}[leaf][bit / 8] as usize;\n\n    return (bits >> (bit % 8)) & 1 != 0;\n}}\n", name.to_uppercase()).expect("writing generated source to a string must succeed");
+            writeln!(output, "trusted internal func {name}(pos value: u32) -> bool\n{{\n    let leaf: usize = trusted classification_leaf(value);\n    let bit: usize = (value & 31) as usize;\n    let bits: usize = CLASSIFICATION_{}[leaf][bit / 8] as usize;\n\n    return bits >> bit % 8 & 1 != 0;\n}}\n", name.to_uppercase()).expect("writing generated source to a string must succeed");
         }
 
-        output.push_str("trusted internal func classification_leaf(pos value: u32) -> usize\n{\n    let root_index: usize = (value >> 10) as usize;\n    let branch: usize = CLASSIFICATION_ROOT[root_index / 16][root_index % 16] as usize;\n    let index: usize = branch * 32 + ((value >> 5) & 31) as usize;\n\n    return CLASSIFICATION_BRANCHES[index / 16][index % 16] as usize;\n}\n");
+        output.push_str("trusted internal func classification_leaf(pos value: u32) -> usize\n{\n    let root_index: usize = (value >> 10) as usize;\n    let branch: usize = CLASSIFICATION_ROOT[root_index / 16][root_index % 16] as usize;\n    let index: usize = branch * 32 + (value >> 5 & 31) as usize;\n\n    return CLASSIFICATION_BRANCHES[index / 16][index % 16] as usize;\n}\n");
 
         bray_formatter::format_text(&output, &bray_formatter::FormatterConfiguration::default())
             .expect("generated Unicode source must format")

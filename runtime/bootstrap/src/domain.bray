@@ -161,21 +161,21 @@ trusted internal func bind(pos pointer: DataPointer<View>) -> u32
 
     let same_host = (trusted core.target.expose_address<Uninit<bray.runtime.bootstrap.host.HostOwner>>(
         established.host
-    )) == (trusted core.target.expose_address<Uninit<bray.runtime.bootstrap.host.HostOwner>>(incoming.host));
+    )) == trusted core.target.expose_address<Uninit<bray.runtime.bootstrap.host.HostOwner>>(incoming.host);
 
     let same_synchronization = (trusted core.target.expose_address<Uninit<bray.runtime.bootstrap.host.Synchronization>>(
         established.synchronization
-    )) == (trusted core.target.expose_address<Uninit<bray.runtime.bootstrap.host.Synchronization>>(
+    )) == trusted core.target.expose_address<Uninit<bray.runtime.bootstrap.host.Synchronization>>(
         incoming.synchronization
-    ));
+    );
 
     let same_pool = (trusted core.target.expose_address<Uninit<bray.runtime.bootstrap.pool.ReportDomain>>(
         established.pool
-    )) == (trusted core.target.expose_address<Uninit<bray.runtime.bootstrap.pool.ReportDomain>>(incoming.pool));
+    )) == trusted core.target.expose_address<Uninit<bray.runtime.bootstrap.pool.ReportDomain>>(incoming.pool);
 
     let same_callbacks = (trusted core.target.expose_address<bray.runtime.bootstrap.provider.Callbacks>(
         established.callbacks
-    )) == (trusted core.target.expose_address<bray.runtime.bootstrap.provider.Callbacks>(incoming.callbacks));
+    )) == trusted core.target.expose_address<bray.runtime.bootstrap.provider.Callbacks>(incoming.callbacks);
 
     return if same_host && same_synchronization && same_pool && same_callbacks && established.consumer ==
         incoming.consumer

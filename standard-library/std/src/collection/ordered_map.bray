@@ -206,11 +206,11 @@ struct OrderedMap<Key, Value>
     func lower_bound(pos key: &Key) -> OrderedMapReference<Key, Value>?
         with(Key: Comparable<Key>)
     {
-        let index: usize = (ordered_tree_bound<OrderedMapItem<Key, Value>, Key>(
+        let index: usize = ordered_tree_bound<OrderedMapItem<Key, Value>, Key>(
             &self.tree,
             key,
             inclusive = true,
-        ))?;
+        )?;
 
         return ordered_map_reference_at<Key, Value>(&self, index = index);
     }
@@ -219,11 +219,11 @@ struct OrderedMap<Key, Value>
     func upper_bound(pos key: &Key) -> OrderedMapReference<Key, Value>?
         with(Key: Comparable<Key>)
     {
-        let index: usize = (ordered_tree_bound<OrderedMapItem<Key, Value>, Key>(
+        let index: usize = ordered_tree_bound<OrderedMapItem<Key, Value>, Key>(
             &self.tree,
             key,
             inclusive = false,
-        ))?;
+        )?;
 
         return ordered_map_reference_at<Key, Value>(&self, index = index);
     }
@@ -231,7 +231,7 @@ struct OrderedMap<Key, Value>
     /// Borrows the least entry.
     func first() -> OrderedMapReference<Key, Value>?
     {
-        let index: usize = (ordered_tree_minimum<OrderedMapItem<Key, Value>>(&self.tree, self.tree.root))?;
+        let index: usize = ordered_tree_minimum<OrderedMapItem<Key, Value>>(&self.tree, self.tree.root)?;
 
         return ordered_map_reference_at<Key, Value>(&self, index = index);
     }
@@ -239,7 +239,7 @@ struct OrderedMap<Key, Value>
     /// Borrows the greatest entry.
     func last() -> OrderedMapReference<Key, Value>?
     {
-        let index: usize = (ordered_tree_maximum<OrderedMapItem<Key, Value>>(&self.tree, self.tree.root))?;
+        let index: usize = ordered_tree_maximum<OrderedMapItem<Key, Value>>(&self.tree, self.tree.root)?;
 
         return ordered_map_reference_at<Key, Value>(&self, index = index);
     }

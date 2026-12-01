@@ -665,7 +665,7 @@ internal func native_unit(pos bytes: &[u8], index: usize) -> u32
         return first;
     }
 
-    return first + (bytes[index + 1] as u32) * 256;
+    return first + bytes[index + 1] as u32 * 256;
 }
 
 internal func separator_value() -> u32

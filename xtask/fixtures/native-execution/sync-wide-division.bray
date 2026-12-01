@@ -13,7 +13,7 @@ func main() -> i32
 {
     let high = core.atomic.load<u64, 1>(&HIGH) as u128;
     let divisor = core.atomic.load<u64, 1>(&DIVISOR) as u128;
-    let dividend = (high << 64) | high;
+    let dividend = high << 64 | high;
 
     let quotient = dividend / divisor;
     let remainder = dividend % divisor;

@@ -28,7 +28,7 @@ internal struct Layout
 
 internal func power_of_two(pos value: usize) -> bool
 {
-    return value != 0 && value & (value - 1) == 0;
+    return value != 0 && value & value - 1 == 0;
 }
 
 internal func valid_layout(pos layout: &Layout) -> bool
@@ -124,8 +124,8 @@ trusted internal func finish_transfer(pos owner: Transfer) -> u32
         return trusted restore(owner, 4);
     }
 
-    if owner.outcome.state > 2 || (owner.outcome.state == 0 && owner.layout.completed_size != 0 &&
-        owner.outcome.payload == 0)
+    if owner.outcome.state > 2 || owner.outcome.state == 0 && owner.layout.completed_size != 0 &&
+        owner.outcome.payload == 0
     {
         return trusted restore(owner, 3);
     }

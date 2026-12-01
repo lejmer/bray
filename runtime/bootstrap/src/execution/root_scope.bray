@@ -21,9 +21,9 @@ trusted internal func root_scope() -> EntryScope
     ensures(
         trusted view_owned(owner = &result.current.acquisition),
         trusted optional_current(owner = &result.operation),
-        (result.previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(
+        result.previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(
             owner = &result.previous
-        ))
+        )
     )
     uses(intrinsic)
 {
@@ -44,9 +44,9 @@ trusted internal func root_scope() -> EntryScope
     let access = trusted lambda(pos scope: &EntryScope)
         requires(
             trusted view_owned(owner = &scope.current.acquisition),
-            (scope.previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(
+            scope.previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(
                 owner = &scope.previous
-            ))
+            )
         )
         ensures(
             trusted view_owned(owner = &scope.current.acquisition),
@@ -157,9 +157,9 @@ trusted internal func retain_owner(pos owner: &Owner) -> Owner
 
 // A storage pin preserves cleanup access after admission closes. Only an open
 // execution can turn that pin into a new service owner.
-internal predicate optional_owner(owner: &(Owner?)) = owner matches none || (service_owner(
+internal predicate optional_owner(owner: &(Owner?)) = owner matches none || service_owner(
     owner = present_owner(owner)
-) && retained(owner = &present_owner(owner).execution) && pinned(owner = &present_owner(owner).execution));
+) && retained(owner = &present_owner(owner).execution) && pinned(owner = &present_owner(owner).execution);
 
 internal const func present_owner(pos owner: &(Owner?)) -> &Owner
     requires(owner matches ?_)

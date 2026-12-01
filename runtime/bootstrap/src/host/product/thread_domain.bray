@@ -184,7 +184,7 @@ trusted internal func reserve_domain_locked(
 
         if let ?domain = existing
         {
-            if (domain.closing && depth != 0) || domain.busy || depth > std.numeric.USIZE_MAX - domain.depth
+            if domain.closing && depth != 0 || domain.busy || depth > std.numeric.USIZE_MAX - domain.depth
             {
                 return Ok(0);
             }
@@ -367,7 +367,7 @@ trusted internal func enter_domain(pos key: usize, pos depth: usize) -> u64
 
         if let ?domain = trusted domain_in_host(host, identity, key)
         {
-            if (depth != 0 && (!open || domain.closing)) || domain.busy || depth > std.numeric.USIZE_MAX - domain.depth
+            if depth != 0 && (!open || domain.closing) || domain.busy || depth > std.numeric.USIZE_MAX - domain.depth
             {
                 return 0;
             }

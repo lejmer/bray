@@ -112,10 +112,10 @@ trusted internal func resolve(
 {
     let header = trusted bray.runtime.bootstrap.activation.execution.read(&mut cursor);
 
-    if header.parent != 0 || header.child != 0 || (cleanup_exit == 5 && header.phase !=
-        bray.runtime.bootstrap.activation.RETAINED) || (cleanup_exit == 0 && header.phase !=
-        bray.runtime.bootstrap.activation.INACTIVE && header.phase != bray.runtime.bootstrap.activation.RETAINED) ||
-        (cleanup_exit == 6 && (header.phase != bray.runtime.bootstrap.activation.INACTIVE || header.broadcasted == 0))
+    if header.parent != 0 || header.child != 0 || cleanup_exit == 5 && header.phase !=
+        bray.runtime.bootstrap.activation.RETAINED || cleanup_exit == 0 && header.phase !=
+        bray.runtime.bootstrap.activation.INACTIVE && header.phase != bray.runtime.bootstrap.activation.RETAINED ||
+        cleanup_exit == 6 && (header.phase != bray.runtime.bootstrap.activation.INACTIVE || header.broadcasted == 0)
     {
         trusted core.target.abort();
     }

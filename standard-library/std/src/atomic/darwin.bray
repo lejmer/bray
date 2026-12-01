@@ -22,6 +22,6 @@ trusted internal func platform_wait_word_for(
         size = 4,
         flags = std.os.darwin.OS_SYNC_WAIT_ON_ADDRESS_NONE,
         clock = std.os.darwin.OS_CLOCK_MACH_ABSOLUTE_TIME,
-        timeout_nanoseconds = (timeout_milliseconds as u64) * 1_000_000,
+        timeout_nanoseconds = timeout_milliseconds as u64 * 1_000_000,
     );
 }

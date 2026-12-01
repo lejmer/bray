@@ -28,7 +28,7 @@ trusted internal func windows_command_line(
         index += 1;
     }
 
-    if units == (std.numeric.USIZE_MAX >> 1)
+    if units == std.numeric.USIZE_MAX >> 1
     {
         return Error(internal std.platform.exhausted_status());
     }

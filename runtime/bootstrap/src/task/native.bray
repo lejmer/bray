@@ -222,7 +222,7 @@ internal func admit_locked(
         entries.active += 1;
 
         let committed = trusted slot_at(entries, index);
-        let handle = (std.numeric.truncate_to<u64, u32>(generation) << 32) | std.numeric.truncate_to<u64, usize>(index);
+        let handle = std.numeric.truncate_to<u64, u32>(generation) << 32 | std.numeric.truncate_to<u64, usize>(index);
 
         let commit = trusted lambda(pos slot: &Slot, pos runtime: u64, pos handle: u64) -> Reference
             ensures(

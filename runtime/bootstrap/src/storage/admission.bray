@@ -113,7 +113,7 @@ trusted internal func reserve(
         return Ok(false);
     }
 
-    let stride: usize = (shape.descriptor.bytes + padding) & ~padding;
+    let stride: usize = shape.descriptor.bytes + padding & ~padding;
     let required: usize = count - shape.available;
     let mut additional: usize = required;
 
@@ -181,7 +181,7 @@ trusted internal func reserve(
 
     let pointer: DataPointer<u8> = std.memory.pointer<u8>(&region);
     let address: usize = trusted core.target.expose_address<u8>(pointer);
-    let skip: usize = (shape.descriptor.align - (address & padding)) & padding;
+    let skip: usize = shape.descriptor.align - (address & padding) & padding;
     let first: usize = shape.total + 1;
     let mut head: usize = shape.free;
     let mut index: usize = 0;

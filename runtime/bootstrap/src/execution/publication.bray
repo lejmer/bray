@@ -12,7 +12,7 @@ trusted internal func install_previous(pos owner: &Current, pos previous: bray.r
     requires(
         trusted view_owned(owner = &owner.acquisition),
         owner.status == 0,
-        (previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &previous))
+        previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &previous)
     )
     ensures(trusted view_owned(owner = &owner.acquisition))
     uses(raw_memory, unchecked_init)
@@ -42,7 +42,7 @@ trusted internal func take_previous(pos owner: &Current) -> bray.runtime.bootstr
     requires(trusted view_owned(owner = &owner.acquisition), owner.status == 0)
     ensures(
         trusted view_owned(owner = &owner.acquisition),
-        (result matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &result))
+        result matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &result)
     )
     uses(raw_memory, unchecked_init)
 {
@@ -79,7 +79,7 @@ trusted internal func publish_driver(
     pos execution: bray.runtime.bootstrap.host.ExecutionOwner
 ) -> (u32, bray.runtime.bootstrap.host.ExecutionOwner?)
     requires(trusted bray.runtime.bootstrap.host.execution_owned(owner = &execution))
-    ensures((result.1 matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &result.1)))
+    ensures(result.1 matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &result.1))
     uses(intrinsic)
 {
     let resource = execution.resource;

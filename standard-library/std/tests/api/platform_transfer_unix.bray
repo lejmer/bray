@@ -15,13 +15,13 @@ func descriptor_requests_are_bounded_without_signed_wraparound()
 {
     assert(internal std.platform.descriptor_request_length(0) == 0);
     assert(internal std.platform.descriptor_request_length(3) == 3);
-    assert(internal std.platform.descriptor_request_length(std.numeric.U64_MAX >> 1) == (std.numeric.USIZE_MAX >> 1));
+    assert(internal std.platform.descriptor_request_length(std.numeric.U64_MAX >> 1) == std.numeric.USIZE_MAX >> 1);
 
     assert(
-        internal std.platform.descriptor_request_length((std.numeric.U64_MAX >> 1) + 1) == (std.numeric.USIZE_MAX >> 1)
+        internal std.platform.descriptor_request_length((std.numeric.U64_MAX >> 1) + 1) == std.numeric.USIZE_MAX >> 1
     );
 
-    assert(internal std.platform.descriptor_request_length(std.numeric.U64_MAX) == (std.numeric.USIZE_MAX >> 1));
+    assert(internal std.platform.descriptor_request_length(std.numeric.U64_MAX) == std.numeric.USIZE_MAX >> 1);
 }
 
 @test

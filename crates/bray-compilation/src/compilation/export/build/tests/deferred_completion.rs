@@ -1757,13 +1757,13 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
         {
             let local = choose;
             let observed = await api.stop(true, &local, right).start().join();
-            return catch (observed);
+            return catch observed;
         }
         async func independent_wrapped(pos choose: bool, pos right: &bool) -> Result<RunResult<unit>, PanicReport>
         {
             let local = choose;
             let observed = await api.stop(false, &local, right).start().join();
-            return catch (observed);
+            return catch observed;
         }
         async func discarded(pos choose: bool, pos right: &bool)
         {

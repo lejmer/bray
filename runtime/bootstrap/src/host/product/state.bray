@@ -141,7 +141,7 @@ internal struct State
             return 3;
         }
 
-        if (operation == 13 && self.workers == 0) || (operation == 8 && self.attachments == self.workers)
+        if operation == 13 && self.workers == 0 || operation == 8 && self.attachments == self.workers
         {
             return 3;
         }

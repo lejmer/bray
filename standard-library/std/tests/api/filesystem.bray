@@ -113,10 +113,8 @@ func files_and_directories_follow_the_portable_contract() -> Result<unit, std.io
     );
 
     assert(
-        (entry_name_equals(&first, "alpha") && entry_name_equals(&second, "zeta")) || (entry_name_equals(
-            &first,
-            "zeta"
-        ) && entry_name_equals(&second, "alpha"))
+        entry_name_equals(&first, "alpha") && entry_name_equals(&second, "zeta") || entry_name_equals(&first, "zeta") &&
+            entry_name_equals(&second, "alpha")
     );
 
     std.testing.assert_absent<std.fs.DirectoryEntry>(exhausted);
@@ -571,7 +569,7 @@ trusted func length_delimited_native_paths_remain_supported()
 
     let actual: &[u8] = trusted std.memory.initialized_slice<u8>(&storage);
 
-    assert(std.bytes.equals(&actual[offset..(offset + length)], &bytes[0..length]));
+    assert(std.bytes.equals(&actual[offset..offset + length], &bytes[0..length]));
     assert(actual[offset + length] == 0);
 
     if width == 2

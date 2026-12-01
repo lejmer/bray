@@ -51,7 +51,7 @@ trusted internal func cleanup_result(pos owner: &mut Invocation) -> bray.runtime
     }
 
     if (trusted read_state(&owner)).phase == DISPOSED || (trusted read_state(&owner)).phase == MOVED ||
-        ((trusted read_state(&owner)).phase == QUIESCENT && (trusted read_state(&owner)).disposition == 4)
+        (trusted read_state(&owner)).phase == QUIESCENT && (trusted read_state(&owner)).disposition == 4
     {
         return progress(1);
     }
@@ -248,7 +248,7 @@ trusted internal func destroy(pos context: usize)
 
     let mut owner = trusted take_state(invocation);
 
-    if (owner.phase != MOVED && owner.phase != DISPOSED) || owner.helper != 0
+    if owner.phase != MOVED && owner.phase != DISPOSED || owner.helper != 0
     {
         trusted core.target.abort();
     }

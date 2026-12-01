@@ -259,8 +259,8 @@ trusted internal func exponential(
         return trusted bray.runtime.bootstrap.numeric.number.special(2, false);
     }
 
-    if value.kind == 1 || (!bray.runtime.bootstrap.numeric.number.is_zero(value) &&
-        trusted bray.runtime.bootstrap.numeric.number.exponent(value) > 32)
+    if value.kind == 1 || !bray.runtime.bootstrap.numeric.number.is_zero(value) &&
+        trusted bray.runtime.bootstrap.numeric.number.exponent(value) > 32
     {
         return trusted bray.runtime.bootstrap.numeric.number.special(
             if value.negative

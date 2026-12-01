@@ -36,9 +36,9 @@ trusted internal func creation(
 internal func create(pos capabilities: u32, pos main: u64, pos limit: usize) -> Reference?
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
     ensures(
-        result matches none || (trusted retained(owner = optional_reference(&result)) && trusted owned_reference(
+        result matches none || trusted retained(owner = optional_reference(&result)) && trusted owned_reference(
             owner = optional_reference(&result)
-        ))
+        )
     )
 {
     let allocation = trusted bray.runtime.bootstrap.heap.allocate(

@@ -261,7 +261,7 @@ trusted internal func same_provider(pos established: &LoadedProvider, pos incomi
 {
     if established.services != incoming.services || established.native.context != incoming.native.context ||
         (trusted core.target.expose_address<bray.runtime.bootstrap.provider.Callbacks>(established.native.callbacks)) !=
-        (trusted core.target.expose_address<bray.runtime.bootstrap.provider.Callbacks>(incoming.native.callbacks))
+        trusted core.target.expose_address<bray.runtime.bootstrap.provider.Callbacks>(incoming.native.callbacks)
     {
         return false;
     }

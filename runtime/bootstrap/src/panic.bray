@@ -119,9 +119,9 @@ trusted internal func panic_report_construction(
 {
     let handle: usize = trusted retain_panic_message(message, message_length);
 
-    if cause > 2 || source_present > 1 || source_start > source_end || (message_length != 0 && core.memory.is_null<u8>(
+    if cause > 2 || source_present > 1 || source_start > source_end || message_length != 0 && core.memory.is_null<u8>(
         message
-    ))
+    )
     {
         trusted core.target.abort();
     }

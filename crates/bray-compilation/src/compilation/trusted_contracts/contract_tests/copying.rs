@@ -479,7 +479,7 @@ fn negative_entry_evidence_retains_witness_copy_obligations() {
         }
         trusted predicate dangerous(value: &Owner);
         func duplicate(pos value: Owner)
-            requires(!(trusted dangerous(&value)))
+            requires(!trusted dangerous(&value))
         {
             let copied = value;
         }

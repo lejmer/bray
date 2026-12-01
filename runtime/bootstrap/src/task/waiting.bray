@@ -36,7 +36,7 @@ internal func retire_reference(pos reference: &Reference) -> u32
         return 6;
     }
 
-    if (control.retirement matches Retirement.Complete)
+    if control.retirement matches Retirement.Complete
     {
         return 0;
     }

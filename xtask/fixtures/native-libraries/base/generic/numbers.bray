@@ -158,5 +158,5 @@ const func observe_generated(
 
         let alias = values;
 
-        return finished && !all(alias) && (any(alias) == flag) && (expected == flag);
+        return finished && !all(alias) && any(alias) == flag && expected == flag;
     }

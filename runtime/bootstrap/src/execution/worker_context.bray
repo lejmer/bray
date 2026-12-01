@@ -27,7 +27,7 @@ trusted internal func worker_context(pos scope: &bray.runtime.bootstrap.worker.S
 
     let workload = (trusted bray.runtime.bootstrap.worker.worker(scope)).workload;
 
-    let lanes: u32 = 0xff0 | 1 | (1 << workload) | if workload == 1
+    let lanes: u32 = 0xff0 | 1 | 1 << workload | if workload == 1
     {
         yield 8;
     }

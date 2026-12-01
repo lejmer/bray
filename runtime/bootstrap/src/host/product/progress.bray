@@ -414,7 +414,7 @@ trusted internal func progress(pos key: usize, pos mut observation: Observation,
             yield trusted finish_progress_locked(&lease, &mut anchor, key, &mut cleanup, completed, detached);
         };
 
-        if !completed || (detached && observation.thread_attachments != 0)
+        if !completed || detached && observation.thread_attachments != 0
         {
             return observation;
         }

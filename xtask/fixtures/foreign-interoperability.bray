@@ -639,7 +639,7 @@ trusted func audit_requirements()
     require_quotient(
         runtime_unsigned(std.numeric.U64_MAX),
         runtime_unsigned(2),
-        runtime_unsigned((std.numeric.U64_MAX >> 1)),
+        runtime_unsigned(std.numeric.U64_MAX >> 1),
     );
     require_sum(runtime_unsigned(std.numeric.U64_MAX), runtime_unsigned(std.numeric.U64_MAX));
 
@@ -812,7 +812,7 @@ func require_power(pos value: i128)
 }
 
 func require_large_shift(pos value: i128)
-    requires(((value << 130) >> 330) == -1)
+    requires(value << 130 >> 330 == -1)
 {
 }
 

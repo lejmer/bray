@@ -19,22 +19,22 @@ internal func choose_lane(pos capabilities: u32, pos main: u64, pos requirements
         thread = 0
     };
 
-    if workloads == 0 && (capabilities & 1) == 0
+    if workloads == 0 && capabilities & 1 == 0
     {
         return (empty, 1);
     }
 
-    if (workloads & 1) != 0 && (capabilities & 8) == 0
+    if workloads & 1 != 0 && capabilities & 8 == 0
     {
         return (empty, 3);
     }
 
-    if (workloads & 2) != 0 && (capabilities & 16) == 0
+    if workloads & 2 != 0 && capabilities & 16 == 0
     {
         return (empty, 4);
     }
 
-    let main_required = requirements.affinity == 2 || (requirements.workloads & 4) != 0;
+    let main_required = requirements.affinity == 2 || requirements.workloads & 4 != 0;
 
     if main_required
     {
@@ -43,7 +43,7 @@ internal func choose_lane(pos capabilities: u32, pos main: u64, pos requirements
             return (empty, 6);
         }
 
-        if (capabilities & 32) == 0 || main == 0
+        if capabilities & 32 == 0 || main == 0
         {
             return (empty, 5);
         }
@@ -60,7 +60,7 @@ internal func choose_lane(pos capabilities: u32, pos main: u64, pos requirements
 
     if requirements.affinity == 1
     {
-        if (capabilities & 2) == 0
+        if capabilities & 2 == 0
         {
             return (empty, 2);
         }
@@ -75,7 +75,7 @@ internal func choose_lane(pos capabilities: u32, pos main: u64, pos requirements
         );
     }
 
-    if (capabilities & 4) != 0
+    if capabilities & 4 != 0
     {
         return (empty, 0);
     }
@@ -140,7 +140,7 @@ trusted internal func select(
 
         if let ?driver = trusted entry(state, index).driver
         {
-            if (driver.workload & lane.workload) == lane.workload && (lane.placement == 0 || lane.thread ==
+            if driver.workload & lane.workload == lane.workload && (lane.placement == 0 || lane.thread ==
                 driver.thread) && (lane.placement != 3 || driver.placement == 3)
             {
                 lane =
@@ -273,7 +273,7 @@ trusted internal func compatibility(
     let current = trusted read_lane(current_pointer);
     let workloads = required.workloads & 3;
 
-    if (current.workload & workloads) != workloads
+    if current.workload & workloads != workloads
     {
         return 0;
     }
@@ -283,7 +283,7 @@ trusted internal func compatibility(
         return 0;
     }
 
-    if required.affinity == 2 || (required.workloads & 4) != 0
+    if required.affinity == 2 || required.workloads & 4 != 0
     {
         if current.placement != 3 || current.thread != thread
         {
