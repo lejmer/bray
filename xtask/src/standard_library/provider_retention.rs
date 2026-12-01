@@ -178,6 +178,11 @@ fn link_fixture(
 
     let mut command = Command::new(clang);
 
+    // The driver compiles to a scratch object before linking. Keep it with the fixture outputs.
+    for variable in ["TMP", "TEMP", "TMPDIR"] {
+        command.env(variable, output);
+    }
+
     command
         .args(["--driver-mode=g++", "-std=c++17", "-O2", "-fuse-ld=lld"])
         .arg(format!("-I{}", include.display()))
@@ -191,7 +196,9 @@ fn link_fixture(
         command.args(["-static-libstdc++", "-static-libgcc"]);
     }
 
-    if target.object_format() != ObjectFormat::Coff {
+    if target.object_format() == ObjectFormat::Coff {
+        command.arg(crate::windows_crt::CLANG_DYNAMIC_RUNTIME);
+    } else {
         command.arg("-pthread");
     }
 
