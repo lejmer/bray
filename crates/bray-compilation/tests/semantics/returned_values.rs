@@ -1601,3 +1601,46 @@ fn construction_inputs_preserve_exact_nullable_reference_origins() {
         );
     }
 }
+
+#[test]
+fn rejected_local_storage_escapes_stay_with_the_returning_body() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        struct Holder
+        {
+            value: &mut i32;
+        }
+
+        func bad() -> Holder
+        {
+            let mut value: i32 = 1;
+
+            return { value = &mut value };
+        }
+
+        func caller()
+        {
+            let held: Holder = bad();
+
+            _ = held;
+        }
+        "#,
+    );
+
+    let bad = compilation
+        .storage_flow(source_function_body_key(&compilation, "bad"))
+        .expect("the escaping body publishes its storage flow");
+
+    assert_goal_state_diagnostic_kind(
+        bad.diagnostics(),
+        DiagnosticKind::CheckingEscapingStorageDependency,
+    );
+
+    let caller = compilation
+        .storage_flow(source_function_body_key(&compilation, "caller"))
+        .expect("the caller publishes its storage flow");
+
+    assert!(caller.diagnostics().is_empty(), "{:#?}", caller.diagnostics());
+}

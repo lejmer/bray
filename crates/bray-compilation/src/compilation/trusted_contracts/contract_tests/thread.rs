@@ -65,6 +65,14 @@ const THREAD_STATE: &str = r#"
 
         return thread;
     }
+
+    func caller()
+        requires(blocking_execution())
+    {
+        let mut thread: std.thread.Thread<unit> = escape();
+
+        _ = thread.join();
+    }
 "#;
 
 #[test]
@@ -77,6 +85,7 @@ fn native_thread_owners_retain_borrowed_state_until_joined() {
 
     for (name, expected) in [
         ("joined", None),
+        ("caller", None),
         ("conflict", Some((DiagnosticKind::CheckingConflictingBorrow, "value = 2"))),
         ("escape", Some((DiagnosticKind::CheckingEscapingStorageDependency, "return thread"))),
     ] {

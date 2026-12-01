@@ -159,6 +159,16 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let mut requirements = summary.requirements().to_vec();
 
+        // Storage owned by this evaluation ends when it returns. This body has already rejected
+        // the returned dependency on it, so callers do not inherit the same escape.
+        if diagnostics.by_kind(bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency).next().is_some() {
+            requirements.retain(|requirement| !matches!(
+                requirement,
+                bray_symbols::DependencyRequirement::Direct { subject, .. }
+                    if subject.subject_root() == DependencySubjectRoot::EvaluationStorage
+            ));
+        }
+
         // Established borrow origins retain references installed by mutation.
         // Possible physical input regions do not establish a borrow origin.
         requirements.extend(
