@@ -1,5 +1,5 @@
 use crate::test_support::source_function_body_key;
-use crate::{Compilation, CompilationRequest};
+use bray_compilation::{Compilation, CompilationRequest};
 use bray_diagnostics::DiagnosticKind;
 use bray_symbols::PackageIdentity;
 
@@ -160,19 +160,19 @@ fn standard_memory_compilation(source: &str) -> Compilation {
     let request = CompilationRequest::with_options(
         package,
         crate::test_support::source_inputs(&[
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+            repository_text!("standard-library/std/src/std.bray"),
+            repository_text!("standard-library/std/src/memory/pointer.bray"),
+            repository_text!("standard-library/std/src/memory/storage.bray"),
+            repository_text!("standard-library/std/src/memory/allocation.bray"),
+            repository_text!("standard-library/std/src/numeric/limits.bray"),
+            repository_text!("standard-library/std/src/memory/buffer.bray"),
+            repository_text!("standard-library/std/src/memory/function.bray"),
             source,
         ]),
-        crate::CompilationOptions::new(
-            crate::WorkerBudget::serial(),
+        bray_compilation::CompilationOptions::new(
+            bray_compilation::WorkerBudget::serial(),
             bray_symbols::ProductKind::Library,
-            crate::SelectedTarget::baseline(),
+            bray_compilation::SelectedTarget::baseline(),
         )
         .with_native_link_inputs([bray_symbols::NativeLinkRequirement::new(
             bray_base::NonEmptySharedStr::try_new("native").expect("fixture link name"),
@@ -187,8 +187,8 @@ fn standard_memory_compilation(source: &str) -> Compilation {
 
 #[test]
 fn standard_spin_lock_guard_has_verified_non_reporting_cleanup() {
-    let compilation = standard_memory_compilation(include_str!(
-        "../../../../../../../standard-library/std/src/sync/spin_lock.bray"
+    let compilation = standard_memory_compilation(repository_text!(
+        "standard-library/std/src/sync/spin_lock.bray"
     ));
 
     assert!(

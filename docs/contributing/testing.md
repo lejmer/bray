@@ -1,7 +1,8 @@
 # Testing
 
 Follow the [unit-test placement rules](coding-conventions.md#tests). Use integration tests for repository contracts that
-cross module or crate boundaries, except in `bray-compilation`, whose scenarios stay in its unit tests.
+cross module or crate boundaries. Place `bray-compilation` scenarios by the [compiler test target](#compiler-test-targets)
+rules.
 
 See [Repository tasks](xtask.md) for common commands and specialized workflows.
 
@@ -140,6 +141,37 @@ without missing or duplicated identities. This is about ten minutes for complete
 `--tier all` run completed the same 2,188 tests in 8 minutes 8 seconds. The first optimized test-profile build took
 7 minutes 7 seconds with dependencies already available. Build time is reported separately from the timing targets and
 operational timeout.
+
+## Compiler test targets
+
+`bray-compilation` tests live in two kinds of Cargo targets:
+
+- The library's unit tests cover private modules and behavior that needs private scheduler, cache, or
+  query-observation hooks.
+- Integration test targets under `crates/bray-compilation/tests/` drive compiler behavior only through the public API.
+  They link the normal compiler library, so an edit to one of their tests rebuilds only that target. The `semantics`
+  target covers semantic query behavior, such as typing, patterns, storage flow, and published semantic facts.
+
+Put a new public-API scenario in the integration target that matches its behavior. Shared public-API fixtures live in
+`crates/bray-compilation/tests/support/fixtures.rs`. The library's test support includes the same file, so unit tests and
+integration targets build compilations the same way. Keep the number of targets small. Each target is a separate binary
+that links the compiler library and builds its own fixtures, such as the production standard library.
+
+The integration targets make Cargo build the normal compiler library next to the unit-test library. An edit to
+production compiler code therefore rebuilds both when you build every target of the package. A focused command rebuilds
+only the variant it needs. `--lib` builds the unit-test library, and `--test <target>` builds the normal library and that
+target.
+
+Run one target, one scenario, or only the library's unit tests with Cargo:
+
+```text
+cargo test -p bray-compilation --test semantics
+cargo test -p bray-compilation --test semantics -- array_repetition
+cargo test -p bray-compilation --lib
+```
+
+`cargo xtask test compiler` discovers every test binary of the package, so `--tier`, `--shard`, and `--filter` select
+from the integration targets and the unit tests together.
 
 ## Test a changed Rust crate
 

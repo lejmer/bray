@@ -1,5 +1,5 @@
 use crate::test_support::{compilation, source_function_body_key};
-use crate::Compilation;
+use bray_compilation::Compilation;
 use bray_bound_tree::StorageIdentity;
 
 #[test]

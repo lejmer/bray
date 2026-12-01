@@ -1,7 +1,6 @@
 use bray_diagnostics::{DiagnosticArg, DiagnosticKind, DiagnosticLabelKind, DiagnosticNoteKind};
-
 use crate::test_support::{compilation, compilation_with_options};
-use crate::{CompilationOptions, SemanticAnalysisLimits};
+use bray_compilation::{CompilationOptions, SemanticAnalysisLimits};
 
 #[test]
 fn growing_owned_cleanup_shapes_report_the_configured_limit() {
