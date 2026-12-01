@@ -121,6 +121,7 @@ impl Lowerer<'_> {
 
                 let value = crate::lifecycle_call::lower_lifecycle_call(
                     callable,
+                    None,
                     input,
                     place,
                     borrow,
@@ -427,6 +428,7 @@ impl Lowerer<'_> {
 
                     let call = crate::lifecycle_call::lower_lifecycle_call(
                         callable,
+                        None,
                         parameter,
                         place,
                         None,

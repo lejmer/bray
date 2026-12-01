@@ -1057,6 +1057,30 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         ))
     }
 
+    fn constrained_storage_protocol_callable(
+        &self,
+        owner: AnySymbolId,
+        storage: TypeId,
+        target: TypeId,
+        member: &bray_compiler_known::CompilerKnownDeclarationKey,
+    ) -> CheckerQueryResult<
+        Option<(
+            bray_symbols::CallableInstanceData,
+            bray_symbols::CallableSignature,
+            bray_symbols::TraitConstraintDispatch,
+        )>,
+    > {
+        super::operation::constrained_storage_callable(
+            self.binding_context.compilation(),
+            &self.binding_context,
+            owner,
+            storage,
+            target,
+            member,
+        )
+        .map_err(checker_query_error)
+    }
+
     fn lifecycle_callable(
         &self,
         ty: TypeId,

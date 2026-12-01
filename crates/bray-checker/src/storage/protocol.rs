@@ -82,7 +82,15 @@ impl<C: CheckerRequestContext + ?Sized> super::plan::Planner<'_, C> {
 
             let (call, diagnostics) = selected.into_parts();
 
+            let rejected = diagnostics.has_errors();
+
             self.diagnostics.add_range(diagnostics);
+
+            let call = match call {
+                Some(call) => Some(call),
+                None if !rejected => self.constrained_owned_borrow(*storage, *target, &member)?,
+                None => None,
+            };
 
             match call {
                 Some(call) => self
@@ -93,5 +101,43 @@ impl<C: CheckerRequestContext + ?Sized> super::plan::Planner<'_, C> {
         }
 
         Ok(complete)
+    }
+
+    /// A generic storage policy has no selected implementation. Its declared `Storage<T>`
+    /// constraint supplies the projection, which specialization realizes for each policy.
+    fn constrained_owned_borrow(
+        &self,
+        storage: TypeId,
+        target: TypeId,
+        member: &CompilerKnownDeclarationKey,
+    ) -> Result<Option<StorageProtocolCall>, super::plan::PlanError<C::UpstreamError>> {
+        let Some(owner) = self
+            .request
+            .symbols()
+            .symbol_for_key(self.request.unit().key().declared_owner())
+        else {
+            return Ok(None);
+        };
+
+        let selected = self
+            .request
+            .context()
+            .constrained_storage_protocol_callable(owner, storage, target, member)?;
+
+        Ok(selected.and_then(|(callable, signature, dispatch)| {
+            let [parameter] = signature.parameters() else {
+                return None;
+            };
+
+            Some(
+                StorageProtocolCall::new(
+                    callable,
+                    signature.callable_type(),
+                    parameter.ty(),
+                    signature.result(),
+                )
+                .with_dispatch(dispatch),
+            )
+        }))
     }
 }
