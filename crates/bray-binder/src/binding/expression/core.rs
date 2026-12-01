@@ -1,7 +1,7 @@
 use bray_bound_tree::{
     BoundAssignmentExpression, BoundBinaryExpression, BoundErrorExpression, BoundExpression,
-    BoundExpressionId, BoundSliceBounds, BoundStructuredExpression, BoundStructuredExpressionKind,
-    BoundTypeReference, BoundUnaryExpression,
+    BoundExpressionId, BoundNodeOrigin, BoundSliceBounds, BoundStructuredExpression,
+    BoundStructuredExpressionKind, BoundTypeReference, BoundUnaryExpression,
 };
 use bray_declarations::SyntaxAnchor;
 use bray_symbols::{BorrowKind, LocalScopeId, TypeId};
@@ -71,9 +71,11 @@ impl ExpressionBinder {
             && let Some(callee) = subject.expressions().next()
         {
             let callee = self.bind_expression(binder, scope, Some(&callee))?;
-            let call = self.bind_call(binder, scope, &call, callee)?;
+            let call_origin = binder.postfix_origin(&subject, &call);
+            let call = self.bind_call(binder, scope, &call, call_origin, callee)?;
+            let member_origin = binder.postfix_origin(syntax, &member);
 
-            return self.bind_call_member(binder, &member, call);
+            return self.bind_call_member(binder, &member, member_origin, call);
         }
 
         let expression = if syntax
@@ -225,6 +227,7 @@ impl ExpressionBinder {
         &mut self,
         binder: &mut Binder<'_, C>,
         scope: LocalScopeId,
+        expression: &impl SourceSyntaxNode,
         syntax: SyntaxNodeView<'_>,
         kind: BoundStructuredExpressionKind,
         operand: BoundExpressionId,
@@ -238,8 +241,8 @@ impl ExpressionBinder {
 
         let recovered = syntax.is_recovered() || binder.children_are_recovered(&operands, &blocks);
 
-        let mut expression = BoundStructuredExpression::new(
-            binder.source_origin(&syntax),
+        let mut structured = BoundStructuredExpression::new(
+            binder.postfix_origin(expression, &syntax),
             kind,
             operands.iter().copied(),
             blocks,
@@ -253,10 +256,10 @@ impl ExpressionBinder {
                 return Err(BindingError::UnsupportedSyntax);
             };
 
-            expression = expression.with_slice_bounds(slice_bounds(&slice, &operands)?);
+            structured = structured.with_slice_bounds(slice_bounds(&slice, &operands)?);
         }
 
-        self.push(binder, BoundExpression::Structured(expression))
+        self.push(binder, BoundExpression::Structured(structured))
     }
 
     fn bind_semantic_children<C>(
@@ -423,10 +426,21 @@ impl ExpressionBinder {
         C: BindingQueryContext + ?Sized,
     {
         let origin = syntax.map_or_else(
-            || bray_bound_tree::BoundNodeOrigin::source(binder.unit().key().source()),
+            || BoundNodeOrigin::source(binder.unit().key().source()),
             |syntax| binder.source_origin(syntax),
         );
 
+        self.push_error_at(binder, origin)
+    }
+
+    pub(super) fn push_error_at<C>(
+        &self,
+        binder: &mut Binder<'_, C>,
+        origin: BoundNodeOrigin,
+    ) -> BindingResult<BoundExpressionId, C::UpstreamError>
+    where
+        C: BindingQueryContext + ?Sized,
+    {
         self.push(
             binder,
             BoundExpression::Error(BoundErrorExpression::new(origin, self.error_type)),
@@ -440,12 +454,7 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
-        let origin = bray_bound_tree::BoundNodeOrigin::source(binder.unit().key().source());
-
-        self.push(
-            binder,
-            BoundExpression::Error(BoundErrorExpression::new(origin, self.error_type)),
-        )
+        self.push_error_at(binder, BoundNodeOrigin::source(binder.unit().key().source()))
     }
 }
 

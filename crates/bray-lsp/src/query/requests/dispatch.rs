@@ -209,6 +209,52 @@ mod tests {
     }
 
     #[test]
+    fn qualified_references_cover_the_member_name() {
+        let document = document(concat!(
+            "module app;\n",
+            "\n",
+            "func helper<T>(pos value: T) -> T\n",
+            "{\n",
+            "    return value;\n",
+            "}\n",
+            "\n",
+            "func main()\n",
+            "{\n",
+            "    _ = app.helper<i32>(1);\n",
+            "    let pick: func(pos value: i32) -> i32 = app.helper<i32>;\n",
+            "}\n",
+        ));
+
+        let cancellation = bray_compilation::CancellationToken::new();
+
+        let references = references(
+            &document,
+            Position {
+                line: 9,
+                character: 13,
+            },
+            false,
+            &cancellation,
+        )
+        .unwrap_or_else(|error| panic!("references should complete: {error:?}"));
+
+        let ranges = references
+            .iter()
+            .map(|location| {
+                (
+                    location.range.start.line,
+                    location.range.start.character,
+                    location.range.end.character,
+                )
+            })
+            .collect::<Vec<_>>();
+
+        // Each use is reported at `.helper`, not at the whole `app.helper<i32>` application.
+        assert!(ranges.contains(&(9, 11, 18)), "unexpected references: {references:?}");
+        assert!(ranges.contains(&(10, 47, 54)), "unexpected references: {references:?}");
+    }
+
+    #[test]
     fn completion_includes_surface_and_visible_local_names() {
         let document = feature_document();
         let cancellation = bray_compilation::CancellationToken::new();

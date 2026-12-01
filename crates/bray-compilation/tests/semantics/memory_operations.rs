@@ -69,8 +69,11 @@ func main()
         DiagnosticKind::CheckingTargetMemoryOperationUnavailable
     );
 
-    // The span covers the operation name, its generic arguments and its arguments.
-    assert!(span_text(source, diagnostic.primary_span()).ends_with("null<i32>()"));
+    // The span covers the whole call, including the namespace qualifier.
+    assert_eq!(
+        span_text(source, diagnostic.primary_span()),
+        "core.memory.null<i32>()"
+    );
 
     assert_goal_state_diagnostic_kind(
         operations.diagnostics(),
@@ -229,14 +232,21 @@ trusted func main(pos condition: bool) uses(manual_alloc, raw_memory, unchecked_
     assert_eq!(allocations.len(), 1, "{diagnostic:#?}");
     assert_ne!(origins[0].span(), origins[1].span());
 
-    // Each span covers the operation name as well as its arguments.
-    assert!(span_text(source, diagnostic.primary_span()).ends_with("write<u8>(pointer, 1)"));
-    assert!(span_text(source, Some(allocations[0].span())).ends_with("allocate(bytes = 1, align = 1)"));
+    // Each span covers the whole call, including the namespace qualifier.
+    assert_eq!(
+        span_text(source, diagnostic.primary_span()),
+        "core.memory.write<u8>(pointer, 1)"
+    );
+
+    assert_eq!(
+        span_text(source, Some(allocations[0].span())),
+        "core.memory.allocate(bytes = 1, align = 1)"
+    );
 
     for origin in origins {
-        assert!(
-            span_text(source, Some(origin.span()))
-                .ends_with("deallocate(pointer = pointer, bytes = 1, align = 1)")
+        assert_eq!(
+            span_text(source, Some(origin.span())),
+            "core.memory.deallocate(pointer = pointer, bytes = 1, align = 1)"
         );
     }
 

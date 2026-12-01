@@ -330,3 +330,63 @@ fn unresolved_trait_constraints_preserve_source_diagnostics() {
         DiagnosticKind::BindingUnresolvedName,
     );
 }
+
+#[test]
+fn qualified_reference_diagnostics_cover_the_whole_expression() {
+    for (expression, ty, kind, expected) in [
+        (
+            "app.identity<bool>",
+            "func(pos value: bool, pos other: bool) -> bool",
+            DiagnosticKind::BindingGenericArgumentCountMismatch,
+            "app.identity<bool>",
+        ),
+        (
+            "app.identity<bool, bool>",
+            "i32",
+            DiagnosticKind::CheckingIncompatibleExpressionType,
+            "app.identity<bool, bool>",
+        ),
+        (
+            "app.identity<bool, bool>(true, false)",
+            "i32",
+            DiagnosticKind::CheckingIncompatibleExpressionType,
+            "app.identity<bool, bool>(true, false)",
+        ),
+    ] {
+        let source = format!(
+            r#"
+                module app;
+
+                func identity<T, U>(pos value: T, pos other: U) -> T
+                {{
+                    return value;
+                }}
+
+                func check()
+                {{
+                    let value: {ty} = {expression};
+                }}
+            "#
+        );
+
+        let application = compilation(&source);
+        let diagnostics = application.check_diagnostics();
+
+        let diagnostic = diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.kind() == kind)
+            .unwrap_or_else(|| panic!("{source}\n{diagnostics:?}"));
+
+        let range = diagnostic
+            .primary_span()
+            .expect("the diagnostic has a source span")
+            .range();
+
+        let start = usize::try_from(range.start().bytes()).expect("test offsets fit in usize");
+        let end = usize::try_from(range.end().bytes()).expect("test offsets fit in usize");
+
+        assert_eq!(&source[start..end], expected, "{diagnostic:#?}");
+
+        assert_goal_state_diagnostic_kind(diagnostics, kind);
+    }
+}

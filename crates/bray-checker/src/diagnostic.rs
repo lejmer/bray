@@ -186,47 +186,15 @@ where
     source_span(request, expression.origin())
 }
 
-/// Returns the span of a whole source expression. A postfix operation such as a call has an origin
-/// that starts at the operation, so the span also covers the children that precede it.
-pub(crate) fn expression_extent_span<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>, expression: BoundExpressionId,
-) -> SourceSpan {
-    let mut span = expression_span(request, expression);
-    let mut pending = vec![expression];
-
-    while let Some(expression) = pending.pop() {
-        let child_span = expression_span(request, expression);
-
-        assert_eq!(span.source_id(), child_span.source_id(), "a source expression and its children belong to one snapshot");
-        span = SourceSpan::new(span.source_id(), span.range().cover(child_span.range()));
-
-        pending.extend(request.view().expression(expression)
-            .expect("diagnostic expression belongs to the checked unit").child_expressions());
-    }
-
-    span
-}
-
-/// Returns the span of a whole bound node, or `None` when the node is not in the checked unit.
-pub(crate) fn node_extent_span<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>, node: AnyBoundNodeId,
-) -> Option<SourceSpan> {
-    match node {
-        AnyBoundNodeId::Expression(expression) => request.view().expression(expression)
-            .map(|_| expression_extent_span(request, expression)),
-        node => bound_node_origin(request, node).map(|origin| source_span(request, origin)),
-    }
-}
-
 /// Returns the source text of a whole expression.
 pub(crate) fn expression_text<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>, expression: BoundExpressionId,
 ) -> String {
-    let span = expression_extent_span(request, expression);
+    let Some(expression) = request.view().expression(expression) else {
+        panic!("expression {expression:?} must belong to the checked unit");
+    };
 
-    request.source(request.unit().key().source()).text_for_range(span.range())
-        .expect("a diagnostic expression lies within its checked source unit")
-        .to_owned()
+    request.source(expression.origin().source_anchor()).text().to_owned()
 }
 
 pub(crate) fn bound_node_origin<C>(

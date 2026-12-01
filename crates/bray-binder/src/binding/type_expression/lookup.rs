@@ -5,6 +5,7 @@ use bray_symbols::{
     MemberLookupResult, NamedTypeSymbolId, TraitApplicationData, TraitApplicationId,
     TraitApplicationTemplate, TraitSymbolId, TraitTypeMemberSymbolId,
 };
+use bray_source::{SourceSnapshot, TextRange};
 use bray_syntax::{
     GenericArgumentListSyntax, PathSyntax, SourceSyntaxNode, TraitApplicationSyntax,
     TypeExpressionSyntax,
@@ -40,19 +41,24 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
 
         let arguments = syntax.generic_argument_lists().next();
 
-        self.bind_trait_arguments(definition, &syntax.path(), arguments.as_ref())
+        let path = syntax.path();
+
+        self.bind_trait_arguments(definition, path.source(), path.range(), arguments.as_ref())
     }
 
     /// Binds generic arguments for a trait whose name has already been resolved.
+    ///
+    /// `reference` locates the trait name in `source` for diagnostics.
     pub fn bind_trait_reference(
         mut self,
         definition: TraitSymbolId,
-        syntax: &impl SourceSyntaxNode,
+        source: &SourceSnapshot,
+        reference: TextRange,
         arguments: Option<&GenericArgumentListSyntax>,
     ) -> BindingQueryResult<DiagnosticResult<Option<TraitApplicationTemplate>>, Upstream> {
         self.check_cancellation()?;
 
-        let application = self.bind_trait_arguments(definition, syntax, arguments)?;
+        let application = self.bind_trait_arguments(definition, source, reference, arguments)?;
 
         Ok(DiagnosticResult::new(application, self.diagnostics))
     }
@@ -60,12 +66,13 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     fn bind_trait_arguments(
         &mut self,
         definition: TraitSymbolId,
-        syntax: &impl SourceSyntaxNode,
+        source: &SourceSnapshot,
+        reference: TextRange,
         arguments: Option<&GenericArgumentListSyntax>,
     ) -> BindingQueryResult<Option<TraitApplicationTemplate>, Upstream> {
         let parameters = self.trait_parameters(definition)?;
 
-        if !self.validate_generic_argument_count(syntax, arguments, parameters.len())? {
+        if !self.validate_generic_argument_count(source, reference, arguments, parameters.len())? {
             return Ok(None);
         }
 

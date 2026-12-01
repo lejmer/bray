@@ -443,7 +443,7 @@ where
     let operation =
         crate::memory_diagnostics::diagnostic_memory_operation(hook).unwrap_or_else(|| panic!("validate_memory_pointee_type requires memory operation diagnostic classification, expression: {expression:?}, hook: {hook:?}"));
 
-    let span = crate::diagnostic::expression_extent_span(request, expression);
+    let span = crate::diagnostic::expression_span(request, expression);
 
     diagnostics.add(
         Diagnostic::new(
@@ -485,7 +485,7 @@ where
         return Ok(true);
     }
 
-    let span = crate::diagnostic::expression_extent_span(request, expression);
+    let span = crate::diagnostic::expression_span(request, expression);
 
     diagnostics.add(layout_query_type_diagnostic(
         kind,
@@ -575,7 +575,7 @@ where
                 && callable.abi().supports_execution(callable.execution())
     );
 
-    let span = crate::diagnostic::expression_extent_span(request, expression);
+    let span = crate::diagnostic::expression_span(request, expression);
 
     if !valid_type {
         diagnostics.add(
@@ -654,7 +654,7 @@ where
         return true;
     }
 
-    let span = crate::diagnostic::expression_extent_span(request, expression);
+    let span = crate::diagnostic::expression_span(request, expression);
 
     let operation = crate::memory_diagnostics::diagnostic_memory_operation(hook)
         .expect("function-pointer operations retain their diagnostic classification");

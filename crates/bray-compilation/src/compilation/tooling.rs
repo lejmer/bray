@@ -753,14 +753,16 @@ impl Compilation {
                     _ => None,
                 };
 
+                let reference = self.reference_anchor(expression);
+
                 if let Some(target) = target {
-                    push_reference(&mut references, target, expression.origin().source_anchor());
+                    push_reference(&mut references, target, reference);
                 }
 
                 if let Some(selection) = expressions.as_ref().and_then(|expressions| {
                     expressions.result().value().selections().expression(expression_id)
                 }) {
-                    index_selection_references(&mut references, expression.origin().source_anchor(), selection);
+                    index_selection_references(&mut references, reference, selection);
                 }
             }
 
@@ -795,6 +797,26 @@ impl Compilation {
         }
 
         Ok(SourceReferenceIndex { references })
+    }
+
+    /// Locates a reference at its own syntax. An expression origin reports the whole expression,
+    /// such as `app.identity<bool>`, so a name or member reference is anchored at the node its
+    /// origin names. A call keeps the whole call, because its node is only the argument list.
+    fn reference_anchor(&self, expression: &BoundExpression) -> BoundSourceAnchor {
+        let origin = expression.origin().source_anchor();
+
+        if matches!(expression, BoundExpression::Call(_) | BoundExpression::ErrorCall(_)) {
+            return origin;
+        }
+
+        let syntax = origin.syntax();
+
+        let node = self
+            .syntax_tree()
+            .find_node(syntax.source_id(), syntax.syntax_kind(), syntax.full_range(), syntax.is_recovered())
+            .expect("a bound reference retains its source syntax");
+
+        BoundSourceAnchor::new(SyntaxAnchor::from_node(&node), origin.source_version())
     }
 
     fn index_source_paths(

@@ -7,6 +7,7 @@ use bray_symbols::{
     GenericSubstitutionShapeError, MemberLookupResult, NamedTypeSymbolId, StructSymbolId, TypeData,
     TypeExpressionTemplate, TypeId,
 };
+use bray_source::{SourceSnapshot, TextRange};
 use bray_syntax::{
     GenericArgumentListSyntax, GenericArgumentSyntax, PathSyntax, SourceSyntaxNode,
     TypeExpressionSyntax,
@@ -66,7 +67,8 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         let Some(path) = base.path() else {
             self.diagnostics.add(
                 super::diagnostic::generic_diagnostic(
-                    &base,
+                    base.source(),
+                    base.range(),
                     bray_diagnostics::DiagnosticKind::BindingGenericApplicationRequiresName,
                 )
                 .with_note(bray_diagnostics::DiagnosticNote::new(
@@ -82,7 +84,12 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         };
 
         if is_bytes_type_path(&path) {
-            if !self.validate_generic_argument_count(&path, Some(&arguments), 1)? {
+            if !self.validate_generic_argument_count(
+                path.source(),
+                path.range(),
+                Some(&arguments),
+                1,
+            )? {
                 return self.error_type_template();
             }
 
@@ -115,14 +122,17 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     ) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
         let resolved = self.bind_type_path(path)?;
 
-        self.bind_resolved_type_reference(resolved, path, arguments)
+        self.bind_resolved_type_reference(resolved, path.source(), path.range(), arguments)
     }
 
     /// Binds an already resolved type qualifier and checks its explicit generic arguments.
+    ///
+    /// `reference` locates the qualifier in `source` for diagnostics.
     pub fn bind_type_reference(
         mut self,
         symbol: bray_symbols::AnySymbolId,
-        syntax: &impl SourceSyntaxNode,
+        source: &SourceSnapshot,
+        reference: TextRange,
         arguments: Option<&GenericArgumentListSyntax>,
     ) -> BindingQueryResult<bray_diagnostics::DiagnosticResult<TypeExpressionTemplate>, Upstream>
     {
@@ -130,7 +140,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             .map(MemberLookupResult::Found)
             .unwrap_or(MemberLookupResult::NotFound);
 
-        let ty = self.bind_resolved_type_reference(resolved, syntax, arguments)?;
+        let ty = self.bind_resolved_type_reference(resolved, source, reference, arguments)?;
 
         Ok(bray_diagnostics::DiagnosticResult::new(
             ty,
@@ -141,7 +151,8 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     fn bind_resolved_type_reference(
         &mut self,
         resolved: MemberLookupResult<crate::lookup::ResolvedTypeName, crate::lookup::ResolvedName>,
-        syntax: &impl SourceSyntaxNode,
+        source: &SourceSnapshot,
+        reference: TextRange,
         arguments: Option<&GenericArgumentListSyntax>,
     ) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
         let expected = match &resolved {
@@ -160,7 +171,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             _ => return self.error_type_template(),
         };
 
-        if !self.validate_generic_argument_count(syntax, arguments, expected)? {
+        if !self.validate_generic_argument_count(source, reference, arguments, expected)? {
             return self.error_type_template();
         }
 
@@ -170,7 +181,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             }
             MemberLookupResult::Found(crate::lookup::ResolvedTypeName::CallableContract(
                 definition,
-            )) => self.bind_callable_contract(definition, syntax, arguments),
+            )) => self.bind_callable_contract(definition, source, reference, arguments),
             MemberLookupResult::Found(crate::lookup::ResolvedTypeName::GenericParameter(
                 parameter,
             )) => self
@@ -180,11 +191,11 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
                 self.bind_contextual_trait_type_member(member)
             }
             MemberLookupResult::Found(crate::lookup::ResolvedTypeName::InherentMember(member)) => {
-                self.bind_type_definition(member.into(), syntax)
+                self.bind_type_definition(member.into(), source, reference)
             }
             MemberLookupResult::Found(crate::lookup::ResolvedTypeName::TraitFulfillment(
                 member,
-            )) => self.bind_type_definition(member.into(), syntax),
+            )) => self.bind_type_definition(member.into(), source, reference),
             MemberLookupResult::NotFound
             | MemberLookupResult::UndeclaredDependency
             | MemberLookupResult::WrongKind(_)
@@ -197,12 +208,13 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     pub(super) fn bind_callable_contract(
         &mut self,
         definition: CallableContractSymbolId,
-        syntax: &impl SourceSyntaxNode,
+        source: &SourceSnapshot,
+        reference: TextRange,
         arguments: Option<&GenericArgumentListSyntax>,
     ) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
         let parameters = self.callable_contract_parameters(definition)?;
         let arguments = self.bind_generic_arguments(arguments, &parameters)?;
-        let target = self.bind_type_definition(definition.into(), syntax)?;
+        let target = self.bind_type_definition(definition.into(), source, reference)?;
 
         if parameters.is_empty() {
             return Ok(target);
@@ -219,12 +231,13 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     fn bind_type_definition(
         &mut self,
         definition: bray_symbols::AnySymbolId,
-        reference: &impl SourceSyntaxNode,
+        source: &SourceSnapshot,
+        reference: TextRange,
     ) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
         let Some(value) = self.imports.type_definition_value(definition)? else {
             self.diagnostics
                 .add(super::diagnostic::cyclic_type_definition_diagnostic(
-                    reference,
+                    source, reference,
                 ));
 
             return self.error_type_template();
@@ -328,7 +341,8 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
 
     pub(super) fn validate_generic_argument_count(
         &mut self,
-        syntax: &impl SourceSyntaxNode,
+        source: &SourceSnapshot,
+        reference: TextRange,
         arguments: Option<&GenericArgumentListSyntax>,
         expected: usize,
     ) -> BindingQueryResult<bool, Upstream> {
@@ -339,10 +353,10 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         }
 
         self.diagnostics.add(
-            super::diagnostic::generic_argument_count_diagnostic(syntax, expected, actual)
-                .map_err(|cause| {
-                    BindingQueryError::Binding(BindingError::GenericSubstitution(cause))
-                })?,
+            super::diagnostic::generic_argument_count_diagnostic(
+                source, reference, expected, actual,
+            )
+            .map_err(|cause| BindingQueryError::Binding(BindingError::GenericSubstitution(cause)))?,
         );
 
         Ok(false)
@@ -399,7 +413,8 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
                     } else {
                         self.diagnostics.add(
                             super::diagnostic::generic_diagnostic(
-                                argument,
+                                argument.source(),
+                                argument.range(),
                                 bray_diagnostics::DiagnosticKind::BindingGenericArgumentMustBeType,
                             )
                             .with_note(bray_diagnostics::DiagnosticNote::new(

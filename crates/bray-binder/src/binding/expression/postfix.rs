@@ -1,7 +1,7 @@
 use bray_bound_tree::{
     BoundArgument, BoundCallExpression, BoundConversionExpression, BoundErrorCallExpression,
     BoundErrorConversionExpression, BoundExpression, BoundExpressionId, BoundGenericArgument,
-    BoundStructuredExpressionKind,
+    BoundNodeOrigin, BoundStructuredExpressionKind,
 };
 use bray_declarations::SyntaxAnchor;
 use bray_symbols::LocalScopeId;
@@ -40,7 +40,9 @@ impl ExpressionBinder {
                         return SyntaxWalkControl::Stop;
                     };
 
-                    self.bind_call(binder, scope, &call, current)
+                    let origin = binder.postfix_origin(syntax, &call);
+
+                    self.bind_call(binder, scope, &call, origin, current)
                         .and_then(|expression| self.push(binder, expression))
                 }
                 SyntaxKind::GenericArgumentList => {
@@ -59,7 +61,9 @@ impl ExpressionBinder {
                         return SyntaxWalkControl::Stop;
                     };
 
-                    self.bind_conversion(binder, &conversion, current)
+                    let origin = binder.postfix_origin(syntax, &conversion);
+
+                    self.bind_conversion(binder, &conversion, origin, current)
                 }
                 SyntaxKind::MemberAccessOperation => {
                     let Some(member) = operation.cast::<bray_syntax::MemberAccessOperationSyntax>()
@@ -74,11 +78,14 @@ impl ExpressionBinder {
                         .name_access(current)
                         .expect("bound postfix receiver has lexical name access");
 
-                    self.bind_member_access(binder, &member, current, access, access)
+                    let origin = binder.postfix_origin(syntax, &member);
+
+                    self.bind_member_access(binder, &member, origin, current, access, access)
                 }
                 SyntaxKind::ElementIndexOperation => self.bind_structured_with_operand(
                     binder,
                     scope,
+                    syntax,
                     operation,
                     BoundStructuredExpressionKind::ElementIndex,
                     current,
@@ -86,6 +93,7 @@ impl ExpressionBinder {
                 SyntaxKind::SliceIndexOperation => self.bind_structured_with_operand(
                     binder,
                     scope,
+                    syntax,
                     operation,
                     BoundStructuredExpressionKind::SliceIndex,
                     current,
@@ -93,6 +101,7 @@ impl ExpressionBinder {
                 SyntaxKind::NullablePropagationOperation => self.bind_structured_with_operand(
                     binder,
                     scope,
+                    syntax,
                     operation,
                     BoundStructuredExpressionKind::NullablePropagation,
                     current,
@@ -139,6 +148,7 @@ impl ExpressionBinder {
         binder: &mut Binder<'_, C>,
         scope: LocalScopeId,
         syntax: &CallOperationSyntax,
+        origin: BoundNodeOrigin,
         callee: BoundExpressionId,
     ) -> BindingResult<BoundExpression, C::UpstreamError>
     where
@@ -165,7 +175,7 @@ impl ExpressionBinder {
 
         let expression = if recovered {
             BoundExpression::ErrorCall(BoundErrorCallExpression::new(
-                binder.source_origin(syntax),
+                origin,
                 callee,
                 generic_arguments,
                 arguments,
@@ -173,7 +183,7 @@ impl ExpressionBinder {
             ))
         } else {
             BoundExpression::Call(BoundCallExpression::pending(
-                binder.source_origin(syntax),
+                origin,
                 callee,
                 generic_arguments,
                 arguments,
@@ -215,6 +225,7 @@ impl ExpressionBinder {
         &mut self,
         binder: &mut Binder<'_, C>,
         syntax: &ConversionOperationSyntax,
+        origin: BoundNodeOrigin,
         operand: BoundExpressionId,
     ) -> BindingResult<BoundExpressionId, C::UpstreamError>
     where
@@ -225,7 +236,7 @@ impl ExpressionBinder {
 
         let expression = if recovered {
             BoundExpression::ErrorConversion(BoundErrorConversionExpression::new(
-                binder.source_origin(syntax),
+                origin,
                 operand,
                 target_syntax,
                 None,
@@ -233,7 +244,7 @@ impl ExpressionBinder {
             ))
         } else {
             BoundExpression::Conversion(BoundConversionExpression::new(
-                binder.source_origin(syntax),
+                origin,
                 operand,
                 target_syntax,
                 None,
