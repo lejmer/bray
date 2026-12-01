@@ -146,6 +146,7 @@ impl Lowerer<'_> {
 
         let value = crate::lifecycle_call::lower_lifecycle_call(
             MirCallableReference::new(call.callable(), CallableAbi::Bray),
+            call.dispatch(),
             call.parameter(),
             policy,
             borrow,

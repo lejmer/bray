@@ -462,6 +462,27 @@ pub trait CheckerRequestContext: Sync {
         Ok(DiagnosticResult::without_diagnostics(None))
     }
 
+    /// Selects a storage-policy protocol member that a generic constraint of `owner` supplies.
+    ///
+    /// The result names the trait member, its signature with the policy as `Self`, and the
+    /// constraint that realizes the member for each concrete policy.
+    fn constrained_storage_protocol_callable(
+        &self,
+        _owner: AnySymbolId,
+        _storage: TypeId,
+        _target: TypeId,
+        _member: &bray_compiler_known::CompilerKnownDeclarationKey,
+    ) -> CheckerQueryResult<
+        Option<(
+            bray_symbols::CallableInstanceData,
+            bray_symbols::CallableSignature,
+            bray_symbols::TraitConstraintDispatch,
+        )>,
+        Self::UpstreamError,
+    > {
+        Ok(None)
+    }
+
     /// Returns the selected whole-value lifecycle implementation and substituted signature.
     fn lifecycle_callable(
         &self,

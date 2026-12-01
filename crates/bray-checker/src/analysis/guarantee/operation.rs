@@ -204,8 +204,16 @@ pub(super) fn check_storage_accesses<C: CheckerRequestContext + ?Sized>(
                 return false;
             };
 
+            let target = match call.dispatch() {
+                Some(dispatch) => crate::ExecutionDependencyTarget::Requirement {
+                    callable: call.callable(),
+                    dispatch,
+                },
+                None => bray_bound_tree::BoundCallableTarget::Declaration(call.callable()).into(),
+            };
+
             dependencies.push(ExecutionDependency {
-                target: (bray_bound_tree::BoundCallableTarget::Declaration(call.callable())).into(),
+                target,
                 obligation: crate::ExecutionObligation::Property(property, None),
                 occurrence,
             });

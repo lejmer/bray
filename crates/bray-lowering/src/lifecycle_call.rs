@@ -13,6 +13,7 @@ use bray_symbols::{BorrowKind, TypeId};
 )]
 pub(crate) fn lower_lifecycle_call(
     callable: MirCallableReference,
+    dispatch: Option<bray_symbols::TraitConstraintDispatch>,
     receiver_type: TypeId,
     place: MirPlace,
     borrow: Option<BorrowKind>,
@@ -43,9 +44,13 @@ pub(crate) fn lower_lifecycle_call(
 
     let arguments = std::iter::once(receiver).chain(destruction);
 
-    let call = MirCall::protocol(MirCallTarget::Direct(callable), result, arguments, [])
+    let mut call = MirCall::protocol(MirCallTarget::Direct(callable), result, arguments, [])
         .with_cleanup(cleanup)
         .with_phase_behaviors(phase_behaviors);
+
+    if let Some(dispatch) = dispatch {
+        call = call.with_trait_dispatch(dispatch);
+    }
 
     let operation = match result {
         BoundCallResult::Immediate(_) => MirOperationKind::Call(call),

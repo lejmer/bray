@@ -12,6 +12,7 @@ pub struct StorageProtocolCall {
     callable_type: TypeId,
     parameter: TypeId,
     result: TypeId,
+    dispatch: Option<bray_symbols::TraitConstraintDispatch>,
 }
 
 impl StorageProtocolCall {
@@ -27,12 +28,25 @@ impl StorageProtocolCall {
             callable_type,
             parameter,
             result,
+            dispatch: None,
         }
     }
 
-    /// Returns the selected implementation instance.
+    /// Dispatches the trait member through the generic constraint that supplies the storage policy.
+    pub const fn with_dispatch(mut self, dispatch: bray_symbols::TraitConstraintDispatch) -> Self {
+        self.dispatch = Some(dispatch);
+
+        self
+    }
+
+    /// Returns the selected implementation instance, or the trait member a dispatch realizes.
     pub const fn callable(self) -> CallableInstanceData {
         self.callable
+    }
+
+    /// Returns the generic constraint that realizes a trait member call during specialization.
+    pub const fn dispatch(self) -> Option<bray_symbols::TraitConstraintDispatch> {
+        self.dispatch
     }
 
     /// Returns the selected signature used to verify the unary synchronous Bray call contract.

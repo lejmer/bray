@@ -35,6 +35,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let result = crate::lifecycle_call::lower_lifecycle_call(
             bray_ir::MirCallableReference::new(callable.callable, callable.abi),
+            None,
             pointer,
             place.clone(),
             Some(BorrowKind::Mutable),
