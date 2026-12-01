@@ -69,6 +69,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .map_err(|cause| self.capacity_error(cause))?;
 
         let place = MirPlace::new(storage, [], result);
+        let region = builder.block_kind(block);
 
         self.push_lifecycle_operation(
             builder,
@@ -134,8 +135,8 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .check(builder, resolution, source, false)
             .map_err(|cause| self.capacity_error(cause))?;
 
-        // Task resolution runs in ordinary code, so its caller continues there.
-        let completed = self.push_cleanup_block(builder, source, MirBlockKind::Ordinary)?;
+        // The caller continues in the region that requested the resolution.
+        let completed = self.push_cleanup_block(builder, source, region)?;
 
         builder.set_terminator(
             resolution,

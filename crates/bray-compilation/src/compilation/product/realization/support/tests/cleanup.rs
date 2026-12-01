@@ -1070,3 +1070,44 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
         }
     }
 }
+
+#[test]
+fn task_resolution_continues_the_region_that_requested_it() {
+    // An async scope resolves an owned task during lifecycle resolution. The resolved
+    // result's two cleanup phases must return to that region, not to ordinary code.
+    let compilation = compilation(
+        r#"
+        module app;
+        async func pending() {}
+        async func child() -> Future<unit> { return pending(); }
+        async func main() { let task = child().start(); }
+    "#,
+    );
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
+
+    let lowered = compilation
+        .lowered_unit(crate::test_support::source_function_body_key(&compilation, "main"))
+        .expect("task owner must lower");
+
+    let mir = lowered
+        .value()
+        .as_ref()
+        .expect("checked function has a body")
+        .mir()
+        .expect("function retains source MIR");
+
+    let cancellation = crate::CancellationToken::new();
+
+    let context = crate::compilation::product::realization::synthetic::CompilationSyntheticLoweringContext::new(
+        &compilation, None, &cancellation).expect("task lifecycle context must resolve");
+
+    let expanded = bray_lowering::expand_lifecycle_continuations(&context, mir)
+        .expect("task cleanup must expand into its enclosing frame");
+
+    assert!(expanded.as_ref().is_none_or(bray_ir::MirUnit::is_valid));
+}
