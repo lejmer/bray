@@ -210,7 +210,7 @@ fn invalid_utf8_byte_count(error: SourceUtf8Error) -> Option<DiagnosticArg> {
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{
-        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticId, DiagnosticKind,
+        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticId, DiagnosticKind,
         DiagnosticNote, DiagnosticNoteKind, DiagnosticSourceInput, DiagnosticSourceInputOrigin,
     };
     use bray_source::{
@@ -230,8 +230,6 @@ mod tests {
             },
             SourceLoadError::TooManySources { count: 10 },
         );
-
-        assert_eq!(too_many.kind(), DiagnosticKind::SourceTooManyInputs);
 
         assert_eq!(
             too_many.args(),
@@ -266,8 +264,6 @@ mod tests {
             SourceLoadError::TextTooLarge(TextSizeOverflow::new(usize::MAX)),
         );
 
-        assert_eq!(too_large.kind(), DiagnosticKind::SourceTextTooLarge);
-
         assert_eq!(
             too_large.notes(),
             &[DiagnosticNote::new(
@@ -297,15 +293,24 @@ mod tests {
             SourceLoadError::InvalidUtf8(SourceUtf8Error::new(TextSize::new(2), Some(1))),
         );
 
-        assert_eq!(invalid_utf8.kind(), DiagnosticKind::SourceInvalidUtf8);
-
         assert!(invalid_utf8.args().contains(&DiagnosticArg::new(
             DiagnosticArgName::TextOffset,
             DiagnosticArgValue::TextOffset(TextSize::new(2))
         )));
 
-        for diagnostic in [&too_many, &too_large, &invalid_utf8] {
-            bray_testing::assert_goal_state_diagnostic(diagnostic);
-        }
+        bray_testing::assert_goal_state_diagnostic_kind(
+            &DiagnosticBag::single(too_many),
+            DiagnosticKind::SourceTooManyInputs,
+        );
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            &DiagnosticBag::single(too_large),
+            DiagnosticKind::SourceTextTooLarge,
+        );
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            &DiagnosticBag::single(invalid_utf8),
+            DiagnosticKind::SourceInvalidUtf8,
+        );
     }
 }

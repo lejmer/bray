@@ -83,7 +83,7 @@
     {
       "name": "bounded external processes",
       "production": "self.budget.acquire(cancellation)",
-      "test": "process_budget_serializes_external_tool_ownership"
+      "test": "a_waiting_process_observes_permit_release_or_cancellation"
     },
     {
       "name": "deterministic merged diagnostics",
@@ -98,12 +98,12 @@
     {
       "name": "missing runtime capabilities",
       "production": "MissingCapability(RuntimeCapability)",
-      "test": "compatibility_failures_are_typed_and_deterministic"
+      "test": "compatibility_failures_preserve_the_exact_typed_cause"
     },
     {
       "name": "incompatible runtime ABI",
       "production": "RuntimeCompatibilityError::RuntimeAbi",
-      "test": "compatibility_failures_are_typed_and_deterministic"
+      "test": "compatibility_failures_preserve_the_exact_typed_cause"
     },
     {
       "name": "root runtime artifact matching",

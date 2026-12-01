@@ -1020,6 +1020,11 @@ fn product_dependency_cycles_identify_the_affected_product() {
 
     let diagnostics = manifest_diagnostic(load_project_graph(workspace.path()));
 
+    bray_testing::assert_goal_state_diagnostic_kind(
+        &diagnostics,
+        DiagnosticKind::ProjectDependencyCycle,
+    );
+
     let diagnostic = diagnostics
         .by_kind(DiagnosticKind::ProjectDependencyCycle)
         .next()

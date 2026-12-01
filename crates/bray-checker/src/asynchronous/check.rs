@@ -701,6 +701,64 @@ mod tests {
         }
     }
 
+    #[test]
+    fn unavailable_task_start_dependencies_keep_every_paired_cause() {
+        let (unit, expressions) = expression_unit(BoundUnitId::new(73), |tree, _| {
+            let [_, start_origin, _] = test_source_origins();
+
+            vec![push_expression(
+                tree,
+                integer_literal_expression(start_origin, Some(error_type())),
+            )]
+        });
+
+        let context = TestCheckerContext::new(false);
+        let semantic_context = callable_entry(unit.key());
+        let request = CheckerUnitView::new(&unit, &semantic_context, &context);
+        let mut storage = StoragePlanBuilder::new(unit.unit(), unit.key().kind());
+
+        let identity = storage
+            .push_identity(StorageIdentity::Temporary(expressions[0]))
+            .unwrap_or_else(|error| panic!("test storage identity must build: {error:?}"));
+
+        let [access_origin, ..] = test_source_origins();
+
+        let access = storage
+            .push_access(StorageAccess::new(
+                StorageAccessRoot::Storage(identity),
+                [],
+                error_type(),
+                access_origin.source_anchor(),
+                false,
+            ))
+            .unwrap_or_else(|error| panic!("test storage access must build: {error:?}"));
+
+        let storage = storage.finish();
+
+        let diagnostic = crate::asynchronous::task_start_dependency_diagnostic(
+            request,
+            &storage,
+            expressions[0],
+            &[
+                (
+                    BoundDependencySubject::StorageAccess(access),
+                    BoundDependencyRequirementKind::StorageInitialized,
+                ),
+                (
+                    BoundDependencySubject::Storage(identity),
+                    BoundDependencyRequirementKind::StorageAlive,
+                ),
+            ],
+        );
+
+        assert_eq!(diagnostic.notes().len(), 2);
+
+        assert_goal_state_diagnostic_kind(
+            &DiagnosticBag::single(diagnostic),
+            DiagnosticKind::CheckingUnavailableTaskStartDependency,
+        );
+    }
+
     fn await_diagnostics_with(
         unavailable_dependencies: impl FnOnce(
             &BoundUnit,

@@ -618,6 +618,11 @@ fn mutually_dependent_type_member_bindings_report_one_cycle() {
         [DiagnosticKind::BindingCyclicTypeDefinition]
     );
 
+    bray_testing::assert_goal_state_diagnostic_kind(
+        diagnostics,
+        DiagnosticKind::BindingCyclicTypeDefinition,
+    );
+
     let references = crate::test_support::diagnostic_source_fragments(&compilation, diagnostics)
         .into_iter()
         .map(|(_, text)| text)
