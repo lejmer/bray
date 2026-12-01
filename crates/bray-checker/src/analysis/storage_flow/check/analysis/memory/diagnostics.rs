@@ -132,10 +132,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         operation: DiagnosticMemoryOperation,
         origins: impl IntoIterator<Item = (DiagnosticRelatedLocationKind, Vec<BoundExecutionSite>)>,
     ) {
-        let node = crate::diagnostic::bound_node_origin(self.request, occurrence.node())
+        let span = crate::diagnostic::node_extent_span(self.request, occurrence.node())
             .unwrap_or_else(|| panic!("checked memory transition {occurrence:?} retains its bound source"));
-
-        let span = self.request.source(node.source_anchor()).span();
 
         let mut diagnostic = Diagnostic::new(
             DiagnosticId::new(0),
@@ -154,15 +152,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 .into_iter()
                 .collect::<std::collections::BTreeSet<_>>()
             {
-                let node = crate::diagnostic::bound_node_origin(self.request, origin.node()).unwrap_or_else(|| {
+                let source = crate::diagnostic::node_extent_span(self.request, origin.node()).unwrap_or_else(|| {
                     panic!("memory failure origin {origin:?} retains its bound source")
                 });
 
-                let source = self.request.source(node.source_anchor());
-
-                if source.span() != span {
-                    diagnostic = diagnostic
-                        .with_related_location(DiagnosticRelatedLocation::new(kind, source.span()));
+                if source != span {
+                    diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(kind, source));
                 }
             }
         }
