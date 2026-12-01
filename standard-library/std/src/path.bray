@@ -597,7 +597,7 @@ internal func decode_utf16(pos bytes: &[u8]) -> Result<string, PathError>
         let (scalar, consumed_second): (u32, bool) = match internal std.character.utf16_scalar(first, second = second)
         {
             case ?decoded { yield decoded; }
-            case none { return Error(PathError.InvalidNativeValue); }
+            case none { return Error(PathError.NotUtf8); }
         };
 
         if consumed_second
@@ -610,7 +610,7 @@ internal func decode_utf16(pos bytes: &[u8]) -> Result<string, PathError>
         match character
         {
             case ?value { try append_utf8_scalar(&mut utf8, value); }
-            case none { return Error(PathError.InvalidNativeValue); }
+            case none { return Error(PathError.NotUtf8); }
         }
 
         index += 2;
