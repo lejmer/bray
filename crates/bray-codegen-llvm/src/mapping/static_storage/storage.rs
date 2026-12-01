@@ -259,7 +259,7 @@ fn declare_static_accessor<'context>(
         .as_global_value()
         .set_visibility(GlobalVisibility::Hidden);
 
-    crate::comdat::attach(
+    crate::comdat::attach_any(
         module,
         accessor.as_global_value(),
         &accessor_name,
