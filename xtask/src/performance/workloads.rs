@@ -126,7 +126,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     retention: NO_RETENTION_CONTRACT,
     storage: Some(StorageExpectation {
         allocation_count: 2,
-        allocated_bytes: 1_536,
+        allocated_bytes: 3_072,
         copied_bytes: 0,
     }),
 };
@@ -179,8 +179,8 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     platform_operations: &[],
     retention: NO_RETENTION_CONTRACT,
     storage: Some(StorageExpectation {
-        allocation_count: 33,
-        allocated_bytes: 540_408,
+        allocation_count: 22,
+        allocated_bytes: 524_032,
         copied_bytes: 0,
     }),
 };
@@ -264,8 +264,8 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     platform_operations: &[],
     retention: NO_RETENTION_CONTRACT,
     storage: Some(StorageExpectation {
-        allocation_count: 3,
-        allocated_bytes: 2_112,
+        allocation_count: 2,
+        allocated_bytes: 2_048,
         copied_bytes: 0,
     }),
 };
