@@ -56,7 +56,7 @@ fn expect_rejection(
     site: &str,
     description: &str,
 ) -> Result<(), String> {
-    let compiler = crate::native_toolchain::compiler_executable(root, "brayc");
+    let compiler = crate::native_toolchain::compiler_executable("brayc");
     let fixture = root.join(fixture);
 
     let source = std::fs::read_to_string(&fixture)

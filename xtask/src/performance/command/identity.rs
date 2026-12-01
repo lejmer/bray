@@ -55,7 +55,7 @@ pub(super) fn report_identity(
         rustc_version: command_text(Command::new("rustc").arg("--version"))?,
         standard_library_sha256: file_digest(&standard_library.join("manifest.json"))?,
         runtime_sha256: runtime_digest(runtime)?,
-        build_configuration: "release".to_owned(),
+        build_configuration: crate::native_toolchain::compiler_profile(),
         compiler_version: env!("CARGO_PKG_VERSION").to_owned(),
         source_revision,
         measured_at_unix_nanoseconds: std::time::SystemTime::now()

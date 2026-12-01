@@ -10,15 +10,7 @@ pub(super) const HELLO_WORLD: Workload = Workload {
     scale: 1,
     units: "executions",
     batching: BatchingPolicy::SingleExecution,
-    source: r#"module hello_world;
-
-using std.io;
-
-func main()
-{
-    std.io.print("Hello world!");
-}
-"#,
+    source: super::size_bound::HELLO_WORLD_SOURCE,
     expected_output: ExpectedOutput::Exact(b"Hello world!"),
     expected_side_effects: ExpectedSideEffects::None,
     platform_operations: &[

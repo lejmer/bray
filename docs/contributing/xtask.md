@@ -55,8 +55,8 @@ changes between tool commands. Actual source edits still rebuild their affected 
 
 `cargo xtask` continues to use the release profile. Use it for release baselines. The experimental profile changes how
 the Rust tools are built; it does not change the optimization selected for Bray programs by a task or by `brayc`.
-Tasks that explicitly build compiler executables with `--release` continue to use release compiler executables, even
-when the task runner itself uses the `tooling` profile.
+Tasks that need compiler executables follow the [task profile](#compiler-tools-follow-the-task-profile), so
+`cargo xtask-incremental` uses `tooling` compiler executables.
 
 In one warm sequence on a four-CPU Linux VM with Rust 1.97.0, Cargo preparation for compiler help, CLI help, style, and
 format took 0.20-0.40 seconds per command without recompiling dependencies. Style and formatting work took additional
@@ -102,6 +102,24 @@ establish a consistent runtime improvement or tight equivalence.
 
 Use the profile for repeated local edits when the rebuild savings justify its additional cache. Keep release for
 performance baselines. The initial cache fill remains substantial, and the measured benefit depends on the edit.
+
+## Compiler tools follow the task profile
+
+Tasks that run `brayc` or `bray`, such as `performance`, `composition`, native readiness, and native standard-library
+tests, build them with the Cargo profile of the running `xtask` and run them from beside it. The task executable already
+links the compiler libraries, so the tools reuse that build instead of compiling the compiler a second time.
+
+| Command                                   | Compiler tools        |
+|-------------------------------------------|-----------------------|
+| `cargo xtask`                             | `target/release`      |
+| `cargo xtask-incremental`                 | `target/tooling`      |
+| `cargo run --profile ci --bin xtask --`   | `target/ci`           |
+
+CI runs these tasks with the `ci` profile. That profile keeps optimization level 1 and debug assertions, so CI compiler
+timings are not release timings. The Rust profile of `brayc` does not change the Bray code it emits, so executable sizes
+and the hello world size limit stay valid under any profile. Performance reports record the compiler profile in their
+identity, and the gate refuses to compare reports with different profiles. Take performance baselines with
+`cargo xtask`.
 
 ## Build required artifacts
 

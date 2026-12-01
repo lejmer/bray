@@ -38,8 +38,10 @@ check. Scheduled and manually dispatched compiler test runs keep their full cove
 ## Local and CI verification
 
 Pull request CI runs the fast and native compiler tests, the `bray-runtime` tests and the runtime artifact smoke test
-on `ubuntu-24.04` and `windows-2025`. No CI job runs on macOS, so name macOS targets as uncovered when a change affects
-them.
+on `ubuntu-24.04` and `windows-2025`. The smoke test also checks the [release hello world
+size](runtime-artifacts.md#verify-packaging-and-native-linking). The [performance corpus](performance.md#run-in-ci) runs
+only in the nightly and manual workflow. No CI job runs on macOS, so name macOS targets as uncovered when a change
+affects them.
 
 Locally, run the formatter and style commands and the focused tests of the code you changed. Rely on CI for the full
 suites and for both platforms. Run a full suite or the smoke test locally when you need its result to debug a failure,
@@ -99,7 +101,10 @@ The routine PR path avoids repeating full production proofs and cross-target mat
 `ci` Cargo profile, which retains test optimization and disables debug information. The runner is built with
 `cargo build --profile ci -p xtask --no-default-features --bin xtask`. Disabling the default `full` feature keeps compiler
 libraries and LLVM bindings out of the runner's dependencies. Its test command uses `--profile ci` so discovery reuses
-the prepared compiler-test binaries. Local commands retain the normal test profile and debug information.
+the prepared compiler-test binaries. Local commands retain the normal test profile and debug information. Jobs that run
+toolchain tasks with `cargo run --profile ci --bin xtask` also build `brayc` and `bray` in the `ci` profile, as
+described in [compiler tools follow the task profile](xtask.md#compiler-tools-follow-the-task-profile), so each job
+compiles the compiler once.
 Cargo outputs and prepared LLVM toolchains are cached, including Cargo outputs after test failures. Prepared LLVM
 toolchains are cached before compiler tests and validated when restored. Download archives remain available for
 prepared-cache misses. See [LLVM provisioning](llvm.md) for the cache identity and reuse contract.

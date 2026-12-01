@@ -20,6 +20,11 @@ output directory. Open the HTML report to inspect results and retain the JSON re
 
 Progress goes to standard error. The only standard output line is the `candidate.json` path.
 
+The runner builds `brayc` with its own Cargo profile, so `cargo xtask performance` measures a release compiler. CI runs
+the corpus with the `ci` profile to avoid a second compiler build, so its compiler timings come from a less optimized
+compiler. Executable sizes do not depend on that profile. See [compiler tools follow the task
+profile](xtask.md#compiler-tools-follow-the-task-profile).
+
 The first run prepares a target-specific toolchain under Cargo's target directory. Later runs reuse it when the
 compiler producer, Cargo lockfile, runtime, temporal provider, standard library, target, and resolved native tools are
 unchanged. Preparation identities fingerprint selected tool contents, including replacements at the same path. Changing
@@ -38,6 +43,16 @@ Both counts must be positive. Keep workload selection, warmups, samples, and tar
 candidate. The selected workloads participate in the corpus digest, so a focused report only compares with the same
 selection. Every workload has a fixed expected-output contract. Repeated samples agreeing with each other is not enough
 to validate a run.
+
+## Run in CI
+
+The nightly and manual `Compiler tests` workflow runs the whole corpus with one warmup and one sample on Linux and
+Windows. A workload failure, a failed peer build or a conformance failure fails the job, and the job retains the
+candidate report. Shared runners make the timings noisy, so CI does not compare them.
+
+The `hello_world` workload builds the `examples/hello_world` source. On Linux its release executable must not be larger
+than its Rust peer, and conformance fails when it is. Windows is not guarded yet. Pull requests do not run the corpus.
+They check the same bound in the [runtime artifact smoke test](runtime-artifacts.md#verify-packaging-and-native-linking).
 
 ## Compare a change
 
@@ -100,7 +115,7 @@ separately.
 cargo xtask performance gate --base-ref origin/develop --baseline profiles/base/candidate.json --candidate profiles/candidate/candidate.json --output profiles/gate
 ```
 
-Reports must match corpus, compiler mode, target, LLVM and Rust toolchain, optimization, runtime linkage, runtime input
+Reports must match corpus, compiler build profile and version, target, LLVM and Rust toolchain, optimization, runtime linkage, runtime input
 contents, standard-library manifest, worker budget, host class, and sampling configuration. Report schema 2 records
 these identities and measurement start time. Earlier reports need fresh measurements from a revision containing that
 producer. A runtime or bundle mismatch is an incomparable experiment and fails identity validation. Establish equivalent
