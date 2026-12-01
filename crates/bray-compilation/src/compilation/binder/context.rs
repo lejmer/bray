@@ -434,8 +434,8 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
     fn type_definition_value(
         &self,
         definition: AnySymbolId,
-    ) -> BindingQueryResult<Arc<DiagnosticResult<TypeExpressionTemplate>>> {
-        match definition {
+    ) -> BindingQueryResult<Option<Arc<DiagnosticResult<TypeExpressionTemplate>>>> {
+        let value = match definition {
             AnySymbolId::CallableContract(definition) => self.resolve_symbol_query(
                 SymbolQueryRequest::<CallableContractTypeQuery>::new(definition),
             ),
@@ -452,6 +452,12 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
             _ => panic!(
                 "type-definition lookup requires a checked type-valued declaration: {definition:?}"
             ),
+        };
+
+        match value {
+            Ok(value) => Ok(Some(value)),
+            Err(BindingQueryError::Upstream(FactQueryError::Cycle(_))) => Ok(None),
+            Err(error) => Err(error),
         }
     }
 

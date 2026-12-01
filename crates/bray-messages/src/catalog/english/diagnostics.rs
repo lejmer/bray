@@ -892,6 +892,12 @@ const BINDING_CYCLIC_MODULE_EXPORT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" forms a cycle"),
 ];
 
+const BINDING_CYCLIC_TYPE_DEFINITION: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("type definition of "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+    MessageTemplatePart::Text(" depends on itself"),
+];
+
 const BINDING_CONFLICTING_MODULE_EXPORT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("module export name "),
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
@@ -2838,6 +2844,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         }
         DiagnosticKind::BindingCyclicModuleExport => {
             MessageTemplate::new(BINDING_CYCLIC_MODULE_EXPORT)
+        }
+        DiagnosticKind::BindingCyclicTypeDefinition => {
+            MessageTemplate::new(BINDING_CYCLIC_TYPE_DEFINITION)
         }
         DiagnosticKind::BindingConflictingModuleExport => {
             MessageTemplate::new(BINDING_CONFLICTING_MODULE_EXPORT)

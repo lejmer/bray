@@ -50,6 +50,22 @@ pub(super) fn callable_abi_diagnostic(
     ))
 }
 
+pub(super) fn cyclic_type_definition_diagnostic(reference: &impl SourceSyntaxNode) -> Diagnostic {
+    let span = SourceSpan::new(reference.source().source_id(), reference.full_range());
+
+    source_diagnostic(reference, DiagnosticKind::BindingCyclicTypeDefinition)
+        .with_arg(DiagnosticArg::referenced_name(
+            reference
+                .source()
+                .text_slice(reference.full_range())
+                .unwrap_or_default(),
+        ))
+        .with_label(DiagnosticLabel::primary(
+            DiagnosticLabelKind::NameReference,
+            span,
+        ))
+}
+
 pub(super) fn source_diagnostic(
     syntax: &impl SourceSyntaxNode,
     kind: DiagnosticKind,

@@ -109,10 +109,16 @@ pub trait BindingQueryContext: Send + Sync {
     ) -> BindingQueryResult<Option<&ImportedSymbolSkeleton>, Self::UpstreamError>;
 
     /// Returns the type template named by a callable contract or an implementation type member.
+    ///
+    /// Returns `None` when the definition's value is still being bound by a request that reached
+    /// this reference, so the definition depends on itself.
     fn type_definition_value(
         &self,
         definition: AnySymbolId,
-    ) -> BindingQueryResult<Arc<DiagnosticResult<TypeExpressionTemplate>>, Self::UpstreamError>;
+    ) -> BindingQueryResult<
+        Option<Arc<DiagnosticResult<TypeExpressionTemplate>>>,
+        Self::UpstreamError,
+    >;
 
     /// Returns the checked lexical imports and re-exports of one source module.
     fn module_surface(
