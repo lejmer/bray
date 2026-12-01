@@ -34,6 +34,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 state.assign(destination, payload, None);
             }
             ScopedResultDestination::Region { slot, displaced } => {
+                let region = transfer.invocation.expression().expect("scoped result retains its region expression");
+                let mut identity = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(region));
+
                 if let Some(displaced) = displaced {
                     let previous = crate::ExecutionPlace::storage_identity(self.storage, slot)
                         .and_then(|place| place.value_in(&state.current))
@@ -43,10 +46,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         .expect("displaced result retains its cleanup storage");
 
                     state.assign(temporary, previous, None);
+
+                    // The displaced value keeps the region's identity and its variant facts.
+                    // The replacement is a new value, so its variant facts need their own owner.
+                    identity = ExecutionCondition::post_state(bray_bound_tree::StorageMutation::ScopedResult {
+                        occurrence: transfer.invocation,
+                        variant: transfer.selected_variant(),
+                    }, identity);
                 }
 
-                let region = transfer.invocation.expression().expect("scoped result retains its region expression");
-                let value = Self::tagged_region_payload(region, transfer.projection, payload);
+                let value = Self::tagged_region_payload(identity, transfer.projection, payload);
 
                 self.produce_region_result(state, region, value);
             }
@@ -59,7 +68,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     }
 
     pub(super) fn tagged_region_payload(
-        region: BoundExpressionId,
+        identity: ExecutionCondition,
         projection: bray_bound_tree::StorageProjection,
         payload: ExecutionCondition,
     ) -> ExecutionCondition {
@@ -68,10 +77,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         };
 
         ExecutionCondition::constructed(
-            ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(
-                variant,
-                std::sync::Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Expression(region))),
-            )),
+            ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(variant, std::sync::Arc::new(identity))),
             vec![(projection, payload)].into(),
         )
     }

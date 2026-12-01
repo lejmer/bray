@@ -983,7 +983,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     let value = if let Some([projection @ bray_bound_tree::StorageProjection::ActiveUnionPayloadField { .. }]) =
                         destination.and_then(|access| self.storage.resolved_projections(access))
                     {
-                        Self::tagged_region_payload(*target, *projection, value)
+                        Self::tagged_region_payload(
+                            ExecutionCondition::new(crate::ExecutionConditionKind::Expression(*target)),
+                            *projection,
+                            value,
+                        )
                     } else {
                         value
                     };

@@ -3185,6 +3185,71 @@ fn destructor_receiver_tail_retains_normal_completion() {
 }
 
 #[test]
+fn scoped_exit_replacement_keeps_a_caught_success_reachable() {
+    // The conditional body splits outcome lanes. Their join at the catch must not
+    // mix the displaced Ok facts with the replacing Error facts of the same region.
+    for body in [
+        "yield if choose { yield work().start(); } else { yield work().start(); };",
+        "yield { yield work().start(); };",
+    ] {
+        let source = format!(
+            r#"
+            module app;
+            struct Resource {{}}
+            impl Resource
+            {{
+                enter() -> bool {{ return true; }}
+                exit(pos lease: bool) -> Result<unit, i32> {{ return Error(8); }}
+            }}
+            async func work() {{}}
+            async func caller(pos choose: bool) -> bool
+            {{
+                let observed = catch
+                {{
+                    let outcome: Result<Task<unit>, i32> = with lease = Resource {{}} {{ {body} }};
+
+                    let replaced = match consume outcome
+                    {{
+                        case Error(marker) {{ yield marker == 8; }}
+                        case Ok(task) {{ _ = await task.cancel(); yield false; }}
+                    }};
+
+                    yield replaced;
+                }};
+
+                match consume observed
+                {{
+                    case Ok(replaced) {{ return replaced; }}
+                    case Error(_) {{ return false; }}
+                }}
+            }}
+            "#
+        );
+
+        let compilation = compilation(&source);
+        let diagnostics = compilation.check_diagnostics();
+
+        assert!(diagnostics.is_empty(), "{body}: {diagnostics:?}");
+
+        let key = source_function_body_key(&compilation, "caller");
+        let bound = compilation.bound_unit(key.clone()).expect("caller binds");
+        let flow = compilation.storage_flow(key).expect("caller completes storage flow");
+
+        let caught = bound.value().tree().expressions()
+            .filter_map(|(_, expression)| match expression {
+                bray_bound_tree::BoundExpression::Match(matched) => Some(matched),
+                _ => None,
+            })
+            .last()
+            .expect("caller matches the caught result");
+
+        for arm in caught.arms() {
+            assert!(flow.value().is_block_reachable(arm.body()), "{body}: every caught outcome remains reachable");
+        }
+    }
+}
+
+#[test]
 fn scoped_exit_error_cancels_displaced_task_before_waiting() {
     let compilation = compilation(
         r#"
