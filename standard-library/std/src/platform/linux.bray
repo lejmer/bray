@@ -10,14 +10,8 @@ using std.os.linux;
 trusted internal func process_identity() -> u64
     uses(foreign_call)
 {
-    let identity: i32 = trusted internal std.os.linux.getpid();
-
-    if identity <= 0
-    {
-        panic("the platform process identity is unavailable");
-    }
-
-    return std.numeric.truncate_to<u64>(identity);
+    // POSIX getpid always succeeds and returns the positive identity of the calling process.
+    return std.numeric.truncate_to<u64>(trusted internal std.os.linux.getpid());
 }
 
 trusted internal func environment_storage_address() -> DataPointer<DataPointer<DataPointer<u8>>>
