@@ -291,6 +291,8 @@ define_diagnostic_kinds! {
     BindingDuplicateCallableAbi,
     /// An export declaration depends on itself through one or more module surfaces.
     BindingCyclicModuleExport,
+    /// A type-valued declaration depends on its own value through one or more type references.
+    BindingCyclicTypeDefinition,
     /// A re-exported name conflicts with another declaration in the exporting module.
     BindingConflictingModuleExport,
     /// An export path resolves to an entity that cannot enter a module export surface.
@@ -849,6 +851,7 @@ impl DiagnosticKind {
             Self::BindingInvalidCallableAbi => 6008,
             Self::BindingDuplicateCallableAbi => 6009,
             Self::BindingCyclicModuleExport => 6012,
+            Self::BindingCyclicTypeDefinition => 6023,
             Self::BindingConflictingModuleExport => 6013,
             Self::BindingInvalidModuleExportTarget => 6014,
             Self::BindingMalformedDirectiveArgument => 6015,
@@ -1228,6 +1231,7 @@ impl DiagnosticKind {
             Self::BindingInvalidCallableAbi => "binding_invalid_callable_abi",
             Self::BindingDuplicateCallableAbi => "binding_duplicate_callable_abi",
             Self::BindingCyclicModuleExport => "binding_cyclic_module_export",
+            Self::BindingCyclicTypeDefinition => "binding_cyclic_type_definition",
             Self::BindingConflictingModuleExport => "binding_conflicting_module_export",
             Self::BindingInvalidModuleExportTarget => "binding_invalid_module_export_target",
             Self::BindingMalformedDirectiveArgument => "binding_malformed_directive_argument",

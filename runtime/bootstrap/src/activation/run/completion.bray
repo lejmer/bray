@@ -27,6 +27,19 @@ trusted internal func transfer(
         destination = header.lease.address + descriptor.completion;
     }
 
+    // A completion that already occupies its destination stays in place and commits
+    // as a completed move. A mover would release the same slot it has just written.
+    {
+        let frame = trusted bray.runtime.bootstrap.activation.execution.access(cursor);
+
+        if frame.progress.payload == destination
+        {
+            frame.phase = bray.runtime.bootstrap.activation.COMMITTED;
+
+            return bray.runtime.bootstrap.STATUS_SUCCESS;
+        }
+    }
+
     // Composition bound this exact child's result layout to this parent slot.
     // Root storage was admitted with the descriptor before capture transfer.
     let permit = trusted lambda(pos cursor: &mut Cursor, pos destination: usize)

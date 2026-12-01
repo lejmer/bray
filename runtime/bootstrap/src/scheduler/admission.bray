@@ -229,6 +229,11 @@ trusted internal func admission(
     }
 }
 
+// The first growth admits as many registrations as the first task arena slab
+// has cells. Started tasks then reuse registration backing until their task
+// cells also need growth, instead of growing the table with every early start.
+internal const FIRST_ENTRIES: usize = 16;
+
 // The native borrow retains this exact domain while disjoint arena backing is
 // prepared. Old prepared buffers are disposed here, outside every collection
 // acquisition, and cannot revoke the scheduler's independent allocation.
@@ -240,15 +245,27 @@ trusted internal func prepare_growth(pos owner: &Reference, pos prepared: &mut P
     {
         case Growth.Entries(capacity)
         {
-            prepared.entries = trusted bray.runtime.bootstrap.heap.try_buffer<Entry>(capacity);
+            prepared.entries = trusted bray.runtime.bootstrap.heap.try_buffer<Entry>(first_capacity(capacity));
             return prepared.entries.is_present();
         }
         case Growth.Queues(capacity)
         {
-            prepared.queues = trusted bray.runtime.bootstrap.heap.try_buffer<Queue>(capacity);
+            prepared.queues = trusted bray.runtime.bootstrap.heap.try_buffer<Queue>(first_capacity(capacity));
             return prepared.queues.is_present();
         }
     }
+}
+
+// Queues grow with entries, so both tables apply the same first capacity.
+internal func first_capacity(pos required: usize) -> usize
+    executes(pure, total)
+{
+    if required < FIRST_ENTRIES
+    {
+        return FIRST_ENTRIES;
+    }
+
+    return required;
 }
 
 // The admission gate exists even before the optional deadline domain is formed.

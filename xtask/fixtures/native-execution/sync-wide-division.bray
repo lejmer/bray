@@ -1,6 +1,7 @@
 module sync_wide_division;
 
 using core.atomic;
+using std.numeric;
 
 // Atomic loads keep the operands unknown at compile time. Code generation then
 // calls the target's 128-bit division and remainder builtins.
@@ -22,8 +23,8 @@ func main() -> i32
         return 1;
     }
 
-    let signed = -(dividend as i128);
-    let signed_divisor = divisor as i128;
+    let signed = -std.numeric.truncate_to<i128>(dividend);
+    let signed_divisor = std.numeric.truncate_to<i128>(divisor);
     let signed_quotient = signed / signed_divisor;
     let signed_remainder = signed % signed_divisor;
 

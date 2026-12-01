@@ -304,6 +304,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 panicked,
                 cancelled,
                 outcome.collection().retention(),
+                builder.block_kind(entry),
             )
             .map_err(|cause| self.capacity_error(cause))?;
 

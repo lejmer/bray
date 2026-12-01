@@ -690,6 +690,155 @@ fn cancellation_and_quiescence_retain_terminal_task_ownership() {
 }
 
 #[test]
+fn resolved_task_results_receive_their_cancellation_broadcast_first() {
+    // A resolved run result can own an inactive future, which must be broadcast before
+    // its lifecycle resolution or the runtime rejects it.
+    let compilation = compilation("module app; func main() {}");
+    let target = codegen_target(&compilation);
+
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
+
+    let symbols = compilation.available_compiler_known_symbols();
+
+    let unit = compilation
+        .codegen_representation_type(RepresentationRole::Unit)
+        .expect("fixture type must have a code-generation representation");
+
+    let future = symbols
+        .unary_representation_type(values, RepresentationRole::Future, unit)
+        .expect("fixture unary representation must resolve")
+        .expect("successful fixture query must contain its expected result");
+
+    let task = symbols
+        .unary_representation_type(values, RepresentationRole::Task, future)
+        .expect("fixture unary representation must resolve")
+        .expect("successful fixture query must contain its expected result");
+
+    let result = symbols
+        .unary_representation_type(values, RepresentationRole::RunResult, future)
+        .expect("fixture unary representation must resolve")
+        .expect("successful fixture query must contain its expected result");
+
+    let generated = generated_lifecycle(
+        &compilation,
+        &target,
+        MirHelperReference::Cleanup {
+            phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+            ty: task,
+        },
+        93,
+    );
+
+    let phases = generated
+        .operations()
+        .iter()
+        .filter_map(|operation| match operation.kind() {
+            MirOperationKind::Cleanup { phase, place, .. } if place.ty() == result => Some(*phase),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        phases,
+        [
+            bray_ir::MirCleanupPhase::TaskCancellation,
+            bray_ir::MirCleanupPhase::LifecycleResolution,
+        ]
+    );
+
+    assert!(generated.is_valid());
+}
+
+#[test]
+fn implicit_task_resolution_propagates_an_unobserved_child_panic() {
+    // An unobserved child panic must reach the cleanup outcome instead of being
+    // destroyed with the run result.
+    let compilation = compilation("module app; func main() {}");
+    let target = codegen_target(&compilation);
+
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
+
+    let symbols = compilation.available_compiler_known_symbols();
+
+    let representation = symbols
+        .run_result_representation()
+        .expect("fixture compiler-known symbols must provide the run-result representation");
+
+    let unit = compilation
+        .codegen_representation_type(RepresentationRole::Unit)
+        .expect("fixture type must have a code-generation representation");
+
+    let task = symbols
+        .unary_representation_type(values, RepresentationRole::Task, unit)
+        .expect("fixture unary representation must resolve")
+        .expect("successful fixture query must contain its expected result");
+
+    let result = symbols
+        .unary_representation_type(values, RepresentationRole::RunResult, unit)
+        .expect("fixture unary representation must resolve")
+        .expect("successful fixture query must contain its expected result");
+
+    let generated = generated_lifecycle(
+        &compilation,
+        &target,
+        MirHelperReference::Cleanup {
+            phase: MirCleanupPhase::LifecycleResolution,
+            ty: task,
+        },
+        94,
+    );
+
+    assert!(generated.is_valid());
+
+    let branch = generated
+        .blocks()
+        .iter()
+        .find_map(|block| match block.terminator().kind() {
+            MirTerminatorKind::PatternBranch {
+                subject: bray_ir::MirOperand::Copy(subject),
+                predicate: bray_ir::MirPatternPredicate::ActiveUnionVariant(variant),
+                matched,
+                ..
+            } if subject.ty() == result && *variant == representation.panicked_variant() => {
+                Some(matched.target())
+            }
+            _ => None,
+        })
+        .expect("task resolution must select the panicked run result");
+
+    let panicked = generated
+        .block(branch)
+        .expect("the panicked branch belongs to the generated lifecycle");
+
+    let report = panicked
+        .operations()
+        .iter()
+        .filter_map(|id| generated.operation(*id))
+        .find_map(|operation| match operation.kind() {
+            MirOperationKind::Store {
+                value: bray_ir::MirOperand::Move(report),
+                ..
+            } => report
+                .projections()
+                .last()
+                .map(|projection| projection.kind().clone()),
+            _ => None,
+        });
+
+    assert_eq!(
+        report,
+        Some(MirProjectionKind::ActiveUnionPayloadField {
+            variant: representation.panicked_variant(),
+            field: representation.panicked_field(),
+        })
+    );
+}
+
+#[test]
 fn incident_quiescence_visits_children_without_parent_finalization_or_destruction() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
@@ -1007,4 +1156,45 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
             );
         }
     }
+}
+
+#[test]
+fn task_resolution_continues_the_region_that_requested_it() {
+    // An async scope resolves an owned task during lifecycle resolution. The resolved
+    // result's two cleanup phases must return to that region, not to ordinary code.
+    let compilation = compilation(
+        r#"
+        module app;
+        async func pending() {}
+        async func child() -> Future<unit> { return pending(); }
+        async func main() { let task = child().start(); }
+    "#,
+    );
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
+
+    let lowered = compilation
+        .lowered_unit(crate::test_support::source_function_body_key(&compilation, "main"))
+        .expect("task owner must lower");
+
+    let mir = lowered
+        .value()
+        .as_ref()
+        .expect("checked function has a body")
+        .mir()
+        .expect("function retains source MIR");
+
+    let cancellation = crate::CancellationToken::new();
+
+    let context = crate::compilation::product::realization::synthetic::CompilationSyntheticLoweringContext::new(
+        &compilation, None, &cancellation).expect("task lifecycle context must resolve");
+
+    let expanded = bray_lowering::expand_lifecycle_continuations(&context, mir)
+        .expect("task cleanup must expand into its enclosing frame");
+
+    assert!(expanded.as_ref().is_none_or(bray_ir::MirUnit::is_valid));
 }

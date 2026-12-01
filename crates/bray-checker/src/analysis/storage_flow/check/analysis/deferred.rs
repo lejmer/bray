@@ -303,8 +303,15 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         for (source, candidate) in &frame.producers {
             if !crate::execution_guarantees::deferred_possible(&candidate.selection, &proof) { continue; }
 
+            // A started or observed task drives its body on its own selected lane.
+            let phase = if operation.awaited_expression().is_some() && !self.execution.is_task_observation(source.clone()) {
+                bray_bound_tree::BodyBehaviorPhase::DeferredExecution
+            } else {
+                bray_bound_tree::BodyBehaviorPhase::StartedExecution
+            };
+
             if self.publish
-                && let Some(call) = self.execution.deferred_behavior(source, candidate, operation.occurrence())
+                && let Some(call) = self.execution.deferred_behavior(source, candidate, operation.occurrence(), phase)
             {
                 self.deferred_calls.entry(operation.occurrence()).or_default().insert(call);
             }

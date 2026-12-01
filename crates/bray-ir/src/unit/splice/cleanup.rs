@@ -12,6 +12,7 @@ use crate::{
 /// Appends the selected checked receiver tail to its owner's existing continuation.
 /// Storage replacements retain the consumed receiver and the body-borrowed boundary record.
 /// Failure exits accept one owned report argument. No source body operation is copied.
+/// The tail's ordinary blocks continue `region`, the kind of the block that enters it.
 #[expect(
     clippy::too_many_arguments,
     reason = "the receiver boundary retains its unit, disposition, substitutions and existing outcome exits"
@@ -27,6 +28,7 @@ pub fn append_cleanup_continuation(
     panicked: MirBlockId,
     cancelled: MirBlockId,
     retention: Option<&std::sync::Arc<crate::MirFrameRetention>>,
+    region: crate::MirBlockKind,
 ) -> Result<BTreeMap<u32, MirBlockId>, MirCapacityError> {
     builder.retain_checked_sources();
 
@@ -102,6 +104,7 @@ pub fn append_cleanup_continuation(
 
             kind.clone()
         },
+        region,
     )?;
 
     let output_unit = completed.target().unit();

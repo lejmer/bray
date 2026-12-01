@@ -732,6 +732,75 @@ fn fallible_scoped_exit_preserves_pending_control_outcomes() {
 }
 
 #[test]
+fn scoped_exit_errors_replace_the_body_result() {
+    for (exit, capability, outcome) in [
+        ("", "bool", "Error(Failure { pending = inactive() })"),
+        ("async ", "bool", "Error(Failure { pending = inactive() })"),
+        ("", "Capability", "lease.outcome"),
+        ("async ", "Capability", "lease.outcome"),
+    ] {
+        let pause = if exit.is_empty() { "" } else { "await pause();" };
+
+        let lease = if capability == "bool" {
+            "true"
+        } else {
+            "Capability { outcome = Error(Failure { pending = inactive() }) }"
+        };
+
+        let source = format!(
+            r#"
+            module app;
+            extern func observe();
+            async func pause() {{ observe(); }}
+            async func inactive() {{}}
+            struct Failure {{ pending: Future<unit>; }}
+            struct Capability {{ outcome: Result<unit, Failure>; }}
+            struct Resource {{}}
+            impl Resource
+            {{
+                async enter() -> {capability} {{ return {lease}; }}
+                {exit}exit(pos lease: {capability}) -> Result<unit, Failure> {{ {pause} return {outcome}; }}
+            }}
+            async func caller(pos resource: Resource) -> Result<i32, Failure>
+            {{
+                let result: Result<i32, Failure> = with lease = resource {{ yield 42; }};
+
+                return result;
+            }}
+            "#
+        );
+
+        let compilation = compilation(&source);
+
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}: {:?}",
+            compilation.check_diagnostics()
+        );
+
+        let key = source_function_body_key(&compilation, "caller");
+
+        let flow = compilation
+            .storage_flow(key.clone())
+            .expect("fixture callable must complete storage flow");
+
+        assert!(
+            flow.value().exits().iter().any(|exit| matches!(
+                exit.scope(),
+                bray_bound_tree::StorageScope::ScopedResultReplacement(_)
+            )),
+            "{source}: the exit error must replace the pending body result"
+        );
+
+        let result = compilation
+            .lowered_unit(key)
+            .expect("fixture callable must lower successfully");
+
+        assert!(lowered_mir(&result).is_valid(), "{source}");
+    }
+}
+
+#[test]
 fn destructor_receiver_move_admits_before_transfer() {
     let compilation = compilation(
         r#"
@@ -3111,6 +3180,71 @@ fn destructor_receiver_tail_retains_normal_completion() {
                 }),
                 "normal receiver cleanup returns after its deferred handoff, abandoned={abandoned}"
             );
+        }
+    }
+}
+
+#[test]
+fn scoped_exit_replacement_keeps_a_caught_success_reachable() {
+    // The conditional body splits outcome lanes. Their join at the catch must not
+    // mix the displaced Ok facts with the replacing Error facts of the same region.
+    for body in [
+        "yield if choose { yield work().start(); } else { yield work().start(); };",
+        "yield { yield work().start(); };",
+    ] {
+        let source = format!(
+            r#"
+            module app;
+            struct Resource {{}}
+            impl Resource
+            {{
+                enter() -> bool {{ return true; }}
+                exit(pos lease: bool) -> Result<unit, i32> {{ return Error(8); }}
+            }}
+            async func work() {{}}
+            async func caller(pos choose: bool) -> bool
+            {{
+                let observed = catch
+                {{
+                    let outcome: Result<Task<unit>, i32> = with lease = Resource {{}} {{ {body} }};
+
+                    let replaced = match consume outcome
+                    {{
+                        case Error(marker) {{ yield marker == 8; }}
+                        case Ok(task) {{ _ = await task.cancel(); yield false; }}
+                    }};
+
+                    yield replaced;
+                }};
+
+                match consume observed
+                {{
+                    case Ok(replaced) {{ return replaced; }}
+                    case Error(_) {{ return false; }}
+                }}
+            }}
+            "#
+        );
+
+        let compilation = compilation(&source);
+        let diagnostics = compilation.check_diagnostics();
+
+        assert!(diagnostics.is_empty(), "{body}: {diagnostics:?}");
+
+        let key = source_function_body_key(&compilation, "caller");
+        let bound = compilation.bound_unit(key.clone()).expect("caller binds");
+        let flow = compilation.storage_flow(key).expect("caller completes storage flow");
+
+        let caught = bound.value().tree().expressions()
+            .filter_map(|(_, expression)| match expression {
+                bray_bound_tree::BoundExpression::Match(matched) => Some(matched),
+                _ => None,
+            })
+            .last()
+            .expect("caller matches the caught result");
+
+        for arm in caught.arms() {
+            assert!(flow.value().is_block_reachable(arm.body()), "{body}: every caught outcome remains reachable");
         }
     }
 }

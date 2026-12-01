@@ -177,7 +177,8 @@ impl RuntimeContract {
     }
 }
 
-pub(crate) const fn lane_capability(lane: ExecutionLaneRequirement) -> RuntimeCapability {
+/// Returns the runtime capability that provides one execution lane.
+pub const fn lane_capability(lane: ExecutionLaneRequirement) -> RuntimeCapability {
     match lane {
         ExecutionLaneRequirement::Blocking => RuntimeCapability::BlockingLanes,
         ExecutionLaneRequirement::Compute => RuntimeCapability::ComputeLanes,

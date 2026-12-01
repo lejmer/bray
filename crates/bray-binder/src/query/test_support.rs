@@ -138,7 +138,7 @@ impl BindingQueryContext for TestContext<'_> {
     fn type_definition_value(
         &self,
         _: AnySymbolId,
-    ) -> BindingQueryResult<Arc<DiagnosticResult<TypeExpressionTemplate>>> {
+    ) -> BindingQueryResult<Option<Arc<DiagnosticResult<TypeExpressionTemplate>>>> {
         Err(BindingQueryError::DependencyUnavailable)
     }
 

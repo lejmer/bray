@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundPatternId, BoundUnitView, StorageAccessPurpose,
-    StorageBinding, StorageBindingTarget, StoragePlan,
+    BoundExpression, BoundExpressionId, BoundPatternId, BoundStructuredExpressionKind,
+    BoundUnitView, StorageAccessPurpose, StorageBinding, StorageBindingTarget, StoragePlan,
 };
 
 use crate::{CheckerRequestContext, CheckerUnitView};
@@ -17,6 +17,8 @@ where
     let mut result = BTreeMap::new();
 
     for (pattern, source) in request.unit().tree().binding_subjects() {
+        let source = value_source(request.view(), source);
+
         let source = request
             .view()
             .expression(source)
@@ -41,13 +43,27 @@ where
         let source = if assignment.operator().binary_operator().is_some() {
             plan.occurrence()
         } else {
-            (*replacement).into()
+            value_source(request.view(), *replacement).into()
         };
 
         result.entry(source).or_default().push(root);
     }
 
     result
+}
+
+/// A trust boundary around one operand publishes that operand's value unchanged, so the
+/// operand's site carries the dependencies that the transferred value retains.
+fn value_source(view: BoundUnitView<'_>, mut expression: BoundExpressionId) -> BoundExpressionId {
+    while let Some(BoundExpression::Structured(operation)) = view.expression(expression)
+        && operation.kind() == BoundStructuredExpressionKind::TrustBoundary
+        && operation.blocks().is_empty()
+        && let [operand] = operation.operands()
+    {
+        expression = *operand;
+    }
+
+    expression
 }
 
 /// A view names existing storage and does not initialize its containing owner.

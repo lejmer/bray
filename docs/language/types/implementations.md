@@ -264,6 +264,19 @@ A trait implementation cannot bind the same type-valued member more than once.
 
 A trait implementation cannot provide extra type-valued member bindings that are not declared by the trait.
 
+A type-valued member binding cannot depend on its own selected type, directly or through other type-valued member
+bindings. Inside a trait implementation, the member name refers to that implementation's binding, so a binding cannot
+select a same-named outer type through the unqualified name.
+
+```bray
+struct Cursor {}
+
+impl Buffer(Iterable)
+{
+    type Cursor = Cursor; // invalid: `Cursor` names this binding
+}
+```
+
 A trait implementation predicate member must match a predicate member declared by the implemented trait.
 
 A trait implementation predicate member body must be a predicate expression valid in the implementation context.

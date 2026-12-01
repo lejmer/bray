@@ -168,7 +168,9 @@ pub fn build(
     let archive_name =
         TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary);
 
-    for (kind, input, _) in inputs {
+    for input in inputs.into_iter().filter(|input| input.owner.is_none()) {
+        let (kind, input) = (input.kind, input.path);
+
         match kind {
             bray_native_artifact::NativeUnitKind::Object => {
                 members.push(fs::read(&input).map_err(|error| {

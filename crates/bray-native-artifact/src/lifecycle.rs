@@ -68,8 +68,9 @@ impl NativeStatic {
     }
 
     /// Returns whether this static needs lifecycle hosting in an executable or test product.
-    pub const fn requires_host(&self) -> bool {
-        self.cleanup_execution.is_some()
+    /// Exact-thread storage always needs the host's attachment identity, even without cleanup.
+    pub fn requires_host(&self) -> bool {
+        self.cleanup_execution.is_some() || self.duration == StaticStorageDuration::ExactThread
     }
 
     /// Returns the hosted cleanup execution required by this contribution.

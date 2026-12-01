@@ -244,7 +244,8 @@ static void produce_on_thread(produce_report produce, provider_report* destinati
 extern uint32_t bray_allocation_probe_begin(void);
 extern uint32_t bray_allocation_probe_end(uint32_t);
 extern void bray_allocation_probe_snapshot(unsigned*, unsigned*, size_t*, size_t*);
-extern provider_report bray_runtime_panic_report_suppression(provider_report*, provider_report*);
+// Attaches the incident to the primary report in place and leaves the incident empty.
+extern void bray_runtime_panic_report_suppression(provider_report*, provider_report*);
 typedef struct
 {
     size_t head, tail, count;
@@ -380,8 +381,8 @@ static int check_report(
     assert(owner.closes == 0 && *live == 739391);
 
     provider_report empty = {0};
-    provider_report combined = bray_runtime_panic_report_suppression(&report, &empty);
-    uint32_t consumed = combined.consume(&combined, 0);
+    bray_runtime_panic_report_suppression(&report, &empty);
+    uint32_t consumed = report.consume(&report, 0);
     uint32_t attempts = bray_allocation_probe_end(before);
 
     assert(consumed == (abnormal ? 5 : 0));
@@ -464,7 +465,9 @@ static void check_mixed_reports(const char* first, const char* second)
 
     assert(formed[0].handle.epoch != formed[1].handle.epoch);
 
-    provider_report combined = bray_runtime_panic_report_suppression(&reports[0], &reports[1]);
+    bray_runtime_panic_report_suppression(&reports[0], &reports[1]);
+
+    provider_report combined = reports[0];
 
     assert(combined.count == 3 && combined.consume != NULL);
 

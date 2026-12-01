@@ -113,6 +113,13 @@ trusted internal func read_primary(pos pointer: DataPointer<ReportPrimary>) -> R
 trusted internal func primary_callbacks(pos primary: &ReportPrimary) -> (PanicMessageCopy?, PanicMessageRelease?)
     requires(trusted native_primary_callbacks(primary = primary))
 {
+    // Only ownership fields describe an empty report. Its message callbacks are
+    // unspecified then, because producers clear only those fields.
+    if primary.primary_present == 0
+    {
+        return (none, none);
+    }
+
     let copy = trusted primary_copy(primary);
     let release = trusted primary_release(primary);
 

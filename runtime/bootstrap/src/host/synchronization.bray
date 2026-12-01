@@ -15,6 +15,7 @@ internal struct Synchronization
     execution_key: core.atomic.Atomic<u64>;
     control_readers: core.atomic.Atomic<u64>;
     control_used: core.atomic.Atomic<u64>;
+    task_control: core.atomic.Atomic<usize>;
     main: core.atomic.Atomic<u64>;
 }
 
@@ -28,6 +29,7 @@ internal static SYNCHRONIZATION: Uninit<Synchronization> = core.memory.uninit_fr
         execution_key = core.atomic.initialize<u64>(0),
         control_readers = core.atomic.initialize<u64>(0),
         control_used = core.atomic.initialize<u64>(0),
+        task_control = core.atomic.initialize<usize>(0),
         main = core.atomic.initialize<u64>(0)
     }
 );

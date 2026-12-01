@@ -1003,6 +1003,102 @@ fn repeated_scoped_exit_paths_preserve_later_parameter_uses() {
 }
 
 #[test]
+fn declared_scoped_results_type_body_yields_from_the_success_payload() {
+    let compilation = compilation(
+        r#"
+        module app;
+        struct Resource {}
+        impl Resource
+        {
+            enter() -> bool { return true; }
+            exit(pos lease: bool) -> Result<unit, u32> { return Error(83); }
+        }
+        func direct(pos resource: Resource) -> Result<u32, u32>
+        {
+            let result: Result<u32, u32> = with lease = resource
+            {
+                yield 1;
+            };
+
+            return result;
+        }
+        func nested(pos resource: Resource, pos first: bool) -> Result<u32, u32>
+        {
+            let result: Result<u32, u32> = with lease = resource
+            {
+                yield if first { yield 1; } else { yield 2; };
+            };
+
+            return result;
+        }
+        "#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(!diagnostics.has_errors(), "{diagnostics:?}");
+}
+
+#[test]
+fn suspending_scoped_results_publish_descriptor_retirements() {
+    let compilation = compilation(
+        r#"
+        module app;
+        struct Failure
+        {
+            marker: usize;
+            pending: Future<unit>;
+        }
+        struct Capability
+        {
+            outcome: Result<unit, Failure>;
+        }
+        async func pending() {}
+        struct AsyncScope
+        {
+            entry: Result<Capability, Failure>;
+            async consume enter() -> Result<Capability, Failure>
+            {
+                await pending();
+                return self.entry;
+            }
+            async exit(pos capability: Capability) -> Result<unit, Failure>
+            {
+                await pending();
+                return capability.outcome;
+            }
+        }
+        async func run(pos entry: Result<Capability, Failure>, pos scoped: bool)
+        {
+            let result: Result<i32, Failure> = if scoped
+            {
+                let scope = AsyncScope { entry = entry };
+
+                yield with capability = scope
+                {
+                    yield 42;
+                };
+            }
+            else
+            {
+                yield Ok(0);
+            };
+
+            match consume result
+            {
+                case Ok(value) { assert(value == 42 || value == 0); }
+                case Error(_) {}
+            }
+        }
+        "#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(!diagnostics.has_errors(), "{diagnostics:?}");
+}
+
+#[test]
 fn storage_flow_rejects_mutation_without_parameter_authority() {
     let compilation = compilation(concat!(
         "module app;\n",
@@ -1931,6 +2027,67 @@ fn iteration_source_recovery_preserves_syntax_diagnostics() {
                 .expect("valid iteration source retains executable MIR");
 
             assert!(mir.is_valid(), "{source}: {mir:?}");
+        }
+    }
+}
+
+#[test]
+fn recovered_scoped_bodies_report_only_their_body_diagnostic() {
+    for (enter, exit, result) in [
+        ("enter() -> bool { return true; }", "exit(pos lease: bool) {}", "i32"),
+        (
+            "enter() -> bool { return true; }",
+            "exit(pos lease: bool) -> Result<unit, u32> { return Ok(unit); }",
+            "Result<i32, u32>",
+        ),
+        (
+            "enter() -> Result<bool, u32> { return Ok(true); }",
+            "exit(pos lease: bool) -> Result<unit, u32> { return Ok(unit); }",
+            "Result<i32, u32>",
+        ),
+    ] {
+        let scoped_uses = [
+            String::from("_ = with lease = resource { _ = api.read(); };"),
+            format!("let value: {result} = with lease = resource {{ yield api.read(); }};"),
+        ];
+
+        for scoped_use in &scoped_uses {
+            for (using, expected) in [
+                ("using api;", Vec::new()),
+                ("", vec![DiagnosticKind::BindingUndeclaredDependency]),
+            ] {
+                let source = format!(
+                r#"
+                module api {{ func read() -> i32 {{ return 1; }} }}
+
+                module app
+                {{
+                    {using}
+
+                    struct Resource {{}}
+
+                    impl Resource {{ {enter} {exit} }}
+
+                    func run()
+                    {{
+                        let resource = Resource {{}};
+
+                        {scoped_use}
+                    }}
+                }}
+                "#
+                );
+
+                let compilation = compilation(&source);
+
+                let kinds = compilation
+                    .check_diagnostics()
+                    .iter()
+                    .map(bray_diagnostics::Diagnostic::kind)
+                    .collect::<Vec<_>>();
+
+                assert_eq!(kinds, expected, "{source}");
+            }
         }
     }
 }

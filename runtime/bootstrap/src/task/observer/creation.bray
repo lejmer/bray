@@ -218,16 +218,19 @@ trusted internal func create(
         return trusted reject(owner);
     }
 
-    let execution = trusted bray.runtime.bootstrap.execution.bound_execution(&driver);
-    let arena = &(trusted bray.runtime.bootstrap.execution.domain(execution)).arena;
-    let (acquired, _) = trusted bray.runtime.bootstrap.task.retain_in_arena(arena, owner.input.task);
+    // The input carries the adapter's lent source claim, which transports the
+    // task cell address rather than an arena coordinate.
+    let claim = trusted lambda(pos owner: &Prepared)
+        requires(trusted prepared(owner = owner))
+        ensures(
+            trusted prepared(owner = owner),
+            trusted bray.runtime.bootstrap.execution.resolution_input(owner = &owner.input.task)
+        )
+        executes(pure, total) {};
 
-    if acquired matches none
-    {
-        return trusted reject(owner);
-    }
+    trusted claim(&owner);
 
-    let reference = trusted bray.runtime.bootstrap.task.take_retained(acquired);
+    let reference = trusted bray.runtime.bootstrap.task.retain_source_claim(&owner.input.task);
 
     return trusted initialize(owner, reference, shape, header, result, cancellation != 0);
 }

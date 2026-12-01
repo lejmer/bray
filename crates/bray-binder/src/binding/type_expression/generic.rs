@@ -170,7 +170,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             }
             MemberLookupResult::Found(crate::lookup::ResolvedTypeName::CallableContract(
                 definition,
-            )) => self.bind_callable_contract(definition, arguments),
+            )) => self.bind_callable_contract(definition, syntax, arguments),
             MemberLookupResult::Found(crate::lookup::ResolvedTypeName::GenericParameter(
                 parameter,
             )) => self
@@ -180,11 +180,11 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
                 self.bind_contextual_trait_type_member(member)
             }
             MemberLookupResult::Found(crate::lookup::ResolvedTypeName::InherentMember(member)) => {
-                self.bind_type_definition(member.into())
+                self.bind_type_definition(member.into(), syntax)
             }
             MemberLookupResult::Found(crate::lookup::ResolvedTypeName::TraitFulfillment(
                 member,
-            )) => self.bind_type_definition(member.into()),
+            )) => self.bind_type_definition(member.into(), syntax),
             MemberLookupResult::NotFound
             | MemberLookupResult::UndeclaredDependency
             | MemberLookupResult::WrongKind(_)
@@ -197,11 +197,12 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     pub(super) fn bind_callable_contract(
         &mut self,
         definition: CallableContractSymbolId,
+        syntax: &impl SourceSyntaxNode,
         arguments: Option<&GenericArgumentListSyntax>,
     ) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
         let parameters = self.callable_contract_parameters(definition)?;
         let arguments = self.bind_generic_arguments(arguments, &parameters)?;
-        let target = self.bind_type_definition(definition.into())?;
+        let target = self.bind_type_definition(definition.into(), syntax)?;
 
         if parameters.is_empty() {
             return Ok(target);
@@ -218,8 +219,16 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     fn bind_type_definition(
         &mut self,
         definition: bray_symbols::AnySymbolId,
+        reference: &impl SourceSyntaxNode,
     ) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
-        let value = self.imports.type_definition_value(definition)?;
+        let Some(value) = self.imports.type_definition_value(definition)? else {
+            self.diagnostics
+                .add(super::diagnostic::cyclic_type_definition_diagnostic(
+                    reference,
+                ));
+
+            return self.error_type_template();
+        };
 
         self.diagnostics
             .add_range(value.diagnostics().iter().cloned());

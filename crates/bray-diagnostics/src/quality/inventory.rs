@@ -672,6 +672,7 @@ impl DiagnosticKind {
             | Self::BindingInaccessibleName
             | Self::BindingMalformedName
             | Self::BindingCyclicModuleExport
+            | Self::BindingCyclicTypeDefinition
             | Self::BindingInvalidModuleExportTarget => {
                 Self::quality_source(&[ReferencedName], primary_components!(&[ReferencedName]))
             }

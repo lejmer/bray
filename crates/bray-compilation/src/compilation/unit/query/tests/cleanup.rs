@@ -250,6 +250,92 @@ fn scope_exits_destroy_plain_storage_with_declared_destructors() {
 }
 
 #[test]
+fn reassigning_an_owner_from_values_derived_through_its_borrows_keeps_exit_cleanup() {
+    // Each derived owner borrows its inputs only during the call. Moving the second derived
+    // owner back into `current` must not make `current` and `total` depend on each other.
+    for call in ["derive", "trusted derive"] {
+        let source = format!(
+            concat!(
+                "module app;
+",
+                "struct Guard
+",
+                "{{
+",
+                "    value: bool;
+",
+                "    destruct() {{}}
+",
+                "}}
+",
+                "trusted func derive(pos value: &Guard) -> Guard
+",
+                "{{
+",
+                "    return Guard {{ value = value.value }};
+",
+                "}}
+",
+                "trusted func advance()
+",
+                "{{
+",
+                "    let mut current: Guard = Guard {{ value = true }};
+",
+                "    let total: Guard = {call}(&current);
+",
+                "    let next: Guard = {call}(&total);
+",
+                "    current = next;
+",
+                "}}
+",
+            ),
+            call = call,
+        );
+
+        assert_exit_destroys_locals(&source, "advance", 2);
+    }
+}
+
+fn assert_exit_destroys_locals(source: &str, function: &str, expected: usize) {
+    let compilation = compilation(source);
+
+    let key = source_function_body_key(&compilation, function);
+
+    let storage = compilation
+        .storage_plan(key.clone())
+        .unwrap_or_else(|error| panic!("storage plan must publish: {error:?}"));
+
+    let analysis = compilation
+        .storage_flow(key)
+        .unwrap_or_else(|error| panic!("storage flow must publish: {error:?}"));
+
+    let destroyed = analysis
+        .value()
+        .exits()
+        .iter()
+        .flat_map(bray_bound_tree::StorageExitDecision::lifecycle_resolution)
+        .filter_map(|access| storage.value().root_identity(*access))
+        .filter(|identity| {
+            matches!(
+                storage.value().identity(*identity),
+                Some(StorageIdentity::LocalOwned(_))
+            )
+        })
+        .collect::<std::collections::BTreeSet<_>>();
+
+    // `current` and `total` are destroyed at the exit. `next` moved into `current`.
+    assert_eq!(
+        destroyed.len(),
+        expected,
+        "{source}
+plans={:#?}",
+        analysis.value().exits()
+    );
+}
+
+#[test]
 fn trust_boundaries_preserve_value_transfer_ownership() {
     let compilation = compilation(concat!(
         "module app;\n",

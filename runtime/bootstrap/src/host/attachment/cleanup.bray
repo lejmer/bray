@@ -67,7 +67,8 @@ trusted internal func select_cleanup_slot(
     pos lease: &HostLease,
     pos anchor: &mut HostAnchor,
     pos identity: u64,
-    pos native_thread: u64
+    pos native_thread: u64,
+    pos callback: bool
 ) -> AttachmentSelection
     requires(
         trusted host_access_live(owner = &lease.acquisition),
@@ -121,9 +122,19 @@ trusted internal func select_cleanup_slot(
     {
         case ?entry
         {
-            if entry.closing || entry.native_thread != native_thread || entry.cleanup matches ?_
+            if entry.closing || entry.native_thread != native_thread
             {
                 return rejected;
+            }
+
+            // Installing an execution owner reserves the exit without a callback.
+            // A native callback may still join that exit, but never replaces one.
+            if let ?reserved = entry.cleanup
+            {
+                if !callback || reserved.cleanup matches ?_
+                {
+                    return rejected;
+                }
             }
 
             return
@@ -160,7 +171,7 @@ trusted internal func prepare_attachment_cleanup(
     let native_thread = trusted std.thread.current_platform_identity();
     let lease = trusted host_access();
     let mut anchor = trusted host_anchor(&lease);
-    let selected = trusted select_cleanup_slot(&lease, &mut anchor, identity, native_thread);
+    let selected = trusted select_cleanup_slot(&lease, &mut anchor, identity, native_thread, callback matches ?_);
     let mut cleanup: AttachmentCleanup? = none;
 
     cleanup = callback;

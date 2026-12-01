@@ -499,6 +499,138 @@ fn invalid_closed_array_extents_preserve_their_source_diagnostics() {
 }
 
 #[test]
+fn self_dependent_type_member_bindings_report_one_cycle_at_the_reference() {
+    use bray_diagnostics::{DiagnosticArgName, DiagnosticArgValue, DiagnosticKind};
+
+    for source in [
+        r#"
+        module app;
+
+        trait Walk
+        {
+            type Cursor;
+
+            func walk(pos cursor: Cursor);
+        }
+
+        struct Cursor {}
+
+        struct Value {}
+
+        impl Value(Walk)
+        {
+            type Cursor = Cursor;
+
+            func walk(pos cursor: Cursor) {}
+        }
+        "#,
+        r#"
+        module app;
+
+        struct Cursor {}
+
+        struct Value {}
+
+        impl Value
+        {
+            type Cursor = Cursor;
+
+            func walk(pos cursor: Cursor) {}
+        }
+        "#,
+    ] {
+        let compilation = compilation(source);
+        let diagnostics = compilation.check_diagnostics();
+
+        let [diagnostic] = diagnostics.iter().collect::<Vec<_>>()[..] else {
+            panic!("one cycle diagnostic expected: {diagnostics:#?}");
+        };
+
+        assert_eq!(
+            diagnostic.kind(),
+            DiagnosticKind::BindingCyclicTypeDefinition
+        );
+
+        let reference = source
+            .find("= Cursor;")
+            .map(|offset| offset + "= ".len())
+            .unwrap_or_else(|| panic!("test source must bind Cursor to itself"));
+
+        assert_eq!(
+            diagnostic
+                .primary_span()
+                .map(|span| span.range().start().bytes()),
+            Some(u32::try_from(reference).expect("test source offset fits in u32")),
+            "{source}"
+        );
+
+        assert!(diagnostic.args().iter().any(|argument| {
+            argument.name() == DiagnosticArgName::ReferencedName
+                && argument.value() == &DiagnosticArgValue::ReferencedName("Cursor".into())
+        }));
+    }
+}
+
+#[test]
+fn forwarded_type_member_binding_failures_publish_once() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        struct Value {}
+
+        impl Value
+        {
+            type First = Second;
+            type Second = Missing;
+        }
+        "#,
+    );
+
+    assert_eq!(
+        crate::test_support::diagnostic_kinds(compilation.check_diagnostics()),
+        [bray_diagnostics::DiagnosticKind::BindingUnresolvedName]
+    );
+}
+
+#[test]
+fn mutually_dependent_type_member_bindings_report_one_cycle() {
+    use bray_diagnostics::DiagnosticKind;
+
+    let compilation = compilation(
+        r#"
+        module app;
+
+        struct Value {}
+
+        impl Value
+        {
+            type First = Second;
+            type Second = First;
+        }
+        "#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert_eq!(
+        crate::test_support::diagnostic_kinds(diagnostics),
+        [DiagnosticKind::BindingCyclicTypeDefinition]
+    );
+
+    let references = crate::test_support::diagnostic_source_fragments(&compilation, diagnostics)
+        .into_iter()
+        .map(|(_, text)| text)
+        .collect::<Vec<_>>();
+
+    // The reference that closes the cycle depends on which binding is evaluated first.
+    assert!(
+        matches!(references.as_slice(), [reference] if reference == "First" || reference == "Second"),
+        "{references:?}"
+    );
+}
+
+#[test]
 fn const_array_extents_normalize_signatures_nodes_defaults_and_anonymous_calls() {
     let compilation = compilation(
         r#"

@@ -390,7 +390,8 @@ static void reenter_pool_on_release(void)
         bray_runtime_outgoing_discharge(&empty);
 }
 
-extern PanicReport bray_runtime_panic_report_suppression(PanicReport* primary, PanicReport* incident);
+// Attaches the incident to the primary report in place and leaves the incident empty.
+extern void bray_runtime_panic_report_suppression(PanicReport* primary, PanicReport* incident);
 
 typedef uint32_t (*ReportConsumer)(PanicReport*, uint32_t);
 
@@ -591,7 +592,9 @@ static int consume_after_allocator_failure(void)
     bray_runtime_outgoing_retirement(second, NULL, &incident);
     bray_runtime_outgoing_discharge(&(CleanupBundle){ 2, NULL, 0 });
 
-    PanicReport report = bray_runtime_panic_report_suppression(&primary.report, &incident.report);
+    bray_runtime_panic_report_suppression(&primary.report, &incident.report);
+
+    PanicReport report = primary.report;
 
     if (
         bray_runtime_panic_reporting(&report) != 0 ||
@@ -654,6 +657,16 @@ static uint32_t attachment_cleanup(uint64_t identity)
     atomic_fetch_add(&attachment_cleanup_calls, 1);
 
     return 1;
+}
+
+static atomic_uint registered_cleanup_calls;
+
+static uint32_t registered_cleanup(uint64_t identity)
+{
+    (void)identity;
+    atomic_fetch_add(&registered_cleanup_calls, 1);
+
+    return 0;
 }
 
 static int attach_with_cleanup(void)
@@ -918,34 +931,28 @@ static int check_primitive_attachment(void)
     if (bray_runtime_thread_attachment_enter() != 0)
         return 31;
 
-    uint64_t rejected_owner_identity = bray_runtime_current_native_thread_identity();
+    uint64_t registered_owner_identity = bray_runtime_current_native_thread_identity();
+    unsigned registration_allocations = atomic_load(&allocation_attempts);
 
-    // The cumulative allocation byte count exceeds twice the pool's record count.
-    // Reserve that much capacity so registration must grow instead of using warm records.
-    CleanupBundle held = { atomic_load(&allocated_bytes) + 1, NULL, 0 };
-    RunOutcome reserved = { 0 };
-
-    bray_runtime_outgoing_admission(&held, &reserved);
-
-    if (reserved.state != 0)
-        return 32;
-
+    // A native cleanup callback cannot unwind into the runtime, so registering it
+    // admits no report capacity. It succeeds while allocation is rejected.
     atomic_store(&reject_allocations, 1);
-    uint32_t rejected_registration = bray_runtime_thread_attachment_cleanup(attachment_cleanup);
+    uint32_t registration = bray_runtime_thread_attachment_cleanup(registered_cleanup);
 
     if (
-        rejected_registration != 4 ||
-        bray_runtime_current_native_thread_identity() != rejected_owner_identity ||
+        registration != 0 ||
+        atomic_load(&allocation_attempts) != registration_allocations ||
+        bray_runtime_current_native_thread_identity() != registered_owner_identity ||
         bray_runtime_thread_attachment_leave() != 0 ||
         bray_runtime_current_native_thread_identity() != 0 ||
+        atomic_load(&registered_cleanup_calls) != 1 ||
         atomic_load(&attachment_cleanup_calls) != 0
     )
     {
-        fprintf(stderr, "failed cleanup registration changed attachment state: status=%u\n", rejected_registration);
+        fprintf(stderr, "cleanup registration changed allocation or attachment state: status=%u\n", registration);
         return 32;
     }
 
-    bray_runtime_outgoing_discharge(&held);
     atomic_store(&reject_allocations, 0);
 
     int status = attach_with_cleanup();
@@ -3053,14 +3060,13 @@ static int check_retained_incidents(unsigned count, uint32_t outcome)
 
     PanicReport empty_primary = { 0 };
     PanicReport empty_incident = { 0 };
-    PanicReport empty_combined = bray_runtime_panic_report_suppression(&empty_primary, &empty_incident);
+    bray_runtime_panic_report_suppression(&empty_primary, &empty_incident);
 
     if (
-        empty_combined.primary_present != 0 ||
-        empty_combined.count != 0 ||
-        empty_combined.reserved != 0 ||
-        empty_combined.provider_callbacks != 0 ||
         empty_primary.primary_present != 0 ||
+        empty_primary.count != 0 ||
+        empty_primary.reserved != 0 ||
+        empty_primary.provider_callbacks != 0 ||
         empty_incident.primary_present != 0
     )
         return 189;
@@ -3077,20 +3083,15 @@ static int check_retained_incidents(unsigned count, uint32_t outcome)
     };
 
     PanicReport incoming = { .primary_present = 1, .cause = 1, .consume = bray_runtime_report_consumer };
-    PanicReport combined = bray_runtime_panic_report_suppression(&report, &incoming);
+    bray_runtime_panic_report_suppression(&report, &incoming);
 
     if (
-        combined.primary_present != 1 ||
-        combined.cause != 1 ||
-        combined.count != 1 ||
-        report.primary_present != 0 ||
-        report.count != 0 ||
+        report.primary_present != 1 ||
+        report.cause != 1 ||
+        report.count != 1 ||
         incoming.primary_present != 0
     )
         return 188;
-
-    report = combined;
-
 
     uint32_t status = bray_runtime_panic_report_destruction(&report);
 
@@ -3279,11 +3280,6 @@ int main(void)
         return 0;
     }
 
-    int event_shutdown_status = check_event_cold_shutdown();
-
-    if (event_shutdown_status != 0)
-        return event_shutdown_status;
-
     int attachment_status = check_primitive_attachment();
 
     if (attachment_status != 0)
@@ -3321,12 +3317,25 @@ int main(void)
 
     atomic_store(&reject_key_destruction, 0);
 
+    // The failed attempt restored the formed product, so a complete retry succeeds.
+    uint32_t retried_shutdown = shutdown_product();
+
     if (
-        shutdown_product() != 1 ||
+        retried_shutdown != 0 ||
         atomic_load(&key_destruction_attempts) != destruction_before + 6 ||
         atomic_load(&live_keys) != 0
     )
+    {
+        fprintf(
+            stderr,
+            "retried shutdown did not release thread keys: status=%u attempts=%u live=%u\n",
+            retried_shutdown,
+            atomic_load(&key_destruction_attempts) - destruction_before,
+            atomic_load(&live_keys)
+        );
+
         return 35;
+    }
 #endif
 
     int worker_status = check_worker_runtime();
@@ -3334,8 +3343,15 @@ int main(void)
     if (worker_status != 0)
         return worker_status;
 
-    if (bray_runtime_initialization() != 0 || bray_runtime_initialization() != 2)
+    // Host formation is idempotent. Execution infrastructure starts with its first root.
+    uint32_t initialized = bray_runtime_initialization();
+    uint32_t repeated = bray_runtime_initialization();
+
+    if (initialized != 0 || repeated != 0)
+    {
+        fprintf(stderr, "runtime reinitialization failed: first=%u repeated=%u\n", initialized, repeated);
         return 1;
+    }
 
     int numeric_status = check_numeric_runtime();
 
@@ -3380,11 +3396,19 @@ int main(void)
     if (bray_runtime_panic_report_destruction(&handled) != 0)
         return 4;
 
-    if (shutdown_product() != 1 || shutdown_product() != 1)
+    // The refused attempt left the product formed. Its next shutdown completes, and
+    // a further shutdown finds no formed product.
+    if (shutdown_product() != 0 || shutdown_product() != 1)
         return 5;
 
     if (bray_runtime_initialization() != 0 || shutdown_product() != 0)
         return 6;
+
+    // A live event blocks shutdown of a product that has run no root.
+    int event_shutdown_status = check_event_cold_shutdown();
+
+    if (event_shutdown_status != 0)
+        return event_shutdown_status;
 
     int retirement_status = check_pool_retirement();
 

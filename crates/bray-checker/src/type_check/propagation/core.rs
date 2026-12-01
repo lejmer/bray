@@ -110,7 +110,10 @@ where
                 {
                     let mut expected_success = None;
 
-                    if let Some(expected) = inference.unique_expectation(variable)
+                    // A declared destination supplies the with result as evidence.
+                    if let Some(expected) = inference
+                        .unique_expectation(variable)
+                        .or_else(|| inference.evidence(variable))
                         && type_representation(request, expected)
                             == Some(RepresentationRole::Result)
                         && let TypeData::Named { substitution, .. } =
@@ -133,11 +136,16 @@ where
                             success
                         };
 
-                        let result = representation_union_type(
-                            request,
-                            RepresentationRole::Result,
-                            [success, failure],
-                        );
+                        // A recovered body has already reported why its result is unknown.
+                        let result = if success == types.error || inference.is_recovered(body) {
+                            types.error
+                        } else {
+                            representation_union_type(
+                                request,
+                                RepresentationRole::Result,
+                                [success, failure],
+                            )
+                        };
 
                         inference.add_evidence(variable, result, expression_id);
                     }

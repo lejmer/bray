@@ -141,12 +141,18 @@ pub(crate) fn publish(
         .map_err(|error| format!("foreign native package {name} encoding failed: {error:?}"))
 }
 
-/// Staged inputs record whether a unit provides deferred fallback definitions.
-/// Archive symbol indexes cannot select those definitions.
-type NativeDependencyInputs = (
-    Vec<(NativeUnitKind, PathBuf, bool)>,
-    Vec<NativeLinkRequirement>,
-);
+/// One selected native unit staged for a foreign host link.
+pub(crate) struct StagedNativeUnit {
+    pub(crate) kind: NativeUnitKind,
+    pub(crate) path: PathBuf,
+    /// The unit provides deferred fallback definitions, which no archive index can select.
+    pub(crate) fallback: bool,
+    /// The owned package containing the unit. Only its fallback providers are staged, because
+    /// the host links the rest of the package through the package's own archive.
+    pub(crate) owner: Option<usize>,
+}
+
+type NativeDependencyInputs = (Vec<StagedNativeUnit>, Vec<NativeLinkRequirement>);
 
 /// Loads the standard-library closure used by foreign hosts of Bray package archives.
 pub(crate) fn standard_library_inputs(
@@ -254,7 +260,18 @@ pub(crate) fn dependency_inputs(
 
             links.extend(unit.native_links().iter().cloned());
 
-            if location.artifact < owned.len() {
+            let fallback = match unit.summary() {
+                NativeUnitSummary::Exact { definitions, .. } => {
+                    definitions.iter().any(|definition| {
+                        definition.selection() == &NativeDefinitionSelection::Fallback
+                    })
+                }
+                NativeUnitSummary::Opaque { .. } | NativeUnitSummary::LazyArchive { .. } => false,
+            };
+
+            let owner = (location.artifact < owned.len()).then_some(location.artifact);
+
+            if owner.is_some() && !fallback {
                 return Ok(None);
             }
 
@@ -278,16 +295,12 @@ pub(crate) fn dependency_inputs(
                 )
             })?;
 
-            let fallback = match unit.summary() {
-                NativeUnitSummary::Exact { definitions, .. } => {
-                    definitions.iter().any(|definition| {
-                        definition.selection() == &NativeDefinitionSelection::Fallback
-                    })
-                }
-                NativeUnitSummary::Opaque { .. } | NativeUnitSummary::LazyArchive { .. } => false,
-            };
-
-            Ok(Some((unit.kind(), path, fallback)))
+            Ok(Some(StagedNativeUnit {
+                kind: unit.kind(),
+                path,
+                fallback,
+                owner,
+            }))
         })
         .collect::<Result<Vec<_>, String>>()?;
 

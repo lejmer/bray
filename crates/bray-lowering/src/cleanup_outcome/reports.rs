@@ -109,6 +109,30 @@ impl CleanupOutcome {
         self.retain_failure(builder, block, source, completed, incoming)
     }
 
+    /// Retains an unobserved child-run panic. It becomes the panic outcome of an
+    /// ordinary exit and a suppressed report beneath a cancellation or panic.
+    pub(crate) fn retain_child_panic(
+        &self,
+        builder: &mut MirUnitBuilder,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        completed: MirEdge,
+        report: MirOperand,
+    ) -> Result<(), MirCapacityError> {
+        let slot = self.incoming_report(builder, source)?;
+
+        self.store(builder, block, source, &slot, report)?;
+
+        self.retain_ranked(
+            builder,
+            block,
+            source,
+            completed,
+            MirCleanupState::Panicked,
+            &[MirCleanupState::Cancelled, MirCleanupState::Panicked],
+        )
+    }
+
     pub(super) fn retain_failure(
         &self,
         builder: &mut MirUnitBuilder,
@@ -116,6 +140,29 @@ impl CleanupOutcome {
         source: &MirSourceAnchor,
         completed: MirEdge,
         incoming: MirCleanupState,
+    ) -> Result<(), MirCapacityError> {
+        let stronger: &[MirCleanupState] = match incoming {
+            MirCleanupState::Normal => {
+                panic!("retaining a report requires an incident, cancellation or panic outcome")
+            }
+            MirCleanupState::Incidents => &[MirCleanupState::Cancelled, MirCleanupState::Panicked],
+            MirCleanupState::Cancelled => &[MirCleanupState::Panicked],
+            MirCleanupState::Panicked => &[],
+        };
+
+        self.retain_ranked(builder, block, source, completed, incoming, stronger)
+    }
+
+    /// Moves the incoming report into a normal collection or suppresses it beneath
+    /// the existing report. Preserved states keep their outcome, others become `incoming`.
+    fn retain_ranked(
+        &self,
+        builder: &mut MirUnitBuilder,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        completed: MirEdge,
+        incoming: MirCleanupState,
+        preserved: &[MirCleanupState],
     ) -> Result<(), MirCapacityError> {
         let incoming_report = self.incoming_report(builder, source)?;
         let kind = builder.block_kind(block);
@@ -179,16 +226,7 @@ impl CleanupOutcome {
             )),
         );
 
-        let stronger: &[MirCleanupState] = match incoming {
-            MirCleanupState::Normal => {
-                panic!("retaining a report requires an incident, cancellation or panic outcome")
-            }
-            MirCleanupState::Incidents => &[MirCleanupState::Cancelled, MirCleanupState::Panicked],
-            MirCleanupState::Cancelled => &[MirCleanupState::Panicked],
-            MirCleanupState::Panicked => &[],
-        };
-
-        let (commit, completed) = if stronger.is_empty() {
+        let (commit, completed) = if preserved.is_empty() {
             (retained, retained_result)
         } else {
             let commit = builder.push_block(source.clone(), kind)?;
@@ -200,7 +238,7 @@ impl CleanupOutcome {
                 builder,
                 retained,
                 source,
-                stronger
+                preserved
                     .iter()
                     .map(|state| (*state, retained_result.clone())),
                 to_commit,

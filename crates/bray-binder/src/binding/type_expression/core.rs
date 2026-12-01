@@ -56,10 +56,13 @@ pub trait TypeExpressionImports<Upstream = std::convert::Infallible> {
     }
 
     /// Returns the type template named by a callable contract or an implementation type member.
+    ///
+    /// Returns `None` when the definition's value is still being bound by a request that reached
+    /// this reference, so the definition depends on itself.
     fn type_definition_value(
         &self,
         definition: AnySymbolId,
-    ) -> BindingQueryResult<Arc<DiagnosticResult<TypeExpressionTemplate>>, Upstream>;
+    ) -> BindingQueryResult<Option<Arc<DiagnosticResult<TypeExpressionTemplate>>>, Upstream>;
 }
 
 impl<T> TypeExpressionImports<T::UpstreamError> for T
@@ -106,7 +109,8 @@ where
     fn type_definition_value(
         &self,
         definition: AnySymbolId,
-    ) -> BindingQueryResult<Arc<DiagnosticResult<TypeExpressionTemplate>>, T::UpstreamError> {
+    ) -> BindingQueryResult<Option<Arc<DiagnosticResult<TypeExpressionTemplate>>>, T::UpstreamError>
+    {
         BindingQueryContext::type_definition_value(self, definition)
     }
 }

@@ -15,10 +15,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         source: &StorageDeferredProducer,
         candidate: &ExecutionDeferredInvocation,
         execution: BoundExecutionSite,
+        phase: bray_bound_tree::BodyBehaviorPhase,
     ) -> Option<bray_bound_tree::BodyBehaviorCall> {
-        use bray_bound_tree::{
-            BodyBehaviorCall, BodyBehaviorPhase, BoundCallableTarget, SemanticSelection,
-        };
+        use bray_bound_tree::{BodyBehaviorCall, BoundCallableTarget, SemanticSelection};
 
         let (target, anonymous, origin) = match source.local() {
             Some(site) => {
@@ -48,7 +47,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             }
         };
 
-        let mut behavior = BodyBehaviorCall::new(target, BodyBehaviorPhase::DeferredExecution);
+        let mut behavior = BodyBehaviorCall::new(target, phase);
 
         if let Some(unit) = anonymous {
             behavior = behavior.with_anonymous_unit(unit.clone());

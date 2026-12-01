@@ -1228,3 +1228,62 @@ fn selected_associated_runtime_default_emits_source_and_imported_native_units() 
         );
     }
 }
+
+#[test]
+#[ignore = "tier:native"]
+fn overaligned_frame_contexts_are_zeroed_without_aggregate_stores() {
+    // An async scope exit that can panic retains an over-aligned error in its frame. A
+    // first-class zero store of that context crashed instruction selection.
+    let source = r#"
+        module app;
+        @layout(stable, align = 2048)
+        struct Failure { marker: usize; }
+        struct Capability { outcome: Result<unit, Failure>; panic_exit: bool; }
+        async func pending() {}
+        struct Scope
+        {
+            entry: Capability;
+            async consume enter() -> Capability { await pending(); return self.entry; }
+            async exit(pos capability: Capability) -> Result<unit, Failure>
+            {
+                await pending();
+                if capability.panic_exit { panic(""); }
+                return capability.outcome;
+            }
+        }
+        async func main()
+        {
+            let scope = Scope { entry = { outcome = Ok(unit), panic_exit = false } };
+            let result: Result<i32, Failure> = with capability = scope { yield 42; };
+        }
+    "#;
+
+    let (backend, plan) = runtime_native_plan(source);
+
+    let ir = generated_artifacts_of_kind_with_options(
+        &backend,
+        &plan,
+        BackendArtifactKind::BackendIr,
+        plan.options(),
+    )
+    .into_iter()
+    .map(|artifact| String::from_utf8(artifact).expect("LLVM IR is text"))
+    .collect::<String>();
+
+    assert!(
+        !ir.lines()
+            .any(|line| line.trim_start().starts_with("store ")
+                && line.contains("zeroinitializer, ptr %frame.storage")),
+        "frame storage is zeroed through memset"
+    );
+
+    let objects = generated_artifacts_of_kind_with_options(
+        &backend,
+        &plan,
+        BackendArtifactKind::RelocatableObject,
+        plan.options(),
+    );
+
+    assert!(!objects.is_empty());
+    assert!(objects.iter().all(|object| !object.is_empty()));
+}

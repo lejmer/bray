@@ -177,7 +177,7 @@ fn validate_callable_signature(
         .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
         .map_err(binding_query_error)?;
 
-    diagnostics.add_range(signature.diagnostics().iter().cloned());
+    *diagnostics = diagnostics.merged(signature.diagnostics());
 
     template_internal_dependency(
         signature.value().callable_type(),
@@ -201,7 +201,7 @@ fn validate_predicate_signature(
         ))
         .map_err(binding_query_error)?;
 
-    diagnostics.add_range(signature.diagnostics().iter().cloned());
+    *diagnostics = diagnostics.merged(signature.diagnostics());
 
     for parameter in signature.value().parameters() {
         if let Some(internal) =
@@ -231,7 +231,7 @@ where
         .resolve_symbol_query(SymbolQueryRequest::<C>::new(owner))
         .map_err(binding_query_error)?;
 
-    diagnostics.add_range(result.diagnostics().iter().cloned());
+    *diagnostics = diagnostics.merged(result.diagnostics());
 
     template_internal_dependency(result.value(), semantic_values, symbols, declarations)
 }
