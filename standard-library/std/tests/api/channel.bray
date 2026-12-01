@@ -2,6 +2,10 @@ trusted module bray.standard_library_tests.channel;
 
 using core.atomic;
 using std.channel;
+using internal std.channel.ChannelCore;
+using internal std.channel.ChannelState;
+using internal std.channel.WaitQueue;
+using internal std.channel.owner.access;
 using std.task;
 using std.testing;
 
@@ -187,6 +191,10 @@ async func cancelling_a_rendezvous_wait_withdraws_it_before_reuse()
 
 trusted internal func has_registered_sender(pos receiver: &std.channel.Receiver<i32>) -> bool
     requires(
+        trusted std.channel.owner.live(&receiver.owner.instance),
+        trusted std.channel.owner.receiver(&receiver.owner.instance),
+    )
+    ensures(
         trusted std.channel.owner.live(&receiver.owner.instance),
         trusted std.channel.owner.receiver(&receiver.owner.instance),
     )
