@@ -45,8 +45,9 @@ keeping the failure reproducible.
 
 ## Set up a development checkout
 
-Install Rust and Cargo. The minimum supported Rust version is declared as `rust-version` in
-[`Cargo.toml`](Cargo.toml).
+Install Rust and Cargo through `rustup`. The checkout pins its Rust release in
+[`rust-toolchain.toml`](rust-toolchain.toml), and `rustup` installs it on first use. The
+[LLVM guide](docs/contributing/llvm.md#rust-toolchain) explains why the pin follows the bundled LLVM.
 
 Clone the repository and create a feature branch from `develop`:
 

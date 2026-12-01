@@ -14,7 +14,7 @@ mod layout;
 
 use environment::LLVM_PREFIX_ENVIRONMENT_VARIABLE;
 
-const LLVM_REVISION: &str = "22.1.8";
+const LLVM_REVISION: &str = "23.1.5";
 
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-env-changed={LLVM_PREFIX_ENVIRONMENT_VARIABLE}");

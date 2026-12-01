@@ -11,4 +11,4 @@ brayc-incremental = "run --bin brayc --profile tooling --"
 [env]
 BRAY_LLVM_PREFIX = { value = "target/toolchains/llvm/active", relative = true }
 # The upstream llvm-sys build script owns this compatibility name.
-LLVM_SYS_221_PREFIX = { value = "target/toolchains/llvm/active", relative = true }
+LLVM_SYS_231_PREFIX = { value = "target/toolchains/llvm/active", relative = true }

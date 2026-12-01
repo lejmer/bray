@@ -30,9 +30,8 @@ jobs:
       CARGO_BUILD_JOBS: '4'
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.97.0
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           cache-workspace-crates: true
@@ -105,9 +104,8 @@ jobs:
       CARGO_BUILD_JOBS: '4'
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.97.0
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           cache-workspace-crates: true
@@ -146,9 +144,8 @@ jobs:
       CARGO_BUILD_JOBS: '4'
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.97.0
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           cache-workspace-crates: true
@@ -191,9 +188,8 @@ jobs:
       CARGO_BUILD_JOBS: '4'
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.97.0
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           cache-workspace-crates: true

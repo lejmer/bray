@@ -59,7 +59,7 @@ incremental = true
 executables or proc-macros either. The `bray-compilation` test executable dominates a test build, so that crate keeps
 incremental rebuilds. On MSVC the wrapper links proc-macros reproducibly, because their dependents hash the linked
 library. A worktree's first build of a given source state still compiles every crate that no other worktree has
-compiled. Point `BRAY_LLVM_PREFIX` and `LLVM_SYS_221_PREFIX` at one prepared LLVM installation so that new worktrees do
+compiled. Point `BRAY_LLVM_PREFIX` and `LLVM_SYS_231_PREFIX` at one prepared LLVM installation so that new worktrees do
 not provision their own.
 
 ## Build toolchain bundles
