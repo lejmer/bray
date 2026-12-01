@@ -13,7 +13,6 @@ pub(super) const SHORTEST: Workload = Workload {
     batching: BatchingPolicy::SingleExecution,
     source: r#"module format_real_shortest;
 
-using std.bytes;
 using std.format;
 using std.format.R64Format;
 using std.format.FixedSinkFormatting;
@@ -63,7 +62,6 @@ pub(super) const PRECISION: Workload = Workload {
     batching: BatchingPolicy::SingleExecution,
     source: r#"module format_real_precision;
 
-using std.bytes;
 using std.format;
 using std.format.R64Format;
 using std.format.FixedSinkFormatting;
@@ -115,7 +113,6 @@ pub(super) const LARGE_WIDTH: Workload = Workload {
     batching: BatchingPolicy::SingleExecution,
     source: r#"module format_real_large_width;
 
-using std.bytes;
 using std.format;
 using std.format.R64Format;
 using std.format.CountingSinkFormatting;
@@ -161,7 +158,6 @@ pub(super) const COLLECTION: Workload = Workload {
     batching: BatchingPolicy::SingleExecution,
     source: r#"module format_real_collection;
 
-using std.bytes;
 using std.format;
 using std.format.R64Format;
 using std.format.ByteSinkFormatting;
@@ -205,12 +201,10 @@ pub(super) const COMPLEX_WRITER: Workload = Workload {
     batching: BatchingPolicy::SingleExecution,
     source: r#"module format_complex_writer;
 
-using std.bytes;
 using std.format;
 using std.format.C128Format;
 using std.io;
 using std.io.WriterFormattingSink;
-using std.string;
 
 struct ValidatingWriter
 {
