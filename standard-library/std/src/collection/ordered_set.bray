@@ -200,11 +200,11 @@ struct OrderedSet<Value>
     func lower_bound(pos value: &Value) -> (&Value)?
         with(Value: Comparable<Value>)
     {
-        let index: usize = (ordered_tree_bound<OrderedSetItem<Value>, Value>(
+        let index: usize = ordered_tree_bound<OrderedSetItem<Value>, Value>(
             &self.tree,
             value,
             inclusive = true,
-        ))?;
+        )?;
 
         return ordered_set_reference_at<Value>(&self, index = index);
     }
@@ -213,11 +213,11 @@ struct OrderedSet<Value>
     func upper_bound(pos value: &Value) -> (&Value)?
         with(Value: Comparable<Value>)
     {
-        let index: usize = (ordered_tree_bound<OrderedSetItem<Value>, Value>(
+        let index: usize = ordered_tree_bound<OrderedSetItem<Value>, Value>(
             &self.tree,
             value,
             inclusive = false,
-        ))?;
+        )?;
 
         return ordered_set_reference_at<Value>(&self, index = index);
     }
@@ -225,7 +225,7 @@ struct OrderedSet<Value>
     /// Borrows the least value.
     func first() -> (&Value)?
     {
-        let index: usize = (ordered_tree_minimum<OrderedSetItem<Value>>(&self.tree, self.tree.root))?;
+        let index: usize = ordered_tree_minimum<OrderedSetItem<Value>>(&self.tree, self.tree.root)?;
 
         return ordered_set_reference_at<Value>(&self, index = index);
     }
@@ -233,7 +233,7 @@ struct OrderedSet<Value>
     /// Borrows the greatest value.
     func last() -> (&Value)?
     {
-        let index: usize = (ordered_tree_maximum<OrderedSetItem<Value>>(&self.tree, self.tree.root))?;
+        let index: usize = ordered_tree_maximum<OrderedSetItem<Value>>(&self.tree, self.tree.root)?;
 
         return ordered_set_reference_at<Value>(&self, index = index);
     }

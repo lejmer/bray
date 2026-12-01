@@ -106,7 +106,7 @@ trusted internal func prepare_file_seek(
     {
         case 0
         {
-            if offset_bits > (std.numeric.U64_MAX >> 1)
+            if offset_bits > std.numeric.U64_MAX >> 1
             {
                 return Error(internal std.platform.invalid_input_status());
             }
@@ -583,7 +583,7 @@ internal func unix_status_value(pos storage: &[u64], offset: usize, bytes: usize
         let shift: u64 = (position % 8) as u64 * 8;
         let part: u64 = storage[position / 8] >> shift & 255;
 
-        value |= part << (byte as u64 * 8);
+        value |= part << byte as u64 * 8;
         byte += 1;
     }
 
@@ -628,7 +628,7 @@ trusted internal func unix_metadata(pos storage: &[u64]) -> Result<FileMetadata,
         internal unix_status_value(storage, offset = std.os.unix.FILE_STATUS_MODIFIED_NANOSECONDS_OFFSET, bytes = 8)
     );
 
-    if nanoseconds < 0 || (std.time.NANOSECONDS_PER_SECOND as i64) <= nanoseconds
+    if nanoseconds < 0 || std.time.NANOSECONDS_PER_SECOND as i64 <= nanoseconds
     {
         return Error(internal std.io.invalid_transfer_error());
     }

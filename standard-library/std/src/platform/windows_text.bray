@@ -15,7 +15,7 @@ internal struct AlignedWindowsText
 
 trusted internal func zeroed_windows_text(pos units: usize) -> Result<std.memory.RawBuffer<u16>, PlatformStatus>
 {
-    if units > (std.numeric.USIZE_MAX >> 1)
+    if units > std.numeric.USIZE_MAX >> 1
     {
         return Error(exhausted_status());
     }

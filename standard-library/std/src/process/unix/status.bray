@@ -11,7 +11,7 @@ internal func unix_exit_status(pos status: i32) -> PlatformExitStatus
         {
             tag = 0,
             reserved = 0,
-            payload = ((status >> 8) & 255) as i64,
+            payload = (status >> 8 & 255) as i64,
         };
     }
 

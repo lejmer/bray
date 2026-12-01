@@ -18,7 +18,7 @@ trusted internal func platform_wait_word_for(
     let timeout: std.os.linux.Timespec =
     {
         seconds = (timeout_milliseconds / 1_000) as i64,
-        nanoseconds = ((timeout_milliseconds % 1_000) as i64) * 1_000_000,
+        nanoseconds = (timeout_milliseconds % 1_000) as i64 * 1_000_000,
     };
 
     _ = trusted std.os.linux.syscall(

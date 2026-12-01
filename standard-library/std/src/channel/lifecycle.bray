@@ -49,9 +49,9 @@ internal struct WaitRegistration<T>
 
     trusted destruct()
         requires(
-            !self.active || (trusted std.channel.owner.valid(&self.instance) && trusted std.sync.spin_lock.valid(
+            !self.active || trusted std.channel.owner.valid(&self.instance) && trusted std.sync.spin_lock.valid(
                 &self.shared.state.prepared.instance
-            ) && trusted std.channel.owner.valid(&self.shared.instance))
+            ) && trusted std.channel.owner.valid(&self.shared.instance)
         )
         when(!self.active)
         {

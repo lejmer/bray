@@ -156,7 +156,7 @@ struct RwLock<T>
                 let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(
                     &storage.state,
                     expected = state,
-                    desired = (state - std.sync.rw_lock.WRITER_PENDING_ONE) | std.sync.rw_lock.WRITE_LOCKED,
+                    desired = state - std.sync.rw_lock.WRITER_PENDING_ONE | std.sync.rw_lock.WRITE_LOCKED,
                 );
 
                 if acquired

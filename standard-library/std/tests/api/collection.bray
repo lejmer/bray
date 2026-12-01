@@ -799,7 +799,7 @@ trusted func hash_map_produces_mutable_iteration_entries() -> Result<unit, std.m
     let first: &u64 = std.testing.assert_present(map.get(&1));
     let second: &u64 = std.testing.assert_present(map.get(&2));
 
-    assert((first == 11 && second == 20) || (first == 10 && second == 21));
+    assert(first == 11 && second == 20 || first == 10 && second == 21);
 
     return Ok(unit);
 }

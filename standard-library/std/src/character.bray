@@ -105,7 +105,7 @@ internal func utf16_scalar(pos first: u16, second: u16?) -> (u32, bool)?
             return none;
         }
 
-        let scalar: u32 = 65_536 + ((first_value - 55_296) << 10) + (second_value - 56_320);
+        let scalar: u32 = 65_536 + (first_value - 55_296 << 10) + (second_value - 56_320);
 
         let decoded_value: (u32, bool) = (scalar, true);
         let mut decoded: (u32, bool)? = none;

@@ -99,14 +99,14 @@ struct SpinLock<T>
             let next = observed & std.sync.tickets.MASK;
             let serving = observed >> std.sync.tickets.SHIFT;
 
-            if ((next + std.sync.tickets.CAPACITY - serving) & std.sync.tickets.MASK) == std.sync.tickets.MASK
+            if next + std.sync.tickets.CAPACITY - serving & std.sync.tickets.MASK == std.sync.tickets.MASK
             {
                 trusted internal spin_loop();
                 observed = core.atomic.load<u32, 1>(&state.tickets);
                 continue;
             }
 
-            let desired = (observed & std.sync.tickets.SERVING_MASK) | ((next + 1) & std.sync.tickets.MASK);
+            let desired = observed & std.sync.tickets.SERVING_MASK | next + 1 & std.sync.tickets.MASK;
 
             let (current, admitted) = core.atomic.compare_exchange<u32, 3, 1>(
                 &state.tickets,
@@ -123,7 +123,7 @@ struct SpinLock<T>
             observed = current;
         }
 
-        while (core.atomic.load<u32, 1>(&state.tickets) >> std.sync.tickets.SHIFT) != ticket
+        while core.atomic.load<u32, 1>(&state.tickets) >> std.sync.tickets.SHIFT != ticket
         {
             trusted internal spin_loop();
         }
@@ -175,7 +175,7 @@ struct SpinLock<T>
         let (_, acquired) = core.atomic.compare_exchange<u32, 3, 1>(
             &state.tickets,
             expected = observed,
-            desired = (observed & std.sync.tickets.SERVING_MASK) | ((next + 1) & std.sync.tickets.MASK),
+            desired = observed & std.sync.tickets.SERVING_MASK | next + 1 & std.sync.tickets.MASK,
         );
 
         if !acquired

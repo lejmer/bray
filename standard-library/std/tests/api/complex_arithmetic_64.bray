@@ -69,5 +69,5 @@ func ordinary_complex_64_operators_and_compound_assignments_execute()
     assigned /= right;
     assert(assigned == left);
     assigned **= exponent;
-    assert(assigned == (-7.0 + 24.0i));
+    assert(assigned == -7.0 + 24.0i);
 }

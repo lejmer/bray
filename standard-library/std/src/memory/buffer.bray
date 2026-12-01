@@ -336,6 +336,6 @@ extern trusted internal func byte_buffer_fill(pos destination: DataPointer<u8>, 
 extern trusted internal func byte_buffer_read(pos pointer: DataPointer<u8>, index: usize) -> u8
     requires(
         index != std.numeric.USIZE_MAX && (trusted core.memory.valid_read<u8>(pointer = pointer, count = index + 1)) &&
-            (trusted core.memory.initialized_range_as<u8>(pointer = pointer, count = index + 1)),
+            trusted core.memory.initialized_range_as<u8>(pointer = pointer, count = index + 1),
     )
     uses(raw_memory);

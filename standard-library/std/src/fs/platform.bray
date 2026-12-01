@@ -488,8 +488,8 @@ trusted internal func prepare_native_path(pos path: PlatformPath) -> Result<Prep
         yield 1;
     };
 
-    if count as u64 != path.length || count % width != 0 || count > std.numeric.USIZE_MAX - extra || (count > 0 &&
-        std.memory.is_null<u8>(path.address))
+    if count as u64 != path.length || count % width != 0 || count > std.numeric.USIZE_MAX - extra || count > 0 &&
+        std.memory.is_null<u8>(path.address)
     {
         return Error(internal std.platform.invalid_input_status());
     }

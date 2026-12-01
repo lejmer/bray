@@ -14,17 +14,17 @@ internal struct RealDecimal
 
 internal func real_power_bits(pos exponent: u32) -> u32
 {
-    return std.numeric.truncate_to<u32>(((exponent as u64 * 163391164108059) >> 46) + 1);
+    return std.numeric.truncate_to<u32>((exponent as u64 * 163391164108059 >> 46) + 1);
 }
 
 internal func real_log10_two(pos exponent: u32) -> u32
 {
-    return std.numeric.truncate_to<u32>((exponent as u64 * 169464822037455) >> 49);
+    return std.numeric.truncate_to<u32>(exponent as u64 * 169464822037455 >> 49);
 }
 
 internal func real_log10_five(pos exponent: u32) -> u32
 {
-    return std.numeric.truncate_to<u32>((exponent as u64 * 196742565691928) >> 48);
+    return std.numeric.truncate_to<u32>(exponent as u64 * 196742565691928 >> 48);
 }
 
 internal func real_product(pos value: u128, pos power: &[u64; 4], pos shift: u32, pos correction: u32) -> [u64; 4]
@@ -70,7 +70,7 @@ internal func real_product(pos value: u128, pos power: &[u64; 4], pos shift: u32
 
         if bits != 0 && position + 1 < 6
         {
-            word |= product[position + 1] << (64 - bits);
+            word |= product[position + 1] << 64 - bits;
         }
 
         let part: u128 = word as u128 + carry;
@@ -130,16 +130,15 @@ internal func real_power(pos exponent: u32, pos inverse: bool) -> [u64; 4]
         let offset: u32 = base_exponent - exponent;
         let delta: u32 = real_power_bits(base_exponent) - real_power_bits(exponent);
 
-        let correction: u32 = std.numeric.truncate_to<u32>(
-            (REAL_INVERSE_POWER_ERRORS[error_index] >> error_shift) & 3
-        ) + 1;
+        let correction: u32 = std.numeric.truncate_to<u32>(REAL_INVERSE_POWER_ERRORS[error_index] >> error_shift & 3) +
+            1;
 
         return real_product(REAL_SMALL_POWERS[offset as usize], &power, delta, correction);
     }
 
     let offset: u32 = exponent - base_exponent;
     let delta: u32 = real_power_bits(exponent) - real_power_bits(base_exponent);
-    let correction: u32 = std.numeric.truncate_to<u32>((REAL_POWER_ERRORS[error_index] >> error_shift) & 3);
+    let correction: u32 = std.numeric.truncate_to<u32>(REAL_POWER_ERRORS[error_index] >> error_shift & 3);
 
     return real_product(REAL_SMALL_POWERS[offset as usize], &power, delta, correction);
 }
@@ -150,7 +149,7 @@ internal func real_scaled_integer(pos value: u128, pos power: &[u64; 4], pos shi
 
     let product: [u64; 4] = real_product(value, power, std.numeric.truncate_to<u32>(shift), 0);
 
-    return product[0] as u128 | (product[1] as u128 << 64);
+    return product[0] as u128 | product[1] as u128 << 64;
 }
 
 internal func real_multiple_of_five(pos mut value: u128, pos mut power: u32) -> bool
@@ -178,7 +177,7 @@ internal func shortest_real_decimal(
 {
     let one: u128 = 1;
     let leading: u32 = 1;
-    let bias: i32 = std.numeric.truncate_to<i32>((leading << (exponent_bits - 1)) - 1);
+    let bias: i32 = std.numeric.truncate_to<i32>((leading << exponent_bits - 1) - 1);
     let mut binary_exponent: i32 = 1 - bias - std.numeric.truncate_to<i32>(fraction_bits) - 2;
     let mut significand: u128 = fraction;
 
@@ -284,7 +283,7 @@ internal func shortest_real_decimal(
         }
         else if power < 127
         {
-            middle_zeroes = (middle & ((one << (power - 1) as u128) - 1)) == 0;
+            middle_zeroes = middle & (one << (power - 1) as u128) - 1 == 0;
         }
     }
 
@@ -340,7 +339,7 @@ internal func remove_real_decimal_digits(
         last = 4;
     }
 
-    if (rounded == lower && (!accept_bounds || !lower_zeroes)) || last >= 5
+    if rounded == lower && (!accept_bounds || !lower_zeroes) || last >= 5
     {
         rounded += 1;
     }

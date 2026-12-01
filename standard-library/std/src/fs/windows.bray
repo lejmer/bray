@@ -86,7 +86,7 @@ trusted internal func prepare_file_seek(
     {
         case 0
         {
-            if offset_bits > (std.numeric.U64_MAX >> 1)
+            if offset_bits > std.numeric.U64_MAX >> 1
             {
                 return Error(internal std.platform.invalid_input_status());
             }

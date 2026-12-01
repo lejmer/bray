@@ -154,7 +154,7 @@ trusted internal func hash_table_hash(pos buckets: &std.memory.RawBuffer<usize>,
 trusted internal func hash_table_occupied(pos buckets: &std.memory.RawBuffer<usize>, index: usize) -> bool
     uses(raw_memory)
 {
-    return (std.memory.initialized_slice<usize>(buckets)[index] & HASH_TABLE_OCCUPIED) != 0;
+    return std.memory.initialized_slice<usize>(buckets)[index] & HASH_TABLE_OCCUPIED != 0;
 }
 
 trusted internal func hash_table_write<Item>(pos table: &mut HashTable<Item>, pos item: Item, hash: usize, index: usize)
@@ -165,7 +165,7 @@ trusted internal func hash_table_write<Item>(pos table: &mut HashTable<Item>, po
 
     let values: &mut [usize] = trusted std.memory.initialized_slice_mut<usize>(&mut table.buckets);
 
-    values[index] = (hash & HASH_TABLE_HASH_MASK) | HASH_TABLE_OCCUPIED;
+    values[index] = hash & HASH_TABLE_HASH_MASK | HASH_TABLE_OCCUPIED;
 }
 
 trusted internal func hash_table_take<Item>(pos table: &mut HashTable<Item>, index: usize) -> Item
@@ -221,12 +221,12 @@ trusted internal func hash_table_find_hash<Item>(pos table: &HashTable<Item>, po
 
     while examined < bucket_count
     {
-        if (buckets[index] & HASH_TABLE_OCCUPIED) == 0
+        if buckets[index] & HASH_TABLE_OCCUPIED == 0
         {
             return none;
         }
 
-        if (buckets[index] & HASH_TABLE_HASH_MASK) == hash
+        if buckets[index] & HASH_TABLE_HASH_MASK == hash
         {
             let mut result: usize? = none;
 

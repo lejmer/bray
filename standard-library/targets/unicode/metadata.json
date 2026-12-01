@@ -2,8 +2,8 @@
   "format": 1,
   "unicode_version": "17.0.0",
   "generator_revision": 1,
-  "generator_sha256": "f584b90e907d0fd19a7b0ac207daf15d2182f75fb4f964f9aa6a2d7d3e06119e",
-  "tables_sha256": "f3ed3470accdec69e6cbc31234c457359cbf56d40ff9e0eaa9bc14e858c6949e",
+  "generator_sha256": "45832c109fecee4fdebc6d68c82648a1c3fd37a2ce7716b8d958d4166470bd2a",
+  "tables_sha256": "e6758ed98ca9d201112a2ad4d13507473b1a821d138f4acbff514f9a9f213f5e",
   "table_bytes": {
     "alphabetic": 1556,
     "branches": 5248,

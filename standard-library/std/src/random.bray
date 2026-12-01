@@ -170,7 +170,7 @@ internal func seed_word(pos seed: &bytes<32>, start: usize) -> u64
 
 internal func rotate_left(value: u64, distance: u64) -> u64
 {
-    return value << distance | value >> (64 - distance);
+    return value << distance | value >> 64 - distance;
 }
 
 internal func wrapping_multiply(left: u64, right: u64) -> u64

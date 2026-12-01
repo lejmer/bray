@@ -39,7 +39,7 @@ trusted internal func copy_context_text(pos address: DataPointer<u8>, length: u6
 {
     let count: usize = length as usize;
 
-    if count as u64 != length || (count > 0 && std.memory.is_null<u8>(address))
+    if count as u64 != length || count > 0 && std.memory.is_null<u8>(address)
     {
         panic("the platform process context text is invalid");
     }
@@ -195,7 +195,7 @@ trusted internal func read_native_u64(pos pointer: DataPointer<u8>) -> u64
 
     while index < 8 && index != std.numeric.USIZE_MAX
     {
-        value |= trusted internal std.memory.byte_buffer_read(pointer, index = index) as u64 << (index as u64 * 8);
+        value |= trusted internal std.memory.byte_buffer_read(pointer, index = index) as u64 << index as u64 * 8;
         index += 1;
     }
 

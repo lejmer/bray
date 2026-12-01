@@ -66,7 +66,7 @@ internal func radix_real(pos significand: u128, pos exponent: i32, pos group: u3
     {
         coefficient = round_real_integer(coefficient, bits - scale);
 
-        if coefficient == (one << (scale + 1) as u128)
+        if coefficient == one << (scale + 1) as u128
         {
             coefficient >>= 1;
             output_exponent += 1;
