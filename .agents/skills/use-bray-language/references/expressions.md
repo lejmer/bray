@@ -158,8 +158,8 @@ func operator_forms(
     let unequal: bool = scalar != 0;
     let ordered: bool = scalar < 10 && scalar <= 10 && scalar > -10 && scalar >= -10;
 
-    let bitwise: u32 = (bits | 1) ^ (bits & 3);
-    let shifted: u32 = (bits << 1) >> 1;
+    let bitwise: u32 = (bits | 1) ^ bits & 3;
+    let shifted: u32 = bits << 1 >> 1;
     let arithmetic: i32 = scalar + 2 - 1 * 4 / 2 % 3;
     let multiplied: Matrix = sample_matrix() @ sample_matrix();
     let powered: i32 = scalar ** 2;

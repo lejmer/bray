@@ -127,7 +127,7 @@ async func propagate(pos task: Task<Response>) -> Response
 
 async func recover_panic(pos task: Task<Response>) -> Result<Response, PanicReport>
 {
-    return catch (try await task.join());
+    return catch try await task.join();
 }
 ```
 

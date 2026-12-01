@@ -252,7 +252,7 @@ trusted func read_pair(pos first: DataPointer<u8>, pos second: DataPointer<u8>) 
         let low: u8 = core.memory.read<u8>(first);
         let high: u8 = core.memory.read<u8>(second);
 
-        yield(high as u16) * 256 + (low as u16);
+        yield high as u16 * 256 + low as u16;
     };
 }
 ```
