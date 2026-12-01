@@ -457,6 +457,7 @@ struct DiagnosticAssertionCollector<'syntax> {
     asserted: BTreeSet<String>,
     fabricated: BTreeSet<String>,
     asserted_bindings: BTreeSet<String>,
+    fabricated_bindings: BTreeSet<String>,
     locals: BTreeMap<String, &'syntax syn::Expr>,
 }
 
@@ -478,10 +479,14 @@ impl<'syntax> Visit<'syntax> for DiagnosticAssertionCollector<'syntax> {
             }
         }
 
-        if path_ends_with(path, &["Diagnostic", "new"])
-            && let Some(kind) = diagnostic_kind(call.args.iter().nth(1))
-        {
-            self.fabricated.insert(kind);
+        if path_ends_with(path, &["Diagnostic", "new"]) {
+            let kind = call.args.iter().nth(1);
+
+            if let Some(kind) = diagnostic_kind(kind) {
+                self.fabricated.insert(kind);
+            } else if let Some(binding) = kind.and_then(expression_path).and_then(syn::Path::get_ident) {
+                self.fabricated_bindings.insert(binding.to_string());
+            }
         }
 
         syn::visit::visit_expr_call(self, call);
@@ -498,7 +503,7 @@ impl<'syntax> Visit<'syntax> for DiagnosticAssertionCollector<'syntax> {
     }
 
     // A table-driven test asserts every kind in the rows it iterates when the loop body asserts the
-    // kind that the loop pattern binds.
+    // kind that the loop pattern binds. Rows whose kind the body fabricates do not count.
     fn visit_expr_for_loop(&mut self, table: &'syntax syn::ExprForLoop) {
         let mut body = DiagnosticAssertionCollector::default();
         let mut pattern = Mentions::default();
@@ -506,7 +511,10 @@ impl<'syntax> Visit<'syntax> for DiagnosticAssertionCollector<'syntax> {
         body.visit_block(&table.body);
         pattern.visit_pat(&table.pat);
 
-        if !body.asserted_bindings.is_disjoint(&pattern.bindings) {
+        let asserted = !body.asserted_bindings.is_disjoint(&pattern.bindings);
+        let fabricated = !body.fabricated_bindings.is_disjoint(&pattern.bindings);
+
+        if asserted || fabricated {
             let rows = expression_path(&table.expr)
                 .and_then(syn::Path::get_ident)
                 .and_then(|name| self.locals.get(&name.to_string()).copied())
@@ -515,7 +523,12 @@ impl<'syntax> Visit<'syntax> for DiagnosticAssertionCollector<'syntax> {
             let mut mentions = Mentions::default();
 
             mentions.visit_expr(rows);
-            self.asserted.extend(mentions.kinds);
+
+            if fabricated {
+                self.fabricated.extend(mentions.kinds);
+            } else {
+                self.asserted.extend(mentions.kinds);
+            }
         }
 
         syn::visit::visit_expr_for_loop(self, table);
@@ -713,6 +726,25 @@ pub(super) mod tests {
                     for (source, kind) in [("a", DiagnosticKind::Unasserted)] {
                         assert_eq!(check(source).kind(), kind);
                         assert_goal_state_diagnostic_kind(check(source), expected);
+                    }
+                }
+                "#,
+            )
+            .is_empty()
+        );
+
+        assert!(
+            assertions(
+                r#"
+                fn test() {
+                    for kind in [DiagnosticKind::Fabricated] {
+                        let bag = DiagnosticBag::single(Diagnostic::new(
+                            DiagnosticId::new(0),
+                            kind,
+                            SeverityKind::Error,
+                        ));
+
+                        assert_goal_state_diagnostic_kind(&bag, kind);
                     }
                 }
                 "#,
