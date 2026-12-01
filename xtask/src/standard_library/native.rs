@@ -925,7 +925,7 @@ fn run_test_batch(
     fs::write(&request_path, request_bytes)
         .map_err(|error| BuildError::write(&request_path, error))?;
 
-    let executable = crate::native_toolchain::compiler_executable(root, "bray");
+    let executable = crate::native_toolchain::compiler_executable("bray");
 
     let mut command = Command::new(&executable);
 

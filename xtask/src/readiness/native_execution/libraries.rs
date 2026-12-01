@@ -33,7 +33,7 @@ pub(super) fn audit_native_libraries(
             let profiles = workspace.join(format!("profiles-{configuration}-{case}"));
 
             let mut build =
-                Command::new(crate::native_toolchain::compiler_executable(root, "bray"));
+                Command::new(crate::native_toolchain::compiler_executable("bray"));
 
             build
                 .current_dir(root)

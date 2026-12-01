@@ -204,8 +204,8 @@ pub(super) fn same_generation(
     Ok(())
 }
 
-pub(super) fn evidence(root: &Path, workspace: &Path, toolchain: &Path) -> String {
-    let compiler = crate::native_toolchain::compiler_executable(root, "brayc");
+pub(super) fn evidence(workspace: &Path, toolchain: &Path) -> String {
+    let compiler = crate::native_toolchain::compiler_executable("brayc");
 
     let mut evidence = format!(
         "compiler={} digest={:?}\ntoolchain={} digest={:?}\nstandard-library={} digest={:?}\nruntime={} digest={:?}\noutput={}",

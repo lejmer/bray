@@ -177,7 +177,8 @@ jobs:
 
   # Builds and runs every performance workload once on each supported CI host. A failing
   # workload, a broken peer, or a hello world executable larger than its Rust peer fails
-  # the job. Timings from shared runners are not compared.
+  # the job. Timings from shared runners are not compared. The corpus builds `brayc` in the
+  # `ci` profile that the runner already uses, so the compiler is compiled once.
   performance-corpus:
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     strategy:

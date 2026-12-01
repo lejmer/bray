@@ -133,7 +133,6 @@ fn execute(options: Options) -> Result<(), String> {
         }) {
             crate::progress::run(&format!("Composition {case}"), || {
                 run_case(
-                    &root,
                     &workspace,
                     &toolchain,
                     &directory,
@@ -149,7 +148,7 @@ fn execute(options: Options) -> Result<(), String> {
     result.map_err(|error: String| {
         format!(
             "{error}\n{}",
-            report::evidence(&root, &workspace, &toolchain)
+            report::evidence(&workspace, &toolchain)
         )
     })
 }
@@ -227,31 +226,30 @@ fn remove_obsolete_sources(source: &Path, destination: &Path) -> Result<(), Stri
 }
 
 fn run_case(
-    root: &Path,
     workspace: &Path,
     toolchain: &Path,
     directory: &Path,
     case: &str,
     no_build: bool,
 ) -> Result<(), String> {
-    let first = invoke(root, workspace, toolchain, directory, case, no_build)?;
+    let first = invoke(workspace, toolchain, directory, case, no_build)?;
 
     if !no_build {
-        let rerun = invoke(root, workspace, toolchain, directory, case, true)?;
+        let rerun = invoke(workspace, toolchain, directory, case, true)?;
 
         report::same_generation(&first, &rerun)?;
 
         if case == "synchronous" {
             crate::progress::run("Checking retained identity rejection", || {
-                super::identity::audit(root, workspace, toolchain, case)
+                super::identity::audit(workspace, toolchain, case)
             })?;
 
             crate::progress::run("Checking runtime ABI and role rejection", || {
-                super::identity::audit_runtime(root, workspace, toolchain, case)
+                super::identity::audit_runtime(workspace, toolchain, case)
             })?;
 
-            let restored = invoke(root, workspace, toolchain, directory, case, false)?;
-            let restored_rerun = invoke(root, workspace, toolchain, directory, case, true)?;
+            let restored = invoke(workspace, toolchain, directory, case, false)?;
+            let restored_rerun = invoke(workspace, toolchain, directory, case, true)?;
 
             report::same_generation(&restored, &restored_rerun)?;
         }
@@ -261,14 +259,13 @@ fn run_case(
 }
 
 fn invoke(
-    root: &Path,
     workspace: &Path,
     toolchain: &Path,
     directory: &Path,
     case: &str,
     no_build: bool,
 ) -> Result<crate::native_test_report::NativeTestReport, String> {
-    let mut command = test_command(root, workspace, toolchain, case, no_build);
+    let mut command = test_command(workspace, toolchain, case, no_build);
 
     let output = crate::command::output_with_streamed_stderr(&mut command)
         .map_err(|error| format!("composition {case}: compiler command launch: {error}"))?;
@@ -285,13 +282,12 @@ fn invoke(
 }
 
 pub(super) fn test_command(
-    root: &Path,
     workspace: &Path,
     toolchain: &Path,
     case: &str,
     no_build: bool,
 ) -> Command {
-    let mut command = Command::new(crate::native_toolchain::compiler_executable(root, "bray"));
+    let mut command = Command::new(crate::native_toolchain::compiler_executable("bray"));
 
     command
         .current_dir(workspace)

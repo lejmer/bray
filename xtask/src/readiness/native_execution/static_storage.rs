@@ -283,7 +283,7 @@ pub(super) fn build_library(
     dependency: Option<&Path>,
     sources: &[&str],
 ) -> Result<(), String> {
-    let compiler = crate::native_toolchain::compiler_executable(root, "brayc");
+    let compiler = crate::native_toolchain::compiler_executable("brayc");
     let mut command = Command::new(compiler);
 
     command.current_dir(root).args([
