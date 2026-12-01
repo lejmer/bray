@@ -2030,3 +2030,55 @@ fn iteration_source_recovery_preserves_syntax_diagnostics() {
         }
     }
 }
+
+#[test]
+fn recovered_scoped_bodies_report_only_their_body_diagnostic() {
+    for (enter, exit) in [
+        ("enter() -> bool { return true; }", "exit(pos lease: bool) {}"),
+        (
+            "enter() -> bool { return true; }",
+            "exit(pos lease: bool) -> Result<unit, u32> { return Ok(unit); }",
+        ),
+        (
+            "enter() -> Result<bool, u32> { return Ok(true); }",
+            "exit(pos lease: bool) -> Result<unit, u32> { return Ok(unit); }",
+        ),
+    ] {
+        for (using, expected) in [
+            ("using api;", Vec::new()),
+            ("", vec![DiagnosticKind::BindingUndeclaredDependency]),
+        ] {
+            let source = format!(
+                r#"
+                module api {{ func read() -> i32 {{ return 1; }} }}
+
+                module app
+                {{
+                    {using}
+
+                    struct Resource {{}}
+
+                    impl Resource {{ {enter} {exit} }}
+
+                    func run()
+                    {{
+                        let resource = Resource {{}};
+
+                        _ = with lease = resource {{ _ = api.read(); }};
+                    }}
+                }}
+                "#
+            );
+
+            let compilation = compilation(&source);
+
+            let kinds = compilation
+                .check_diagnostics()
+                .iter()
+                .map(bray_diagnostics::Diagnostic::kind)
+                .collect::<Vec<_>>();
+
+            assert_eq!(kinds, expected, "{source}");
+        }
+    }
+}

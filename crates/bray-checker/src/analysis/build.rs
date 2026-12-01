@@ -194,7 +194,9 @@ where
                         panic!("selected scoped use retains its sole body");
                     };
 
-                    Some((StorageScope::Block(*body), scoped.expression()))
+                    // A recovered occurrence runs its protocol calls as recovery, like iteration.
+                    // Storage planning resolves none of its lifecycle results.
+                    (!expression.is_recovered()).then_some((StorageScope::Block(*body), scoped.expression()))
                 }
                 _ => None,
             })
