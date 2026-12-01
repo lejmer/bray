@@ -55,6 +55,39 @@ async func fail()
     panic("independent task panic");
 }
 
+internal static CHILD_PANICKED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+async func panicked_child()
+{
+    _ = core.atomic.fetch_add<usize, 0>(&CHILD_PANICKED, value = 1);
+
+    panic("unobserved child panic");
+}
+
+// Leaving the scope implicitly resolves the panicked child and propagates its panic.
+async func unobserved_child_panic()
+{
+    let child = panicked_child().start();
+
+    while core.atomic.load<usize, 1>(&CHILD_PANICKED) != 1
+    {
+        await std.task.yield_now();
+    }
+}
+
+// The parent panic stays primary and retains the child panic as a suppressed report.
+async func parent_panic_over_child()
+{
+    let child = panicked_child().start();
+
+    while core.atomic.load<usize, 1>(&CHILD_PANICKED) != 2
+    {
+        await std.task.yield_now();
+    }
+
+    panic("parent panic over a panicked child");
+}
+
 async func await_cancellation()
 {
     loop
@@ -151,6 +184,8 @@ trusted async func main()
     assert(value == 42);
 
     _ = std.testing.assert_panicked<unit>(await failed.join());
+    _ = std.testing.assert_panicked<unit>(await unobserved_child_panic().start().join());
+    _ = std.testing.assert_panicked<unit>(await parent_panic_over_child().start().join());
 
     std.testing.assert_cancelled<unit>(await cancelled.cancel());
 

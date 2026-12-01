@@ -1,8 +1,8 @@
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
     MirAsyncOperation, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirOperand,
-    MirOperationKind, MirPlace, MirRuntimeReference, MirSourceAnchor, MirStorageKind,
-    MirStoreKind, MirTerminatorKind, MirUnitBuilder,
+    MirOperationKind, MirPatternPredicate, MirPlace, MirProjectionKind, MirRuntimeReference,
+    MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnitBuilder,
 };
 use bray_runtime_interface::RuntimeAbiRole;
 
@@ -82,13 +82,53 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             },
         )?;
 
+        // The caller continues in the region that requested the resolution.
+        let completed = self.push_cleanup_block(builder, source, region)?;
+        let panicked = self.push_cleanup_block(builder, source, region)?;
+        let settled = self.push_cleanup_block(builder, source, region)?;
+
+        builder.set_terminator(
+            block,
+            source.clone(),
+            MirTerminatorKind::PatternBranch {
+                subject: MirOperand::Copy(place.clone()),
+                predicate: MirPatternPredicate::ActiveUnionVariant(variants.panicked()),
+                matched: MirEdge::new(panicked, []),
+                unmatched: MirEdge::new(settled, []),
+            },
+        );
+
+        // An unobserved child panic propagates from an ordinary exit and is
+        // suppressed beneath an exit that is already panicking or cancelling.
+        let report = self
+            .context
+            .representation_type(RepresentationRole::PanicReport)?;
+
+        let report = place.project(
+            MirProjectionKind::ActiveUnionPayloadField {
+                variant: variants.panicked(),
+                field: representation.panicked_field(),
+            },
+            report,
+        );
+
+        outcome
+            .retain_child_panic(
+                builder,
+                panicked,
+                source,
+                MirEdge::new(completed, []),
+                MirOperand::Move(report),
+            )
+            .map_err(|cause| self.capacity_error(cause))?;
+
         // The run result can own inactive futures. They receive their cancellation
         // broadcast before lifecycle resolution, as every owned value does.
         let broadcast = self.push_cleanup_block(builder, source, MirBlockKind::CleanupBroadcast)?;
         let resolution = self.push_cleanup_block(builder, source, MirBlockKind::LifecycleResolution)?;
 
         builder.set_terminator(
-            block,
+            settled,
             source.clone(),
             MirTerminatorKind::BeginCleanup(MirCleanupEdge::new(
                 MirCleanupPhase::TaskCancellation,
@@ -134,9 +174,6 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let resolution = outcome
             .check(builder, resolution, source, false)
             .map_err(|cause| self.capacity_error(cause))?;
-
-        // The caller continues in the region that requested the resolution.
-        let completed = self.push_cleanup_block(builder, source, region)?;
 
         builder.set_terminator(
             resolution,

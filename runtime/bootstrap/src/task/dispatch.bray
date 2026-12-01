@@ -194,7 +194,7 @@ trusted internal func complete_dispatch(
         yield progress;
     };
 
-    let outcome: bray.runtime.bootstrap.ReportOutcome =
+    let mut outcome: bray.runtime.bootstrap.ReportOutcome =
     {
         state = terminal_progress.kind - 1,
         payload = terminal_progress.payload,
@@ -207,13 +207,24 @@ trusted internal func complete_dispatch(
         let mut guard = trusted lock_cell(current_reference);
         let control = trusted guard.get();
 
-        control.execution = execution;
-        trusted complete(control, outcome);
-
-        yield std.memory.replace_value<bray.runtime.bootstrap.ReportRecords>(
+        let mut records = std.memory.replace_value<bray.runtime.bootstrap.ReportRecords>(
             &mut control.failure_records,
             bray.runtime.bootstrap.empty_records()
         );
+
+        // Implicit resolution can retain an unobserved panic as a suppressed report,
+        // which needs a preadmitted record. The unused failure record becomes it.
+        if outcome.state == bray.runtime.bootstrap.RUN_PANICKED && outcome.report.primary_present != 0 &&
+            outcome.report.reserved == 0 && records.count == 1
+        {
+            outcome.report.reserved = records.head;
+            records = bray.runtime.bootstrap.empty_records();
+        }
+
+        control.execution = execution;
+        trusted complete(control, outcome);
+
+        yield records;
     };
 
     _ = trusted bray.runtime.bootstrap.consume_record_values(unused, 0);
