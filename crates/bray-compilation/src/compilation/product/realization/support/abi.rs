@@ -19,7 +19,7 @@ pub(in crate::compilation::product::realization) fn is_aggregate(kind: &CodegenT
     )
 }
 
-pub(in crate::compilation::product::realization) fn windows_x64_abi(
+fn windows_x64_abi(
     abi: CallableAbi,
     target: &CodegenTarget,
 ) -> bool {

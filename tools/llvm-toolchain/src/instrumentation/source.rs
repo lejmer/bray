@@ -9,8 +9,18 @@ use super::build::{InstrumentationError, run};
 
 const SOURCE_DIRECTORY: &str = "source";
 
-pub(super) const NATIVE_SOURCES: [(&str, &[u8]); 8] = [
+/// LLVM Support sources that the Windows linker rebuilds without zlib and zstd.
+pub(super) const COMPRESSION_SOURCES: [&str; 2] = [
+    "llvm/lib/Support/CRC.cpp",
+    "llvm/lib/Support/Compression.cpp",
+];
+
+pub(super) const NATIVE_SOURCES: [(&str, &[u8]); 9] = [
     ("main.cpp", include_bytes!("../../native/lld/main.cpp")),
+    (
+        "compression.h",
+        include_bytes!("../../native/lld/compression.h"),
+    ),
     (
         "manifest.cpp",
         include_bytes!("../../native/lld/manifest.cpp"),
@@ -95,7 +105,8 @@ pub(super) fn prepare_sources(
                 "llvm-project-{version}.src/llvm/lib/IR/AsmWriter.cpp"
             ))
             .arg(format!("llvm-project-{version}.src/llvm/lib/Transforms/InstCombine/InstructionCombining.cpp"))
-            .arg(format!("llvm-project-{version}.src/llvm/lib/Transforms/InstCombine/InstCombineInternal.h")),
+            .arg(format!("llvm-project-{version}.src/llvm/lib/Transforms/InstCombine/InstCombineInternal.h"))
+            .args(COMPRESSION_SOURCES.map(|path| format!("llvm-project-{version}.src/{path}"))),
         "tar",
     )?;
 
@@ -167,6 +178,22 @@ pub(super) fn instrument_instruction_sinking_source(
         source,
         "getOptionalSinkBlockForInst(I);",
         "getOptionalSinkBlockForInst(I, DT);",
+        path,
+    )?;
+
+    fs::write(path, source).map_err(|error| InstrumentationError::io("write", path, error))
+}
+
+pub(super) fn disable_compression_libraries(path: &Path) -> Result<(), InstrumentationError> {
+    let source =
+        fs::read_to_string(path).map_err(|error| InstrumentationError::io("read", path, error))?;
+
+    let source = replace_once(
+        source,
+        "#include \"llvm/Config/config.h\"
+",
+        "#include \"compression.h\"
+",
         path,
     )?;
 

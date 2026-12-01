@@ -1,6 +1,6 @@
 # LLVM Toolchain
 
-Bray's first code generation backend targets LLVM 22.1.8. Compiler development, continuous integration, and release
+Bray's first code generation backend targets LLVM 23.1.5. Compiler development, continuous integration, and release
 builds must use the exact host package recorded in `toolchains/llvm.json`.
 
 See [Repository tasks](xtask.md) for common commands and specialized workflows.
@@ -49,3 +49,14 @@ cargo llvm host
 Validation checks the provisioned toolchain. `host` prints the supported Rust host identity selected by the LLVM
 manifest. Provisioning installs the executable's pinned distribution and native instrumentation into the selected
 checkout. Rebuild the provisioning executable after changing its pinned distribution or native sources.
+
+## Rust toolchain
+
+`rust-toolchain.toml` pins the Rust release for local builds and CI. Its bundled LLVM major version must match the
+bundled LLVM in `toolchains/llvm.json`. The platform providers are Rust crates built with `-Clinker-plugin-lto`, so
+they reach Bray's ThinLTO link as bitcode. An LLVM cannot read bitcode from a newer major version, so Rust must not
+move ahead of the bundled LLVM. Equal major versions keep both sides on one LLVM release line. Check a release's LLVM version with
+`rustc --version --verbose`.
+
+Move the Rust pin and the LLVM package together in one change. That change also moves the `inkwell` features and the
+versioned `llvm-sys` prefix variable in `.cargo/config.toml` to the new LLVM major version.

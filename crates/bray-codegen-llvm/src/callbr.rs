@@ -31,7 +31,7 @@ pub(crate) enum CallBrError {
 
 #[expect(
     unsafe_code,
-    reason = "Inkwell 0.9.0 exposes neither callbr construction nor callbr as an attributed call site"
+    reason = "Inkwell 0.11.0 exposes neither callbr construction nor callbr as an attributed call site"
 )]
 #[expect(
     clippy::too_many_arguments,

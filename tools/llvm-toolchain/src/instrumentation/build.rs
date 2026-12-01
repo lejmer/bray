@@ -7,11 +7,16 @@ use std::process::Command;
 use crate::process::output_detail;
 
 use super::source::{
-    instrument_instruction_sinking_source, instrument_lto_source, prepare_sources,
-    write_native_sources,
+    COMPRESSION_SOURCES, disable_compression_libraries, instrument_instruction_sinking_source,
+    instrument_lto_source, prepare_sources, write_native_sources,
 };
 
 const BUILD_DIRECTORY: &str = "bray-lld-build";
+
+/// Libraries that the official Windows LLVM package names but does not ship. Bray's
+/// replacement sources remove their only consumers.
+const WINDOWS_UNSHIPPED_LIBRARIES: [&str; 3] = ["xml2s.lib", "zs.lib", "zstd_static.lib"];
+
 pub(crate) fn install(
     toolchain: &Path,
     source_archive: &Path,
@@ -95,14 +100,28 @@ fn build_linker(
 
     instrument_instruction_sinking_source(&combining_source)?;
 
-    let writer_object = compile(
+    let mut support_objects = vec![compile(
         toolchain,
         source,
         build,
         "assembly_writer",
         &assembly_writer,
         identity,
-    )?;
+    )?];
+
+    if cfg!(windows) {
+        for relative in COMPRESSION_SOURCES {
+            let path = source.join(relative);
+
+            let name = Path::new(relative)
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .expect("compression sources have UTF-8 file stems");
+
+            disable_compression_libraries(&path)?;
+            support_objects.push(compile(toolchain, source, build, name, &path, identity)?);
+        }
+    }
 
     let mut objects = Vec::new();
 
@@ -122,8 +141,8 @@ fn build_linker(
         )?);
     }
 
-    run_native_tests(toolchain, source, build, identity, &writer_object)?;
-    objects.push(writer_object);
+    run_native_tests(toolchain, source, build, identity, &support_objects)?;
+    objects.extend(support_objects);
 
     if cfg!(windows) {
         objects.push(compile(
@@ -203,7 +222,7 @@ fn run_native_tests(
     source: &Path,
     build: &Path,
     identity: &str,
-    writer_object: &Path,
+    support_objects: &[PathBuf],
 ) -> Result<(), InstrumentationError> {
     for (name, stem) in [
         ("definition-sizes-test", "definition_sizes_test"),
@@ -220,12 +239,10 @@ fn run_native_tests(
 
         let binary = build.join(executable(name));
 
-        link_objects(
-            toolchain,
-            &binary,
-            None,
-            &[writer_object.to_path_buf(), object],
-        )?;
+        let mut objects = support_objects.to_vec();
+
+        objects.push(object);
+        link_objects(toolchain, &binary, None, &objects)?;
 
         run(&mut Command::new(&binary), name)?;
     }
@@ -292,7 +309,7 @@ fn link_objects(
     }
 
     for library in system_libraries(toolchain)? {
-        if !(cfg!(windows) && library == "xml2s.lib") {
+        if !(cfg!(windows) && is_unshipped_windows_library(&library)) {
             command.arg(library);
         }
     }
@@ -311,6 +328,13 @@ fn link_objects(
     }
 
     Ok(())
+}
+
+fn is_unshipped_windows_library(library: &str) -> bool {
+    Path::new(library)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| WINDOWS_UNSHIPPED_LIBRARIES.contains(&name))
 }
 
 fn publish_linker(source: &Path, destination: &Path) -> Result<(), InstrumentationError> {
@@ -587,6 +611,21 @@ mod tests {
             identity,
             super::super::source::identity("22.1.8", &"b".repeat(64))
         );
+    }
+
+    #[test]
+    fn unshipped_windows_libraries_match_by_file_name() {
+        for library in [
+            "xml2s.lib",
+            "zs.lib",
+            "S:/llvm/build/zstdbuild/install/lib/zstd_static.lib",
+        ] {
+            assert!(super::is_unshipped_windows_library(library), "{library}");
+        }
+
+        for library in ["ntdll.lib", "zstd_static.lib.manifest"] {
+            assert!(!super::is_unshipped_windows_library(library), "{library}");
+        }
     }
 
     #[test]

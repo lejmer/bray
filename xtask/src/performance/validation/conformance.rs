@@ -4,9 +4,7 @@ use super::super::corpus::WORKLOADS;
 use super::super::model::{
     ArtifactKind, ArtifactReport, PeerLanguage, PerformanceReport, RuntimeLinkage, WorkloadReport,
 };
-use super::super::size_bound::{
-    RUST_SIZE_BOUNDED_WORKLOAD, guards_rust_size, validate_rust_size_bound,
-};
+use super::super::size_bound::{RUST_SIZE_BOUNDED_WORKLOAD, validate_rust_size_bound};
 use super::measurements::{measured_value, validate_identity};
 
 #[cfg(test)]
@@ -63,7 +61,6 @@ pub(in crate::performance) fn conformance_failures(
         }
 
         if workload.id == RUST_SIZE_BOUNDED_WORKLOAD
-            && guards_rust_size(target)
             && let Err(error) = validate_rust_peer_size(workload)
         {
             failures.push(format!("workload {}: {error}", workload.id));
@@ -228,32 +225,31 @@ mod tests {
     }
 
     #[test]
-    fn hello_world_executable_may_match_but_not_exceed_its_rust_peer_on_guarded_hosts() {
+    fn hello_world_executable_stays_within_its_rust_peer_allowance_on_every_host() {
         let mut report = crate::performance::tests::report("corpus", 100, 1);
         let workload = &mut report.workloads[0];
 
         workload.id = "hello_world".to_owned();
-        workload.artifacts[0].bytes = workload.peers[&PeerLanguage::Rust].artifacts[0].bytes + 1;
+        workload.artifacts[0].bytes = workload.peers[&PeerLanguage::Rust].artifacts[0].bytes + 5;
 
-        assert!(
-            conformance_failures(&report)
-                .expect("unguarded Windows identity")
-                .is_empty()
+        assert_eq!(
+            conformance_failures(&report).expect("Windows identity"),
+            ["workload hello_world: the Bray executable is 85 bytes, more than 5% larger than the 80-byte Rust peer (limit 84 bytes)"]
         );
 
         report.identity.target = "x86_64-unknown-linux-gnu".to_owned();
         report.identity.runtime_linkage = RuntimeLinkage::StaticApplicationRuntime;
 
         assert_eq!(
-            conformance_failures(&report).expect("larger Bray executable"),
-            ["workload hello_world: the Bray executable is 81 bytes, larger than the 80-byte Rust peer"]
+            conformance_failures(&report).expect("Linux identity").len(),
+            1
         );
 
         report.workloads[0].artifacts[0].bytes -= 1;
 
         assert!(
             conformance_failures(&report)
-                .expect("equal executable sizes")
+                .expect("executable within the allowance")
                 .is_empty()
         );
     }

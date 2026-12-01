@@ -59,7 +59,7 @@ define ptr @resolver() {
         const llvm::GlobalValue& value,
         std::uint64_t bytes
     ) {
-        if (!actual.try_emplace(value.getGUID(), bytes).second)
+        if (!actual.try_emplace(value.getGUIDOrFallback(), bytes).second)
             repeated_definition = true;
     });
 
@@ -83,7 +83,7 @@ define ptr @resolver() {
         output.flush();
         ++definitions;
 
-        if (actual.lookup(value.getGUID()) != representation.size())
+        if (actual.lookup(value.getGUIDOrFallback()) != representation.size())
         {
             llvm::errs() << "Definition byte count differs for " << value.getName() << '\n';
             return 1;

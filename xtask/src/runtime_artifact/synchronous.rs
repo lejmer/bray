@@ -15,7 +15,7 @@ use super::command::{CommandError, Package};
 use super::smoke::{command_output, standard_library};
 
 /// Exercise ordinary compiler emission, including source and native standard-library reuse.
-/// The release hello world must not be larger than its Rust peer.
+/// The release hello world must stay within 5% of its Rust peer's size.
 pub(super) fn smoke_test(
     runtime: &Package,
     target: NativeTarget,

@@ -76,9 +76,10 @@ fn module_summary(
             aliases_provided.insert(NativeSymbolIdentity::Name(name));
         }
 
-        module_assembly |= line.starts_with("module asm ");
+        // LLVM prints module assembly as a `module asm` header followed by one string per line.
+        module_assembly |= line == "module asm";
 
-        if line.starts_with("module asm ")
+        if line == "module asm"
             || line.contains(" asm ")
             || line
                 .split_whitespace()
@@ -342,10 +343,7 @@ mod tests {
 
     fn bitcode(ir: &str) -> Vec<u8> {
         let context = Context::create();
-        let terminated = format!("{ir}\0");
-
-        let buffer =
-            MemoryBuffer::create_from_memory_range(terminated.as_bytes(), "native fixture");
+        let buffer = MemoryBuffer::create_from_memory_range_copy(ir.as_bytes(), "native fixture");
 
         let module = context
             .create_module_from_ir(buffer)

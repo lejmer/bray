@@ -14,7 +14,7 @@ mod layout;
 
 use environment::LLVM_PREFIX_ENVIRONMENT_VARIABLE;
 
-const LLVM_REVISION: &str = "22.1.8";
+const LLVM_REVISION: &str = "23.1.5";
 
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-env-changed={LLVM_PREFIX_ENVIRONMENT_VARIABLE}");
@@ -113,9 +113,7 @@ fn configure_linkage(prefix: &Path) -> io::Result<()> {
 
     let output_directory = PathBuf::from(env::var("OUT_DIR").map_err(io::Error::other)?);
 
-    let profile_directory = output_directory
-        .ancestors()
-        .nth(3)
+    let profile_directory = layout::build_profile_directory(&output_directory)
         .ok_or_else(|| io::Error::other("Cargo OUT_DIR has no profile directory"))?;
 
     layout::copy_dynamic_library(&dynamic_library, profile_directory)?;
@@ -143,13 +141,11 @@ fn cargo_artifact_profile_directory(build_profile_directory: &Path) -> io::Resul
         .ok_or_else(|| io::Error::other("LLVM backend is not inside the Cargo workspace"))?;
 
     let target = env::var("TARGET").map_err(io::Error::other)?;
-    let profile = env::var("PROFILE").map_err(io::Error::other)?;
 
     Ok(layout::artifact_profile_directory(
         workspace_directory,
         env::var_os("CARGO_TARGET_DIR"),
         build_profile_directory,
         target.as_ref(),
-        profile.as_ref(),
     ))
 }

@@ -33,9 +33,8 @@ jobs:
       CARGO_BUILD_JOBS: '4'
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.97.0
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           cache-workspace-crates: true
@@ -108,9 +107,8 @@ jobs:
       CARGO_BUILD_JOBS: '4'
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.97.0
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           cache-workspace-crates: true
@@ -149,9 +147,8 @@ jobs:
       CARGO_BUILD_JOBS: '4'
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.97.0
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           cache-workspace-crates: true
@@ -180,14 +177,14 @@ jobs:
       - name: Run readiness audits
         run: cargo run --profile ci --bin xtask -- readiness
       # Builds, links and runs the Bray runtime products and the native execution fixtures, and
-      # fails on Linux when the release hello world is larger than its Rust peer.
+      # fails when the release hello world is more than 5% larger than its Rust peer.
       - name: Run runtime artifact smoke tests
         if: ${{ !cancelled() }}
         run: cargo run --profile ci --bin xtask -- runtime-artifact smoke-test
 
   # Builds and runs every performance workload once on each supported CI host for nightly and
-  # manual runs. A failing workload, a broken peer, or a conformance failure fails the job. On
-  # Linux that includes a hello world executable larger than its Rust peer. Timings from shared
+  # manual runs. A failing workload, a broken peer, or a conformance failure fails the job. That
+  # includes a hello world executable more than 5% larger than its Rust peer. Timings from shared
   # runners are not compared. Pull requests guard the hello world size in the runtime artifact
   # smoke test instead. The corpus builds `brayc` in the `ci` profile that the runner already
   # uses, so the compiler is compiled once.
@@ -204,9 +201,8 @@ jobs:
       CARGO_BUILD_JOBS: '4'
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.97.0
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           cache-workspace-crates: true

@@ -67,7 +67,7 @@ const BUILD_ENVIRONMENT_NAMES: &[&str] = &[
     "DEVELOPER_DIR",
     "INCLUDE",
     "LIB",
-    "LLVM_SYS_221_PREFIX",
+    "LLVM_SYS_231_PREFIX",
     "MACOSX_DEPLOYMENT_TARGET",
     "PATH",
     "RUSTC",

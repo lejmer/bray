@@ -121,22 +121,15 @@ pub fn parse_bitcode<'context>(
     bytes: &[u8],
     context: &'context inkwell::context::Context,
 ) -> Result<Module<'context>, CodegenFailure> {
-    let terminated = bytes.iter().copied().chain([0]).collect::<Vec<_>>();
-
-    let buffer = inkwell::memory_buffer::MemoryBuffer::create_from_memory_range(
-        &terminated,
-        "bitcode module",
-    );
+    let buffer =
+        inkwell::memory_buffer::MemoryBuffer::create_from_memory_range(bytes, "bitcode module");
 
     Module::parse_bitcode_from_buffer(&buffer, context).map_err(CodegenFailure::backend_library)
 }
 
-/// Serializes an LLVM module to valid bitcode bytes without the memory-buffer terminator.
+/// Serializes an LLVM module to bitcode bytes.
 pub fn bitcode_bytes(module: &Module<'_>) -> Vec<u8> {
-    let buffer = module.write_bitcode_to_memory();
-    let bytes = buffer.as_slice();
-
-    bytes.strip_suffix(&[0]).unwrap_or(bytes).to_vec()
+    module.write_bitcode_to_memory().as_slice().to_vec()
 }
 
 #[cfg(test)]
@@ -173,8 +166,7 @@ mod tests {
                     }}
                 "#);
 
-                let terminated = format!("{ir}\0");
-                let buffer = MemoryBuffer::create_from_memory_range(terminated.as_bytes(), "TLS dependency");
+                let buffer = MemoryBuffer::create_from_memory_range_copy(ir.as_bytes(), "TLS dependency");
                 let module = context.create_module_from_ir(buffer).expect("fixture IR is valid");
                 let target = CodegenTarget::for_native(target);
                 let machine = crate::machine::LlvmTargetMachine::create(&target).expect("native target is supported");

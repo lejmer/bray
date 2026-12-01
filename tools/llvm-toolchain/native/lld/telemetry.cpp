@@ -212,7 +212,7 @@ llvm::DenseMap<llvm::GlobalValue::GUID, DefinitionState> definitions(
             : DefinitionKind::Data;
 
         result.try_emplace(
-            value.getGUID(),
+            value.getGUIDOrFallback(),
             DefinitionState{kind, bytes}
         );
     });
@@ -227,7 +227,7 @@ llvm::DenseSet<llvm::GlobalValue::GUID> definition_ids(const llvm::Module& modul
     for (const llvm::GlobalValue& value : module.global_values())
     {
         if (!value.isDeclaration())
-            result.insert(value.getGUID());
+            result.insert(value.getGUIDOrFallback());
     }
 
     return result;

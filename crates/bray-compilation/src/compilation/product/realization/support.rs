@@ -8,7 +8,7 @@ mod symbols;
 mod tests;
 
 pub(super) use abi::{
-    direct_abi_coercion, indirect_abi_value, indirect_parameter_kind, is_aggregate, windows_x64_abi,
+    direct_abi_coercion, indirect_abi_value, indirect_parameter_kind, is_aggregate,
 };
 pub(super) use layout::{
     align_to, atomic_representation_for_type, atomic_storage_is_padding_free, atomic_storage_role,

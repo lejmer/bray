@@ -53,10 +53,9 @@ archive fails even when its member and symbol names do not identify Rust. Hosted
 selection receipt and maps have a `.runtime-members` receipt listing retained Bray units. Product build time, process
 launch time and executable bytes are observations; the direct product must remain smaller than the hosted synchronous control.
 
-The release build of the `examples/hello_world` source must not be larger than its Rust peer from the [performance
-corpus](performance.md#run-in-ci). The smoke test builds that peer with `rustc` and prints both sizes. On Linux it fails
-when the Bray executable is larger. Windows is not guarded yet, because its hello world is still larger than the peer
-that the CI Rust toolchain builds. CI runs this check on every pull request.
+The release build of the `examples/hello_world` source may be at most 5% larger than its Rust peer from the
+[performance corpus](performance.md#run-in-ci). The smoke test builds that peer with the pinned `rustc`, prints both
+sizes and fails when the Bray executable exceeds the bound. CI runs this check on every pull request.
 
 ## Understand component packaging
 

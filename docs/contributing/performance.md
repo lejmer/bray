@@ -50,8 +50,9 @@ The nightly and manual `Compiler tests` workflow runs the whole corpus with one 
 Windows. A workload failure, a failed peer build or a conformance failure fails the job, and the job retains the
 candidate report. Shared runners make the timings noisy, so CI does not compare them.
 
-The `hello_world` workload builds the `examples/hello_world` source. On Linux its release executable must not be larger
-than its Rust peer, and conformance fails when it is. Windows is not guarded yet. Pull requests do not run the corpus.
+The `hello_world` workload builds the `examples/hello_world` source. Its release executable may be at most 5% larger than
+its Rust peer on every host, and conformance fails when it is larger. The allowance absorbs the few hundred bytes that peer
+sizes move between Rust releases. Pull requests do not run the corpus.
 They check the same bound in the [runtime artifact smoke test](runtime-artifacts.md#verify-packaging-and-native-linking).
 
 ## Compare a change

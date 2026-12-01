@@ -130,8 +130,7 @@ fn canonicalize_module(checkout_root: &Path, input: &Path) -> Result<PathBuf, Bu
     let module = Module::parse_bitcode_from_buffer(&buffer, &context)
         .map_err(|error| BuildError::NativeArchive(error.to_string()))?;
 
-    let mut llvm_ir_text =
-        remap_checkout_path(&module.print_to_string().to_string(), checkout_root);
+    let llvm_ir_text = remap_checkout_path(&module.print_to_string().to_string(), checkout_root);
 
     if contains_checkout_path(&llvm_ir_text, checkout_root) {
         return Err(BuildError::NativeArchive(
@@ -139,10 +138,8 @@ fn canonicalize_module(checkout_root: &Path, input: &Path) -> Result<PathBuf, Bu
         ));
     }
 
-    llvm_ir_text.push('\0');
-
     let buffer =
-        MemoryBuffer::create_from_memory_range(llvm_ir_text.as_bytes(), "canonical module");
+        MemoryBuffer::create_from_memory_range_copy(llvm_ir_text.as_bytes(), "canonical module");
 
     let module = context
         .create_module_from_ir(buffer)
@@ -332,14 +329,9 @@ mod tests {
 
         let buffer = module.write_bitcode_to_memory();
 
-        let bytes = buffer
-            .as_slice()
-            .strip_suffix(&[0])
-            .expect("fixture `strip_suffix` call must succeed");
-
         let contract = super::inspect_module_contract(
             std::path::Path::new("C:\\workspace\\bray"),
-            bytes,
+            buffer.as_slice(),
             false,
         )
         .expect("fixture `super::inspect_module_contract` call must succeed");

@@ -19,7 +19,7 @@ const ACTIVE_DIRECTORY: &str = "active";
 const DOWNLOAD_DIRECTORY: &str = "downloads";
 const MARKER_FILE: &str = "bray-llvm-toolchain.json";
 const BRAY_LLVM_PREFIX: &str = "BRAY_LLVM_PREFIX";
-const LLVM_SYS_PREFIX: &str = "LLVM_SYS_221_PREFIX";
+const LLVM_SYS_PREFIX: &str = "LLVM_SYS_231_PREFIX";
 
 /// Runs one LLVM toolchain provisioning command.
 pub fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
@@ -844,7 +844,7 @@ mod tests {
             panic!("checked-in LLVM manifest must validate");
         };
 
-        assert_eq!(manifest.version, "22.1.8");
+        assert_eq!(manifest.version, "23.1.5");
 
         assert_eq!(
             manifest
@@ -963,9 +963,9 @@ mod tests {
             ("lib/LLVMCore.lib", true),
             ("lib/lldCOFF.lib", true),
             ("lib/libclang-cpp.so.22", true),
-            ("lib/clang/22/lib/linux/libclang_rt.builtins-x86_64.a", true),
-            ("lib/clang/22/lib/windows/clang_rt.builtins-x86_64.lib", true),
-            ("lib/clang/22/lib/x86_64-pc-windows-msvc/clang_rt.builtins.lib", true),
+            ("lib/clang/23/lib/linux/libclang_rt.builtins-x86_64.a", true),
+            ("lib/clang/23/lib/windows/clang_rt.builtins-x86_64.lib", true),
+            ("lib/clang/23/lib/x86_64-pc-windows-msvc/clang_rt.builtins.lib", true),
             ("lib/libclangAST.a", false),
             ("lib/clangdMain.lib", false),
             ("lib/libclang.lib", false),

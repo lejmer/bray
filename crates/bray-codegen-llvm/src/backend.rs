@@ -675,8 +675,7 @@ mod tests {
         assert!(assembly.lines().any(|line| line.split_whitespace().next() == Some("bray_test_0:")));
 
         let ir = emit(BackendArtifactKind::BackendIr);
-        let terminated = ir.iter().copied().chain([0]).collect::<Vec<_>>();
-        let buffer = inkwell::memory_buffer::MemoryBuffer::create_from_memory_range(&terminated, "emitted LLVM text");
+        let buffer = inkwell::memory_buffer::MemoryBuffer::create_from_memory_range_copy(&ir, "emitted LLVM text");
         let parsed_ir = context.create_module_from_ir(buffer).expect("emitted LLVM text parses");
         let bitcode = emit(BackendArtifactKind::BackendBitcode);
         let parsed_bitcode = crate::parse_bitcode(&bitcode, &context).expect("emitted bitcode parses");
@@ -755,10 +754,8 @@ mod tests {
         let context = inkwell::context::Context::create();
 
         for ir in [unoptimized, optimized] {
-            let terminated = ir.bytes().chain([0]).collect::<Vec<_>>();
-
-            let buffer = inkwell::memory_buffer::MemoryBuffer::create_from_memory_range(
-                &terminated,
+            let buffer = inkwell::memory_buffer::MemoryBuffer::create_from_memory_range_copy(
+                ir.as_bytes(),
                 "inspected LLVM text",
             );
 
