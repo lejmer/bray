@@ -275,7 +275,7 @@ The default readiness command excludes native execution. Pass `parser`, `semanti
 `codegen`, `emission`, or `linker` to run one structural audit. The command parses the Rust workspace once and shares
 that corpus across every selected audit. Pass `native-execution` to compile Bray fixtures twice, inspect their native
 objects, and execute the linked products. Ordinary Rust test runs do not run these comparatively expensive
-repository-wide and toolchain checks.
+repository-wide and toolchain checks. Compiler CI runs the structural audits on Linux and Windows for every pull request.
 
 Dependency audits inspect Cargo's normal and build declarations across all targets using package identities, including
 renamed and inherited dependencies. Development-only fixtures are excluded from production boundaries. The lowering
