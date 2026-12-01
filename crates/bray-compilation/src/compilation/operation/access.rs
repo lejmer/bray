@@ -1222,7 +1222,6 @@ impl Compilation {
         &self,
         binding_context: &CompilationBindingContext<'_>,
         unit: &bray_bound_tree::BoundUnit,
-        expression: BoundExpressionId,
         member: &bray_bound_tree::BoundTraitQualifiedMemberExpression,
         owner: AnySymbolId,
         diagnostics: &mut DiagnosticBag,
@@ -1258,13 +1257,9 @@ impl Compilation {
 
         let anchor = reference.origin().source_anchor().syntax();
 
-        let source = self.source(anchor.source_id()).ok_or_else(|| {
-            expression_contract_failure(
-                unit.key(),
-                expression,
-                SemanticQueryViolation::Missing(SemanticDataKind::Syntax),
-            )
-        })?;
+        let source = self
+            .source(anchor.source_id())
+            .expect("bound trait qualifier belongs to a compilation source");
 
         let arguments = reference
             .generic_argument_list()
@@ -1355,7 +1350,6 @@ impl Compilation {
         let Some(application) = self.qualified_member_trait_application(
             binding_context,
             unit,
-            expression,
             member,
             owner,
             diagnostics,
