@@ -4,10 +4,8 @@ use super::super::corpus::WORKLOADS;
 use super::super::model::{
     ArtifactKind, ArtifactReport, PeerLanguage, PerformanceReport, RuntimeLinkage, WorkloadReport,
 };
+use super::super::size_bound::{RUST_SIZE_BOUNDED_WORKLOAD, validate_rust_size_bound};
 use super::measurements::{measured_value, validate_identity};
-
-/// The workload whose release executable may not be larger than its Rust peer's.
-const RUST_SIZE_BOUNDED_WORKLOAD: &str = "hello_world";
 
 #[cfg(test)]
 pub(in crate::performance) fn validate(report: &PerformanceReport) -> Result<(), String> {
@@ -63,7 +61,7 @@ pub(in crate::performance) fn conformance_failures(
         }
 
         if workload.id == RUST_SIZE_BOUNDED_WORKLOAD
-            && let Err(error) = validate_rust_size_bound(workload)
+            && let Err(error) = validate_rust_peer_size(workload)
         {
             failures.push(format!("workload {}: {error}", workload.id));
         }
@@ -159,7 +157,7 @@ fn validate_dynamic_windows_crt(artifact: &ArtifactReport) -> Result<(), String>
     Ok(())
 }
 
-fn validate_rust_size_bound(workload: &WorkloadReport) -> Result<(), String> {
+fn validate_rust_peer_size(workload: &WorkloadReport) -> Result<(), String> {
     let executable_bytes = |artifacts: &[ArtifactReport]| {
         artifacts
             .iter()
@@ -176,13 +174,7 @@ fn validate_rust_size_bound(workload: &WorkloadReport) -> Result<(), String> {
         .and_then(|peer| executable_bytes(&peer.artifacts))
         .ok_or_else(|| "the Rust peer executable is missing".to_owned())?;
 
-    if bray > rust {
-        return Err(format!(
-            "the Bray executable is {bray} bytes, larger than the {rust}-byte Rust peer"
-        ));
-    }
-
-    Ok(())
+    validate_rust_size_bound(bray, rust)
 }
 
 const fn artifact_kind_name(kind: ArtifactKind) -> &'static str {

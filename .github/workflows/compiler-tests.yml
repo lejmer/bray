@@ -147,15 +147,17 @@ jobs:
           path: target/toolchains/llvm/downloads
           key: llvm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('toolchains/llvm.json') }}
       - run: cargo llvm fetch
-      # Builds, links and runs the Bray runtime products and the native execution fixtures.
+      # Builds, links and runs the Bray runtime products and the native execution fixtures, and
+      # fails when the release hello world is larger than its Rust peer.
       - name: Run runtime artifact smoke tests
         run: cargo run --profile ci --bin xtask -- runtime-artifact smoke-test
 
-  # Builds and runs every performance workload once on each supported CI host. A failing
-  # workload, a broken peer, or a hello world executable larger than its Rust peer fails
-  # the job. Timings from shared runners are not compared.
+  # Builds and runs every performance workload once on each supported CI host for nightly and
+  # manual runs. A failing workload, a broken peer, or a hello world executable larger than its
+  # Rust peer fails the job. Timings from shared runners are not compared. Pull requests guard
+  # the hello world size in the runtime artifact smoke test instead.
   performance-corpus:
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     strategy:
       fail-fast: false
       matrix:
