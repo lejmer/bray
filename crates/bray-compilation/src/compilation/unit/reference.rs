@@ -255,33 +255,20 @@ impl Compilation {
         expected: usize,
         actual: usize,
     ) -> Result<bray_diagnostics::Diagnostic, FactQueryError> {
-        let source = name.origin().source_anchor().syntax();
+        let anchor = name.origin().source_anchor().syntax();
 
-        let syntax = self
-            .syntax_tree()
-            .find_node(
-                source.source_id(),
-                source.syntax_kind(),
-                source.full_range(),
-                source.is_recovered(),
-            )
-            .ok_or_else(|| {
-                crate::compilation::SemanticQueryFailure::located_contract(
-                    crate::compilation::SemanticQueryContext::Symbol(symbol),
-                    crate::compilation::SemanticQueryViolation::Missing(
-                        crate::compilation::SemanticDataKind::Syntax,
-                    ),
-                    SourceSpan::new(source.source_id(), source.range()),
-                )
-            })?;
+        let Some(source) = self.source(anchor.source_id()) else {
+            panic!("bound name reference {anchor:?} must belong to a compilation source");
+        };
 
-        bray_binder::generic_argument_count_diagnostic(&syntax, expected, actual).map_err(|cause| {
-            crate::compilation::SemanticQueryFailure::GenericSubstitution {
-                owner: GenericOwnerId::try_new(symbol),
-                cause,
-            }
-            .into()
-        })
+        bray_binder::generic_argument_count_diagnostic(source, anchor.range(), expected, actual)
+            .map_err(|cause| {
+                crate::compilation::SemanticQueryFailure::GenericSubstitution {
+                    owner: GenericOwnerId::try_new(symbol),
+                    cause,
+                }
+                .into()
+            })
     }
 
     fn named_reference_substitution<C>(

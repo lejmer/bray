@@ -1153,15 +1153,9 @@ impl Compilation {
 
         let anchor = name.origin().source_anchor().syntax();
 
-        let syntax = context
-            .syntax()
-            .find_node(
-                anchor.source_id(),
-                anchor.syntax_kind(),
-                anchor.full_range(),
-                anchor.is_recovered(),
-            )
-            .expect("bound type qualifier retains its source syntax");
+        let source = self
+            .source(anchor.source_id())
+            .expect("bound type qualifier belongs to a compilation source");
 
         let arguments = name.generic_argument_list().map(|anchor| {
             anchor
@@ -1171,7 +1165,7 @@ impl Compilation {
 
         let bound = type_binder(context, owner)
             .map_err(binding_query_error)?
-            .bind_type_reference(symbol, &syntax, arguments.as_ref())
+            .bind_type_reference(symbol, source, anchor.range(), arguments.as_ref())
             .map_err(binding_query_error)?;
 
         *diagnostics = diagnostics.merged(bound.diagnostics());
@@ -1264,21 +1258,13 @@ impl Compilation {
 
         let anchor = reference.origin().source_anchor().syntax();
 
-        let syntax = binding_context
-            .syntax()
-            .find_node(
-                anchor.source_id(),
-                anchor.syntax_kind(),
-                anchor.full_range(),
-                anchor.is_recovered(),
+        let source = self.source(anchor.source_id()).ok_or_else(|| {
+            expression_contract_failure(
+                unit.key(),
+                expression,
+                SemanticQueryViolation::Missing(SemanticDataKind::Syntax),
             )
-            .ok_or_else(|| {
-                expression_contract_failure(
-                    unit.key(),
-                    expression,
-                    SemanticQueryViolation::Missing(SemanticDataKind::Syntax),
-                )
-            })?;
+        })?;
 
         let arguments = reference
             .generic_argument_list()
@@ -1297,7 +1283,7 @@ impl Compilation {
 
         let bound = type_binder(binding_context, owner)
             .map_err(binding_query_error)?
-            .bind_trait_reference(definition, &syntax, arguments.as_ref())
+            .bind_trait_reference(definition, source, anchor.range(), arguments.as_ref())
             .map_err(binding_query_error)?;
 
         *diagnostics = diagnostics.merged(bound.diagnostics());

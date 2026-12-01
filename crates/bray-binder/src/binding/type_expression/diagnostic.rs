@@ -2,12 +2,15 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     SeverityKind,
 };
-use bray_source::SourceSpan;
+use bray_source::{SourceSnapshot, SourceSpan, TextRange};
 use bray_syntax::SourceSyntaxNode;
 
 /// Reports the exact required and supplied argument counts at a source generic application.
+///
+/// `reference` locates the generic application in `source`.
 pub fn generic_argument_count_diagnostic(
-    syntax: &impl SourceSyntaxNode,
+    source: &SourceSnapshot,
+    reference: TextRange,
     expected: usize,
     actual: usize,
 ) -> Result<Diagnostic, bray_symbols::GenericSubstitutionShapeError> {
@@ -17,7 +20,7 @@ pub fn generic_argument_count_diagnostic(
     };
 
     Ok(
-        generic_diagnostic(syntax, DiagnosticKind::BindingGenericArgumentCountMismatch)
+        generic_diagnostic(source, reference, DiagnosticKind::BindingGenericArgumentCountMismatch)
             .with_arg(DiagnosticArg::expected_count(count(expected)?))
             .with_arg(DiagnosticArg::actual_count(count(actual)?))
             .with_note(bray_diagnostics::DiagnosticNote::new(
@@ -50,15 +53,15 @@ pub(super) fn callable_abi_diagnostic(
     ))
 }
 
-pub(super) fn cyclic_type_definition_diagnostic(reference: &impl SourceSyntaxNode) -> Diagnostic {
-    let span = SourceSpan::new(reference.source().source_id(), reference.range());
+pub(super) fn cyclic_type_definition_diagnostic(
+    source: &SourceSnapshot,
+    reference: TextRange,
+) -> Diagnostic {
+    let span = SourceSpan::new(source.source_id(), reference);
 
-    source_diagnostic(reference, DiagnosticKind::BindingCyclicTypeDefinition)
+    span_diagnostic(span, DiagnosticKind::BindingCyclicTypeDefinition)
         .with_arg(DiagnosticArg::referenced_name(
-            reference
-                .source()
-                .text_slice(reference.range())
-                .unwrap_or_default(),
+            source.text_slice(reference).unwrap_or_default(),
         ))
         .with_label(DiagnosticLabel::primary(
             DiagnosticLabelKind::NameReference,
@@ -70,8 +73,10 @@ pub(super) fn source_diagnostic(
     syntax: &impl SourceSyntaxNode,
     kind: DiagnosticKind,
 ) -> Diagnostic {
-    let span = SourceSpan::new(syntax.source().source_id(), syntax.range());
+    span_diagnostic(SourceSpan::new(syntax.source().source_id(), syntax.range()), kind)
+}
 
+fn span_diagnostic(span: SourceSpan, kind: DiagnosticKind) -> Diagnostic {
     Diagnostic::new(
         DiagnosticId::new(span.range().start().bytes()),
         kind,
@@ -81,17 +86,15 @@ pub(super) fn source_diagnostic(
 }
 
 pub(super) fn generic_diagnostic(
-    syntax: &impl SourceSyntaxNode,
+    source: &SourceSnapshot,
+    reference: TextRange,
     kind: DiagnosticKind,
 ) -> Diagnostic {
-    let span = SourceSpan::new(syntax.source().source_id(), syntax.range());
+    let span = SourceSpan::new(source.source_id(), reference);
 
-    source_diagnostic(syntax, kind)
+    span_diagnostic(span, kind)
         .with_arg(DiagnosticArg::token_text(
-            syntax
-                .source()
-                .text_slice(syntax.range())
-                .unwrap_or_default(),
+            source.text_slice(reference).unwrap_or_default(),
         ))
         .with_label(DiagnosticLabel::primary(
             DiagnosticLabelKind::GenericApplication,
