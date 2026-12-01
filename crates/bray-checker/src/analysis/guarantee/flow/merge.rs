@@ -852,6 +852,12 @@ fn common_join_conditions(
             (left, &mut left_inputs, &mut left_candidates),
             (right, &mut right_inputs, &mut right_candidates),
         ] {
+            // A terminal snapshot does not hold the joined value. Its stale data
+            // would rename unrelated occurrences of that value, such as a literal.
+            if resolved_availability(state, place) == ValueAvailability::Absent {
+                continue;
+            }
+
             let reached = place
                 .value_in(&state.current)
                 .unwrap_or_else(ExecutionCondition::unknown);
@@ -1190,6 +1196,60 @@ mod tests {
         let facts = super::common_join_conditions(&left, &alternate, &published);
 
         assert!(!facts.contains(&(joined, true)));
+    }
+
+    #[test]
+    fn terminal_snapshots_do_not_rename_joined_conditions() {
+        use bray_bound_tree::BoundOperator;
+        use bray_symbols::{ConstantValueData, ConstantValueKind, IntegerConstant, SymbolOrdinal};
+        use crate::ExecutionPlace;
+        use crate::ExecutionConditionKind::{Input, Literal, Operation};
+
+        let place = |ordinal| ExecutionPlace::argument(SymbolOrdinal::new(ordinal));
+
+        let integer = |value| {
+            ExecutionCondition::new(Literal(std::sync::Arc::new(ConstantValueData::new(
+                crate::test_support::error_type(),
+                ConstantValueKind::Integer(IntegerConstant::from_u64(value)),
+            ))))
+        };
+
+        let counter = ExecutionCondition::new(Input(place(1)));
+
+        let equals = |value| ExecutionCondition::new(Operation(
+            BoundOperator::Equal,
+            vec![counter.clone(), integer(value)].into(),
+        ));
+
+        let first = equals(0);
+
+        // Each predecessor retains a retired argument snapshot whose value differs
+        // from the other predecessor. Only the counter distinguishes the paths.
+        let predecessor = |retired, facts: &[(u64, bool)]| {
+            let mut state = ExecutionState::default();
+
+            let retired = super::CurrentValue {
+                value: integer(retired),
+                availability: super::ValueAvailability::Absent,
+            };
+
+            state.current.replace(place(0), retired, None);
+
+            for (value, holds) in facts {
+                equals(*value).assume(*holds, &mut state.assumptions);
+            }
+
+            state
+        };
+
+        let left = predecessor(2, &[(0, true), (2, false)]);
+        let right = predecessor(0, &[(0, false), (2, true)]);
+        let published = BTreeMap::from([(place(0), integer(0))]);
+
+        let facts = super::common_join_conditions(&left, &right, &published);
+
+        assert!(!facts.contains(&(first.clone(), false)), "{facts:?}");
+        assert!(!facts.contains(&(first, true)), "{facts:?}");
     }
 
     #[test]
