@@ -2,14 +2,11 @@
 trusted internal module bray.runtime.bootstrap.entry.control;
 
 using internal bray.runtime.bootstrap.entry.bridge;
-using internal bray.runtime.bootstrap.execution;
 using internal bray.runtime.bootstrap.pool;
-using internal bray.runtime.bootstrap.scheduler;
-using internal bray.runtime.bootstrap.task;
 
 // No provider is selected for an ordinary synchronous entry. A native provider
-// installs its scoped control callback with the existing entry bridge. Without
-// one, the operation applies to the current Bray task, if any.
+// installs its scoped control callback with the existing entry bridge. Bray task
+// execution registers the control of its current task.
 @abi(c)
 trusted internal func observe() -> u8
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
@@ -45,49 +42,6 @@ trusted internal func control(pos operation: u32) -> u32
     if let ?callback = trusted bray.runtime.bootstrap.entry.bridge.current_control()
     {
         return trusted callback(operation);
-    }
-
-    return trusted task_control(operation);
-}
-
-// Observation reports a request even while shielded. Leaving the outer shield
-// wakes the task when that releases an observable request.
-trusted internal func task_control(pos operation: u32) -> u32
-{
-    let selected = trusted bray.runtime.bootstrap.execution.current();
-
-    if selected.status != 0
-    {
-        return 0;
-    }
-
-    let task = trusted bray.runtime.bootstrap.execution.current_task(&selected);
-
-    if task matches none
-    {
-        return 0;
-    }
-
-    let reference = trusted bray.runtime.bootstrap.execution.take_task_view(&task);
-
-    if operation == 0
-    {
-        return trusted bray.runtime.bootstrap.task.cancellation_change(reference, 0) & 1;
-    }
-
-    if operation == 1
-    {
-        _ = trusted bray.runtime.bootstrap.task.cancellation_change(reference, 2);
-
-        return 0;
-    }
-
-    if trusted bray.runtime.bootstrap.task.cancellation_change(reference, 3) != 0
-    {
-        _ = trusted bray.runtime.bootstrap.execution.wake_reference(
-            reference,
-            bray.runtime.bootstrap.scheduler.WAKE_CANCELLATION
-        );
     }
 
     return 0;

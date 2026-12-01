@@ -419,25 +419,32 @@ trusted internal func current_control() -> Control?
         Uninit<bray.runtime.bootstrap.host.Synchronization>
     >(&bray.runtime.bootstrap.host.SYNCHRONIZATION, trusted bray.runtime.bootstrap.host.synchronization_pointer());
 
+    let mut address: usize = 0;
+
     // Ordinary synchronous entries have never installed a control provider. The
     // monotonic domain flag avoids TLS and key-retirement traffic in that case.
-    if core.atomic.load<u64, 4>(&synchronization.control_used) == 0
+    if core.atomic.load<u64, 4>(&synchronization.control_used) != 0
     {
-        return none;
+        _ = core.atomic.fetch_add<u64, 4>(&synchronization.control_readers, 1);
+
+        let key = core.atomic.load<u64, 4>(&synchronization.control_key);
+        let selected = trusted load_control(key);
+
+        _ = core.atomic.fetch_sub<u64, 4>(&synchronization.control_readers, 1);
+
+        address = match consume selected
+        {
+            case Ok(value) { yield value; }
+            case Error(_) { yield trusted core.target.abort(); }
+        };
     }
 
-    _ = core.atomic.fetch_add<u64, 4>(&synchronization.control_readers, 1);
-
-    let key = core.atomic.load<u64, 4>(&synchronization.control_key);
-    let selected = trusted load_control(key);
-
-    _ = core.atomic.fetch_sub<u64, 4>(&synchronization.control_readers, 1);
-
-    let address: usize = match consume selected
+    // Without a native provider, the control of Bray task execution applies when
+    // a task executor has registered it.
+    if address == 0
     {
-        case Ok(value) { yield value; }
-        case Error(_) { yield trusted core.target.abort(); }
-    };
+        address = core.atomic.load<usize, 1>(&synchronization.task_control);
+    }
 
     if address == 0
     {
@@ -445,4 +452,22 @@ trusted internal func current_control() -> Control?
     }
 
     return trusted std.memory.callable_from_pointer<Control>(trusted native_address(address));
+}
+
+// Only Bray task execution registers this control, so products without Bray tasks
+// never link it. Registration is idempotent and keeps the shared line clean afterwards.
+trusted internal func register_task_control(pos selected: Control)
+    uses(raw_memory, unchecked_alias)
+{
+    let synchronization = trusted std.memory.borrow_from<
+        bray.runtime.bootstrap.host.Synchronization,
+        Uninit<bray.runtime.bootstrap.host.Synchronization>
+    >(&bray.runtime.bootstrap.host.SYNCHRONIZATION, trusted bray.runtime.bootstrap.host.synchronization_pointer());
+
+    if core.atomic.load<usize, 0>(&synchronization.task_control) == 0
+    {
+        let address = trusted bray.runtime.bootstrap.entry.bridge.address.control(selected);
+
+        core.atomic.store<usize, 2>(&synchronization.task_control, address);
+    }
 }
