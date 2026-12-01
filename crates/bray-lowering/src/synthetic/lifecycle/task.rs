@@ -1,7 +1,8 @@
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirAsyncOperation, MirOperand, MirOperationKind, MirPlace, MirRuntimeReference,
-    MirSourceAnchor, MirStorageKind, MirStoreKind, MirUnitBuilder,
+    MirAsyncOperation, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirOperand,
+    MirOperationKind, MirPlace, MirRuntimeReference, MirSourceAnchor, MirStorageKind,
+    MirStoreKind, MirTerminatorKind, MirUnitBuilder,
 };
 use bray_runtime_interface::RuntimeAbiRole;
 
@@ -80,19 +81,79 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             },
         )?;
 
+        // The run result can own inactive futures. They receive their cancellation
+        // broadcast before lifecycle resolution, as every owned value does.
+        let broadcast = self.push_cleanup_block(builder, source, MirBlockKind::CleanupBroadcast)?;
+        let resolution = self.push_cleanup_block(builder, source, MirBlockKind::LifecycleResolution)?;
+
+        builder.set_terminator(
+            block,
+            source.clone(),
+            MirTerminatorKind::BeginCleanup(MirCleanupEdge::new(
+                MirCleanupPhase::TaskCancellation,
+                MirEdge::new(broadcast, []),
+            )),
+        );
+
         self.push_lifecycle_operation(
             builder,
-            block,
+            broadcast,
             source,
             MirOperationKind::Cleanup {
                 collection: None,
-                phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+                phase: MirCleanupPhase::TaskCancellation,
+                place: place.clone(),
+            },
+        )?;
+
+        let broadcast = outcome
+            .check(builder, broadcast, source, false)
+            .map_err(|cause| self.capacity_error(cause))?;
+
+        builder.set_terminator(
+            broadcast,
+            source.clone(),
+            MirTerminatorKind::ContinueCleanup(MirCleanupEdge::new(
+                MirCleanupPhase::LifecycleResolution,
+                MirEdge::new(resolution, []),
+            )),
+        );
+
+        self.push_lifecycle_operation(
+            builder,
+            resolution,
+            source,
+            MirOperationKind::Cleanup {
+                collection: None,
+                phase: MirCleanupPhase::LifecycleResolution,
                 place,
             },
         )?;
 
-        outcome
-            .check(builder, block, source, false)
+        let resolution = outcome
+            .check(builder, resolution, source, false)
+            .map_err(|cause| self.capacity_error(cause))?;
+
+        // Task resolution runs in ordinary code, so its caller continues there.
+        let completed = self.push_cleanup_block(builder, source, MirBlockKind::Ordinary)?;
+
+        builder.set_terminator(
+            resolution,
+            source.clone(),
+            MirTerminatorKind::Goto(MirEdge::new(completed, [])),
+        );
+
+        Ok(completed)
+    }
+
+    fn push_cleanup_block(
+        &self,
+        builder: &mut MirUnitBuilder,
+        source: &MirSourceAnchor,
+        kind: MirBlockKind,
+    ) -> Result<bray_ir::MirBlockId, C::Error> {
+        builder
+            .push_block(source.clone(), kind)
             .map_err(|cause| self.capacity_error(cause))
     }
 }

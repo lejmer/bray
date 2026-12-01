@@ -690,6 +690,68 @@ fn cancellation_and_quiescence_retain_terminal_task_ownership() {
 }
 
 #[test]
+fn resolved_task_results_receive_their_cancellation_broadcast_first() {
+    // A resolved run result can own an inactive future, which must be broadcast before
+    // its lifecycle resolution or the runtime rejects it.
+    let compilation = compilation("module app; func main() {}");
+    let target = codegen_target(&compilation);
+
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
+
+    let symbols = compilation.available_compiler_known_symbols();
+
+    let unit = compilation
+        .codegen_representation_type(RepresentationRole::Unit)
+        .expect("fixture type must have a code-generation representation");
+
+    let future = symbols
+        .unary_representation_type(values, RepresentationRole::Future, unit)
+        .expect("fixture unary representation must resolve")
+        .expect("successful fixture query must contain its expected result");
+
+    let task = symbols
+        .unary_representation_type(values, RepresentationRole::Task, future)
+        .expect("fixture unary representation must resolve")
+        .expect("successful fixture query must contain its expected result");
+
+    let result = symbols
+        .unary_representation_type(values, RepresentationRole::RunResult, future)
+        .expect("fixture unary representation must resolve")
+        .expect("successful fixture query must contain its expected result");
+
+    let generated = generated_lifecycle(
+        &compilation,
+        &target,
+        MirHelperReference::Cleanup {
+            phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+            ty: task,
+        },
+        93,
+    );
+
+    let phases = generated
+        .operations()
+        .iter()
+        .filter_map(|operation| match operation.kind() {
+            MirOperationKind::Cleanup { phase, place, .. } if place.ty() == result => Some(*phase),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        phases,
+        [
+            bray_ir::MirCleanupPhase::TaskCancellation,
+            bray_ir::MirCleanupPhase::LifecycleResolution,
+        ]
+    );
+
+    assert!(generated.is_valid());
+}
+
+#[test]
 fn incident_quiescence_visits_children_without_parent_finalization_or_destruction() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
