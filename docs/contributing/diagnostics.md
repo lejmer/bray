@@ -52,7 +52,8 @@ quick fixes and respects the diagnostic context and requested code-action kinds 
 
 Tests must exercise the real production or conversion boundary and call `assert_goal_state_diagnostic_kind` on the
 produced bag with the exact expected `DiagnosticKind`. Every distinct kind emitted by a producer path needs its own
-exact assertion. The assertion checks the kind's exhaustive quality contract, verifies that the primary message contains
+exact assertion. A table-driven test may pass the kind through the binding of a `for` loop over rows that name each
+`DiagnosticKind`. The assertion checks the kind's exhaustive quality contract, verifies that the primary message contains
 no recovery instruction, and renders every message component. Missing arguments in the primary message, labels, notes,
 related locations, or suggestions fail the test. Generic bag-wide assertions may supplement this check, but do not
 establish readiness coverage.
