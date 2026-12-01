@@ -356,13 +356,16 @@ fn extract_archive(staging: &Path, archive: &Path) -> Result<(), ToolchainError>
         .args(["--strip-components", "1"])
         // Bray links LLVM and LLD, rather than the Clang and MLIR SDKs. Keep
         // compiler runtime libraries and resource files while omitting those
-        // unused SDK archives before they consume installation storage.
+        // unused SDK archives before they consume installation storage. Tar
+        // wildcards also match `/`, so a letter must follow the `clang` prefix
+        // to keep `lib/clang/<version>/lib/**/clang_rt.*` out of the patterns.
         .args([
-            "--exclude=*/lib/libclang*.a",
+            "--exclude=*/lib/libclang[A-Za-z]*.a",
             "--exclude=*/lib/libMLIR*.a",
-            "--exclude=*/lib/clang*.lib",
+            "--exclude=*/lib/clang[A-Za-z]*.lib",
             "--exclude=*/lib/MLIR*.lib",
-            "--exclude=*/lib/libclang*.lib",
+            "--exclude=*/lib/libclang.lib",
+            "--exclude=*/lib/libclang[A-Za-z]*.lib",
             "--exclude=*/lib/libMLIR*.lib",
         ])
         .output()
@@ -961,7 +964,11 @@ mod tests {
             ("lib/lldCOFF.lib", true),
             ("lib/libclang-cpp.so.22", true),
             ("lib/clang/22/lib/linux/libclang_rt.builtins-x86_64.a", true),
+            ("lib/clang/22/lib/windows/clang_rt.builtins-x86_64.lib", true),
+            ("lib/clang/22/lib/x86_64-pc-windows-msvc/clang_rt.builtins.lib", true),
             ("lib/libclangAST.a", false),
+            ("lib/clangdMain.lib", false),
+            ("lib/libclang.lib", false),
             ("lib/libMLIRIR.a", false),
             ("lib/clangAST.lib", false),
             ("lib/MLIRIR.lib", false),
