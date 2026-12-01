@@ -38,8 +38,10 @@ check. Scheduled and manually dispatched compiler test runs keep their full cove
 ## Local and CI verification
 
 Pull request CI runs the fast and native compiler tests, the `bray-runtime` tests and the runtime artifact smoke test
-on `ubuntu-24.04` and `windows-2025`. No CI job runs on macOS, so name macOS targets as uncovered when a change affects
-them.
+on `ubuntu-24.04` and `windows-2025`. The smoke test also checks the [release hello world
+size](runtime-artifacts.md#verify-packaging-and-native-linking). The [performance corpus](performance.md#run-in-ci) runs
+only in the nightly and manual workflow. No CI job runs on macOS, so name macOS targets as uncovered when a change
+affects them.
 
 Locally, run the formatter and style commands and the focused tests of the code you changed. Rely on CI for the full
 suites and for both platforms. Run a full suite or the smoke test locally when you need its result to debug a failure,
