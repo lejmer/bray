@@ -7,7 +7,6 @@ use bray_emitter::ArtifactKind;
 use super::{command, report};
 
 pub(super) fn audit(
-    root: &Path,
     workspace: &Path,
     toolchain: &Path,
     case: &str,
@@ -78,7 +77,7 @@ pub(super) fn audit(
 
         with_changed_file(&manifest, &bytes, || {
             with_changed_file(&reference, &reference_bytes, || {
-                rejected(root, workspace, toolchain, case, Some(part))
+                rejected(workspace, toolchain, case, Some(part))
             })
         })?;
     }
@@ -89,7 +88,7 @@ pub(super) fn audit(
         bytes.push(0);
 
         with_changed_file(path, &bytes, || {
-            rejected(root, workspace, toolchain, case, None)
+            rejected(workspace, toolchain, case, None)
         })?;
     }
 
@@ -97,7 +96,6 @@ pub(super) fn audit(
 }
 
 pub(super) fn audit_runtime(
-    root: &Path,
     workspace: &Path,
     toolchain: &Path,
     case: &str,
@@ -141,7 +139,7 @@ pub(super) fn audit_runtime(
         let bytes = serde_json::to_vec(&value).map_err(|error| error.to_string())?;
 
         with_changed_file(&metadata, &bytes, || {
-            let output = command::test_command(root, workspace, toolchain, case, false)
+            let output = command::test_command(workspace, toolchain, case, false)
                 .output()
                 .map_err(|error| format!("runtime identity probe launch: {error}"))?;
 
@@ -168,13 +166,12 @@ pub(super) fn audit_runtime(
 }
 
 fn rejected(
-    root: &Path,
     workspace: &Path,
     toolchain: &Path,
     case: &str,
     part: Option<&str>,
 ) -> Result<(), String> {
-    let output = command::test_command(root, workspace, toolchain, case, true)
+    let output = command::test_command(workspace, toolchain, case, true)
         .output()
         .map_err(|error| format!("composition identity probe launch: {error}"))?;
 
