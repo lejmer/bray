@@ -202,31 +202,28 @@ where
         Ok((self.reference_kind(slot, ty)? == Some(bray_symbols::DependencyReferenceKind::Borrow)).then_some(access))
     }
 
-    fn escape_span(&self, exit: AnyBoundNodeId) -> bray_source::SourceSpan {
-        let origin = bound_node_origin(self.request, exit)
+    /// Reports an escape at `exit` that depends on storage defined at `dependency`. A call that
+    /// ends the scope of its own result attributes that storage to its callee.
+    fn escaping_dependency_diagnostic(
+        &self,
+        exit: AnyBoundNodeId,
+        dependency: bray_bound_tree::BoundSourceAnchor,
+    ) -> bray_diagnostics::Diagnostic {
+        let exit_origin = bound_node_origin(self.request, exit)
             .expect("a control-flow exit retains its source origin");
 
-        let span = self.request.source(origin.source_anchor()).span();
+        let exit_span = self.request.source(exit_origin.source_anchor()).span();
+        let mut dependency = self.request.source(dependency).span();
 
-        let AnyBoundNodeId::Expression(expression) = exit else {
-            return span;
-        };
+        if dependency == exit_span
+            && let AnyBoundNodeId::Expression(expression) = exit
+            && let Some(bray_bound_tree::BoundExpression::Call(call)) =
+                self.request.view().expression(expression)
+        {
+            dependency = crate::diagnostic::expression_span(self.request, call.callee());
+        }
 
-        let Some(bray_bound_tree::BoundExpression::Call(call)) =
-            self.request.view().expression(expression)
-        else {
-            return span;
-        };
-
-        let callee = crate::diagnostic::expression_span(self.request, call.callee());
-
-        assert_eq!(
-            span.source_id(),
-            callee.source_id(),
-            "a source invocation and its callee share a snapshot"
-        );
-
-        bray_source::SourceSpan::new(span.source_id(), span.range().cover(callee.range()))
+        escaping_storage_dependency_diagnostic(DiagnosticId::new(0), exit_span, dependency)
     }
 
     fn report_escaping_access(
@@ -234,8 +231,6 @@ where
         exit: AnyBoundNodeId,
         access: bray_bound_tree::StorageAccessId,
     ) {
-        let exit_span = self.escape_span(exit);
-
         let source = self
             .storage
             .root_identity(access)
@@ -252,7 +247,7 @@ where
 
         self.diagnostics.record(
             DiagnosticSubject::Storage(DiagnosticKind::CheckingEscapingStorageDependency, access),
-            escaping_storage_dependency_diagnostic(DiagnosticId::new(0), exit_span, self.request.source(source).span()),
+            self.escaping_dependency_diagnostic(exit, source),
         );
     }
 
@@ -308,23 +303,13 @@ where
                 continue;
             }
 
-            let diagnostic = {
-                let source = self.escape_span(expression.into());
+            let dependency = identity
+                .definition_node()
+                .and_then(|node| bound_node_origin(self.request, node))
+                .map(|origin| origin.source_anchor())
+                .unwrap_or(capability.source());
 
-                let dependency = identity
-                    .definition_node()
-                    .and_then(|node| bound_node_origin(self.request, node))
-                    .map(|origin| origin.source_anchor())
-                    .unwrap_or(capability.source());
-
-                let dependency = self.request.source(dependency);
-
-                escaping_storage_dependency_diagnostic(
-                    DiagnosticId::new(0),
-                    source,
-                    dependency.span(),
-                )
-            };
+            let diagnostic = self.escaping_dependency_diagnostic(expression.into(), dependency);
 
             self.diagnostics.record(
                 DiagnosticSubject::Storage(DiagnosticKind::CheckingEscapingStorageDependency, capability.access()), diagnostic,

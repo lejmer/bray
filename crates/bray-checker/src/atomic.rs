@@ -15,7 +15,7 @@ use bray_symbols::{
 };
 use bray_target::TargetAtomicRepresentation;
 
-use crate::diagnostic::{diagnostic_id, expression_extent_span};
+use crate::diagnostic::{diagnostic_id, expression_span};
 use crate::{CheckerOutcome, CheckerRequestContext, CheckerUnitView};
 
 pub(crate) const fn atomic_hook(hook: ImplementationHook) -> bool {
@@ -569,7 +569,7 @@ fn add_invalid_atomic_order_diagnostic<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let span = expression_extent_span(request, expression);
+    let span = expression_span(request, expression);
 
     diagnostics.add(
         Diagnostic::new(
@@ -597,7 +597,7 @@ fn add_unavailable_atomic_operation_diagnostic<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let span = expression_extent_span(request, expression);
+    let span = expression_span(request, expression);
 
     crate::memory_diagnostics::add_target_memory_operation_unavailable(
         span,

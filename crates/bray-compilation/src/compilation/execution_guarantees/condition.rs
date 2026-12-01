@@ -1928,7 +1928,7 @@ mod tests {
                 let span = label.span();
 
                 assert_eq!(&source[usize::try_from(span.start().bytes()).unwrap()
-                    ..usize::try_from(span.end().bytes()).unwrap()], format!("({argument})"));
+                    ..usize::try_from(span.end().bytes()).unwrap()], format!("guarded({argument})"));
             }
         }
     }

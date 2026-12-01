@@ -44,7 +44,9 @@ impl ExpressionBinder {
 
         match resolution {
             ReferenceResolution::Resolved(target) => {
-                self.push_resolved_reference(binder, syntax, target, access)
+                let origin = binder.source_origin(syntax);
+
+                self.push_resolved_reference(binder, origin, syntax.is_recovered(), target, access)
             }
             ReferenceResolution::Unresolved(kind, candidates) => self.push(
                 binder,
@@ -383,12 +385,17 @@ impl ExpressionBinder {
             (Some((lookup, _, _)), _) => match lookup.result {
                 bray_symbols::MemberLookupResult::Found(crate::lookup::ResolvedName::Surface(
                     bray_symbols::AnySymbolId::Module(module),
-                )) => self.push_resolved_reference(
-                    binder,
-                    syntax,
-                    bray_bound_tree::BoundReferenceTarget::Surface(module.into()),
-                    access,
-                )?,
+                )) => {
+                    let origin = binder.source_origin(syntax);
+
+                    self.push_resolved_reference(
+                        binder,
+                        origin,
+                        syntax.is_recovered(),
+                        bray_bound_tree::BoundReferenceTarget::Surface(module.into()),
+                        access,
+                    )?
+                }
                 bray_symbols::MemberLookupResult::Found(actual) => {
                     panic!("module route resolved a non-module reference: {actual:?}");
                 }
@@ -476,11 +483,14 @@ impl ExpressionBinder {
                         return SyntaxWalkControl::Stop;
                     };
 
-                    self.bind_member_access(binder, &member, current, lookup_access, access)
+                    let origin = binder.postfix_origin(syntax, &member);
+
+                    self.bind_member_access(binder, &member, origin, current, lookup_access, access)
                 }
                 SyntaxKind::ElementIndexOperation => self.bind_structured_with_operand(
                     binder,
                     scope,
+                    syntax,
                     operation,
                     BoundStructuredExpressionKind::ElementIndex,
                     current,
@@ -550,7 +560,15 @@ impl ExpressionBinder {
                     )),
                 ),
                 ReferenceResolution::Resolved(target) => {
-                    self.push_resolved_reference(binder, syntax, target, access)
+                    let origin = binder.source_origin(syntax);
+
+                    self.push_resolved_reference(
+                        binder,
+                        origin,
+                        syntax.is_recovered(),
+                        target,
+                        access,
+                    )
                 }
             };
         }
@@ -568,7 +586,9 @@ impl ExpressionBinder {
 
         match resolution {
             ReferenceResolution::Resolved(target) => {
-                self.push_resolved_reference(binder, syntax, target, access)
+                let origin = binder.source_origin(syntax);
+
+                self.push_resolved_reference(binder, origin, syntax.is_recovered(), target, access)
             }
             ReferenceResolution::Unresolved(
                 bray_bound_tree::BoundUnresolvedReferenceKind::NotFound,
@@ -605,7 +625,8 @@ impl ExpressionBinder {
     pub(in crate::binding::expression) fn push_resolved_reference<C>(
         &mut self,
         binder: &mut Binder<'_, C>,
-        syntax: &impl SourceSyntaxNode,
+        origin: bray_bound_tree::BoundNodeOrigin,
+        is_recovered: bool,
         target: bray_bound_tree::BoundReferenceTarget,
         access: NameAccess,
     ) -> BindingResult<BoundExpressionId, C::UpstreamError>
@@ -617,10 +638,10 @@ impl ExpressionBinder {
         self.push(
             binder,
             BoundExpression::Name(BoundNameExpression::new(
-                binder.source_origin(syntax),
+                origin,
                 target,
                 ty,
-                syntax.is_recovered(),
+                is_recovered,
                 access,
             )),
         )

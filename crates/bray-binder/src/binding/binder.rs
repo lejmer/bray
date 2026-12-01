@@ -22,10 +22,21 @@ where
     }
 
     pub(super) fn source_origin(&self, syntax: &impl SourceSyntaxNode) -> BoundNodeOrigin {
-        let source = BoundSourceAnchor::new(
-            SyntaxAnchor::from_node(syntax),
-            self.unit().key().source().source_version(),
-        );
+        self.anchor_origin(SyntaxAnchor::from_node(syntax))
+    }
+
+    /// Anchors a postfix operation at the whole expression it completes. `expression` is the
+    /// syntax holding the postfix chain that ends with `operation`.
+    pub(super) fn postfix_origin(
+        &self,
+        expression: &impl SourceSyntaxNode,
+        operation: &impl SourceSyntaxNode,
+    ) -> BoundNodeOrigin {
+        self.anchor_origin(SyntaxAnchor::from_postfix_operation(expression, operation))
+    }
+
+    fn anchor_origin(&self, syntax: SyntaxAnchor) -> BoundNodeOrigin {
+        let source = BoundSourceAnchor::new(syntax, self.unit().key().source().source_version());
 
         BoundNodeOrigin::source(source)
     }

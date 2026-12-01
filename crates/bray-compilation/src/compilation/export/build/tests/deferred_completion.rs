@@ -1301,12 +1301,14 @@ fn check_cases(provider: &crate::Compilation, imported: bool, cases: &[(&str, &s
 
         let diagnostics = checked.diagnostics();
 
+        // The rejected call is reported as a whole, including its namespace qualifier.
         let rejection_site = match *name {
-            "preformed_task_fabricated_after_completion" | "same_site_independent_second" => Some("observe(&value)"),
+            "preformed_task_fabricated_after_completion" | "same_site_independent_second" => Some("api.observe(&value)"),
             "nullable_fresh_permission" | "nullable_dropped_permission" | "task_discarded_permission"
-            | "task_unrelated_join_permission_unavailable" => Some("inspect_permission(id)"),
+            | "task_unrelated_join_permission_unavailable" => Some("api.inspect_permission(id)"),
             _ => None,
-        };
+        }
+        .map(|site| if imported { site.replace("api.", "example.package.api.") } else { site.to_owned() });
 
         if let Some(rejection_site) = rejection_site {
             assert!(diagnostics.has_errors(), "fabricated authority must be rejected, name={name}, imported={imported}");
@@ -1318,7 +1320,7 @@ fn check_cases(provider: &crate::Compilation, imported: bool, cases: &[(&str, &s
                 let document = consumer.source(span.source_id()).expect("diagnostic source belongs to the consumer");
                 let start = usize::try_from(span.start().bytes()).expect("fixture offset fits the host");
                 let end = usize::try_from(span.end().bytes()).expect("fixture offset fits the host");
-                let call = document.text().rfind(rejection_site).expect("negative control retains its checked operation");
+                let call = document.text().rfind(&rejection_site).expect("negative control retains its checked operation");
 
                 assert!(start >= call && end <= call + rejection_site.len(),
                     "negative control must fail at observation, name={name}, imported={imported}, span={span:?}");

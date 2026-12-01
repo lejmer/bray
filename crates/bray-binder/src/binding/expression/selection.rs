@@ -1,6 +1,6 @@
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundLeadingDotVariantExpression,
-    BoundMemberAccessExpression, BoundMemberSelector, BoundReferenceTarget,
+    BoundMemberAccessExpression, BoundMemberSelector, BoundNodeOrigin, BoundReferenceTarget,
     BoundTraitQualifiedMemberExpression,
 };
 use bray_symbols::{AnySymbolId, MemberLookupResult, NameAccess};
@@ -42,6 +42,7 @@ impl ExpressionBinder {
         &mut self,
         binder: &mut Binder<'_, C>,
         syntax: &MemberAccessOperationSyntax,
+        origin: BoundNodeOrigin,
         call: BoundExpression,
     ) -> BindingResult<BoundExpressionId, C::UpstreamError>
     where
@@ -93,7 +94,7 @@ impl ExpressionBinder {
             };
 
             let expression = BoundTraitQualifiedMemberExpression::new(
-                binder.source_origin(syntax),
+                origin,
                 receiver,
                 argument.expression(),
                 member_selector(syntax),
@@ -107,13 +108,14 @@ impl ExpressionBinder {
 
         let receiver = self.push(binder, call)?;
 
-        self.bind_member_access(binder, syntax, receiver, access, access)
+        self.bind_member_access(binder, syntax, origin, receiver, access, access)
     }
 
     pub(super) fn bind_member_access<C>(
         &mut self,
         binder: &mut Binder<'_, C>,
         syntax: &MemberAccessOperationSyntax,
+        origin: BoundNodeOrigin,
         receiver: BoundExpressionId,
         lookup_access: NameAccess,
         access: NameAccess,
@@ -131,7 +133,7 @@ impl ExpressionBinder {
 
         if let Some(namespace) = namespace {
             let Some(token) = syntax.identifier_token() else {
-                return self.push_error(binder, Some(syntax));
+                return self.push_error_at(binder, origin);
             };
 
             let member =
@@ -140,7 +142,8 @@ impl ExpressionBinder {
             return match member {
                 MemberLookupResult::Found(member) => self.push_resolved_reference(
                     binder,
-                    syntax,
+                    origin,
+                    syntax.is_recovered(),
                     BoundReferenceTarget::Surface(member.symbol()),
                     access,
                 ),
@@ -149,7 +152,7 @@ impl ExpressionBinder {
                 | MemberLookupResult::WrongKind(_)
                 | MemberLookupResult::Ambiguous(_)
                 | MemberLookupResult::Inaccessible(_)
-                | MemberLookupResult::Malformed(_) => self.push_error(binder, Some(syntax)),
+                | MemberLookupResult::Malformed(_) => self.push_error_at(binder, origin),
             };
         }
 
@@ -159,7 +162,7 @@ impl ExpressionBinder {
             syntax.is_recovered() || selector.is_none() || binder.expression_is_recovered(receiver);
 
         let expression = BoundMemberAccessExpression::new(
-            binder.source_origin(syntax),
+            origin,
             receiver,
             selector,
             None,

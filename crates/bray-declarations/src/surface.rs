@@ -14,7 +14,8 @@ pub(crate) enum DeclarationBodyKind {
 /// Stable source-backed reference to a syntax node used by later compiler phases.
 ///
 /// The source ID, syntax kind, and full range correlate a declaration with parsed syntax. The
-/// trivia-free range locates the node in diagnostics and other reported positions.
+/// trivia-free range locates the anchored construct in diagnostics and other reported positions.
+/// For a postfix operation, that construct is the whole expression the operation completes.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct SyntaxAnchor {
     source_id: SourceId,
@@ -36,6 +37,30 @@ impl SyntaxAnchor {
         }
     }
 
+    /// Creates a reference to a postfix operation that reports the whole expression it completes.
+    ///
+    /// The anchor still names `operation`. Its range starts at the first significant token of
+    /// `expression`, the syntax that holds the postfix chain, and ends with `operation`, so a call
+    /// covers its callee and a member access covers its qualifier.
+    pub fn from_postfix_operation(
+        expression: &impl SourceSyntaxNode,
+        operation: &impl SourceSyntaxNode,
+    ) -> Self {
+        let operation = Self::from_node(operation);
+        let start = expression.range().start();
+
+        assert!(
+            start <= operation.range.start(),
+            "postfix chain {:?} starts after its operation {operation:?}",
+            expression.range(),
+        );
+
+        Self {
+            range: TextRange::new(start, operation.range.end()),
+            ..operation
+        }
+    }
+
     /// Returns the source snapshot that contains the anchored syntax node.
     pub const fn source_id(self) -> SourceId {
         self.source_id
@@ -54,7 +79,10 @@ impl SyntaxAnchor {
         self.full_range
     }
 
-    /// Returns the source range from the anchored node's first token text to its last token text.
+    /// Returns the trivia-free source range of the anchored construct.
+    ///
+    /// It spans the anchored node's first token text to its last token text. A postfix operation
+    /// anchor created by [`SyntaxAnchor::from_postfix_operation`] starts at its expression instead.
     pub const fn range(self) -> TextRange {
         self.range
     }
