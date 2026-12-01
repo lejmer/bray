@@ -435,10 +435,15 @@ fn imported_completed_results_retain_concrete_cleanup_lanes() {
             }
         }
 
-        async func main()
+        async func run()
             requires(blocking_execution())
         {
             let value = await example.dependency.templates.identity<(Guard, i32)>((Guard {}, 7));
+        }
+
+        async func main()
+        {
+            try await run().start().join();
         }
         "#,
     );
