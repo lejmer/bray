@@ -35,6 +35,17 @@ Non-draft pull requests select CI from their changed paths:
 Deleted paths participate in the same selection, so deleting the specification still runs and fails the documentation
 check. Scheduled and manually dispatched compiler test runs keep their full coverage.
 
+## Local and CI verification
+
+Pull request CI runs the fast and native compiler tests, the `bray-runtime` tests and the runtime artifact smoke test
+on `ubuntu-24.04` and `windows-2025`. No CI job runs on macOS, so name macOS targets as uncovered when a change affects
+them.
+
+Locally, run the formatter and style commands and the focused tests of the code you changed. Rely on CI for the full
+suites and for both platforms. Run a full suite or the smoke test locally when you need its result to debug a failure,
+or when CI cannot run the affected check. A change that only edits syntax without changing meaning needs only its
+formatting and focused parse or check coverage.
+
 ## Compiler test tiers
 
 The default `bray-compilation` suite is the fast behavior tier. Its reference execution target is **120 seconds** on a

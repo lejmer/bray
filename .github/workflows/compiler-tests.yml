@@ -19,8 +19,12 @@ concurrency:
 jobs:
   compiler-tests:
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     env:
       CARGO_INCREMENTAL: '0'
       CARGO_BUILD_JOBS: '4'
@@ -40,7 +44,7 @@ jobs:
         with:
           path: target/toolchains/llvm/active
           # The toolchain tool uses only the digest and hex helpers from bray-base.
-          key: llvm-prepared-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('toolchains/llvm.json', 'tools/llvm-toolchain/**', 'crates/bray-base/Cargo.toml', 'crates/bray-base/src/digest.rs', 'crates/bray-base/src/hex.rs') }}
+          key: llvm-prepared-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('toolchains/llvm.json', 'tools/llvm-toolchain/**', 'crates/bray-base/Cargo.toml', 'crates/bray-base/src/digest.rs', 'crates/bray-base/src/hex.rs') }}
       - name: Restore LLVM downloads on a prepared-cache miss
         if: ${{ steps.llvm.outputs.cache-hit != 'true' }}
         uses: actions/cache@v4
@@ -77,7 +81,7 @@ jobs:
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: compiler-test-reports
+          name: compiler-test-reports-${{ matrix.os }}
           path: target/compiler-tests/
           if-no-files-found: error
 
@@ -85,40 +89,11 @@ jobs:
   # compiler change can break them. They run beside the compiler tests.
   runtime-tests:
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      CARGO_INCREMENTAL: '0'
-      CARGO_BUILD_JOBS: '4'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.97.0
-      - uses: Swatinem/rust-cache@v2
-        with:
-          cache-workspace-crates: true
-          cache-on-failure: true
-          save-if: ${{ job.status != 'cancelled' }}
-      - name: Restore prepared LLVM toolchain
-        id: llvm
-        uses: actions/cache/restore@v4
-        with:
-          path: target/toolchains/llvm/active
-          # The toolchain tool uses only the digest and hex helpers from bray-base.
-          key: llvm-prepared-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('toolchains/llvm.json', 'tools/llvm-toolchain/**', 'crates/bray-base/Cargo.toml', 'crates/bray-base/src/digest.rs', 'crates/bray-base/src/hex.rs') }}
-      - name: Restore LLVM downloads on a prepared-cache miss
-        if: ${{ steps.llvm.outputs.cache-hit != 'true' }}
-        uses: actions/cache@v4
-        with:
-          path: target/toolchains/llvm/downloads
-          key: llvm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('toolchains/llvm.json') }}
-      - run: cargo llvm fetch
-      - name: Run runtime tests
-        run: cargo test --profile ci -p bray-runtime --lib
-  runtime-artifact-smoke:
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
       CARGO_INCREMENTAL: '0'
@@ -139,7 +114,45 @@ jobs:
         with:
           path: target/toolchains/llvm/active
           # The toolchain tool uses only the digest and hex helpers from bray-base.
-          key: llvm-prepared-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('toolchains/llvm.json', 'tools/llvm-toolchain/**', 'crates/bray-base/Cargo.toml', 'crates/bray-base/src/digest.rs', 'crates/bray-base/src/hex.rs') }}
+          key: llvm-prepared-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('toolchains/llvm.json', 'tools/llvm-toolchain/**', 'crates/bray-base/Cargo.toml', 'crates/bray-base/src/digest.rs', 'crates/bray-base/src/hex.rs') }}
+      - name: Restore LLVM downloads on a prepared-cache miss
+        if: ${{ steps.llvm.outputs.cache-hit != 'true' }}
+        uses: actions/cache@v4
+        with:
+          path: target/toolchains/llvm/downloads
+          key: llvm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('toolchains/llvm.json') }}
+      - run: cargo llvm fetch
+      - name: Run runtime tests
+        run: cargo test --profile ci -p bray-runtime --lib
+
+  runtime-artifact-smoke:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '4'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-workspace-crates: true
+          cache-on-failure: true
+          save-if: ${{ job.status != 'cancelled' }}
+      - name: Restore prepared LLVM toolchain
+        id: llvm
+        uses: actions/cache/restore@v4
+        with:
+          path: target/toolchains/llvm/active
+          # The toolchain tool uses only the digest and hex helpers from bray-base.
+          key: llvm-prepared-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('toolchains/llvm.json', 'tools/llvm-toolchain/**', 'crates/bray-base/Cargo.toml', 'crates/bray-base/src/digest.rs', 'crates/bray-base/src/hex.rs') }}
       - name: Restore LLVM downloads on a prepared-cache miss
         if: ${{ steps.llvm.outputs.cache-hit != 'true' }}
         uses: actions/cache@v4

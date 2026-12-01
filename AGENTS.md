@@ -16,7 +16,7 @@ Finding a bug is not about blame. Until the first release, fix every bug you fin
 
 ## Platform parity
 
-Platform parity is an acceptance criterion of every issue. A change must work on every supported target, and behavior may differ only where the specification defines a target difference. Target-specific source, such as `@target` modules and per-platform standard-library or runtime files, must keep the same contract as its siblings for other targets. Verify on the local host and on Linux through CI. Name every target that the evidence does not cover in the handoff.
+Platform parity is an acceptance criterion of every issue. A change must work on every supported target, and behavior may differ only where the specification defines a target difference. Target-specific source, such as `@target` modules and per-platform standard-library or runtime files, must keep the same contract as its siblings for other targets. CI verifies Linux and Windows. Locally, run focused checks for the change and leave full suites to CI, as [Testing](docs/contributing/testing.md#local-and-ci-verification) describes. Name every target that the evidence does not cover in the handoff.
 
 ## Simplicity and scope
 
