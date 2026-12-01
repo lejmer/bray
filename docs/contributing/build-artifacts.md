@@ -65,6 +65,10 @@ open verbatim paths. A worktree's first build of a given source state still comp
 compiled. Point `BRAY_LLVM_PREFIX` and `LLVM_SYS_231_PREFIX` at one prepared LLVM installation so that new worktrees do
 not provision their own.
 
+On Windows the runtime adapter's native build needs a checkout root of at most 90 characters. Its `blake3` dependency
+assembles objects with `ml64`, which rejects object paths longer than 256 characters. The rest of the path is the
+nested build layout `target\native\bray-runtime-adapter\object\cargo\<target>\release\build\blake3\<hash>\out\<hash>-<source>.o`.
+
 ## Build toolchain bundles
 
 Use the focused guides for [LLVM provisioning](llvm.md), [runtime artifacts](runtime-artifacts.md), and [standard-library bundles](standard-library.md#build-a-bundle).
