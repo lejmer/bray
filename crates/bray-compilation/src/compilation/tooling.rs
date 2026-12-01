@@ -753,7 +753,7 @@ impl Compilation {
                     _ => None,
                 };
 
-                let reference = self.reference_anchor(expression.origin().source_anchor());
+                let reference = self.reference_anchor(expression);
 
                 if let Some(target) = target {
                     push_reference(&mut references, target, reference);
@@ -799,21 +799,24 @@ impl Compilation {
         Ok(SourceReferenceIndex { references })
     }
 
-    /// Locates a reference at its member name. A member access origin reports the whole qualified
-    /// expression, so the reference is anchored at the member operation itself.
-    fn reference_anchor(&self, origin: BoundSourceAnchor) -> BoundSourceAnchor {
-        let syntax = origin.syntax();
+    /// Locates a reference at its own syntax. An expression origin reports the whole expression,
+    /// such as `app.identity<bool>`, so a name or member reference is anchored at the node its
+    /// origin names. A call keeps the whole call, because its node is only the argument list.
+    fn reference_anchor(&self, expression: &BoundExpression) -> BoundSourceAnchor {
+        let origin = expression.origin().source_anchor();
 
-        if syntax.syntax_kind() != bray_syntax::SyntaxKind::MemberAccessOperation {
+        if matches!(expression, BoundExpression::Call(_) | BoundExpression::ErrorCall(_)) {
             return origin;
         }
 
-        let operation = self
+        let syntax = origin.syntax();
+
+        let node = self
             .syntax_tree()
             .find_node(syntax.source_id(), syntax.syntax_kind(), syntax.full_range(), syntax.is_recovered())
-            .expect("a bound member access retains its operation syntax");
+            .expect("a bound reference retains its source syntax");
 
-        BoundSourceAnchor::new(SyntaxAnchor::from_node(&operation), origin.source_version())
+        BoundSourceAnchor::new(SyntaxAnchor::from_node(&node), origin.source_version())
     }
 
     fn index_source_paths(

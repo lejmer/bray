@@ -213,14 +213,15 @@ mod tests {
         let document = document(concat!(
             "module app;\n",
             "\n",
-            "func helper() -> i32\n",
+            "func helper<T>(pos value: T) -> T\n",
             "{\n",
-            "    return 1;\n",
+            "    return value;\n",
             "}\n",
             "\n",
             "func main()\n",
             "{\n",
-            "    _ = app.helper();\n",
+            "    _ = app.helper<i32>(1);\n",
+            "    let pick: func(pos value: i32) -> i32 = app.helper<i32>;\n",
             "}\n",
         ));
 
@@ -237,21 +238,20 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("references should complete: {error:?}"));
 
-        // The use is reported at `.helper`, not at the whole `app.helper` path.
-        let expected = Position {
-            line: 9,
-            character: 11,
-        };
+        let ranges = references
+            .iter()
+            .map(|location| {
+                (
+                    location.range.start.line,
+                    location.range.start.character,
+                    location.range.end.character,
+                )
+            })
+            .collect::<Vec<_>>();
 
-        assert!(
-            references.iter().any(|location| location.range.start == expected
-                && location.range.end
-                    == Position {
-                        line: 9,
-                        character: 18,
-                    }),
-            "unexpected references: {references:?}"
-        );
+        // Each use is reported at `.helper`, not at the whole `app.helper<i32>` application.
+        assert!(ranges.contains(&(9, 11, 18)), "unexpected references: {references:?}");
+        assert!(ranges.contains(&(10, 47, 54)), "unexpected references: {references:?}");
     }
 
     #[test]

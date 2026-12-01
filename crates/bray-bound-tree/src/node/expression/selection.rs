@@ -161,10 +161,18 @@ impl BoundNameExpression {
     }
 
     /// Retains the explicit generic application selected for this reference.
-    pub const fn with_generic_argument_list(
-        mut self,
-        syntax: bray_declarations::SyntaxAnchor,
-    ) -> Self {
+    ///
+    /// The reference then reports its name through the argument list.
+    pub fn with_generic_argument_list(mut self, syntax: bray_declarations::SyntaxAnchor) -> Self {
+        let BoundNodeOrigin::Source(source) = self.origin else {
+            panic!("explicit generic arguments {syntax:?} apply to a source reference {self:?}");
+        };
+
+        self.origin = BoundNodeOrigin::source(crate::BoundSourceAnchor::new(
+            source.syntax().through(syntax),
+            source.source_version(),
+        ));
+
         self.generic_argument_list = Some(syntax);
 
         self

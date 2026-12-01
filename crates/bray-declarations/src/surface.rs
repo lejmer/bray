@@ -61,6 +61,28 @@ impl SyntaxAnchor {
         }
     }
 
+    /// Extends the reported range through a later postfix operation that completes the anchored
+    /// expression, such as explicit generic arguments applied to a name.
+    ///
+    /// The anchor still names the same node, so `app.identity<bool>` keeps the identity of its
+    /// member access and reports the whole application.
+    pub fn through(self, operation: Self) -> Self {
+        assert_eq!(
+            self.source_id, operation.source_id,
+            "a postfix operation belongs to the source of the expression it completes"
+        );
+
+        assert!(
+            self.range.start() <= operation.range.end(),
+            "postfix operation {operation:?} ends before its expression {self:?}"
+        );
+
+        Self {
+            range: TextRange::new(self.range.start(), operation.range.end()),
+            ..self
+        }
+    }
+
     /// Returns the source snapshot that contains the anchored syntax node.
     pub const fn source_id(self) -> SourceId {
         self.source_id

@@ -338,7 +338,13 @@ fn qualified_reference_diagnostics_cover_the_whole_expression() {
             "app.identity<bool>",
             "func(pos value: bool, pos other: bool) -> bool",
             DiagnosticKind::BindingGenericArgumentCountMismatch,
-            "app.identity",
+            "app.identity<bool>",
+        ),
+        (
+            "app.identity<bool, bool>",
+            "i32",
+            DiagnosticKind::CheckingIncompatibleExpressionType,
+            "app.identity<bool, bool>",
         ),
         (
             "app.identity<bool, bool>(true, false)",
