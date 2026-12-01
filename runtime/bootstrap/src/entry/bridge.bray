@@ -446,15 +446,3 @@ trusted internal func current_control() -> Control?
 
     return trusted std.memory.callable_from_pointer<Control>(trusted native_address(address));
 }
-
-trusted internal func invoke_control(pos operation: u32) -> u32
-    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
-    uses(foreign_call)
-{
-    if let ?callback = trusted current_control()
-    {
-        return trusted callback(operation);
-    }
-
-    return 0;
-}
