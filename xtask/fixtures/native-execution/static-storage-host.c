@@ -262,7 +262,7 @@ static int exercise_host(
 
     if (
         !observation_is(formed, 0, 1) ||
-        descriptor->abi_version != 3
+        descriptor->abi_version != 1
     )
         return 40;
 
@@ -285,7 +285,7 @@ static int exercise_host(
         const static_host_entry* entry = &entry_value;
 
         if (
-            entry->abi_version != 3 ||
+            entry->abi_version != 1 ||
             entry->order != index
         )
             return 43;
@@ -497,12 +497,12 @@ int main(int argument_count, char** arguments)
     provider_host_owner second_owner = {second_library, ATOMIC_VAR_INIT(1), (uintptr_t)second_descriptor, 0};
     provider_binding first_binding =
     {
-        2, 3, &provider_host_domain,
+        1, 3, &provider_host_domain,
         {(uintptr_t)&first_owner, &provider_host_callbacks}, NULL, 0
     };
     provider_binding second_binding =
     {
-        2, 3, &provider_host_domain,
+        1, 3, &provider_host_domain,
         {(uintptr_t)&second_owner, &provider_host_callbacks}, NULL, 0
     };
     provider_observation first_formed = {0};

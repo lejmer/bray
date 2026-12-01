@@ -27,7 +27,7 @@ static const provider_operations operations =
 
 PROVIDER_EXPORT const product_host_descriptor bray_linked_product_host =
 {
-    2, 0, {0x55, 0x55, 0x36}, no_statics, 0, NULL, &activation, &operations
+    1, 0, {0x55, 0x55, 0x36}, no_statics, 0, NULL, &activation, &operations
 };
 
 PROVIDER_EXPORT uint32_t bray_fixture_provider_domain(provider_domain* output)

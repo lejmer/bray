@@ -297,7 +297,7 @@ static int check_report(
     provider_host_owner owner = {library, ATOMIC_VAR_INIT(1), (uintptr_t)descriptor, 0};
     provider_binding binding =
     {
-        2, 1, &provider_host_domain, {(uintptr_t)&owner, &provider_host_callbacks}, NULL, 0
+        1, 1, &provider_host_domain, {(uintptr_t)&owner, &provider_host_callbacks}, NULL, 0
     };
     provider_observation formed = {0};
     unsigned allocations_before, live_before;
@@ -431,7 +431,7 @@ static void check_mixed_reports(const char* first, const char* second)
 
         provider_binding binding =
         {
-            2, 1, &provider_host_domain,
+            1, 1, &provider_host_domain,
             {(uintptr_t)&owners[index], &provider_host_callbacks}, NULL, 0
         };
 
