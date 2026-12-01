@@ -648,34 +648,30 @@ impl NativeUnitResolver {
         if symbol.version().is_none()
             && let Some(archives) = self.archive_providers.get(symbol.identity())
         {
-            let mut included = false;
+            let precise = candidates.is_some_and(|providers| {
+                providers.iter().any(|&(unit, definition)| {
+                    let NativeUnitSummary::Exact { definitions, .. } = self.unit(unit).summary()
+                    else {
+                        unreachable!("exact provider must retain its definition");
+                    };
 
-            for &(archive, member) in archives {
-                let precise = candidates.is_some_and(|providers| {
-                    providers.iter().any(|&(unit, definition)| {
-                        let NativeUnitSummary::Exact { definitions, .. } =
-                            self.unit(unit).summary()
-                        else {
-                            unreachable!("exact provider must retain its definition");
-                        };
+                    definitions[definition].selection() != &NativeDefinitionSelection::Fallback
+                        && definitions[definition].symbol().binding() == NativeSymbolBinding::Strong
+                })
+            });
 
-                        definitions[definition].selection() != &NativeDefinitionSelection::Fallback
-                            && definitions[definition].symbol().binding()
-                                == NativeSymbolBinding::Strong
-                    })
-                });
+            if !precise {
+                // The linker extracts one lazy definition, so archive members that provide the
+                // same symbol are interchangeable. Prefer an archive the selection already links.
+                let &(archive, member) = archives
+                    .iter()
+                    .find(|(archive, _)| state.reasons.contains_key(archive))
+                    .unwrap_or(&archives[0]);
 
-                if precise {
-                    continue;
-                }
-
-                included = true;
-                state.include(archive, reason.clone(), from);
+                state.include(archive, reason, from);
                 state.include_member(archive, member);
                 state.connect(symbol, from, SelectionDependency::Unit(archive));
-            }
 
-            if included {
                 return Ok(());
             }
         }
@@ -2514,6 +2510,42 @@ mod tests {
                     .is_empty()
             );
         }
+    }
+
+    #[test]
+    fn interchangeable_lazy_archives_select_one_and_prefer_a_linked_one() {
+        let archive = |id| {
+            NativeUnit::new(
+                digest(id),
+                NativeUnitKind::OpaqueArchive,
+                NativeUnitSummary::lazy_archive(
+                    [NativeArchiveMember::new(
+                        [required("builtin").identity().clone()],
+                        [],
+                    )],
+                    [],
+                ),
+                [],
+            )
+        };
+
+        let resolver = NativeUnitResolver::new([index([archive(1), archive(2)], [])]);
+
+        let selected = |seeds: &[NativeUnitLocation]| {
+            resolver
+                .select_with_provided([required("builtin")], [], seeds.iter().copied(), [], &[])
+                .expect("one archive must provide the builtin")
+                .units()
+                .to_vec()
+        };
+
+        assert_eq!(selected(&[]), [location(1)]);
+
+        assert_eq!(
+            selected(&[location(2)]),
+            [location(2)],
+            "a seeded archive serves the demand without linking another provider"
+        );
     }
 
     #[test]
