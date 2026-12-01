@@ -146,6 +146,13 @@ where
         collector.fail_query(error);
     }
 
+    let failed_invocations = failure_effects.keys().map(|edge| {
+        match graph.edge(*edge).and_then(|edge| edge.refinement()) {
+            Some(crate::analysis::model::AnalysisRefinement::InvocationFailure(occurrence, kind)) => (occurrence, kind),
+            _ => unreachable!("reached failure effects belong to an invocation failure edge"),
+        }
+    }).collect::<Vec<_>>();
+
     collector.publish_failure_effects(graph, failure_effects);
 
     let (fallthrough, normal, failures) =
@@ -221,6 +228,7 @@ where
 
             crate::analysis::scope_cleanup_failure(graph, edge)
         }),
+        failed_invocations,
     )
     .with_cleanup_entries(collector.exits.into_entries())
     .with_cleanup_remainders(collector.cleanup_remainders)

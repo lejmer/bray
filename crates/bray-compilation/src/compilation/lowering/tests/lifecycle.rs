@@ -1269,6 +1269,97 @@ fn assert_frame_admission_retains_capture(source: &str) {
 }
 
 #[test]
+fn caught_construction_lowers_only_its_checked_failure_routes() {
+    // The constructor's contract reports only panics. Its panic stops at the catch, so the
+    // checker plans no cleanup for the function body on this exit.
+    let compilation = compilation(
+        r#"
+        module app;
+        union Failure { Invalid; }
+        struct Resource
+        {
+            internal mut owned: bool;
+
+            construct(pos succeed: bool) -> Result<Self, Failure>
+            {
+                if !succeed { return Error(Failure.Invalid); }
+
+                return Ok({ owned = true });
+            }
+
+            predicate complete(value: &Resource) = !value.owned;
+
+            finalize() -> Result<unit, Failure>
+                ensures(result matches Error(_) || Resource.complete(value = &self))
+                when(Resource.complete(value = &self)) { executes(pure, total) ensures(result matches Ok(_)) }
+            {
+                return release(&mut self);
+            }
+
+            mut func close() -> Result<unit, Failure>
+                ensures(result matches Error(_) || Resource.complete(value = &self))
+            {
+                return release(&mut self);
+            }
+        }
+        func release(pos resource: &mut Resource) -> Result<unit, Failure>
+            ensures(result matches Error(_) || Resource.complete(value = &resource))
+            when(Resource.complete(value = &resource)) { executes(pure, total) ensures(result matches Ok(_)) }
+        {
+            if !resource.owned { return Ok(unit); }
+
+            resource.owned = false;
+
+            return Ok(unit);
+        }
+        func accept<T>(pos result: Result<T, Failure>) -> T
+            when(result matches Error(_)) { ensures(false) }
+        {
+            match consume result
+            {
+                case Ok(value) { return value; }
+                case Error(_) { panic("expected Ok"); }
+            }
+        }
+        func create()
+        {
+            let caught: Result<i32, PanicReport> = catch
+            {
+                let mut owner: Resource = accept<Resource>(Resource(succeed = true));
+                accept<unit>(owner.close());
+
+                yield 1;
+            };
+        }
+        "#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+    let key = source_function_body_key(&compilation, "create");
+    let selections = compilation.semantic_selections(key.clone()).expect("creation selection");
+
+    let construction = selections.value().entries().iter().find_map(|entry| match entry.selection() {
+        bray_bound_tree::SemanticSelection::Call(call) if matches!(call.target(),
+            bray_bound_tree::BoundCallableTarget::Declaration(instance)
+                if matches!(instance.definition().callable_symbol(), bray_symbols::CallableSymbolId::Constructor(_))) =>
+            Some(entry.expression()),
+        _ => None,
+    }).expect("fixture has a selected construction");
+
+    let flow = compilation.storage_flow(key.clone()).expect("creation has checked storage flow");
+
+    assert!(flow.value().invocation_can_fail(construction.into(), bray_symbols::DependencyFailureKind::Panic));
+    assert!(!flow.value().invocation_can_fail(construction.into(), bray_symbols::DependencyFailureKind::Cancellation));
+
+    compilation
+        .lowered_unit(key)
+        .expect("the construction lowers its caught panic without a cancellation route");
+}
+
+#[test]
 fn inactive_frame_cancellation_cleans_captures_without_entering_body() {
     let compilation = compilation(
         r#"
