@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bray_binder::SymbolQueryProvider;
+use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_codegen::{
     CodegenImplementationWitness, CodegenInstanceKey, CodegenReachability, CodegenSpecialization,
     CodegenTarget, DemandedCallableInstance, IntrinsicCall,
@@ -17,8 +17,9 @@ use bray_symbols::{
     ConstantValueKind, ExactSymbolId, GenericArgument, GenericConstraintsQuery, GenericOwnerId,
     GenericSubstitutionData, GenericSubstitutionId, ImplementationInstanceData,
     ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection,
-    NamedTypeSymbolId, ProofOutcome, StaticInstanceKey, StaticReferenceSelection, StructSymbolId,
-    SymbolQueryRequest, TargetSizedIntegerType, TraitCallableMemberSymbolId,
+    ImplementationSymbolId, NamedTypeSymbolId, ProofOutcome, StaticInstanceKey,
+    StaticReferenceSelection, StructSymbolId, SymbolQueryRequest, TargetSizedIntegerType,
+    TraitCallableMemberSymbolId,
 };
 
 use super::super::CodegenPreparationError;
@@ -983,17 +984,29 @@ impl Compilation {
         direct_witnesses: &[ImplementationInstanceId],
         cancellation: &CancellationToken,
     ) -> Result<Vec<ImplementationInstanceId>, CodegenPreparationError> {
-        let Some(generic_owner) =
-            GenericOwnerId::try_new(callable.definition().callable_symbol().into_any())
-        else {
-            return Ok(Vec::new());
-        };
+        let symbol = callable.definition().callable_symbol().into_any();
+        let binding_context = self.binding_context(cancellation)?;
 
-        let requirements = self.concrete_codegen_constraint_requirements(
-            generic_owner,
-            callable.substitution(),
-            cancellation,
-        )?;
+        // An implementation member also dispatches through its implementation's constraints.
+        let implementation = binding_context
+            .containing_symbol(symbol)
+            .map_err(binding_query_error)?
+            .and_then(ImplementationSymbolId::try_from_any)
+            .map(ImplementationSymbolId::into_any);
+
+        let mut requirements = Vec::new();
+
+        for generic_owner in [Some(symbol), implementation]
+            .into_iter()
+            .flatten()
+            .filter_map(GenericOwnerId::try_new)
+        {
+            requirements.extend(self.concrete_codegen_constraint_requirements(
+                generic_owner,
+                callable.substitution(),
+                cancellation,
+            )?);
+        }
 
         let mut forwarded = Vec::new();
 
