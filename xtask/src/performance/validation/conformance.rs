@@ -1,8 +1,13 @@
 use bray_target::{NativeTarget, ObjectFormat};
 
 use super::super::corpus::WORKLOADS;
-use super::super::model::{ArtifactKind, ArtifactReport, PerformanceReport, RuntimeLinkage};
+use super::super::model::{
+    ArtifactKind, ArtifactReport, PeerLanguage, PerformanceReport, RuntimeLinkage, WorkloadReport,
+};
 use super::measurements::{measured_value, validate_identity};
+
+/// The workload whose release executable may not be larger than its Rust peer's.
+const RUST_SIZE_BOUNDED_WORKLOAD: &str = "hello_world";
 
 #[cfg(test)]
 pub(in crate::performance) fn validate(report: &PerformanceReport) -> Result<(), String> {
@@ -55,6 +60,12 @@ pub(in crate::performance) fn conformance_failures(
                     != Some(expected.copied_bytes))
         {
             failures.push(format!("workload {} storage work differs from the corpus contract: expected {expected:?}, measured allocations {:?}, allocated bytes {:?}, copied bytes {:?}", workload.id, measured_value(&workload.observations.allocation_count), measured_value(&workload.observations.allocated_bytes), measured_value(&workload.observations.copied_bytes)));
+        }
+
+        if workload.id == RUST_SIZE_BOUNDED_WORKLOAD
+            && let Err(error) = validate_rust_size_bound(workload)
+        {
+            failures.push(format!("workload {}: {error}", workload.id));
         }
     }
 
@@ -148,6 +159,32 @@ fn validate_dynamic_windows_crt(artifact: &ArtifactReport) -> Result<(), String>
     Ok(())
 }
 
+fn validate_rust_size_bound(workload: &WorkloadReport) -> Result<(), String> {
+    let executable_bytes = |artifacts: &[ArtifactReport]| {
+        artifacts
+            .iter()
+            .find(|artifact| artifact.kind == ArtifactKind::Executable)
+            .map(|artifact| artifact.bytes)
+    };
+
+    let bray = executable_bytes(&workload.artifacts)
+        .ok_or_else(|| "the Bray executable is missing".to_owned())?;
+
+    let rust = workload
+        .peers
+        .get(&PeerLanguage::Rust)
+        .and_then(|peer| executable_bytes(&peer.artifacts))
+        .ok_or_else(|| "the Rust peer executable is missing".to_owned())?;
+
+    if bray > rust {
+        return Err(format!(
+            "the Bray executable is {bray} bytes, larger than the {rust}-byte Rust peer"
+        ));
+    }
+
+    Ok(())
+}
+
 const fn artifact_kind_name(kind: ArtifactKind) -> &'static str {
     match kind {
         ArtifactKind::Executable => "executable",
@@ -158,7 +195,7 @@ const fn artifact_kind_name(kind: ArtifactKind) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::{conformance_failures, validate_static_runtime_dependencies};
-    use crate::performance::model::RuntimeLinkage;
+    use crate::performance::model::{PeerLanguage, RuntimeLinkage};
 
     #[test]
     fn storage_conformance_preserves_actual_counts_and_target_specific_expectations() {
@@ -192,6 +229,29 @@ mod tests {
             conformance_failures(&report)
                 .expect("matching storage")
                 .is_empty()
+        );
+    }
+
+    #[test]
+    fn hello_world_executable_may_match_but_not_exceed_its_rust_peer() {
+        let mut report = crate::performance::tests::report("corpus", 100, 1);
+
+        let workload = &mut report.workloads[0];
+
+        workload.id = "hello_world".to_owned();
+        workload.artifacts[0].bytes = workload.peers[&PeerLanguage::Rust].artifacts[0].bytes;
+
+        assert!(
+            conformance_failures(&report)
+                .expect("equal executable sizes")
+                .is_empty()
+        );
+
+        report.workloads[0].artifacts[0].bytes += 1;
+
+        assert_eq!(
+            conformance_failures(&report).expect("larger Bray executable"),
+            ["workload hello_world: the Bray executable is 81 bytes, larger than the 80-byte Rust peer"]
         );
     }
 

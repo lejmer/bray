@@ -98,7 +98,7 @@ pub(in crate::performance) const NO_RETENTION_CONTRACT: RetentionContract = Rete
     forbidden_provenance: &[],
 };
 
-pub(super) const NO_CALLBACK_RETENTION_CONTRACT: RetentionContract = RetentionContract {
+pub(in crate::performance) const NO_CALLBACK_RETENTION_CONTRACT: RetentionContract = RetentionContract {
     required_symbols: &[],
     forbidden_symbols: &["bray_runtime_foreign_callback_execution"],
     required_provenance: &[],
@@ -108,6 +108,7 @@ pub(super) const NO_CALLBACK_RETENTION_CONTRACT: RetentionContract = RetentionCo
 #[derive(Clone, Copy)]
 pub(in crate::performance) enum ExpectedOutput {
     Empty,
+    Exact(&'static [u8]),
     Repeated { byte: u8, count: u64 },
 }
 

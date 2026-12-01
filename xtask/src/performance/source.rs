@@ -196,7 +196,7 @@ trusted func retain_bytes(pos bytes: &[u8]) -> usize
     uses(device_memory, intrinsic, layout_reinterpret, raw_memory, unchecked_alias, unchecked_init)
 {
     let pointer: DataPointer<u8> = internal std.memory.slice_pointer<u8>(bytes, count = 4096);
-    let region: DataPointer<[u8; 4096]> = std.memory.reinterpret<[u8; 4096], u8>(pointer);
+    let region: DataPointer<[u8; 4096]> = trusted std.memory.reinterpret<[u8; 4096], u8>(pointer);
 
     let observed: (usize,) = core.target.assembly<(usize, DataPointer<[u8; 4096]>), (usize,)>(
         template = "",

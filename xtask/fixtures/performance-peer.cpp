@@ -55,7 +55,7 @@
 #include <charconv>
 #endif
 
-#if BRAY_WORKLOAD == 9 || BRAY_WORKLOAD == 10 || BRAY_WORKLOAD == 14
+#if BRAY_WORKLOAD == 9 || BRAY_WORKLOAD == 10 || BRAY_WORKLOAD == 14 || BRAY_WORKLOAD == 28
 #include <iostream>
 #endif
 
@@ -619,6 +619,14 @@ bool workload()
     return first_result && second_result;
 }
 #endif
+#elif BRAY_WORKLOAD == 28
+bool workload()
+{
+    std::cout.write("Hello world!", 12);
+    std::cout.flush();
+
+    return static_cast<bool>(std::cout);
+}
 #elif BRAY_WORKLOAD == 4
 bool workload()
 {

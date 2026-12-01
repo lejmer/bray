@@ -119,6 +119,7 @@ pub(in crate::performance) fn expected_output_digest(
 
     match output {
         ExpectedOutput::Empty => {}
+        ExpectedOutput::Exact(bytes) => digest.update(bytes),
         ExpectedOutput::Repeated { byte, count } => {
             let bytes = [byte; 1024];
 
@@ -170,6 +171,11 @@ fn corpus_digest(workloads: &[&Workload]) -> String {
 
         match workload.expected_output {
             ExpectedOutput::Empty => digest.update([0]),
+            ExpectedOutput::Exact(bytes) => {
+                digest.update([2]);
+                digest.update((bytes.len() as u64).to_le_bytes());
+                digest.update(bytes);
+            }
             ExpectedOutput::Repeated { byte, count } => {
                 digest.update([1, byte]);
                 digest.update(count.to_le_bytes());

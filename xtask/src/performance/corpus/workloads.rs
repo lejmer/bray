@@ -5,7 +5,7 @@ use super::model::{
     NO_RETENTION_CONTRACT, RetentionContract, StorageExpectation, Workload,
 };
 
-pub(in crate::performance) const WORKLOADS: [Workload; 27] = [
+pub(in crate::performance) const WORKLOADS: [Workload; 28] = [
     Workload {
         id: "small_output",
         category: WorkloadCategory::Small,
@@ -22,6 +22,7 @@ func main() {}
         retention: NO_CALLBACK_RETENTION_CONTRACT,
         storage: None,
     },
+    crate::performance::workloads::HELLO_WORLD,
     Workload {
         id: "incremental_bytes_small",
         category: WorkloadCategory::CoreData,
@@ -840,7 +841,7 @@ mod tests {
         assert!(workload.source.contains("values.pop_back()"));
         assert!(workload.source.contains("values.capacity() == 128"));
         assert_eq!(storage.allocation_count, 2);
-        assert_eq!(storage.allocated_bytes, 1_536);
+        assert_eq!(storage.allocated_bytes, 3_072);
         assert_eq!(storage.copied_bytes, 0);
     }
 
@@ -855,11 +856,11 @@ mod tests {
         assert_eq!(healthy.units, "insert-and-lookup pairs");
         assert_eq!(collisions.units, "collision-chain lookups");
         assert!(collisions.source.contains("sink.write(0)"));
-        assert_eq!(growth_storage.allocation_count, 33);
-        assert_eq!(growth_storage.allocated_bytes, 540_408);
+        assert_eq!(growth_storage.allocation_count, 22);
+        assert_eq!(growth_storage.allocated_bytes, 524_032);
         assert_eq!(growth_storage.copied_bytes, 0);
-        assert_eq!(collision_storage.allocation_count, 3);
-        assert_eq!(collision_storage.allocated_bytes, 2_112);
+        assert_eq!(collision_storage.allocation_count, 2);
+        assert_eq!(collision_storage.allocated_bytes, 2_048);
         assert_eq!(collision_storage.copied_bytes, 0);
     }
 
