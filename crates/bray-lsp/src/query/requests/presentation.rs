@@ -14,7 +14,7 @@ pub(super) fn location_for_anchor(
 ) -> Option<Location> {
     let source = source_for_anchor(compilation, anchor).ok()?;
     let uri = source.origin().document_uri().ok().flatten()?;
-    let range = lsp_range(source, anchor.syntax().full_range())?;
+    let range = lsp_range(source, anchor.syntax().range())?;
 
     Some(Location { uri, range })
 }
@@ -65,9 +65,8 @@ pub(super) fn declaration_label(
     declaration: &DeclarationRecord,
 ) -> String {
     let text = source
-        .text_slice(declaration.full_range())
-        .unwrap_or_default()
-        .trim();
+        .text_slice(declaration.range())
+        .unwrap_or_default();
 
     text.split(['{', ';'])
         .next()

@@ -10,8 +10,7 @@ use bray_syntax::{
     GeneralGeneratorExpressionSyntax, LambdaExpressionSyntax, LeadingDotVariantExpressionSyntax,
     LiteralExpressionSyntax, MatchExpressionSyntax, PrimaryExpressionSyntax, SourceSyntaxNode,
     SyntaxKind, SyntaxNodeView, SyntaxWalkControl, TypeExpressionSyntax, WhileExpressionSyntax,
-    WithExpressionSyntax, walk_direct_child_nodes,
-};
+    WithExpressionSyntax, walk_direct_child_nodes, SyntaxNode};
 
 use super::super::{BindingError, BindingResult};
 use super::ExpressionBinder;
@@ -103,7 +102,7 @@ impl ExpressionBinder {
         let reference = crate::lookup::NameReference::new(
             components.join("."),
             syntax.source().source_id(),
-            syntax.full_range(),
+            syntax.range(),
         );
 
         binder.add_diagnostic(

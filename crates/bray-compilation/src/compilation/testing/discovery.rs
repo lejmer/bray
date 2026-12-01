@@ -123,7 +123,7 @@ impl Compilation {
 
                 let source = TestSourceAnchor::new(
                     product.source_namespace(),
-                    SourceSpan::new(anchor.source_id(), anchor.full_range()),
+                    SourceSpan::new(anchor.source_id(), anchor.range()),
                     source.version(),
                 );
 

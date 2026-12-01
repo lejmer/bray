@@ -107,7 +107,7 @@ pub(super) fn select_executable_entrypoint(
                     .with_arg(DiagnosticArg::actual_count(count))
                     .with_related_location(DiagnosticRelatedLocation::new(
                         DiagnosticRelatedLocationKind::FirstDeclaration,
-                        SourceSpan::new(first.source_id(), first.full_range()),
+                        SourceSpan::new(first.source_id(), first.range()),
                     ))
                     .with_note(DiagnosticNote::new(
                         DiagnosticNoteKind::ExecutableEntrypointRequired,
@@ -206,7 +206,7 @@ pub(super) fn select_executable_entrypoint(
                                 DiagnosticRelatedLocationKind::FirstDeclaration,
                                 SourceSpan::new(
                                     first_anchor.source_id(),
-                                    first_anchor.full_range(),
+                                    first_anchor.range(),
                                 ),
                             ));
                     }

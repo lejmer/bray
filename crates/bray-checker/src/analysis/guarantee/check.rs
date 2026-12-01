@@ -641,7 +641,7 @@ fn node_span<C: CheckerRequestContext + ?Sized>(
             origin.source_anchor().syntax()
         });
 
-    bray_source::SourceSpan::new(anchor.source_id(), anchor.full_range())
+    bray_source::SourceSpan::new(anchor.source_id(), anchor.range())
 }
 
 fn record_constant_failure<C: CheckerRequestContext + ?Sized>(

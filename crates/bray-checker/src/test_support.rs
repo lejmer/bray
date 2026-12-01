@@ -402,7 +402,7 @@ impl CheckerRequestContext for TestCheckerContext {
     }
 
     fn source(&self, anchor: BoundSourceAnchor) -> CheckerSource<'_> {
-        let span = SourceSpan::new(anchor.syntax().source_id(), anchor.syntax().full_range());
+        let span = SourceSpan::new(anchor.syntax().source_id(), anchor.syntax().range());
         let source = self.source.as_ref().unwrap_or_else(|| source_snapshot());
 
         let Some(text) = source.text_slice(span.range()) else {
@@ -413,7 +413,7 @@ impl CheckerRequestContext for TestCheckerContext {
     }
 
     fn source_syntax(&self, anchor: SyntaxAnchor) -> CheckerSource<'_> {
-        let span = SourceSpan::new(anchor.source_id(), anchor.full_range());
+        let span = SourceSpan::new(anchor.source_id(), anchor.range());
         let source = self.source.as_ref().unwrap_or_else(|| source_snapshot());
 
         let Some(text) = source.text_slice(span.range()) else {

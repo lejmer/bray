@@ -548,10 +548,10 @@ pub(super) fn member_selection_diagnostic(
     };
 
     let anchor = origin.source_anchor().syntax();
-    let span = bray_source::SourceSpan::new(anchor.source_id(), anchor.full_range());
+    let span = bray_source::SourceSpan::new(anchor.source_id(), anchor.range());
 
     Diagnostic::new(
-        DiagnosticId::new(anchor.full_range().start().bytes()),
+        DiagnosticId::new(anchor.range().start().bytes()),
         kind,
         SeverityKind::Error,
     )

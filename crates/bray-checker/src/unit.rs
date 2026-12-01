@@ -503,10 +503,10 @@ where
                 "fragment expression source must match its unit"
             );
 
-            let span = bray_source::SourceSpan::new(syntax.source_id(), syntax.full_range());
+            let span = bray_source::SourceSpan::new(syntax.source_id(), syntax.range());
 
             let text = syntax
-                .full_range()
+                .range()
                 .slice_str(source.text())
                 .expect("bound fragment range must lie within its supplied snapshot");
 
@@ -525,10 +525,10 @@ where
                 "fragment syntax source must match its unit"
             );
 
-            let span = bray_source::SourceSpan::new(anchor.source_id(), anchor.full_range());
+            let span = bray_source::SourceSpan::new(anchor.source_id(), anchor.range());
 
             let text = anchor
-                .full_range()
+                .range()
                 .slice_str(source.text())
                 .expect("fragment syntax range must lie within its supplied snapshot");
 

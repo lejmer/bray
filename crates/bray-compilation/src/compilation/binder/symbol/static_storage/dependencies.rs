@@ -34,7 +34,7 @@ pub(super) fn validate_static_dependency_duration(
     }
 
     let syntax = key.source().syntax();
-    let span = SourceSpan::new(syntax.source_id(), syntax.full_range());
+    let span = SourceSpan::new(syntax.source_id(), syntax.range());
 
     Ok(vec![
         Diagnostic::new(

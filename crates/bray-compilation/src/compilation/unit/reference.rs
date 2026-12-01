@@ -135,7 +135,7 @@ impl Compilation {
 
                         diagnostics.add(static_constraint_diagnostic(Some(SourceSpan::new(
                             source.source_id(),
-                            source.full_range(),
+                            source.range(),
                         ))));
                     }
 
@@ -156,7 +156,7 @@ impl Compilation {
                         Some({
                             let source = name.origin().source_anchor().syntax();
 
-                            bray_source::SourceSpan::new(source.source_id(), source.full_range())
+                            bray_source::SourceSpan::new(source.source_id(), source.range())
                         }),
                     )?;
 
@@ -220,7 +220,7 @@ impl Compilation {
                 }
 
                 let anchor = name.origin().source_anchor().syntax();
-                let span = SourceSpan::new(anchor.source_id(), anchor.full_range());
+                let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
                 diagnostics.add(
                     bray_diagnostics::Diagnostic::new(
@@ -271,7 +271,7 @@ impl Compilation {
                     crate::compilation::SemanticQueryViolation::Missing(
                         crate::compilation::SemanticDataKind::Syntax,
                     ),
-                    SourceSpan::new(source.source_id(), source.full_range()),
+                    SourceSpan::new(source.source_id(), source.range()),
                 )
             })?;
 
@@ -327,7 +327,7 @@ impl Compilation {
                             crate::compilation::SemanticQueryViolation::Missing(
                                 crate::compilation::SemanticDataKind::Syntax,
                             ),
-                            SourceSpan::new(anchor.source_id(), anchor.full_range()),
+                            SourceSpan::new(anchor.source_id(), anchor.range()),
                         )
                     })?;
 

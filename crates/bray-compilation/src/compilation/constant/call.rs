@@ -468,7 +468,7 @@ impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
             .map(|key| {
                 let source = key.source().syntax();
 
-                bray_source::SourceSpan::new(source.source_id(), source.full_range())
+                bray_source::SourceSpan::new(source.source_id(), source.range())
             });
 
         let (selection, diagnostics) = self
@@ -680,7 +680,7 @@ impl Compilation {
                         body.result().as_ref().clone(),
                         Some(bray_source::SourceSpan::new(
                             key.source().syntax().source_id(),
-                            key.source().syntax().full_range(),
+                            key.source().syntax().range(),
                         )),
                     ));
                 }

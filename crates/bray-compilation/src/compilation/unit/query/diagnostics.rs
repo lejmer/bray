@@ -10,7 +10,7 @@ use bray_diagnostics::{
 use bray_source::SourceSpan;
 use bray_syntax::{
     BlockExpressionSyntax, BlockItemSyntax, ExpressionSyntax, SourceSyntaxNode, SyntaxKind,
-    syntax_node_view,
+    SyntaxNode,
 };
 
 use crate::compilation::Compilation;
@@ -86,7 +86,7 @@ impl Compilation {
                 };
 
                 let span =
-                    SourceSpan::new(expression.source().source_id(), expression.full_range());
+                    SourceSpan::new(expression.source().source_id(), expression.range());
 
                 let actual = bray_checker::diagnostic_type(&context, ty)?;
 
@@ -119,17 +119,10 @@ fn discard_suggestion(
     expression: &ExpressionSyntax,
 ) -> DiagnosticSuggestion {
     let source = expression.source().source_id();
-    let range = expression.full_range();
-
-    let start = syntax_node_view(expression)
-        .tokens()
-        .next()
-        .expect("a valid source expression has its first token")
-        .range()
-        .start();
+    let range = expression.range();
 
     let mut edits = vec![DiagnosticSourceEdit::new(
-        SourceSpan::empty(source, start),
+        SourceSpan::empty(source, range.start()),
         "_ = ",
     )];
 

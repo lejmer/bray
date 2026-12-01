@@ -163,11 +163,11 @@ impl Compilation {
     ) -> Result<(), FactQueryError> {
         let context = self.checker_context_for(unit.key(), cancellation)?;
         let anchor = expression.origin().source_anchor().syntax();
-        let span = SourceSpan::new(anchor.source_id(), anchor.full_range());
+        let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
         diagnostics.add(
             Diagnostic::new(
-                DiagnosticId::new(anchor.full_range().start().bytes()),
+                DiagnosticId::new(anchor.range().start().bytes()),
                 DiagnosticKind::CheckingIncompatibleExpressionType,
                 SeverityKind::Error,
             )
@@ -197,10 +197,10 @@ fn scoped_selection_diagnostic(
     kind: DiagnosticSelectionKind,
 ) -> Diagnostic {
     let anchor = expression.origin().source_anchor().syntax();
-    let span = SourceSpan::new(anchor.source_id(), anchor.full_range());
+    let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
     Diagnostic::new(
-        DiagnosticId::new(anchor.full_range().start().bytes()),
+        DiagnosticId::new(anchor.range().start().bytes()),
         DiagnosticKind::CheckingNoApplicableCandidate,
         SeverityKind::Error,
     )

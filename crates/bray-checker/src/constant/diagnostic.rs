@@ -314,15 +314,15 @@ pub fn constant_eligibility_diagnostic(
             let anchor = value.origin().source_anchor().syntax();
 
             if anchor.source_id() == cause.source_id()
-                && anchor.full_range().contains_range(cause.range())
+                && anchor.range().contains_range(cause.range())
                 && expression
                     .as_ref()
                     .is_none_or(|(range, _): &(bray_source::TextRange, _)| {
-                        anchor.full_range().len() < range.len()
+                        anchor.range().len() < range.len()
                     })
             {
                 expression = Some((
-                    anchor.full_range(),
+                    anchor.range(),
                     crate::diagnostic::expression_category(value),
                 ));
             }
@@ -335,7 +335,7 @@ pub fn constant_eligibility_diagnostic(
 
     let (span, category) = expression.map_or(
         (
-            SourceSpan::new(root.source_id(), root.full_range()),
+            SourceSpan::new(root.source_id(), root.range()),
             bray_diagnostics::DiagnosticExpressionCategory::Block,
         ),
         |(_, category)| (cause, category),

@@ -11,8 +11,17 @@ pub trait SyntaxNode: Send + Sync {
     /// Returns the stable kind for this syntax node.
     fn kind(&self) -> SyntaxKind;
 
-    /// Returns the full source byte range covered by this node.
+    /// Returns the full source byte range covered by this node, including the trivia attached to
+    /// its first and last tokens.
+    ///
+    /// Use it to correlate syntax by position. Use [`SyntaxNode::range`] for source locations.
     fn full_range(&self) -> TextRange;
+
+    /// Returns the source byte range from this node's first token text to its last token text.
+    ///
+    /// Trivia before the first token and after the last one is excluded, so diagnostics and other
+    /// reported locations start and end at significant source text.
+    fn range(&self) -> TextRange;
 
     /// Returns whether this node is explicit syntax recovery.
     fn is_recovered(&self) -> bool {
@@ -83,6 +92,10 @@ where
             self.green_node().full_width(),
             self.range_description(),
         )
+    }
+
+    fn range(&self) -> TextRange {
+        self.green_node().range(self.start())
     }
 
     fn is_recovered(&self) -> bool {

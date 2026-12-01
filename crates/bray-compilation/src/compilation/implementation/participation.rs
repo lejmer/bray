@@ -190,7 +190,7 @@ impl Compilation {
                         ),
                         SourceSpan::new(
                             declaration_anchor.source_id(),
-                            declaration_anchor.full_range(),
+                            declaration_anchor.range(),
                         ),
                     )
                 })?;

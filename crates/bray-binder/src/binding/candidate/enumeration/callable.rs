@@ -16,7 +16,7 @@ use bray_symbols::{
     PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery, SymbolQueryContract,
     SymbolQueryRequest,
 };
-use bray_syntax::{GenericArgumentSyntax, PathSyntax};
+use bray_syntax::{GenericArgumentSyntax, PathSyntax, SyntaxNode};
 
 use super::template::{
     bind_generic_arguments, callable_declaration_template, combined_generic_declaration,
@@ -393,7 +393,7 @@ where
             outcome
         }
         MemberLookupResult::UndeclaredDependency => {
-            let reference = crate::lookup::NameReference::from_path(&path, path.full_range());
+            let reference = crate::lookup::NameReference::from_path(&path, path.range());
 
             diagnostics.add(
                 crate::lookup::lookup_diagnostic(

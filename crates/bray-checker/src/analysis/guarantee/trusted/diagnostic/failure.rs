@@ -20,7 +20,7 @@ pub(in crate::analysis::guarantee::trusted) fn with_obligation<C: CheckerRequest
 
         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
             DiagnosticRelatedLocationKind::ValueChanged,
-            bray_source::SourceSpan::new(anchor.source_id(), anchor.full_range()),
+            bray_source::SourceSpan::new(anchor.source_id(), anchor.range()),
         ));
     }
 

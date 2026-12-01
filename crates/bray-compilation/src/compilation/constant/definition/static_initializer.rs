@@ -44,7 +44,7 @@ impl Compilation {
 
             let span = SourceSpan::new(
                 key.source().syntax().source_id(),
-                key.source().syntax().full_range(),
+                key.source().syntax().range(),
             );
 
             let template = if declared.diagnostics().has_errors() {

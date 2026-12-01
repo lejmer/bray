@@ -13,6 +13,10 @@ impl SyntaxNode for ExternalSourceNode {
     fn full_range(&self) -> TextRange {
         TextRange::default()
     }
+
+    fn range(&self) -> TextRange {
+        TextRange::default()
+    }
 }
 
 impl SourceSyntaxNode for ExternalSourceNode {

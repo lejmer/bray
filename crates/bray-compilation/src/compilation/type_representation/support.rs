@@ -32,7 +32,7 @@ pub(super) fn symbol_span(
     syntax: Option<SyntaxAnchor>,
 ) -> Result<SourceSpan, FactQueryError> {
     if let Some(syntax) = syntax {
-        return Ok(SourceSpan::new(syntax.source_id(), syntax.full_range()));
+        return Ok(SourceSpan::new(syntax.source_id(), syntax.range()));
     }
 
     let semantics = symbols
@@ -57,6 +57,6 @@ pub(super) fn symbol_span(
 
     Ok(SourceSpan::new(
         fragment.source().source_id(),
-        fragment.root().full_range(),
+        fragment.root().range(),
     ))
 }

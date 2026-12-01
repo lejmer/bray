@@ -504,7 +504,7 @@ fn problem_diagnostic(
         |diagnostic, related| {
             diagnostic.with_related_location(DiagnosticRelatedLocation::new(
                 relationship,
-                SourceSpan::new(related.source_id(), related.full_range()),
+                SourceSpan::new(related.source_id(), related.range()),
             ))
         },
     )

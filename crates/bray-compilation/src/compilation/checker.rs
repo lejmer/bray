@@ -1201,7 +1201,7 @@ fn checker_source_snapshot(
 
 fn checker_source(compilation: &Compilation, anchor: BoundSourceAnchor) -> CheckerSource<'_> {
     let source = checker_source_snapshot(compilation, anchor);
-    let range = anchor.syntax().full_range();
+    let range = anchor.syntax().range();
     let span = SourceSpan::new(source.source_id(), range);
 
     let Some(text) = source.text_slice(range) else {
@@ -1221,7 +1221,7 @@ fn checker_syntax_source(
         panic!("bound source {source_id:?} must exist in the immutable compilation snapshot");
     };
 
-    let span = SourceSpan::new(source_id, anchor.full_range());
+    let span = SourceSpan::new(source_id, anchor.range());
 
     let Some(text) = source.text_slice(span.range()) else {
         panic!("bound source span {span:?} must be a valid UTF-8 range in its snapshot");
@@ -1423,7 +1423,7 @@ mod tests {
         let span = source.span();
 
         assert_eq!(span.source_id(), anchor.syntax().source_id());
-        assert_eq!(span.range(), anchor.syntax().full_range());
+        assert_eq!(span.range(), anchor.syntax().range());
 
         let Some(snapshot) = compilation.source(span.source_id()) else {
             panic!("test compilation must retain its source");
@@ -1633,7 +1633,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.primary_span().map(|span| span.range()),
-            Some(source.syntax().full_range())
+            Some(source.syntax().range())
         );
 
         assert_eq!(

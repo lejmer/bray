@@ -235,7 +235,7 @@ impl Compilation {
             binding_context,
             Some(bray_source::SourceSpan::new(
                 initializer.source().syntax().source_id(),
-                initializer.source().syntax().full_range(),
+                initializer.source().syntax().range(),
             )),
         )?;
 

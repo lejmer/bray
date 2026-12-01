@@ -11,8 +11,7 @@ use bray_symbols::{
 use bray_syntax::{
     CallableDirectivesSyntax, DirectiveArgumentSyntax, SourceSyntaxNode, SyntaxCast, SyntaxKind,
     SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent, syntax_node_view, walk_direct_child_nodes,
-    walk_syntax_node,
-};
+    walk_syntax_node, SyntaxNode};
 
 use crate::{BindingQueryError, BindingQueryResult};
 
@@ -48,7 +47,7 @@ pub fn bind_directive_template(
         if directive_argument_is_malformed(&argument) {
             diagnostics.add(malformed_directive_argument_diagnostic(SourceSpan::new(
                 argument.source().source_id(),
-                argument.full_range(),
+                argument.range(),
             )));
         }
 

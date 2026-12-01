@@ -189,7 +189,7 @@ impl Compilation {
                     DiagnosticLabelKind::InvalidProductConfiguration,
                     SourceSpan::new(
                         directive.syntax().source_id(),
-                        directive.syntax().full_range(),
+                        directive.syntax().range(),
                     ),
                 ))
                 .with_note(DiagnosticNote::new(
@@ -212,7 +212,7 @@ impl Compilation {
 
                     diagnostics.add(malformed_directive_argument_diagnostic(SourceSpan::new(
                         syntax.source_id(),
-                        syntax.full_range(),
+                        syntax.range(),
                     )));
 
                     DiagnosticResult::without_diagnostics(ModuleContributionGate::new(false, []))
@@ -438,7 +438,7 @@ fn duplicate_module_contribution_directive(
     prior: &[&DirectiveTemplate],
 ) -> Diagnostic {
     let syntax = directive.syntax();
-    let span = SourceSpan::new(syntax.source_id(), syntax.full_range());
+    let span = SourceSpan::new(syntax.source_id(), syntax.range());
 
     let mut diagnostic = Diagnostic::new(
         DiagnosticId::new(span.range().start().bytes()),
@@ -457,7 +457,7 @@ fn duplicate_module_contribution_directive(
 
         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
             DiagnosticRelatedLocationKind::FirstDeclaration,
-            SourceSpan::new(prior.source_id(), prior.full_range()),
+            SourceSpan::new(prior.source_id(), prior.range()),
         ));
     }
 

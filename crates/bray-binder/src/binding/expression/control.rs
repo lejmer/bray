@@ -11,8 +11,7 @@ use bray_source::SourceSpan;
 use bray_symbols::{LocalScopeBoundary, LocalScopeId};
 use bray_syntax::{
     ForExpressionSyntax, MatchExpressionSyntax, PanicExpressionSyntax, SourceSyntaxNode,
-    SyntaxNodeView, WithExpressionSyntax,
-};
+    SyntaxNodeView, WithExpressionSyntax, SyntaxNode};
 
 use super::ExpressionBinder;
 use super::support::iteration_source_mode;
@@ -46,7 +45,7 @@ impl ExpressionBinder {
                     u64::try_from(count).expect("source argument count fits diagnostic counts"),
                 ),
                 DiagnosticNoteKind::PanicRequiresOneMessage,
-                SourceSpan::new(source.source_id(), list.full_range()),
+                SourceSpan::new(source.source_id(), list.range()),
             )
         } else {
             let first = first.expect("one panic argument retains its syntax");

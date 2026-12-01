@@ -519,7 +519,7 @@ pub(super) fn contract_diagnostic<C: CheckerRequestContext + ?Sized>(
         .expect("trusted requirement failure retains its source origin");
 
     let anchor = origin.source_anchor().syntax();
-    let span = bray_source::SourceSpan::new(anchor.source_id(), anchor.full_range());
+    let span = bray_source::SourceSpan::new(anchor.source_id(), anchor.range());
 
     let category = if let AnyBoundNodeId::Expression(expression) = node {
         crate::diagnostic::expression_category(

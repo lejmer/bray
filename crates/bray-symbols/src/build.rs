@@ -1077,7 +1077,7 @@ mod tests {
             panic!("source structure must retain its syntax anchor");
         };
 
-        assert_eq!(syntax.full_range(), declaration.full_range());
+        assert_eq!(syntax.full_range(), declaration.syntax_anchor().full_range());
 
         assert!(
             graph

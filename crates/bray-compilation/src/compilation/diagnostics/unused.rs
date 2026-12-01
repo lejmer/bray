@@ -166,7 +166,7 @@ impl Compilation {
                 }
 
                 let anchor = declaration.syntax_anchor();
-                let span = SourceSpan::new(anchor.source_id(), anchor.full_range());
+                let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
                 let name = declaration
                     .name()
@@ -176,7 +176,7 @@ impl Compilation {
 
                 diagnostics.add(
                     Diagnostic::new(
-                        DiagnosticId::new(anchor.full_range().start().bytes()),
+                        DiagnosticId::new(anchor.range().start().bytes()),
                         DiagnosticKind::BindingUnusedUsing,
                         SeverityKind::Warning,
                     )

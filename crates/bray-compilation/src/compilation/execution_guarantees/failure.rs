@@ -96,7 +96,7 @@ pub(super) fn unrepresentable_condition_diagnostic(source: SourceSpan) -> Diagno
 }
 
 pub(super) fn source_span(anchor: SyntaxAnchor) -> SourceSpan {
-    SourceSpan::new(anchor.source_id(), anchor.full_range())
+    SourceSpan::new(anchor.source_id(), anchor.range())
 }
 
 pub(super) fn execution_site_span(

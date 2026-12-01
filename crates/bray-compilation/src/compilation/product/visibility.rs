@@ -255,7 +255,7 @@ pub(super) fn add_internal_dependency_diagnostic(
     )
     .with_label(DiagnosticLabel::primary(
         DiagnosticLabelKind::InvalidProductConfiguration,
-        bray_source::SourceSpan::new(anchor.source_id(), anchor.full_range()),
+        bray_source::SourceSpan::new(anchor.source_id(), anchor.range()),
     ))
     .with_arg(DiagnosticArg::interface_symbol_identity(identity))
     .with_note(DiagnosticNote::new(
@@ -265,7 +265,7 @@ pub(super) fn add_internal_dependency_diagnostic(
     if let Some(internal_anchor) = symbols.declaration_syntax_anchor(internal) {
         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
             DiagnosticRelatedLocationKind::RequirementOrigin,
-            bray_source::SourceSpan::new(internal_anchor.source_id(), internal_anchor.full_range()),
+            bray_source::SourceSpan::new(internal_anchor.source_id(), internal_anchor.range()),
         ));
     }
 

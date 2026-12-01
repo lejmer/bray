@@ -4,7 +4,7 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::CallableAbi;
-use bray_syntax::{AbiDirectiveSyntax, CallableDirectivesSyntax, SourceSyntaxNode, SyntaxKind};
+use bray_syntax::{AbiDirectiveSyntax, CallableDirectivesSyntax, SourceSyntaxNode, SyntaxKind, SyntaxNode};
 
 use super::core::{TypeExpressionBinder, token_text};
 use super::diagnostic::callable_abi_diagnostic;
@@ -22,7 +22,7 @@ pub fn bind_callable_abi(
         return DiagnosticResult::without_diagnostics(CallableAbi::Bray);
     };
 
-    let first_span = SourceSpan::new(directive.source().source_id(), directive.full_range());
+    let first_span = SourceSpan::new(directive.source().source_id(), directive.range());
 
     let abi = parse_abi(&directive).unwrap_or_else(|| {
         diagnostics.add(

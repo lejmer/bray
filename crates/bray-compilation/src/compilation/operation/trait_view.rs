@@ -475,7 +475,7 @@ pub(super) fn unavailable_view_operation(
         .source_anchor()
         .syntax();
 
-    let span = SourceSpan::new(anchor.source_id(), anchor.full_range());
+    let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
     Diagnostic::new(
         DiagnosticId::new(span.start().bytes()),

@@ -363,7 +363,7 @@ func mutate(pos input: Value)
 
     assert_eq!(
         diagnostic.primary_span(),
-        Some(SourceSpan::new(anchor.source_id(), anchor.full_range()))
+        Some(SourceSpan::new(anchor.source_id(), anchor.range()))
     );
 
     assert_eq!(

@@ -21,11 +21,11 @@ pub(in crate::compilation) fn source_diagnostic(
     kind: DiagnosticKind,
 ) -> Diagnostic {
     Diagnostic::new(
-        DiagnosticId::new(anchor.full_range().start().bytes()),
+        DiagnosticId::new(anchor.range().start().bytes()),
         kind,
         SeverityKind::Error,
     )
-    .with_primary_span(SourceSpan::new(anchor.source_id(), anchor.full_range()))
+    .with_primary_span(SourceSpan::new(anchor.source_id(), anchor.range()))
 }
 
 pub(in crate::compilation) fn labeled_source_diagnostic(
@@ -33,7 +33,7 @@ pub(in crate::compilation) fn labeled_source_diagnostic(
     kind: DiagnosticKind,
     label: DiagnosticLabelKind,
 ) -> Diagnostic {
-    let span = SourceSpan::new(anchor.source_id(), anchor.full_range());
+    let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
     source_diagnostic(anchor, kind).with_label(DiagnosticLabel::primary(label, span))
 }

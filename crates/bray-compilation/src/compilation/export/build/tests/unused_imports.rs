@@ -59,9 +59,11 @@ fn unused_imports(compilation: &Compilation) -> Vec<String> {
 }
 
 #[test]
-fn unused_imports_warn_at_the_validated_declaration() {
+fn unused_imports_warn_at_the_validated_declaration_without_its_leading_trivia() {
     let source = r#"
 module app;
+
+// keep the formatter happy
 
 using api;
 
@@ -96,8 +98,7 @@ func run() {}
     assert_eq!(
         snapshot
             .text_slice(span.range())
-            .expect("span belongs to source")
-            .trim(),
+            .expect("span belongs to source"),
         "using api;"
     );
 

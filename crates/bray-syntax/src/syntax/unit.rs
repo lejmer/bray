@@ -115,6 +115,10 @@ impl SyntaxNode for CompilationUnitSyntax {
     fn full_range(&self) -> TextRange {
         self.full_range()
     }
+
+    fn range(&self) -> TextRange {
+        self.full_range()
+    }
 }
 
 /// Root syntax node for one parsed source snapshot.

@@ -478,7 +478,7 @@ pub(crate) fn report_cleanup_recursion_limit<C: crate::CheckerRequestContext + ?
     use bray_diagnostics::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 
     let source = request.unit().key().source().syntax();
-    let span = SourceSpan::new(source.source_id(), source.full_range());
+    let span = SourceSpan::new(source.source_id(), source.range());
 
     let name = owner
         .and_then(|owner| request.symbols().member_name(owner))

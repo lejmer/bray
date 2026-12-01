@@ -431,11 +431,11 @@ fn module_part(table: &DeclarationTable, id: crate::ModulePartId) -> &ModulePart
 }
 
 pub(crate) fn declaration_span(declaration: &DeclarationRecord) -> SourceSpan {
-    SourceSpan::new(declaration.source_id(), declaration.full_range())
+    SourceSpan::new(declaration.source_id(), declaration.range())
 }
 
 pub(crate) fn module_part_span(part: &ModulePartRecord) -> SourceSpan {
-    SourceSpan::new(part.source_id(), part.full_range())
+    SourceSpan::new(part.source_id(), part.range())
 }
 
 pub(crate) struct PendingDiagnostic {

@@ -665,7 +665,7 @@ mod tests {
             diagnostic.primary_span(),
             Some(bray_source::SourceSpan::new(
                 request.source().syntax().source_id(),
-                request.source().syntax().full_range(),
+                request.source().syntax().range(),
             ))
         );
     }

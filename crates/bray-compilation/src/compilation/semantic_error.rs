@@ -201,7 +201,7 @@ impl SemanticQueryContext {
 fn unit_source(unit: &BoundUnitKey) -> SourceSpan {
     let syntax = unit.source().syntax();
 
-    SourceSpan::new(syntax.source_id(), syntax.full_range())
+    SourceSpan::new(syntax.source_id(), syntax.range())
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]

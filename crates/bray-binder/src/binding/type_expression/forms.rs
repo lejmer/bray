@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bray_symbols::{MemberLookupResult, TypeData, TypeExpressionTemplate};
-use bray_syntax::TypeExpressionSyntax;
+use bray_syntax::{TypeExpressionSyntax, SyntaxNode};
 
 use super::core::TypeExpressionBinder;
 use crate::{BindingError, BindingQueryError, BindingQueryResult};
@@ -216,12 +216,12 @@ pub(in crate::binding) fn box_storage_policy(
             )
             .with_label(bray_diagnostics::DiagnosticLabel::primary(
                 bray_diagnostics::DiagnosticLabelKind::BoxStoragePolicy,
-                bray_source::SourceSpan::new(syntax.source().source_id(), syntax.full_range()),
+                bray_source::SourceSpan::new(syntax.source().source_id(), syntax.range()),
             ))
             .with_arg(bray_diagnostics::DiagnosticArg::token_text(
                 syntax
                     .source()
-                    .text_slice(syntax.full_range())
+                    .text_slice(syntax.range())
                     .unwrap_or_default(),
             )),
         )

@@ -13,12 +13,14 @@ pub(crate) enum DeclarationBodyKind {
 
 /// Stable source-backed reference to a syntax node used by later compiler phases.
 ///
-/// The source ID, syntax kind, and range correlate a declaration with parsed syntax.
+/// The source ID, syntax kind, and full range correlate a declaration with parsed syntax. The
+/// trivia-free range locates the node in diagnostics and other reported positions.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct SyntaxAnchor {
     source_id: SourceId,
     syntax_kind: SyntaxKind,
     full_range: TextRange,
+    range: TextRange,
     is_recovered: bool,
 }
 
@@ -29,6 +31,7 @@ impl SyntaxAnchor {
             source_id: node.source().source_id(),
             syntax_kind: node.kind(),
             full_range: node.full_range(),
+            range: node.range(),
             is_recovered: node.is_recovered(),
         }
     }
@@ -43,9 +46,17 @@ impl SyntaxAnchor {
         self.syntax_kind
     }
 
-    /// Returns the full source range covered by the anchored syntax node.
+    /// Returns the full source range covered by the anchored syntax node, including the trivia
+    /// attached to its first and last tokens.
+    ///
+    /// Use it to correlate syntax by position. Use [`SyntaxAnchor::range`] for source locations.
     pub const fn full_range(self) -> TextRange {
         self.full_range
+    }
+
+    /// Returns the source range from the anchored node's first token text to its last token text.
+    pub const fn range(self) -> TextRange {
+        self.range
     }
 
     /// Returns whether the anchored syntax node contains parser recovery.
@@ -247,6 +258,47 @@ mod tests {
             second
                 .find_descendant::<CallableBodyBlockExpressionSyntax>(&syntax)
                 .is_none()
+        );
+    }
+
+    #[test]
+    fn syntax_anchor_range_excludes_leading_trivia_that_full_range_keeps() {
+        let text = concat!(
+            "module app;
+",
+            "
+",
+            "// documents the function
+",
+            "func main() {} // trailing note
+",
+        );
+
+        let sources = test_source_store([text]);
+        let parsed = bray_parser::parse_source_unit(test_source_at(&sources, 0));
+        let source_unit = parsed.source_unit().clone();
+
+        let [function] = source_unit
+            .function_declarations()
+            .collect::<Vec<_>>()
+            .try_into()
+            .unwrap_or_else(|functions: Vec<_>| panic!("expected one function: {functions:?}"));
+
+        let anchor = SyntaxAnchor::from_node(&function);
+
+        let slice = |range: bray_source::TextRange| {
+            range
+                .slice_str(text)
+                .unwrap_or_else(|| panic!("anchor range {range:?} must slice the source"))
+        };
+
+        assert_eq!(slice(anchor.range()), "func main() {}");
+
+        assert_eq!(
+            slice(anchor.full_range()),
+            "
+// documents the function
+func main() {}"
         );
     }
 }

@@ -60,7 +60,7 @@ impl Compilation {
                     })?;
 
                     let location = index
-                        .line_column(syntax.full_range().start())
+                        .line_column(syntax.range().start())
                         .ok_or_else(|| missing_source_location(&syntax))?;
 
                     let line = NonZeroU32::new(location.line())
@@ -98,7 +98,7 @@ fn missing_source_location(syntax: &bray_declarations::SyntaxAnchor) -> ProductQ
     ProductQueryFailure::missing(
         ProductQueryContext::SourceLocation {
             source: syntax.source_id(),
-            offset: syntax.full_range().start(),
+            offset: syntax.range().start(),
         },
         ProductDataKind::SourceLocation,
     )

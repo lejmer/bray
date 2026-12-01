@@ -50,7 +50,7 @@ pub(crate) fn check_callable_result<C: CheckerRequestContext + ?Sized>(
     };
 
     let anchor = request.unit().key().source().syntax();
-    let span = SourceSpan::new(anchor.source_id(), anchor.full_range());
+    let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
     let name = request
         .containing_callable()

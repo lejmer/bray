@@ -128,7 +128,7 @@ impl SemanticFragment {
     ) -> Option<bray_source::SourceSpan> {
         graph
             .declaration_syntax_anchor(self.symbol)
-            .map(|anchor| bray_source::SourceSpan::new(anchor.source_id(), anchor.full_range()))
+            .map(|anchor| bray_source::SourceSpan::new(anchor.source_id(), anchor.range()))
     }
 
     pub(super) fn commit(

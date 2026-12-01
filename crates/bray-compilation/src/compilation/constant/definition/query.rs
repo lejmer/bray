@@ -1421,7 +1421,7 @@ impl Compilation {
 
         Ok(Some(SourceSpan::new(
             anchor.source_id(),
-            anchor.full_range(),
+            anchor.range(),
         )))
     }
 
