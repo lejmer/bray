@@ -20,6 +20,7 @@ pub(super) struct PeerSource {
 pub(super) fn sources(workload: &str) -> Result<[PeerSource; 2], String> {
     let (rust_selector, cpp_selector) = match workload {
         "small_output" => ("small_output", "1"),
+        "hello_world" => ("hello_world", "28"),
         "incremental_bytes_small" => ("incremental_bytes_small", "2"),
         "incremental_bytes" => ("incremental_bytes", "3"),
         "deque_mixed_ends" => ("deque_mixed_ends", "17"),
@@ -91,6 +92,9 @@ pub(in crate::performance) fn corpus_contract(workload: &str) -> String {
 pub(in crate::performance) fn comparison_contract(workload: &str) -> Option<&'static str> {
     match workload {
         "small_output" => Some("start and complete an empty program once"),
+        "hello_world" => Some(
+            "write the 12 bytes of Hello world! to standard output once and flush before returning",
+        ),
         "incremental_bytes_small" => Some(
             "successfully append 64 bytes with value 65 to an initially empty growable byte sequence and validate its final length",
         ),

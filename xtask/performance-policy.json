@@ -10,6 +10,12 @@
         "maximum_value": null
       }
     },
+    "hello_world": {
+      "executable.bytes": {
+        "maximum_increase": 0,
+        "maximum_value": null
+      }
+    },
     "incremental_bytes_small": {
       "executable.bytes": {
         "maximum_increase": 0,

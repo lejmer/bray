@@ -1,8 +1,35 @@
 use super::corpus::{
-    BatchingPolicy, ExpectedOutput, ExpectedSideEffects, NO_RETENTION_CONTRACT, StorageExpectation,
-    Workload,
+    BatchingPolicy, ExpectedOutput, ExpectedSideEffects, NO_CALLBACK_RETENTION_CONTRACT,
+    NO_RETENTION_CONTRACT, StorageExpectation, Workload,
 };
 use super::model::WorkloadCategory;
+
+pub(super) const HELLO_WORLD: Workload = Workload {
+    id: "hello_world",
+    category: WorkloadCategory::Small,
+    scale: 1,
+    units: "executions",
+    batching: BatchingPolicy::SingleExecution,
+    source: r#"module hello_world;
+
+using std.io;
+
+func main()
+{
+    std.io.print("Hello world!");
+}
+"#,
+    expected_output: ExpectedOutput::Exact(b"Hello world!"),
+    expected_side_effects: ExpectedSideEffects::None,
+    platform_operations: &[
+        "platform.standard_output.write",
+        "platform.standard_output.flush",
+        "platform.standard_output.lock",
+        "platform.standard_output.unlock",
+    ],
+    retention: NO_CALLBACK_RETENTION_CONTRACT,
+    storage: None,
+};
 
 pub(super) const DEQUE_MIXED_ENDS: Workload = Workload {
     id: "deque_mixed_ends",

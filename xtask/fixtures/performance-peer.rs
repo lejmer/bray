@@ -11,6 +11,7 @@ use std::fs::OpenOptions;
     peer_workload = "format_large_width",
     peer_workload = "format_numbers",
     peer_workload = "format_writer",
+    peer_workload = "hello_world",
     peer_workload = "stream_output",
     peer_workload = "contended_output",
     peer_workload = "file_output",
@@ -93,6 +94,13 @@ fn inner_iterations() -> u64 {
 #[cfg(peer_workload = "small_output")]
 fn workload() -> bool {
     true
+}
+
+#[cfg(peer_workload = "hello_world")]
+fn workload() -> bool {
+    print!("Hello world!");
+
+    std::io::stdout().flush().is_ok()
 }
 
 #[cfg(peer_workload = "ordered_collections_monotonic_updates")]
