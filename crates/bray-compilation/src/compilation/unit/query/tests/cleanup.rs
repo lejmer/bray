@@ -298,6 +298,61 @@ fn reassigning_an_owner_from_values_derived_through_its_borrows_keeps_exit_clean
     }
 }
 
+#[test]
+fn staged_call_inputs_are_destroyed_when_a_later_input_exits() {
+    // `choose` returns one of its owned inputs, so its result retains both. Staging the inputs
+    // must not make them depend on each other through that result.
+    let compilation = compilation(
+        r#"
+        module app;
+        struct Guard { destruct() {} }
+        func make() -> Guard { return Guard {}; }
+        func choose(pos first: Guard, pos second: Guard, pos pick: bool) -> Guard {
+            if pick { return first; }
+            return second;
+        }
+        func flag(pos fail: bool) -> bool {
+            if fail { panic("failed"); }
+            return true;
+        }
+        func caller(pos fail: bool) {
+            let kept = choose(make(), make(), flag(fail));
+        }
+    "#,
+    );
+
+    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+
+    let key = source_function_body_key(&compilation, "caller");
+
+    let storage = compilation
+        .storage_plan(key.clone())
+        .unwrap_or_else(|error| panic!("storage plan must publish: {error:?}"));
+
+    let flow = compilation
+        .storage_flow(key)
+        .unwrap_or_else(|error| panic!("storage flow must publish: {error:?}"));
+
+    // A panic in `flag` leaves both staged inputs to the caller's cleanup.
+    let staged = flow
+        .value()
+        .exits()
+        .iter()
+        .map(|exit| {
+            exit.lifecycle_resolution()
+                .iter()
+                .filter_map(|access| storage.value().root_identity(*access))
+                .filter(|identity| {
+                    matches!(storage.value().identity(*identity), Some(StorageIdentity::InvocationInput { .. }))
+                })
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+        })
+        .max();
+
+    assert_eq!(staged, Some(2), "{:#?}", flow.value().exits());
+}
+
 fn assert_exit_destroys_locals(source: &str, function: &str, expected: usize) {
     let compilation = compilation(source);
 

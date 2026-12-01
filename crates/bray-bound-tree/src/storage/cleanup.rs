@@ -114,6 +114,15 @@ impl CheckedDependencyContracts {
 
         for plan in storage.access_plans() {
             if let Some(identity) = storage.root_identity(plan.access()) {
+                // The expression that defines an owner also requires the other inputs and the
+                // result of the same evaluation. The owner retains only its definition contract,
+                // which the definition sites below record.
+                if storage.identity(identity).and_then(|owner| owner.definition_node())
+                    == Some(crate::AnyBoundNodeId::Expression(plan.expression()))
+                {
+                    continue;
+                }
+
                 let entries = contracts.entry(identity).or_default();
 
                 entries.extend(bound(self.expression(plan.expression())));

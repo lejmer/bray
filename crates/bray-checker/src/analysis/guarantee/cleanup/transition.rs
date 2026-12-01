@@ -77,7 +77,7 @@ impl<'a> LifecycleInvocation<'a> {
 pub(in crate::analysis) enum CleanupMutation<'a> {
     /// The owning analysis proved that cleanup leaves input observations unchanged.
     Unchanged,
-    /// Source cleanup ordering was diagnosed and has no valid selected order.
+    /// The unit reported errors and its scope cleanup has no valid selected order.
     Recovery,
     /// Revisits the same abstract array region using its reached state.
     Repeat(bray_bound_tree::StorageCleanupRemainder),
@@ -380,6 +380,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             Ok(order) => Some(order.into()),
             Err(access) => {
                 let identity = self.storage.root_identity(access).expect("lifecycle cleanup has a checked root");
+
+                assert!(
+                    dependencies.is_recovered() || state.recovered,
+                    "lifecycle cleanup has no order in a unit without errors: unit {:?}, scope {scope:?}, owner {identity:?} ({:?})",
+                    self.storage.unit(),
+                    self.storage.identity(identity),
+                );
 
                 recoveries.push(AsyncStorageExitDecision::new(
                     identity,
