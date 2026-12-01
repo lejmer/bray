@@ -2033,22 +2033,30 @@ fn iteration_source_recovery_preserves_syntax_diagnostics() {
 
 #[test]
 fn recovered_scoped_bodies_report_only_their_body_diagnostic() {
-    for (enter, exit) in [
-        ("enter() -> bool { return true; }", "exit(pos lease: bool) {}"),
+    for (enter, exit, result) in [
+        ("enter() -> bool { return true; }", "exit(pos lease: bool) {}", "i32"),
         (
             "enter() -> bool { return true; }",
             "exit(pos lease: bool) -> Result<unit, u32> { return Ok(unit); }",
+            "Result<i32, u32>",
         ),
         (
             "enter() -> Result<bool, u32> { return Ok(true); }",
             "exit(pos lease: bool) -> Result<unit, u32> { return Ok(unit); }",
+            "Result<i32, u32>",
         ),
     ] {
-        for (using, expected) in [
-            ("using api;", Vec::new()),
-            ("", vec![DiagnosticKind::BindingUndeclaredDependency]),
-        ] {
-            let source = format!(
+        let scoped_uses = [
+            String::from("_ = with lease = resource { _ = api.read(); };"),
+            format!("let value: {result} = with lease = resource {{ yield api.read(); }};"),
+        ];
+
+        for scoped_use in &scoped_uses {
+            for (using, expected) in [
+                ("using api;", Vec::new()),
+                ("", vec![DiagnosticKind::BindingUndeclaredDependency]),
+            ] {
+                let source = format!(
                 r#"
                 module api {{ func read() -> i32 {{ return 1; }} }}
 
@@ -2064,21 +2072,22 @@ fn recovered_scoped_bodies_report_only_their_body_diagnostic() {
                     {{
                         let resource = Resource {{}};
 
-                        _ = with lease = resource {{ _ = api.read(); }};
+                        {scoped_use}
                     }}
                 }}
                 "#
-            );
+                );
 
-            let compilation = compilation(&source);
+                let compilation = compilation(&source);
 
-            let kinds = compilation
-                .check_diagnostics()
-                .iter()
-                .map(bray_diagnostics::Diagnostic::kind)
-                .collect::<Vec<_>>();
+                let kinds = compilation
+                    .check_diagnostics()
+                    .iter()
+                    .map(bray_diagnostics::Diagnostic::kind)
+                    .collect::<Vec<_>>();
 
-            assert_eq!(kinds, expected, "{source}");
+                assert_eq!(kinds, expected, "{source}");
+            }
         }
     }
 }
