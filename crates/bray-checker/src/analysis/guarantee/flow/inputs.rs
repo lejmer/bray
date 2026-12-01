@@ -50,28 +50,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         let place = self.invocation_result_place(invocation);
-
-        let storage = self
-            .storage
-            .invocation_result(invocation)
-            .and_then(|access| self.storage.root_identity(access));
-
-        // An infallible enter produces the capability directly. Other results keep their own type and slot.
-        let result = match storage.and_then(|identity| self.storage.identity(identity)) {
-            Some(bray_bound_tree::StorageIdentity::ScopedCapability { expression, .. }) => {
-                ExecutionCondition::new(crate::ExecutionConditionKind::ScopedCapability(expression))
-            }
-            _ => place
-                .as_ref()
-                .map_or_else(ExecutionCondition::unknown, |place| {
-                    ExecutionCondition::post_state(
-                        bray_bound_tree::StorageMutation::Operation(invocation),
-                        ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-                            place.clone(),
-                        )),
-                    )
-                }),
-        };
+        let result = self.implicit_invocation_result(invocation);
 
         let result = self.complete_trusted_call(
             state,
@@ -84,6 +63,36 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         if let Some(place) = place {
             state.assign(place, result, None);
+        }
+    }
+
+    /// Names the value an implicit protocol call produces in its own result slot.
+    ///
+    /// Scoped calls share their owner expression with the `with` result, so that
+    /// expression cannot name a scoped call's result.
+    pub(super) fn implicit_invocation_result(
+        &self,
+        invocation: BoundExecutionSite,
+    ) -> ExecutionCondition {
+        let storage = self
+            .storage
+            .invocation_result(invocation)
+            .and_then(|access| self.storage.root_identity(access));
+
+        // An infallible enter produces the capability directly. Other results keep their own type and slot.
+        match storage.and_then(|identity| self.storage.identity(identity)) {
+            Some(bray_bound_tree::StorageIdentity::ScopedCapability { expression, .. }) => {
+                ExecutionCondition::new(crate::ExecutionConditionKind::ScopedCapability(expression))
+            }
+            _ => self.invocation_result_place(invocation).map_or_else(
+                ExecutionCondition::unknown,
+                |place| {
+                    ExecutionCondition::post_state(
+                        bray_bound_tree::StorageMutation::Operation(invocation),
+                        ExecutionCondition::new(crate::ExecutionConditionKind::Input(place)),
+                    )
+                },
+            ),
         }
     }
 

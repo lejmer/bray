@@ -732,6 +732,75 @@ fn fallible_scoped_exit_preserves_pending_control_outcomes() {
 }
 
 #[test]
+fn scoped_exit_errors_replace_the_body_result() {
+    for (exit, capability, outcome) in [
+        ("", "bool", "Error(Failure { pending = inactive() })"),
+        ("async ", "bool", "Error(Failure { pending = inactive() })"),
+        ("", "Capability", "lease.outcome"),
+        ("async ", "Capability", "lease.outcome"),
+    ] {
+        let pause = if exit.is_empty() { "" } else { "await pause();" };
+
+        let lease = if capability == "bool" {
+            "true"
+        } else {
+            "Capability { outcome = Error(Failure { pending = inactive() }) }"
+        };
+
+        let source = format!(
+            r#"
+            module app;
+            extern func observe();
+            async func pause() {{ observe(); }}
+            async func inactive() {{}}
+            struct Failure {{ pending: Future<unit>; }}
+            struct Capability {{ outcome: Result<unit, Failure>; }}
+            struct Resource {{}}
+            impl Resource
+            {{
+                async enter() -> {capability} {{ return {lease}; }}
+                {exit}exit(pos lease: {capability}) -> Result<unit, Failure> {{ {pause} return {outcome}; }}
+            }}
+            async func caller(pos resource: Resource) -> Result<i32, Failure>
+            {{
+                let result: Result<i32, Failure> = with lease = resource {{ yield 42; }};
+
+                return result;
+            }}
+            "#
+        );
+
+        let compilation = compilation(&source);
+
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}: {:?}",
+            compilation.check_diagnostics()
+        );
+
+        let key = source_function_body_key(&compilation, "caller");
+
+        let flow = compilation
+            .storage_flow(key.clone())
+            .expect("fixture callable must complete storage flow");
+
+        assert!(
+            flow.value().exits().iter().any(|exit| matches!(
+                exit.scope(),
+                bray_bound_tree::StorageScope::ScopedResultReplacement(_)
+            )),
+            "{source}: the exit error must replace the pending body result"
+        );
+
+        let result = compilation
+            .lowered_unit(key)
+            .expect("fixture callable must lower successfully");
+
+        assert!(lowered_mir(&result).is_valid(), "{source}");
+    }
+}
+
+#[test]
 fn destructor_receiver_move_admits_before_transfer() {
     let compilation = compilation(
         r#"

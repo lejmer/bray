@@ -1022,17 +1022,23 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return;
         }
 
-        let producer = invocation
-            .expression()
-            .map(|expression| {
-                self.observed_call_result(state, expression)
-                    .unwrap_or_else(|| {
-                        ExecutionCondition::new(crate::ExecutionConditionKind::Expression(
-                            expression,
-                        ))
-                    })
-            })
-            .unwrap_or_else(ExecutionCondition::unknown);
+        let producer = match invocation {
+            BoundExecutionSite::Iterate(_)
+            | BoundExecutionSite::Next(_)
+            | BoundExecutionSite::ScopedEnter(_)
+            | BoundExecutionSite::ScopedExit(_) => self.implicit_invocation_result(invocation),
+            _ => invocation
+                .expression()
+                .map(|expression| {
+                    self.observed_call_result(state, expression)
+                        .unwrap_or_else(|| {
+                            ExecutionCondition::new(crate::ExecutionConditionKind::Expression(
+                                expression,
+                            ))
+                        })
+                })
+                .unwrap_or_else(ExecutionCondition::unknown),
+        };
 
         let Some(mut entry) = state.entries.remove(&invocation) else {
             return;
