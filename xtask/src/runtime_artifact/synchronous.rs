@@ -15,6 +15,7 @@ use super::command::{CommandError, Package};
 use super::smoke::{command_output, standard_library};
 
 /// Exercise ordinary compiler emission, including source and native standard-library reuse.
+/// The release hello world must not be larger than its Rust peer.
 pub(super) fn smoke_test(
     runtime: &Package,
     target: NativeTarget,
@@ -110,6 +111,13 @@ pub(super) fn smoke_test(
             1,
             "",
             "panic\npanic\npanic\npanic\n",
+        ),
+        (
+            "hello-world",
+            crate::performance::HELLO_WORLD_SOURCE,
+            0,
+            "Hello world!",
+            "",
         ),
     ] {
         let preparing = Instant::now();
@@ -211,6 +219,18 @@ pub(super) fn smoke_test(
 
             if configuration == BuildConfiguration::Release {
                 release_sizes.push((name, bytes));
+
+                if name == "hello-world" {
+                    let root = crate::workspace::root().map_err(CommandError::Workspace)?;
+
+                    crate::performance::guard_hello_world_size(
+                        &root,
+                        target,
+                        executable.path(),
+                        &directory.join("hello-world-peer"),
+                    )
+                    .map_err(CommandError::EntrySmoke)?;
+                }
             }
 
             let whole_build_seconds = preparation_seconds + build_seconds;

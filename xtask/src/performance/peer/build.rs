@@ -50,6 +50,76 @@ pub(in crate::performance) fn build(
     Ok(peers)
 }
 
+/// Builds only the production Rust peer executable of one workload and returns its path.
+pub(in crate::performance) fn build_rust_executable(
+    root: &Path,
+    output: &Path,
+    target: NativeTarget,
+    workload: &str,
+) -> Result<PathBuf, String> {
+    let source = sources(workload)?
+        .into_iter()
+        .find(|source| source.language == PeerLanguage::Rust)
+        .expect("every peer workload has a Rust source");
+
+    let production = RustProduction::prepare(root, output, target, &source)?;
+
+    run_compiler("rustc", &production.configuration, "building Rust performance peer")?;
+
+    Ok(production.executable)
+}
+
+struct RustProduction {
+    directory: PathBuf,
+    source_path: PathBuf,
+    linker: PathBuf,
+    executable: PathBuf,
+    linker_map: PathBuf,
+    configuration: PeerCompilerConfiguration,
+}
+
+impl RustProduction {
+    fn prepare(
+        root: &Path,
+        output: &Path,
+        target: NativeTarget,
+        source: &PeerSource,
+    ) -> Result<Self, String> {
+        let directory = output.join("rust");
+
+        std::fs::create_dir_all(&directory)
+            .map_err(|error| format!("could not create {}: {error}", directory.display()))?;
+
+        let source_path = directory.join("peer.rs");
+
+        std::fs::write(&source_path, source.contents)
+            .map_err(|error| format!("could not write {}: {error}", source_path.display()))?;
+
+        let executable = directory.join(crate::native_toolchain::executable_name("peer"));
+        let linker_map = directory.join("peer.map");
+        let linker = rust_linker(root, target);
+
+        let configuration = rust_configuration(
+            &source_path,
+            &executable,
+            &linker_map,
+            target,
+            source.selector,
+            &linker,
+            None,
+        )?;
+
+        Ok(Self {
+            directory,
+            source_path,
+            linker,
+            executable,
+            linker_map,
+            configuration,
+        })
+    }
+}
+
 fn build_rust(
     root: &Path,
     output: &Path,
@@ -57,29 +127,14 @@ fn build_rust(
     source: PeerSource,
     controlled_inner_iterations: NonZeroU64,
 ) -> Result<BuiltPeer, String> {
-    let directory = output.join("rust");
-
-    std::fs::create_dir_all(&directory)
-        .map_err(|error| format!("could not create {}: {error}", directory.display()))?;
-
-    let source_path = directory.join("peer.rs");
-
-    std::fs::write(&source_path, source.contents)
-        .map_err(|error| format!("could not write {}: {error}", source_path.display()))?;
-
-    let executable = directory.join(crate::native_toolchain::executable_name("peer"));
-    let linker_map = directory.join("peer.map");
-    let linker = rust_linker(root, target);
-
-    let production = rust_configuration(
-        &source_path,
-        &executable,
-        &linker_map,
-        target,
-        source.selector,
-        &linker,
-        None,
-    )?;
+    let RustProduction {
+        directory,
+        source_path,
+        linker,
+        executable,
+        linker_map,
+        configuration: production,
+    } = RustProduction::prepare(root, output, target, &source)?;
 
     let process = super::super::compiler_timing::process(
         "rustc",

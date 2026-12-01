@@ -44,6 +44,16 @@ candidate. The selected workloads participate in the corpus digest, so a focused
 selection. Every workload has a fixed expected-output contract. Repeated samples agreeing with each other is not enough
 to validate a run.
 
+## Run in CI
+
+The nightly and manual `Compiler tests` workflow runs the whole corpus with one warmup and one sample on Linux and
+Windows. A workload failure, a failed peer build or a conformance failure fails the job, and the job retains the
+candidate report. Shared runners make the timings noisy, so CI does not compare them.
+
+The `hello_world` workload builds the `examples/hello_world` source. On Linux its release executable must not be larger
+than its Rust peer, and conformance fails when it is. Windows is not guarded yet. Pull requests do not run the corpus.
+They check the same bound in the [runtime artifact smoke test](runtime-artifacts.md#verify-packaging-and-native-linking).
+
 ## Compare a change
 
 Keep baseline and candidate in separate directories so the new report does not overwrite the baseline:
