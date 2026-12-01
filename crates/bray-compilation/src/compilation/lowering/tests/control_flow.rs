@@ -1099,7 +1099,7 @@ fn native_const_generator_folds_reuse_the_checked_storage_elision() {
         (
             "const ",
             "i32",
-            "if finished && !all(alias) && (any(alias) == flag) { yield 7; } else { yield 3; }",
+            "if finished && !all(alias) && any(alias) == flag { yield 7; } else { yield 3; }",
             true,
         ),
         (

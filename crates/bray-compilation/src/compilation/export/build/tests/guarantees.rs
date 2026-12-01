@@ -1914,7 +1914,7 @@ fn imported_trusted_contracts_preserve_requirements_and_live_witnesses() {
         @copy public struct NegativeOwner { public epoch: u64; }
         public trusted predicate dangerous(owner: &NegativeOwner);
         public trusted func negative_owner() -> NegativeOwner
-            ensures(!(trusted dangerous(&result))) { return { epoch = 1 }; }
+            ensures(!trusted dangerous(&result)) { return { epoch = 1 }; }
         public trusted predicate live(owner: &Owner);
         public trusted func owner() -> Owner
             ensures(trusted live(&result)) { return { epoch = 1 }; }
@@ -2014,7 +2014,7 @@ fn imported_mixed_predicate_conditions_preserve_trusted_occurrences() {
         public func observe_array(pos value: &[u8; 1]) requires(trusted live_byte(&value[0])) {}
         public func observe_component(pos value: &(bool, bool)) requires(trusted live_bool(&value.0)) {}
         public func observe(pos value: u64, pos flag: bool)
-            requires(((trusted live(value)) || flag)) {}
+            requires((trusted live(value)) || flag) {}
         public func observe_guarded(pos value: u64)
             requires(ready(value) || trusted live(value)) {}
         public trusted func make(pos value: u64) -> u64
@@ -3200,7 +3200,7 @@ fn imported_generator_predicates_reuse_eager_checked_loop_state() {
             let mut finished: bool = false;
             let mut produced: i32 = 0;
             let values = { each item in 0..3 { produced += 1; yield false; finished = item == 2; yield flag; } };
-            return finished && produced == 3 && !all(values) && (any(values) == flag) && produced == 3;
+            return finished && produced == 3 && !all(values) && any(values) == flag && produced == 3;
         }
     "#,
     );

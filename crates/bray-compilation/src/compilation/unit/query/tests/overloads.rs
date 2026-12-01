@@ -265,7 +265,7 @@ fn dependent_pattern_bindings_wait_for_numeric_context_before_defaulting() {
             let seed: u32 = 7;
             let low = seed & 65535;
             let high = seed >> 16;
-            let next = (high & 4294901760) | ((low + 1) & 65535);
+            let next = high & 4294901760 | low + 1 & 65535;
             let (value, available) = pair(next);
             if available { return value; }
             return 0;

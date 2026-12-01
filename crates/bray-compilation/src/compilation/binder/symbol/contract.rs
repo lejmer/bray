@@ -1460,7 +1460,7 @@ mod tests {
             trusted module app;
             trusted predicate live(value: u64);
             func checked(pos value: u64, ready: bool)
-                requires(ready && (trusted live(value)))
+                requires(ready && trusted live(value))
             {}
         "#,
         );

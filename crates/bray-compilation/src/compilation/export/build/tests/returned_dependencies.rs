@@ -6067,8 +6067,8 @@ fn entry_union_observations_preserve_sibling_owner_values() {
         }
 
         predicate owned(owner: &Resources) = retained(&owner.other) && permitted(&owner.other) &&
-            ((owner.target matches Target.First(_) && retained(first(&owner.target)) && permitted(first(&owner.target))) ||
-             (owner.target matches Target.Second(_) && retained(second(&owner.target)) && permitted(second(&owner.target))));
+            (owner.target matches Target.First(_) && retained(first(&owner.target)) && permitted(first(&owner.target)) ||
+             owner.target matches Target.Second(_) && retained(second(&owner.target)) && permitted(second(&owner.target)));
 
         func inspect(pos owner: &Owner)
             requires(trusted retained(owner), trusted permitted(owner))
@@ -6222,10 +6222,10 @@ fn conditional_component_guarantees_survive_complete_union_consumption() {
 
         predicate owned(owner: &Resources) = retained(&owner.other) && permitted(&owner.other) &&
             (
-                (owner.target matches Target.First(_) && retained(first(&owner.target)) && permitted(first(&owner.target))) ||
-                (owner.target matches Target.Second(_, _) && retained(second(&owner.target)) && permitted(second(&owner.target)) &&
-                 retained(callback_owner(&owner.target)) && permitted(callback_owner(&owner.target))) ||
-                (owner.target matches Target.Third(_) && retained(third(&owner.target)) && permitted(third(&owner.target)))
+                owner.target matches Target.First(_) && retained(first(&owner.target)) && permitted(first(&owner.target)) ||
+                owner.target matches Target.Second(_, _) && retained(second(&owner.target)) && permitted(second(&owner.target)) &&
+                    retained(callback_owner(&owner.target)) && permitted(callback_owner(&owner.target)) ||
+                owner.target matches Target.Third(_) && retained(third(&owner.target)) && permitted(third(&owner.target))
             );
 
         func inspect(pos owner: &Owner)
