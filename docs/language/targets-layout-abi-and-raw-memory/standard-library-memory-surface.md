@@ -194,6 +194,31 @@ after establishing the initialization predicate. `destroy_initialized` consumes 
 lifecycle cleanup. `AnchoredView<T, Owner>` and `AnchoredViewMut<T, Capability>` store the checked borrow with its exact
 authority. Their safe accessors use ordinary reborrowing and never perform another raw-to-borrow conversion.
 
+`borrow_box` and `borrow_box_mut` borrow the value stored in a box for any storage policy.
+
+```bray
+func borrow_box<T, S>(pos owner: &box[S] T) -> &T
+    with(S: Storage<T>)
+    executes(pure, total);
+
+func borrow_box_mut<T, S>(pos owner: &mut box[S] T) -> &mut T
+    with(S: Storage<T>)
+    executes(pure, total);
+```
+
+Each performs the same projection as a borrowing `box(inner)` pattern, through the policy's `Storage<T>.borrow` or
+`Storage<T>.borrow_mut`. Neither allocates, copies or moves the stored value. The result reaches the stored value itself
+and keeps its ownership and capability dependencies. It retains the box borrow, so it cannot outlive the box. A mutable
+result keeps exclusive access to the box for as long as it is used.
+
+```bray
+let mut counter: box Counter = box(Counter { value = 1 });
+
+std.memory.borrow_box_mut<Counter, Heap>(&mut counter).value += 1;
+
+let current: i32 = std.memory.borrow_box<Counter, Heap>(&counter).value;
+```
+
 The helper declarations can add ordinary checked convenience around argument validation, but they cannot weaken the
 trusted guarantees required by the raw operation they perform.
 

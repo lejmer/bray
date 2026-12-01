@@ -571,6 +571,106 @@ fn raw_addresses_do_not_extend_borrows_or_retain_local_storage() {
     );
 }
 
+const BOX_BORROW_PRELUDE: &str = r#"
+    module app;
+
+    using std.memory;
+
+    struct Payload { mut value: i32; }
+
+    struct Inline { mut payload: Payload; }
+
+    impl Inline(Storage<Payload>)
+    {
+        trusted static func create(pos value: Payload) -> Self { loop {} }
+
+        static func borrow(pos storage: &Self) -> &Payload executes(pure, total)
+        {
+            return &storage.payload;
+        }
+
+        static func borrow_mut(pos storage: &mut Self) -> &mut Payload executes(pure, total)
+        {
+            return &mut storage.payload;
+        }
+
+        trusted static func release(pos storage: Self) { loop {} }
+    }
+"#;
+
+#[test]
+fn box_borrow_helpers_project_payloads_of_default_and_custom_storage() {
+    for (policy, construction) in [("Heap", "box"), ("Inline", "box[Inline]")] {
+        let source = format!(
+            r#"
+            {BOX_BORROW_PRELUDE}
+
+            func update() -> i32
+            {{
+                let mut owner: box[{policy}] Payload = {construction}(Payload {{ value = 1 }});
+
+                std.memory.borrow_box_mut<Payload, {policy}>(&mut owner).value += 1;
+
+                return std.memory.borrow_box<Payload, {policy}>(&owner).value;
+            }}
+            "#
+        );
+
+        let compilation =
+            standard_library_compilation(MEMORY_SOURCES.into_iter().chain([source.as_str()]));
+
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}\n{:#?}",
+            compilation.check_diagnostics(),
+        );
+    }
+}
+
+#[test]
+fn box_borrow_helpers_keep_ordinary_borrow_restrictions() {
+    for (body, expected) in [
+        (
+            r#"
+        func escape() -> &Payload
+        {
+            let owner: box Payload = box(Payload { value = 1 });
+
+            return std.memory.borrow_box<Payload, Heap>(&owner);
+        }
+        "#,
+            bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
+        ),
+        (
+            r#"
+        func conflict() -> i32
+        {
+            let mut owner: box Payload = box(Payload { value = 1 });
+            let shared: &Payload = std.memory.borrow_box<Payload, Heap>(&owner);
+
+            std.memory.borrow_box_mut<Payload, Heap>(&mut owner).value = 2;
+
+            return shared.value;
+        }
+        "#,
+            bray_diagnostics::DiagnosticKind::CheckingConflictingBorrow,
+        ),
+    ] {
+        let source = format!("{BOX_BORROW_PRELUDE}\n{body}");
+
+        let compilation =
+            standard_library_compilation(MEMORY_SOURCES.into_iter().chain([source.as_str()]));
+
+        let kinds = compilation
+            .check_diagnostics()
+            .iter()
+            .map(bray_diagnostics::Diagnostic::kind)
+            .collect::<Vec<_>>();
+
+        assert_eq!(kinds, [expected], "{source}");
+    }
+}
+
 #[test]
 fn raw_buffer_nullable_views_retain_the_borrowed_owner() {
     for borrow in ["", "mut "] {

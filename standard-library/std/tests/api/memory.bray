@@ -1,5 +1,6 @@
 trusted module bray.standard_library_tests.memory;
 
+using core.memory;
 using std.memory;
 using internal std.memory;
 
@@ -103,4 +104,121 @@ trusted func protected_output_and_in_place_construction()
 
         assert(placed == 42);
     };
+}
+
+struct BoxedCounter
+{
+    mut value: i32;
+}
+
+struct InlineStorage<T>
+{
+    mut value: Uninit<T>;
+}
+
+impl InlineStorage<T>(Storage<T>)
+{
+    trusted static func create(pos value: T) -> Self
+    {
+        let mut storage: Uninit<T> = std.memory.uninit<T>();
+
+        _ = std.memory.uninit_write<T>(&mut storage, value);
+
+        return
+        {
+            value = storage,
+        };
+    }
+
+    static func borrow(pos storage: &Self) -> &T
+        executes(pure, total)
+    {
+        return trusted borrow_inline<T>(storage);
+    }
+
+    static func borrow_mut(pos storage: &mut Self) -> &mut T
+        executes(pure, total)
+    {
+        return trusted borrow_inline_mut<T>(storage);
+    }
+
+    // The stored value is destroyed before release, and Uninit<T> owns no cleanup.
+    trusted static func release(pos storage: Self) {}
+}
+
+// InlineStorage<T>.create initializes the slot, and it stays initialized until destruction.
+trusted func inline_pointer<T>(pos storage: &InlineStorage<T>) -> DataPointer<T>
+    executes(pure, total)
+    ensures(
+        trusted core.memory.valid_read<T>(pointer = result, count = 1),
+        trusted core.memory.aligned_for<T>(pointer = result),
+        trusted core.memory.initialized_as<T>(pointer = result),
+        trusted core.memory.shared_alias_valid<T>(pointer = result),
+        trusted core.memory.epoch_current<T>(pointer = result),
+        trusted core.memory.synchronized_access<T>(pointer = result),
+        trusted core.memory.movement_stable<T>(pointer = result),
+        trusted core.memory.finalization_pending<T>(pointer = result),
+    )
+{
+    return std.memory.uninit_pointer<T>(&storage.value);
+}
+
+trusted func inline_pointer_mut<T>(pos storage: &mut InlineStorage<T>) -> DataPointer<T>
+    executes(pure, total)
+    ensures(
+        trusted core.memory.valid_write<T>(pointer = result, count = 1),
+        trusted core.memory.aligned_for<T>(pointer = result),
+        trusted core.memory.initialized_as<T>(pointer = result),
+        trusted core.memory.exclusive_alias_valid<T>(pointer = result),
+        trusted core.memory.epoch_current<T>(pointer = result),
+        trusted core.memory.synchronized_access<T>(pointer = result),
+        trusted core.memory.movement_stable<T>(pointer = result),
+        trusted core.memory.finalization_pending<T>(pointer = result),
+    )
+{
+    return std.memory.uninit_pointer_mut<T>(&mut storage.value);
+}
+
+trusted func borrow_inline<T>(pos storage: &InlineStorage<T>) -> &T
+    executes(pure, total)
+    uses(raw_memory, unchecked_alias)
+{
+    let pointer = inline_pointer<T>(storage);
+
+    return trusted std.memory.borrow_from<T, InlineStorage<T>>(storage, pointer);
+}
+
+trusted func borrow_inline_mut<T>(pos storage: &mut InlineStorage<T>) -> &mut T
+    executes(pure, total)
+    uses(raw_memory, unchecked_alias)
+{
+    let pointer = inline_pointer_mut<T>(storage);
+
+    return trusted std.memory.borrow_mut_from<T, InlineStorage<T>>(storage, pointer);
+}
+
+@test
+func boxed_values_are_borrowed_through_default_and_custom_storage()
+{
+    let mut heap: box BoxedCounter = box(
+        BoxedCounter
+        {
+            value = 1
+        }
+    );
+
+    std.memory.borrow_box_mut<BoxedCounter, Heap>(&mut heap).value += 41;
+
+    assert(std.memory.borrow_box<BoxedCounter, Heap>(&heap).value == 42);
+
+    let mut inline: box[InlineStorage<BoxedCounter>] BoxedCounter = box[InlineStorage<BoxedCounter>](
+        BoxedCounter
+        {
+            value = 2
+        }
+    );
+
+    std.memory.borrow_box_mut<BoxedCounter, InlineStorage<BoxedCounter>>(&mut inline).value += 40;
+
+    assert(std.memory.borrow_box<BoxedCounter, InlineStorage<BoxedCounter>>(&inline).value == 42);
 }
