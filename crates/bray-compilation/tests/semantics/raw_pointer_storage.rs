@@ -160,13 +160,13 @@ fn standard_memory_compilation(source: &str) -> Compilation {
     let request = CompilationRequest::with_options(
         package,
         crate::test_support::source_inputs(&[
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+            repository_text!("standard-library/std/src/std.bray"),
+            repository_text!("standard-library/std/src/memory/pointer.bray"),
+            repository_text!("standard-library/std/src/memory/storage.bray"),
+            repository_text!("standard-library/std/src/memory/allocation.bray"),
+            repository_text!("standard-library/std/src/numeric/limits.bray"),
+            repository_text!("standard-library/std/src/memory/buffer.bray"),
+            repository_text!("standard-library/std/src/memory/function.bray"),
             source,
         ]),
         bray_compilation::CompilationOptions::new(
@@ -187,8 +187,8 @@ fn standard_memory_compilation(source: &str) -> Compilation {
 
 #[test]
 fn standard_spin_lock_guard_has_verified_non_reporting_cleanup() {
-    let compilation = standard_memory_compilation(include_str!(
-        "../../../../../../../standard-library/std/src/sync/spin_lock.bray"
+    let compilation = standard_memory_compilation(repository_text!(
+        "standard-library/std/src/sync/spin_lock.bray"
     ));
 
     assert!(

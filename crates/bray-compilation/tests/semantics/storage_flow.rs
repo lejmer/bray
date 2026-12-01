@@ -1133,7 +1133,7 @@ fn operation_cleanup_native_fixture_lowers_its_checked_inputs() {
     ]);
 
     let application = crate::test_support::compilation_with_options(
-        include_str!("../../../../../../../xtask/fixtures/native-execution/operation-cleanup.bray"),
+        repository_text!("xtask/fixtures/native-execution/operation-cleanup.bray"),
         options,
     );
 

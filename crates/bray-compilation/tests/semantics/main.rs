@@ -1,5 +1,12 @@
 //! Compiler behavior scenarios that drive semantic queries through the public compiler API.
 
+/// Includes a repository file named by its path from the repository root.
+macro_rules! repository_text {
+    ($path:literal) => {
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../", $path))
+    };
+}
+
 #[path = "../support/fixtures.rs"]
 mod test_support;
 
