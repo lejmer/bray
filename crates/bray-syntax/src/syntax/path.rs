@@ -51,6 +51,11 @@ impl PathSyntax {
         SyntaxNode::full_range(self)
     }
 
+    /// Returns the source range from the first to the last token text of this path.
+    pub fn range(&self) -> TextRange {
+        SyntaxNode::range(self)
+    }
+
     /// Returns whether this path contains parser recovery.
     pub fn is_recovered(&self) -> bool {
         contains_recovery(&self.node, self.start)

@@ -70,6 +70,11 @@ macro_rules! define_token_item_syntax {
                 $crate::SyntaxNode::full_range(self)
             }
 
+            /// Returns the source range from the first to the last token text of this item.
+            pub fn range(&self) -> bray_source::TextRange {
+                $crate::SyntaxNode::range(self)
+            }
+
             /// Returns whether this item contains parser recovery.
             pub fn is_recovered(&self) -> bool {
                 self.$token_method().is_missing()

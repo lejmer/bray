@@ -4,7 +4,7 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::CallableAbi;
-use bray_syntax::{AbiDirectiveSyntax, CallableDirectivesSyntax, SourceSyntaxNode, SyntaxKind, SyntaxNode};
+use bray_syntax::{AbiDirectiveSyntax, CallableDirectivesSyntax, SourceSyntaxNode, SyntaxKind};
 
 use super::core::{TypeExpressionBinder, token_text};
 use super::diagnostic::callable_abi_diagnostic;

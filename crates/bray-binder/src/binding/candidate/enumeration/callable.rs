@@ -16,7 +16,7 @@ use bray_symbols::{
     PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery, SymbolQueryContract,
     SymbolQueryRequest,
 };
-use bray_syntax::{GenericArgumentSyntax, PathSyntax, SyntaxNode};
+use bray_syntax::{GenericArgumentSyntax, PathSyntax};
 
 use super::template::{
     bind_generic_arguments, callable_declaration_template, combined_generic_declaration,

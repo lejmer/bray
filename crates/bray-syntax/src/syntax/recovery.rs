@@ -38,6 +38,11 @@ impl SkippedSyntax {
         crate::SyntaxNode::full_range(self)
     }
 
+    /// Returns the source range from the first to the last skipped token text.
+    pub fn range(&self) -> TextRange {
+        crate::SyntaxNode::range(self)
+    }
+
     /// Returns the skipped syntax tokens in source order.
     pub fn tokens(&self) -> impl Iterator<Item = SyntaxToken> + '_ {
         self.node.syntax_tokens(self.start)

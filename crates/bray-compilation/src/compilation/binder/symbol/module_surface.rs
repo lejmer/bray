@@ -17,7 +17,7 @@ use bray_symbols::{
     ModuleSurface, ModuleSurfaceQuery, ModuleSymbolId, ModuleUsing, SymbolKey, SymbolKeyData,
     SymbolKind, SymbolName, SymbolQueryContract, SymbolQueryRequest, SymbolRootKey,
 };
-use bray_syntax::{ExportDeclarationSyntax, PathSyntax, SourceSyntaxNode, UsingDeclarationSyntax, SyntaxNode};
+use bray_syntax::{ExportDeclarationSyntax, PathSyntax, SourceSyntaxNode, UsingDeclarationSyntax};
 
 use super::binding::CompilationSymbolQueryEvaluator;
 use super::cache::CompilationSymbolSemantics;

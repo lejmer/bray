@@ -1,7 +1,7 @@
 use bray_declarations::SyntaxAnchor;
 use bray_source::SourceSnapshot;
 use bray_symbols::{DirectiveKind, DirectiveSurface, DirectiveTemplate, SymbolName};
-use bray_syntax::{ExpressionSyntax, SyntaxTree, SyntaxNode};
+use bray_syntax::{ExpressionSyntax, SyntaxTree};
 
 use super::Compilation;
 use super::{ForeignDataKind, ForeignQueryContext, ForeignQueryFailure};

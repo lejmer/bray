@@ -11,7 +11,7 @@ use bray_symbols::{
 use bray_syntax::{
     CallableDirectivesSyntax, DirectiveArgumentSyntax, SourceSyntaxNode, SyntaxCast, SyntaxKind,
     SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent, syntax_node_view, walk_direct_child_nodes,
-    walk_syntax_node, SyntaxNode};
+    walk_syntax_node};
 
 use crate::{BindingQueryError, BindingQueryResult};
 

@@ -10,7 +10,6 @@ use bray_diagnostics::{
 use bray_source::SourceSpan;
 use bray_syntax::{
     BlockExpressionSyntax, BlockItemSyntax, ExpressionSyntax, SourceSyntaxNode, SyntaxKind,
-    SyntaxNode,
 };
 
 use crate::compilation::Compilation;

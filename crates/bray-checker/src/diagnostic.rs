@@ -205,7 +205,7 @@ pub(crate) fn expression_text<C: CheckerRequestContext + ?Sized>(
 
     request.source(request.unit().key().source()).text_for_range(span.range())
         .expect("a diagnostic expression lies within its checked source unit")
-        .trim().to_owned()
+        .to_owned()
 }
 
 pub(crate) fn bound_node_origin<C>(

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bray_symbols::{MemberLookupResult, TypeData, TypeExpressionTemplate};
-use bray_syntax::{TypeExpressionSyntax, SyntaxNode};
+use bray_syntax::TypeExpressionSyntax;
 
 use super::core::TypeExpressionBinder;
 use crate::{BindingError, BindingQueryError, BindingQueryResult};
