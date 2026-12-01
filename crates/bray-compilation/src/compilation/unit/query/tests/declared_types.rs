@@ -499,6 +499,28 @@ fn invalid_closed_array_extents_preserve_their_source_diagnostics() {
 }
 
 #[test]
+fn forwarded_type_member_binding_failures_publish_once() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        struct Value {}
+
+        impl Value
+        {
+            type First = Second;
+            type Second = Missing;
+        }
+        "#,
+    );
+
+    assert_eq!(
+        crate::test_support::diagnostic_kinds(compilation.check_diagnostics()),
+        [bray_diagnostics::DiagnosticKind::BindingUnresolvedName]
+    );
+}
+
+#[test]
 fn const_array_extents_normalize_signatures_nodes_defaults_and_anonymous_calls() {
     let compilation = compilation(
         r#"
