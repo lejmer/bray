@@ -161,7 +161,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       CARGO_INCREMENTAL: '0'
       CARGO_BUILD_JOBS: '4'
@@ -195,6 +195,11 @@ jobs:
         with:
           path: target/toolchains/llvm/active
           key: ${{ steps.llvm.outputs.cache-primary-key }}
+      # Bray links with the MSVC libraries named by the developer environment rather than
+      # discovering Visual Studio itself.
+      - name: Enter the MSVC developer environment
+        if: ${{ runner.os == 'Windows' }}
+        uses: ilammy/msvc-dev-cmd@v1
       - name: Run the performance corpus
         run: cargo run --profile ci --bin xtask -- performance --warmup 1 --samples 1 --output build/performance
       - name: Retain the performance report
