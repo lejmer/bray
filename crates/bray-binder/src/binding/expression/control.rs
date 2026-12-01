@@ -11,7 +11,8 @@ use bray_source::SourceSpan;
 use bray_symbols::{LocalScopeBoundary, LocalScopeId};
 use bray_syntax::{
     ForExpressionSyntax, MatchExpressionSyntax, PanicExpressionSyntax, SourceSyntaxNode,
-    SyntaxNodeView, WithExpressionSyntax};
+    SyntaxNodeView, WithExpressionSyntax,
+};
 
 use super::ExpressionBinder;
 use super::support::iteration_source_mode;

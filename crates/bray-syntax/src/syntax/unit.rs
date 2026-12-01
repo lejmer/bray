@@ -164,6 +164,11 @@ impl SourceUnitSyntax {
         SyntaxNode::full_range(self)
     }
 
+    /// Returns the source range from the first to the last token text, excluding outer trivia.
+    pub fn range(&self) -> TextRange {
+        SyntaxNode::range(self)
+    }
+
     /// Returns whether this source unit contains parser recovery syntax.
     pub fn is_recovered(&self) -> bool {
         self.node.contains_recovery(TextSize::ZERO)

@@ -10,7 +10,8 @@ use bray_syntax::{
     GeneralGeneratorExpressionSyntax, LambdaExpressionSyntax, LeadingDotVariantExpressionSyntax,
     LiteralExpressionSyntax, MatchExpressionSyntax, PrimaryExpressionSyntax, SourceSyntaxNode,
     SyntaxKind, SyntaxNodeView, SyntaxWalkControl, TypeExpressionSyntax, WhileExpressionSyntax,
-    WithExpressionSyntax, walk_direct_child_nodes};
+    WithExpressionSyntax, walk_direct_child_nodes,
+};
 
 use super::super::{BindingError, BindingResult};
 use super::ExpressionBinder;
