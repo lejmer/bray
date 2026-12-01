@@ -486,7 +486,7 @@ pub(super) fn build_fixtures(
     package: Option<&str>,
     fixtures: &[&str],
 ) -> Result<(), String> {
-    let compiler = crate::native_toolchain::compiler_executable(root, "brayc");
+    let compiler = crate::native_toolchain::compiler_executable("brayc");
 
     let mut command = Command::new(compiler);
 

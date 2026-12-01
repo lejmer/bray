@@ -19,13 +19,23 @@ pub(crate) fn retain_failed_artifacts<E>(
     result
 }
 
+/// Builds `brayc` and `bray` beside the running task executable, in its Cargo profile.
+///
+/// The task executable already links the compiler libraries, so the tools reuse that build
+/// instead of compiling the compiler again under another profile.
 pub(crate) fn build_compiler(root: &Path) -> Result<(), String> {
     let mut command = Command::new("cargo");
 
     // Retain the workspace feature selection while building only compiler binaries.
-    command
-        .current_dir(root)
-        .args(["build", "--release", "--bin", "brayc", "--bin", "bray"]);
+    command.current_dir(root).args([
+        "build",
+        "--profile",
+        &compiler_profile(),
+        "--bin",
+        "brayc",
+        "--bin",
+        "bray",
+    ]);
 
     crate::progress::run("Building Bray compiler tools", || {
         let output = crate::command::output_with_streamed_stderr(&mut command)
@@ -39,10 +49,36 @@ pub(crate) fn build_compiler(root: &Path) -> Result<(), String> {
     })
 }
 
-pub(crate) fn compiler_executable(root: &Path, name: &str) -> std::path::PathBuf {
-    crate::workspace::cargo_target(root)
-        .join("release")
-        .join(executable_name(name))
+pub(crate) fn compiler_executable(name: &str) -> PathBuf {
+    tool_directory().join(executable_name(name))
+}
+
+/// Names the Cargo profile of the running task executable, which also builds the compiler tools.
+pub(crate) fn compiler_profile() -> String {
+    let directory = tool_directory();
+
+    let name = directory
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_else(|| {
+            panic!(
+                "task executable directory {} must be a Cargo profile directory",
+                directory.display()
+            )
+        });
+
+    // Cargo places the `dev` profile's executables in `debug`.
+    if name == "debug" { "dev" } else { name }.to_owned()
+}
+
+fn tool_directory() -> PathBuf {
+    let executable =
+        std::env::current_exe().expect("the running task executable must have a known path");
+
+    executable
+        .parent()
+        .expect("the task executable must live in a Cargo profile directory")
+        .to_path_buf()
 }
 
 pub(crate) fn prepare_bundles(

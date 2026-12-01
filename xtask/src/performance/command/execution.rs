@@ -83,7 +83,7 @@ fn execute(mut options: Options) -> Result<(), String> {
         options.target,
     )?;
 
-    let compiler = crate::native_toolchain::compiler_executable(&root, "brayc");
+    let compiler = crate::native_toolchain::compiler_executable("brayc");
 
     fs::create_dir_all(&options.output)
         .map_err(|error| format!("could not create {}: {error}", options.output.display()))?;

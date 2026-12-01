@@ -28,7 +28,7 @@ pub(super) fn audit_standard_hello_world(
 
     write_workspace(root, target, &workspace)?;
 
-    let bray = crate::native_toolchain::compiler_executable(root, "bray");
+    let bray = crate::native_toolchain::compiler_executable("bray");
 
     let mut build = Command::new(&bray);
 
