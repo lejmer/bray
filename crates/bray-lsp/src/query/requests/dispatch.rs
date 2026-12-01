@@ -211,28 +211,17 @@ mod tests {
     #[test]
     fn qualified_references_cover_the_member_name() {
         let document = document(concat!(
-            "module app;
-",
-            "
-",
-            "func helper() -> i32
-",
-            "{
-",
-            "    return 1;
-",
-            "}
-",
-            "
-",
-            "func main()
-",
-            "{
-",
-            "    _ = app.helper();
-",
-            "}
-",
+            "module app;\n",
+            "\n",
+            "func helper() -> i32\n",
+            "{\n",
+            "    return 1;\n",
+            "}\n",
+            "\n",
+            "func main()\n",
+            "{\n",
+            "    _ = app.helper();\n",
+            "}\n",
         ));
 
         let cancellation = bray_compilation::CancellationToken::new();
