@@ -209,6 +209,11 @@ func buffered_file_io_preserves_order_and_flushes() -> Result<unit, std.io.IoErr
 
 @test(serial)
 async func asynchronous_file_operations_preserve_data_and_metadata() -> Result<unit, std.io.IoError>
+{
+    return try await exercise_asynchronous_file_operations().start().join();
+}
+
+async func exercise_asynchronous_file_operations() -> Result<unit, std.io.IoError>
     requires(blocking_execution())
 {
     let source: std.path.Path = test_path("bray-async-file-conformance");

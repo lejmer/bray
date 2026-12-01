@@ -135,9 +135,8 @@ func native_thread_returns_a_typed_value()
 @test
 async func native_thread_run_bridges_to_async_execution()
 {
-    let value: i32 = std.testing.assert_ok<i32, std.thread.ThreadError>(
-        await std.thread.run<i32, i32>(return_value, 39)
-    );
+    let running: Task<Result<i32, std.thread.ThreadError>> = std.thread.run<i32, i32>(return_value, 39).start();
+    let value: i32 = std.testing.assert_ok<i32, std.thread.ThreadError>(try await running.join());
 
     assert(value == 39);
 }

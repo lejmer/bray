@@ -218,7 +218,9 @@ async func concurrency_stress_mutex_contention_and_panic_cleanup_preserve_progre
     try await second.join();
 
     {
-        let mut guard: std.sync.MutexGuard<u32> = counter.lock();
+        let mut guard: std.sync.MutexGuard<u32> = std.testing.assert_present<std.sync.MutexGuard<u32>>(
+            counter.try_lock()
+        );
 
         assert(guard.get() == 256);
     }
@@ -243,7 +245,11 @@ async func concurrency_model_reader_writer_lock_admits_a_pending_writer_before_l
 {
     let lock: std.sync.RwLock<u32> = std.sync.RwLock<u32>(0);
     let order = std.atomic.Atomic<u32>(0);
-    let mut initial: std.sync.RwLockReadGuard<u32> = lock.read();
+
+    let mut initial: std.sync.RwLockReadGuard<u32> = std.testing.assert_present<std.sync.RwLockReadGuard<u32>>(
+        lock.try_read()
+    );
+
     let writer: Task<unit> = record_writer_order(&lock, order = &order).start();
     let mut writer_pending: bool = false;
 
