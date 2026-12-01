@@ -22,7 +22,7 @@ pub(super) fn audit_rejections(
         None,
         INVALID_MEMORY_FIXTURE,
         DiagnosticKind::CheckingUninitializedRawStorage,
-        "core.memory.read<u8>(pointer)",
+        "_ = trusted core.memory.read<Token>(pointer)",
         "invalid memory obligations",
     )?;
 
