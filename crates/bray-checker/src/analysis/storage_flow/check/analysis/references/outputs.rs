@@ -194,10 +194,16 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             if !location.is_exact() { continue; }
 
-            let heap = owner == destination && matches!(invocation, InvocationOutputs::Call { .. }) && self.is_heap_construction(occurrence);
+            // Every storage policy moves the contained value into the box target.
+            // Only the compiler-provided heap policy owns a fresh allocation for it.
+            let storage = (owner == destination && matches!(invocation, InvocationOutputs::Call { .. }))
+                .then(|| self.storage_construction(occurrence))
+                .flatten();
+
+            let heap = storage.as_ref().is_some_and(|callable| self.is_heap_construction(callable));
 
             let source = match invocation {
-                InvocationOutputs::Call { entry, .. } if heap => {
+                InvocationOutputs::Call { entry, .. } if storage.is_some() => {
                     let root = DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0));
 
                     entry.and_then(|entry| self.execution.invocation_capture(entry, occurrence, root))
@@ -214,14 +220,21 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
     }
 
-    fn is_heap_construction(&self, occurrence: BoundExecutionSite) -> bool {
+    /// Returns the selected `Storage<T>.create` callable of a box construction.
+    fn storage_construction(&self, occurrence: BoundExecutionSite) -> Option<bray_symbols::CallableInstanceData> {
         use bray_bound_tree::{ConstructionTarget, SelectedOperation, SemanticSelection};
-        use bray_symbols::TraitCallableFulfillmentSymbolId;
 
         let Some(SemanticSelection::Operation(SelectedOperation::Construction(construction))) = occurrence.expression()
-            .and_then(|expression| self.execution.semantics.selections().expression(expression)) else { return false; };
+            .and_then(|expression| self.execution.semantics.selections().expression(expression)) else { return None; };
 
-        let ConstructionTarget::TypeForm { callable, .. } = construction.target() else { return false; };
+        match construction.target() {
+            ConstructionTarget::TypeForm { callable, .. } => Some(callable),
+            _ => None,
+        }
+    }
+
+    fn is_heap_construction(&self, callable: &bray_symbols::CallableInstanceData) -> bool {
+        use bray_symbols::TraitCallableFulfillmentSymbolId;
 
         let key = bray_compiler_known::CompilerKnownDeclarationKey::try_new("HeapStorageCreate")
             .expect("the compiler-provided heap constructor has a known declaration");
