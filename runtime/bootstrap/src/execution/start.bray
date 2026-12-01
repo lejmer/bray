@@ -179,6 +179,17 @@ trusted internal func root_execution(
     // independent incident. The native host still resolves the returned handle.
     _ = ended;
 
+    if result.status != 0
+    {
+        // Entry restoration returned this thread to the caller's native entry.
+        let restored = trusted lambda()
+            ensures(trusted bray.runtime.bootstrap.entry.native_entry())
+            executes(pure, total) {};
+
+        trusted restored();
+        trusted publish_start_failure(result.status, outcome);
+    }
+
     return result;
 }
 

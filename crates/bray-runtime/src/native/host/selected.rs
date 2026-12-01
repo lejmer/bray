@@ -207,6 +207,7 @@ mod tests {
         payload: usize,
         cleanup_failures: usize,
         reports: Vec<String>,
+        states: Vec<NativeRunState>,
     }
 
     thread_local! {
@@ -419,6 +420,141 @@ mod tests {
 
         OBSERVED.with_borrow(|observed| {
             assert_eq!(observed.cleanup_failures, 0);
+            assert!(observed.finished);
+        });
+    }
+
+    #[test]
+    fn selected_test_host_records_a_rejected_async_root_start() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        use bray_runtime_abi::{
+            NativeFrameAffinity, NativeFrameExit, NativeFrameProgress, NativeFrameProgressKind,
+            NativeFrameState, NativeInactiveFrameTransfer, NativeLaneRequirements,
+            NativeRuntimeConfiguration,
+        };
+
+        use super::super::super::export;
+
+        static BLOCKING: AtomicBool = AtomicBool::new(true);
+
+        // The cooperative Main lane cannot supply a blocking initial requirement.
+        extern "C" fn state(_: usize, _: u32, _: u32, _: usize) -> NativeFrameState {
+            if BLOCKING.load(Ordering::Relaxed) {
+                NativeFrameState::new(NativeFrameAffinity::MOVABLE, NativeLaneRequirements::BLOCKING)
+            } else {
+                NativeFrameState::new(
+                    NativeFrameAffinity::MAIN_THREAD,
+                    NativeLaneRequirements::MAIN_THREAD,
+                )
+            }
+        }
+
+        extern "C-unwind" fn complete(destination: &mut NativeFrameProgress, _: usize) {
+            *destination = NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 0, 17);
+        }
+
+        extern "C-unwind" fn cancel(destination: &mut NativeFrameProgress, _: usize) {
+            *destination = NativeFrameProgress::new(NativeFrameProgressKind::CANCELLED, 0, 0);
+        }
+
+        extern "C-unwind" fn broadcast(_: &mut NativeFrameProgress, _: usize) {}
+
+        extern "C-unwind" fn resolve(_: &mut NativeFrameProgress, _: usize, _: NativeFrameExit) {}
+
+        extern "C-unwind" fn move_completion(_: usize, _: usize) {}
+
+        extern "C-unwind" fn destroy(_: usize) {}
+
+        fn record_state(outcome: &NativeRunOutcome) {
+            OBSERVED.with_borrow_mut(|observed| {
+                observed.states.push(outcome.state());
+                observed.payload = outcome.payload();
+            });
+        }
+
+        let _isolation = super::super::super::state::test_runtime_isolation();
+
+        OBSERVED.set(Observations::default());
+        BLOCKING.store(true, Ordering::Relaxed);
+
+        assert!(
+            export::bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(2, 1))
+                .is_success()
+        );
+
+        let callbacks = super::NativeHostCallbacks::new(
+            active,
+            output,
+            register_timeout,
+            record_state,
+            record_report,
+            record_returned_error,
+            record_cleanup_failure,
+            finish,
+        );
+
+        assert!(super::register_host_callbacks(callbacks).is_success());
+
+        let frame = super::super::super::fixtures::admit(
+            0,
+            bray_runtime_abi::NativeActivationDescriptor {
+                storage: bray_runtime_abi::NativeCleanupStorageShape::new([7; 32], 8, 8),
+                header: 0,
+                completion: 0,
+                completion_bytes: 8,
+                completion_align: 8,
+                states: 2,
+                state,
+                resume: complete,
+                cancel,
+                broadcast,
+                resolve,
+                move_completion,
+                destroy,
+            },
+        );
+
+        let mut rejected = NativeRunOutcome::new(NativeRunState::COMPLETED, 0);
+
+        let start = export::bray_runtime_root_execution(
+            NativeInactiveFrameTransfer::new(&frame).address(),
+            &mut rejected,
+        );
+
+        assert!(start.root().is_none());
+        assert_eq!(rejected.state(), NativeRunState::RUNTIME_FAILURE);
+
+        OBSERVED.with_borrow(|observed| {
+            assert_eq!(observed.timeouts, 1);
+            assert_eq!(observed.states, [NativeRunState::RUNTIME_FAILURE]);
+            assert_eq!(observed.payload, start.status().code() as usize);
+        });
+
+        // The rejected start leaves the inactive frame with its host.
+        BLOCKING.store(false, Ordering::Relaxed);
+
+        let root = export::bray_runtime_root_execution(
+            NativeInactiveFrameTransfer::new(&frame).address(),
+            &mut rejected,
+        )
+        .root()
+        .expect("the retained inactive frame starts once the Main lane can run it");
+
+        assert_eq!(
+            export::bray_runtime_root_terminal_observation(root).state(),
+            NativeRunState::COMPLETED
+        );
+
+        assert!(export::bray_runtime_root_completion_resolution(root).is_success());
+        assert!(export::bray_runtime_execution_shutdown().is_success());
+
+        OBSERVED.with_borrow(|observed| {
+            assert_eq!(
+                observed.states,
+                [NativeRunState::RUNTIME_FAILURE, NativeRunState::COMPLETED]
+            );
+
             assert!(observed.finished);
         });
     }
