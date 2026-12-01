@@ -1,5 +1,4 @@
 use bray_diagnostics::DiagnosticKind;
-
 use crate::test_support::compilation;
 
 #[test]
@@ -502,7 +501,7 @@ fn certified_completion_omits_finalizer_body_cleanup_obligations() {
 fn recursive_cleanup_reports_the_configured_analysis_limit() {
     for maximum in [
         32,
-        crate::SemanticAnalysisLimits::default().recursion_depth(),
+        bray_compilation::SemanticAnalysisLimits::default().recursion_depth(),
     ] {
         let application = crate::test_support::compilation_with_options(
             r#"
@@ -515,8 +514,8 @@ fn recursive_cleanup_reports_the_configured_analysis_limit() {
         }
         func main() { sink<i32, 0>(1, true); }
     "#,
-            crate::CompilationOptions::default().with_semantic_analysis_limits(
-                crate::SemanticAnalysisLimits::new(maximum, 100_000),
+            bray_compilation::CompilationOptions::default().with_semantic_analysis_limits(
+                bray_compilation::SemanticAnalysisLimits::new(maximum, 100_000),
             ),
         );
 

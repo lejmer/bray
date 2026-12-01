@@ -10,8 +10,10 @@ mod request;
 mod target;
 mod worker;
 
+// rust-style: allow(non-thin-lib-root, reason = "shared public-API test fixtures name the compiler crate in unit and integration tests")
 #[cfg(test)]
-mod public_api_tests;
+extern crate self as bray_compilation;
+
 #[cfg(test)]
 mod test_support;
 

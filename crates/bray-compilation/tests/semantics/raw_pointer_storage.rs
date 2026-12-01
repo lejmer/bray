@@ -1,5 +1,5 @@
 use crate::test_support::source_function_body_key;
-use crate::{Compilation, CompilationRequest};
+use bray_compilation::{Compilation, CompilationRequest};
 use bray_diagnostics::DiagnosticKind;
 use bray_symbols::PackageIdentity;
 
@@ -169,10 +169,10 @@ fn standard_memory_compilation(source: &str) -> Compilation {
             include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
             source,
         ]),
-        crate::CompilationOptions::new(
-            crate::WorkerBudget::serial(),
+        bray_compilation::CompilationOptions::new(
+            bray_compilation::WorkerBudget::serial(),
             bray_symbols::ProductKind::Library,
-            crate::SelectedTarget::baseline(),
+            bray_compilation::SelectedTarget::baseline(),
         )
         .with_native_link_inputs([bray_symbols::NativeLinkRequirement::new(
             bray_base::NonEmptySharedStr::try_new("native").expect("fixture link name"),

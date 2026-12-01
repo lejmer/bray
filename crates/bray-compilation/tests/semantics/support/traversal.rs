@@ -3,7 +3,7 @@ use bray_bound_tree::{
     BoundWalkEvent, walk_bound_unit_view,
 };
 
-pub(in crate::compilation::unit::query::tests) fn first_pattern_reference(
+pub(crate) fn first_pattern_reference(
     bound: &BoundUnit,
 ) -> Option<BoundExpressionId> {
     first_expression(bound, |expression| {
@@ -11,7 +11,7 @@ pub(in crate::compilation::unit::query::tests) fn first_pattern_reference(
     })
 }
 
-pub(in crate::compilation::unit::query::tests) fn first_expression(
+pub(crate) fn first_expression(
     bound: &BoundUnit,
     mut matches: impl FnMut(&BoundExpression) -> bool,
 ) -> Option<BoundExpressionId> {

@@ -1,5 +1,5 @@
 use crate::test_support::{source_function_body_key, source_input};
-use crate::{Compilation, CompilationRequest};
+use bray_compilation::{Compilation, CompilationRequest};
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_diagnostics::DiagnosticKind;
 use bray_symbols::PackageIdentity;

@@ -1,5 +1,4 @@
-use super::support::fixtures::pattern_compilation;
-use crate::test_support::{compilation, source_callable_body_key};
+use crate::test_support::{compilation, pattern_compilation, source_callable_body_key};
 use bray_diagnostics::{
     DiagnosticArgValue, DiagnosticKind, DiagnosticPatternMissingCase, DiagnosticRelatedLocationKind,
 };

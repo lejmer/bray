@@ -1,5 +1,5 @@
 use bray_base::NonEmptySharedStr;
-use crate::{
+use bray_compilation::{
     Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget,
 };
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
