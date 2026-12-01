@@ -116,3 +116,37 @@ jobs:
       - run: cargo llvm fetch
       - name: Run runtime tests
         run: cargo test --profile ci -p bray-runtime --lib
+  runtime-artifact-smoke:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '4'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-workspace-crates: true
+          cache-on-failure: true
+          save-if: ${{ job.status != 'cancelled' }}
+      - name: Restore prepared LLVM toolchain
+        id: llvm
+        uses: actions/cache/restore@v4
+        with:
+          path: target/toolchains/llvm/active
+          # The toolchain tool uses only the digest and hex helpers from bray-base.
+          key: llvm-prepared-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('toolchains/llvm.json', 'tools/llvm-toolchain/**', 'crates/bray-base/Cargo.toml', 'crates/bray-base/src/digest.rs', 'crates/bray-base/src/hex.rs') }}
+      - name: Restore LLVM downloads on a prepared-cache miss
+        if: ${{ steps.llvm.outputs.cache-hit != 'true' }}
+        uses: actions/cache@v4
+        with:
+          path: target/toolchains/llvm/downloads
+          key: llvm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('toolchains/llvm.json') }}
+      - run: cargo llvm fetch
+      # Builds, links and runs the Bray runtime products and the native execution fixtures.
+      - name: Run runtime artifact smoke tests
+        run: cargo run --profile ci --bin xtask -- runtime-artifact smoke-test
