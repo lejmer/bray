@@ -4,8 +4,8 @@ use bray_ir::{MirOperationKind, MirTerminatorKind};
 
 #[test]
 fn box_construction_transfers_its_noncopyable_input_storage() {
-    let fixture = include_str!(
-        "../../../../../../../xtask/fixtures/native-execution/guarded-part-cleanup.bray"
+    let fixture = repository_text!(
+        "xtask/fixtures/native-execution/guarded-part-cleanup.bray"
     );
 
     let (declarations, _) = fixture
@@ -50,8 +50,8 @@ fn box_construction_transfers_its_noncopyable_input_storage() {
 
 #[test]
 fn partially_moved_box_projects_through_policy_and_releases_on_reachable_exits() {
-    let source = include_str!(
-        "../../../../../../../xtask/fixtures/native-execution/guarded-part-cleanup.bray"
+    let source = repository_text!(
+        "xtask/fixtures/native-execution/guarded-part-cleanup.bray"
     );
 
     let (declarations, _) = source
@@ -165,8 +165,8 @@ fn partially_moved_box_projects_through_policy_and_releases_on_reachable_exits()
 
 #[test]
 fn box_patterns_select_borrows_independently_of_partial_cleanup() {
-    let source = include_str!(
-        "../../../../../../../xtask/fixtures/native-execution/guarded-part-cleanup.bray"
+    let source = repository_text!(
+        "xtask/fixtures/native-execution/guarded-part-cleanup.bray"
     );
 
     let (declarations, _) = source
@@ -240,8 +240,8 @@ fn box_patterns_select_borrows_independently_of_partial_cleanup() {
 
 #[test]
 fn guarded_part_fixture_preserves_payload_and_nullable_cleanup() {
-    let compilation = compilation(include_str!(
-        "../../../../../../../xtask/fixtures/native-execution/guarded-part-cleanup.bray"
+    let compilation = compilation(repository_text!(
+        "xtask/fixtures/native-execution/guarded-part-cleanup.bray"
     ));
 
     assert!(
@@ -294,8 +294,8 @@ fn guarded_part_fixture_preserves_payload_and_nullable_cleanup() {
 
 #[test]
 fn borrowed_box_patterns_do_not_grant_target_ownership() {
-    let source = include_str!(
-        "../../../../../../../xtask/fixtures/native-execution/guarded-part-cleanup.bray"
+    let source = repository_text!(
+        "xtask/fixtures/native-execution/guarded-part-cleanup.bray"
     );
 
     let (declarations, _) = source

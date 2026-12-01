@@ -1,6 +1,6 @@
-use super::support::representation::assert_expression_representation;
 use crate::test_support::{
-    compilation, only_call_selection, source_callable_body_key, source_function_body_key,
+    assert_expression_representation, compilation, only_call_selection, source_callable_body_key,
+    source_function_body_key,
 };
 use bray_bound_tree::{SelectedArgument, SemanticSelection};
 use bray_compiler_known::RepresentationRole;

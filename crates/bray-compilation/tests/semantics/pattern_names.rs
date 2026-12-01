@@ -1,7 +1,7 @@
-use super::support::fixtures::pattern_compilation;
-use super::support::representation::assert_type_representation;
+use crate::test_support::{
+    assert_type_representation, compilation, pattern_compilation, source_callable_body_key,
+};
 use super::support::traversal::{first_expression, first_pattern_reference};
-use crate::test_support::{compilation, source_callable_body_key};
 use bray_bound_tree::{
     AnyBoundNodeId, BoundExpression, BoundReferenceTarget, BoundWalkControl, BoundWalkEvent,
     SemanticSelection, walk_bound_unit_view,

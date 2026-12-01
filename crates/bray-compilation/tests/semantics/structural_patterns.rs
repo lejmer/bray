@@ -1,6 +1,6 @@
-use super::support::fixtures::pattern_compilation;
-use super::support::representation::assert_type_representation;
-use crate::test_support::{compilation, source_callable_body_key};
+use crate::test_support::{
+    assert_type_representation, compilation, pattern_compilation, source_callable_body_key,
+};
 use bray_bound_tree::{PatternOperation, PatternProjection, SelectedOperation, SemanticSelection};
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticKind;

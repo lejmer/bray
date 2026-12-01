@@ -1,4 +1,4 @@
-use super::support::fixtures::custom_index_storage_compilation;
+use crate::support::fixtures::custom_index_storage_compilation;
 use crate::test_support::{compilation, source_callable_body_key, source_function_body_key};
 use bray_bound_tree::{
     BoundDependencyRequirement, BoundDependencySubject, BoundExpression, ConversionTarget,

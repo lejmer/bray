@@ -1,4 +1,4 @@
-use super::support::fixtures::callable_compilation;
+use crate::Compilation;
 use crate::compilation::unit::support::check_control_flow;
 use crate::fact::{CancellationToken, FactCellTestEvent, FactQueryError, QueryPriority};
 use crate::test_support::{
@@ -1173,4 +1173,14 @@ fn dependency_component_discovery_visits_each_chain_body_once() {
             "both caller-first and callee-first demand must reuse discovered membership"
         );
     }
+}
+
+fn callable_compilation() -> Compilation {
+    compilation(
+        r#"module app;
+func main()
+{
+}
+"#,
+    )
 }

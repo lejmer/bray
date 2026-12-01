@@ -1,7 +1,7 @@
-use super::scalar_target;
+use crate::scalar_target;
 
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey};
-use crate::{Compilation, CompilationRequest};
+use bray_compilation::{Compilation, CompilationRequest};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirBinaryOperator, MirOperationKind};
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};

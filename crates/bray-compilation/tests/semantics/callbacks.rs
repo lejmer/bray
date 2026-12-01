@@ -1,5 +1,5 @@
 use crate::test_support::{source_function_body_key, source_input};
-use crate::{Compilation, CompilationRequest};
+use bray_compilation::{Compilation, CompilationRequest};
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_diagnostics::DiagnosticKind;
 use bray_symbols::PackageIdentity;
@@ -8,15 +8,15 @@ use bray_testing::assert_goal_state_diagnostic_kind;
 #[test]
 fn bootstrap_pool_callbacks_reject_data_pointer_replacement() {
     let sources = [
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-        include_str!("../../../../../../../runtime/bootstrap/src/records.bray"),
-        include_str!("../../../../../../../runtime/bootstrap/src/panic.bray"),
+        repository_text!("standard-library/std/src/std.bray"),
+        repository_text!("standard-library/std/src/memory/pointer.bray"),
+        repository_text!("standard-library/std/src/memory/storage.bray"),
+        repository_text!("standard-library/std/src/memory/allocation.bray"),
+        repository_text!("standard-library/std/src/numeric/limits.bray"),
+        repository_text!("standard-library/std/src/memory/buffer.bray"),
+        repository_text!("standard-library/std/src/memory/function.bray"),
+        repository_text!("runtime/bootstrap/src/records.bray"),
+        repository_text!("runtime/bootstrap/src/panic.bray"),
         r#"module app;
         using internal bray.runtime.bootstrap;
 
@@ -146,14 +146,14 @@ fn standard_callback_compilation(source: &str) -> Compilation {
     let request = CompilationRequest::new(
         package,
         crate::test_support::source_inputs(&[
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-            include_str!("../../../../../../../standard-library/std/src/ffi/callback.bray"),
+            repository_text!("standard-library/std/src/std.bray"),
+            repository_text!("standard-library/std/src/memory/pointer.bray"),
+            repository_text!("standard-library/std/src/memory/storage.bray"),
+            repository_text!("standard-library/std/src/memory/allocation.bray"),
+            repository_text!("standard-library/std/src/numeric/limits.bray"),
+            repository_text!("standard-library/std/src/memory/buffer.bray"),
+            repository_text!("standard-library/std/src/memory/function.bray"),
+            repository_text!("standard-library/std/src/ffi/callback.bray"),
             source,
         ]),
     )
