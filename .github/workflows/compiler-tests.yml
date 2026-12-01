@@ -3,8 +3,11 @@ name: Compiler tests
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore:
-      - 'docs/**'
+    paths:
+      - '**'
+      - '!docs/**'
+      # The parser readiness audit checks this grammar against the parser coverage fixture.
+      - 'docs/language/syntax-grammar.ebnf'
   schedule:
     - cron: '23 1 * * *'
   workflow_dispatch:
