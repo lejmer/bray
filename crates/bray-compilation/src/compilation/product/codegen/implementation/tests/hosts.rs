@@ -933,6 +933,55 @@ fn inactive_cancellation_does_not_require_unentered_body_lanes() {
 
 #[test]
 #[ignore = "tier:native"]
+fn started_task_lanes_reach_the_scheduler_without_binding_the_root() {
+    let (_, plan) = runtime_native_plan(
+        r#"
+        module app;
+
+        async func blocking()
+            requires(blocking_execution())
+        {
+        }
+
+        async func main()
+        {
+            _ = await blocking().start().join();
+        }
+        "#,
+    );
+
+    let host = plan
+        .executable_host()
+        .unwrap_or_else(|| panic!("async executable must own a host"));
+
+    assert_eq!(
+        host.lane_requirements(),
+        [bray_runtime_interface::ExecutionLaneRequirement::Blocking]
+    );
+
+    let RootExecution::Asynchronous { frame } = host.entries()[0].root() else {
+        panic!("async executable host must retain a protected root frame");
+    };
+
+    let root = plan
+        .units()
+        .iter()
+        .flat_map(|unit| unit.instances())
+        .find(|instance| instance.protected_frame_identity() == Some(frame))
+        .and_then(|instance| instance.mir().frame_descriptor())
+        .unwrap_or_else(|| panic!("the root frame must be reachable"));
+
+    assert!(
+        root.states()
+            .iter()
+            .flat_map(|state| state.retention().operation_requirements())
+            .all(|lanes| lanes.is_empty()),
+        "starting a blocking task must not require a blocking root lane"
+    );
+}
+
+#[test]
+#[ignore = "tier:native"]
 fn task_observation_retains_concrete_cleanup_lanes_without_executing_them_at_construction() {
     let (backend, plan) = runtime_native_plan(
         r#"

@@ -45,7 +45,9 @@ pub use role::{
     RuntimeAbiRole, RuntimeRoleBinding, RuntimeRoleContract, RuntimeRoleContractEffect,
     RuntimeRoleImplementation, RuntimeRoleSourceBinding, RuntimeServiceClass,
 };
-pub use runtime::{RuntimeCompatibilityError, RuntimeContract, RuntimeContractBuildError};
+pub use runtime::{
+    RuntimeCompatibilityError, RuntimeContract, RuntimeContractBuildError, lane_capability,
+};
 
 pub use role_artifact::RuntimeRoleArtifact;
 

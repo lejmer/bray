@@ -222,6 +222,7 @@ impl Compilation {
         target: &CodegenTarget,
         roles: &BTreeSet<RuntimeAbiRole>,
         mut capabilities: BTreeSet<RuntimeCapability>,
+        reachability: Option<&ConcreteCodegenReachability>,
     ) -> Result<RuntimeRequirements, NativeProductPlanningError> {
         if roles
             .iter()
@@ -243,6 +244,12 @@ impl Compilation {
         let worker_cleanup = roles.contains(&RuntimeAbiRole::ThreadStaticCleanupRegistration)
             && capabilities.contains(&RuntimeCapability::CooperativeExecution);
 
+        // The scheduler must offer every lane that a reachable task can select.
+        let lanes = capabilities
+            .contains(&RuntimeCapability::CooperativeExecution)
+            .then(|| reachable_lanes(reachability))
+            .unwrap_or_default();
+
         Ok(RuntimeRequirements::new(
             runtime.map(|runtime| runtime.identity().clone()),
             self.selected_target().target().runtime_abi(),
@@ -254,7 +261,7 @@ impl Compilation {
                 .copied()
                 .chain(worker_cleanup.then_some(RuntimeAbiRole::ProductExecutionProvider)),
             capabilities,
-            [],
+            lanes,
         ))
     }
 
@@ -389,7 +396,13 @@ impl Compilation {
         }
 
         let requirements =
-            self.product_runtime_requirements(runtime, target, &runtime_roles, capabilities)?;
+            self.product_runtime_requirements(
+                runtime,
+                target,
+                &runtime_roles,
+                capabilities,
+                reachability,
+            )?;
 
         let requires_runtime = requirements.requires_implementation();
 
@@ -681,6 +694,30 @@ pub(super) fn native_runtime_static_dependencies(
                     bray_runtime_abi::NativeStaticIdentity::new(entry.identity()),
                     dependencies,
                 )
+            })
+        })
+        .collect()
+}
+
+/// Lanes required by reachable frame operations and generated lifecycle helpers.
+fn reachable_lanes(
+    reachability: Option<&ConcreteCodegenReachability>,
+) -> BTreeSet<bray_runtime_interface::ExecutionLaneRequirement> {
+    reachability
+        .into_iter()
+        .flat_map(|reachability| {
+            reachability.graph().instances().iter().flat_map(move |instance| {
+                let frames = instance
+                    .mir()
+                    .frame_descriptor()
+                    .into_iter()
+                    .flat_map(|frame| frame.states())
+                    .flat_map(|state| state.retention().operation_requirements().iter().copied());
+
+                frames
+                    .chain(reachability.execution_requirements(instance.key()))
+                    .flatten()
+                    .copied()
             })
         })
         .collect()

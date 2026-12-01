@@ -147,7 +147,13 @@ impl Compilation {
                     }
 
                     library_requirements =
-                        self.product_runtime_requirements(runtime, target, &roles, capabilities)?;
+                        self.product_runtime_requirements(
+                            runtime,
+                            target,
+                            &roles,
+                            capabilities,
+                            source_reachability.as_ref(),
+                        )?;
 
                     Some(&library_requirements)
                 }

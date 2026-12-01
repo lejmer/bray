@@ -45,9 +45,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         // Local and migratable placement are queue capabilities. Actual worker
         // service demand remains separate from these scalar selection bits.
+        // Reachable task lanes select the workload and main-thread bits.
         let capabilities = host
             .runtime_capabilities()
             .iter()
+            .copied()
+            .chain(
+                host.lane_requirements()
+                    .iter()
+                    .map(|lane| bray_runtime_interface::lane_capability(*lane)),
+            )
             .fold(7, |bits, capability| {
                 bits | match capability {
                     RuntimeCapability::CooperativeExecution => 1,
