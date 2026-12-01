@@ -2020,7 +2020,12 @@ where
             *transition = bray_bound_tree::StorageObservationTransition::CellContents(pointee);
         }
 
-        self.preserve_storage_values(state, (occurrence, operation), effects, invalidation);
+        self.preserve_storage_values(
+            (state, &state.definitely_active_borrows),
+            (occurrence, operation),
+            effects,
+            invalidation,
+        );
 
         if let Some(contents) = self.input.tag_preserving_assignments.get(&occurrence) {
             self.preserve_store_values(&state.memory, invalidation, true, *contents);

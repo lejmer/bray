@@ -355,9 +355,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
     }
 
+    /// Frames the referents of loans that stayed active through the whole effect interval.
     pub(super) fn preserve_active_borrows(
         &self,
-        state: &StorageFlowState,
+        loans: &std::collections::BTreeSet<bray_bound_tree::BorrowCapabilityId>,
         memory: &crate::analysis::storage_flow::memory::State,
         survives: &impl Fn(
             &Target,
@@ -387,7 +388,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let exposed = memory.raw_exposed_regions();
 
-        for borrow in &state.definitely_active_borrows {
+        for borrow in loans {
             let capability = self
                 .storage
                 .borrow_capability(*borrow)

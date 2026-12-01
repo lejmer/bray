@@ -333,7 +333,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             &mut invalidation,
         );
 
-        self.preserve_storage_values(state, (operation.occurrence(), None), effects.as_deref(), &mut invalidation);
+        self.preserve_storage_values(
+            (state, &state.definitely_active_borrows),
+            (operation.occurrence(), None),
+            effects.as_deref(),
+            &mut invalidation,
+        );
 
         let lifecycle_staged = lifecycle_call.is_some_and(|call| call.completes);
 

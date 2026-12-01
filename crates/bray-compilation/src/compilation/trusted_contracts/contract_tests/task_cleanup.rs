@@ -422,3 +422,111 @@ fn task_cleanup_retains_loans_until_the_task_is_consumed() {
         }
     }
 }
+
+#[test]
+fn task_observation_preserves_witnesses_frozen_by_the_task_loans() {
+    let outcomes = "case Completed(_) {} case Cancelled {} case Panicked(_) {}";
+
+    for (body, valid) in [
+        ("let task = owner.shared_work().start(); try await task.join();", true),
+        (&format!("let task = owner.shared_work().start(); match await task.join() {{ {outcomes} }}"), true),
+        (&format!("let task = owner.shared_work().start(); match await task.cancel() {{ {outcomes} }}"), true),
+        (&format!("let task = owner.mutable_work().start(); match await task.cancel() {{ {outcomes} }}"), false),
+        (
+            "expose(&owner); let task = ambient_work().start(); let view = &owner; try await task.join(); observe(view);",
+            false,
+        ),
+    ] {
+        let source = format!(
+            r#"
+            trusted module app;
+
+            using core.memory;
+
+            struct Marker
+            {{
+            }}
+
+            trusted predicate live(marker: &Marker);
+
+            extern func touch(pos marker: &Marker);
+
+            extern trusted func publish(pos pointer: DataPointer<Owner>);
+
+            extern trusted func opaque();
+
+            struct Owner
+            {{
+                marker: Marker;
+
+                trusted async func shared_work()
+                    requires(trusted live(&self.marker))
+                    ensures(trusted live(&self.marker))
+                {{
+                    touch(&self.marker);
+                }}
+
+                trusted mut async func mutable_work()
+                    requires(trusted live(&self.marker))
+                    ensures(trusted live(&self.marker))
+                {{
+                    touch(&self.marker);
+                }}
+            }}
+
+            trusted func make() -> Owner
+                ensures(trusted live(&result.marker))
+            {{
+                return
+                {{
+                    marker = Marker {{}},
+                }};
+            }}
+
+            trusted func expose(pos owner: &Owner)
+            {{
+                publish(core.memory.address_of<Owner>(owner));
+            }}
+
+            async func ambient_work()
+            {{
+                opaque();
+            }}
+
+            func observe(pos owner: &Owner)
+                requires(trusted live(&owner.marker))
+            {{
+            }}
+
+            async func caller()
+            {{
+                let mut owner = make();
+
+                {body}
+                observe(&owner);
+            }}
+        "#
+        );
+
+        let application = compilation(&source);
+        let diagnostics = application.check_diagnostics();
+
+        if valid {
+            assert!(!diagnostics.has_errors(), "{body}: {diagnostics:?}");
+
+            continue;
+        }
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            diagnostics,
+            DiagnosticKind::CheckingTrustedObligationNotProven,
+        );
+
+        let source_id = source_function_body_key(&application, "caller").source().syntax().source_id();
+
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven
+                && super::fixtures::diagnostic_at_call(diagnostic, source_id, &source, "observe(")
+        }), "{body}: {diagnostics:?}");
+    }
+}

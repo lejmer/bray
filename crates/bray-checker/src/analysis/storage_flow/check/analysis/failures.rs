@@ -3,6 +3,7 @@ use bray_bound_tree::{
     StorageValueDestination, StorageValueRetirement,
 };
 use bray_symbols::DependencyFailureKind;
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use super::core::StorageFlowCollector;
@@ -589,19 +590,31 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             &escaped.published,
         );
 
-        // Observing a running task does not establish a new body-entry memory snapshot.
         let observes_running_task = occurrence.expression().is_some_and(|expression| {
             self.execution
                 .awaited_task_frame(execution, expression)
                 .is_some()
         });
 
-        if !observes_running_task && let Some(invalidation) = &mut invalidation {
+        // A running task performed these effects before this observation. Only loans
+        // it retained since its start froze their referents. Later loans did not.
+        let loans = if observes_running_task {
+            Cow::Owned(
+                Self::retained_loans(execution.admitted_call(occurrence))
+                    .intersection(&state.definitely_active_borrows)
+                    .copied()
+                    .collect(),
+            )
+        } else {
+            Cow::Borrowed(&state.definitely_active_borrows)
+        };
+
+        if let Some(invalidation) = &mut invalidation {
             let memory = occurrence
                 .expression()
                 .and_then(|expression| self.memory.operation(expression));
 
-            self.preserve_storage_values(state, (occurrence, memory), effects, invalidation);
+            self.preserve_storage_values((state, &loans), (occurrence, memory), effects, invalidation);
         }
 
         Some(crate::analysis::storage_flow::memory::CapturedEffects {

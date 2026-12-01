@@ -5225,11 +5225,11 @@ fn owned_computations_retain_checked_effects_without_granting_authority() {
         ),
         (
             "let task = api.retained_suspended_result(&owner).start(); let outcome = await task.join();",
-            false,
+            true,
         ),
         (
             "let task = api.retained_suspended_result(&owner).start(); let outcome = await task.cancel();",
-            false,
+            true,
         ),
         (
             "let task = api.work(&owner).start(); try await task.join();",

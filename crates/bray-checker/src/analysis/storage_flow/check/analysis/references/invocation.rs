@@ -372,6 +372,35 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         ReachedReferenceRegions::with_borrow_kinds(roots)
     }
 
+    /// Loans retained by the admitted captures and by every frame they carry.
+    pub(in crate::analysis::storage_flow::check::analysis) fn retained_loans(
+        entry: Option<&crate::ExecutionCallEvidence>,
+    ) -> std::collections::BTreeSet<bray_bound_tree::BorrowCapabilityId> {
+        let mut loans = std::collections::BTreeSet::new();
+        let mut pending = entry.into_iter().collect::<Vec<_>>();
+
+        while let Some(entry) = pending.pop() {
+            for (_, argument) in entry.positional_arguments() {
+                if let Some(value) = argument.inline_captured_storage() {
+                    loans.extend(value.carried_reference_bindings().filter_map(|(_, _, loan)| loan));
+
+                    loans.extend(value.dependency_support().flat_map(|support| {
+                        support.subjects.iter().filter_map(|subject| match *subject {
+                            bray_bound_tree::BoundDependencySubject::BorrowCapability(loan) => Some(loan),
+                            _ => None,
+                        })
+                    }));
+                }
+
+                for frame in argument.deferred_values() {
+                    pending.extend(frame.producers.values().map(|producer| producer.entry.as_ref()));
+                }
+            }
+        }
+
+        loans
+    }
+
     pub(in crate::analysis::storage_flow::check::analysis) fn invocation_roots(
         &self,
         memory: &crate::analysis::storage_flow::memory::State,
