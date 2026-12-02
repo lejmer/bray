@@ -644,6 +644,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             value = match value.kind() {
                 crate::ExecutionConditionKind::Input(place) => break place.clone(),
                 crate::ExecutionConditionKind::Observation { owner, .. } => owner.without_captured_storage(),
+                crate::ExecutionConditionKind::DeferredValue { value, .. } => value.without_captured_storage(),
                 crate::ExecutionConditionKind::PostState(
                     bray_bound_tree::StorageMutation::Cleanup(_) | bray_bound_tree::StorageMutation::CleanupFailure { .. },
                     owner,
@@ -671,7 +672,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
     /// A synchronous body ending a value its caller supplied cannot see that value's
     /// inactive frame. Each call checks the actual value instead: an open type, or a future
-    /// whose frame this body did not create.
+    /// whose frame this body did not create. The ended value must still be an input's entry
+    /// value, such as an unchanged part of an input, or one that a callee returned or took out
+    /// of a borrowed input. An open value counts only when its input is owned, since a
+    /// borrowed input's target stays with the caller.
     pub(super) fn received_input(
         &self,
         execution: &ExecutionState,
@@ -693,39 +697,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return None;
         }
 
-        // A part of an owned input whose root still holds its entry value.
-        if let Some(root) = self.formal_root(path.root).filter(|root| {
-            matches!(root, bray_symbols::DependencySubjectRoot::Parameter(_) | bray_symbols::DependencySubjectRoot::Receiver)
-        }) && self.owned_input(path.root)
-        {
+        let value = self.execution.storage_path_value(execution, path);
+
+        // A part whose own value is no longer tracked, such as a nullable payload after its
+        // presence test, is still the matching part of an owned root that holds its entry value.
+        let subject = if value.is_unknown() && self.owned_input(path.root) {
             let entry = bray_bound_tree::StoragePath { root: path.root, projections: std::sync::Arc::new([]) };
+            let root = self.input_subject(&self.execution.storage_path_value(execution, &entry))?;
+            let projections = crate::storage::dependency_projections(self.request, &path.projections)?;
 
-            if self.input_subject(&self.execution.storage_path_value(execution, &entry))
-                .is_some_and(|subject| subject.subject_root() == root && subject.projections().is_empty())
-            {
-                let projections = crate::storage::dependency_projections(self.request, &path.projections)?;
-
-                return Some(bray_symbols::DependencyRequirement::SynchronousInputCleanup {
-                    subject: bray_symbols::DependencySubject::new(root, projections),
-                    ty: *ty,
-                });
-            }
-        }
-
-        self.supplied_input(execution, path, *ty, open)
-    }
-
-    /// A value this body ends may still be an input's entry value, such as one that a callee
-    /// returned or took out of a borrowed input. An open value counts only when its input is
-    /// owned, since a borrowed input's target stays with the caller.
-    fn supplied_input(
-        &self,
-        execution: &ExecutionState,
-        path: &bray_bound_tree::StoragePath,
-        ty: bray_symbols::TypeId,
-        open: bool,
-    ) -> Option<bray_symbols::DependencyRequirement> {
-        let subject = self.input_subject(&self.execution.storage_path_value(execution, path))?;
+            bray_symbols::DependencySubject::new(root.subject_root(), root.projections().iter().copied().chain(projections))
+        } else {
+            self.input_subject(&value)?
+        };
 
         if open
             && !self.storage.identity_entries().any(|(identity, _)| {
@@ -735,7 +719,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return None;
         }
 
-        Some(bray_symbols::DependencyRequirement::SynchronousInputCleanup { subject, ty })
+        Some(bray_symbols::DependencyRequirement::SynchronousInputCleanup { subject, ty: *ty })
     }
 
     /// Whether the callable owns this input rather than borrowing it from its caller.

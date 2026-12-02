@@ -417,6 +417,16 @@ fn recursive_generic_cleanup_retains_constant_completion_arguments() {
     }
 }
 
+/// Synchronous functions that replace a part of an owned input before ending it.
+const REPLACEMENTS: &str = r#"
+    struct Slot { mut value: Future<unit>; }
+    struct SlotOf<T> { mut value: T; }
+    func replace_slot(pos mut slot: Slot, pos other: Future<unit>) { slot.value = other; }
+    func replace_tuple(pos mut pair: (Future<unit>, i32), pos other: Future<unit>) { pair.0 = other; }
+    func replace_slot_of<T>(pos mut slot: SlotOf<T>, pos other: T) { slot.value = other; }
+    func replace_pair<T>(pos mut pair: (T, i32), pos other: T) { pair.0 = other; }
+"#;
+
 #[test]
 fn synchronous_input_future_cleanup_rejects_suspending_captures() {
     for call in [
@@ -430,6 +440,10 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
         "apply(drop_concrete, holds(pending.start()));",
         "drop_wrapped({ value = holds(pending.start()) });",
         "drop_wrapper<Future<unit>>({ value = holds(pending.start()) });",
+        "replace_slot({ value = pause() }, holds(pending.start()));",
+        "replace_tuple((pause(), 1), holds(pending.start()));",
+        "replace_slot_of<Future<unit>>({ value = pause() }, holds(pending.start()));",
+        "replace_pair<Future<unit>>((pause(), 1), holds(pending.start()));",
     ] {
         let source = format!(
             r#"
@@ -454,6 +468,7 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
             struct Wrapper<T> {{ value: T; }}
             func drop_wrapped(pos wrapped: Wrapped) {{}}
             func drop_wrapper<T>(pos wrapper: Wrapper<T>) {{}}
+            {REPLACEMENTS}
             async func main() {{ let pending = pause(); {call} }}
             "#
         );
@@ -465,6 +480,25 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
             DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
         );
     }
+}
+
+#[test]
+fn synchronous_input_future_cleanup_rejects_parts_that_may_hold_another_input() {
+    let application = compilation(&format!(
+        r#"
+        module app;
+        {REPLACEMENTS}
+        func replace_either(pos mut left: Slot, pos mut right: Slot, pos other: Future<unit>, pos replace: bool)
+        {{
+            if replace {{ left.value = other; }} else {{ right.value = other; }}
+        }}
+        "#
+    ));
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        application.check_diagnostics(),
+        DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+    );
 }
 
 #[test]
@@ -483,6 +517,10 @@ fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
         "drop_tuple((pause(), 1));",
         "drop_wrapper<Future<unit>>({ value = pause() });",
         "wrap_local<Future<unit>>(pause());",
+        "replace_slot({ value = pause() }, pause());",
+        "replace_tuple((pause(), 1), pause());",
+        "replace_slot_of<Future<unit>>({ value = pause() }, pause());",
+        "replace_pair<Future<unit>>((pause(), 1), pause());",
     ] {
         let source = format!(
             r#"
@@ -509,6 +547,7 @@ fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
             func drop_tuple(pos value: (Future<unit>, i32)) {{}}
             func drop_wrapper<T>(pos wrapper: Wrapper<T>) {{}}
             func wrap_local<T>(pos value: T) {{ let wrapper: Wrapper<T> = {{ value = value }}; }}
+            {REPLACEMENTS}
             async func main() {{ {call} }}
             "#
         );
