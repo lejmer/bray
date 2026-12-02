@@ -31,7 +31,7 @@ fn main() {
         root.join("standard-library").display()
     );
 
-    let native_links = xtask::build_bootstrap(&root, target, &output.join(archive))
+    let native_links = xtask_compiler::build_bootstrap(&root, target, &output.join(archive))
         .unwrap_or_else(|error| panic!("could not build the runtime bootstrap: {error}"));
 
     println!("cargo:rustc-link-search=native={}", output.display());
@@ -43,7 +43,7 @@ fn main() {
     for link in native_links {
         println!(
             "cargo:rustc-link-lib={}",
-            xtask::rust_native_link_argument(&link)
+            xtask_compiler::rust_native_link_argument(&link)
         );
     }
 }

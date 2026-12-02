@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use subprocess::{Exec, Job, Redirection};
 
-#[cfg(feature = "full")]
-pub(crate) const TIMEOUT: Duration = Duration::from_secs(30);
+/// The default time limit for a produced validation executable.
+pub const TIMEOUT: Duration = Duration::from_secs(30);
 const REAP_TIMEOUT: Duration = Duration::from_secs(1);
 const CAPTURE_LIMIT: usize = 1024 * 1024;
 const READ_BATCH: usize = 64 * 1024;
@@ -23,8 +23,9 @@ enum Cause {
     CaptureLimit,
 }
 
+/// A produced executable that failed to start, timed out, exited unsuccessfully or exceeded its capture limit.
 #[derive(Debug)]
-pub(crate) struct Failure {
+pub struct Failure {
     command: String,
     cause: Cause,
     status: Option<ExitStatus>,
@@ -81,13 +82,13 @@ impl Write for ObservedCapture<'_> {
     }
 }
 
-#[cfg(any(feature = "full", test))]
-pub(crate) fn output(command: Exec, timeout: Duration) -> Result<Output, Box<Failure>> {
+/// Runs `command` within `timeout` and returns its bounded output.
+pub fn output(command: Exec, timeout: Duration) -> Result<Output, Box<Failure>> {
     execute(command, timeout, false, &mut |_| {})
 }
 
-#[cfg(any(feature = "full", test))]
-pub(crate) fn success(command: Exec, timeout: Duration) -> Result<Output, Box<Failure>> {
+/// Runs `command` within `timeout` and requires it to succeed.
+pub fn success(command: Exec, timeout: Duration) -> Result<Output, Box<Failure>> {
     execute(command, timeout, true, &mut |_| {})
 }
 

@@ -66,7 +66,7 @@ collection. It does not compile the project and can run outside the project that
 To profile the compiler while constructing the [standard-library bundle](standard-library.md#build-a-bundle), run:
 
 ```text
-cargo xtask standard-library build --output target/release/lib/bray/standard-library --profile summary --profile-output profiles/standard-library-build
+cargo xtask standard-library build --output target/tooling/lib/bray/standard-library --profile summary --profile-output profiles/standard-library-build
 ```
 
 The standard-library command writes one report per target and bypasses current-bundle reuse for profiled builds. Use

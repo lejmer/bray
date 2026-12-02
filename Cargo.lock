@@ -608,7 +608,7 @@ dependencies = [
  "bray-runtime-model",
  "bray-target",
  "bray-testing",
- "xtask",
+ "xtask-compiler",
 ]
 
 [[package]]
@@ -2250,6 +2250,21 @@ dependencies = [
 name = "xtask"
 version = "0.0.0"
 dependencies = [
+ "bray-formatter",
+ "bray-llvm-toolchain",
+ "rust-style",
+ "serde",
+ "serde_json",
+ "subprocess",
+ "syn 2.0.118",
+ "tempfile",
+ "unicode-width",
+]
+
+[[package]]
+name = "xtask-compiler"
+version = "0.0.0"
+dependencies = [
  "bray-base",
  "bray-codegen",
  "bray-codegen-llvm",
@@ -2280,15 +2295,13 @@ dependencies = [
  "inkwell",
  "object",
  "quote",
- "rayon",
- "rust-style",
  "serde",
  "serde_json",
  "sha2",
  "subprocess",
  "syn 2.0.118",
  "tempfile",
- "unicode-width",
+ "xtask",
 ]
 
 [[package]]

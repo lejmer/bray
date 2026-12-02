@@ -1,0 +1,57 @@
+[package]
+name = "xtask-compiler"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cc = "1.2.48"
+bray-base = { path = "../../crates/bray-base" }
+bray-llvm-toolchain = { path = "../../tools/llvm-toolchain" }
+bray-codegen = { path = "../../crates/bray-codegen" }
+bray-codegen-llvm = { path = "../../crates/bray-codegen-llvm" }
+bray-compilation = { path = "../../crates/bray-compilation" }
+bray-declarations = { path = "../../crates/bray-declarations" }
+bray-compiler-known = { path = "../../crates/bray-compiler-known", features = ["generation"] }
+bray-diagnostics = { path = "../../crates/bray-diagnostics" }
+bray-driver = { path = "../../crates/bray-driver" }
+bray-emitter = { path = "../../crates/bray-emitter" }
+bray-formatter = { path = "../../crates/bray-formatter" }
+bray-linker = { path = "../../crates/bray-linker" }
+bray-native-artifact = { path = "../../crates/bray-native-artifact" }
+bray-numeric = { path = "../../crates/bray-numeric" }
+bray-package-interface = { path = "../../crates/bray-package-interface", features = ["test-support"] }
+bray-profile = { path = "../../crates/bray-profile" }
+bray-project = { path = "../../crates/bray-project" }
+bray-runtime-abi = { path = "../../crates/bray-runtime-abi" }
+bray-runtime-interface = { path = "../../crates/bray-runtime-interface" }
+bray-source = { path = "../../crates/bray-source" }
+bray-standard-library = { path = "../../crates/bray-standard-library" }
+bray-symbols = { path = "../../crates/bray-symbols" }
+bray-syntax = { path = "../../crates/bray-syntax" }
+bray-target = { path = "../../crates/bray-target" }
+bray-test-protocol = { path = "../../crates/bray-test-protocol", features = ["serialization"] }
+bray-tooling = { path = "../../crates/bray-tooling" }
+object = { version = "=0.39.1", default-features = false, features = ["read", "std"] }
+quote = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+syn = { version = "2", features = ["full", "visit"] }
+subprocess = "1.2.1"
+tempfile = "3"
+xtask = { path = ".." }
+
+[target.'cfg(not(windows))'.dependencies]
+inkwell = { version = "=0.11.0", default-features = false, features = ["llvm23-1-prefer-static"] }
+
+[target.'cfg(windows)'.dependencies]
+inkwell = { version = "=0.11.0", default-features = false, features = ["llvm23-1-no-llvm-linking"] }
+
+[[bin]]
+name = "xtask-compiler"
+path = "src/main.rs"

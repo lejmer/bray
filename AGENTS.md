@@ -92,7 +92,7 @@ Do not add a second build system, task runner, or command DSL unless explicitly 
 
 `cargo test` must continue to work. Additional test runners such as `cargo-nextest` may be used for faster local and CI runs, but they must not be the only way to run the test suite.
 
-After changing Rust source, running `cargo xtask style` is mandatory. It applies deterministic fixes and runs all structural checks described in [coding-conventions.md](docs/contributing/coding-conventions.md). Do not substitute the non-mutating `cargo xtask style check` in the agent workflow.
+When a change touches Rust source, run `cargo xtask style` once, just before the final commit. Do not run it after each edit. It applies deterministic fixes and runs all structural checks described in [coding-conventions.md](docs/contributing/coding-conventions.md). It also formats Bray source. Do not substitute the non-mutating `cargo xtask style check` in the agent workflow.
 
 Native toolchain workflows that spawn LLVM, archiver, linker, or produced-executable processes must run outside the Codex sandbox. On Windows, sandboxed child processes can report `permission denied` even when their temporary files are redirected beneath the workspace. Treat that as an execution-environment restriction, not a compiler defect, and do not add production workarounds for it.
 
@@ -102,4 +102,4 @@ Native toolchain workflows that spawn LLVM, archiver, linker, or produced-execut
 
 Always use the `Use Bray Language` skill.
 
-Run `cargo xtask format` before you finish a task.
+When a change touches Bray source but no Rust source, run `cargo xtask format` once, just before the final commit. Do not run it after each edit.
