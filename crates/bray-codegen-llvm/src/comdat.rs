@@ -2,6 +2,8 @@ use inkwell::comdat::ComdatSelectionKind;
 use inkwell::module::Module;
 use inkwell::values::GlobalValue;
 
+/// Groups a definition whose bytes are determined by its symbol, such as constant data. COFF
+/// links reject a copy whose contents differ.
 pub(crate) fn attach(
     module: &Module<'_>,
     value: GlobalValue<'_>,
@@ -19,6 +21,8 @@ pub(crate) fn attach(
     attach_with_selection(module, value, name, selection);
 }
 
+/// Groups a definition whose bytes may differ between equivalent copies. Machine code depends
+/// on the optimization of the unit that emits it, so every repeated code definition uses this.
 pub(crate) fn attach_any(
     module: &Module<'_>,
     value: GlobalValue<'_>,

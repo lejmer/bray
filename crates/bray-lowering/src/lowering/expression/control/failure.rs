@@ -486,23 +486,14 @@ impl Lowerer<'_> {
         // Protocol helpers have their own outcome, independent of the source invocation.
         let may_cancel = match outcome_kind {
             CallOutcome::Runtime => false,
-            CallOutcome::Selected if checked_protocol => reached(bray_symbols::DependencyFailureKind::Cancellation),
+            // Cancellation leaves every active scope, so it follows only a route the checker reached and planned.
             CallOutcome::Selected
-                if matches!(occurrence, bray_bound_tree::BoundExecutionSite::Node(_))
-                    && self.input.call_cannot_cancel(expression) =>
+                if checked_protocol
+                    || matches!(occurrence, bray_bound_tree::BoundExecutionSite::Node(_)) =>
             {
-                false
+                reached(bray_symbols::DependencyFailureKind::Cancellation)
             }
-            CallOutcome::Selected => match (
-                occurrence,
-                self.input.semantic_selections().expression(expression),
-            ) {
-                (
-                    bray_bound_tree::BoundExecutionSite::Node(_),
-                    Some(bray_bound_tree::SemanticSelection::Call(call)),
-                ) => call.may_enter_current_run_cancellation(),
-                _ => true,
-            },
+            CallOutcome::Selected => true,
         };
 
         if let Some(ty) = accepted_owner {

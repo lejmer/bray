@@ -133,7 +133,7 @@ pub(super) fn invocation_dependencies<C: CheckerRequestContext + ?Sized>(
         );
     }
 
-    crate::dependency::witness::deferred_outputs(request, instance, requirement, roots, true, true)
+    crate::dependency::witness::deferred_outputs(request, instance, requirement, roots, None, true, true)
 }
 
 fn direct_dependencies(

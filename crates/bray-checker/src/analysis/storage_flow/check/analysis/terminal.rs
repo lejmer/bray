@@ -184,6 +184,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 }
                 Effect::Escape(_)
                 | Effect::Unknown
+                | Effect::Invocation { .. }
                 | Effect::Ambient
                 | Effect::CapturedCleanup { .. }
                 => true,
@@ -234,7 +235,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             effects.iter().any(|effect| {
                 matches!(
                     effect,
-                    Effect::Unknown | Effect::Ambient | Effect::Escape(None) | Effect::UnboundedMutation { .. }
+                    Effect::Unknown | Effect::Invocation { .. } | Effect::Ambient | Effect::Escape(None) | Effect::UnboundedMutation { .. }
                 )
             })
         });

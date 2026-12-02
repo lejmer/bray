@@ -114,7 +114,7 @@ mod tests {
             "const size: i32 = 1;\n",
             "func main()\n",
             "{\n",
-            "    let callable = lambda(value: i32)\n",
+            "    let handler = lambda(value: i32)\n",
             "    {\n",
             "    };\n",
             "}",

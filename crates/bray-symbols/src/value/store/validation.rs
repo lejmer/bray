@@ -488,6 +488,18 @@ pub(super) fn validate_dependency_template_data(
         for projections in effect.projection_paths() {
             validate_dependency_projections(tables, store, projections);
         }
+
+        if let crate::DependencyStorageEffect::Invocation(invocation) = effect {
+            tables.callable_instances.get(store, invocation.callable);
+            tables.types.get(store, invocation.requirement.subject());
+            tables.trait_applications.get(store, invocation.requirement.trait_application());
+
+            for (root, _) in invocation.inputs.iter() {
+                assert!(root.projections().is_empty() && matches!(root.subject_root(),
+                    crate::DependencySubjectRoot::Receiver | crate::DependencySubjectRoot::Parameter(_)),
+                    "a pending invocation binds whole callee inputs: {root:?}");
+            }
+        }
     }
 
     validate_dependency_variables(data.requirements(), &mut Vec::new());

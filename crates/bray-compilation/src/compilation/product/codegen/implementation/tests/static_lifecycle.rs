@@ -155,23 +155,29 @@ fn library_preserves_main_thread_cleanup_without_selecting_a_runtime() {
             panic!("library must preserve cleanup obligations for its consumer: {error:?}")
         });
 
-    assert!(
-        plan.native_statics()
-            .iter()
-            .any(bray_native_artifact::NativeStatic::requires_main_thread)
-    );
+    // The consumer cannot reach this finalizer, so the library records its lanes.
+    assert!(plan.native_statics().iter().any(|entry| {
+        entry.cleanup_lanes() == [bray_runtime_interface::ExecutionLaneRequirement::MainThread]
+    }));
 
     let (_, executable) = runtime_native_plan(&format!(
         "{source}\nfunc main() -> i32 {{ return RESOURCE.state; }}\n"
     ));
 
-    assert!(
-        executable
-            .executable_host()
-            .expect("fixture `executable_host` call must succeed")
-            .requirements()
-            .requires_role(RuntimeAbiRole::RuntimeInitialization)
-    );
+    let requirements = executable
+        .executable_host()
+        .expect("fixture `executable_host` call must succeed")
+        .requirements();
+
+    // Only the main-thread lane startup retains the main-thread identity that
+    // this cleanup requires after the synchronous root.
+    for role in [
+        RuntimeAbiRole::RuntimeInitialization,
+        RuntimeAbiRole::MainThreadLaneStartup,
+        RuntimeAbiRole::ExecutionWorkersStartup,
+    ] {
+        assert!(requirements.requires_role(role), "{role:?}");
+    }
 
     let host = executable
         .units()
@@ -203,6 +209,16 @@ fn library_preserves_main_thread_cleanup_without_selecting_a_runtime() {
 
     let admitted =
         position(|operation| matches!(operation, bray_ir::MirHostOperation::BeginProductEntry));
+
+    let main_lane = position(|operation| {
+        matches!(
+            operation,
+            bray_ir::MirHostOperation::InitializeRuntime { runtime }
+                if runtime.role() == RuntimeAbiRole::MainThreadLaneStartup
+        )
+    });
+
+    assert!(main_lane < admitted);
 
     let materialized = position(|operation| {
         matches!(

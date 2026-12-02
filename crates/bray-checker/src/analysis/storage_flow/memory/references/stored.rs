@@ -79,10 +79,12 @@ impl State {
         }).flat_map(value_subjects)
     }
 
-    pub(in crate::analysis::storage_flow) fn value_loans<'a>(&'a self, owner: &'a Target)
-        -> impl Iterator<Item = bray_bound_tree::BorrowCapabilityId> + 'a {
+    pub(in crate::analysis::storage_flow) fn value_loans<'a>(
+        &'a self, owner: &'a Target, mut present: impl FnMut(&Place) -> bool + 'a,
+    ) -> impl Iterator<Item = bray_bound_tree::BorrowCapabilityId> + 'a {
         super::slots::storage_subtree(&self.values, owner)
-            .filter(|(target, value)| !target.previous && !value.is_no_payload())
+            .filter(move |(target, value)| !target.previous && !value.is_no_payload()
+                && target.storage_path().is_none_or(&mut present))
             .flat_map(|(_, value)| value_subjects(value).filter_map(loan_subject))
     }
 

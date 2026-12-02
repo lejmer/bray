@@ -539,7 +539,7 @@ fn package_diagnostics_include_nested_unit_diagnostics() {
         "module app;\n",
         "func main()\n",
         "{\n",
-        "    let callable = lambda()\n",
+        "    let handler = lambda()\n",
         "    {\n",
         "        let value = 1;\n",
         "        let value = 2;\n",

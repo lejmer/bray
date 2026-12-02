@@ -1758,6 +1758,15 @@ macro_rules! runtime_role_catalog {
                 capabilities: [],
                 effects: [SelectTestEntry]
             }
+            TestExecutionConfiguration {
+                "Add the test host's native task callbacks before the host forms its execution.", "test_execution_configuration",
+                native: (TEST_EXECUTION_CONFIGURATION_SYMBOL = "bray_runtime_test_execution_configuration", [Pointer] -> Void),
+                call_hook: (),
+                compiler: C [Pointer] -> Void,
+                owner: TestHost, availability: Test, bootstrap: (), host_control: false,
+                capabilities: [],
+                effects: []
+            }
             StructuredShutdown {
                 "Shut runtime and product-host infrastructure down in checked order.", "structured_shutdown",
                 native: (STRUCTURED_SHUTDOWN_SYMBOL = "bray_runtime_structured_shutdown", [] -> U32),

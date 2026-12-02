@@ -168,7 +168,6 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
         operation: AnalysisOperationKind,
         ty: bray_symbols::TypeId,
         captures: Option<&[bray_symbols::TypeId]>,
-        inherited_tail: bool,
     ) -> Option<(Vec<bray_symbols::DependencyRequirement>, bool)> {
         if crate::representation::type_representation(self.request, ty)
             != Some(bray_compiler_known::RepresentationRole::Future)
@@ -203,12 +202,9 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
             None => vec![dependencies],
         };
 
-        // A receiver tail retains the callable's report dependencies, but owns
-        // collection after the source body hands off rather than within that body.
-        Some((
-            requirements,
-            operation.is_normal_cleanup() && !inherited_tail,
-        ))
+        // A receiver tail resolves its inactive futures in the source continuation.
+        // Its normal incidents return through the body's pending collection.
+        Some((requirements, operation.is_normal_cleanup()))
     }
 
     pub(super) fn retain_operation_reports(

@@ -115,6 +115,8 @@ impl Parser {
             BorrowPrefixPolicy::Allow => self.parse_implementation_borrow_prefix(&mut builder),
             BorrowPrefixPolicy::Disallow => {
                 if self.at(SyntaxKind::AmpersandToken) {
+                    self.report_unexpected_token(SyntaxKind::IdentifierToken);
+
                     self.recover_current_and_until_predicate(
                         &mut builder,
                         Parser::at_implementation_named_subject_or_boundary,
@@ -296,6 +298,32 @@ mod tests {
 
         assert_eq!(declaration.implementation_body().full_text(), "{}");
         assert!(result.diagnostics().is_empty());
+    }
+
+    #[test]
+    fn parser_reports_borrow_prefixes_on_inherent_implementation_subjects() {
+        let sources = source_store(["module main; impl &Point {}"]);
+        let result = parse_compilation_unit(&sources);
+
+        let source_unit = &result.syntax_tree().root().source_units()[0];
+
+        let declarations = source_unit
+            .inherent_implementation_declarations()
+            .collect::<Vec<_>>();
+
+        let [declaration] = declarations.as_slice() else {
+            panic!("expected one inherent implementation declaration: {declarations:?}");
+        };
+
+        assert_eq!(
+            declaration.implementation_subject().path().full_text(),
+            "Point "
+        );
+
+        assert_eq!(
+            parse_diagnostic_kinds(&result),
+            [DiagnosticKind::SyntaxExpectedToken]
+        );
     }
 
     #[test]

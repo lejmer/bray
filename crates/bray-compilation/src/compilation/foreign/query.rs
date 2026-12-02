@@ -926,6 +926,66 @@ trusted internal func flush() -> PlatformStatus
     }
 
     #[test]
+    fn replaceable_platform_service_bodies_publish_no_result_values() {
+        let compilation = compilation_with_platform_service(
+            r#"trusted module app;
+
+@layout(c)
+internal struct PlatformStatus
+{
+    category: u32;
+    reserved: u32;
+    native_code: i64;
+}
+
+@abi(c)
+trusted internal func flush() -> PlatformStatus
+{
+    return { category = 0, reserved = 0, native_code = 0 };
+}
+
+@abi(c)
+trusted internal func fixed() -> PlatformStatus
+{
+    return { category = 0, reserved = 0, native_code = 0 };
+}
+"#,
+            PlatformServiceRole::StandardOutputFlush,
+            "app.flush",
+        );
+
+        let context = compilation
+            .binding_context(&compilation.state.cancellation)
+            .unwrap_or_else(|error| panic!("platform binding context must build: {error:?}"));
+
+        let values = compilation
+            .semantic_value_store()
+            .unwrap_or_else(|error| panic!("semantic values must exist: {error:?}"));
+
+        let template = |name| {
+            let request = bray_symbols::SymbolQueryRequest::<
+                bray_symbols::CallableResultDependenciesQuery,
+            >::new(source_function(&compilation, name).into());
+
+            let dependencies =
+                bray_binder::SymbolQueryProvider::resolve_symbol_query(&context, request)
+                    .unwrap_or_else(|error| {
+                        panic!("{name} result dependencies must resolve: {error:?}")
+                    });
+
+            values.dependency_contract_template_data(*dependencies.value())
+        };
+
+        let replaceable = template("flush");
+        let fixed = template("fixed");
+
+        // A runtime provider can replace the service body, so callers cannot learn its result.
+        assert!(replaceable.captured_values().is_empty(), "{replaceable:#?}");
+        assert!(!fixed.captured_values().is_empty(), "{fixed:#?}");
+        assert_eq!(replaceable.effects(), fixed.effects());
+    }
+
+    #[test]
     fn platform_services_resolve_after_target_gates_remove_earlier_contributions() {
         let compilation = compilation_with_platform_service_sources(
             &[

@@ -300,3 +300,57 @@ fn construction_inputs_reject_nullable_extraction_and_scalar_coercion() {
         );
     }
 }
+
+#[test]
+fn construction_inputs_adapt_array_literals_to_their_field_types() {
+    let application = compilation(
+        r#"
+        module app;
+
+        struct Holder { indices: [usize; 2]; nested: [[u8; 2]; 1]; }
+
+        func main()
+        {
+            let holder = Holder { indices = [0, 1], nested = [[2, 3]] };
+        }
+        "#,
+    );
+
+    assert!(
+        application.check_diagnostics().is_empty(),
+        "{:?}",
+        application.check_diagnostics()
+    );
+
+    let selections = application
+        .semantic_selections(source_callable_body_key(&application))
+        .expect("fixture callable must have semantic selections");
+
+    // The literals take the field types, so the final selection needs no conversion.
+    assert!(selections.value().entries().iter().any(|entry| {
+        matches!(entry.selection(), SemanticSelection::Operation(SelectedOperation::Construction(construction))
+            if construction.inputs().iter().all(|input| matches!(input,
+                bray_bound_tree::SelectedConstructionInput::Explicit { conversion, .. }
+                    if conversion.target() == &bray_bound_tree::ConversionTarget::Identity)))
+    }));
+}
+
+#[test]
+fn construction_inputs_reject_typed_arrays_and_mismatched_array_literals() {
+    for value in ["values", "[0, 1, 2]", "[0.5, 1.5]"] {
+        let source = format!(
+            r#"
+            module app;
+            struct Holder {{ indices: [usize; 2]; }}
+            func main() {{ let values: [i32; 2] = [0, 1]; let holder = Holder {{ indices = {value} }}; }}
+        "#
+        );
+
+        let application = compilation(&source);
+
+        assert_goal_state_diagnostic_kind(
+            application.check_diagnostics(),
+            DiagnosticKind::CheckingIncompatibleCandidate,
+        );
+    }
+}

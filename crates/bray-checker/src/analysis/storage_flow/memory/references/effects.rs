@@ -129,7 +129,7 @@ impl State {
             return;
         };
 
-        if effects.contains(&Effect::Unknown) {
+        if effects.iter().any(|effect| matches!(effect, Effect::Unknown | Effect::Invocation { .. })) {
             self.invalidate(invalidation, DependencyMutationKind::Write);
         }
 
@@ -253,7 +253,7 @@ impl State {
                     &StorageInvalidation::unknown(),
                     DependencyMutationKind::Atomic,
                 ),
-                Effect::Unknown => {}
+                Effect::Unknown | Effect::Invocation { .. } => {}
                 Effect::Ambient | Effect::Atomic | Effect::UnboundedMutation { .. }
                 | Effect::CapturedCleanup { .. } => {
                     unreachable!("classified effects handled above")

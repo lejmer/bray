@@ -726,10 +726,15 @@ impl OperationEffects {
             _ => None,
         };
 
+        // An exit abandons the value it transfers, which its exit dependencies already
+        // describe. A propagation exit transfers its error, not the operation's normal
+        // result. Only an enclosing result region abandons its own accumulated value.
+        let region = abandoned.map(|(transfer, _)| transfer).filter(|transfer| *transfer != exit);
+
         (preserves_exit_value || abandoned.is_some()).then(|| self.exit_dependencies.get(&exit)).flatten()
             .into_iter().flatten().copied()
             .chain(abandoned.map(|(_, value)| BoundDependencySubject::Storage(value)))
-            .chain(abandoned.into_iter().flat_map(|(transfer, _)| self.retained_by(transfer.into())))
+            .chain(region.into_iter().flat_map(|transfer| self.retained_by(transfer.into())))
     }
 
     pub(in crate::analysis::liveness) fn failed_invocation_subjects(

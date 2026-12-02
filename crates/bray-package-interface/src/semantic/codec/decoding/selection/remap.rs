@@ -387,6 +387,8 @@ fn remap_dependency_contract(
             Ok(projections.into())
         },
         |_, ty| maps.type_id(ty),
+        |_, callable| maps.callable_instance_id(*callable),
+        |_, (subject, application)| Ok((maps.type_id(*subject)?, maps.trait_application_id(*application)?)),
     );
 
     let remap_binding = |(destination, value): &crate::InterfaceCapturedBinding| {

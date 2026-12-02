@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use bray_base::NonEmptySharedStr;
+use bray_runtime_model::ExecutionLaneRequirement;
 use bray_symbols::{CallableExecution, StaticStorageDuration};
 
 /// A retained static's lifecycle contribution to the final linked image.
@@ -12,7 +13,7 @@ pub struct NativeStatic {
     duration: StaticStorageDuration,
     dependencies: Arc<[[u8; 32]]>,
     cleanup_execution: Option<CallableExecution>,
-    requires_main_thread: bool,
+    cleanup_lanes: &'static [ExecutionLaneRequirement],
 }
 
 impl NativeStatic {
@@ -24,7 +25,7 @@ impl NativeStatic {
         duration: StaticStorageDuration,
         dependencies: impl IntoIterator<Item = [u8; 32]>,
         cleanup_execution: Option<CallableExecution>,
-        requires_main_thread: bool,
+        cleanup_lanes: impl IntoIterator<Item = ExecutionLaneRequirement>,
     ) -> Self {
         let mut dependencies = dependencies.into_iter().collect::<Vec<_>>();
 
@@ -38,7 +39,7 @@ impl NativeStatic {
             duration,
             dependencies: dependencies.into(),
             cleanup_execution,
-            requires_main_thread,
+            cleanup_lanes: ExecutionLaneRequirement::set(cleanup_lanes),
         }
     }
 
@@ -78,8 +79,8 @@ impl NativeStatic {
         self.cleanup_execution
     }
 
-    /// Returns whether cleanup must run on the main thread.
-    pub const fn requires_main_thread(&self) -> bool {
-        self.requires_main_thread
+    /// Returns the execution lanes that this static's cleanup can require, in canonical order.
+    pub const fn cleanup_lanes(&self) -> &'static [ExecutionLaneRequirement] {
+        self.cleanup_lanes
     }
 }

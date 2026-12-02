@@ -845,7 +845,7 @@ module example;
 
 func main()
 {
-    let callable = lambda(value: i32)
+    let handler = lambda(value: i32)
     {
         value;
     };

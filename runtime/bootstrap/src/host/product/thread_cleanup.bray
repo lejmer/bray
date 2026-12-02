@@ -174,7 +174,17 @@ trusted internal func leave_domain(pos identity: u64, pos key: usize, pos explic
         return current;
     }
 
-    let service = trusted domain_execution(key);
+    // A closing attachment cannot enter another execution. Synchronous statics
+    // clean directly on this exact thread, as for a product without an execution.
+    let service: NativeExecution? = if trusted needs_cleanup_execution(&cleanup)
+    {
+        yield trusted domain_execution(key);
+    }
+    else
+    {
+        yield none;
+    };
+
     let mut completed: bool = true;
 
     if let ?execution = service

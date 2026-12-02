@@ -15,7 +15,7 @@ fn declared_value_type_templates_publish_lazy_source_evidence_and_constraints() 
         "{\n",
         "    let local: [i32; count] = value;\n",
         "    const copy: [i32; count] = [0; count];\n",
-        "    let callable = lambda(item: [i32; count]) -> [i32; count]\n",
+        "    let handler = lambda(item: [i32; count]) -> [i32; count]\n",
         "    {\n",
         "        return item;\n",
         "    };\n",

@@ -559,6 +559,11 @@ impl InternState<'_> {
             |_, projections| self.convert_dependency_projections(projections, symbols)
                 .map_err(Some)?.map(std::sync::Arc::from).ok_or(None),
             |_, ty| self.type_id(ty).ok_or(None),
+            |_, callable| self.callable_instance_id(*callable).ok_or(None),
+            |_, (subject, application)| match (self.type_id(*subject), self.trait_application_id(*application)) {
+                (Some(subject), Some(application)) => Ok(bray_symbols::ImplementationRequirementKey::new(subject, application)),
+                _ => Err(None),
+            },
         )).collect::<Result<Vec<_>, _>>().map(Some).or_else(|error| match error {
             Some(error) => Err(error),
             None => Ok(None),

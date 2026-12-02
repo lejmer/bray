@@ -378,6 +378,11 @@ pub(super) fn compile_fixture(
 
     let mut command = Command::new(compiler);
 
+    // The driver compiles to scratch objects before linking. Keep them with the fixture outputs.
+    for variable in ["TMP", "TEMP", "TMPDIR"] {
+        command.env(variable, output);
+    }
+
     let runtime_directory = runtime
         .parent()
         .expect("published runtime metadata has its package directory");

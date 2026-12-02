@@ -53,7 +53,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             behavior = behavior.with_anonymous_unit(unit.clone());
         }
 
-        if let Some(expression) = self.request.view().expression(origin) {
+        // Lane requirements belong to the operation that drives the body, such as its await.
+        if let Some(expression) = self.request.view().expression(execution.expression().unwrap_or(origin)) {
             behavior = behavior.with_source(expression.origin().source_anchor());
         }
 
@@ -469,11 +470,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             &mut record,
         );
 
-        if operation.awaited_expression().is_some()
-            && reached
-                .producers
-                .values()
-                .any(|candidate| candidate.entry.pending_execution)
+        // Await and start both begin the body, so its admission is no longer an inactive
+        // frame's. Later effects, including the started task's own, keep its entry evidence.
+        if reached
+            .producers
+            .values()
+            .any(|candidate| candidate.entry.pending_execution)
         {
             for candidate in Arc::make_mut(&mut reached)
                 .producers

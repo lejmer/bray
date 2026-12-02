@@ -4,7 +4,7 @@ use bray_codegen::CodegenFailure;
 use bray_ir::MirRuntimeReference;
 use bray_runtime_interface::{RuntimeAbiRole, RuntimeCapability};
 use inkwell::IntPredicate;
-use inkwell::values::{IntValue, StructValue};
+use inkwell::values::{BasicValueEnum, IntValue};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) fn initialize_host_runtime(
@@ -12,9 +12,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         runtime: MirRuntimeReference,
     ) -> Result<(), CodegenFailure> {
         let returned = if runtime.role() == RuntimeAbiRole::MainThreadLaneStartup {
-            let configuration = self.execution_configuration();
+            let configuration = self.execution_configuration()?;
 
-            self.invoke_native_runtime(runtime, &[configuration.into()])?
+            self.invoke_native_runtime(runtime, &[configuration])?
         } else {
             self.invoke_native_runtime(runtime, &[])?
         };
@@ -26,7 +26,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.require_initialization(status)
     }
 
-    fn execution_configuration(&self) -> StructValue<'context> {
+    fn execution_configuration(&self) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let bray_ir::MirUnitKind::ExecutableHost(host) = self.unit.kind() else {
             panic!("runtime initialization belongs to an executable host");
         };
@@ -67,17 +67,41 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 }
             });
 
-        crate::native::runtime_configuration_type(context, self.request.target())
-            .const_named_struct(&[
-                usize.const_int(capacity, false).into(),
-                usize.const_all_ones().into(),
-                context.i32_type().const_int(capabilities, false).into(),
-                pointer.into(),
-                pointer.into(),
-                pointer.into(),
-                usize.const_zero().into(),
-                usize.const_zero().into(),
-            ])
+        let configuration_type =
+            crate::native::runtime_configuration_type(context, self.request.target());
+
+        let configuration = configuration_type.const_named_struct(&[
+            usize.const_int(capacity, false).into(),
+            usize.const_all_ones().into(),
+            context.i32_type().const_int(capabilities, false).into(),
+            pointer.into(),
+            pointer.into(),
+            pointer.into(),
+            usize.const_zero().into(),
+            usize.const_zero().into(),
+        ]);
+
+        let role = RuntimeAbiRole::TestExecutionConfiguration;
+
+        if !host.requirements().requires_role(role) {
+            return Ok(configuration.into());
+        }
+
+        // The test adapter adds the native task callbacks that carry each root's
+        // capture sinks and cancellation into its child tasks.
+        let slot = self.allocate_temporary(configuration_type, "runtime.configuration")?;
+
+        llvm(self.builder.build_store(slot, configuration))?;
+
+        self.invoke_native_runtime(
+            MirRuntimeReference::new(role, self.unit.target().runtime_abi()),
+            &[slot.into()],
+        )?;
+
+        llvm(
+            self.builder
+                .build_load(configuration_type, slot, "runtime.configuration"),
+        )
     }
 
     fn require_initialization(&mut self, status: IntValue<'context>) -> Result<(), CodegenFailure> {

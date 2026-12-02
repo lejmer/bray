@@ -2,10 +2,23 @@ trusted module application;
 
 using core.memory;
 
-trusted func main()
-    uses(raw_memory)
+struct Token
 {
-    let pointer = core.memory.null<u8>();
+    value: u8;
+}
 
-    _ = trusted core.memory.read<u8>(pointer);
+trusted func main()
+    uses(raw_memory, unchecked_init)
+{
+    let mut token = Token
+    {
+        value = 1
+    };
+
+    let pointer = core.memory.address_of_mut<Token>(&mut token);
+    let moved = trusted core.memory.read<Token>(pointer);
+
+    _ = trusted core.memory.read<Token>(pointer);
+
+    trusted core.memory.write<Token>(pointer, moved);
 }

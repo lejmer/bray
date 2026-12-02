@@ -257,6 +257,33 @@ trusted internal func clean_statics(pos cleanup: &mut PendingCleanup)
     }
 }
 
+// Only an admitted asynchronous finalizer needs the product's cleanup execution.
+trusted internal func needs_cleanup_execution(pos cleanup: &PendingCleanup) -> bool
+    executes(pure, total)
+    uses(raw_memory)
+{
+    if let ?statics = cleanup.statics
+    {
+        let entries = trusted std.memory.initialized_slice<StaticOwner>(&statics);
+        let mut index: usize = 0;
+
+        while index < entries.length()
+        {
+            if let Product(owner) = entries[index]
+            {
+                if owner.source && owner.finalization matches Asynchronous(_, _, _)
+                {
+                    return true;
+                }
+            }
+
+            index += 1;
+        }
+    }
+
+    return false;
+}
+
 @abi(c)
 trusted internal func cleanup_continuation(pos context: usize) -> u32
     requires(trusted native_host())

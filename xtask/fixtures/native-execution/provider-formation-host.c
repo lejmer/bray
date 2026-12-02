@@ -26,7 +26,7 @@ static void verify_rejected_bindings(const product_host_descriptor* descriptor, 
 {
     provider_binding binding =
     {
-        2, 1, &provider_host_domain, {(uintptr_t)owner, &provider_host_callbacks}, NULL, 0
+        1, 1, &provider_host_domain, {(uintptr_t)owner, &provider_host_callbacks}, NULL, 0
     };
     provider_observation rejected = {0};
 
@@ -34,10 +34,10 @@ static void verify_rejected_bindings(const product_host_descriptor* descriptor, 
     assert(descriptor->provider->form((uintptr_t)descriptor, &binding, &rejected) == 0);
     assert(rejected.observation.status == 3);
     binding.services = 1;
-    binding.version = 1;
+    binding.version = 2;
     assert(descriptor->provider->form((uintptr_t)descriptor, &binding, &rejected) == 0);
     assert(rejected.observation.status == 3);
-    binding.version = 3;
+    binding.version = 1;
     binding.domain = NULL;
     assert(descriptor->provider->form((uintptr_t)descriptor, &binding, &rejected) == 0);
     assert(rejected.observation.status == 3);
@@ -99,7 +99,7 @@ static provider_handle concurrent_formation(const product_host_descriptor* descr
 {
     provider_binding binding =
     {
-        2, 1, &provider_host_domain, {(uintptr_t)owner, &provider_host_callbacks}, NULL, 0
+        1, 1, &provider_host_domain, {(uintptr_t)owner, &provider_host_callbacks}, NULL, 0
     };
     formation_context contexts[4] = {0};
 
@@ -158,7 +158,7 @@ static void verify_two_loads(const char* first_path, const char* second_path)
     provider_handle first_handle = concurrent_formation(first, &first_owner);
     provider_binding second_binding =
     {
-        2, 1, &provider_host_domain, {(uintptr_t)&second_owner, &provider_host_callbacks}, &first_handle, 1
+        1, 1, &provider_host_domain, {(uintptr_t)&second_owner, &provider_host_callbacks}, &first_handle, 1
     };
     provider_observation second_formed = {0};
 
@@ -168,7 +168,7 @@ static void verify_two_loads(const char* first_path, const char* second_path)
     // A new edge cannot rebind an existing activation into a dynamic cycle.
     provider_binding cycle =
     {
-        2, 1, &provider_host_domain, {(uintptr_t)&first_owner, &provider_host_callbacks}, &second_formed.handle, 1
+        1, 1, &provider_host_domain, {(uintptr_t)&first_owner, &provider_host_callbacks}, &second_formed.handle, 1
     };
     provider_observation rejected = {0};
 
@@ -180,7 +180,7 @@ static void verify_two_loads(const char* first_path, const char* second_path)
     product_host_descriptor alias = *first;
     provider_binding alias_binding =
     {
-        2, 1, &provider_host_domain, {(uintptr_t)&first_owner, &provider_host_callbacks}, NULL, 0
+        1, 1, &provider_host_domain, {(uintptr_t)&first_owner, &provider_host_callbacks}, NULL, 0
     };
 
     assert(first->provider->form((uintptr_t)&alias, &alias_binding, &rejected) == 0);
@@ -246,7 +246,7 @@ static static_host_entry invalid_second_static(size_t ordinal)
 {
     static_host_entry entry = {0};
 
-    entry.abi_version = ordinal == 0 ? 3 : 0;
+    entry.abi_version = ordinal == 0 ? 1 : 0;
     entry.identity.bytes[0] = (uint8_t)(ordinal + 1);
     entry.order = ordinal;
     entry.access = fake_access;
@@ -302,7 +302,7 @@ static void verify_failed_formation_and_retirement_race(const char* path)
     provider_host_owner owner = {library, ATOMIC_VAR_INIT(1), (uintptr_t)&descriptor, 0, NULL};
     provider_binding binding =
     {
-        2, 1, &provider_host_domain, {(uintptr_t)&owner, &provider_host_callbacks}, NULL, 0
+        1, 1, &provider_host_domain, {(uintptr_t)&owner, &provider_host_callbacks}, NULL, 0
     };
     provider_observation failed = {0};
 
@@ -381,7 +381,7 @@ static void verify_bound_domain_export(const char* path)
     provider_host_owner owner = {library, ATOMIC_VAR_INIT(1), (uintptr_t)descriptor, 0, NULL};
     provider_binding binding =
     {
-        2, 1, &provider_host_domain, {(uintptr_t)&owner, &provider_host_callbacks}, NULL, 0
+        1, 1, &provider_host_domain, {(uintptr_t)&owner, &provider_host_callbacks}, NULL, 0
     };
     provider_observation formed = {0};
 

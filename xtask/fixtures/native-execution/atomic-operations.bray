@@ -2,6 +2,7 @@ trusted module application;
 
 using core.atomic;
 using core.memory;
+using core.target;
 
 @copy
 @layout(transparent)

@@ -1269,6 +1269,356 @@ fn assert_frame_admission_retains_capture(source: &str) {
 }
 
 #[test]
+fn failed_finalizer_owner_is_destroyed_before_the_abandoned_result() {
+    // A local finalizer panics after the returned value was produced. The failed owner
+    // completes its destruction before cleanup reaches the undelivered result.
+    let compilation = compilation(
+        r#"
+        module app;
+        struct Guard
+        {
+            fail: bool = false;
+
+            finalize()
+            {
+                if self.fail
+                {
+                    panic("old finalizer");
+                }
+            }
+
+            destruct() {}
+        }
+        func pending(pos fail: bool) -> Guard
+        {
+            let local: Guard = Guard { fail = fail };
+
+            return Guard {};
+        }
+        "#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+    let lowered = compilation
+        .lowered_unit(source_function_body_key(&compilation, "pending"))
+        .expect("pending return must lower");
+
+    let mir = lowered_mir(&lowered);
+
+    let storages = |kind: bray_ir::MirStorageKind| {
+        mir.storages_with_ids()
+            .filter(|(_, storage)| *storage.kind() == kind)
+            .map(|(id, _)| id)
+            .collect::<Vec<_>>()
+    };
+
+    let destroyed = |storage| mir.operations().iter().any(|operation| {
+        matches!(operation.kind(), MirOperationKind::Destroy { place, .. } if place.storage() == storage)
+    });
+
+    let [local] = storages(bray_ir::MirStorageKind::Local).into_iter().filter(|storage| destroyed(*storage))
+        .collect::<Vec<_>>()[..]
+    else {
+        panic!("fixture has one local owner: {mir:?}");
+    };
+
+    // Each returned value storage holds the produced result until delivery.
+    let results = storages(bray_ir::MirStorageKind::Return);
+
+    // Cancellation broadcast precedes lifecycle resolution, so only resolution steps order owners.
+    let touches = |operation: &bray_ir::MirOperation, storages: &[bray_ir::MirStorageId]| match operation.kind() {
+        MirOperationKind::Borrow { place, .. }
+        | MirOperationKind::Destroy { place, .. }
+        | MirOperationKind::Cleanup { phase: bray_ir::MirCleanupPhase::LifecycleResolution, place, .. } => {
+            storages.contains(&place.storage())
+        }
+        _ => false,
+    };
+
+    let operations = |block: &bray_ir::MirBlock| {
+        block.operations().iter().filter_map(|operation| mir.operation(*operation)).collect::<Vec<_>>()
+    };
+
+    // The first cleanup reached after the local finalizer panics on the return route.
+    let first_cleanup = |start| {
+        let mut pending = vec![start];
+        let mut visited = BTreeSet::new();
+
+        while let Some(id) = pending.pop() {
+            if !visited.insert(id) {
+                continue;
+            }
+
+            let block = mir.block(id).expect("successor belongs to the unit");
+
+            for operation in operations(block) {
+                if matches!(operation.kind(), MirOperationKind::Destroy { place, .. } if place.storage() == local) {
+                    return Some(local);
+                }
+
+                if touches(operation, &results) {
+                    return Some(results[0]);
+                }
+            }
+
+            let mut successors = Vec::new();
+
+            block.terminator().kind().for_each_successor(|successor| successors.push(successor));
+            pending.extend(successors.into_iter().rev());
+        }
+
+        None
+    };
+
+    let routes = mir
+        .blocks()
+        .iter()
+        .filter(|block| {
+            let operations = operations(block);
+
+            operations.iter().any(|operation| touches(operation, &[local]))
+                && matches!(operations.last().map(|operation| operation.kind()), Some(MirOperationKind::Call(call)) if call.is_cleanup())
+        })
+        .filter_map(|block| match block.terminator().kind() {
+            MirTerminatorKind::CheckCallOutcome { panicked, .. } => first_cleanup(panicked.target()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert!(routes.contains(&local), "{mir:?}");
+    assert!(!routes.contains(&results[0]), "{mir:?}");
+}
+
+#[test]
+fn finalizer_cleanup_keeps_the_cancellation_its_body_can_enter() {
+    // The finalizer signature carries no checked body behavior. Its body forwards a
+    // cancelled run, so both replacement and scope-exit cleanup retain that route.
+    let compilation = compilation(
+        r#"
+        module app;
+        struct Guard
+        {
+            cancel: bool = false;
+
+            finalize()
+            {
+                if self.cancel
+                {
+                    let outcome: RunResult<unit> = Cancelled;
+
+                    try outcome;
+                }
+            }
+        }
+        func replace()
+        {
+            let mut value: Guard = Guard { cancel = true };
+
+            value = Guard {};
+        }
+        "#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+    let lowered = compilation
+        .lowered_unit(source_function_body_key(&compilation, "replace"))
+        .expect("replacement must lower");
+
+    let mir = lowered_mir(&lowered);
+
+    let cancellations = mir
+        .blocks()
+        .iter()
+        .filter(|block| {
+            block.operations().last().and_then(|operation| mir.operation(*operation)).is_some_and(
+                |operation| matches!(operation.kind(), MirOperationKind::Call(call) if call.is_cleanup()),
+            )
+        })
+        .filter_map(|block| match block.terminator().kind() {
+            MirTerminatorKind::CheckCallOutcome { cancelled, .. } => mir.block(cancelled.target()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(cancellations.len(), 2, "{mir:?}");
+
+    assert!(
+        cancellations
+            .iter()
+            .all(|block| !matches!(block.terminator().kind(), MirTerminatorKind::Unreachable)),
+        "{mir:?}"
+    );
+}
+
+#[test]
+fn caught_replacement_lowers_cancellation_only_on_checked_routes() {
+    // The old value finalizer panics or cancels only when its flags are set. A known clear
+    // cancellation flag leaves only the panic route, which stops at the catch. The checker
+    // then plans no cleanup for the scopes outside the catch on this exit.
+    let compilation = compilation(
+        r#"
+        module app;
+        struct Guard
+        {
+            cancel: bool = false;
+            fail: bool = false;
+
+            finalize()
+            {
+                if self.fail
+                {
+                    panic("old value finalizer");
+                }
+
+                if self.cancel
+                {
+                    let outcome: RunResult<unit> = Cancelled;
+
+                    try outcome;
+                }
+            }
+        }
+        struct Slot { mut value: Guard; }
+        func replace(pos cancel: bool)
+        {
+            let mut slot: Slot = Slot { value = Guard { cancel = cancel, fail = true } };
+
+            let caught: Result<unit, PanicReport> = catch
+            {
+                slot.value = Guard {};
+
+                yield unit;
+            };
+        }
+        func replace_clear()
+        {
+            let mut slot: Slot = Slot { value = Guard { fail = true } };
+
+            let caught: Result<unit, PanicReport> = catch
+            {
+                slot.value = Guard {};
+
+                yield unit;
+            };
+        }
+        "#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+    for (name, cancels) in [("replace", true), ("replace_clear", false)] {
+        let lowered = compilation
+            .lowered_unit(source_function_body_key(&compilation, name))
+            .unwrap_or_else(|error| panic!("{name} must lower: {error:?}"));
+
+        let propagates = lowered_mir(&lowered).blocks().iter().any(|block| {
+            matches!(block.terminator().kind(), MirTerminatorKind::PropagateCancellation { .. })
+        });
+
+        assert_eq!(propagates, cancels, "{name}");
+    }
+}
+
+#[test]
+fn caught_construction_lowers_only_its_checked_failure_routes() {
+    // The constructor's contract reports only panics. Its panic stops at the catch, so the
+    // checker plans no cleanup for the function body on this exit.
+    let compilation = compilation(
+        r#"
+        module app;
+        union Failure { Invalid; }
+        struct Resource
+        {
+            internal mut owned: bool;
+
+            construct(pos succeed: bool) -> Result<Self, Failure>
+            {
+                if !succeed { return Error(Failure.Invalid); }
+
+                return Ok({ owned = true });
+            }
+
+            predicate complete(value: &Resource) = !value.owned;
+
+            finalize() -> Result<unit, Failure>
+                ensures(result matches Error(_) || Resource.complete(value = &self))
+                when(Resource.complete(value = &self)) { executes(pure, total) ensures(result matches Ok(_)) }
+            {
+                return release(&mut self);
+            }
+
+            mut func close() -> Result<unit, Failure>
+                ensures(result matches Error(_) || Resource.complete(value = &self))
+            {
+                return release(&mut self);
+            }
+        }
+        func release(pos resource: &mut Resource) -> Result<unit, Failure>
+            ensures(result matches Error(_) || Resource.complete(value = &resource))
+            when(Resource.complete(value = &resource)) { executes(pure, total) ensures(result matches Ok(_)) }
+        {
+            if !resource.owned { return Ok(unit); }
+
+            resource.owned = false;
+
+            return Ok(unit);
+        }
+        func accept<T>(pos result: Result<T, Failure>) -> T
+            when(result matches Error(_)) { ensures(false) }
+        {
+            match consume result
+            {
+                case Ok(value) { return value; }
+                case Error(_) { panic("expected Ok"); }
+            }
+        }
+        func create()
+        {
+            let caught: Result<i32, PanicReport> = catch
+            {
+                let mut owner: Resource = accept<Resource>(Resource(succeed = true));
+                accept<unit>(owner.close());
+
+                yield 1;
+            };
+        }
+        "#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+    let key = source_function_body_key(&compilation, "create");
+    let selections = compilation.semantic_selections(key.clone()).expect("creation selection");
+
+    let construction = selections.value().entries().iter().find_map(|entry| match entry.selection() {
+        bray_bound_tree::SemanticSelection::Call(call) if matches!(call.target(),
+            bray_bound_tree::BoundCallableTarget::Declaration(instance)
+                if matches!(instance.definition().callable_symbol(), bray_symbols::CallableSymbolId::Constructor(_))) =>
+            Some(entry.expression()),
+        _ => None,
+    }).expect("fixture has a selected construction");
+
+    let flow = compilation.storage_flow(key.clone()).expect("creation has checked storage flow");
+
+    assert!(flow.value().invocation_can_fail(construction.into(), bray_symbols::DependencyFailureKind::Panic));
+    assert!(!flow.value().invocation_can_fail(construction.into(), bray_symbols::DependencyFailureKind::Cancellation));
+
+    compilation
+        .lowered_unit(key)
+        .expect("the construction lowers its caught panic without a cancellation route");
+}
+
+#[test]
 fn inactive_frame_cancellation_cleans_captures_without_entering_body() {
     let compilation = compilation(
         r#"
@@ -2938,6 +3288,211 @@ fn destructor_receiver_cleanup_uses_the_consuming_context() {
 }
 
 #[test]
+fn destructor_receiver_tail_collects_inactive_future_incidents() {
+    let application = compilation(
+        r#"
+        module app;
+        async func body() {}
+        struct Holder
+        {
+            pending: Future<unit>;
+            destruct()
+            {
+            }
+        }
+        async func root(pos holder: Holder)
+        {
+        }
+    "#,
+    );
+
+    assert!(
+        !application.check_diagnostics().has_errors(),
+        "{:?}",
+        application.check_diagnostics()
+    );
+
+    let key = application
+        .declared_unit_keys_for_test()
+        .expect("fixture declarations must resolve their units")
+        .into_iter()
+        .find(|key| {
+            key.kind() == BoundUnitKind::CallableBody
+                && key.declared_owner().kind() == bray_symbols::SymbolKind::Destructor
+        })
+        .expect("fixture declares one destructor");
+
+    let body = application
+        .body_semantics_with_cancellation(key.clone(), &crate::CancellationToken::new())
+        .expect("fixture destructor must check");
+
+    // The source continuation resolves the future after the body hands off.
+    // Its normal incidents need the body's pending collection.
+    assert!(
+        body.result()
+            .value()
+            .storage_flow()
+            .has_report_collection(None)
+    );
+
+    let lowered = application
+        .lowered_unit(key)
+        .expect("fixture destructor must lower successfully");
+
+    let mir = lowered_mir(&lowered);
+
+    assert!(mir.is_valid());
+
+    assert!(
+        mir.blocks().iter().any(|block| matches!(
+            block.terminator().kind(),
+            MirTerminatorKind::Return {
+                report: Some(_),
+                ..
+            }
+        )),
+        "the receiver tail returns its incidents to the consuming caller"
+    );
+}
+
+#[test]
+fn destructor_receiver_tail_resolves_inactive_futures_as_structural_disposal() {
+    let application = compilation(
+        r#"
+        module app;
+        async func body() {}
+        struct Holder
+        {
+            pending: Future<unit>;
+            destruct()
+            {
+            }
+        }
+        async func root(pos holder: Holder)
+        {
+        }
+    "#,
+    );
+
+    assert!(
+        !application.check_diagnostics().has_errors(),
+        "{:?}",
+        application.check_diagnostics()
+    );
+
+    let key = application
+        .declared_unit_keys_for_test()
+        .expect("fixture declarations must resolve their units")
+        .into_iter()
+        .find(|key| {
+            key.kind() == BoundUnitKind::CallableBody
+                && key.declared_owner().kind() == bray_symbols::SymbolKind::Destructor
+        })
+        .expect("fixture declares one destructor");
+
+    let lowered = application
+        .lowered_unit(key)
+        .expect("fixture destructor must lower successfully");
+
+    let mir = lowered_mir(&lowered);
+
+    let receiver = mir
+        .storages_with_ids()
+        .find_map(|(id, storage)| {
+            matches!(
+                storage.kind(),
+                bray_ir::MirStorageKind::BorrowedParameter(0)
+            )
+            .then_some(id)
+        })
+        .expect("the consuming body borrows the caller's receiver storage");
+
+    let tail = |place: &bray_ir::MirPlace| place.storage() == receiver;
+
+    // The ordinary tail resolves the inactive future directly. Only abandonment
+    // destroys it after quiescence has retained its captures.
+    assert!(mir.operations().iter().any(|operation| matches!(
+        operation.kind(),
+        MirOperationKind::Async(bray_ir::MirAsyncOperation::ResolveInactiveFrame {
+            frame: bray_ir::MirOperand::Move(place),
+            ..
+        }) if tail(place)
+    )));
+
+    assert!(!mir.operations().iter().any(|operation| matches!(
+        operation.kind(),
+        MirOperationKind::Cleanup {
+            phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+            place,
+            ..
+        } if tail(place)
+    )));
+
+    assert!(mir.operations().iter().any(|operation| matches!(
+        operation.kind(),
+        MirOperationKind::Destroy {
+            place,
+            abandoned: Some(bray_ir::MirOperand::Immediate {
+                value: bray_ir::MirImmediateValue::Boolean(true),
+                ..
+            }),
+            ..
+        } if tail(place)
+    )));
+}
+
+#[test]
+fn destructor_receiver_inactive_futures_resolve_at_synchronous_ownership_ends() {
+    // A generic destructor body cannot collect incidents for a future that
+    // its substitution supplies, so only the concrete receiver tail is admitted.
+    for (owner, valid) in [("Holder", true), ("Generic<Future<unit>>", false)] {
+        let application = compilation(&format!(
+            r#"
+            module app;
+            async func body() {{}}
+            struct Holder
+            {{
+                pending: Future<unit>;
+                destruct()
+                {{
+                }}
+            }}
+            struct Generic<T>
+            {{
+                pending: T;
+                destruct()
+                {{
+                }}
+            }}
+            func main()
+            {{
+                let owner: {owner} = {{ pending = body() }};
+            }}
+        "#
+        ));
+
+        if valid {
+            assert!(
+                !application.check_diagnostics().has_errors(),
+                "{owner}: {:?}",
+                application.check_diagnostics()
+            );
+
+            let lowered = application
+                .lowered_unit(source_function_body_key(&application, "main"))
+                .expect("fixture callable must lower successfully");
+
+            assert!(lowered_mir(&lowered).is_valid());
+        } else {
+            bray_testing::assert_goal_state_diagnostic_kind(
+                application.check_diagnostics(),
+                bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+            );
+        }
+    }
+}
+
+#[test]
 fn destructor_receiver_cleanup_excludes_consumed_parts_and_preserves_local_context() {
     for (finalizer, valid) in [
         ("async finalize() executes(pure, total) {}", true),
@@ -3084,11 +3639,16 @@ fn destructor_receiver_tail_retains_normal_completion() {
             true,
         ),
     ] {
+        // The child keeps a receiver tail whose own cleanup reports nothing.
         let source = r#"
         module app;
+        struct Child
+        {
+            finalize() {}
+        }
         struct Owner
         {
-            pending: Future<unit>;
+            child: Child;
             ExtraFields
             destruct()
             {

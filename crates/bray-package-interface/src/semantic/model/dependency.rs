@@ -318,6 +318,7 @@ pub type InterfaceCapturedCallable = bray_symbols::CapturedCallable<crate::Inter
 /// Portable effect with interface-local subject, projection and type identities.
 pub type InterfaceStorageEffect = bray_symbols::DependencyStorageEffect<
     InterfaceDependencySubject, InterfaceDependencyProjection, crate::InterfaceTypeId,
+    super::InterfaceCallableInstanceId, (crate::InterfaceTypeId, super::InterfaceTraitApplicationId),
 >;
 
 /// Guarded normal values and ownership using interface-local identities.

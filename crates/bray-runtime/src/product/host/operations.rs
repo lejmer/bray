@@ -1601,6 +1601,47 @@ mod tests {
     }
 
     #[test]
+    fn attachment_exit_cleans_synchronous_thread_statics_of_an_asynchronous_product() {
+        let _isolation = crate::native::test_runtime_isolation();
+
+        THREAD_CLEANUP_ORDER.set(0);
+
+        let descriptor = Box::leak(Box::new(
+            NativeProductHostDescriptor::new(
+                NativeProductIdentity::new([98; 32]),
+                thread_order_entry,
+                2,
+            )
+            .with_execution(
+                crate::native::implementation::bray_runtime_product_execution_provider,
+                true,
+            ),
+        ));
+
+        let scope = crate::bootstrap::RuntimeThreadScope::enter().expect("attachment enters");
+
+        let registration = NativeThreadStaticCleanupRegistration::new(
+            descriptor,
+            NativeStaticIdentity::new([11; 32]),
+            detach_thread_static,
+            finalizer(first_thread_cleanup),
+            no_cleanup,
+            detach_thread_static,
+        );
+
+        assert!(register_thread_static(&registration).is_success());
+
+        // The closing attachment cleans this domain without entering the product's execution.
+        assert_eq!(scope.finish(), 0);
+        assert_eq!(THREAD_CLEANUP_ORDER.get(), 1);
+
+        assert_eq!(
+            control(descriptor, NativeProductHostOperation::CLOSE).status(),
+            NativeProductHostStatus::CLOSED
+        );
+    }
+
+    #[test]
     fn finishing_root_drains_implicit_thread_statics_once() {
         THREAD_CLEANUP_ORDER.set(0);
 

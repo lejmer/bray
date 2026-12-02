@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_codegen::{CodegenMappings, CodegenOptions, CodegenTarget, CodegenUnit};
@@ -22,7 +22,10 @@ pub struct NativeProductPlan {
     pub(super) mappings: Arc<[CodegenMappings]>,
     pub(super) static_instances: Arc<[bray_codegen::CodegenStaticInstanceKey]>,
     pub(super) product_host: Option<bray_codegen::CodegenProductHostMapping>,
-    pub(super) native_main_thread: BTreeSet<bray_codegen::CodegenInstanceKey>,
+    pub(super) native_lanes: BTreeMap<
+        bray_codegen::CodegenInstanceKey,
+        &'static [bray_runtime_interface::ExecutionLaneRequirement],
+    >,
     pub(super) native_statics: Arc<[bray_native_artifact::NativeStatic]>,
     pub(super) selected_native: Arc<[super::reuse::SelectedNativePayload]>,
 }
@@ -88,11 +91,12 @@ impl NativeProductPlan {
         &self.selected_native
     }
 
-    pub(in crate::compilation) fn native_requires_main_thread(
+    /// Returns the execution lanes that a published native callable can require.
+    pub(in crate::compilation) fn native_lane_requirements(
         &self,
         instance: &bray_codegen::CodegenInstanceKey,
-    ) -> bool {
-        self.native_main_thread.contains(instance)
+    ) -> &'static [bray_runtime_interface::ExecutionLaneRequirement] {
+        self.native_lanes.get(instance).copied().unwrap_or_default()
     }
 
     pub(in crate::compilation) fn native_statics(&self) -> &[bray_native_artifact::NativeStatic] {

@@ -5,11 +5,8 @@
 
 #if defined(_WIN32)
 #include <windows.h>
-typedef HMODULE native_library;
 #else
-#include <dlfcn.h>
 #include <pthread.h>
-typedef void* native_library;
 #endif
 
 typedef struct
@@ -20,24 +17,6 @@ typedef struct
     uintptr_t other_address;
     int result;
 } thread_context;
-
-static native_library open_library(const char* path)
-{
-#if defined(_WIN32)
-    return LoadLibraryA(path);
-#else
-    return dlopen(path, RTLD_NOW | RTLD_LOCAL);
-#endif
-}
-
-static void* find_symbol(native_library library, const char* name)
-{
-#if defined(_WIN32)
-    return (void*)GetProcAddress(library, name);
-#else
-    return dlsym(library, name);
-#endif
-}
 
 static int observation_is(product_host_observation observation, uint32_t status, uint32_t state)
 {
@@ -262,7 +241,7 @@ static int exercise_host(
 
     if (
         !observation_is(formed, 0, 1) ||
-        descriptor->abi_version != 3
+        descriptor->abi_version != 1
     )
         return 40;
 
@@ -285,7 +264,7 @@ static int exercise_host(
         const static_host_entry* entry = &entry_value;
 
         if (
-            entry->abi_version != 3 ||
+            entry->abi_version != 1 ||
             entry->order != index
         )
             return 43;
@@ -461,20 +440,20 @@ int main(int argument_count, char** arguments)
             return 77;
     }
 
-    native_library first_library = open_library(arguments[1]);
-    native_library second_library = open_library(arguments[2]);
+    void* first_library = provider_host_open(arguments[1]);
+    void* second_library = provider_host_open(arguments[2]);
 
     if (first_library == NULL || second_library == NULL || first_library == second_library)
         return 61;
 
     product_host_control first_control =
-        (product_host_control)find_symbol(first_library, arguments[3]);
+        (product_host_control)provider_host_symbol(first_library, arguments[3]);
     product_host_control second_control =
-        (product_host_control)find_symbol(second_library, arguments[3]);
+        (product_host_control)provider_host_symbol(second_library, arguments[3]);
     const product_host_descriptor* first_descriptor =
-        (const product_host_descriptor*)find_symbol(first_library, arguments[4]);
+        (const product_host_descriptor*)provider_host_symbol(first_library, arguments[4]);
     const product_host_descriptor* second_descriptor =
-        (const product_host_descriptor*)find_symbol(second_library, arguments[4]);
+        (const product_host_descriptor*)provider_host_symbol(second_library, arguments[4]);
 
     if (
         first_control == NULL ||
@@ -486,8 +465,8 @@ int main(int argument_count, char** arguments)
         return 62;
 
     if (
-        find_symbol(first_library, arguments[5]) != NULL ||
-        find_symbol(second_library, arguments[5]) != NULL
+        provider_host_symbol(first_library, arguments[5]) != NULL ||
+        provider_host_symbol(second_library, arguments[5]) != NULL
     )
         return 68;
 
@@ -497,12 +476,12 @@ int main(int argument_count, char** arguments)
     provider_host_owner second_owner = {second_library, ATOMIC_VAR_INIT(1), (uintptr_t)second_descriptor, 0};
     provider_binding first_binding =
     {
-        2, 3, &provider_host_domain,
+        1, 3, &provider_host_domain,
         {(uintptr_t)&first_owner, &provider_host_callbacks}, NULL, 0
     };
     provider_binding second_binding =
     {
-        2, 3, &provider_host_domain,
+        1, 3, &provider_host_domain,
         {(uintptr_t)&second_owner, &provider_host_callbacks}, NULL, 0
     };
     provider_observation first_formed = {0};
@@ -536,7 +515,7 @@ int main(int argument_count, char** arguments)
     if (scoped_thread_result != 0)
         return scoped_thread_result;
 
-    int32_t (*probe)(int32_t) = (int32_t (*)(int32_t))find_symbol(first_library, arguments[8]);
+    int32_t (*probe)(int32_t) = (int32_t (*)(int32_t))provider_host_symbol(first_library, arguments[8]);
 
     /* Check the C ABI parameter and result through the formed product entry. */
     if (probe == NULL || probe(42) != 42 || probe(-17) != -17 || probe(1234567) != 1234567)

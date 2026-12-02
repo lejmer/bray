@@ -6,7 +6,7 @@ mod unselected;
 #[cfg(feature = "test-output")]
 pub(crate) use selected::record_cleanup_failure;
 #[cfg(feature = "test-output")]
-pub use selected::{NativeHostCallbacks, register_host_callbacks};
+pub use selected::{NativeHostCallbacks, configure_test_execution, register_host_callbacks};
 #[cfg(feature = "test-output")]
 pub(super) use selected::{
     active, finish, record_outcome, record_report, record_returned_error, register_timeout,

@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use bray_runtime_interface::ExecutionLaneRequirement;
 use bray_symbols::{
     ForeignCallableDirection, InterfaceSymbolId, NativeLinkRequirement, NativeSymbolContract,
     StaticStorageDuration,
@@ -178,7 +179,7 @@ pub struct InterfaceNativeBinding {
     producer_options: bray_codegen::CodegenOptions,
     unit: [u8; 32],
     symbol: bray_base::NonEmptySharedStr,
-    requires_main_thread: bool,
+    lane_requirements: &'static [ExecutionLaneRequirement],
 }
 
 impl InterfaceNativeBinding {
@@ -196,20 +197,24 @@ impl InterfaceNativeBinding {
             producer_options,
             unit,
             symbol,
-            requires_main_thread: false,
+            lane_requirements: &[],
         }
     }
 
-    /// Records whether this callable can require the main thread.
-    pub fn with_main_thread_requirement(mut self, required: bool) -> Self {
-        self.requires_main_thread = required;
+    /// Records the execution lanes that this callable's reachable code can require.
+    pub fn with_lane_requirements(
+        mut self,
+        lanes: impl IntoIterator<Item = ExecutionLaneRequirement>,
+    ) -> Self {
+        self.lane_requirements = ExecutionLaneRequirement::set(lanes);
 
         self
     }
 
-    /// Returns whether execution can require the main thread.
-    pub const fn requires_main_thread(&self) -> bool {
-        self.requires_main_thread
+    /// Returns the execution lanes that this callable's reachable code can require, in
+    /// canonical order.
+    pub const fn lane_requirements(&self) -> &'static [ExecutionLaneRequirement] {
+        self.lane_requirements
     }
 
     /// Returns the owning interface declaration.

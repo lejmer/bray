@@ -162,6 +162,14 @@ impl InterfaceSemantics {
                 for projections in effect.projection_paths() {
                     self.validate_dependency_projections(projections, symbol_count, dependency_count)?;
                 }
+
+                if let bray_symbols::DependencyStorageEffect::Invocation(invocation) = effect {
+                    self.validate_dependency_callee(invocation.callable, Some(invocation.requirement))?;
+
+                    for (root, _) in invocation.inputs.iter() {
+                        self.validate_dependency_subject(root, symbol_count, dependency_count)?;
+                    }
+                }
             }
 
             for requirement in contract.output_requirements() {

@@ -18,6 +18,13 @@ pub enum StorageEffect {
     Escape(Option<Arc<[Target]>>),
     /// Exact referents reached through language borrows while applying an input effect.
     BorrowedReach(Arc<[Target]>),
+    /// A callee selected only by a caller's types. Here it acts as `Unknown` that can
+    /// publish the raw and borrowed input regions. Its portable form keeps the selection.
+    Invocation {
+        call: Arc<bray_symbols::DependencyStorageEffect>,
+        raw: Arc<[Target]>,
+        borrowed: Arc<[Target]>,
+    },
     Atomic,
     // The original checked access type belongs to the mutation. An alias bound
     // supplies its region, never a substitute raw access or transfer type.
@@ -131,7 +138,7 @@ impl StorageEffect {
     }
 
     pub fn may_reach_all_inputs(&self) -> bool {
-        matches!(self, Self::Unknown | Self::UnboundedMutation { ambient: false, .. })
+        matches!(self, Self::Unknown | Self::Invocation { .. } | Self::UnboundedMutation { ambient: false, .. })
     }
 
     /// Raw deallocation and owning-buffer release both end a backing lifetime.
@@ -143,7 +150,7 @@ impl StorageEffect {
     /// Whether this effect leaves backing storage lifetimes intact.
     pub fn preserves_storage_lifetimes(&self) -> bool {
         match self {
-            Self::Unknown | Self::Ambient | Self::CapturedCleanup { .. } => false,
+            Self::Unknown | Self::Invocation { .. } | Self::Ambient | Self::CapturedCleanup { .. } => false,
             Self::Escape(_) | Self::BorrowedReach(_) | Self::Atomic => true,
             Self::Mutation { kind, .. } | Self::UnboundedMutation { kind, .. } => {
                 kind.cleanup_type().is_none() && *kind != DependencyMutationKind::Retire
@@ -213,6 +220,10 @@ impl StorageEffect {
         match self {
             Self::Escape(Some(targets)) => retire_regions(targets),
             Self::BorrowedReach(targets) => retire_regions(targets),
+            Self::Invocation { raw, borrowed, .. } => {
+                retire_regions(raw);
+                retire_regions(borrowed);
+            }
             Self::CapturedCleanup { sources, regions, borrowed, inline, .. } => {
                 retire_regions(sources);
                 retire_regions(regions);
@@ -231,6 +242,9 @@ impl StorageEffect {
             Self::Escape(Some(targets)) | Self::BorrowedReach(targets) => {
                 targets.iter().any(|target| retirement.contains(current, target))
             }
+            Self::Invocation { raw, borrowed, .. } => {
+                raw.iter().chain(borrowed.iter()).any(|target| retirement.contains(current, target))
+            }
             Self::CapturedCleanup { sources, regions, inline, .. } => sources.iter().chain(regions.iter()).chain(inline.iter())
                 .any(|target| retirement.contains(current, target)),
             _ => false,
@@ -240,7 +254,7 @@ impl StorageEffect {
     /// Regions known to escape on this effect.
     pub fn escape_regions(&self) -> &[Target] {
         match self {
-            Self::Escape(Some(regions)) => regions,
+            Self::Escape(Some(regions)) | Self::Invocation { raw: regions, .. } => regions,
             Self::Mutation { footprint, kind: DependencyMutationKind::Escape, .. } => std::slice::from_ref(footprint),
             _ => &[],
         }
@@ -262,7 +276,7 @@ impl StorageEffect {
             Self::Mutation { kind: DependencyMutationKind::Escape, .. } => None,
             Self::Mutation { footprint: target, kind, .. } => Some((target, *kind)),
             Self::Unknown | Self::Ambient | Self::Escape(_) | Self::BorrowedReach(_) | Self::Atomic | Self::UnboundedMutation { .. }
-            | Self::CapturedCleanup { .. } => None,
+            | Self::CapturedCleanup { .. } | Self::Invocation { .. } => None,
         }
     }
 
@@ -277,7 +291,7 @@ impl StorageEffect {
     /// Exact referents reached through safe invocation inputs.
     pub fn borrowed_reach_regions(effects: &[Self]) -> impl Iterator<Item = &Target> {
         effects.iter().filter_map(|effect| match effect {
-            Self::BorrowedReach(regions) => Some(regions.iter()),
+            Self::BorrowedReach(regions) | Self::Invocation { borrowed: regions, .. } => Some(regions.iter()),
             _ => None,
         }).flatten()
     }

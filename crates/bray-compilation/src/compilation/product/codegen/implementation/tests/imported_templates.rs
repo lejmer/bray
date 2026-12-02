@@ -297,6 +297,57 @@ fn imported_trait_default_bodies_specialize_with_the_consumer_implementation() {
 
 #[test]
 #[ignore = "tier:native"]
+fn imported_implementation_members_dispatch_through_their_implementation_constraints() {
+    let compilation = generic_consumer_for_target_with_source(
+        generic_dependency_from_fixture(true, false, CONSTRAINED_IMPLEMENTATION_DEPENDENCY),
+        SelectedTarget::baseline(),
+        CONSTRAINED_IMPLEMENTATION_CONSUMER_SOURCE,
+    );
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+
+    let cancellation = CancellationToken::new();
+
+    let target = compilation
+        .selected_target()
+        .target()
+        .codegen_target()
+        .unwrap_or_else(|error| panic!("consumer target must validate: {error:?}"));
+
+    let semantic = compilation
+        .product_semantics()
+        .unwrap_or_else(|error| panic!("consumer product plan must resolve: {error:?}"));
+
+    let roots = compilation
+        .product_root_instances(semantic.value(), None, &target, &cancellation)
+        .unwrap_or_else(|error| panic!("consumer roots must resolve: {error:?}"));
+
+    // The wrapper member dispatches through `S: Source`, so its instance carries that witness.
+    let reachability = compilation
+        .codegen_reachability(
+            roots,
+            None,
+            &target,
+            CodegenOptions::default(),
+            false,
+            &cancellation,
+        )
+        .unwrap_or_else(|error| panic!("consumer reachability must close: {error:?}"));
+
+    assert!(reachability.graph().instances().iter().any(|instance| {
+        matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_))
+            && instance.key().witnesses().len() == 2
+    }));
+
+    realize_codegen_mappings(&compilation, &target, &reachability, &cancellation);
+}
+
+#[test]
+#[ignore = "tier:native"]
 fn imported_generic_template_families_merge_protected_frame_requirements() {
     let compilation = async_generic_consumer(generic_async_dependency());
 
@@ -384,10 +435,15 @@ fn imported_completed_results_retain_concrete_cleanup_lanes() {
             }
         }
 
-        async func main()
+        async func run()
             requires(blocking_execution())
         {
             let value = await example.dependency.templates.identity<(Guard, i32)>((Guard {}, 7));
+        }
+
+        async func main()
+        {
+            try await run().start().join();
         }
         "#,
     );
@@ -704,6 +760,57 @@ public async func identity<T>(pos value: T) -> T
 "#,
     runtime_frames: &[3],
     executable_templates: 4,
+    platform_service: None,
+};
+
+const CONSTRAINED_IMPLEMENTATION_CONSUMER_SOURCE: &str = concat!(
+    "module application;\n",
+    "\n",
+    "using example.dependency.templates.Source;\n",
+    "using example.dependency.templates.Wrapper;\n",
+    "using internal example.dependency.templates.I32Source;\n",
+    "using internal example.dependency.templates.WrapperSource;\n",
+    "\n",
+    "func main()\n",
+    "{\n",
+    "    let wrapper: example.dependency.templates.Wrapper<i32> = { source = 3 };\n",
+    "    let value: i32 = wrapper(example.dependency.templates.Source).value();\n",
+    "}\n",
+);
+
+const CONSTRAINED_IMPLEMENTATION_DEPENDENCY: GenericDependencyFixture = GenericDependencyFixture {
+    source: concat!(
+        "module templates;\n",
+        "\n",
+        "public trait Source\n",
+        "{\n",
+        "    func value() -> i32;\n",
+        "}\n",
+        "\n",
+        "public struct Wrapper<S>\n",
+        "{\n",
+        "    public source: S;\n",
+        "}\n",
+        "\n",
+        "public impl I32Source = i32(Source)\n",
+        "{\n",
+        "    func value() -> i32\n",
+        "    {\n",
+        "        return self;\n",
+        "    }\n",
+        "}\n",
+        "\n",
+        "public impl WrapperSource = Wrapper<S>(Source)\n",
+        "    with(S: Source)\n",
+        "{\n",
+        "    func value() -> i32\n",
+        "    {\n",
+        "        return self.source(Source).value() + 1;\n",
+        "    }\n",
+        "}\n",
+    ),
+    runtime_frames: &[],
+    executable_templates: 2,
     platform_service: None,
 };
 

@@ -827,12 +827,17 @@ fn generic_completed_results_retain_concrete_cleanup_lanes() {
             return value;
         }
 
-        async func main() -> i32
+        async func run() -> i32
             requires(blocking_execution())
         {
             let value = await identity<RESULT>(VALUE);
 
             return 0;
+        }
+
+        async func main() -> i32
+        {
+            return try await run().start().join();
         }
         "#
             .replace("RESULT", ty)
@@ -902,10 +907,15 @@ fn inactive_cancellation_does_not_require_unentered_body_lanes() {
             return 7;
         }
 
-        async func main() -> i32
+        async func parent() -> i32
             requires(blocking_execution())
         {
             return await child();
+        }
+
+        async func main() -> i32
+        {
+            return try await parent().start().join();
         }
         "#,
     );
@@ -918,14 +928,18 @@ fn inactive_cancellation_does_not_require_unentered_body_lanes() {
         .map(|frame| &frame.states()[0])
         .collect::<Vec<_>>();
 
-    assert!(!states.is_empty());
+    // The root starts the blocking work and therefore runs on its own main-thread lane.
+    let blocking = states
+        .iter()
+        .filter(|state| {
+            state.retention().lane_requirements()
+                == [bray_runtime_interface::ExecutionLaneRequirement::Blocking]
+        })
+        .count();
+
+    assert_eq!(blocking, 2, "the child and its awaiting parent run on a blocking lane");
 
     for state in states {
-        assert_eq!(
-            state.retention().lane_requirements(),
-            [bray_runtime_interface::ExecutionLaneRequirement::Blocking]
-        );
-
         assert!(state.retention().operation_requirements()[1].is_empty());
         assert!(state.retention().operation_requirements()[2].is_empty());
     }
@@ -1000,12 +1014,17 @@ fn task_observation_retains_concrete_cleanup_lanes_without_executing_them_at_con
             return value;
         }
 
-        async func main() -> i32
+        async func observe() -> i32
             requires(blocking_execution())
         {
             let task = identity<Guard>(Guard {}).start();
             let result = await task.join();
             return 0;
+        }
+
+        async func main() -> i32
+        {
+            return try await observe().start().join();
         }
     "#,
     );
@@ -1018,15 +1037,19 @@ fn task_observation_retains_concrete_cleanup_lanes_without_executing_them_at_con
         )))
         .collect::<Vec<_>>();
 
-    assert!(!observations.is_empty());
-
-    for observation in observations {
-        assert!(observation.helpers().iter().any(|helper| {
-            helper.execution_requirements().is_some_and(|lanes| {
-                lanes.contains(&bray_runtime_interface::ExecutionLaneRequirement::Blocking)
+    // Only observing the task that owns a Guard result retains its blocking cleanup lane.
+    let blocking = observations
+        .iter()
+        .filter(|observation| {
+            observation.helpers().iter().any(|helper| {
+                helper.execution_requirements().is_some_and(|lanes| {
+                    lanes.contains(&bray_runtime_interface::ExecutionLaneRequirement::Blocking)
+                })
             })
-        }));
-    }
+        })
+        .count();
+
+    assert_eq!((observations.len(), blocking), (2, 1));
 
     assert!(
         !generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr).is_empty()

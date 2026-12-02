@@ -378,6 +378,71 @@ public func main() -> i32
 
 #[test]
 #[ignore = "tier:native"]
+fn coff_static_host_code_keeps_any_repeated_copy() {
+    let source = r#"module app;
+
+static ANSWER: i32 = 42;
+public func main() -> i32
+{
+    return ANSWER;
+}
+"#;
+
+    let (backend, plan) = runtime_native_plan_for_target(
+        source,
+        ProductKind::Library,
+        SelectedTarget::for_native(NativeTarget::X86_64WindowsMsvc),
+    );
+
+    let storage = plan
+        .mappings()
+        .iter()
+        .flat_map(bray_codegen::CodegenMappings::static_storages)
+        .next()
+        .expect("fixture iterator must provide its expected item");
+
+    let selections = generated_artifacts(&backend, &plan)
+        .iter()
+        .flat_map(|artifact| {
+            match bray_native_artifact::scan_object_unit_summary(artifact)
+                .expect("fixture object unit must have a native summary")
+            {
+                bray_native_artifact::NativeUnitSummary::Exact { definitions, .. } => {
+                    definitions.to_vec()
+                }
+                summary => {
+                    panic!("ordinary static units must have exact summaries: {summary:?}")
+                }
+            }
+        })
+        .filter_map(|definition| match definition.selection() {
+            bray_native_artifact::NativeDefinitionSelection::Comdat { rule, .. } => Some((
+                definition.symbol().identity().name()?.to_owned(),
+                *rule,
+            )),
+            _ => None,
+        })
+        .collect::<std::collections::BTreeMap<_, _>>();
+
+    // Every unit that reaches a static repeats its host code. Units built with different
+    // optimization emit different bytes for that code, so only data must match exactly.
+    assert_eq!(
+        [
+            storage.accessor_name(),
+            format!("{}.dependency", storage.host_name()),
+            storage.host_name(),
+        ]
+        .map(|name| selections.get(&name).copied()),
+        [
+            Some(bray_native_artifact::NativeComdatSelection::Any),
+            Some(bray_native_artifact::NativeComdatSelection::Any),
+            Some(bray_native_artifact::NativeComdatSelection::ExactMatch),
+        ]
+    );
+}
+
+#[test]
+#[ignore = "tier:native"]
 fn static_cleanup_orders_declaration_names_independently_of_source_order() {
     let (_, plan) = runtime_native_plan_for_target(
         concat!(

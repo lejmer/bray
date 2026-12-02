@@ -220,7 +220,7 @@ fn declare_static_dependency_lookup<'context>(
         .as_global_value()
         .set_visibility(GlobalVisibility::Hidden);
 
-    crate::comdat::attach(module, dependency.as_global_value(), &name, object_format);
+    crate::comdat::attach_any(module, dependency.as_global_value(), &name, object_format);
 
     let builder = context.create_builder();
     let entry = context.append_basic_block(dependency, "static.dependency.lookup");
@@ -404,7 +404,7 @@ pub(super) fn declare_product_host<'context>(
         crate::native::indirect_result_attribute(context, observation_type.into())?,
     );
 
-    crate::comdat::attach(
+    crate::comdat::attach_any(
         module,
         control.as_global_value(),
         product_host.control_symbol().as_str(),
@@ -481,7 +481,7 @@ fn declare_static_host_lookup<'context>(
         .as_global_value()
         .set_visibility(GlobalVisibility::Hidden);
 
-    crate::comdat::attach(module, lookup.as_global_value(), &name, object_format);
+    crate::comdat::attach_any(module, lookup.as_global_value(), &name, object_format);
 
     let builder = context.create_builder();
     let entry = context.append_basic_block(lookup, "static.host.lookup");

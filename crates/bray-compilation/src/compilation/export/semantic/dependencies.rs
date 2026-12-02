@@ -122,6 +122,11 @@ impl<'a> SemanticExporter<'a> {
                 |exporter, projections| projections.iter()
                     .map(|projection| exporter.dependency_projection(projection)).collect(),
                 Self::type_id,
+                |exporter, callable| exporter.callable_instance_id(*callable),
+                |exporter, requirement| Ok((
+                    exporter.type_id(requirement.subject())?,
+                    exporter.trait_application_id(requirement.trait_application())?,
+                )),
             )).collect()
     }
 

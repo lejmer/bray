@@ -245,3 +245,48 @@ jobs:
             build/performance/candidate.html
             build/performance/candidate-unvalidated.json
           if-no-files-found: ignore
+
+  # Builds the standard library and the runtime with the current compiler, then runs every
+  # standard library test suite and the native execution readiness checks.
+  standard-library-tests:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '4'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-workspace-crates: true
+          cache-on-failure: true
+          save-if: ${{ job.status != 'cancelled' }}
+      - name: Restore prepared LLVM toolchain
+        id: llvm
+        uses: actions/cache/restore@v4
+        with:
+          path: target/toolchains/llvm/active
+          # The toolchain tool uses only the digest and hex helpers from bray-base.
+          key: llvm-prepared-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('toolchains/llvm.json', 'tools/llvm-toolchain/**', 'crates/bray-base/Cargo.toml', 'crates/bray-base/src/digest.rs', 'crates/bray-base/src/hex.rs') }}
+      - name: Restore LLVM downloads on a prepared-cache miss
+        if: ${{ steps.llvm.outputs.cache-hit != 'true' }}
+        uses: actions/cache@v4
+        with:
+          path: target/toolchains/llvm/downloads
+          key: llvm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('toolchains/llvm.json') }}
+      - run: cargo llvm fetch
+      - name: Enter the MSVC developer environment
+        if: ${{ runner.os == 'Windows' }}
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Run the standard library test suites
+        run: cargo run --profile ci --bin xtask -- standard-library test
+      - name: Run the native execution readiness checks
+        if: ${{ !cancelled() }}
+        run: cargo run --profile ci --bin xtask -- readiness native-execution
