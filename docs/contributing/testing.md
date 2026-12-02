@@ -51,7 +51,7 @@ workflow:
 
 | Job                      | Work                                                                                        |
 |--------------------------|---------------------------------------------------------------------------------------------|
-| `build`                  | Builds `xtask`, `brayc` and `bray`, then the host standard library and runtime bundles      |
+| `build`                  | Builds `xtask-compiler`, `brayc` and `bray`, then the host standard library and runtime bundles |
 | `compiler-tests`         | Builds and runs the `bray-compilation` tests                                                |
 | `runtime-tests`          | Builds and runs the `bray-runtime` tests                                                    |
 | `runtime-artifact-smoke` | Runs the readiness audits and the runtime artifact smoke test                               |
@@ -59,11 +59,11 @@ workflow:
 | `native-execution`       | Runs the standard library Unicode, provider and interoperability audits, then native readiness |
 | `performance-corpus`     | Runs the performance corpus, nightly and manual runs only                                   |
 
-The last four jobs start when `build` on the same image finishes. They install its task runner, compiler tools and
-bundles instead of compiling the Rust workspace, and run in parallel. They run the task runner from the same path with
-the same environment as `build`, so the bundles' input identities match and the tasks reuse the bundles. They set
-`BRAY_PREBUILT_COMPILER_TOOLS`, which makes tasks use the `brayc` and `bray` beside the task runner instead of
-building them with Cargo.
+The last four jobs start when `build` on the same image finishes. They install its `xtask-compiler`, compiler tools and
+bundles instead of compiling the Rust workspace, and run in parallel. They run `xtask-compiler` directly from the same
+path with the same environment as `build`, so the bundles' input identities match and the tasks reuse the bundles.
+They set `BRAY_PREBUILT_COMPILER_TOOLS`, which makes tasks use the `brayc` and `bray` beside `xtask-compiler` instead
+of building them with Cargo.
 
 The input identities also cover the system C and C++ tools of the runner image. While GitHub rolls out a new image
 version, `build` and a later job can run on different versions. That job then rebuilds the bundles it needs. The

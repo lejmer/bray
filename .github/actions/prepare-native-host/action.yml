@@ -60,4 +60,4 @@ runs:
     - name: Restore executable permissions
       if: ${{ inputs.prebuilt == 'true' && runner.os != 'Windows' }}
       shell: bash
-      run: chmod +x target/ci/xtask target/ci/brayc target/ci/bray
+      run: chmod +x target/ci/xtask-compiler target/ci/brayc target/ci/bray
