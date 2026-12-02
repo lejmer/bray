@@ -726,3 +726,76 @@ fn runtime_defaults_resolve_selected_associated_cleanup_types() {
         }
     }
 }
+
+#[test]
+fn cleanup_reports_keep_borrows_only_when_cleanup_can_report() {
+    // A destructor that retains a `with` exit error can report, so its borrow must stay live.
+    for drop in ["make_and_drop_guard(Guard { value = r });", "make_and_drop<Guard>(Guard { value = r });"] {
+        let source = format!(
+            r#"
+            module app;
+            struct Value {{ mut value: bool; }}
+            struct Incident {{ value: &bool; }}
+            struct Resource
+            {{
+                value: &bool;
+                enter() -> &bool {{ return self.value; }}
+                exit(pos lease: &bool) -> Result<unit, Incident> {{ return Error(Incident {{ value = lease }}); }}
+            }}
+            struct Guard
+            {{
+                value: &bool;
+                destruct() {{ let resource = Resource {{ value = self.value }}; _ = with lease = resource {{ return; }}; }}
+            }}
+            async func hold(pos guard: Guard) {{}}
+            async func hold_any<T>(pos value: T) {{}}
+            func make_and_drop<T>(pos value: T) {{ let pending = hold_any<T>(value); }}
+            func make_and_drop_guard(pos value: Guard) {{ let pending = hold(value); }}
+            func wrap(pos r: &bool) {{ {drop} }}
+            func main()
+            {{
+                _ = catch
+                {{
+                    {{
+                        let first = Value {{ value = true }};
+                        wrap(&first.value);
+                    }}
+                    panic("");
+                    yield unit;
+                }};
+            }}
+            "#
+        );
+
+        let application = compilation(&source);
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            application.check_diagnostics(),
+            DiagnosticKind::CheckingEscapingStorageDependency,
+        );
+    }
+
+    // A destructor that reports nothing keeps no borrow in the generic call's report.
+    let application = compilation(
+        r#"
+        module app;
+        struct Probe { count: &u32; destruct() {} }
+        struct Table<T> { mut value: T?; }
+        func insert<T>(pos table: &mut Table<T>, pos value: T, pos keep: bool)
+        {
+            if keep { table.value = value; }
+        }
+        func main()
+        {
+            let count: u32 = 0;
+            let mut table: Table<Probe> = { value = none };
+            insert<Probe>(&mut table, { count = &count }, keep = false);
+            let read = count;
+        }
+        "#,
+    );
+
+    let diagnostics = application.check_diagnostics();
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
