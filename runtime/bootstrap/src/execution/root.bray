@@ -58,6 +58,10 @@ internal func runtime_failure(pos status: u32) -> bray.runtime.bootstrap.ReportO
     };
 }
 
+// The main entry kind of an observed async root. Its admission already lent the
+// root's output and cancellation to the task, so the bridge only records the outcome.
+internal const OBSERVED_ROOT: u32 = 2;
+
 // The native entry bridge calls this synchronously on the observing thread.
 internal callable ObservationContinuation = @abi(c) trusted func(
     pos callback: DataPointer<u8>,
@@ -92,9 +96,8 @@ trusted internal func root_observation(pos handle: u64) -> bray.runtime.bootstra
         case Error(status) { return runtime_failure(status); }
     };
 
-    // A selected native host observes an async root through the main entry
-    // continuation of a synchronous root. That boundary records the terminal
-    // outcome and lends its output context while this thread drives the root.
+    // A selected native host observes an async root through its main entry
+    // continuation. That boundary records the terminal outcome.
     if let ?bridge = selected
     {
         let continuation: ObservationContinuation = observation_continuation;
@@ -110,7 +113,7 @@ trusted internal func root_observation(pos handle: u64) -> bray.runtime.bootstra
             address,
             std.memory.null<u8>(),
             std.numeric.truncate_to<usize, u64>(claimed),
-            1,
+            OBSERVED_ROOT,
             std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome)
         );
 
@@ -169,7 +172,7 @@ trusted internal func publish_start_failure(
             trusted std.memory.function_address<ObservationContinuation>(continuation)
         );
 
-        _ = trusted bridge(address, std.memory.null<u8>(), status as usize, 1, outcome);
+        _ = trusted bridge(address, std.memory.null<u8>(), status as usize, OBSERVED_ROOT, outcome);
     }
 }
 

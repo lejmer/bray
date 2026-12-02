@@ -9,6 +9,10 @@ use crate::bootstrap::{RuntimeThreadEntry, RuntimeThreadScope};
 
 type Continuation = extern "C" fn(*const u8, usize, u32, &mut NativeRunOutcome) -> u32;
 
+// Source enters a foreign callback (0), a synchronous root (1) or the observation
+// of an asynchronous root (2) through the main continuation.
+const SYNCHRONOUS_ROOT: u32 = 1;
+
 #[expect(
     unsafe_code,
     reason = "the native scope owns the exact-thread acquisition and callback provider"
@@ -293,7 +297,9 @@ extern "C" fn invoke(
     crate::context::with_independent_execution_context(|| {
         let cancellation = crate::CancellationContext::root();
 
-        if main != 0 {
+        // A synchronous root runs its body in this continuation. An observed
+        // asynchronous root registered its timeout with its own task at admission.
+        if main == SYNCHRONOUS_ROOT {
             super::host::register_timeout(crate::RootCancellationHandle::new(cancellation.clone()));
         }
 

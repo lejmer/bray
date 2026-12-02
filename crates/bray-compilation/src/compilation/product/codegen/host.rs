@@ -364,6 +364,12 @@ impl Compilation {
 
         if kind == ProductKind::Test && !entries.is_empty() {
             runtime_roles.insert(RuntimeAbiRole::TestEntrySelection);
+
+            // A test root's capture sinks and cancellation reach its child tasks
+            // through the native task callbacks of the execution this host forms.
+            if main_thread_lane {
+                runtime_roles.insert(RuntimeAbiRole::TestExecutionConfiguration);
+            }
         }
 
         let synchronous_host_runtime = entries
