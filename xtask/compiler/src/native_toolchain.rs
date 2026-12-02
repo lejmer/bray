@@ -19,11 +19,32 @@ pub(crate) fn retain_failed_artifacts<E>(
     result
 }
 
+/// Names the environment variable that marks the tools beside the task executable as prebuilt.
+///
+/// CI builds the task executable and the tools once, then runs them in jobs without Cargo build
+/// state, where a Cargo build would compile the whole compiler again.
+const PREBUILT_COMPILER_TOOLS: &str = "BRAY_PREBUILT_COMPILER_TOOLS";
+
 /// Builds `brayc` and `bray` beside the running task executable, in its Cargo profile.
 ///
 /// The task executable already links the compiler libraries, so the tools reuse that build
 /// instead of compiling the compiler again under another profile.
 pub(crate) fn build_compiler(root: &Path) -> Result<(), String> {
+    if std::env::var_os(PREBUILT_COMPILER_TOOLS).is_some() {
+        return ["brayc", "bray"].into_iter().try_for_each(|name| {
+            let tool = compiler_executable(name);
+
+            if tool.is_file() {
+                Ok(())
+            } else {
+                Err(format!(
+                    "{PREBUILT_COMPILER_TOOLS} is set, but {} is missing",
+                    tool.display()
+                ))
+            }
+        });
+    }
+
     let mut command = Command::new("cargo");
 
     // Retain the workspace feature selection while building only compiler binaries.

@@ -1,0 +1,193 @@
+name: Native host checks
+
+# Runs every compiler, runtime and standard library check on one runner image. The build job
+# compiles the task runner and the compiler tools once and builds the standard library and runtime
+# bundles with them. The jobs that need those outputs install them instead of compiling the Rust
+# workspace again, and run in parallel.
+on:
+  workflow_call:
+    inputs:
+      os:
+        description: The runner image.
+        required: true
+        type: string
+      full:
+        description: Also run the nightly test tiers and the performance corpus.
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+
+# Bundle reuse compares the build environment, so every job sets the same variables.
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_BUILD_JOBS: '4'
+
+jobs:
+  build:
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/prepare-native-host
+        with:
+          os: ${{ inputs.os }}
+          rust-cache: 'true'
+      - name: Build the task runner and compiler tools
+        run: cargo build --profile ci --bin xtask-compiler --bin brayc --bin bray
+      # Builds the host standard library bundle too. Later jobs reuse both bundles because they
+      # run the same task runner from the same path in the same environment.
+      - name: Build the standard library and runtime bundles
+        run: ./target/ci/xtask-compiler runtime-artifact build --output target/release/lib/bray/runtime
+      - name: Share the task runner, compiler tools and native bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-host-${{ inputs.os }}
+          path: |
+            target/ci/xtask-compiler
+            target/ci/xtask-compiler.exe
+            target/ci/brayc
+            target/ci/brayc.exe
+            target/ci/bray
+            target/ci/bray.exe
+            target/ci/LLVM-C.dll
+            target/release/lib/bray/runtime/
+            target/runtime-bootstrap-standard-library/
+          if-no-files-found: error
+          retention-days: 3
+
+  compiler-tests:
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/prepare-native-host
+        with:
+          os: ${{ inputs.os }}
+          rust-cache: 'true'
+      - name: Prepare compiler tests and dependency-light runner
+        id: prepare
+        run: |
+          cargo test --profile ci -p bray-compilation --no-run
+          cargo build --profile ci -p xtask --bin xtask
+      - name: Report fast compiler reference timing
+        run: cargo run --profile ci -p xtask --bin xtask -- test compiler --profile ci
+      - name: Run native compiler integration coverage
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: cargo run --profile ci -p xtask --bin xtask -- test compiler --profile ci --tier native
+      - name: Run nightly or manual proof and exhaustive coverage
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && inputs.full }}
+        shell: bash
+        run: |
+          status=0
+          for tier in proof exhaustive; do
+            cargo run --profile ci -p xtask --bin xtask -- test compiler --profile ci --tier "$tier" || status=1
+          done
+          exit "$status"
+      - name: Retain selection, timing, phase, and failure reports
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: compiler-test-reports-${{ inputs.os }}
+          path: target/compiler-tests/
+          if-no-files-found: error
+
+  # The runtime tests link the Bray runtime built by the current compiler, so a compiler change
+  # can break them. Their build script builds that runtime in its own Cargo profile.
+  runtime-tests:
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/prepare-native-host
+        with:
+          os: ${{ inputs.os }}
+          rust-cache: 'true'
+      - name: Run runtime tests
+        run: cargo test --profile ci -p bray-runtime --lib
+
+  runtime-artifact-smoke:
+    needs: build
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 45
+    env:
+      BRAY_PREBUILT_COMPILER_TOOLS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/prepare-native-host
+        with:
+          os: ${{ inputs.os }}
+          prebuilt: 'true'
+      # Checks the parser, semantic, diagnostic, lowering, memory, code generation, emission and
+      # linker coverage fixtures against the source tree.
+      - name: Run readiness audits
+        run: ./target/ci/xtask-compiler readiness
+      # Links and runs the Bray runtime products and the native execution fixtures, and fails when
+      # the release hello world is more than 5% larger than its Rust peer.
+      - name: Run runtime artifact smoke tests
+        if: ${{ !cancelled() }}
+        run: ./target/ci/xtask-compiler runtime-artifact smoke-test
+
+  # Builds the standard library API and outcome test products with `bray` and runs them.
+  standard-library-api:
+    needs: build
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 45
+    env:
+      BRAY_PREBUILT_COMPILER_TOOLS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/prepare-native-host
+        with:
+          os: ${{ inputs.os }}
+          prebuilt: 'true'
+      - name: Run the standard library API and outcome tests
+        run: ./target/ci/xtask-compiler standard-library test --part api --part outcomes
+
+  native-execution:
+    needs: build
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 45
+    env:
+      BRAY_PREBUILT_COMPILER_TOOLS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/prepare-native-host
+        with:
+          os: ${{ inputs.os }}
+          prebuilt: 'true'
+      - name: Run the standard library Unicode, provider and interoperability audits
+        run: ./target/ci/xtask-compiler standard-library test --part unicode --part provider-retention --part interoperability
+      - name: Run the native execution readiness checks
+        if: ${{ !cancelled() }}
+        run: ./target/ci/xtask-compiler readiness native-execution
+
+  # Builds and runs every performance workload once. A failing workload, a broken peer, or a
+  # conformance failure fails the job. That includes a hello world executable more than 5% larger
+  # than its Rust peer. Timings from shared runners are not compared.
+  performance-corpus:
+    if: ${{ inputs.full }}
+    needs: build
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 120
+    env:
+      BRAY_PREBUILT_COMPILER_TOOLS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/prepare-native-host
+        with:
+          os: ${{ inputs.os }}
+          prebuilt: 'true'
+      - name: Run the performance corpus
+        run: ./target/ci/xtask-compiler performance --warmup 1 --samples 1 --output build/performance
+      - name: Retain the performance report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: performance-report-${{ inputs.os }}
+          path: |
+            build/performance/candidate.json
+            build/performance/candidate.html
+            build/performance/candidate-unvalidated.json
+          if-no-files-found: ignore
