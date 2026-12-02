@@ -130,10 +130,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         Some(self.call_effect_outcomes(state, execution, invocation, contracts, (&admitted, pure), failure_prefixes))
     }
 
-    /// Checks a callee's synchronous input cleanup against the actual argument. A future
-    /// whose frame is known needs synchronous cleanup of its captures. A caller forwards
-    /// its own unchanged input to its callers. The deferred callee edge keeps the type
-    /// obligation of inputs that cannot become futures. The others keep it here.
+    /// Checks a callee's synchronous input cleanup against the argument that supplies it.
     fn call_cleanup(
         &self,
         execution: &crate::analysis::guarantee::ExecutionState,
@@ -141,47 +138,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         entry: Option<&crate::ExecutionCallEvidence>,
         requirement: &bray_symbols::DependencyRequirement,
     ) -> Vec<bray_symbols::DependencyRequirement> {
-        use bray_symbols::DependencyRequirement;
-
-        let DependencyRequirement::SynchronousInputCleanup { subject, ty } = requirement else {
+        let bray_symbols::DependencyRequirement::SynchronousInputCleanup { subject, ty } = requirement else {
             return vec![requirement.clone()];
         };
 
-        if !crate::dependency::call_checks_input(self.request, *ty) {
-            return Vec::new();
-        }
-
-        let future = crate::representation::type_representation(self.request, *ty)
-            == Some(bray_compiler_known::RepresentationRole::Future);
-
-        let value = subject.projections().is_empty().then(|| {
+        let value = (|| {
             let ordinal = self.execution.semantics.selections()
                 .expression(invocation.expression()?)?
                 .input_ordinal(subject.subject_root())?;
 
             crate::ExecutionPlace::argument(ordinal).value_in(&entry?.arguments)
-        }).flatten();
+        })();
 
-        if future
-            && let Some(frame) = value.as_ref().and_then(|value| value.deferred_value())
-                .filter(|frame| !frame.unknown_possible(&execution.ordinary_proof()))
-            && let Some(captures) = self.execution.inactive_frame_capture_types(execution, frame)
-        {
-            return captures.into_iter().map(DependencyRequirement::SynchronousCleanup).collect();
-        }
-
-        if let Some(value) = &value
-            && let crate::ExecutionConditionKind::Input(place) = value.without_captured_storage().kind()
-            && place.projections.is_empty()
-            && let Some(root) = place.reference().and_then(|reference| crate::dependency::parameter_root(self.request, reference))
-        {
-            return vec![DependencyRequirement::SynchronousInputCleanup {
-                subject: bray_symbols::DependencySubject::new(root, subject.projections().iter().copied()),
-                ty: *ty,
-            }];
-        }
-
-        vec![DependencyRequirement::SynchronousCleanup(*ty)]
+        self.input_cleanup(execution, value, subject.projections(), *ty)
     }
 
     fn begin_await_transition(

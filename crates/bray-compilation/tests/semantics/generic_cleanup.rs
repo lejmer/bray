@@ -425,6 +425,8 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
         "forward(holds(pending.start()));",
         "await pass(holds(pending.start()));",
         "drop_concrete(owns(Owner { value = 1 }));",
+        "keep_concrete(holds(pending.start()));",
+        "keep_generic<Future<unit>>(holds(pending.start()));",
     ] {
         let source = format!(
             r#"
@@ -441,6 +443,9 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
             func drop_generic<T>(pos value: T) {{}}
             func forward(pos value: Future<unit>) {{ drop_concrete(value); }}
             async func pass(pos value: Future<unit>) {{ drop_generic<Future<unit>>(value); }}
+            func keep<T>(pos value: T) -> T {{ return value; }}
+            func keep_concrete(pos value: Future<unit>) {{ let kept = keep<Future<unit>>(value); }}
+            func keep_generic<T>(pos value: T) {{ let kept = keep<T>(value); }}
             async func main() {{ let pending = pause(); {call} }}
             "#
         );
@@ -463,6 +468,8 @@ fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
         "forward(pause());",
         "await pass(pause());",
         "let kept = keep(holds(Plain { value = 1 })); await kept;",
+        "keep_concrete(holds(Plain { value = 1 }));",
+        "keep_generic<Future<unit>>(pause());",
     ] {
         let source = format!(
             r#"
@@ -478,6 +485,9 @@ fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
             func drop_generic<T>(pos value: T) {{}}
             func forward(pos value: Future<unit>) {{ drop_concrete(value); }}
             func keep(pos value: Future<unit>) -> Future<unit> {{ return value; }}
+            func keep_any<T>(pos value: T) -> T {{ return value; }}
+            func keep_concrete(pos value: Future<unit>) {{ let kept = keep(value); }}
+            func keep_generic<T>(pos value: T) {{ let kept = keep_any<T>(value); }}
             async func pass(pos value: Future<unit>) {{ drop_generic<Future<unit>>(value); }}
             async func main() {{ {call} }}
             "#

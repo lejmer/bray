@@ -262,7 +262,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let input = self.received_input(execution, mutation, operands);
 
         let inherited_tail =
-            self.record_cleanup_obligations(operation, mutation, input.as_ref(), effects.as_deref());
+            self.record_cleanup_obligations(operation, execution, mutation, operands, input.as_ref(), effects.as_deref());
 
         if let CleanupMutation::Opaque { ty, access, .. } = mutation
             && let Some((requirements, pending)) =

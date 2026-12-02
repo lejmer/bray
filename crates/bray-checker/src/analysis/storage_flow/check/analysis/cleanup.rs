@@ -439,7 +439,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     pub(super) fn record_cleanup_obligations(
         &mut self,
         operation: AnalysisOperationKind,
+        execution: &ExecutionState,
         mutation: &CleanupMutation<'_>,
+        operands: &CleanupOperands<'_>,
         input: Option<&bray_symbols::DependencyRequirement>,
         effects: Option<&[Effect]>,
     ) -> bool {
@@ -467,6 +469,26 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 let contract =
                     &self.dependencies.lifecycle_dependencies()[&call.lifecycle.call.callable];
 
+                // The receiver's own value supplies the lifecycle body's input cleanup.
+                let receiver = operands
+                    .receiver
+                    .as_ref()
+                    .filter(|target| target.is_exact())
+                    .and_then(Target::value_observation_path)
+                    .map(|path| self.execution.storage_path_value(execution, &path));
+
+                for item in contract.synchronous_cleanup() {
+                    if let bray_symbols::DependencyRequirement::SynchronousInputCleanup { subject, ty } = item {
+                        let value = (subject.subject_root() == bray_symbols::DependencySubjectRoot::Receiver)
+                            .then(|| receiver.clone())
+                            .flatten();
+
+                        let cleanup = self.input_cleanup(execution, value, subject.projections(), *ty);
+
+                        self.synchronous_cleanup.extend(cleanup);
+                    }
+                }
+
                 if call
                     .lifecycle
                     .call
@@ -482,9 +504,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                         );
                     }
                 } else {
-                    self.synchronous_cleanup.extend(
-                        contract.synchronous_cleanup().iter().cloned().map(bray_symbols::DependencyRequirement::without_input),
-                    );
+                    self.synchronous_cleanup.extend(contract.synchronous_cleanup().iter().filter(|item| {
+                        !matches!(item, bray_symbols::DependencyRequirement::SynchronousInputCleanup { .. })
+                    }).cloned());
                 }
             }
 
@@ -499,10 +521,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     self.synchronous_cleanup.insert(input.clone());
                 }
 
-                // An unresolved task has compiler-known asynchronous finalization.
+                // An unresolved task has compiler-known asynchronous finalization. A future
+                // whose frame and supplying input are both unknown keeps its type obligation.
                 if let CleanupMutation::Opaque { ty, .. } = mutation
-                    && crate::representation::type_representation(self.request, *ty)
+                    && (crate::representation::type_representation(self.request, *ty)
                         == Some(bray_compiler_known::RepresentationRole::Task)
+                        || input.is_none() && operands.inactive && operands.inactive_captures.is_none())
                 {
                     self.synchronous_cleanup.insert(bray_symbols::DependencyRequirement::SynchronousCleanup(*ty));
                 }
@@ -543,6 +567,70 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         )
     }
 
+    /// Resolves a synchronous input cleanup against the value that supplies the input.
+    /// A future whose frame is known needs synchronous cleanup of its captures. The
+    /// caller's own unchanged input forwards the requirement to its callers. Otherwise
+    /// only the type is known. Inputs that cannot be futures keep their type obligation
+    /// on the deferred callee edge.
+    pub(super) fn input_cleanup(
+        &self,
+        execution: &ExecutionState,
+        value: Option<crate::ExecutionCondition>,
+        projections: &[bray_symbols::DependencyProjection],
+        ty: bray_symbols::TypeId,
+    ) -> Vec<bray_symbols::DependencyRequirement> {
+        use bray_symbols::DependencyRequirement;
+
+        if !crate::dependency::call_checks_input(self.request, ty) {
+            return Vec::new();
+        }
+
+        let value = value.and_then(|value| {
+            projections.iter().try_fold(value, |value, projection| Some(value.project(storage_projection(*projection)?)))
+        });
+
+        let future = crate::representation::type_representation(self.request, ty)
+            == Some(bray_compiler_known::RepresentationRole::Future);
+
+        if future
+            && let Some(frame) = value.as_ref().and_then(|value| value.deferred_value())
+                .filter(|frame| !frame.unknown_possible(&execution.ordinary_proof()))
+            && let Some(captures) = self.execution.inactive_frame_capture_types(execution, frame)
+        {
+            return captures.into_iter().map(DependencyRequirement::SynchronousCleanup).collect();
+        }
+
+        if let Some(subject) = value.as_ref().and_then(|value| self.input_subject(value)) {
+            return vec![DependencyRequirement::SynchronousInputCleanup { subject, ty }];
+        }
+
+        vec![DependencyRequirement::SynchronousCleanup(ty)]
+    }
+
+    /// The callable input that supplied this value at entry, when it is still that value.
+    pub(super) fn input_subject(&self, value: &crate::ExecutionCondition) -> Option<bray_symbols::DependencySubject> {
+        let mut value = value.without_captured_storage();
+
+        while let crate::ExecutionConditionKind::Observation { owner, .. } = value.kind() {
+            value = owner.without_captured_storage();
+        }
+
+        let crate::ExecutionConditionKind::Input(place) = value.kind() else {
+            return None;
+        };
+
+        let root = crate::dependency::parameter_root(self.request, place.reference()?)?;
+
+        let projections = place.projections.iter().map(|projection| match projection {
+            bray_symbols::ConstantProjectionKind::ProductField(field) => Some(bray_symbols::DependencyProjection::ProductField(*field)),
+            bray_symbols::ConstantProjectionKind::TupleElement(index) => Some(bray_symbols::DependencyProjection::TupleElement(*index)),
+            bray_symbols::ConstantProjectionKind::NullableValue => Some(bray_symbols::DependencyProjection::NullableValue),
+            _ => None,
+        }).collect::<Option<Vec<_>>>()?;
+
+        Some(bray_symbols::DependencySubject::new(root, projections))
+    }
+
     /// A synchronous body ending a value its caller supplied cannot see that value's
     /// inactive frame. Each call checks the actual value instead: an open type, or a future
     /// whose frame this body did not create.
@@ -569,21 +657,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return None;
         }
 
-        let root = self.formal_root(path.root).filter(|root| {
+        let Some(root) = self.formal_root(path.root).filter(|root| {
             matches!(root, bray_symbols::DependencySubjectRoot::Parameter(_) | bray_symbols::DependencySubjectRoot::Receiver)
-        })?;
+        }) else {
+            return self.supplied_input(execution, path, *ty, open);
+        };
 
-        // A borrowed input's target remains owned by the caller.
-        let owned = self.storage.identity_type(path.root).is_some_and(|input| {
-            !matches!(self.request.semantic_values().type_data(input), bray_symbols::TypeData::Borrow { .. })
-        });
-
-        if !owned {
-            return None;
-        }
-
-        if !self.execution.holds_entry_input(execution, path) {
-            return None;
+        if !self.owned_input(path.root) || !self.execution.holds_entry_input(execution, path) {
+            return self.supplied_input(execution, path, *ty, open);
         }
 
         let projections = crate::storage::dependency_projections(self.request, &path.projections)?;
@@ -592,5 +673,49 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             subject: bray_symbols::DependencySubject::new(root, projections),
             ty: *ty,
         })
+    }
+
+    /// A value this body ends may still be an input's entry value, such as one that a callee
+    /// returned or took out of a borrowed input. An open value counts only when its input is
+    /// owned, since a borrowed input's target stays with the caller.
+    fn supplied_input(
+        &self,
+        execution: &ExecutionState,
+        path: &bray_bound_tree::StoragePath,
+        ty: bray_symbols::TypeId,
+        open: bool,
+    ) -> Option<bray_symbols::DependencyRequirement> {
+        let subject = self.input_subject(&self.execution.storage_path_value(execution, path))?;
+
+        if open
+            && !(subject.projections().is_empty()
+                && self.storage.identity_entries().any(|(identity, _)| {
+                    self.formal_root(identity) == Some(subject.subject_root()) && self.owned_input(identity)
+                }))
+        {
+            return None;
+        }
+
+        Some(bray_symbols::DependencyRequirement::SynchronousInputCleanup { subject, ty })
+    }
+
+    /// Whether the callable owns this input rather than borrowing it from its caller.
+    fn owned_input(&self, identity: bray_bound_tree::StorageIdentityId) -> bool {
+        self.storage.identity_type(identity).is_some_and(|input| {
+            !matches!(self.request.semantic_values().type_data(input), bray_symbols::TypeData::Borrow { .. })
+        })
+    }
+}
+
+/// The storage step for one formal projection that an input value can follow.
+fn storage_projection(projection: bray_symbols::DependencyProjection) -> Option<bray_bound_tree::StorageProjection> {
+    use bray_bound_tree::StorageProjection;
+    use bray_symbols::DependencyProjection;
+
+    match projection {
+        DependencyProjection::ProductField(field) => Some(StorageProjection::ProductField(field)),
+        DependencyProjection::TupleElement(index) => Some(StorageProjection::TupleElement(index)),
+        DependencyProjection::NullableValue => Some(StorageProjection::NullableValue),
+        _ => None,
     }
 }

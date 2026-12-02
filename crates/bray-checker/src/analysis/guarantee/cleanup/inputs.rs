@@ -64,9 +64,13 @@ impl Plan {
                 call.target(),
                 bray_bound_tree::BoundCallableTarget::Declaration(_)
                     | bray_bound_tree::BoundCallableTarget::TraitView { .. }
+                    | bray_bound_tree::BoundCallableTarget::Anonymous(_)
+                    | bray_bound_tree::BoundCallableTarget::Indirect(_)
             ) {
                 continue;
             }
+
+            // Callable values capture no state, so a lazy frame holds only its inputs.
 
             let mut captures = Vec::new();
 
