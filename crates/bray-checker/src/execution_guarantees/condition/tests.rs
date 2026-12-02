@@ -1169,6 +1169,27 @@ fn observation_paths_distinguish_contents_from_containing_identity() {
 }
 
 #[test]
+fn data_reached_through_a_loan_is_borrowed_through_that_loan() {
+    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+    let loan = input(0).borrowed();
+
+    let reached = ExecutionCondition::new(crate::ExecutionConditionKind::Observation {
+        owner: Arc::new(loan.clone()),
+        contents: Arc::new(input(1)),
+        kind: super::ExecutionObservationKind::Scalar,
+    });
+
+    let borrowed = reached.borrowed();
+
+    assert_eq!(borrowed.owner_identity(), &loan);
+
+    // A canonical reference stays unchanged when a join renames unrelated values.
+    let unrelated = BTreeMap::from([(input(99), ExecutionCondition::boolean(false))]);
+
+    assert_eq!(borrowed.with_joined_values(&unrelated, &unrelated), borrowed);
+}
+
+#[test]
 fn retained_borrow_paths_do_not_retain_the_referents_ownership() {
     let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
 
