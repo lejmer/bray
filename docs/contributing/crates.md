@@ -182,7 +182,8 @@ Repository automation.
 
 - `xtask`
     - The `cargo xtask` entry point, Rust source style, Bray formatting, the compiler test runner, and helpers shared by
-      repository tasks. It never depends on compiler libraries, so these tasks do not wait for a compiler rebuild.
+      repository tasks. Of the compiler crates, it uses only the parser and formatter, so these tasks do not wait for a
+      rebuild of the checker, code generation, or LLVM bindings.
 
 - `xtask-compiler`
     - Repository tasks that link the compiler, including generated-source, readiness, runtime, standard-library,

@@ -10,7 +10,7 @@ Use [Compiler profiling](profiling.md) to diagnose compiler performance and comp
 
 ## Documentation tests
 
-Run the lightweight documentation check without compiler libraries or LLVM bindings:
+Run the lightweight documentation check without the checker, code generation, or LLVM bindings:
 
 ```text
 cargo test -p xtask --test documentation
@@ -21,7 +21,8 @@ entry point or its containing specification directory fails the check. It does n
 completeness. More specific documentation tests can be added separately.
 
 The suite lives in `xtask/tests/documentation/`. Add Rust tests and modules there as new documentation checks are needed.
-The `xtask` package never depends on compiler libraries, so documentation CI does not build the compiler.
+The `xtask` package depends only on the parser and formatter crates, so documentation CI does not build the rest of the
+compiler.
 
 ## CI paths
 
@@ -100,8 +101,8 @@ behavior test in `fast` where appropriate. New ignored tests must carry one of t
 
 The routine PR path avoids repeating full production proofs and cross-target matrices for every update. CI uses the
 `ci` Cargo profile, which retains test optimization and disables debug information. The runner is built with
-`cargo build --profile ci -p xtask --bin xtask`. The `xtask` package keeps compiler libraries and LLVM bindings out of
-the runner's dependencies. Its test command uses `--profile ci` so discovery reuses
+`cargo build --profile ci -p xtask --bin xtask`. The `xtask` package keeps the checker, code generation, and LLVM bindings
+out of the runner's dependencies. Its test command uses `--profile ci` so discovery reuses
 the prepared compiler-test binaries. Local commands retain the normal test profile and debug information. Jobs that run
 toolchain tasks with `cargo run --profile ci --bin xtask` also build `brayc` and `bray` in the `ci` profile, as
 described in [compiler tools follow the task profile](xtask.md#compiler-tools-follow-the-task-profile), so each job

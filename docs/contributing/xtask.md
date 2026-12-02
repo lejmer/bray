@@ -22,9 +22,9 @@ Default readiness audits exclude native execution.
 
 ## Tasks with and without the compiler
 
-Repository tasks live in two packages. The `xtask` package runs `style`, `format`, and `test`. It does not depend on
-compiler libraries, so these tasks start in seconds after a compiler edit. They rebuild only the formatter, parser, and
-syntax crates they use.
+Repository tasks live in two packages. The `xtask` package runs `style`, `format`, and `test`. Of the compiler crates,
+it uses only the parser and formatter. It does not depend on the checker, code generation, or LLVM bindings, so these
+tasks start in seconds after an edit to those crates.
 
 The `xtask-compiler` package runs every task that links the compiler, such as `readiness`, `runtime-artifact`,
 `standard-library`, and `performance`. `cargo xtask` hands these tasks to the `xtask-compiler` executable, which Cargo
@@ -146,8 +146,8 @@ cargo xtask package-interface validate <path>
 
 ## Compiler test tiers
 
-The test runner lives in the `xtask` package, which has no compiler-library or LLVM-binding dependencies. Build it alone
-with `cargo build -p xtask --bin xtask`. The `test compiler --profile <profile>` option selects the Cargo profile used to
+The test runner lives in the `xtask` package, which does not depend on the checker, code generation, or LLVM bindings.
+Build it alone with `cargo build -p xtask --bin xtask`. The `test compiler --profile <profile>` option selects the Cargo profile used to
 prepare test binaries and defaults to `test`.
 
 Run `cargo xtask test compiler` for the measured fast compiler suite. Select `--tier native`, `--tier proof`,

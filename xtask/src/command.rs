@@ -143,10 +143,13 @@ fn run_compiler_task(task: &str, arguments: impl Iterator<Item = String>) -> Exi
         }
     };
 
-    // Run from the workspace root so Cargo selects the default members and keeps their shared feature set.
+    // Keep the caller's directory so relative path arguments resolve as typed. The root manifest is virtual, so Cargo
+    // still selects the default members and keeps their shared feature set.
     let status = Command::new("cargo")
-        .current_dir(root)
-        .args(["run", "--profile", &crate::workspace::task_profile(), "--bin", "xtask-compiler", "--", task])
+        .arg("run")
+        .arg("--manifest-path")
+        .arg(root.join("Cargo.toml"))
+        .args(["--profile", &crate::workspace::task_profile(), "--bin", "xtask-compiler", "--", task])
         .args(arguments)
         .status();
 
