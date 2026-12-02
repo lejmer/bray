@@ -11,6 +11,9 @@ use super::merge::{ExecutionJoin, join_states};
 use super::model::{BlockExecutionEvidence, ExecutionFlow, ExecutionFlowDomain, OperationDomainEvidence};
 use crate::CheckerRequestContext;
 
+/// Cleanup suffixes captured while one operation replays, with the outcome path of their state.
+type CapturedCleanup = Vec<(Option<OutcomePath>, ExecutionState)>;
+
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlow<'_, '_, C> {
     pub(in crate::analysis::guarantee) fn is_block_reachable(&self, block: AnalysisBlockId) -> bool {
         self.reached_acyclic.contains(&block)
@@ -139,6 +142,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let expression = operation.explicit_attempt_expression()
             .filter(|_| self.certify_predicate || self.has_bounds_checks);
 
+        let mut captured = Vec::new();
+
         for (mut budget, incoming) in outcomes.take() {
             for (path, mut state) in incoming {
                 if let Some(expression) = expression
@@ -153,9 +158,23 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     self.prepare_frame_execution(&mut state, point, None, |_, _, _| {});
                 }
 
-                self.replay_outcome(outcomes, block, point, (&mut budget, evidence), path, state);
+                self.replay_outcome(outcomes, block, point, (&mut budget, evidence, &mut captured), path, state);
             }
         }
+
+        let mut observe = |observation: super::super::cleanup::CleanupObservation<'_>| {
+            if let Some(observation) = self.reached_cleanup(observation) {
+                evidence.cleanup.push((point.id(), observation));
+            }
+        };
+
+        continue_cleanup(point.id(), captured,
+            |continued, next| self.replay_with_cleanup_continuations(continued, point, next, &mut observe),
+            |current, incoming| join_states(current, incoming, ExecutionJoin::Boundary),
+            |path, continued| {
+                outcomes.merge(path, Cow::Owned(continued), |state, next| join_states(state, next, ExecutionJoin::Block(block)));
+            },
+        );
     }
 
     fn operation_domain(
@@ -178,7 +197,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
     fn replay_outcome(
         &self, outcomes: &mut FlowOutcomes<ExecutionState>, block: AnalysisBlockId, point: &AnalysisOperation,
-        (budget, evidence): (&mut usize, &mut BlockExecutionEvidence), path: Option<OutcomePath>, mut state: ExecutionState,
+        (budget, evidence, captured): (&mut usize, &mut BlockExecutionEvidence, &mut CapturedCleanup),
+        path: Option<OutcomePath>, mut state: ExecutionState,
     ) {
         let operation = point.kind();
         let invocation = operation.occurrence();
@@ -191,7 +211,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             self.visit_deferred_alternatives(state, operation, (frame, alternatives), |branch| branch, |producer, branch| {
                 let path = Some(extend_path(path.as_ref(), OutcomeStep::Frame(invocation, producer)));
 
-                self.replay_outcome(outcomes, block, point, (budget, evidence), path, branch);
+                self.replay_outcome(outcomes, block, point, (budget, evidence, captured), path, branch);
             });
 
             return;
@@ -248,9 +268,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 }
             };
 
-            let completes = self.replay_cleanup_paths(&mut state, point, &mut observe, |continued| {
-                outcomes.merge(path.clone(), Cow::Owned(continued), |state, next| join_states(state, next, ExecutionJoin::Block(block)));
-            });
+            let mut continuations = Vec::new();
+            let completes = self.replay_with_cleanup_continuations(&mut state, point, &mut continuations, &mut observe);
+
+            captured.extend(continuations.into_iter().map(|continued| (path.clone(), continued)));
 
             if completes {
                 if !matches!(operation, AnalysisOperationKind::Call { .. }) {
@@ -260,25 +281,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 outcomes.merge(path, Cow::Owned(state), |state, next| join_states(state, next, ExecutionJoin::Block(block)));
             }
         });
-    }
-
-    fn replay_cleanup_paths(
-        &self,
-        state: &mut ExecutionState,
-        point: &AnalysisOperation,
-        observe: &mut super::super::cleanup::Observer<'_>,
-        reached: impl FnMut(ExecutionState),
-    ) -> bool {
-        let mut continuations = Vec::new();
-        let completes = self.replay_with_cleanup_continuations(state, point, &mut continuations, observe);
-
-        continue_cleanup(point.id(), continuations,
-            |continued, next| self.replay_with_cleanup_continuations(continued, point, next, observe),
-            |current, incoming| join_states(current, incoming, ExecutionJoin::Boundary),
-            reached,
-        );
-
-        completes
     }
 
     fn replay_with_cleanup_continuations(

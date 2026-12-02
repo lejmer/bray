@@ -43,6 +43,8 @@ pub use trusted_contracts::{
 
 #[cfg(test)]
 mod test_support;
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 
 pub use analysis::implementation_hook_may_propagate_synchronous_panic;
 pub use analysis::{PreparedBodyAnalysis, prepare_body_analysis};

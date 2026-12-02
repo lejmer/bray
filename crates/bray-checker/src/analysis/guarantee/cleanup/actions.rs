@@ -422,9 +422,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         for (part, step) in steps.iter().enumerate().skip(start) {
             let after = (part == start).then_some(after_slot).flatten();
 
-            if step.phases().includes_lifecycle()
-                && after != Some(TypeAssociatedLifecycleSlot::Destructor)
-            {
+            let runs = step.phases().includes_lifecycle()
+                && after != Some(TypeAssociatedLifecycleSlot::Destructor);
+
+            if runs {
+                #[cfg(any(test, feature = "test-support"))]
+                crate::testing::count_cleanup_part();
+
                 let condition = if after == Some(TypeAssociatedLifecycleSlot::Finalizer) {
                     // Reaching the finalizer already selected this part for destruction.
                     crate::ExecutionCondition::boolean(true).into()
@@ -462,51 +466,78 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 }
             }
 
-            if (mutate.is_some() || observe.is_some())
-                && let Some(first) = step.selection().repeat_from
+            if mutate.is_none() && observe.is_none() {
+                continue;
+            }
+
+            let action = |part, kind| StorageCleanupAction {
+                occurrence: point.kind().occurrence(),
+                operation: point.id(),
+                access,
+                part,
+                kind,
+            };
+
+            if let Some(first) = step.selection().repeat_from
                 && steps[first..=part]
                     .iter()
                     .any(|step| step.phases().includes_lifecycle())
             {
-                let scope = match point.kind() {
-                    AnalysisOperationKind::ScopeExit { scope, exit, .. } => {
-                        Some(bray_bound_tree::StorageExitPoint::new(scope, exit))
-                    }
-                    _ => None,
-                };
+                self.defer_cleanup(state, point, remaining, action(first, StorageCleanupActionKind::RepeatArray), observe, mutate);
 
-                let action = StorageCleanupAction {
-                    occurrence: point.kind().occurrence(),
-                    operation: point.id(),
-                    access,
-                    part: first,
-                    kind: StorageCleanupActionKind::RepeatArray,
-                };
+                continue;
+            }
 
-                let remaining =
-                    bray_bound_tree::StorageCleanupRemainder::at(scope, remaining, action);
+            // Each fault in an expanded array resumes the later elements. Handing the rest of the cleanup to the
+            // operation's worklist after each element lets those resumptions join before the next element runs.
+            let completed = match step {
+                Step::Opaque { failures, .. } if !failures.is_empty() => StorageCleanupActionKind::Opaque,
+                Step::Lifecycle { .. } => StorageCleanupActionKind::Lifecycle(TypeAssociatedLifecycleSlot::Destructor),
+                Step::Opaque { .. } => continue,
+            };
 
-                if let Some(mutate) = mutate {
-                    let mut completion = None;
+            let action = action(part, completed);
 
-                    assert!(mutate(CleanupTransition::Action(
-                        state,
-                        StorageMutation::Cleanup(action),
-                        CleanupMutation::Repeat(remaining),
-                        &mut completion,
-                    )));
-                } else if let Some(observe) = observe {
-                    let mut continued = state.clone();
+            if runs && step.selection().element && !self.disposal.repeats_action(action)
+                && (part + 1 < steps.len() || remaining.len() > 1)
+            {
+                self.defer_cleanup(state, point, remaining, action, observe, mutate);
 
-                    continued.cleanup =
-                        Some(CleanupProgress::repeat(state.cleanup.as_ref(), remaining));
-
-                    observe(CleanupObservation::Continuation(Box::new(continued)));
-                }
+                return false;
             }
         }
 
         true
+    }
+
+    /// Resumes the cleanup after `action` later in the same operation, once the states that reach it have joined.
+    fn defer_cleanup(
+        &self,
+        state: &ExecutionState,
+        point: &AnalysisOperation,
+        remaining: &[StorageAccessId],
+        action: StorageCleanupAction,
+        observe: &mut Option<&mut Observer<'_>>,
+        mutate: &mut Option<&mut Mutation<'_>>,
+    ) {
+        let scope = match point.kind() {
+            AnalysisOperationKind::ScopeExit { scope, exit, .. } => {
+                Some(bray_bound_tree::StorageExitPoint::new(scope, exit))
+            }
+            _ => None,
+        };
+
+        let remaining = bray_bound_tree::StorageCleanupRemainder::at(scope, remaining, action);
+
+        if let Some(mutate) = mutate {
+            assert!(mutate(CleanupTransition::Defer(state, remaining)));
+        } else if let Some(observe) = observe {
+            let mut continued = state.clone();
+
+            continued.cleanup = Some(CleanupProgress::defer(state.cleanup.as_ref(), remaining));
+
+            observe(CleanupObservation::Continuation(Box::new(continued)));
+        }
     }
 
     #[expect(

@@ -22,7 +22,8 @@ pub(in crate::analysis) enum CleanupProgress {
         expression: BoundExpressionId,
         remaining: Option<StorageCleanupRemainder>,
     },
-    Repeating {
+    /// Resumes later in the same operation, after the states that reach its cursor have joined.
+    Deferred {
         remaining: StorageCleanupRemainder,
         entered: Option<Arc<Self>>,
     },
@@ -38,13 +39,13 @@ impl CleanupProgress {
     pub(in crate::analysis) fn failure(&self) -> DependencyFailureKind {
         match self {
             Self::Fault(kind, _) | Self::Resolving { kind, .. } | Self::Replacement { kind, .. } => *kind,
-            Self::Repeating { .. } => unreachable!("array repetition resolves within the current cleanup operation"),
+            Self::Deferred { .. } => unreachable!("deferred cleanup resolves within its cleanup operation"),
         }
     }
 
     pub(in crate::analysis) fn resume(progress: &mut Option<Self>, point: Option<StorageExitPoint>, operation: AnalysisOperationId) -> Option<StorageCleanupRemainder> {
-        if matches!(progress, Some(Self::Repeating { remaining, .. }) if remaining.point == point && remaining.after.operation == operation) {
-            let Some(Self::Repeating { remaining, entered }) = progress.take() else { unreachable!() };
+        if matches!(progress, Some(Self::Deferred { remaining, .. }) if remaining.point == point && remaining.after.operation == operation) {
+            let Some(Self::Deferred { remaining, entered }) = progress.take() else { unreachable!() };
 
             *progress = entered.map(Arc::unwrap_or_clone);
 
@@ -74,13 +75,13 @@ impl CleanupProgress {
         match self {
             Self::Resolving { resume: Some(head), .. } => Some(&head.remainder),
             Self::Replacement { remaining, .. } => remaining.as_ref(),
-            Self::Repeating { remaining, .. } => Some(remaining),
+            Self::Deferred { remaining, .. } => Some(remaining),
             _ => None,
         }
     }
 
-    pub(in crate::analysis) fn repeat(active: Option<&Self>, remaining: StorageCleanupRemainder) -> Self {
-        Self::Repeating { remaining, entered: active.cloned().map(Arc::new) }
+    pub(in crate::analysis) fn defer(active: Option<&Self>, remaining: StorageCleanupRemainder) -> Self {
+        Self::Deferred { remaining, entered: active.cloned().map(Arc::new) }
     }
 
     pub(in crate::analysis) fn during(
@@ -108,7 +109,7 @@ impl CleanupProgress {
             None => Self::Fault(failure, remainder),
             Some(Self::Fault(..)) => unreachable!("a fault must enter cleanup before running its continuation"),
             Some(Self::Replacement { .. }) => unreachable!("replacement installs the new value before lexical cleanup"),
-            Some(Self::Repeating { .. }) => unreachable!("element cleanup consumes the repetition cursor before running its actions"),
+            Some(Self::Deferred { .. }) => unreachable!("cleanup consumes its deferred cursor before running its actions"),
         }
     }
 }
@@ -142,7 +143,7 @@ pub(in crate::analysis) fn cleanup_successor(
         ) if expected == *kind && site == *expression => Some(None),
         (Some(AnalysisRefinement::InvocationFailure(BoundExecutionSite::Cleanup(_), _)), _)
         | (_, Some(CleanupProgress::Replacement { .. })) => None,
-        (_, Some(CleanupProgress::Repeating { .. })) => unreachable!("array repetition stays within its cleanup operation"),
+        (_, Some(CleanupProgress::Deferred { .. })) => unreachable!("deferred cleanup stays within its cleanup operation"),
         (Some(AnalysisRefinement::BeginCleanup(kind)), None) => {
             Some(Some(CleanupProgress::Resolving { kind, resume: None }))
         }
@@ -167,22 +168,27 @@ pub(super) trait OutcomeState: Clone {
     fn cleanup_progress(&self) -> Option<&CleanupProgress>;
 }
 
-/// Joins reached states at the same cursor of one incoming outcome path.
-/// Earlier positions can contribute to later suffixes before those suffixes run.
+/// Runs the cleanup suffixes captured while one operation was applied to every outcome lane.
+///
+/// Suffixes of one outcome path at the same cursor join before they run, whichever lane captured them. Each
+/// fault in an expanded array resumes the later elements, and each run defers after one element. Joining at
+/// every element keeps the work linear in the number of elements. Earlier positions run first, so they can
+/// contribute to later suffixes.
 pub(super) fn continue_cleanup<S: OutcomeState + Eq>(
     operation: AnalysisOperationId,
-    mut incoming: Vec<S>,
+    mut incoming: Vec<(Option<OutcomePath>, S)>,
     mut apply: impl FnMut(&mut S, &mut Vec<S>) -> bool,
     mut merge: impl FnMut(&mut S, &S) -> bool,
-    mut reached: impl FnMut(S),
+    mut reached: impl FnMut(Option<OutcomePath>, S),
 ) {
     use std::collections::btree_map::Entry;
 
     let mut waiting = BTreeMap::new();
     let mut iterations = BTreeMap::new();
+    let mut captured = Vec::new();
 
     loop {
-        for state in incoming.drain(..) {
+        for (path, state) in incoming.drain(..) {
             let cursor = state.cleanup_progress().and_then(|progress| {
                 progress.remainder().map(|remainder| (progress, remainder))
             });
@@ -190,39 +196,42 @@ pub(super) fn continue_cleanup<S: OutcomeState + Eq>(
             let Some((progress, remainder)) = cursor
                 .filter(|(_, remainder)| remainder.after.operation == operation)
             else {
-                reached(state);
+                reached(path, state);
                 continue;
             };
 
             let position = (std::cmp::Reverse(remainder.accesses.len()), remainder.after.part, remainder.after.kind);
 
-            match waiting.entry((position, progress.clone())) {
+            match waiting.entry((path, position, progress.clone())) {
                 Entry::Vacant(entry) => { entry.insert(state); }
                 Entry::Occupied(mut entry) if entry.get() != &state => { merge(entry.get_mut(), &state); }
                 Entry::Occupied(_) => {}
             }
         }
 
-        let Some((_, mut state)) = waiting.pop_first() else { break; };
+        let Some(((path, ..), mut state)) = waiting.pop_first() else { break; };
 
-        if reach_cleanup_iteration(&mut iterations, &mut state, &mut merge)
-            && apply(&mut state, &mut incoming)
+        if reach_cleanup_iteration(&mut iterations, path.as_ref(), &mut state, &mut merge)
+            && apply(&mut state, &mut captured)
         {
-            reached(state);
+            reached(path.clone(), state);
         }
+
+        incoming.extend(captured.drain(..).map(|state| (path.clone(), state)));
     }
 }
 
 fn reach_cleanup_iteration<S: OutcomeState>(
-    iterations: &mut BTreeMap<CleanupProgress, S>,
+    iterations: &mut BTreeMap<(Option<OutcomePath>, CleanupProgress), S>,
+    path: Option<&OutcomePath>,
     state: &mut S,
     merge: impl FnOnce(&mut S, &S) -> bool,
 ) -> bool {
     use std::collections::btree_map::Entry;
 
-    let Some(progress @ CleanupProgress::Repeating { .. }) = state.cleanup_progress() else { return true; };
+    let Some(progress @ CleanupProgress::Deferred { .. }) = state.cleanup_progress() else { return true; };
 
-    match iterations.entry(progress.clone()) {
+    match iterations.entry((path.cloned(), progress.clone())) {
         Entry::Vacant(entry) => { entry.insert(state.clone()); }
         Entry::Occupied(mut entry) => {
             if !merge(entry.get_mut(), state) { return false; }

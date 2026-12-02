@@ -21,8 +21,9 @@ archive and installation.
 Compiler-test CI caches the complete prepared toolchain, including Bray's native linker instrumentation. The cache key
 covers the runner platform, pinned distribution manifest, provisioning sources, and foundational digest implementation.
 The provisioning command checks the restored toolchain's version and identity before reusing it. A prepared-cache hit
-skips download-cache restoration, archive extraction, and instrumentation rebuilding. Successful preparation is cached
-before compiler tests run so test failures preserve reusable setup work. Cache misses can reuse the downloaded archives.
+skips the download, archive extraction, and instrumentation rebuilding. Only runs on `develop` save the prepared toolchain,
+before any test runs, so test failures preserve reusable setup work. Pull requests only restore it. A miss downloads
+and prepares the toolchain again.
 
 Cargo receives the provisioned prefix through `BRAY_LLVM_PREFIX` in `.cargo/config.toml`. The configuration also
 supplies the versioned environment name consumed by the upstream `llvm-sys` build script, but Bray-owned code does not

@@ -12,24 +12,36 @@ pub(super) fn try_for_each_native_target_compilation(
     version: &PackageVersion,
     source_paths: &[PathBuf],
     operation: &'static str,
-    check: impl Fn(NativeTarget, &SelectedTarget, &Compilation) -> Result<(), BuildError>,
+    check: impl Fn(NativeTarget, &SelectedTarget, &Compilation) -> Result<(), BuildError> + Sync,
 ) -> Result<(), BuildError> {
     let worker_budget = WorkerBudget::default();
 
-    for target in NativeTarget::ALL {
-        let (selected, compilation) = target_compilation(
-            product,
-            version,
-            source_paths,
-            target,
-            worker_budget,
-            operation,
-        )?;
+    // Target compilations are independent. Running them together keeps every worker busy through
+    // the serial stretches of each compilation. Errors are reported in target order.
+    std::thread::scope(|scope| {
+        let checks = NativeTarget::ALL.map(|target| {
+            let check = &check;
 
-        run_target_check(operation, target, &selected, &compilation, &check)?;
-    }
+            scope.spawn(move || {
+                let (selected, compilation) = target_compilation(
+                    product,
+                    version,
+                    source_paths,
+                    target,
+                    worker_budget,
+                    operation,
+                )?;
 
-    Ok(())
+                run_target_check(operation, target, &selected, &compilation, check)
+            })
+        });
+
+        checks.into_iter().try_for_each(|check| {
+            check
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+        })
+    })
 }
 
 fn run_target_check(

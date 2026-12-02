@@ -127,20 +127,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                         return true;
                     }
+                    CleanupTransition::Defer(execution, remaining) => {
+                        let mut continued = state.clone();
+
+                        continued.execution = Some(execution.clone());
+                        continued.cleanup = Some(CleanupProgress::defer(state.cleanup.as_ref(), remaining));
+                        self.cleanup_continuations.push(continued);
+
+                        return true;
+                    }
                     CleanupTransition::Action(execution, identity, mutation, completion) => {
                         (execution, identity, mutation, completion)
                     }
                 };
-
-                if let CleanupMutation::Repeat(remaining) = mutation {
-                    let mut continued = state.clone();
-
-                    continued.execution = Some(execution.clone());
-                    continued.cleanup = Some(CleanupProgress::repeat(state.cleanup.as_ref(), remaining));
-                    self.cleanup_continuations.push(continued);
-
-                    return true;
-                }
 
                 let mut operands = self.cleanup_operands(&state.memory, execution, &mutation, replacement);
 
@@ -263,7 +262,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 inactive_captures: None,
                 lifecycle_effects: None,
             },
-            CleanupMutation::Repeat(_) => unreachable!("a repeated region has no separate physical effect"),
         }
     }
 
@@ -357,7 +355,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             CleanupMutation::Lifecycle(call) => (Some(call), DependencyFailureKind::ALL.as_slice()),
             CleanupMutation::Opaque { .. } if operands.inactive_captures.as_ref().is_some_and(Vec::is_empty) => return,
             CleanupMutation::Opaque { failures, .. } => (None, *failures),
-            CleanupMutation::Unchanged | CleanupMutation::Recovery | CleanupMutation::Repeat(_) => return,
+            CleanupMutation::Unchanged | CleanupMutation::Recovery => return,
         };
 
         let mut remainder = None;
@@ -492,7 +490,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let (ty, access) = match mutation {
             CleanupMutation::Opaque { ty, access, .. } => (*ty, *access),
             CleanupMutation::Lifecycle(call) => (call.ty, call.access),
-            CleanupMutation::Unchanged | CleanupMutation::Recovery | CleanupMutation::Repeat(_) => return false,
+            CleanupMutation::Unchanged | CleanupMutation::Recovery => return false,
         };
 
         let inherited_tail = matches!(operation, AnalysisOperationKind::ScopeExit { .. })

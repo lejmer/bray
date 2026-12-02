@@ -423,6 +423,57 @@ mod tests {
     use bray_diagnostics::DiagnosticKind;
 
     #[test]
+    fn fallible_array_cleanup_work_grows_linearly_with_length() {
+        // Each element's cleanup can fail, and every failure resumes the later elements. The resumed runs must
+        // join before each element, or the cleanup work grows with the square of the length.
+        let cleanup_parts = |length: usize| {
+            let compilation = compilation(&format!(
+                r#"
+            module app;
+
+            async func ready() {{}}
+
+            func run()
+            {{
+                let values: [Future<unit>?; {length}] = [each item in 0..{length} {{ yield none; }}];
+            }}
+            "#
+            ));
+
+            // A serial compilation checks the body on its one worker thread, which owns the counter.
+            let counted = compilation
+                .state
+                .fact_runtime
+                .map_indexed(1, |_| {
+                    let before = bray_checker::testing::cleanup_parts();
+                    let clean = compilation.check_diagnostics().is_empty();
+
+                    (bray_checker::testing::cleanup_parts() - before, clean)
+                })
+                .unwrap_or_else(|error| panic!("fixture compilation must check: {error:?}"));
+
+            counted[0]
+        };
+
+        let [four, eight, sixteen] = [4, 8, 16].map(|length| {
+            let (parts, clean) = cleanup_parts(length);
+
+            assert!(clean, "the fixture with {length} elements checks without diagnostics");
+
+            parts
+        });
+
+        // Linear work adds the same amount for each added element. Doubling the added elements may at most double
+        // the added work.
+        assert!(four < eight, "checking the body runs element cleanup");
+
+        assert!(
+            sixteen - eight <= 2 * (eight - four),
+            "cleanup work grows faster than the length: {four}, {eight} and {sixteen} parts for 4, 8 and 16 elements",
+        );
+    }
+
+    #[test]
     fn certified_dependencies_preserve_selected_generic_arguments() {
         for required in ["bool", "u32"] {
             let compilation = compilation(&format!(
