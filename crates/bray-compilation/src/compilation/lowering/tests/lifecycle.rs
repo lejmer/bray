@@ -3288,6 +3288,74 @@ fn destructor_receiver_cleanup_uses_the_consuming_context() {
 }
 
 #[test]
+fn destructor_receiver_tail_collects_inactive_future_incidents() {
+    let application = compilation(
+        r#"
+        module app;
+        async func body() {}
+        struct Holder
+        {
+            pending: Future<unit>;
+            destruct()
+            {
+            }
+        }
+        async func root(pos holder: Holder)
+        {
+        }
+    "#,
+    );
+
+    assert!(
+        !application.check_diagnostics().has_errors(),
+        "{:?}",
+        application.check_diagnostics()
+    );
+
+    let key = application
+        .declared_unit_keys_for_test()
+        .expect("fixture declarations must resolve their units")
+        .into_iter()
+        .find(|key| {
+            key.kind() == BoundUnitKind::CallableBody
+                && key.declared_owner().kind() == bray_symbols::SymbolKind::Destructor
+        })
+        .expect("fixture declares one destructor");
+
+    let body = application
+        .body_semantics_with_cancellation(key.clone(), &crate::CancellationToken::new())
+        .expect("fixture destructor must check");
+
+    // The source continuation resolves the future after the body hands off.
+    // Its normal incidents need the body's pending collection.
+    assert!(
+        body.result()
+            .value()
+            .storage_flow()
+            .has_report_collection(None)
+    );
+
+    let lowered = application
+        .lowered_unit(key)
+        .expect("fixture destructor must lower successfully");
+
+    let mir = lowered_mir(&lowered);
+
+    assert!(mir.is_valid());
+
+    assert!(
+        mir.blocks().iter().any(|block| matches!(
+            block.terminator().kind(),
+            MirTerminatorKind::Return {
+                report: Some(_),
+                ..
+            }
+        )),
+        "the receiver tail returns its incidents to the consuming caller"
+    );
+}
+
+#[test]
 fn destructor_receiver_cleanup_excludes_consumed_parts_and_preserves_local_context() {
     for (finalizer, valid) in [
         ("async finalize() executes(pure, total) {}", true),
@@ -3434,11 +3502,16 @@ fn destructor_receiver_tail_retains_normal_completion() {
             true,
         ),
     ] {
+        // The child keeps a receiver tail whose own cleanup reports nothing.
         let source = r#"
         module app;
+        struct Child
+        {
+            finalize() {}
+        }
         struct Owner
         {
-            pending: Future<unit>;
+            child: Child;
             ExtraFields
             destruct()
             {
