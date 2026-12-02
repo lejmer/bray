@@ -499,6 +499,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     self.synchronous_cleanup.insert(input.clone());
                 }
 
+                // An unresolved task has compiler-known asynchronous finalization.
+                if let CleanupMutation::Opaque { ty, .. } = mutation
+                    && crate::representation::type_representation(self.request, *ty)
+                        == Some(bray_compiler_known::RepresentationRole::Task)
+                {
+                    self.synchronous_cleanup.insert(bray_symbols::DependencyRequirement::SynchronousCleanup(*ty));
+                }
+
                 let received = match input {
                     Some(bray_symbols::DependencyRequirement::SynchronousInputCleanup { ty, .. }) => Some(*ty),
                     _ => None,

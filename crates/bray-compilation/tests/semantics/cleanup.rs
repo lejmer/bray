@@ -768,3 +768,31 @@ fn failing_calls_transfer_owned_inputs_without_initializing_results() {
         compilation.check_diagnostics()
     );
 }
+
+#[test]
+fn synchronous_scopes_reject_ending_unresolved_tasks() {
+    for body in [
+        "func discard(pos task: Task<unit>) {}",
+        "struct Holder { task: Task<unit>; } func discard(pos holder: Holder) {}",
+        "async func holds(pos task: Task<unit>) {} func discard(pos task: Task<unit>) { let pending = holds(task); }",
+    ] {
+        let source = format!("module app; {body} func main() {{}}");
+        let application = compilation(&source);
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            application.check_diagnostics(),
+            bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+        );
+    }
+
+    for body in [
+        "async func discard(pos task: Task<unit>) {} async func main() { await discard(body().start()); }",
+        "func keep(pos task: Task<unit>) -> Task<unit> { return task; } async func main() { let task = keep(body().start()); _ = await task.join(); }",
+    ] {
+        let source = format!("module app; async func body() {{}} {body}");
+        let application = compilation(&source);
+        let diagnostics = application.check_diagnostics();
+
+        assert!(diagnostics.is_empty(), "{source}: {diagnostics:?}");
+    }
+}
