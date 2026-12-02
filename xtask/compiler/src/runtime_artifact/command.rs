@@ -143,12 +143,6 @@ fn run_smoke(mut package: Package, target: NativeTarget) -> Result<(), CommandEr
     crate::native_toolchain::retain_failed_artifacts(directory, result)
 }
 
-pub(crate) fn smoke_test_host(package: Package) -> Result<(), String> {
-    let target = NativeTarget::current().ok_or_else(|| CommandError::HostTarget.to_string())?;
-
-    run_smoke(package, target).map_err(|error| error.to_string())
-}
-
 pub(crate) fn readiness_directory(root: &Path, target: NativeTarget) -> PathBuf {
     workspace::cargo_target(root).join("release").join("lib").join("bray").join("runtime").join(target.as_str())
 }

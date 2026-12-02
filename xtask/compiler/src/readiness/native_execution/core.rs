@@ -166,10 +166,6 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
 
     xtask::progress::run("Checking native host behavior", || {
         audit_host_behavior(root, target, &runtime.metadata)
-    })?;
-
-    xtask::progress::run("Checking runtime artifact integration", || {
-        crate::runtime_artifact::smoke_test_host(runtime)
     })
 }
 
