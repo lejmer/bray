@@ -422,43 +422,21 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     Some(*instance),
                     request.callable_result_dependencies(instance.definition().callable_symbol()),
                 )
-            } else if let Some(bray_bound_tree::SemanticSelection::CallableReference(instance)) =
-                self.execution.semantics.selections().expression(expression)
-            {
-                // A direct call checks its inputs at the call.
-                let callee = request.view().expression_parent(expression).is_some_and(|parent| {
-                    matches!(request.view().expression(parent), Some(bray_bound_tree::BoundExpression::Call(call)) if call.callee() == expression)
-                });
-
-                if callee {
-                    return Ok(());
-                }
-
-                // A concrete callable value checks its own cleanup, except the inputs its callers supply.
-                let template = request.callable_result_dependencies(instance.definition().callable_symbol())?;
-
-                self.synchronous_cleanup.extend(
-                    request
-                        .semantic_values()
-                        .dependency_contract_template_data(template)
-                        .synchronous_cleanup()
-                        .iter()
-                        .filter(|item| matches!(item, bray_symbols::DependencyRequirement::SynchronousInputCleanup { .. }))
-                        .cloned()
-                        .map(bray_symbols::DependencyRequirement::without_input),
-                );
-
-                return Ok(());
             } else {
                 return Ok(());
             };
 
         let template = crate::dependency::resolved_result_template(request, instance, template?, None)?;
 
-        // A callable value has no actual inputs, so input subjects keep only their types.
-        self.synchronous_cleanup.extend(
-            template.synchronous_cleanup().iter().cloned().map(bray_symbols::DependencyRequirement::without_input),
-        );
+        // Each call through the value checks a future that it passes as a whole input. The
+        // value cannot carry any other input requirement, so only its type is checked here.
+        self.synchronous_cleanup.extend(template.synchronous_cleanup().iter().filter_map(|item| match item {
+            bray_symbols::DependencyRequirement::SynchronousInputCleanup { subject, ty }
+                if subject.projections().is_empty()
+                    && crate::representation::type_representation(request, *ty)
+                        == Some(bray_compiler_known::RepresentationRole::Future) => None,
+            item => Some(item.clone().without_input()),
+        }));
 
         Ok(())
     }

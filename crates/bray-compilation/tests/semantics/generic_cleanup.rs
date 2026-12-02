@@ -440,6 +440,8 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
         "apply(drop_concrete, holds(pending.start()));",
         "drop_wrapped({ value = holds(pending.start()) });",
         "drop_wrapper<Future<unit>>({ value = holds(pending.start()) });",
+        "apply(drop_generic<Future<unit>>, holds(pending.start()));",
+        "let f: func(pos value: Future<unit>) = drop_concrete; f(holds(pending.start()));",
         "replace_slot({ value = pause() }, holds(pending.start()));",
         "replace_tuple((pause(), 1), holds(pending.start()));",
         "replace_slot_of<Future<unit>>({ value = pause() }, holds(pending.start()));",
@@ -517,6 +519,9 @@ fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
         "drop_tuple((pause(), 1));",
         "drop_wrapper<Future<unit>>({ value = pause() });",
         "wrap_local<Future<unit>>(pause());",
+        "apply(drop_concrete, pause());",
+        "apply(drop_generic<Future<unit>>, pause());",
+        "let f: func(pos value: Future<unit>) = drop_concrete; f(pause());",
         "replace_slot({ value = pause() }, pause());",
         "replace_tuple((pause(), 1), pause());",
         "replace_slot_of<Future<unit>>({ value = pause() }, pause());",
@@ -547,6 +552,7 @@ fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
             func drop_tuple(pos value: (Future<unit>, i32)) {{}}
             func drop_wrapper<T>(pos wrapper: Wrapper<T>) {{}}
             func wrap_local<T>(pos value: T) {{ let wrapper: Wrapper<T> = {{ value = value }}; }}
+            func apply(pos f: func(pos value: Future<unit>), pos value: Future<unit>) {{ f(value); }}
             {REPLACEMENTS}
             async func main() {{ {call} }}
             "#
