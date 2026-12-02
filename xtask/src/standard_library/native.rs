@@ -746,7 +746,8 @@ fn audit_explicit_source(
             let line_end = after.find('\n').map_or(contents.len(), |index| end + index);
             let call_start = contents.get(line_start..line_end)?.find(&expected_call)? + line_start;
 
-            Some(start >= call_start && end <= call_start + expected_call.len())
+            // The anchor covers the whole call on that line, including a qualified callee path.
+            Some(start >= line_start && start <= call_start && end == call_start + expected_call.len())
         })
         .unwrap_or(false);
 
