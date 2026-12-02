@@ -65,6 +65,10 @@ the same environment as `build`, so the bundles' input identities match and the 
 `BRAY_PREBUILT_COMPILER_TOOLS`, which makes tasks use the `brayc` and `bray` beside the task runner instead of
 building them with Cargo.
 
+The input identities also cover the system C and C++ tools of the runner image. While GitHub rolls out a new image
+version, `build` and a later job can run on different versions. That job then rebuilds the bundles it needs. The
+checks are the same, the job just takes a few minutes longer.
+
 Locally, run the formatter and style commands and the focused tests of the code you changed. Rely on CI for the full
 suites and for both platforms. Run a full suite or the smoke test locally when you need its result to debug a failure,
 or when CI cannot run the affected check. A change that only edits syntax without changing meaning needs only its
