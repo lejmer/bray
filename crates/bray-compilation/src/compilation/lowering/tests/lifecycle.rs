@@ -3356,6 +3356,92 @@ fn destructor_receiver_tail_collects_inactive_future_incidents() {
 }
 
 #[test]
+fn destructor_receiver_tail_resolves_inactive_futures_as_structural_disposal() {
+    let application = compilation(
+        r#"
+        module app;
+        async func body() {}
+        struct Holder
+        {
+            pending: Future<unit>;
+            destruct()
+            {
+            }
+        }
+        async func root(pos holder: Holder)
+        {
+        }
+    "#,
+    );
+
+    assert!(
+        !application.check_diagnostics().has_errors(),
+        "{:?}",
+        application.check_diagnostics()
+    );
+
+    let key = application
+        .declared_unit_keys_for_test()
+        .expect("fixture declarations must resolve their units")
+        .into_iter()
+        .find(|key| {
+            key.kind() == BoundUnitKind::CallableBody
+                && key.declared_owner().kind() == bray_symbols::SymbolKind::Destructor
+        })
+        .expect("fixture declares one destructor");
+
+    let lowered = application
+        .lowered_unit(key)
+        .expect("fixture destructor must lower successfully");
+
+    let mir = lowered_mir(&lowered);
+
+    let receiver = mir
+        .storages_with_ids()
+        .find_map(|(id, storage)| {
+            matches!(
+                storage.kind(),
+                bray_ir::MirStorageKind::BorrowedParameter(0)
+            )
+            .then_some(id)
+        })
+        .expect("the consuming body borrows the caller's receiver storage");
+
+    let tail = |place: &bray_ir::MirPlace| place.storage() == receiver;
+
+    // The ordinary tail resolves the inactive future directly. Only abandonment
+    // destroys it after quiescence has retained its captures.
+    assert!(mir.operations().iter().any(|operation| matches!(
+        operation.kind(),
+        MirOperationKind::Async(bray_ir::MirAsyncOperation::ResolveInactiveFrame {
+            frame: bray_ir::MirOperand::Move(place),
+            ..
+        }) if tail(place)
+    )));
+
+    assert!(!mir.operations().iter().any(|operation| matches!(
+        operation.kind(),
+        MirOperationKind::Cleanup {
+            phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+            place,
+            ..
+        } if tail(place)
+    )));
+
+    assert!(mir.operations().iter().any(|operation| matches!(
+        operation.kind(),
+        MirOperationKind::Destroy {
+            place,
+            abandoned: Some(bray_ir::MirOperand::Immediate {
+                value: bray_ir::MirImmediateValue::Boolean(true),
+                ..
+            }),
+            ..
+        } if tail(place)
+    )));
+}
+
+#[test]
 fn destructor_receiver_cleanup_excludes_consumed_parts_and_preserves_local_context() {
     for (finalizer, valid) in [
         ("async finalize() executes(pure, total) {}", true),
