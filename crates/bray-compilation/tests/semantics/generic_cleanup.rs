@@ -421,6 +421,7 @@ fn recursive_generic_cleanup_retains_constant_completion_arguments() {
 const APPLICATIONS: &str = r#"
     func apply_wrapped(pos f: func(pos wrapped: Wrapped), pos wrapped: Wrapped) { f(wrapped); }
     func apply_nullable(pos f: func(pos value: Future<unit>?), pos value: Future<unit>?) { f(value); }
+    func apply_tuple(pos f: func(pos value: (Future<unit>, i32)), pos value: (Future<unit>, i32)) { f(value); }
     func apply_any<T>(pos f: func(pos value: T), pos value: T) { f(value); }
 "#;
 
@@ -457,6 +458,9 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
         "apply_nullable(drop_nullable, holds(pending.start()));",
         "apply_any<Future<unit>>(drop_concrete, holds(pending.start()));",
         "let f: func(pos value: Future<unit>) = drop_concrete; apply_any<Future<unit>>(f, holds(pending.start()));",
+        "apply_tuple(drop_tuple, (holds(pending.start()), 1));",
+        "let f: func(pos value: Task<unit>) = drop_generic<Task<unit>>; apply_any<Task<unit>>(f, pending.start());",
+        "let f: func(pos value: Wrapped) = drop_value; apply_any<Wrapped>(f, { value = holds(pending.start()) });",
     ] {
         let source = format!(
             r#"
@@ -482,6 +486,8 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
             func drop_wrapped(pos wrapped: Wrapped) {{}}
             func drop_wrapper<T>(pos wrapper: Wrapper<T>) {{}}
             func drop_nullable(pos value: Future<unit>?) {{}}
+            func drop_tuple(pos value: (Future<unit>, i32)) {{}}
+            func drop_value(pos value: Wrapped) {{}}
             {REPLACEMENTS}
             {APPLICATIONS}
             async func main() {{ let pending = pause(); {call} }}
@@ -563,6 +569,9 @@ fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
         "replace_pair<Future<unit>>((pause(), 1), pause());",
         "apply_any<Future<unit>>(drop_concrete, pause());",
         "let f: func(pos value: Future<unit>) = drop_concrete; apply_any<Future<unit>>(f, pause());",
+        "apply_wrapped(drop_wrapped, { value = pause() });",
+        "apply_nullable(drop_nullable, pause());",
+        "apply_tuple(drop_tuple, (pause(), 1));",
     ] {
         let source = format!(
             r#"

@@ -439,16 +439,20 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let template = crate::dependency::resolved_result_template(request, instance, template?, None)?;
 
-        // A call through the value checks a future that it passes as a whole input. The value
-        // cannot carry any other input requirement, so only its type is checked here. A plain
-        // declaration checks the rest of its cleanup in its own body.
+        // A call through the value checks a future that it passes, directly or in a struct
+        // field, tuple element or nullable payload. The value cannot carry any other input
+        // requirement, so only its type is checked here. A plain declaration checks the rest of
+        // its cleanup in its own body.
         self.synchronous_cleanup.extend(template.synchronous_cleanup().iter().filter_map(|item| match item {
             bray_symbols::DependencyRequirement::SynchronousInputCleanup { subject, ty } => {
-                let whole_future = subject.projections().is_empty()
+                let visible = subject.projections().iter().all(|projection| matches!(projection,
+                    bray_symbols::DependencyProjection::ProductField(_)
+                        | bray_symbols::DependencyProjection::TupleElement(_)
+                        | bray_symbols::DependencyProjection::NullableValue))
                     && crate::representation::type_representation(request, *ty)
                         == Some(bray_compiler_known::RepresentationRole::Future);
 
-                (!callee && !whole_future).then(|| item.clone().without_input())
+                (!callee && !visible).then(|| item.clone().without_input())
             }
             _ if plain => None,
             item => Some(item.clone()),

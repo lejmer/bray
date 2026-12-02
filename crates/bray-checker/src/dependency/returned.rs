@@ -151,20 +151,29 @@ pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
         let mut template = DependencyContractTemplateData::new(requirements.iter().cloned())
             .with_possible_effects(bray_symbols::DependencyStorageEffect::capture_free_call());
 
-        // A synchronous callable value may end any future it takes, including a type parameter
-        // that a caller instantiates with a future. Its type cannot name the futures that need
-        // asynchronous cleanup, so each call checks the inputs it passes that can be futures.
+        // A synchronous callable value may end any future it takes, including one nested in a
+        // struct, tuple or nullable input, or a type parameter that a caller instantiates with a
+        // future. Its type cannot name the futures that need asynchronous cleanup, so each call
+        // checks the parts it passes that can be futures.
         if call.phase_behaviors().deferred_execution().is_none()
             && let bray_symbols::TypeData::Callable(callable) = store.type_data(call.callable_type())
         {
-            template = template.with_synchronous_cleanup(
-                callable.parameters().iter().enumerate()
-                    .filter(|(_, parameter)| super::call_checks_input(request, parameter.ty()))
-                    .map(|(ordinal, parameter)| DependencyRequirement::SynchronousInputCleanup {
-                        subject: DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(u32::try_from(ordinal).expect("callable parameter ordinals fit in u32")))),
-                        ty: parameter.ty(),
-                    }),
-            );
+            let mut cleanup = Vec::new();
+
+            for (ordinal, parameter) in callable.parameters().iter().enumerate() {
+                let root = DependencySubjectRoot::Parameter(SymbolOrdinal::new(
+                    u32::try_from(ordinal).expect("callable parameter ordinals fit in u32"),
+                ));
+
+                checked_parts(request, parameter.ty(), &mut Vec::new(), &mut |projections, ty| {
+                    cleanup.push(DependencyRequirement::SynchronousInputCleanup {
+                        subject: DependencySubject::new(root, projections.iter().copied()),
+                        ty,
+                    });
+                })?;
+            }
+
+            template = template.with_synchronous_cleanup(cleanup);
         }
 
         if call.invocation() == bray_symbols::CallableInvocation::Bray {
@@ -231,6 +240,60 @@ pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
 
 /// Projects normal body dependencies onto the immediate value produced by invocation.
 /// An inactive future retains all inputs until execution or disposal, independently of its result.
+/// Visits each part of an input that a call can check against its actual value: the input
+/// itself when it can be a future, or such a part nested in struct fields, tuple elements and
+/// nullable payloads.
+fn checked_parts<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    ty: bray_symbols::TypeId,
+    projections: &mut Vec<bray_symbols::DependencyProjection>,
+    visit: &mut impl FnMut(&[bray_symbols::DependencyProjection], bray_symbols::TypeId),
+) -> Result<(), CheckerQueryError<C::UpstreamError>> {
+    use bray_symbols::{DependencyProjection, TypeData};
+
+    if super::call_checks_input(request, ty) {
+        visit(projections, ty);
+
+        return Ok(());
+    }
+
+    let parts = match request.semantic_values().type_data(ty) {
+        TypeData::Nullable(target) => vec![(DependencyProjection::NullableValue, *target)],
+        TypeData::Tuple(elements) => elements.iter().enumerate().map(|(index, element)| (
+            DependencyProjection::TupleElement(SymbolOrdinal::new(
+                u32::try_from(index).expect("tuple element ordinals fit in u32"),
+            )),
+            *element,
+        )).collect(),
+        TypeData::Named { definition: bray_symbols::NamedTypeSymbolId::Struct(structure), .. } => {
+            let Some(structure) = request.structure(*structure)? else {
+                return Ok(());
+            };
+
+            let mut parts = Vec::new();
+
+            for field in structure.fields() {
+                let projection = DependencyProjection::ProductField(*field);
+
+                if let Some(field) = crate::storage::projected_value_type(request, ty, projection)?.into_parts().0 {
+                    parts.push((projection, field));
+                }
+            }
+
+            parts
+        }
+        _ => return Ok(()),
+    };
+
+    for (projection, part) in parts {
+        projections.push(projection);
+        checked_parts(request, part, projections, visit)?;
+        projections.pop();
+    }
+
+    Ok(())
+}
+
 pub(crate) fn invocation_result_template(
     call: &SelectedCall,
     template: DependencyContractTemplateData,
