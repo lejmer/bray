@@ -38,7 +38,7 @@ trusted func hash_table_metadata_cannot_initialize_an_absent_payload()
 
         let items = std.testing.assert_ok(trusted internal std.memory.nullable_buffer<u32>(capacity = 8));
 
-        let table: std.collection.HashTable<u32> =
+        let mut table: std.collection.HashTable<u32> =
         {
             buckets = buckets,
             items = items,
@@ -46,6 +46,13 @@ trusted func hash_table_metadata_cannot_initialize_an_absent_payload()
         };
 
         _ = trusted internal std.collection.hash_table_item(&table, index = 0);
+
+        // Only the access may panic. Without its panic, the restored table destructs normally.
+        table.buckets = std.testing.assert_ok(
+            trusted internal std.collection.hash_table_filled_buffer<usize>(8, internal std.collection.HASH_TABLE_EMPTY)
+        );
+
+        table.count = 0;
 
         yield unit;
     };
@@ -90,7 +97,7 @@ trusted func deque_count_cannot_initialize_an_absent_payload()
     {
         let storage = std.testing.assert_ok(trusted internal std.memory.nullable_buffer<u32>(capacity = 1));
 
-        let deque: std.collection.Deque<u32> =
+        let mut deque: std.collection.Deque<u32> =
         {
             storage = storage,
             head = 0,
@@ -98,6 +105,9 @@ trusted func deque_count_cannot_initialize_an_absent_payload()
         };
 
         _ = deque.front();
+
+        // Only the access may panic. Without its panic, the restored deque destructs normally.
+        deque.count = 0;
 
         yield unit;
     };
