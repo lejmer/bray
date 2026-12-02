@@ -15,10 +15,10 @@ user-facing commands.
 | Run structural readiness audits                    | `cargo xtask readiness`    |
 | Exercise native products                           | `cargo xtask composition`  |
 
-Run the mutating `cargo xtask style` after changing Rust source. Style includes Bray formatting, which covers the
-standard library, its tests, examples, readiness fixtures, and recovery corpus. See [coding
-conventions](coding-conventions.md) for the enforced rules and [testing](testing.md) for choosing coverage. Default
-readiness audits exclude native execution.
+Run the mutating `cargo xtask style` once before you commit a Rust change, not after each edit. Style includes Bray
+formatting, which covers the standard library, its tests, examples, readiness fixtures, and recovery corpus. See
+[coding conventions](coding-conventions.md) for the enforced rules and [testing](testing.md) for choosing coverage.
+Default readiness audits exclude native execution.
 
 ## Use optimized incremental tooling
 
