@@ -545,6 +545,26 @@ fn synchronous_function_values_check_futures_inside_their_inputs_where_formed() 
 }
 
 #[test]
+fn synchronous_function_values_check_recursive_inputs() {
+    let application = compilation(
+        r#"
+        module app;
+        async func pause() {}
+        async func holds(pos task: Task<unit>) {}
+        struct Node { value: Future<unit>; next: box Node?; }
+        func drop_node(pos node: Node) {}
+        func apply_node(pos f: func(pos node: Node), pos node: Node) { f(node); }
+        async func main() { let pending = pause(); apply_node(drop_node, { value = holds(pending.start()), next = box(null) }); }
+        "#,
+    );
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        application.check_diagnostics(),
+        DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+    );
+}
+
+#[test]
 fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
     for call in [
         "drop_concrete(pause());",

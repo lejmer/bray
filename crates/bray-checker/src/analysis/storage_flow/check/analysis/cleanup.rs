@@ -439,24 +439,42 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let template = crate::dependency::resolved_result_template(request, instance, template?, None)?;
 
-        // A call through the value checks a future that it passes, directly or in a struct
-        // field, tuple element or nullable payload. The value cannot carry any other input
-        // requirement, so only its type is checked here. A plain declaration checks the rest of
-        // its cleanup in its own body.
-        self.synchronous_cleanup.extend(template.synchronous_cleanup().iter().filter_map(|item| match item {
-            bray_symbols::DependencyRequirement::SynchronousInputCleanup { subject, ty } => {
-                let visible = subject.projections().iter().all(|projection| matches!(projection,
-                    bray_symbols::DependencyProjection::ProductField(_)
-                        | bray_symbols::DependencyProjection::TupleElement(_)
-                        | bray_symbols::DependencyProjection::NullableValue))
-                    && crate::representation::type_representation(request, *ty)
+        let parameters = match self.execution.semantics.types().expression(expression)
+            .map(|ty| request.semantic_values().type_data(ty.ty()))
+        {
+            Some(bray_symbols::TypeData::Callable(callable)) => callable.parameters().to_vec(),
+            _ => Vec::new(),
+        };
+
+        // A call through the value checks each future in its inputs that the call can see. A
+        // value of a type parameter may later have any type, and the value cannot carry any other
+        // input requirement, so only their types are checked here. A plain declaration checks
+        // the rest of its cleanup in its own body.
+        for item in template.synchronous_cleanup() {
+            match item {
+                bray_symbols::DependencyRequirement::SynchronousInputCleanup { subject, ty } => {
+                    let future = crate::representation::type_representation(request, *ty)
                         == Some(bray_compiler_known::RepresentationRole::Future);
 
-                (!callee && !visible).then(|| item.clone().without_input())
+                    let visible = future && match subject.subject_root() {
+                        bray_symbols::DependencySubjectRoot::Parameter(ordinal) => match usize::try_from(ordinal.raw())
+                            .ok()
+                            .and_then(|ordinal| parameters.get(ordinal))
+                        {
+                            Some(parameter) => crate::dependency::call_checks_part(request, parameter.ty(), subject.projections())?,
+                            None => false,
+                        },
+                        _ => false,
+                    };
+
+                    if !callee && !visible {
+                        self.synchronous_cleanup.insert(item.clone().without_input());
+                    }
+                }
+                _ if plain => {}
+                item => { self.synchronous_cleanup.insert(item.clone()); }
             }
-            _ if plain => None,
-            item => Some(item.clone()),
-        }));
+        }
 
         Ok(())
     }
