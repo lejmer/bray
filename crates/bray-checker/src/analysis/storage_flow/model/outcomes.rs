@@ -59,6 +59,17 @@ impl StorageFlowOutcomes {
                 self.merge(Some(block), path, Cow::Owned(state));
             }
         }
+
+        let captured = std::mem::take(&mut collector.captured_cleanup);
+
+        continue_cleanup(operation.id(), captured, |continued, next| {
+            collector.resume_cleanup(continued, operation);
+            next.append(&mut collector.cleanup_continuations);
+
+            true
+        }, |current, incoming| current.merge(incoming, None), |path, continued| {
+            self.merge(Some(block), path, Cow::Owned(continued));
+        });
     }
 
     /// Applies one operation to each lane of an outcome group and returns the
@@ -237,17 +248,9 @@ impl StorageFlowOutcomes {
         }
 
         let branch = Self::apply_widened(collector, operation, state, frames, None);
-        let continuations = std::mem::take(&mut collector.cleanup_continuations);
+        let continuations = collector.cleanup_continuations.drain(..).map(|continued| (path.clone(), continued));
 
-        continue_cleanup(operation.id(), continuations, |continued, next| {
-            collector.resume_cleanup(continued, operation);
-            next.append(&mut collector.cleanup_continuations);
-
-            true
-        }, |current, incoming| current.merge(incoming, None), |continued| {
-            outputs.push((path.clone(), continued));
-        });
-
+        collector.captured_cleanup.extend(continuations);
         outputs.push((path, branch));
     }
 

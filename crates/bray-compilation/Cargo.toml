@@ -40,6 +40,7 @@ serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
 bray-bound-tree = { path = "../bray-bound-tree", features = ["test-support"] }
+bray-checker = { path = "../bray-checker", features = ["test-support"] }
 bray-codegen = { path = "../bray-codegen", features = ["test-support"] }
 bray-codegen-llvm = { path = "../bray-codegen-llvm" }
 bray-messages = { path = "../bray-messages" }
