@@ -6,6 +6,10 @@ inputs:
   os:
     description: The runner image, which keys the prepared LLVM toolchain cache.
     required: true
+  rust-cache:
+    description: Restore compiled third-party Rust dependencies for a job that compiles the workspace.
+    required: false
+    default: 'false'
   prebuilt:
     description: Install the task runner, compiler tools and native bundles that the build job uploaded.
     required: false
@@ -16,6 +20,15 @@ runs:
     - name: Install the pinned Rust toolchain
       shell: pwsh
       run: rustup toolchain install
+    # Restored before the LLVM step, which builds the toolchain tool with Cargo. Only the default
+    # branch saves caches. Pull requests read them, so their own entries cannot evict the shared
+    # ones from the repository's cache budget.
+    - name: Restore compiled Rust dependencies
+      if: ${{ inputs.rust-cache == 'true' }}
+      uses: Swatinem/rust-cache@v2
+      with:
+        cache-on-failure: true
+        save-if: ${{ github.ref == 'refs/heads/develop' }}
     - name: Restore the prepared LLVM toolchain
       id: llvm
       uses: actions/cache/restore@v4
@@ -26,8 +39,6 @@ runs:
     - name: Provide the LLVM toolchain
       shell: pwsh
       run: cargo llvm fetch
-    # Only the default branch saves caches. Pull requests read them, so their own entries cannot
-    # evict the shared ones from the repository's cache budget.
     - name: Save the prepared LLVM toolchain
       if: ${{ steps.llvm.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop' }}
       uses: actions/cache/save@v4

@@ -33,10 +33,7 @@ jobs:
       - uses: ./.github/actions/prepare-native-host
         with:
           os: ${{ inputs.os }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/develop' }}
+          rust-cache: 'true'
       - name: Build the task runner and compiler tools
         run: cargo build --profile ci --bin xtask --bin brayc --bin bray
       # Builds the host standard library bundle too. Later jobs reuse both bundles because they
@@ -68,10 +65,7 @@ jobs:
       - uses: ./.github/actions/prepare-native-host
         with:
           os: ${{ inputs.os }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/develop' }}
+          rust-cache: 'true'
       - name: Prepare compiler tests and dependency-light runner
         id: prepare
         run: |
@@ -109,10 +103,7 @@ jobs:
       - uses: ./.github/actions/prepare-native-host
         with:
           os: ${{ inputs.os }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/develop' }}
+          rust-cache: 'true'
       - name: Run runtime tests
         run: cargo test --profile ci -p bray-runtime --lib
 
