@@ -1,6 +1,18 @@
-module async_root_retained_error_future;
+@link(name = "bray_allocation_probe")
+trusted module async_root_retained_error_future;
+
+@abi(c)
+@symbol(name = "bray_allocation_probe_begin")
+extern trusted func deny_allocation() -> u32
+    uses(foreign_call);
+
+@abi(c)
+@symbol(name = "bray_allocation_probe_end")
+extern trusted func restore_allocation(pos before: u32) -> u32
+    uses(foreign_call);
 
 using core.atomic;
+using std.memory;
 
 static OWNERS: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
@@ -9,6 +21,8 @@ static ERRORS: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 static BODIES: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
 static CAPTURES: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static ALLOCATIONS: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
 
 struct Capture
 {
@@ -42,20 +56,25 @@ struct Failure
 
 struct Owner
 {
-    value: u64;
+    mut pending: Future<unit>?;
 
     finalize() -> Result<unit, Failure>
     {
-        return Error(
-            Failure
+        let stored: Future<unit>? = std.memory.replace_value(&mut self.pending, none);
+
+        return match consume stored
+        {
+            case ?pending
             {
-                pending = inactive(
-                    Capture
+                yield Error(
+                    Failure
                     {
+                        pending = pending
                     }
-                )
+                );
             }
-        );
+            case none { panic("finalizer consumed its prepared future twice"); }
+        };
     }
 
     destruct()
@@ -64,18 +83,26 @@ struct Owner
     }
 }
 
-// Synchronous panic cleanup quiesces the error inside the async root's resumed task.
-func fail()
+// Synchronous panic cleanup quiesces the error inside the async root's resumed task. The owner
+// and its prepared future secure their cleanup capacity before allocation is denied.
+trusted func fail()
+    uses(foreign_call)
 {
     let owner = Owner
     {
-        value = 1
+        pending = inactive(
+            Capture
+            {
+            }
+        )
     };
 
-    panic("original failure");
+    core.atomic.store<u32, 4>(&ALLOCATIONS, deny_allocation());
+    panic("");
 }
 
-func verify()
+trusted func verify()
+    uses(foreign_call)
 {
     let outcome: Result<unit, PanicReport> = catch
     {
@@ -84,6 +111,9 @@ func verify()
         yield unit;
     };
 
+    let attempts = restore_allocation(core.atomic.load<u32, 1>(&ALLOCATIONS));
+
+    assert(attempts == 0, "mandatory cleanup requested fresh backing after admission");
     assert(core.atomic.load<usize, 1>(&OWNERS) == 1, "owner was not destroyed once");
     assert(core.atomic.load<usize, 1>(&ERRORS) == 0, "error was not retained by the panic report");
 
