@@ -5,7 +5,6 @@ using core.memory;
 using core.target;
 using std.memory;
 using std.memory.function;
-using std.numeric;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.entry;
 using internal bray.runtime.bootstrap.entry.bridge;
@@ -63,7 +62,7 @@ internal func runtime_failure(pos status: u32) -> bray.runtime.bootstrap.ReportO
 internal const OBSERVED_ROOT: u32 = 2;
 
 // The native entry bridge calls this synchronously on the observing thread.
-internal callable ObservationContinuation = @abi(c) trusted func(
+internal callable OutcomeContinuation = @abi(c) trusted func(
     pos callback: DataPointer<u8>,
     pos context: usize,
     pos main: u32,
@@ -85,155 +84,12 @@ trusted internal func root_observation(pos handle: u64) -> bray.runtime.bootstra
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
-    uses(layout_reinterpret, foreign_call, raw_memory)
 {
-    // Observation transfers this claim to exactly one root observer below.
-    let claimed = trusted std.memory.read<u64>(std.memory.address_of<u64>(&handle));
-
     let selected = match consume trusted bray.runtime.bootstrap.entry.bridge.current()
     {
         case Ok(value) { yield value; }
         case Error(status) { return runtime_failure(status); }
     };
-
-    // A selected native host observes an async root through its main entry
-    // continuation. That boundary records the terminal outcome.
-    if let ?bridge = selected
-    {
-        let continuation: ObservationContinuation = observation_continuation;
-
-        let address = trusted std.memory.function.to_data<ObservationContinuation>(
-            trusted std.memory.function_address<ObservationContinuation>(continuation)
-        );
-
-        let mut outcome = runtime_failure(bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE);
-
-        // The continuation publishes its complete result through the outcome.
-        _ = trusted bridge(
-            address,
-            std.memory.null<u8>(),
-            std.numeric.truncate_to<usize, u64>(claimed),
-            OBSERVED_ROOT,
-            std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome)
-        );
-
-        return outcome;
-    }
-
-    return trusted observe_root(claimed);
-}
-
-@abi(c)
-trusted internal func observation_continuation(
-    pos callback: DataPointer<u8>,
-    pos context: usize,
-    pos main: u32,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-) -> u32
-    requires(
-        blocking_execution(),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-    uses(raw_memory, unchecked_init)
-{
-    _ = callback;
-    _ = main;
-
-    let observed = trusted observe_root(context as u64);
-    let destination = trusted bray.runtime.bootstrap.entry.output(outcome);
-
-    trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(destination, observed);
-
-    return bray.runtime.bootstrap.STATUS_SUCCESS;
-}
-
-// A selected native host records a root that never started through the same
-// main entry continuation that records an observed root.
-trusted internal func publish_start_failure(
-    pos status: u32,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-)
-    requires(trusted bray.runtime.bootstrap.entry.native_entry())
-    uses(layout_reinterpret, foreign_call)
-{
-    let selected = match consume trusted bray.runtime.bootstrap.entry.bridge.current()
-    {
-        case Ok(value) { yield value; }
-        case Error(_) { return; }
-    };
-
-    if let ?bridge = selected
-    {
-        let continuation: ObservationContinuation = start_failure_continuation;
-
-        let address = trusted std.memory.function.to_data<ObservationContinuation>(
-            trusted std.memory.function_address<ObservationContinuation>(continuation)
-        );
-
-        _ = trusted bridge(address, std.memory.null<u8>(), status as usize, OBSERVED_ROOT, outcome);
-    }
-}
-
-@abi(c)
-trusted internal func start_failure_continuation(
-    pos callback: DataPointer<u8>,
-    pos context: usize,
-    pos main: u32,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-) -> u32
-    requires(
-        blocking_execution(),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-    uses(raw_memory, unchecked_init)
-{
-    _ = callback;
-    _ = main;
-
-    // The host owns this initialized admission outcome until resolution.
-    let readable = trusted lambda(pos pointer: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
-        requires(trusted bray.runtime.bootstrap.entry.native_entry())
-        ensures(
-            trusted core.memory.valid_read<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer, count = 1),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer),
-            trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer)
-        )
-        executes(pure, total) {};
-
-    trusted readable(outcome);
-
-    // A published panic already describes the failed start in detail.
-    if (trusted std.memory.read<bray.runtime.bootstrap.ReportOutcome>(outcome)).state !=
-        bray.runtime.bootstrap.RUN_PANICKED
-    {
-        let destination = trusted bray.runtime.bootstrap.entry.output(outcome);
-
-        trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(
-            destination,
-            runtime_failure(std.numeric.truncate_to<u32, usize>(context))
-        );
-    }
-
-    return bray.runtime.bootstrap.STATUS_SUCCESS;
-}
-
-// The caller transfers the observation claim of this issued root handle.
-trusted internal func observe_root(pos handle: u64) -> bray.runtime.bootstrap.ReportOutcome
-    requires(
-        blocking_execution(),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-{
-    let claim = trusted lambda(pos handle: &u64)
-        requires(trusted bray.runtime.bootstrap.entry.native_entry())
-        ensures(trusted resolution_input(owner = handle))
-        executes(pure, total) {};
 
     let scope = trusted root_scope();
     let mut ended: u32 = 0;
@@ -248,16 +104,22 @@ trusted internal func observe_root(pos handle: u64) -> bray.runtime.bootstrap.Re
 
         let status = entered_scope.status;
 
-        let result = if status == 0
+        let mut result = if status == 0
         {
-            trusted claim(&handle);
-
             yield trusted root_observation_action(trusted entry_current(entered_scope), &handle);
         }
         else
         {
             yield runtime_failure(status);
         };
+
+        if let ?bridge = selected
+        {
+            trusted record_outcome(
+                bridge,
+                std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut result)
+            );
+        }
 
         yield result;
     };
@@ -267,6 +129,88 @@ trusted internal func observe_root(pos handle: u64) -> bray.runtime.bootstrap.Re
     _ = ended;
 
     return result;
+}
+
+// A selected native host records a root that never started like an observed root.
+trusted internal func publish_start_failure(
+    pos status: u32,
+    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+)
+    requires(trusted bray.runtime.bootstrap.entry.native_entry())
+    uses(raw_memory, unchecked_init)
+{
+    let selected = match consume trusted bray.runtime.bootstrap.entry.bridge.current()
+    {
+        case Ok(value) { yield value; }
+        case Error(_) { return; }
+    };
+
+    if let ?bridge = selected
+    {
+        // The host owns this initialized admission outcome until resolution.
+        let readable = trusted lambda(pos pointer: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
+            requires(trusted bray.runtime.bootstrap.entry.native_entry())
+            ensures(
+                trusted core.memory.valid_read<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer, count = 1),
+                trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer),
+                trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer)
+            )
+            executes(pure, total) {};
+
+        trusted readable(outcome);
+
+        // A published panic already describes the failed start in detail.
+        if (trusted std.memory.read<bray.runtime.bootstrap.ReportOutcome>(outcome)).state !=
+            bray.runtime.bootstrap.RUN_PANICKED
+        {
+            let destination = trusted bray.runtime.bootstrap.entry.output(outcome);
+
+            trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(destination, runtime_failure(status));
+        }
+
+        trusted record_outcome(bridge, outcome);
+    }
+}
+
+// The selected native host records a finished async root outcome when its main
+// entry continuation returns, as it records the outcome of a synchronous root.
+trusted internal func record_outcome(
+    pos bridge: bray.runtime.bootstrap.entry.bridge.Callback,
+    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+)
+    requires(trusted bray.runtime.bootstrap.entry.native_entry())
+    uses(layout_reinterpret, foreign_call)
+{
+    let continuation: OutcomeContinuation = recorded_outcome;
+
+    let address = trusted std.memory.function.to_data<OutcomeContinuation>(
+        trusted std.memory.function_address<OutcomeContinuation>(continuation)
+    );
+
+    _ = trusted bridge(address, std.memory.null<u8>(), 0, OBSERVED_ROOT, outcome);
+}
+
+// The outcome is final before the bridge enters this continuation.
+@abi(c)
+trusted internal func recorded_outcome(
+    pos callback: DataPointer<u8>,
+    pos context: usize,
+    pos main: u32,
+    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+) -> u32
+    requires(
+        blocking_execution(),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+{
+    _ = callback;
+    _ = context;
+    _ = main;
+    _ = outcome;
+
+    return bray.runtime.bootstrap.STATUS_SUCCESS;
 }
 
 trusted internal func root_observation_action(

@@ -9,8 +9,8 @@ use crate::bootstrap::{RuntimeThreadEntry, RuntimeThreadScope};
 
 type Continuation = extern "C" fn(*const u8, usize, u32, &mut NativeRunOutcome) -> u32;
 
-// Source enters a foreign callback (0), a synchronous root (1) or the observation
-// of an asynchronous root (2) through the main continuation.
+// Source enters a foreign callback (0), a synchronous root (1) or the finished
+// outcome of an asynchronous root (2) through the main continuation.
 const SYNCHRONOUS_ROOT: u32 = 1;
 
 #[expect(
