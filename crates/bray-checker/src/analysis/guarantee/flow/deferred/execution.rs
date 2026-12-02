@@ -470,11 +470,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             &mut record,
         );
 
-        if operation.awaited_expression().is_some()
-            && reached
-                .producers
-                .values()
-                .any(|candidate| candidate.entry.pending_execution)
+        // Await and start both begin the body, so its admission is no longer an inactive
+        // frame's. Later effects, including the started task's own, keep its entry evidence.
+        if reached
+            .producers
+            .values()
+            .any(|candidate| candidate.entry.pending_execution)
         {
             for candidate in Arc::make_mut(&mut reached)
                 .producers

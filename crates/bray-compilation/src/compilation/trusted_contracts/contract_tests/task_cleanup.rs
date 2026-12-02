@@ -431,6 +431,8 @@ fn task_observation_preserves_witnesses_frozen_by_the_task_loans() {
         ("let task = owner.shared_work().start(); try await task.join();", true),
         (&format!("let task = owner.shared_work().start(); match await task.join() {{ {outcomes} }}"), true),
         (&format!("let task = owner.shared_work().start(); match await task.cancel() {{ {outcomes} }}"), true),
+        ("await owner.mutable_work();", true),
+        ("let task = owner.mutable_work().start(); try await task.join();", true),
         (&format!("let task = owner.mutable_work().start(); match await task.cancel() {{ {outcomes} }}"), false),
         (
             "expose(&owner); let task = ambient_work().start(); let view = &owner; try await task.join(); observe(view);",
