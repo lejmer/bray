@@ -421,6 +421,7 @@ fn recursive_generic_cleanup_retains_constant_completion_arguments() {
 const APPLICATIONS: &str = r#"
     func apply_wrapped(pos f: func(pos wrapped: Wrapped), pos wrapped: Wrapped) { f(wrapped); }
     func apply_nullable(pos f: func(pos value: Future<unit>?), pos value: Future<unit>?) { f(value); }
+    func apply_any<T>(pos f: func(pos value: T), pos value: T) { f(value); }
 "#;
 
 /// Synchronous functions that replace a part of an owned input before ending it.
@@ -454,6 +455,8 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
         "replace_pair<Future<unit>>((pause(), 1), holds(pending.start()));",
         "apply_wrapped(drop_wrapped, { value = holds(pending.start()) });",
         "apply_nullable(drop_nullable, holds(pending.start()));",
+        "apply_any<Future<unit>>(drop_concrete, holds(pending.start()));",
+        "let f: func(pos value: Future<unit>) = drop_concrete; apply_any<Future<unit>>(f, holds(pending.start()));",
     ] {
         let source = format!(
             r#"
@@ -558,6 +561,8 @@ fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
         "replace_tuple((pause(), 1), pause());",
         "replace_slot_of<Future<unit>>({ value = pause() }, pause());",
         "replace_pair<Future<unit>>((pause(), 1), pause());",
+        "apply_any<Future<unit>>(drop_concrete, pause());",
+        "let f: func(pos value: Future<unit>) = drop_concrete; apply_any<Future<unit>>(f, pause());",
     ] {
         let source = format!(
             r#"

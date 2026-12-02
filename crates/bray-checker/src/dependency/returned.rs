@@ -151,15 +151,15 @@ pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
         let mut template = DependencyContractTemplateData::new(requirements.iter().cloned())
             .with_possible_effects(bray_symbols::DependencyStorageEffect::capture_free_call());
 
-        // A synchronous callable value may end any future it takes. Its type cannot name the
-        // futures that need asynchronous cleanup, so each call checks the futures it passes.
+        // A synchronous callable value may end any future it takes, including a type parameter
+        // that a caller instantiates with a future. Its type cannot name the futures that need
+        // asynchronous cleanup, so each call checks the inputs it passes that can be futures.
         if call.phase_behaviors().deferred_execution().is_none()
             && let bray_symbols::TypeData::Callable(callable) = store.type_data(call.callable_type())
         {
             template = template.with_synchronous_cleanup(
                 callable.parameters().iter().enumerate()
-                    .filter(|(_, parameter)| crate::representation::type_representation(request, parameter.ty())
-                        == Some(bray_compiler_known::RepresentationRole::Future))
+                    .filter(|(_, parameter)| super::call_checks_input(request, parameter.ty()))
                     .map(|(ordinal, parameter)| DependencyRequirement::SynchronousInputCleanup {
                         subject: DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(u32::try_from(ordinal).expect("callable parameter ordinals fit in u32")))),
                         ty: parameter.ty(),
