@@ -455,22 +455,23 @@ impl<C: CheckerRequestContext + ?Sized> ResultResolver<'_, C> {
                 DependencyRequirement::CleanupDependencies { ty, requirements } => {
                     let values = request.semantic_values();
 
-                    if values.type_is_concrete(*ty) {
-                        let mut cleanup = crate::asynchronous::CleanupShapeResolver::new(request);
-
-                        if cleanup.requirement(*ty)?
-                            != bray_bound_tree::AsyncStorageCleanupRequirement::None
-                        {
-                            result.extend(self.requirements(requirements)?);
-                        }
-                    } else if !matches!(
+                    let parameter = matches!(
                         values.type_data(*ty),
                         bray_symbols::TypeData::TypeParameter(_)
                             | bray_symbols::TypeData::ContextualSelf(_)
                             | bray_symbols::TypeData::TypeValuedMemberProjection { .. }
-                    ) && !crate::asynchronous::CleanupShapeResolver::new(request).can_retain_incidents(*ty)?
+                    );
+
+                    // Only finalization and quiescence retain incidents. A destructor's panic
+                    // owns its report, so cleanup without either keeps no report dependencies.
+                    if !parameter
+                        && !crate::asynchronous::CleanupShapeResolver::new(request).can_retain_incidents(*ty)?
                     {
-                        // A constructed open type that cannot retain incidents keeps no reports.
+                        continue;
+                    }
+
+                    if values.type_is_concrete(*ty) {
+                        result.extend(self.requirements(requirements)?);
                     } else {
                         result.push(DependencyRequirement::cleanup_dependencies(
                             *ty,
