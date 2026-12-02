@@ -94,6 +94,9 @@ already links the compiler libraries, so the tools reuse that build instead of c
 | `cargo run --release --bin xtask --`      | `target/release`      |
 | `cargo run --profile ci --bin xtask --`   | `target/ci`           |
 
+Set `BRAY_PREBUILT_COMPILER_TOOLS` when `brayc` and `bray` were already built beside the task executable in another
+place, such as an earlier CI job. Tasks then use those tools without running Cargo, and fail if either is missing.
+
 CI runs these tasks with the `ci` profile. That profile keeps optimization level 1 and debug assertions, so CI compiler
 timings are not release timings. The Rust profile of `brayc` does not change the Bray code it emits, so executable sizes
 and the hello world size limit stay valid under any profile. Performance reports record the compiler profile in their
