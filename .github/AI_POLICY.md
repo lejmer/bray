@@ -17,8 +17,8 @@ the project has not approved.
 ## Disclose AI code changes
 
 Whenever AI generates or edits code in your contribution, disclose that use in the pull request description. Name each
-AI model used. Include the model version(s) when available, although including the exact version(s) is optional. You do not
-need to identify which edits each model made.
+AI model used. Include the model version(s) when available, although including the exact version(s) is optional. You do
+not need to identify which edits each model made.
 
 This requirement applies to all AI code changes, including small edits and code you revise by hand after generation.
 Update the disclosure if you use another model or submit further AI code changes during review.
@@ -26,8 +26,8 @@ Update the disclosure if you use another model or submit further AI code changes
 ## Verification
 
 Check generated code against the language specification and the relevant implementation contracts. Run the checks
-appropriate to the change, as described in the [contribution guide](../CONTRIBUTING.md). Inspect test results and generated snapshots before
-accepting them. Never weaken tests to make a generated implementation pass.
+appropriate to the change, as described in the [contribution guide](../CONTRIBUTING.md). Inspect test results and generated snapshots
+before accepting them. Never weaken tests to make a generated implementation pass.
 
 ## Communicate with reviewers
 
