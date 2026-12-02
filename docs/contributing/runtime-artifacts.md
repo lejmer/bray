@@ -11,10 +11,10 @@ cargo xtask runtime-artifact build --output <directory> [--target <triple>] [--p
 
 The target defaults to the compiler host and the Cargo profile defaults to `release`. The command creates a
 target-specific directory beneath the output root and transactionally replaces an existing catalog for that target. To
-install the host runtime beside release binaries, run:
+install the host runtime beside the compiler tools that `cargo xtask` builds, run:
 
 ```text
-cargo xtask runtime-artifact build --output target/release/lib/bray/runtime
+cargo xtask runtime-artifact build --output target/tooling/lib/bray/runtime
 ```
 
 The bundle records its source, dependency, compiler, profile, target, and packaging inputs. Repeated builds authenticate
@@ -31,7 +31,7 @@ the runtime workspace, such as `runtime/build/x86-64-linux/release/bray_runtime_
 For example, this keeps the IR of the bootstrap before and after the LLVM pipeline:
 
 ```text
-cargo xtask runtime-artifact build --output target/release/lib/bray/runtime --inspect unoptimized-backend-ir --inspect backend-ir
+cargo xtask runtime-artifact build --output target/tooling/lib/bray/runtime --inspect unoptimized-backend-ir --inspect backend-ir
 ```
 
 `smoke-test` accepts the same option after `--output`.

@@ -28,4 +28,4 @@ jobs:
           cache-on-failure: true
           save-if: ${{ job.status != 'cancelled' }}
       - name: Run documentation tests
-        run: cargo test --profile ci -p xtask --no-default-features --test documentation
+        run: cargo test --profile ci -p xtask --test documentation

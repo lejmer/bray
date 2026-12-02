@@ -3,7 +3,8 @@ use std::time::{Duration, Instant};
 
 const PREFIX: &str = "[xtask]";
 
-pub(crate) fn run<T, E>(label: &str, operation: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
+/// Runs `operation` while reporting its start, completion and elapsed time on standard error.
+pub fn run<T, E>(label: &str, operation: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
     eprintln!("{}", start_message(label));
 
     let started = Instant::now();
@@ -37,11 +38,13 @@ fn finish<T, E>(label: &str, started: Instant, result: Result<T, E>) -> Result<T
     result
 }
 
-pub(crate) fn item(index: usize, total: usize, label: &str) {
+/// Reports progress through a numbered list of items.
+pub fn item(index: usize, total: usize, label: &str) {
     eprintln!("{PREFIX} [{index}/{total}] {label}");
 }
 
-pub(crate) fn message(label: &str) {
+/// Reports a progress message on standard error.
+pub fn message(label: &str) {
     eprintln!("{PREFIX} {label}");
 }
 

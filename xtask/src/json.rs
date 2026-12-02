@@ -3,15 +3,16 @@ use std::path::Path;
 
 use serde::Serialize;
 
-#[cfg(any(feature = "full", test))]
-pub(crate) fn write_compact(path: &Path, value: &impl Serialize) -> Result<(), String> {
+/// Writes `value` as single-line JSON followed by a newline.
+pub fn write_compact(path: &Path, value: &impl Serialize) -> Result<(), String> {
     let bytes = serde_json::to_vec(value)
         .map_err(|error| format!("could not encode {}: {error}", path.display()))?;
 
     write(path, bytes)
 }
 
-pub(crate) fn write_pretty(path: &Path, value: &impl Serialize) -> Result<(), String> {
+/// Writes `value` as indented JSON followed by a newline.
+pub fn write_pretty(path: &Path, value: &impl Serialize) -> Result<(), String> {
     let bytes = serde_json::to_vec_pretty(value)
         .map_err(|error| format!("could not encode {}: {error}", path.display()))?;
 

@@ -33,7 +33,7 @@ without classification needs zero. These are table payload sizes, excluding code
 metadata. The native conformance command reports actual product size and table contribution and rejects duplicate
 indexes or unrelated retained bitmaps.
 
-Run `cargo test --release -p xtask unicode_data` for exhaustive comparison of every code point against the pinned
+Run `cargo test --release -p xtask-compiler unicode_data` for exhaustive comparison of every code point against the pinned
 property ranges and generator freshness checks. Public API tests cover property categories, boundaries, Unicode 17
 additions, supplementary planes and invalid scalar conversions. Standard-library verification checks all six target
 profiles. The integer tables have identical values on every target and do not use target properties.

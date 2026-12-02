@@ -20,7 +20,9 @@ output directory. Open the HTML report to inspect results and retain the JSON re
 
 Progress goes to standard error. The only standard output line is the `candidate.json` path.
 
-The runner builds `brayc` with its own Cargo profile, so `cargo xtask performance` measures a release compiler. CI runs
+The runner builds `brayc` with its own Cargo profile, so `cargo xtask performance` measures a compiler built in the
+incremental `tooling` profile. That compiler is a few percent slower than a release build. Run
+`cargo run --release --bin xtask -- performance` for release compiler timings. CI runs
 the corpus with the `ci` profile to avoid a second compiler build, so its compiler timings come from a less optimized
 compiler. Executable sizes do not depend on that profile. See [compiler tools follow the task
 profile](xtask.md#compiler-tools-follow-the-task-profile).
@@ -33,7 +35,7 @@ report options does not rebuild that toolchain. Follow the [artifact storage rul
 ## Focus a run
 
 Use repeated `--workload <identity>` options to select workloads from the [corpus
-inventory](../../xtask/src/performance/corpus.rs):
+inventory](../../xtask/compiler/src/performance/corpus.rs):
 
 ```text
 cargo xtask performance --output profiles/performance-focused --workload <identity> --warmup 2 --samples 7
@@ -192,7 +194,7 @@ measurements](performance-reference.md#report-measurements).
 
 Add a workload only when it has a stable identity, deterministic output, an explicit scale and unit, and exercises a
 distinct implemented cost boundary. Prefer increasing the scale of a focused workload over combining unrelated
-operations in one source file. Check the [corpus inventory](../../xtask/src/performance/corpus.rs) for existing
+operations in one source file. Check the [corpus inventory](../../xtask/compiler/src/performance/corpus.rs) for existing
 coverage.
 
 Representative stream-only and file-only workloads also enforce required and forbidden logical optimization provenance,
