@@ -405,22 +405,33 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     ) -> crate::CheckerQueryResult<(), C::UpstreamError> {
         let request = self.request;
 
-        let (instance, template) =
+        // A direct call checks its inputs at the call.
+        let callee = request.view().expression_parent(expression).is_some_and(|parent| {
+            matches!(request.view().expression(parent), Some(bray_bound_tree::BoundExpression::Call(call)) if call.callee() == expression)
+        });
+
+        let (instance, template, plain) =
             if let Some(bray_bound_tree::BoundExpression::AnonymousCallable(body)) =
                 request.view().expression(expression)
             {
-                (None, request.anonymous_result_dependencies(body.unit()))
+                (None, request.anonymous_result_dependencies(body.unit()), false)
             } else if let Some(bray_bound_tree::SemanticSelection::CallableReference(instance)) =
                 self.execution.semantics.selections().expression(expression)
-                && !request
+            {
+                let plain = request
                     .semantic_values()
                     .generic_substitution_data(instance.substitution())
                     .bindings()
-                    .is_empty()
-            {
+                    .is_empty();
+
+                if plain && callee {
+                    return Ok(());
+                }
+
                 (
                     Some(*instance),
                     request.callable_result_dependencies(instance.definition().callable_symbol()),
+                    plain,
                 )
             } else {
                 return Ok(());
@@ -428,14 +439,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let template = crate::dependency::resolved_result_template(request, instance, template?, None)?;
 
-        // Each call through the value checks a future that it passes as a whole input. The
-        // value cannot carry any other input requirement, so only its type is checked here.
+        // A call through the value checks a future that it passes as a whole input. The value
+        // cannot carry any other input requirement, so only its type is checked here. A plain
+        // declaration checks the rest of its cleanup in its own body.
         self.synchronous_cleanup.extend(template.synchronous_cleanup().iter().filter_map(|item| match item {
-            bray_symbols::DependencyRequirement::SynchronousInputCleanup { subject, ty }
-                if subject.projections().is_empty()
+            bray_symbols::DependencyRequirement::SynchronousInputCleanup { subject, ty } => {
+                let whole_future = subject.projections().is_empty()
                     && crate::representation::type_representation(request, *ty)
-                        == Some(bray_compiler_known::RepresentationRole::Future) => None,
-            item => Some(item.clone().without_input()),
+                        == Some(bray_compiler_known::RepresentationRole::Future);
+
+                (!callee && !whole_future).then(|| item.clone().without_input())
+            }
+            _ if plain => None,
+            item => Some(item.clone()),
         }));
 
         Ok(())

@@ -417,6 +417,12 @@ fn recursive_generic_cleanup_retains_constant_completion_arguments() {
     }
 }
 
+/// Synchronous functions that call a function value with a future inside or behind their input.
+const APPLICATIONS: &str = r#"
+    func apply_wrapped(pos f: func(pos wrapped: Wrapped), pos wrapped: Wrapped) { f(wrapped); }
+    func apply_nullable(pos f: func(pos value: Future<unit>?), pos value: Future<unit>?) { f(value); }
+"#;
+
 /// Synchronous functions that replace a part of an owned input before ending it.
 const REPLACEMENTS: &str = r#"
     struct Slot { mut value: Future<unit>; }
@@ -446,6 +452,8 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
         "replace_tuple((pause(), 1), holds(pending.start()));",
         "replace_slot_of<Future<unit>>({ value = pause() }, holds(pending.start()));",
         "replace_pair<Future<unit>>((pause(), 1), holds(pending.start()));",
+        "apply_wrapped(drop_wrapped, { value = holds(pending.start()) });",
+        "apply_nullable(drop_nullable, holds(pending.start()));",
     ] {
         let source = format!(
             r#"
@@ -470,7 +478,9 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
             struct Wrapper<T> {{ value: T; }}
             func drop_wrapped(pos wrapped: Wrapped) {{}}
             func drop_wrapper<T>(pos wrapper: Wrapper<T>) {{}}
+            func drop_nullable(pos value: Future<unit>?) {{}}
             {REPLACEMENTS}
+            {APPLICATIONS}
             async func main() {{ let pending = pause(); {call} }}
             "#
         );
@@ -496,6 +506,28 @@ fn synchronous_input_future_cleanup_rejects_parts_that_may_hold_another_input() 
         }}
         "#
     ));
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        application.check_diagnostics(),
+        DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+    );
+}
+
+#[test]
+fn synchronous_function_values_check_futures_inside_their_inputs_where_formed() {
+    let application = compilation(
+        r#"
+        module app;
+        async func holds(pos task: Task<unit>) {}
+        struct Wrapped { value: Future<unit>; }
+        func drop_wrapped(pos wrapped: Wrapped) {}
+        func wrap_through_value(pos task: Task<unit>)
+        {
+            let f: func(pos wrapped: Wrapped) = drop_wrapped;
+            f({ value = holds(task) });
+        }
+        "#,
+    );
 
     bray_testing::assert_goal_state_diagnostic_kind(
         application.check_diagnostics(),
@@ -554,6 +586,7 @@ fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
             func wrap_local<T>(pos value: T) {{ let wrapper: Wrapper<T> = {{ value = value }}; }}
             func apply(pos f: func(pos value: Future<unit>), pos value: Future<unit>) {{ f(value); }}
             {REPLACEMENTS}
+            {APPLICATIONS}
             async func main() {{ {call} }}
             "#
         );
