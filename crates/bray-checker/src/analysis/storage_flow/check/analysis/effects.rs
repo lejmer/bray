@@ -655,20 +655,23 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             let (subject, indirect, continues, kind, access_type, addressed) = match effect {
                 DependencyStorageEffect::OrderedRetirement { .. } => unreachable!("retirement has one stated discharge prefix"),
+                DependencyStorageEffect::Invocation(invocation) => {
+                    let call = self.rebind_invocation(memory, storage, (entry, staged), invocation, input_regions, resolve, carried);
+
+                    match (input_regions(), call) {
+                        (Some((raw, borrowed)), Some(call)) => {
+                            resolved.push(Effect::Invocation { call: std::sync::Arc::new(call), raw, borrowed });
+                        }
+                        (regions, _) => {
+                            resolved.push(Effect::Unknown);
+                            resolved.extend(input_escapes(regions));
+                        }
+                    }
+
+                    continue;
+                }
                 DependencyStorageEffect::Escape | DependencyStorageEffect::UnboundedMutation { kind: DependencyMutationKind::Escape, .. } => {
-                    let Some((raw, borrowed)) = input_regions() else {
-                        resolved.push(Effect::Escape(None));
-
-                        continue;
-                    };
-
-                    if !raw.is_empty() {
-                        resolved.push(Effect::Escape(Some(raw)));
-                    }
-
-                    if !borrowed.is_empty() {
-                        resolved.push(Effect::BorrowedReach(borrowed));
-                    }
+                    resolved.extend(input_escapes(input_regions()));
 
                     continue;
                 }
@@ -849,6 +852,52 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         resolved
     }
 
+    /// Expresses a pending invocation over this body's entry values. It remains pending
+    /// only when every input route reaches an entry referent.
+    #[expect(clippy::too_many_arguments, reason = "rebinding resolves routes with the invocation's own effect resolvers")]
+    fn rebind_invocation(
+        &self,
+        memory: &crate::analysis::storage_flow::memory::State,
+        storage: &bray_bound_tree::BoundCallStorage,
+        (entry, staged): (Option<&crate::ExecutionCallEvidence>, Option<(bray_bound_tree::BoundExecutionSite, &Target)>),
+        invocation: &bray_symbols::DependencyEffectInvocation,
+        input_regions: &mut impl FnMut() -> Option<(
+            std::sync::Arc<[Target]>,
+            std::sync::Arc<[Target]>,
+        )>,
+        resolve: &mut impl FnMut(&DependencySubject, Option<&StorageReferencePath>, bool) -> Option<Vec<crate::analysis::storage_flow::memory::MutationTarget>>,
+        carried: &mut impl FnMut(&DependencySubject, &StorageReferencePath, bray_symbols::TypeId, bool) -> Option<Vec<Effect>>,
+    ) -> Option<DependencyStorageEffect> {
+        let mut inputs = Vec::with_capacity(invocation.inputs.len());
+
+        for (root, routes) in invocation.inputs.iter() {
+            let mut rebound = Vec::new();
+
+            for route in routes.iter() {
+                let reached = self.resolve_effect_routes(memory, storage, (std::slice::from_ref(route), entry, staged), input_regions, resolve, carried);
+
+                for effect in reached {
+                    let Effect::Mutation { address, footprint, .. } = &effect else { return None; };
+
+                    let portable = self.portable_target_effect(footprint, address.as_ref() == Some(footprint), DependencyMutationKind::Write, None)?;
+
+                    // Local storage can carry references to entry storage beyond any route.
+                    let DependencyStorageEffect::Indirect { .. } = portable else { return None; };
+
+                    rebound.push(portable);
+                }
+            }
+
+            inputs.push((root.clone(), bray_base::sorted_unique_shared_slice(rebound)));
+        }
+
+        Some(DependencyStorageEffect::Invocation(std::sync::Arc::new(bray_symbols::DependencyEffectInvocation {
+            callable: invocation.callable,
+            requirement: invocation.requirement,
+            inputs: inputs.into(),
+        })))
+    }
+
     pub(super) fn record_resolved_effects(
         &mut self,
         memory: &crate::analysis::storage_flow::memory::State,
@@ -903,6 +952,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 Effect::Unknown => {
                     self.record_effect(DependencyStorageEffect::Unknown, prefix.as_deref_mut())
                 }
+                // Its input escapes remain pending with the selection, not published here.
+                Effect::Invocation { call, .. } => self.record_effect((**call).clone(), prefix.as_deref_mut()),
                 Effect::Atomic => {
                     self.record_effect(DependencyStorageEffect::Atomic, prefix.as_deref_mut())
                 }
@@ -1164,6 +1215,18 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             }
         })
     }
+}
+
+/// Publication of every admitted input region by an opaque callee.
+fn input_escapes(regions: Option<(std::sync::Arc<[Target]>, std::sync::Arc<[Target]>)>) -> Vec<Effect> {
+    let Some((raw, borrowed)) = regions else {
+        return vec![Effect::Escape(None)];
+    };
+
+    let raw = (!raw.is_empty()).then(|| Effect::Escape(Some(raw)));
+    let borrowed = (!borrowed.is_empty()).then(|| Effect::BorrowedReach(borrowed));
+
+    raw.into_iter().chain(borrowed).collect()
 }
 
 pub(super) fn task_effects(

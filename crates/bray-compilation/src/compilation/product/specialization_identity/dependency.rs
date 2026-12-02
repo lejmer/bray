@@ -457,6 +457,18 @@ impl StructuralValueEncoder<'_, '_> {
 
                 return self.dependency_set(discharged, Self::dependency_effect);
             }
+            DependencyStorageEffect::Invocation(invocation) => {
+                self.tag(11);
+                self.callable_instance(invocation.callable)?;
+                self.ty(invocation.requirement.subject())?;
+                self.trait_application(invocation.requirement.trait_application())?;
+
+                return self.dependency_set(&invocation.inputs, |encoder, (root, routes)| {
+                    encoder.dependency_subject(root)?;
+
+                    encoder.dependency_set(routes, Self::dependency_effect)
+                });
+            }
             DependencyStorageEffect::UnboundedMutation { kind, access_type, ambient } => {
                 self.tag(7);
                 self.tag(u8::from(*ambient));

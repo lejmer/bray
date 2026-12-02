@@ -2836,6 +2836,7 @@ fn standard_memory_api_fixture_checks() {
         include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
         include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
         include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+        include_str!("../../../../../../../standard-library/std/src/testing.bray"),
         include_str!("../../../../../../../standard-library/std/tests/api/memory.bray"),
     ]);
 

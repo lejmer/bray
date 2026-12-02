@@ -14,7 +14,7 @@ use super::super::super::Compilation;
 use super::super::realization::ProductStaticHostEntry;
 use super::super::specialization::{ConcreteCodegenInstance, ConcreteCodegenReachability};
 use super::error::{NativeProductPlanningError, native_batch_error};
-use super::host::{native_host_runtime_roles, product_execution, requires_main_thread_cleanup};
+use super::host::{cleanup_capabilities, native_host_runtime_roles, product_execution};
 use super::implementation::{GENERATED_HOST_UNIT, bound_template};
 use super::{ConcreteCodegenRoot, NativeDemand, NativeDemandReason};
 use crate::fact::{BatchWork, CancellationToken};
@@ -40,7 +40,8 @@ pub(super) struct NativeCodegenPreparation {
     pub(super) mappings: Vec<CodegenMappings>,
     pub(super) host_statics: Vec<ProductStaticHostEntry>,
     pub(super) native_statics: Vec<bray_native_artifact::NativeStatic>,
-    pub(super) native_main_thread: BTreeSet<CodegenInstanceKey>,
+    pub(super) native_lanes:
+        BTreeMap<CodegenInstanceKey, &'static [bray_runtime_interface::ExecutionLaneRequirement]>,
     pub(super) runtime_dependencies: BTreeMap<
         bray_runtime_abi::NativeStaticIdentity,
         Vec<bray_runtime_abi::NativeStaticIdentity>,
@@ -131,20 +132,11 @@ impl Compilation {
                         ]);
                     }
 
-                    let mut capabilities = required_capabilities
+                    let capabilities = required_capabilities
                         .iter()
                         .copied()
+                        .chain(cleanup_capabilities(&host_statics, &native_statics))
                         .collect::<BTreeSet<_>>();
-
-                    if product_execution(&host_statics, &native_statics)
-                        == Some(bray_symbols::CallableExecution::Asynchronous)
-                    {
-                        capabilities.insert(RuntimeCapability::CooperativeExecution);
-                    }
-
-                    if requires_main_thread_cleanup(&host_statics, &native_statics) {
-                        capabilities.insert(RuntimeCapability::MainThreadLane);
-                    }
 
                     library_requirements =
                         self.product_runtime_requirements(
@@ -297,7 +289,7 @@ impl Compilation {
                 mappings: Vec::new(),
                 host_statics: Vec::new(),
                 native_statics: Vec::new(),
-                native_main_thread: BTreeSet::new(),
+                native_lanes: BTreeMap::new(),
                 runtime_dependencies: BTreeMap::new(),
                 execution: None,
             });
@@ -455,13 +447,14 @@ impl Compilation {
             );
         }
 
-        let native_main_thread = if kind == ProductKind::Library {
+        let native_lanes = if kind == ProductKind::Library {
             callable_effects
                 .into_iter()
-                .filter_map(|(key, effects)| effects.requires_main_thread.then_some(key))
+                .filter(|(_, effects)| !effects.lanes.is_empty())
+                .map(|(key, effects)| (key, effects.lanes))
                 .collect()
         } else {
-            BTreeSet::new()
+            BTreeMap::new()
         };
 
         Ok(NativeCodegenPreparation {
@@ -473,7 +466,7 @@ impl Compilation {
             mappings,
             host_statics,
             native_statics,
-            native_main_thread,
+            native_lanes,
             runtime_dependencies,
             execution,
         })

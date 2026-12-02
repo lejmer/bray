@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use bray_bound_tree::{CheckedMemoryOperationKind as Operation, StorageAddressValue, StorageInvalidation, StorageObservationKind as Observation, StorageRelationship};
 use bray_symbols::DependencyMutationKind as Mutation;
 
@@ -62,9 +64,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         effects
     }
 
+    /// `loans` are the loans that stayed active while the effects were performed.
     pub(super) fn preserve_storage_values(
         &mut self,
-        state: &StorageFlowState,
+        (state, loans): (&StorageFlowState, &BTreeSet<bray_bound_tree::BorrowCapabilityId>),
         (occurrence, operation): (bray_bound_tree::BoundExecutionSite, Option<&bray_bound_tree::CheckedMemoryOperation>),
         effects: Option<&[Effect]>,
         invalidation: &mut StorageInvalidation,
@@ -218,7 +221,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let shared = |target: &Target, observation, ty| survives(target, observation, Some(ty), Some(bray_symbols::BorrowKind::Shared));
         let active = |target: &Target, observation, ty, shared| survives(target, observation, Some(ty), Some(if shared { bray_symbols::BorrowKind::Shared } else { bray_symbols::BorrowKind::Mutable }));
 
-        self.preserve_active_borrows(state, memory, &active, invalidation);
+        self.preserve_active_borrows(loans, memory, &active, invalidation);
 
         self.preserve_shared_views(memory, &shared,
             &|slot| survives(slot, Observation::Address, None, None), invalidation);

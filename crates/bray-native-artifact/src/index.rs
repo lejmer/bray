@@ -725,7 +725,10 @@ mod tests {
             bray_symbols::StaticStorageDuration::ExactThread,
             [[2; 32]],
             Some(bray_symbols::CallableExecution::Asynchronous),
-            true,
+            [
+                bray_runtime_model::ExecutionLaneRequirement::MainThread,
+                bray_runtime_model::ExecutionLaneRequirement::Blocking,
+            ],
         );
 
         let unit = NativeUnit::new(
@@ -761,7 +764,7 @@ mod tests {
             contribution.duration(),
             contribution.dependencies().iter().copied(),
             contribution.cleanup_execution(),
-            contribution.requires_main_thread(),
+            contribution.cleanup_lanes().iter().copied(),
         );
 
         let second = NativeUnit::new(

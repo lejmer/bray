@@ -1,8 +1,10 @@
 use std::collections::BTreeMap;
 
-use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundLiteralKind};
+use bray_bound_tree::{
+    BoundExpression, BoundExpressionId, BoundLiteralKind, BoundStructuredExpressionKind,
+};
 use bray_compiler_known::{NumericRepresentationKind, RepresentationRole};
-use bray_symbols::TypeId;
+use bray_symbols::{TypeData, TypeId};
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 
@@ -19,8 +21,23 @@ pub(crate) fn numeric_literal_accepts_type<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(BoundExpression::Literal(literal)) = request.view().expression(expression) else {
-        return false;
+    let literal = match request.view().expression(expression) {
+        Some(BoundExpression::Literal(literal)) => literal,
+        // An array literal adapts like its elements under an expected array type.
+        Some(BoundExpression::Structured(array))
+            if array.kind() == BoundStructuredExpressionKind::Array =>
+        {
+            let TypeData::Array { element, length } = request.semantic_values().type_data(ty)
+            else {
+                return false;
+            };
+
+            return *length == super::array::array_length(request, array.operands().len())
+                && array.operands().iter().all(|operand| {
+                    numeric_literal_accepts_type(request, *operand, *element)
+                });
+        }
+        _ => return false,
     };
 
     let kind = match literal.kind() {

@@ -334,11 +334,26 @@ impl Compilation {
                 RuntimeAbiRole::ActivationActionReadiness,
             ]);
 
-            runtime_roles.insert(RuntimeAbiRole::MainThreadLaneStartup);
             runtime_roles.insert(RuntimeAbiRole::MainThreadLaneDrive);
             runtime_roles.extend(RuntimeAbiRole::host_controls());
+        }
 
-            if runtime_roles.contains(&RuntimeAbiRole::TaskStart) {
+        let cleanup = cleanup_capabilities(statics, native_statics);
+
+        // The initial thread establishes main-thread execution. Only the
+        // main-thread lane startup retains that identity for an async root or
+        // for product cleanup that requires it after a synchronous root.
+        let main_thread_lane =
+            has_async_entries || cleanup.contains(&RuntimeCapability::MainThreadLane);
+
+        if main_thread_lane {
+            runtime_roles.insert(RuntimeAbiRole::MainThreadLaneStartup);
+
+            // Asynchronous product cleanup starts its finalizers in this
+            // execution, so it needs the worker service like a reachable start.
+            if runtime_roles.contains(&RuntimeAbiRole::TaskStart)
+                || cleanup.contains(&RuntimeCapability::CooperativeExecution)
+            {
                 runtime_roles.insert(RuntimeAbiRole::ExecutionWorkersStartup);
             }
 
@@ -349,6 +364,12 @@ impl Compilation {
 
         if kind == ProductKind::Test && !entries.is_empty() {
             runtime_roles.insert(RuntimeAbiRole::TestEntrySelection);
+
+            // A test root's capture sinks and cancellation reach its child tasks
+            // through the native task callbacks of the execution this host forms.
+            if main_thread_lane {
+                runtime_roles.insert(RuntimeAbiRole::TestExecutionConfiguration);
+            }
         }
 
         let synchronous_host_runtime = entries
@@ -371,15 +392,10 @@ impl Compilation {
             ]);
         }
 
-        let mut capabilities: BTreeSet<_> = required_capabilities.into_iter().collect();
+        let mut capabilities: BTreeSet<_> =
+            required_capabilities.into_iter().chain(cleanup).collect();
 
-        if product_execution(statics, native_statics)
-            == Some(bray_symbols::CallableExecution::Asynchronous)
-        {
-            capabilities.insert(RuntimeCapability::CooperativeExecution);
-        }
-
-        if has_async_entries || requires_main_thread_cleanup(statics, native_statics) {
+        if main_thread_lane {
             capabilities.insert(RuntimeCapability::MainThreadLane);
             runtime_roles.insert(RuntimeAbiRole::RuntimeInitialization);
         }
@@ -706,19 +722,11 @@ fn reachable_lanes(
     reachability
         .into_iter()
         .flat_map(|reachability| {
-            reachability.graph().instances().iter().flat_map(move |instance| {
-                let frames = instance
-                    .mir()
-                    .frame_descriptor()
-                    .into_iter()
-                    .flat_map(|frame| frame.states())
-                    .flat_map(|state| state.retention().operation_requirements().iter().copied());
-
-                frames
-                    .chain(reachability.execution_requirements(instance.key()))
-                    .flatten()
-                    .copied()
-            })
+            reachability
+                .graph()
+                .instances()
+                .iter()
+                .flat_map(|instance| reachability.instance_lanes(instance))
         })
         .collect()
 }
@@ -818,16 +826,33 @@ pub(super) fn product_execution(
         .max()
 }
 
-pub(super) fn requires_main_thread_cleanup(
+/// Execution capabilities that product static cleanup selects.
+pub(super) fn cleanup_capabilities(
     statics: &[super::super::realization::ProductStaticHostEntry],
     native_statics: &[bray_native_artifact::NativeStatic],
-) -> bool {
-    statics
+) -> BTreeSet<RuntimeCapability> {
+    let mut capabilities = BTreeSet::new();
+
+    if product_execution(statics, native_statics)
+        == Some(bray_symbols::CallableExecution::Asynchronous)
+    {
+        capabilities.insert(RuntimeCapability::CooperativeExecution);
+    }
+
+    // A dependency's finalizer is not reachable from this product, so its
+    // native static records the lanes its cleanup closure requires.
+    let lanes = statics
         .iter()
-        .any(super::super::realization::ProductStaticHostEntry::requires_main_thread_cleanup)
-        || native_statics
-            .iter()
-            .any(bray_native_artifact::NativeStatic::requires_main_thread)
+        .flat_map(super::super::realization::ProductStaticHostEntry::cleanup_lanes)
+        .chain(
+            native_statics
+                .iter()
+                .flat_map(bray_native_artifact::NativeStatic::cleanup_lanes),
+        );
+
+    capabilities.extend(lanes.map(|lane| bray_runtime_interface::lane_capability(*lane)));
+
+    capabilities
 }
 
 fn order_product_statics(
@@ -962,7 +987,7 @@ mod tests {
                 StaticStorageDuration::Product,
                 dependencies,
                 requires_host.then_some(bray_symbols::CallableExecution::Synchronous),
-                false,
+                [],
             )
         };
 
@@ -1023,7 +1048,7 @@ mod tests {
             StaticStorageDuration::Product,
             [],
             Some(bray_symbols::CallableExecution::Synchronous),
-            false,
+            [],
         );
 
         let provider = bray_native_artifact::NativeStatic::new(
@@ -1034,7 +1059,7 @@ mod tests {
             StaticStorageDuration::Product,
             [],
             None,
-            false,
+            [],
         );
 
         let first = NativeStaticIdentity::new([1; 32]);
@@ -1066,6 +1091,57 @@ mod tests {
         );
 
         assert!(ordered.iter().all(|entry| entry.dependencies().is_empty()));
+    }
+
+    #[test]
+    fn imported_asynchronous_cleanup_selects_exactly_its_recorded_lanes() {
+        use bray_runtime_interface::{ExecutionLaneRequirement, RuntimeCapability};
+        use bray_symbols::CallableExecution;
+
+        let entry = |identity: u8, execution: CallableExecution, lanes: &[_]| {
+            bray_native_artifact::NativeStatic::new(
+                bray_base::NonEmptySharedStr::try_new(format!("host_{identity}"))
+                    .expect("fixture non empty shared str must be valid"),
+                [identity; 32],
+                vec![identity].into(),
+                StaticStorageDuration::Product,
+                [],
+                Some(execution),
+                lanes.iter().copied(),
+            )
+        };
+
+        let synchronous = entry(1, CallableExecution::Synchronous, &[]);
+
+        let main_thread = entry(
+            2,
+            CallableExecution::Asynchronous,
+            &[ExecutionLaneRequirement::MainThread],
+        );
+
+        let compute = entry(
+            3,
+            CallableExecution::Asynchronous,
+            &[ExecutionLaneRequirement::Compute],
+        );
+
+        assert!(super::cleanup_capabilities(&[], std::slice::from_ref(&synchronous)).is_empty());
+
+        assert_eq!(
+            super::cleanup_capabilities(&[], &[synchronous, main_thread]),
+            std::collections::BTreeSet::from([
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::MainThreadLane,
+            ])
+        );
+
+        assert_eq!(
+            super::cleanup_capabilities(&[], &[compute]),
+            std::collections::BTreeSet::from([
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::ComputeLanes,
+            ])
+        );
     }
 
     #[test]

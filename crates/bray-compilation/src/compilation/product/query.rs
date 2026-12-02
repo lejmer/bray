@@ -15,6 +15,7 @@ use bray_symbols::{
 
 use super::dependency::validate_public_expression_dependencies;
 use super::entry::{ProductEntryKind, select_executable_entrypoint, validate_entry};
+use super::lane::validate_async_root_lane;
 use super::visibility::{symbol_is_publicly_reachable, validate_public_surface};
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
@@ -207,6 +208,15 @@ impl Compilation {
 
                     test_identities.insert(identity, declaration);
 
+                    if validation.is_async() {
+                        is_recovered |= !validate_async_root_lane(
+                            self,
+                            function,
+                            cancellation,
+                            &mut diagnostics,
+                        )?;
+                    }
+
                     test_entries.push(ProductTestEntry::new(
                         function,
                         module.path().clone(),
@@ -250,6 +260,13 @@ impl Compilation {
 
             requires_async_runtime |= selection.is_async();
             is_recovered |= selection.is_recovered();
+
+            if selection.is_async()
+                && let Some(function) = selection.function()
+            {
+                is_recovered |=
+                    !validate_async_root_lane(self, function, cancellation, &mut diagnostics)?;
+            }
 
             selection.function()
         } else {

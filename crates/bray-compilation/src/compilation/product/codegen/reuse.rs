@@ -27,7 +27,7 @@ use crate::fact::CancellationToken;
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(in crate::compilation) struct SelectedNativeUnit {
     pub(in crate::compilation) symbol: BinarySymbolName,
-    pub(in crate::compilation) requires_main_thread: bool,
+    pub(in crate::compilation) lanes: &'static [bray_runtime_interface::ExecutionLaneRequirement],
 }
 
 /// An authenticated payload and its native dependencies in the resolved package closure.
@@ -214,7 +214,7 @@ impl Compilation {
 
         Ok(Some(SelectedNativeUnit {
             symbol,
-            requires_main_thread: binding.requires_main_thread(),
+            lanes: binding.lane_requirements(),
         }))
     }
 }

@@ -2,6 +2,7 @@ module bray.standard_library_tests.io_async;
 
 using std.bytes;
 using std.io;
+using std.numeric;
 using internal std.io.BufferedReaderSourceAsyncReader;
 using internal std.io.BufferedWriterSinkAsyncWriter;
 using std.testing;
@@ -83,7 +84,7 @@ impl AsyncCountingReaderIo = AsyncCountingReader(std.io.AsyncReader)
 
         while index < transferred
         {
-            destination[index] = (self.remaining - index) as u8;
+            destination[index] = std.numeric.truncate_to<u8>(self.remaining - index);
             index += 1;
         }
 
@@ -167,11 +168,17 @@ impl AsyncRecoveringWriterIo = AsyncRecoveringWriter(std.io.AsyncWriter)
 @test
 async func asynchronous_standard_output_is_captured() -> Result<unit, std.io.IoError>
 {
-    return await std.io.print_async("captured-async-output");
+    return try await std.io.print_async("captured-async-output").start().join();
 }
 
 @test
 async func asynchronous_bulk_transfers_and_buffering_share_the_cost_model() -> Result<unit, std.io.IoError>
+{
+    return try await exercise_asynchronous_bulk_transfers().start().join();
+}
+
+async func exercise_asynchronous_bulk_transfers() -> Result<unit, std.io.IoError>
+    requires(blocking_execution())
 {
     let bytes: bytes<5> = [1, 2, 3, 4, 5];
     let mut writer: AsyncCountingWriter = AsyncCountingWriter(limit = 2);

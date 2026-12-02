@@ -105,7 +105,6 @@ trusted func metadata_records_validate_provider_values()
 @test(serial)
 trusted func native_directory_retains_an_entry_until_the_buffer_fits() -> Result<unit, std.io.IoError>
     requires(blocking_execution())
-    uses(raw_memory, unchecked_init)
 {
     let parent: std.path.Path = std.testing.assert_ok<std.path.Path, std.path.PathError>(
         std.path.Path.from_string(&"bray-provider-directory-retry")

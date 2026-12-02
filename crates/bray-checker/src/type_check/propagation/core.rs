@@ -16,8 +16,8 @@ use super::super::dependencies::ExpressionTypeDependencies;
 use super::super::inference::{InferenceTypeId, TypeInferenceContext};
 use super::super::region::ExpressionTypeRegions;
 use super::aggregate::{
-    infer_array, infer_array_generator, infer_catch, infer_general_generator, infer_range,
-    infer_repeated_array, infer_tuple,
+    expected_result_success, infer_array, infer_array_generator, infer_catch,
+    infer_general_generator, infer_range, infer_repeated_array, infer_tuple,
 };
 
 pub(crate) fn propagate_dynamic_constraints<C>(
@@ -108,24 +108,9 @@ where
                         .first()
                         .and_then(|body| block_variables.get(body))
                 {
-                    let mut expected_success = None;
+                    let expected_success = expected_result_success(request, variable, inference);
 
-                    // A declared destination supplies the with result as evidence.
-                    if let Some(expected) = inference
-                        .unique_expectation(variable)
-                        .or_else(|| inference.evidence(variable))
-                        && type_representation(request, expected)
-                            == Some(RepresentationRole::Result)
-                        && let TypeData::Named { substitution, .. } =
-                            request.semantic_values().type_data(expected)
-                        && let Some(GenericArgument::Type(success)) = request
-                            .semantic_values()
-                            .generic_substitution_data(*substitution)
-                            .bindings()
-                            .first()
-                            .map(|binding| binding.argument())
-                    {
-                        expected_success = Some(success);
+                    if let Some(success) = expected_success {
                         inference.add_expectation(body, success, expression_id);
                     }
 
@@ -205,6 +190,7 @@ where
                 expression,
                 variables,
                 block_variables,
+                types,
                 inference,
             ),
             BoundStructuredExpressionKind::Absence => {

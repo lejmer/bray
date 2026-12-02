@@ -483,6 +483,7 @@ pub struct StorageFlow {
     completions: std::collections::BTreeMap<crate::StorageMutation, crate::StorageCompletion>,
     excluded_edges: Arc<[AnalysisEdgeId]>,
     failing_cleanup: Arc<[(StorageExitPoint, bray_symbols::DependencyFailureKind)]>,
+    failed_invocations: Arc<[(crate::BoundExecutionSite, bray_symbols::DependencyFailureKind)]>,
     exits: Arc<[StorageExitDecision]>,
     pub(super) cleanup_entries: std::collections::BTreeMap<(AnalysisOperationId, Option<crate::StorageCleanupAction>), crate::StorageCleanupEntry>,
     pub(super) cleanup_remainders: std::collections::BTreeMap<crate::StorageMutation, std::collections::BTreeSet<crate::StorageCleanupRemainder>>,
@@ -603,6 +604,7 @@ impl StorageFlow {
             entry_observations: Arc::from([]),
             excluded_edges: Arc::from([]),
             failing_cleanup: Arc::from([]),
+            failed_invocations: Arc::from([]),
             exits: shared_slice(exits),
             cleanup_entries: Default::default(),
             cleanup_remainders: Default::default(),
@@ -650,14 +652,17 @@ impl StorageFlow {
         self.deferred_calls.values().flatten()
     }
 
-    /// Publishes the edge exclusions used to solve storage flow and its remaining cleanup routes.
+    /// Publishes the edge exclusions used to solve storage flow, its remaining cleanup routes,
+    /// and the invocation failures it reached.
     pub fn with_exit_reachability(
         mut self,
         excluded_edges: impl IntoIterator<Item = AnalysisEdgeId>,
         failing_cleanup: impl IntoIterator<Item = (StorageExitPoint, bray_symbols::DependencyFailureKind)>,
+        failed_invocations: impl IntoIterator<Item = (crate::BoundExecutionSite, bray_symbols::DependencyFailureKind)>,
     ) -> Self {
         self.excluded_edges = sorted_unique_shared_slice(excluded_edges);
         self.failing_cleanup = sorted_unique_shared_slice(failing_cleanup);
+        self.failed_invocations = sorted_unique_shared_slice(failed_invocations);
 
         self
     }
@@ -692,10 +697,7 @@ impl StorageFlow {
 
     /// Returns whether a checked failure of this kind is reachable at the invocation.
     pub fn invocation_can_fail(&self, occurrence: crate::BoundExecutionSite, kind: bray_symbols::DependencyFailureKind) -> bool {
-        let first = crate::StorageMutation::InvocationFailure { occurrence, kind, edge: AnalysisEdgeId::from_slot(self.unit, 0), row: None };
-        let last = crate::StorageMutation::InvocationFailure { occurrence, kind, edge: AnalysisEdgeId::from_slot(self.unit, u32::MAX), row: Some(usize::MAX) };
-
-        self.outcome_mutations.range(first..=last).next().is_some()
+        self.failed_invocations.binary_search(&(occurrence, kind)).is_ok()
     }
 
     /// Returns the reached rows of one checked failure edge.

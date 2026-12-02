@@ -20,13 +20,18 @@ pub(in crate::compilation::product) type NativeCallableEffects =
 #[derive(Debug, Default, Hash)]
 pub(in crate::compilation::product) struct CallableEffects {
     pub(in crate::compilation::product) accesses: BTreeSet<CodegenStaticInstanceKey>,
-    pub(in crate::compilation::product) requires_main_thread: bool,
+    /// Execution lanes that the callable's reachable code can require.
+    pub(in crate::compilation::product) lanes: &'static [ExecutionLaneRequirement],
 }
 
 impl CallableEffects {
     fn include(&mut self, other: &Self) {
         self.accesses.extend(other.accesses.iter().cloned());
-        self.requires_main_thread |= other.requires_main_thread;
+        self.include_lanes(other.lanes);
+    }
+
+    fn include_lanes(&mut self, lanes: &[ExecutionLaneRequirement]) {
+        self.lanes = ExecutionLaneRequirement::set(self.lanes.iter().chain(lanes).copied());
     }
 
     fn include_native_accesses(
@@ -115,7 +120,7 @@ impl Compilation {
             let mut dependencies = Vec::new();
 
             if let Some(selected) = reachability.selected_native(key) {
-                effects.requires_main_thread = selected.requires_main_thread;
+                effects.lanes = selected.lanes;
 
                 let target = bray_target::NativeTarget::for_identity(key.target().identity())
                     .expect("selected native callable must have a native target");
@@ -133,15 +138,7 @@ impl Compilation {
 
                 effects.include_native_accesses(accesses, &native_statics, key.target());
             } else if let Some(instance) = graph.instance(key) {
-                effects.requires_main_thread =
-                    instance.mir().frame_descriptor().is_some_and(|frame| {
-                        frame.states().iter().any(|state| {
-                            state
-                                .retention()
-                                .lane_requirements()
-                                .contains(&ExecutionLaneRequirement::MainThread)
-                        })
-                    });
+                effects.lanes = ExecutionLaneRequirement::set(reachability.instance_lanes(instance));
 
                 let owner = reachability
                     .instance(key)
@@ -236,7 +233,7 @@ impl Compilation {
                 let own = std::mem::take(&mut direct[member]);
 
                 effects.accesses.extend(own.accesses);
-                effects.requires_main_thread |= own.requires_main_thread;
+                effects.include_lanes(own.lanes);
 
                 dependencies.extend(
                     edges[member]
@@ -317,7 +314,7 @@ impl Compilation {
                     cleanup.include(&callable_effects[&key]);
                 }
 
-                let requires_main_thread = cleanup.requires_main_thread;
+                let cleanup_lanes = cleanup.lanes;
                 let mut accesses = cleanup.accesses;
 
                 accesses.extend(
@@ -361,7 +358,7 @@ impl Compilation {
                         dependencies: accesses.into_iter().collect(),
                         runtime_dependencies,
                         cleanup_execution: consumer.cleanup_execution(),
-                        requires_main_thread_cleanup: requires_main_thread,
+                        cleanup_lanes,
                         has_cleanup_storage: !consumer.outgoing_calls.is_empty(),
                         has_cleanup_incident: consumer.finalization.as_ref().is_some_and(
                             |finalization| {
@@ -439,7 +436,7 @@ pub(in crate::compilation::product) struct ProductStaticHostEntry {
     dependencies: Vec<CodegenStaticInstanceKey>,
     runtime_dependencies: Vec<CodegenStaticInstanceKey>,
     cleanup_execution: Option<bray_symbols::CallableExecution>,
-    requires_main_thread_cleanup: bool,
+    cleanup_lanes: &'static [ExecutionLaneRequirement],
     has_cleanup_storage: bool,
     has_cleanup_incident: bool,
 }
@@ -475,8 +472,11 @@ impl ProductStaticHostEntry {
         self.cleanup_execution
     }
 
-    pub(in crate::compilation::product) const fn requires_main_thread_cleanup(&self) -> bool {
-        self.requires_main_thread_cleanup
+    /// Execution lanes that this static's cleanup closure can require.
+    pub(in crate::compilation::product) const fn cleanup_lanes(
+        &self,
+    ) -> &'static [ExecutionLaneRequirement] {
+        self.cleanup_lanes
     }
 
     pub(in crate::compilation::product) const fn has_cleanup_storage(&self) -> bool {

@@ -73,7 +73,8 @@ typedef struct
         uintptr_t,
         uint32_t,
         const worker_reference*,
-        uint64_t*,
+        const worker_reference*,
+        uint64_t,
         struct provider_outcome*
     );
 } worker_callback;
@@ -115,13 +116,16 @@ static void yield_native_thread(void)
 static uint32_t produce_worker_callback(
     uintptr_t address,
     uint32_t operation,
+    const worker_reference* pool,
     const worker_reference* scope,
-    uint64_t* argument,
+    uint64_t argument,
     struct provider_outcome* outcome
 )
 {
     worker_producer* context = (worker_producer*)address;
+    (void)pool;
     (void)scope;
+    (void)argument;
     (void)outcome;
 
     switch (operation)
@@ -156,8 +160,8 @@ static uint32_t produce_worker_callback(
             atomic_fetch_add(&context->unbound, 1);
             break;
         case 6:
-            *argument = 1;
-            break;
+            // Operation 6 returns the worker wait delay in milliseconds.
+            return 1;
         case 8:
             assert(atomic_load(&context->unbound) == 2);
             atomic_fetch_add(&context->completed, 1);
@@ -188,7 +192,7 @@ static void finish_workers(worker_producer* context)
 {
     atomic_store(&context->trigger, 1);
 
-    while (atomic_load(&context->released) != 2)
+    while (atomic_load(&context->released) != 1)
         yield_native_thread();
 
     assert(atomic_load(&context->completed) == 1);
@@ -297,7 +301,7 @@ static int check_report(
     provider_host_owner owner = {library, ATOMIC_VAR_INIT(1), (uintptr_t)descriptor, 0};
     provider_binding binding =
     {
-        2, 1, &provider_host_domain, {(uintptr_t)&owner, &provider_host_callbacks}, NULL, 0
+        1, 1, &provider_host_domain, {(uintptr_t)&owner, &provider_host_callbacks}, NULL, 0
     };
     provider_observation formed = {0};
     unsigned allocations_before, live_before;
@@ -431,7 +435,7 @@ static void check_mixed_reports(const char* first, const char* second)
 
         provider_binding binding =
         {
-            2, 1, &provider_host_domain,
+            1, 1, &provider_host_domain,
             {(uintptr_t)&owners[index], &provider_host_callbacks}, NULL, 0
         };
 

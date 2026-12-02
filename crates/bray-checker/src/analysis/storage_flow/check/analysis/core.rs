@@ -146,6 +146,13 @@ where
         collector.fail_query(error);
     }
 
+    let failed_invocations = failure_effects.keys().map(|edge| {
+        match graph.edge(*edge).and_then(|edge| edge.refinement()) {
+            Some(crate::analysis::model::AnalysisRefinement::InvocationFailure(occurrence, kind)) => (occurrence, kind),
+            _ => unreachable!("reached failure effects belong to an invocation failure edge"),
+        }
+    }).collect::<Vec<_>>();
+
     collector.publish_failure_effects(graph, failure_effects);
 
     let (fallthrough, normal, failures) =
@@ -221,6 +228,7 @@ where
 
             crate::analysis::scope_cleanup_failure(graph, edge)
         }),
+        failed_invocations,
     )
     .with_cleanup_entries(collector.exits.into_entries())
     .with_cleanup_remainders(collector.cleanup_remainders)
@@ -634,6 +642,8 @@ where
     pub(super) publish: bool,
     pub(super) is_recovered: bool,
     pub(super) query_failed: bool,
+    /// Whether the escape check rejected storage of this evaluation that its result retains.
+    pub(super) rejected_result_escape: bool,
 }
 
 impl<'analysis, C> StorageFlowCollector<'analysis, C>
@@ -839,6 +849,7 @@ where
             publish,
             is_recovered: false,
             query_failed: false,
+            rejected_result_escape: false,
         }
     }
 
@@ -850,6 +861,7 @@ where
         self.exits.merge(incoming.exits);
         self.is_recovered |= incoming.is_recovered;
         self.query_failed |= incoming.query_failed;
+        self.rejected_result_escape |= incoming.rejected_result_escape;
         self.cleanup_continuations.extend(incoming.cleanup_continuations);
         self.operation_invalidations.append(incoming.operation_invalidations);
         self.pure_effect_premises.extend(incoming.pure_effect_premises);
@@ -2012,7 +2024,12 @@ where
             *transition = bray_bound_tree::StorageObservationTransition::CellContents(pointee);
         }
 
-        self.preserve_storage_values(state, (occurrence, operation), effects, invalidation);
+        self.preserve_storage_values(
+            (state, &state.definitely_active_borrows),
+            (occurrence, operation),
+            effects,
+            invalidation,
+        );
 
         if let Some(contents) = self.input.tag_preserving_assignments.get(&occurrence) {
             self.preserve_store_values(&state.memory, invalidation, true, *contents);

@@ -16,4 +16,4 @@ pub use super::export::{
     bray_runtime_wake,
 };
 #[cfg(feature = "test-output")]
-pub use super::host::{NativeHostCallbacks, register_host_callbacks};
+pub use super::host::{NativeHostCallbacks, configure_test_execution, register_host_callbacks};

@@ -146,6 +146,9 @@ impl BodyBehaviorBuilder {
     }
 }
 
+pub(in crate::compilation) type CurrentLaneCallRequirements =
+    Vec<(Option<BoundSourceAnchor>, BTreeSet<CallableExecutionRequirement>)>;
+
 type DirectTrustedCapabilityUses = (
     BTreeMap<TrustedCapabilitySymbolId, BTreeSet<BoundSourceAnchor>>,
     DiagnosticBag,
@@ -413,6 +416,51 @@ impl Compilation {
             ),
             diagnostics,
         ))
+    }
+
+    /// Returns the execution requirements that each direct call or driven computation
+    /// of one body reaches on that body's lane.
+    pub(in crate::compilation) fn current_lane_call_requirements(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<CurrentLaneCallRequirements, FactQueryError> {
+        let binding_context = self.binding_context_for(key, cancellation)?;
+        let contributions = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
+
+        // The body behavior query already publishes these traversal diagnostics.
+        let mut diagnostics = DiagnosticBag::new();
+        let mut sources = Vec::new();
+
+        for call in contributions.result().value().behavior().calls() {
+            let mut pending = Vec::new();
+            let mut builder = BodyBehaviorBuilder::default();
+
+            self.merge_call_behavior(
+                &binding_context,
+                call,
+                true,
+                &mut pending,
+                &mut builder,
+                &mut diagnostics,
+            )?;
+
+            for (body, current_lane) in pending {
+                if current_lane {
+                    let behavior = self.body_behavior_with_cancellation(body, cancellation)?;
+
+                    builder.execution_requirements.extend(
+                        behavior.result().value().execution_requirements().iter().copied(),
+                    );
+                }
+            }
+
+            if !builder.execution_requirements.is_empty() {
+                sources.push((call.source(), builder.execution_requirements));
+            }
+        }
+
+        Ok(sources)
     }
 
     fn merge_call_behavior(

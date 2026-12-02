@@ -9,6 +9,7 @@ use bray_native_artifact::{
     NativeArtifactIndex, NativeCoRetentionGroup, NativeDefinition, NativeDefinitionSelection,
     NativeIndexError, NativeRoot, NativeUnit, NativeUnitKind, NativeUnitSummary,
 };
+use bray_runtime_interface::ExecutionLaneRequirement;
 use bray_symbols::NativeSymbolContract;
 use bray_target::NativeTarget;
 
@@ -280,9 +281,18 @@ fn native_package_units_round_trip_with_exact_source_binding() {
         first_digest.bytes(),
         symbol.clone(),
     )
-    .with_main_thread_requirement(true);
+    .with_lane_requirements([
+        ExecutionLaneRequirement::MainThread,
+        ExecutionLaneRequirement::Compute,
+    ]);
 
-    assert!(binding.requires_main_thread());
+    assert_eq!(
+        binding.lane_requirements(),
+        [
+            ExecutionLaneRequirement::Compute,
+            ExecutionLaneRequirement::MainThread,
+        ]
+    );
 
     let first_unit = NativeUnit::new(
         first_digest,

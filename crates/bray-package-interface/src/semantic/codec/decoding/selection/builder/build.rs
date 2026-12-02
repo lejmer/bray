@@ -1409,6 +1409,16 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             for projections in effect.projection_paths() {
                 self.include_dependency_projections(projections);
             }
+
+            if let bray_symbols::DependencyStorageEffect::Invocation(invocation) = effect {
+                self.enqueue(PendingRecord::CallableInstance(invocation.callable.raw()));
+                self.enqueue(PendingRecord::Type(invocation.requirement.0.raw()));
+                self.enqueue(PendingRecord::TraitApplication(invocation.requirement.1.raw()));
+
+                for (root, _) in invocation.inputs.iter() {
+                    self.include_dependency_subject(root);
+                }
+            }
         }
 
         self.records.dependency_contracts.insert(index, contract);

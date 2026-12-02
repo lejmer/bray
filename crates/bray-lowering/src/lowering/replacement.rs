@@ -161,7 +161,13 @@ impl Lowerer<'_> {
             )
         });
 
-        let completed = self.finish_replacement_cleanup(expression, lifecycle, source, &outcome)?;
+        // Cancellation leaves every active scope, so it follows only a route the checker reached and planned.
+        let may_cancel = self.input.storage_flow().invocation_can_fail(
+            bray_bound_tree::BoundExecutionSite::Cleanup(expression.into()),
+            bray_symbols::DependencyFailureKind::Cancellation,
+        );
+
+        let completed = self.finish_replacement_cleanup(expression, lifecycle, source, &outcome, may_cancel)?;
 
         self.cleanup_occurrence = previous_occurrence;
 
@@ -174,6 +180,7 @@ impl Lowerer<'_> {
         lifecycle: MirBlockId,
         source: &MirSourceAnchor,
         outcome: &crate::cleanup_outcome::CleanupOutcome,
+        may_cancel: bool,
     ) -> Result<MirBlockId, LoweringError> {
         let report = self.representation_type(RepresentationRole::PanicReport)?;
 
@@ -205,7 +212,12 @@ impl Lowerer<'_> {
         )?;
 
         self.finish_panic_to_active_catch(expression, panicked, source, outcome.report(), report)?;
-        self.finish_cancellation(cancelled, source, expression.into(), Some(outcome.report()))?;
+
+        if may_cancel {
+            self.finish_cancellation(cancelled, source, expression.into(), Some(outcome.report()))?;
+        } else {
+            self.set_terminator(cancelled, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
+        }
 
         Ok(completed)
     }

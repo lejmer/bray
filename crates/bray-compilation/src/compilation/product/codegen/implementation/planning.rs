@@ -198,7 +198,7 @@ impl Compilation {
             mappings,
             host_statics,
             native_statics,
-            native_main_thread,
+            native_lanes,
             runtime_dependencies,
             execution,
         } = self.prepare_native_codegen(
@@ -347,7 +347,7 @@ impl Compilation {
             static_instances: shared_slice(static_instances),
             product_host,
             native_statics: shared_slice(native_statics),
-            native_main_thread,
+            native_lanes,
             selected_native: shared_slice(selected_native),
         })
     }
@@ -442,9 +442,11 @@ fn planned_native_statics(
                 .iter()
                 .find(|native| native.identity() == entry.identity().bytes());
 
-            let requires_main_thread = local
-                .is_some_and(|local| local.requires_main_thread_cleanup())
-                || native.is_some_and(|native| native.requires_main_thread());
+            let cleanup_lanes = local
+                .into_iter()
+                .flat_map(|local| local.cleanup_lanes())
+                .chain(native.into_iter().flat_map(|native| native.cleanup_lanes()))
+                .copied();
 
             let cleanup_execution = local
                 .and_then(|local| local.cleanup_execution())
@@ -463,7 +465,7 @@ fn planned_native_statics(
                 entry.duration(),
                 entry.dependencies().iter().map(|identity| identity.bytes()),
                 cleanup_execution,
-                requires_main_thread,
+                cleanup_lanes,
             )
         })
         .collect()

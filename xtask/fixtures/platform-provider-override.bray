@@ -218,7 +218,8 @@ async func exercise() -> i32
         std.fs.metadata(&file_probe)
     );
 
-    assert(file_cleanup.bytes == 1);
+    // The explicit close and the finalizer attempt during panic cleanup each retry once.
+    assert(file_cleanup.bytes == 2);
 
     let mut reached_directory_abandon = false;
 
@@ -247,7 +248,8 @@ async func exercise() -> i32
         std.fs.metadata(&directory_probe)
     );
 
-    assert(directory_cleanup.bytes == 1);
+    // The explicit close and the finalizer attempt during panic cleanup each retry once.
+    assert(directory_cleanup.bytes == 2);
 
     await check_standard_output();
 

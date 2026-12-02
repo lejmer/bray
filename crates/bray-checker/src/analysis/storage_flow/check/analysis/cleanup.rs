@@ -71,7 +71,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return Default::default();
         };
 
-        let displaced = destination.as_ref().into_iter().flat_map(|owner| state.memory.value_loans(owner)).collect();
+        let displaced = destination.as_ref().into_iter().flat_map(|owner| state.held_value_loans(owner)).collect();
 
         let mut trusted = std::mem::take(&mut self.trusted);
 

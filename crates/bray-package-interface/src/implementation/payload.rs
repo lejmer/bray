@@ -5,6 +5,7 @@ use bray_codegen::{
     CodegenOptions, DebugInformationMode, OptimizationLevel, ReproducibilityLevel,
     RuntimeObservationMode, SizePreference,
 };
+use bray_runtime_interface::ExecutionLaneRequirement;
 use bray_symbols::{
     ForeignCallableDirection, InterfaceSymbolId, NativeLinkKind, NativeLinkRequirement,
     NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence,
@@ -96,7 +97,14 @@ pub(super) fn encode_native_binding(binding: &InterfaceNativeBinding) -> Vec<u8>
 
     write_string(&mut encoder, binding.symbol());
 
-    encoder.write_u8(u8::from(binding.requires_main_thread()));
+    // Each lane occupies the bit of its position in the stable lane order.
+    encoder.write_u8(
+        ExecutionLaneRequirement::ALL
+            .into_iter()
+            .enumerate()
+            .filter(|(_, lane)| binding.lane_requirements().contains(lane))
+            .fold(0, |mask, (bit, _)| mask | 1 << bit),
+    );
 
     encoder.into_bytes()
 }
@@ -116,14 +124,13 @@ pub(super) fn decode_native_binding(
 
     let symbol = read_nonempty_string(&mut reader, limits)?;
 
-    let requires_main_thread = match reader
+    let lanes = reader
         .read_u8()
-        .map_err(wire_error(InterfaceValidationField::Discriminant))?
-    {
-        0 => false,
-        1 => true,
-        value => return Err(invalid_discriminant(value)),
-    };
+        .map_err(wire_error(InterfaceValidationField::Discriminant))?;
+
+    if lanes >> ExecutionLaneRequirement::ALL.len() != 0 {
+        return Err(invalid_discriminant(lanes));
+    }
 
     reader
         .finish()
@@ -131,7 +138,12 @@ pub(super) fn decode_native_binding(
 
     Ok(
         InterfaceNativeBinding::new(owner, key, producer_options, unit, symbol)
-            .with_main_thread_requirement(requires_main_thread),
+            .with_lane_requirements(
+                ExecutionLaneRequirement::ALL
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(|(bit, lane)| (lanes & 1 << bit != 0).then_some(lane)),
+            ),
     )
 }
 

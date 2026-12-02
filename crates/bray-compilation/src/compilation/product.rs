@@ -2,6 +2,7 @@ mod codegen;
 mod dependency;
 mod entry;
 mod error;
+mod lane;
 mod lifecycle;
 mod query;
 mod realization;

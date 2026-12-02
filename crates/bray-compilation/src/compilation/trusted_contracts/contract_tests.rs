@@ -45,6 +45,7 @@ mod standard_storage;
 mod static_owners;
 mod synchronization;
 mod task_cleanup;
+mod thread;
 mod totality;
 
 pub(in crate::compilation) use fixtures::{

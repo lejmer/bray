@@ -551,7 +551,7 @@ fn unit_queries_do_not_force_nested_units() {
         "module app;\n",
         "func main()\n",
         "{\n",
-        "    let callable = lambda()\n",
+        "    let handler = lambda()\n",
         "    {\n",
         "    };\n",
         "}\n",

@@ -263,9 +263,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             self.record_cleanup_obligations(operation, mutation, effects.as_deref());
 
         if let CleanupMutation::Opaque { ty, access, .. } = mutation
-            && let Some((requirements, pending)) = self.inactive_cleanup_report(
-                operation, *ty, inactive_captures, inherited_tail,
-            )
+            && let Some((requirements, pending)) =
+                self.inactive_cleanup_report(operation, *ty, inactive_captures)
             && let Some(report) = self.cleanup_report_snapshot(state, *access, task_path, &requirements)
         {
             state.retain_reports(self.report_boundary, report, pending);
@@ -333,7 +332,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             &mut invalidation,
         );
 
-        self.preserve_storage_values(state, (operation.occurrence(), None), effects.as_deref(), &mut invalidation);
+        self.preserve_storage_values(
+            (state, &state.definitely_active_borrows),
+            (operation.occurrence(), None),
+            effects.as_deref(),
+            &mut invalidation,
+        );
 
         let lifecycle_staged = lifecycle_call.is_some_and(|call| call.completes);
 

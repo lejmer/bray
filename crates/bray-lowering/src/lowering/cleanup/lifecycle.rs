@@ -24,6 +24,11 @@ impl Lowerer<'_> {
             .and_then(|receiver| receiver.mode)
             && phase == MirCleanupPhase::LifecycleResolution
             && release.is_none()
+            // An ordinary tail resolves an inactive future as structural disposal does.
+            // Abandonment destroys the future that quiescence already retained.
+            && (abandoned
+                || self.type_representation(place.ty())
+                    != Some(bray_compiler_known::RepresentationRole::Future))
         {
             let operation =
                 if abandoned || completed || self.input.type_finalizer_is_complete(place.ty()) {

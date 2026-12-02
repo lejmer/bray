@@ -1085,7 +1085,7 @@ mod tests {
                 bray_symbols::StaticStorageDuration::Product,
                 dependencies,
                 Some(bray_symbols::CallableExecution::Synchronous),
-                id == 3,
+                (id == 3).then_some(bray_runtime_model::ExecutionLaneRequirement::MainThread),
             )
         };
 
@@ -1159,7 +1159,10 @@ mod tests {
             [[1; 32], [2; 32], [3; 32]]
         );
 
-        assert!(selected.statics()[2].requires_main_thread());
+        assert_eq!(
+            selected.statics()[2].cleanup_lanes(),
+            [bray_runtime_model::ExecutionLaneRequirement::MainThread]
+        );
 
         assert_eq!(
             selected.static_accesses(&required("caller")),
@@ -1204,7 +1207,7 @@ mod tests {
             bray_symbols::StaticStorageDuration::Product,
             [],
             Some(bray_symbols::CallableExecution::Synchronous),
-            false,
+            [],
         );
 
         let caller = unit(
@@ -1332,7 +1335,7 @@ mod tests {
                 bray_symbols::StaticStorageDuration::Product,
                 dependencies,
                 Some(bray_symbols::CallableExecution::Synchronous),
-                false,
+                [],
             )
         };
 

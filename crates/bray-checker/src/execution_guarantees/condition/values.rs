@@ -297,6 +297,9 @@ impl ExecutionCondition {
 
         if owner == &self {
             ExecutionCondition::new(K::Borrowed(Arc::new(self)))
+        } else if owner.is_reference() {
+            // Data reached through a loan is borrowed through that same loan.
+            Self::reference_value(owner.clone(), self)
         } else {
             Self::reference_value(ExecutionCondition::new(K::Borrowed(Arc::new(owner.clone()))), self)
         }

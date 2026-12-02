@@ -707,3 +707,32 @@ fn inherited_trait_premises_follow_scoped_type_equalities() {
         }
     }
 }
+
+#[test]
+fn diverging_catch_operands_take_the_expected_success_type() {
+    for (success, operand) in [
+        ("unit", "{ panic(\"abandon\"); }"),
+        ("i32", "{ panic(\"abandon\"); }"),
+        ("i32", "panic(\"abandon\")"),
+    ] {
+        let source = format!(
+            r#"module app;
+
+func observe<T>(pos result: Result<T, PanicReport>) {{}}
+
+func main()
+{{
+    let caught: Result<{success}, PanicReport> = catch {operand};
+    observe<{success}>(caught);
+}}"#
+        );
+
+        let compilation = compilation(&source);
+
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}: {:#?}",
+            compilation.check_diagnostics()
+        );
+    }
+}

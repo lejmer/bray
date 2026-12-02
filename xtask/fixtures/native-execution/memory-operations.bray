@@ -95,8 +95,7 @@ trusted func main() -> i32
     let advanced_ok = core.target.address_equal<u8>(advanced, reconstructed);
     let null_ok = core.memory.is_null<u8>(null);
 
-    let valid = released_ok && empty_ok && copied_ok && advanced_ok && null_ok && assembly.0 ==
-        42 && branching.0 == 42;
+    let valid = released_ok && empty_ok && copied_ok && advanced_ok && null_ok && assembly.0 == 42 && branching.0 == 42;
 
     if valid
     {
@@ -104,33 +103,6 @@ trusted func main() -> i32
     }
 
     return 1;
-}
-
-@target(target.identity.ARCH == "x86_64")
-trusted func check_target_instructions()
-    uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
-{
-    assert(core.target.feature_enabled("sse2"));
-
-    let mut value: u8 = 11;
-    let pointer = core.memory.address_of_mut<u8>(&mut value);
-
-    core.target.assembly<(DataPointer<u8>,), unit>(
-        template = "incb $0",
-        constraints = "m",
-        clobbers = "memory",
-        features = "",
-        options = 0,
-        inputs = (pointer,),
-    );
-
-    assert(trusted core.memory.read<u8>(pointer) == 12);
-}
-
-@target(target.identity.ARCH != "x86_64")
-func check_target_instructions()
-{
-    assert(!core.target.feature_enabled("sse2"));
 }
 
 // Two overlapping ranges within one three-byte exclusive view. Pointer arithmetic
@@ -165,4 +137,43 @@ trusted func separate_pointers(
     executes(pure)
 {
     return (core.memory.address_of<u8>(&source[0]), core.memory.address_of_mut<u8>(&mut destination[0]));
+}
+
+@target(target.identity.ARCH == "x86_64")
+trusted module application
+{
+    using core.target;
+    using core.memory;
+
+    trusted func check_target_instructions()
+        uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
+    {
+        assert(core.target.feature_enabled("sse2"));
+
+        let mut value: u8 = 11;
+        let pointer = core.memory.address_of_mut<u8>(&mut value);
+
+        core.target.assembly<(DataPointer<u8>,), unit>(
+            template = "incb $0",
+            constraints = "m",
+            clobbers = "memory",
+            features = "",
+            options = 0,
+            inputs = (pointer,),
+        );
+
+        assert(value == 12);
+    }
+}
+
+@target(target.identity.ARCH != "x86_64")
+trusted module application
+{
+    using core.target;
+
+    trusted func check_target_instructions()
+        uses(intrinsic)
+    {
+        assert(!core.target.feature_enabled("sse2"));
+    }
 }

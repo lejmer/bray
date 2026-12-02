@@ -26,7 +26,7 @@ impl State {
                     })
             }
             Effect::UnboundedMutation { kind, .. } => kind.is_write() && *kind != DependencyMutationKind::Clear,
-            Effect::Unknown | Effect::Escape(_) => true,
+            Effect::Unknown | Effect::Escape(_) | Effect::Invocation { .. } => true,
             Effect::BorrowedReach(_) | Effect::Ambient | Effect::Atomic | Effect::CapturedCleanup { .. } => false,
         }
     }

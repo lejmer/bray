@@ -34,9 +34,9 @@ internal func return_value(pos state: i32) -> i32
     return state;
 }
 
-internal func retain_borrow(pos state: &i32) -> i32
+internal func retain_borrow(pos state: &i32) -> bool
 {
-    return state;
+    return state == 41;
 }
 
 internal func observe_identity(pos state: unit) -> std.thread.Id
@@ -135,9 +135,8 @@ func native_thread_returns_a_typed_value()
 @test
 async func native_thread_run_bridges_to_async_execution()
 {
-    let value: i32 = std.testing.assert_ok<i32, std.thread.ThreadError>(
-        await std.thread.run<i32, i32>(return_value, 39)
-    );
+    let running: Task<Result<i32, std.thread.ThreadError>> = std.thread.run<i32, i32>(return_value, 39).start();
+    let value: i32 = std.testing.assert_ok<i32, std.thread.ThreadError>(try await running.join());
 
     assert(value == 39);
 }
@@ -170,13 +169,11 @@ func native_thread_owner_scopes_a_transferred_borrow()
 {
     let value: i32 = 41;
 
-    let mut thread: std.thread.Thread<i32> = std.testing.assert_ok<std.thread.Thread<i32>, std.thread.ThreadError>(
-        std.thread.start< &i32, i32>(retain_borrow, &value)
+    let mut thread: std.thread.Thread<bool> = std.testing.assert_ok<std.thread.Thread<bool>, std.thread.ThreadError>(
+        std.thread.start< &i32, bool>(retain_borrow, &value)
     );
 
-    let observed: i32 = std.testing.assert_completed<i32>(thread.join());
-
-    assert(observed == 41);
+    assert(std.testing.assert_completed<bool>(thread.join()));
     assert(value == 41);
 }
 

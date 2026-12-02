@@ -713,6 +713,15 @@ impl StorageFlowState {
             || self.recovered != was_recovered
     }
 
+    /// Loans carried by the value currently in one owner. A moved-out part carries its
+    /// loans to its destination, so the source owner no longer holds them.
+    pub(in crate::analysis::storage_flow) fn held_value_loans<'a>(
+        &'a self,
+        owner: &'a bray_bound_tree::StorageTarget,
+    ) -> impl Iterator<Item = BorrowCapabilityId> + 'a {
+        self.memory.value_loans(owner, |path| !self.is_path_absent(path))
+    }
+
     pub(in crate::analysis::storage_flow) fn forget_storage(
         &mut self,
         identity: StorageIdentityId,
@@ -724,7 +733,7 @@ impl StorageFlowState {
         } else {
             let slot = bray_bound_tree::StorageTarget::storage(bray_bound_tree::StoragePath::root(identity));
 
-            self.memory.value_loans(&slot).collect()
+            self.held_value_loans(&slot).collect()
         };
 
         self.live.remove(&identity);

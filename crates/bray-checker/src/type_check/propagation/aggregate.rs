@@ -274,6 +274,7 @@ pub(super) fn infer_catch<C>(
     expression: &bray_bound_tree::BoundStructuredExpression,
     variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
     block_variables: &BTreeMap<BoundBlockId, InferenceTypeId>,
+    types: &ExpressionTypeDependencies,
     inference: &mut TypeInferenceContext,
 ) where
     C: CheckerRequestContext + ?Sized,
@@ -299,12 +300,20 @@ pub(super) fn infer_catch<C>(
         return;
     };
 
-    if let Some(expected) = expected_catch_success(request, variable, inference) {
+    let expected = expected_result_success(request, variable, inference);
+
+    if let Some(expected) = expected {
         inference.add_expectation(success, expected, expression_id);
     }
 
     let Some(success_type) = inference.evidence(success) else {
         return;
+    };
+
+    // A diverging operand satisfies the expected success type at the catch merge.
+    let success_type = match expected {
+        Some(expected) if success_type == types.never => expected,
+        _ => success_type,
     };
 
     let panic_report = representation_type(request, RepresentationRole::PanicReport);
@@ -318,7 +327,8 @@ pub(super) fn infer_catch<C>(
     inference.add_evidence(variable, result, expression_id);
 }
 
-fn expected_catch_success<C>(
+/// Returns the success type of the `Result` that a destination expects or declares for `variable`.
+pub(super) fn expected_result_success<C>(
     request: CheckerUnitView<'_, C>,
     variable: InferenceTypeId,
     inference: &mut TypeInferenceContext,
@@ -326,11 +336,11 @@ fn expected_catch_success<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let expected = inference.unique_matching_expectation(variable, |ty| {
-        type_representation(request, ty) == Some(RepresentationRole::Result)
-    });
+    let is_result = |ty| type_representation(request, ty) == Some(RepresentationRole::Result);
 
-    let expected = expected?;
+    let expected = inference
+        .unique_matching_expectation(variable, is_result)
+        .or_else(|| inference.evidence(variable).filter(|ty| is_result(*ty)))?;
 
     let data = request.semantic_values().type_data(expected);
 

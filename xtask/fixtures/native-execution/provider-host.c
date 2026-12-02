@@ -1,4 +1,5 @@
 #include <stdlib.h>
+#include <string.h>
 #include "provider-host.h"
 
 #if defined(_WIN32)
@@ -18,10 +19,69 @@ const provider_callbacks provider_host_callbacks =
     provider_host_references
 };
 
+#if defined(_WIN32)
+// Windows binds each image's CRT imports directly instead of interposing the
+// host's definitions. Bind the provider's aligned allocator imports to the
+// host's allocation probe so it observes and denies provider allocations as
+// it does on other targets.
+static void bind_allocation_probe(HMODULE library)
+{
+    uint8_t* base = (uint8_t*)library;
+    const IMAGE_NT_HEADERS* headers =
+        (const IMAGE_NT_HEADERS*)(base + ((const IMAGE_DOS_HEADER*)base)->e_lfanew);
+    IMAGE_DATA_DIRECTORY imports = headers->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+
+    if (imports.Size == 0)
+        return;
+
+    for (
+        const IMAGE_IMPORT_DESCRIPTOR* module = (const IMAGE_IMPORT_DESCRIPTOR*)(base + imports.VirtualAddress);
+        module->Name != 0;
+        module += 1
+    )
+    {
+        const IMAGE_THUNK_DATA* names = (const IMAGE_THUNK_DATA*)(base + module->OriginalFirstThunk);
+        IMAGE_THUNK_DATA* addresses = (IMAGE_THUNK_DATA*)(base + module->FirstThunk);
+
+        for (; names->u1.AddressOfData != 0; names += 1, addresses += 1)
+        {
+            if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal))
+                continue;
+
+            const char* name = ((const IMAGE_IMPORT_BY_NAME*)(base + names->u1.AddressOfData))->Name;
+            ULONGLONG probe = 0;
+
+            if (strcmp(name, "_aligned_malloc") == 0)
+                probe = (ULONGLONG)(uintptr_t)_aligned_malloc;
+            else if (strcmp(name, "_aligned_free") == 0)
+                probe = (ULONGLONG)(uintptr_t)_aligned_free;
+            else
+                continue;
+
+            ULONGLONG* slot = &addresses->u1.Function;
+            DWORD protection;
+
+            if (!VirtualProtect(slot, sizeof(*slot), PAGE_READWRITE, &protection))
+                abort();
+
+            *slot = probe;
+
+            if (!VirtualProtect(slot, sizeof(*slot), protection, &protection))
+                abort();
+        }
+    }
+}
+#endif
+
 void* provider_host_open(const char* path)
 {
 #if defined(_WIN32)
-    return LoadLibraryA(path);
+    HMODULE library = LoadLibraryA(path);
+
+    if (library != NULL)
+        bind_allocation_probe(library);
+
+    return library;
 #else
     return dlopen(path, RTLD_NOW | RTLD_LOCAL);
 #endif

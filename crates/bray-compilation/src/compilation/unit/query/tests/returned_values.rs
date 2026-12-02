@@ -1098,6 +1098,107 @@ fn independent_return_alternative_preserves_the_complete_input_bound() {
 }
 
 #[test]
+fn abandoned_propagated_errors_retain_only_the_error_dependencies() {
+    let declarations = r#"
+        module app;
+
+        union Failure { Bad; }
+
+        struct Borrowed
+        {
+            units: &[u8];
+        }
+
+        func borrow(pos units: &[u8]) -> Result<Borrowed, Failure>
+        {
+            if units.length() == 0 { return Error(Failure.Bad); }
+
+            return Ok({ units = units });
+        }
+
+        func reject(pos units: &[u8]) -> Result<u8, Borrowed>
+        {
+            if units.length() == 0 { return Error({ units = units }); }
+
+            return Ok(1);
+        }
+    "#;
+
+    // A later cleanup can abandon the propagated error. Only the error payload
+    // leaves the callable, so the borrowed success payload stays local.
+    for body in [
+        r#"
+            let valid: [u8; 2] = [65, 0];
+            let borrowed: Borrowed = try borrow(&valid[..]);
+            let text: string = "x";
+        "#,
+        r#"
+            let valid: [u8; 2] = [65, 0];
+
+            {
+                let text: string = "x";
+                let borrowed: Borrowed = try borrow(&valid[..]);
+            }
+        "#,
+    ] {
+        let source = format!(
+            r#"
+            {declarations}
+
+            func caller() -> Result<unit, Failure>
+            {{
+                {body}
+
+                return Ok(unit);
+            }}
+            "#
+        );
+
+        let application = compilation(&source);
+        let diagnostics = application.check_diagnostics();
+
+        assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
+    }
+
+    let source = format!(
+        r#"
+        {declarations}
+
+        func caller() -> Result<unit, Borrowed>
+        {{
+            let valid: [u8; 2] = [65, 0];
+            let first: u8 = try reject(&valid[..]);
+            let text: string = "x";
+
+            return Ok(unit);
+        }}
+        "#
+    );
+
+    let escaping = compilation(&source);
+
+    let flow = escaping
+        .storage_flow(source_function_body_key(&escaping, "caller"))
+        .expect("an escaping propagated error publishes its diagnostic");
+
+    let diagnostics = flow.diagnostics().iter().collect::<Vec<_>>();
+
+    let [diagnostic] = diagnostics.as_slice() else {
+        panic!("one propagated error escape: {:#?}", flow.diagnostics());
+    };
+
+    assert_eq!(
+        diagnostic.kind(),
+        DiagnosticKind::CheckingEscapingStorageDependency
+    );
+
+    let span = diagnostic.primary_span().expect("an escape names its exit");
+    let range = span.range().start().bytes() as usize..span.range().end().bytes() as usize;
+
+    assert_eq!(&source[range], "try reject(&valid[..])", "{diagnostic:#?}");
+}
+
+#[test]
 fn optional_reference_origins_compose_with_fallible_wrappers_and_moves() {
     let application = compilation(
         r#"

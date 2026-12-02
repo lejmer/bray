@@ -82,6 +82,22 @@ macro_rules! impl_recovery_syntax_sink {
 }
 
 impl Parser {
+    /// Reports the current token before recovery skips it.
+    pub(super) fn report_unexpected_token(&mut self, expected: SyntaxKind) {
+        let actual = self.peek();
+
+        // The lexer already reported an invalid token.
+        if actual.kind() == SyntaxKind::InvalidToken {
+            return;
+        }
+
+        let source = self.syntax_source();
+
+        self.record_syntax_diagnostic(crate::diagnostic::expected_token(
+            &source, expected, &actual,
+        ));
+    }
+
     pub(super) fn recover_until(
         &mut self,
         builder: &mut impl RecoverySyntaxSink,

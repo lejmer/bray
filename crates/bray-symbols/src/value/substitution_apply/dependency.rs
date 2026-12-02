@@ -200,6 +200,8 @@ impl SemanticValueStore {
             |_, projections| projections.iter()
                 .map(|projection| self.substitute_dependency_projection(projection, substitution)).collect(),
             |_, ty| self.substitute_type_data(ty, substitution),
+            |_, callable| self.substitute_callable_instance_data(*callable, substitution),
+            |_, requirement| self.substitute_requirement_key(*requirement, substitution),
         );
 
         let effects = template.effects().iter().map(effect).collect::<Result<Vec<_>, _>>()?;
@@ -212,8 +214,7 @@ impl SemanticValueStore {
                                 instance: self.substitute_callable_instance_data(callee.instance, substitution)?,
                                 signature: self.substitute_type_data(callee.signature, substitution)?,
                                 receiver: callee.receiver.map(|ty| self.substitute_type_data(ty, substitution)).transpose()?,
-                                requirement: callee.requirement.map(|r| Ok(crate::ImplementationRequirementKey::new(
-                                    self.substitute_type_data(r.subject(), substitution)?, self.substitute_trait_application_data(r.trait_application(), substitution)?))).transpose()?,
+                                requirement: callee.requirement.map(|r| self.substitute_requirement_key(r, substitution)).transpose()?,
                                 dispatch: callee.dispatch.map(|w| self.substitute_implementation_instance_data(w, substitution)).transpose()?,
                                 witnesses: callee.witnesses.iter().map(|w| self.substitute_implementation_instance_data(*w, substitution)).collect::<Result<_, _>>()?,
                             }), &mut |variant| Ok(*variant))?))
@@ -347,6 +348,17 @@ impl SemanticValueStore {
             .collect::<Result<Vec<_>, SemanticValueStoreError>>()
     }
 
+    fn substitute_requirement_key(
+        &self,
+        requirement: crate::ImplementationRequirementKey,
+        substitution: &Substitution<'_>,
+    ) -> Result<crate::ImplementationRequirementKey, SemanticValueStoreError> {
+        Ok(crate::ImplementationRequirementKey::new(
+            self.substitute_type_data(requirement.subject(), substitution)?,
+            self.substitute_trait_application_data(requirement.trait_application(), substitution)?,
+        ))
+    }
+
     fn substitute_dependency_requirement(
         &self,
         requirement: &DependencyRequirement,
@@ -421,20 +433,7 @@ impl SemanticValueStore {
                 let callable = self.substitute_callable_instance_data(*callable, substitution)?;
 
                 let requirement = requirement
-                    .map(|requirement| {
-                        let subject =
-                            self.substitute_type_data(requirement.subject(), substitution)?;
-
-                        let application = self.substitute_trait_application_data(
-                            requirement.trait_application(),
-                            substitution,
-                        )?;
-
-                        Ok::<_, SemanticValueStoreError>(crate::ImplementationRequirementKey::new(
-                            subject,
-                            application,
-                        ))
-                    })
+                    .map(|requirement| self.substitute_requirement_key(requirement, substitution))
                     .transpose()?;
 
                 let inputs = self.substitute_dependency_call_inputs(inputs, substitution)?;
