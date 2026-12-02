@@ -39,11 +39,31 @@ check. Scheduled and manually dispatched compiler test runs keep their full cove
 
 ## Local and CI verification
 
-Pull request CI runs the fast and native compiler tests, the `bray-runtime` tests and the runtime artifact smoke test
-on `ubuntu-24.04` and `windows-2025`. The smoke test also checks the [release hello world
+Pull request CI runs the fast and native compiler tests, the `bray-runtime` tests, the readiness audits, the runtime
+artifact smoke test, the standard library test suites and the native execution readiness checks on `ubuntu-24.04` and
+`windows-2025`. The smoke test also checks the [release hello world
 size](runtime-artifacts.md#verify-packaging-and-native-linking). The [performance corpus](performance.md#run-in-ci) runs
 only in the nightly and manual workflow. No CI job runs on macOS, so name macOS targets as uncovered when a change
 affects them.
+
+The `Compiler tests` workflow runs the same jobs on each runner image through the reusable `Native host checks`
+workflow:
+
+| Job                      | Work                                                                                        |
+|--------------------------|---------------------------------------------------------------------------------------------|
+| `build`                  | Builds `xtask`, `brayc` and `bray`, then the host standard library and runtime bundles      |
+| `compiler-tests`         | Builds and runs the `bray-compilation` tests                                                |
+| `runtime-tests`          | Builds and runs the `bray-runtime` tests                                                    |
+| `runtime-artifact-smoke` | Runs the readiness audits and the runtime artifact smoke test                               |
+| `standard-library-api`   | Runs the standard library API and outcome tests                                             |
+| `native-execution`       | Runs the standard library Unicode, provider and interoperability audits, then native readiness |
+| `performance-corpus`     | Runs the performance corpus, nightly and manual runs only                                   |
+
+The last four jobs start when `build` on the same image finishes. They install its task runner, compiler tools and
+bundles instead of compiling the Rust workspace, and run in parallel. They run the task runner from the same path with
+the same environment as `build`, so the bundles' input identities match and the tasks reuse the bundles. They set
+`BRAY_PREBUILT_COMPILER_TOOLS`, which makes tasks use the `brayc` and `bray` beside the task runner instead of
+building them with Cargo.
 
 Locally, run the formatter and style commands and the focused tests of the code you changed. Rely on CI for the full
 suites and for both platforms. Run a full suite or the smoke test locally when you need its result to debug a failure,
@@ -103,17 +123,17 @@ The routine PR path avoids repeating full production proofs and cross-target mat
 `ci` Cargo profile, which retains test optimization and disables debug information. The runner is built with
 `cargo build --profile ci -p xtask --bin xtask`. The `xtask` package keeps the checker, code generation, and LLVM
 bindings out of the runner's dependencies. Its test command uses `--profile ci` so discovery reuses the prepared
-compiler-test binaries. Local commands retain the normal test profile and debug information. Jobs that run
-toolchain tasks with `cargo run --profile ci --bin xtask` also build `brayc` and `bray` in the `ci` profile, as
-described in [compiler tools follow the task profile](xtask.md#compiler-tools-follow-the-task-profile), so each job
-compiles the compiler once.
-Cargo outputs and prepared LLVM toolchains are cached, including Cargo outputs after test failures. Prepared LLVM
-toolchains are cached before compiler tests and validated when restored. Download archives remain available for
-prepared-cache misses. See [LLVM provisioning](llvm.md) for the cache identity and reuse contract.
-Superseded PR runs are cancelled and skip Rust-cache publication and report upload. Report upload requires successful
-test preparation and still runs when tests fail. The nightly run also refreshes the default branch's cache for subsequent
-PRs.
-Nightly and manual full runs use a separate concurrency group. Cold-cache setup and
+compiler-test binaries. Local commands retain the normal test profile and debug information. The `build` job builds
+`xtask-compiler`, `brayc` and `bray` in the `ci` profile, as described in [compiler tools follow the task
+profile](xtask.md#compiler-tools-follow-the-task-profile).
+
+Compiled third-party dependencies and prepared LLVM toolchains are cached, including after test failures. Only runs on
+`develop`, which are the nightly and manual runs, save caches. Pull requests only restore them, so pull request entries
+cannot evict the shared entries from the repository's cache budget. Workspace crates are not cached because a fresh
+checkout makes Cargo rebuild them anyway. Prepared LLVM toolchains are validated when restored. See [LLVM
+provisioning](llvm.md) for the cache identity and reuse contract. Report upload requires successful test preparation and
+still runs when tests fail.
+Superseded PR runs are cancelled. Nightly and manual full runs use a separate concurrency group. Cold-cache setup and
 compilation remain visible in the workflow's preparation steps and are separate from test execution times.
 
 Reports remain under `target/compiler-tests/<tier>/<index>-of-<count>/`, respecting `CARGO_TARGET_DIR`. They include the

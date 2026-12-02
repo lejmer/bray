@@ -49,7 +49,7 @@ to validate a run.
 ## Run in CI
 
 The nightly and manual `Compiler tests` workflow runs the whole corpus with one warmup and one sample on Linux and
-Windows. A workload failure, a failed peer build or a conformance failure fails the job, and the job retains the
+Windows, with the task runner, compiler tools and bundles of the [`build` job](testing.md#local-and-ci-verification). A workload failure, a failed peer build or a conformance failure fails the job, and the job retains the
 candidate report. Shared runners make the timings noisy, so CI does not compare them.
 
 The `hello_world` workload builds the `examples/hello_world` source. Its release executable may be at most 5% larger than

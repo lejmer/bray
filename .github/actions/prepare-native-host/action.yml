@@ -1,0 +1,52 @@
+name: Prepare a native host
+description: >
+  Install the pinned Rust toolchain, provide the prepared LLVM toolchain, enter the MSVC developer environment on
+  Windows and optionally install the task runner, compiler tools and native bundles from the build job.
+inputs:
+  os:
+    description: The runner image, which keys the prepared LLVM toolchain cache.
+    required: true
+  prebuilt:
+    description: Install the task runner, compiler tools and native bundles that the build job uploaded.
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Install the pinned Rust toolchain
+      shell: pwsh
+      run: rustup toolchain install
+    - name: Restore the prepared LLVM toolchain
+      id: llvm
+      uses: actions/cache/restore@v4
+      with:
+        path: target/toolchains/llvm/active
+        # The toolchain tool uses only the digest and hex helpers from bray-base.
+        key: llvm-prepared-${{ inputs.os }}-${{ runner.arch }}-${{ hashFiles('toolchains/llvm.json', 'tools/llvm-toolchain/**', 'crates/bray-base/Cargo.toml', 'crates/bray-base/src/digest.rs', 'crates/bray-base/src/hex.rs') }}
+    - name: Provide the LLVM toolchain
+      shell: pwsh
+      run: cargo llvm fetch
+    # Only the default branch saves caches. Pull requests read them, so their own entries cannot
+    # evict the shared ones from the repository's cache budget.
+    - name: Save the prepared LLVM toolchain
+      if: ${{ steps.llvm.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop' }}
+      uses: actions/cache/save@v4
+      with:
+        path: target/toolchains/llvm/active
+        key: ${{ steps.llvm.outputs.cache-primary-key }}
+    # Bray links with the MSVC libraries named by the developer environment rather than
+    # discovering Visual Studio itself.
+    - name: Enter the MSVC developer environment
+      if: ${{ runner.os == 'Windows' }}
+      uses: ilammy/msvc-dev-cmd@v1
+    - name: Install the prebuilt task runner, compiler tools and native bundles
+      if: ${{ inputs.prebuilt == 'true' }}
+      uses: actions/download-artifact@v4
+      with:
+        name: native-host-${{ inputs.os }}
+        path: target
+    # Workflow artifacts do not keep file permissions.
+    - name: Restore executable permissions
+      if: ${{ inputs.prebuilt == 'true' && runner.os != 'Windows' }}
+      shell: bash
+      run: chmod +x target/ci/xtask target/ci/brayc target/ci/bray
