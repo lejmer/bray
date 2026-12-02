@@ -79,8 +79,6 @@ pub(in crate::analysis) enum CleanupMutation<'a> {
     Unchanged,
     /// The unit reported errors and its scope cleanup has no valid selected order.
     Recovery,
-    /// Revisits the same abstract array region using its reached state.
-    Repeat(bray_bound_tree::StorageCleanupRemainder),
     Opaque {
         ty: bray_symbols::TypeId,
         access: StorageAccessId,
@@ -104,6 +102,8 @@ pub(in crate::analysis) enum CleanupTransition<'a> {
         &'a mut Option<bray_bound_tree::StorageCompletion>,
     ),
     EndConditional { completes: bool },
+    /// Stops this run and resumes the remainder later in the same operation, after reached states join there.
+    Defer(&'a ExecutionState, bray_bound_tree::StorageCleanupRemainder),
 }
 
 pub(in crate::analysis) type Mutation<'a> =

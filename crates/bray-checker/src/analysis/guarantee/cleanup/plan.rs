@@ -66,6 +66,8 @@ pub(super) struct Selection {
     pub(super) route: Option<StorageReferencePath>,
     pub(super) guards: Vec<SelectionGuard>,
     pub(super) repeat_from: Option<usize>,
+    /// The part belongs to one element of an array whose elements cleanup visits one at a time.
+    pub(super) element: bool,
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -400,6 +402,7 @@ impl Plan {
                     let mut selection = cleanup_selection(request.semantic_values(), storage, access, part, indices);
 
                     selection.repeat_from = repeat.map(|length| steps.len() + 1 - length);
+                    selection.element = !indices.is_empty();
 
                     let step = if !cleanup_shapes.has_source_lifecycle(ty, part)? {
                         let releases_storage = part.is_some_and(|part| part.release().is_some());

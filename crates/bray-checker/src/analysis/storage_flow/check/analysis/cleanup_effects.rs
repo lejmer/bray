@@ -464,7 +464,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         match mutation {
             CleanupMutation::Unchanged => Some(Cow::Borrowed(&[])),
             CleanupMutation::Recovery => None,
-            CleanupMutation::Repeat(_) => unreachable!("a repeated region has no separate physical effect"),
             CleanupMutation::Opaque { ty, .. } => Some(Cow::Owned(self.opaque_cleanup_effects(
                 memory, operands.receiver.as_ref(), *ty, operands.frame.as_deref(),
                 operands.inactive, &execution.ordinary_proof(),

@@ -578,6 +578,10 @@ where
         BTreeMap<bray_bound_tree::BoundExecutionSite, BTreeSet<bray_bound_tree::BodyBehaviorCall>>,
     pub(super) exits: CleanupSnapshots,
     pub(in crate::analysis::storage_flow) cleanup_continuations: Vec<StorageFlowState>,
+    /// Suffixes captured by the operation in progress, with the outcome path of their state. They run
+    /// together once every outcome lane has applied the operation.
+    pub(in crate::analysis::storage_flow) captured_cleanup:
+        Vec<(Option<crate::analysis::outcomes::OutcomePath>, StorageFlowState)>,
     pub(super) cleanup_remainders: BTreeMap<
         bray_bound_tree::StorageMutation,
         BTreeSet<bray_bound_tree::StorageCleanupRemainder>,
@@ -824,6 +828,7 @@ where
             deferred_calls: BTreeMap::new(),
             exits: CleanupSnapshots::default(),
             cleanup_continuations: Vec::new(),
+            captured_cleanup: Vec::new(),
             cleanup_remainders: BTreeMap::new(),
             replacements: BTreeMap::new(),
             state_targets: BTreeMap::new(),
@@ -863,6 +868,7 @@ where
         self.query_failed |= incoming.query_failed;
         self.rejected_result_escape |= incoming.rejected_result_escape;
         self.cleanup_continuations.extend(incoming.cleanup_continuations);
+        self.captured_cleanup.extend(incoming.captured_cleanup);
         self.operation_invalidations.append(incoming.operation_invalidations);
         self.pure_effect_premises.extend(incoming.pure_effect_premises);
         self.normal_completions.append(incoming.normal_completions);
