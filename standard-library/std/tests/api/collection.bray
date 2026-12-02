@@ -830,6 +830,9 @@ trusted func hash_map_supports_shared_and_consuming_iteration() -> Result<unit, 
             {
                 case ?entry
                 {
+                    // An unexpected key fails here instead of making the search below run away.
+                    assert(entry.key < 128);
+
                     let mut candidate: u64 = 0;
 
                     while entry.key != candidate
@@ -837,7 +840,6 @@ trusted func hash_map_supports_shared_and_consuming_iteration() -> Result<unit, 
                         candidate += 1;
                     }
 
-                    assert(candidate < 128);
                     assert(entry.value == candidate * 10);
                     assert(!seen[candidate as usize]);
 
