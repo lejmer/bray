@@ -20,6 +20,7 @@ internal union Exit
     Quiescence;
     RetainedDestruction;
     SynchronousDisposal;
+    SynchronousQuiescence;
 }
 
 @copy
@@ -96,7 +97,7 @@ trusted internal func prepare_invocation(
     requires(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
         operation < 6,
-        operation != 3 || argument < 7,
+        operation != 3 || argument < 8,
         operation != 5 || description matches ?_
     )
     ensures(
@@ -293,7 +294,7 @@ trusted internal func take_returned(
 }
 
 trusted internal func selected_operation(pos operation: u32, pos argument: usize) -> Operation
-    requires(operation < 6, operation != 3 || argument < 7)
+    requires(operation < 6, operation != 3 || argument < 8)
     uses(intrinsic)
 {
     return match operation
@@ -312,6 +313,7 @@ trusted internal func selected_operation(pos operation: u32, pos argument: usize
                 case 4 { yield Operation.Resolve(Exit.Quiescence); }
                 case 5 { yield Operation.Resolve(Exit.RetainedDestruction); }
                 case 6 { yield Operation.Resolve(Exit.SynchronousDisposal); }
+                case 7 { yield Operation.Resolve(Exit.SynchronousQuiescence); }
                 case _ { yield trusted core.target.abort(); }
             };
         }
@@ -333,6 +335,7 @@ internal func exit_code(pos cleanup_exit: Exit) -> u32
         case Quiescence { yield 4; }
         case RetainedDestruction { yield 5; }
         case SynchronousDisposal { yield 6; }
+        case SynchronousQuiescence { yield 7; }
     };
 }
 
@@ -344,7 +347,8 @@ internal func resumable(pos operation: Operation) -> bool
         case Resume | Cancel { yield true; }
         case Resolve(cleanup_exit)
         {
-            yield !(cleanup_exit matches Exit.RetainedDestruction | Exit.SynchronousDisposal);
+            yield !(cleanup_exit matches Exit.RetainedDestruction | Exit.SynchronousDisposal |
+                Exit.SynchronousQuiescence);
         }
         case Broadcast | Move(_) | Destroy { yield false; }
     };

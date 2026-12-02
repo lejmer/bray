@@ -54,7 +54,7 @@ trusted internal func invoke(
             pointer = cursor.pointer,
             address = argument
         )) || operation == 5 && trusted retiring(pointer = cursor.pointer),
-        operation != 3 || argument < 7,
+        operation != 3 || argument < 8,
     )
     ensures(
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.0.report),
@@ -306,7 +306,7 @@ trusted internal func invoke_retaining(
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         operation < 4 || operation == 4 && trusted completion_destination(pointer = cursor.pointer, address = argument),
-        operation != 3 || argument < 7,
+        operation != 3 || argument < 8,
     )
     ensures(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
@@ -391,7 +391,7 @@ trusted internal func execute(
             trusted bray.runtime.bootstrap.pool.protocol_access(),
             trusted destinations(pointer = pointer, output = output, records = records, incidents = incidents),
             operation < 6,
-            operation != 3 || argument < 7,
+            operation != 3 || argument < 8,
         )
         ensures(
             trusted core.memory.valid_write<bray.runtime.bootstrap.activation.Progress>(pointer = output, count = 1),

@@ -21,7 +21,7 @@ use super::command::{CommandError, Package};
 use super::smoke::{command_output, standard_library};
 
 // Each fixture is built in development and release modes and must exit with its code.
-const EXECUTION_FIXTURES: [(&str, &str, i32); 13] = [
+const EXECUTION_FIXTURES: [(&str, &str, i32); 14] = [
     (
         "ownership-transitions",
         include_str!("../../fixtures/native-execution/ownership-transitions.bray"),
@@ -75,6 +75,11 @@ const EXECUTION_FIXTURES: [(&str, &str, i32); 13] = [
     (
         "sync-retained-error-future",
         include_str!("../../fixtures/native-execution/sync-retained-error-future.bray"),
+        0,
+    ),
+    (
+        "async-root-retained-error-future",
+        include_str!("../../fixtures/native-execution/async-root-retained-error-future.bray"),
         0,
     ),
     (

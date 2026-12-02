@@ -71,9 +71,10 @@ fn translate_failure_cleanup<'context>(
             .context()
             .append_basic_block(resolve, "frame.failure.ordinary");
 
-        let mut cases = Vec::with_capacity(2);
+        let mut cases = Vec::with_capacity(3);
 
-        for (exit_kind, entry) in [(4, quiescence), (5, destruction)] {
+        // Asynchronous and synchronous quiescence select the same capture entry.
+        for (exit_kind, entry) in [(4, quiescence), (7, quiescence), (5, destruction)] {
             let capture = types
                 .context()
                 .append_basic_block(resolve, "frame.capture.cleanup");

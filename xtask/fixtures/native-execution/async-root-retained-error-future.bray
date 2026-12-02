@@ -1,0 +1,105 @@
+module async_root_retained_error_future;
+
+using core.atomic;
+
+static OWNERS: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static ERRORS: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static BODIES: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static CAPTURES: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+struct Capture
+{
+    destruct()
+    {
+        assert(core.atomic.load<usize, 1>(&ERRORS) == 1, "capture escaped its retained error");
+
+        _ = core.atomic.fetch_add<usize, 0>(&CAPTURES, value = 1);
+    }
+}
+
+async func inactive(pos capture: Capture)
+{
+    _ = core.atomic.fetch_add<usize, 0>(&BODIES, value = 1);
+
+    panic("retained error future executed its body");
+}
+
+struct Failure
+{
+    pending: Future<unit>;
+
+    destruct()
+    {
+        assert(core.atomic.load<usize, 1>(&OWNERS) == 1, "error escaped its owner");
+        assert(core.atomic.load<usize, 1>(&CAPTURES) == 0, "quiescence destroyed the retained future");
+
+        _ = core.atomic.fetch_add<usize, 0>(&ERRORS, value = 1);
+    }
+}
+
+struct Owner
+{
+    value: u64;
+
+    finalize() -> Result<unit, Failure>
+    {
+        return Error(
+            Failure
+            {
+                pending = inactive(
+                    Capture
+                    {
+                    }
+                )
+            }
+        );
+    }
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 0>(&OWNERS, value = 1);
+    }
+}
+
+// Synchronous panic cleanup quiesces the error inside the async root's resumed task.
+func fail()
+{
+    let owner = Owner
+    {
+        value = 1
+    };
+
+    panic("original failure");
+}
+
+func verify()
+{
+    let outcome: Result<unit, PanicReport> = catch
+    {
+        fail();
+
+        yield unit;
+    };
+
+    assert(core.atomic.load<usize, 1>(&OWNERS) == 1, "owner was not destroyed once");
+    assert(core.atomic.load<usize, 1>(&ERRORS) == 0, "error was not retained by the panic report");
+
+    let caught: bool = match consume outcome
+    {
+        case Ok(_) { yield false; }
+        case Error(_) { yield true; }
+    };
+
+    assert(caught, "panic cleanup did not reach the catch boundary");
+    assert(core.atomic.load<usize, 1>(&BODIES) == 0, "quiescence entered the retained future body");
+    assert(core.atomic.load<usize, 1>(&ERRORS) == 1, "error was not destroyed once");
+    assert(core.atomic.load<usize, 1>(&CAPTURES) == 1, "retained future was not destroyed once");
+}
+
+async func main()
+{
+    verify();
+}

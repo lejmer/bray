@@ -358,7 +358,7 @@ fn capture_entry<'context>(
     let mut selected = state;
     let mut selected_operation = operation;
 
-    for (exit, entry) in [(4, quiescence), (5, destruction)] {
+    for (exit, entry) in [(4, quiescence), (7, quiescence), (5, destruction)] {
         let requested = builder
             .build_int_compare(
                 inkwell::IntPredicate::EQ,

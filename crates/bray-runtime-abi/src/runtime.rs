@@ -546,6 +546,8 @@ impl NativeFrameExit {
     pub const RETAINED_DESTRUCTION: Self = Self(5);
     /// Resolve checked inactive captures synchronously without a task continuation.
     pub const SYNCHRONOUS_DISPOSAL: Self = Self(6);
+    /// Quiesce checked inactive captures synchronously without a task continuation.
+    pub const SYNCHRONOUS_QUIESCENCE: Self = Self(7);
 }
 
 /// Requirements for one continuation and callback operation, using activation's
