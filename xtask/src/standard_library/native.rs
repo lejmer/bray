@@ -734,22 +734,8 @@ fn audit_explicit_source(
     let contents =
         fs::read_to_string(&source_file).map_err(|error| BuildError::read(&source_file, error))?;
 
-    let expected_call = format!("fail(&\"{message}\")");
-    let start = source.start as usize;
-    let end = source.end as usize;
-
-    let source_is_in_call = contents
-        .get(..start)
-        .zip(contents.get(end..))
-        .and_then(|(before, after)| {
-            let line_start = before.rfind('\n').map_or(0, |index| index + 1);
-            let line_end = after.find('\n').map_or(contents.len(), |index| end + index);
-            let call_start = contents.get(line_start..line_end)?.find(&expected_call)? + line_start;
-
-            // The anchor covers the whole call on that line, including a qualified callee path.
-            Some(start >= line_start && start <= call_start && end == call_start + expected_call.len())
-        })
-        .unwrap_or(false);
+    let source_is_in_call =
+        anchors_fail_call(&contents, source.start as usize, source.end as usize, message);
 
     let expected_package = lowercase_hex(&product.identity().source_namespace());
 
@@ -1282,11 +1268,48 @@ struct NativeTestBatchPlanReport {
     report: NativeTestReport,
 }
 
+/// Returns whether `start..end` covers exactly one `fail(&"message")` call on its line, including
+/// a qualified callee path such as `std.testing.`.
+fn anchors_fail_call(contents: &str, start: usize, end: usize, message: &str) -> bool {
+    let expected_call = format!("fail(&\"{message}\")");
+
+    let Some(anchor) = contents.get(start..end) else {
+        return false;
+    };
+
+    let Some(callee_path) = anchor.strip_suffix(&expected_call) else {
+        return false;
+    };
+
+    callee_path.is_empty()
+        || callee_path.ends_with('.')
+            && callee_path
+                .chars()
+                .all(|character| character == '.' || character == '_' || character.is_alphanumeric())
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
     use bray_target::NativeTarget;
+
+    #[test]
+    fn fail_call_anchors_cover_the_call_and_its_qualified_callee_only() {
+        let contents = "{\n    let _ = std.testing.fail(&\"stop\");\n}\n";
+
+        let call = contents.find("fail(").expect("the fixture contains the call");
+        let qualified = contents.find("std.").expect("the fixture contains the callee path");
+        let statement = contents.find("let").expect("the fixture contains the statement");
+        let end = call + "fail(&\"stop\")".len();
+
+        assert!(super::anchors_fail_call(contents, call, end, "stop"));
+        assert!(super::anchors_fail_call(contents, qualified, end, "stop"));
+        assert!(!super::anchors_fail_call(contents, statement, end, "stop"));
+        assert!(!super::anchors_fail_call(contents, call + 1, end, "stop"));
+        assert!(!super::anchors_fail_call(contents, call, end - 1, "stop"));
+        assert!(!super::anchors_fail_call(contents, call, end, "other"));
+    }
 
     #[test]
     fn native_product_destination_matches_project_build_output() {
