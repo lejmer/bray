@@ -33,7 +33,7 @@ trusted internal func read(
 {
     let descriptor = trusted bray.runtime.bootstrap.activation.producer_description(token);
 
-    if state >= descriptor.states || operation >= 6 || operation == 3 && argument >= 7
+    if state >= descriptor.states || operation >= 6 || operation == 3 && argument >= 8
     {
         return none;
     }
