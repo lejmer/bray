@@ -155,11 +155,10 @@ fn library_preserves_main_thread_cleanup_without_selecting_a_runtime() {
             panic!("library must preserve cleanup obligations for its consumer: {error:?}")
         });
 
-    assert!(
-        plan.native_statics()
-            .iter()
-            .any(bray_native_artifact::NativeStatic::requires_main_thread)
-    );
+    // The consumer cannot reach this finalizer, so the library records its lanes.
+    assert!(plan.native_statics().iter().any(|entry| {
+        entry.cleanup_lanes() == [bray_runtime_interface::ExecutionLaneRequirement::MainThread]
+    }));
 
     let (_, executable) = runtime_native_plan(&format!(
         "{source}\nfunc main() -> i32 {{ return RESOURCE.state; }}\n"

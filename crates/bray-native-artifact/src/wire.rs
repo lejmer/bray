@@ -1,4 +1,5 @@
 use bray_base::NonEmptySharedStr;
+use bray_runtime_model::ExecutionLaneRequirement;
 use bray_symbols::{
     NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding, NativeSymbolContract,
     NativeSymbolIdentity, NativeSymbolPresence,
@@ -167,7 +168,7 @@ struct StaticWire {
     exact_thread: bool,
     dependencies: Vec<String>,
     cleanup_execution: Option<ExecutionWire>,
-    requires_main_thread: bool,
+    cleanup_lanes: Vec<LaneWire>,
 }
 
 impl StaticWire {
@@ -183,7 +184,11 @@ impl StaticWire {
                 .map(|id| NativeContentDigest::new(*id).to_hex())
                 .collect(),
             cleanup_execution: value.cleanup_execution().map(ExecutionWire::from_execution),
-            requires_main_thread: value.requires_main_thread(),
+            cleanup_lanes: value
+                .cleanup_lanes()
+                .iter()
+                .map(|lane| LaneWire::from_lane(*lane))
+                .collect(),
         }
     }
 
@@ -206,7 +211,7 @@ impl StaticWire {
                 .map(|value| digest(value).map(NativeContentDigest::bytes))
                 .collect::<Result<Vec<_>, _>>()?,
             self.cleanup_execution.map(ExecutionWire::into_execution),
-            self.requires_main_thread,
+            self.cleanup_lanes.into_iter().map(LaneWire::into_lane),
         ))
     }
 }
@@ -230,6 +235,32 @@ impl ExecutionWire {
         match self {
             Self::Synchronous => bray_symbols::CallableExecution::Synchronous,
             Self::Asynchronous => bray_symbols::CallableExecution::Asynchronous,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum LaneWire {
+    Blocking,
+    Compute,
+    MainThread,
+}
+
+impl LaneWire {
+    const fn from_lane(lane: ExecutionLaneRequirement) -> Self {
+        match lane {
+            ExecutionLaneRequirement::Blocking => Self::Blocking,
+            ExecutionLaneRequirement::Compute => Self::Compute,
+            ExecutionLaneRequirement::MainThread => Self::MainThread,
+        }
+    }
+
+    const fn into_lane(self) -> ExecutionLaneRequirement {
+        match self {
+            Self::Blocking => ExecutionLaneRequirement::Blocking,
+            Self::Compute => ExecutionLaneRequirement::Compute,
+            Self::MainThread => ExecutionLaneRequirement::MainThread,
         }
     }
 }

@@ -722,19 +722,11 @@ fn reachable_lanes(
     reachability
         .into_iter()
         .flat_map(|reachability| {
-            reachability.graph().instances().iter().flat_map(move |instance| {
-                let frames = instance
-                    .mir()
-                    .frame_descriptor()
-                    .into_iter()
-                    .flat_map(|frame| frame.states())
-                    .flat_map(|state| state.retention().operation_requirements().iter().copied());
-
-                frames
-                    .chain(reachability.execution_requirements(instance.key()))
-                    .flatten()
-                    .copied()
-            })
+            reachability
+                .graph()
+                .instances()
+                .iter()
+                .flat_map(|instance| reachability.instance_lanes(instance))
         })
         .collect()
 }
@@ -847,26 +839,18 @@ pub(super) fn cleanup_capabilities(
         capabilities.insert(RuntimeCapability::CooperativeExecution);
     }
 
-    if statics
+    // A dependency's finalizer is not reachable from this product, so its
+    // native static records the lanes its cleanup closure requires.
+    let lanes = statics
         .iter()
-        .any(super::super::realization::ProductStaticHostEntry::requires_main_thread_cleanup)
-        || native_statics
-            .iter()
-            .any(bray_native_artifact::NativeStatic::requires_main_thread)
-    {
-        capabilities.insert(RuntimeCapability::MainThreadLane);
-    }
+        .flat_map(super::super::realization::ProductStaticHostEntry::cleanup_lanes)
+        .chain(
+            native_statics
+                .iter()
+                .flat_map(bray_native_artifact::NativeStatic::cleanup_lanes),
+        );
 
-    // A dependency's native finalizer frame is not reachable from this
-    // product, so its lane requirements are unknown. Offer every lane to it.
-    if native_statics.iter().any(|entry| {
-        entry.cleanup_execution() == Some(bray_symbols::CallableExecution::Asynchronous)
-    }) {
-        capabilities.extend([
-            RuntimeCapability::BlockingLanes,
-            RuntimeCapability::ComputeLanes,
-        ]);
-    }
+    capabilities.extend(lanes.map(|lane| bray_runtime_interface::lane_capability(*lane)));
 
     capabilities
 }
@@ -1003,7 +987,7 @@ mod tests {
                 StaticStorageDuration::Product,
                 dependencies,
                 requires_host.then_some(bray_symbols::CallableExecution::Synchronous),
-                false,
+                [],
             )
         };
 
@@ -1064,7 +1048,7 @@ mod tests {
             StaticStorageDuration::Product,
             [],
             Some(bray_symbols::CallableExecution::Synchronous),
-            false,
+            [],
         );
 
         let provider = bray_native_artifact::NativeStatic::new(
@@ -1075,7 +1059,7 @@ mod tests {
             StaticStorageDuration::Product,
             [],
             None,
-            false,
+            [],
         );
 
         let first = NativeStaticIdentity::new([1; 32]);
@@ -1110,11 +1094,11 @@ mod tests {
     }
 
     #[test]
-    fn imported_asynchronous_cleanup_selects_its_main_thread_lane_and_every_lane() {
-        use bray_runtime_interface::RuntimeCapability;
+    fn imported_asynchronous_cleanup_selects_exactly_its_recorded_lanes() {
+        use bray_runtime_interface::{ExecutionLaneRequirement, RuntimeCapability};
         use bray_symbols::CallableExecution;
 
-        let entry = |identity: u8, execution: CallableExecution, main_thread: bool| {
+        let entry = |identity: u8, execution: CallableExecution, lanes: &[_]| {
             bray_native_artifact::NativeStatic::new(
                 bray_base::NonEmptySharedStr::try_new(format!("host_{identity}"))
                     .expect("fixture non empty shared str must be valid"),
@@ -1123,24 +1107,39 @@ mod tests {
                 StaticStorageDuration::Product,
                 [],
                 Some(execution),
-                main_thread,
+                lanes.iter().copied(),
             )
         };
 
-        let synchronous = entry(1, CallableExecution::Synchronous, false);
+        let synchronous = entry(1, CallableExecution::Synchronous, &[]);
+
+        let main_thread = entry(
+            2,
+            CallableExecution::Asynchronous,
+            &[ExecutionLaneRequirement::MainThread],
+        );
+
+        let compute = entry(
+            3,
+            CallableExecution::Asynchronous,
+            &[ExecutionLaneRequirement::Compute],
+        );
 
         assert!(super::cleanup_capabilities(&[], std::slice::from_ref(&synchronous)).is_empty());
 
         assert_eq!(
-            super::cleanup_capabilities(
-                &[],
-                &[synchronous, entry(2, CallableExecution::Asynchronous, true)]
-            ),
+            super::cleanup_capabilities(&[], &[synchronous, main_thread]),
             std::collections::BTreeSet::from([
                 RuntimeCapability::CooperativeExecution,
-                RuntimeCapability::BlockingLanes,
-                RuntimeCapability::ComputeLanes,
                 RuntimeCapability::MainThreadLane,
+            ])
+        );
+
+        assert_eq!(
+            super::cleanup_capabilities(&[], &[compute]),
+            std::collections::BTreeSet::from([
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::ComputeLanes,
             ])
         );
     }

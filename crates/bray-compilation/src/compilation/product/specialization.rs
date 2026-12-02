@@ -106,6 +106,25 @@ impl ConcreteCodegenReachability {
         self.execution_requirements.get(key).copied()
     }
 
+    /// Lanes required by one reachable instance's frame operations and, for a
+    /// generated lifecycle helper, by the invocations it selects.
+    pub(super) fn instance_lanes<'a>(
+        &'a self,
+        instance: &'a bray_codegen::CodegenInstance,
+    ) -> impl Iterator<Item = bray_runtime_interface::ExecutionLaneRequirement> + 'a {
+        let frames = instance
+            .mir()
+            .frame_descriptor()
+            .into_iter()
+            .flat_map(|frame| frame.states())
+            .flat_map(|state| state.retention().operation_requirements().iter().copied());
+
+        frames
+            .chain(self.execution_requirements(instance.key()))
+            .flatten()
+            .copied()
+    }
+
     /// Returns whether a generated lifecycle can never enter current-run cancellation.
     pub(super) fn cancellation_free(&self, key: &CodegenInstanceKey) -> bool {
         self.cancellation_free.contains(key)

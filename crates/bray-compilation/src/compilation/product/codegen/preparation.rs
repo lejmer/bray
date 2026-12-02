@@ -40,7 +40,8 @@ pub(super) struct NativeCodegenPreparation {
     pub(super) mappings: Vec<CodegenMappings>,
     pub(super) host_statics: Vec<ProductStaticHostEntry>,
     pub(super) native_statics: Vec<bray_native_artifact::NativeStatic>,
-    pub(super) native_main_thread: BTreeSet<CodegenInstanceKey>,
+    pub(super) native_lanes:
+        BTreeMap<CodegenInstanceKey, &'static [bray_runtime_interface::ExecutionLaneRequirement]>,
     pub(super) runtime_dependencies: BTreeMap<
         bray_runtime_abi::NativeStaticIdentity,
         Vec<bray_runtime_abi::NativeStaticIdentity>,
@@ -288,7 +289,7 @@ impl Compilation {
                 mappings: Vec::new(),
                 host_statics: Vec::new(),
                 native_statics: Vec::new(),
-                native_main_thread: BTreeSet::new(),
+                native_lanes: BTreeMap::new(),
                 runtime_dependencies: BTreeMap::new(),
                 execution: None,
             });
@@ -446,13 +447,14 @@ impl Compilation {
             );
         }
 
-        let native_main_thread = if kind == ProductKind::Library {
+        let native_lanes = if kind == ProductKind::Library {
             callable_effects
                 .into_iter()
-                .filter_map(|(key, effects)| effects.requires_main_thread.then_some(key))
+                .filter(|(_, effects)| !effects.lanes.is_empty())
+                .map(|(key, effects)| (key, effects.lanes))
                 .collect()
         } else {
-            BTreeSet::new()
+            BTreeMap::new()
         };
 
         Ok(NativeCodegenPreparation {
@@ -464,7 +466,7 @@ impl Compilation {
             mappings,
             host_statics,
             native_statics,
-            native_main_thread,
+            native_lanes,
             runtime_dependencies,
             execution,
         })

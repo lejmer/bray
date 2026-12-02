@@ -512,7 +512,7 @@ fn native_bindings(
 
             bindings.push(
                 InterfaceNativeBinding::new(owner, key, *native.options(), digest.bytes(), symbol)
-                    .with_main_thread_requirement(native.native_requires_main_thread(instance)),
+                    .with_lane_requirements(native.native_lane_requirements(instance).iter().copied()),
             );
         }
     }
