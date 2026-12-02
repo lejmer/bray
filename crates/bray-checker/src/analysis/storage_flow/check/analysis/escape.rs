@@ -34,7 +34,8 @@ where
                 || bray_bound_tree::storage_identity_transfers_at_unit_exit(self.storage, owner),
         };
 
-        let mut carried_borrows = self.returned_loans(state);
+        let returned = self.returned_loans(state);
+        let mut carried_borrows = returned.clone();
         let mut report_storage = std::collections::BTreeSet::new();
 
         for report in state.reachable_reports(survives) {
@@ -84,6 +85,7 @@ where
                 continue;
             }
 
+            self.rejected_result_escape |= returned.contains(&borrow);
             self.report_escaping_access(exit, capability.access());
         }
 
@@ -169,6 +171,8 @@ where
                 }
             }
         }
+
+        self.rejected_result_escape |= !escaping.is_empty();
 
         for access in escaping {
             self.report_escaping_access(exit, access);
@@ -311,6 +315,8 @@ where
 
             let diagnostic = self.escaping_dependency_diagnostic(expression.into(), dependency);
 
+            self.rejected_result_escape = true;
+
             self.diagnostics.record(
                 DiagnosticSubject::Storage(DiagnosticKind::CheckingEscapingStorageDependency, capability.access()), diagnostic,
             );
@@ -336,6 +342,7 @@ where
                 continue;
             }
 
+            self.rejected_result_escape = true;
             self.report_escaping_access(expression.into(), access);
         }
     }

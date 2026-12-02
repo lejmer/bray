@@ -642,6 +642,8 @@ where
     pub(super) publish: bool,
     pub(super) is_recovered: bool,
     pub(super) query_failed: bool,
+    /// Whether the escape check rejected storage of this evaluation that its result retains.
+    pub(super) rejected_result_escape: bool,
 }
 
 impl<'analysis, C> StorageFlowCollector<'analysis, C>
@@ -847,6 +849,7 @@ where
             publish,
             is_recovered: false,
             query_failed: false,
+            rejected_result_escape: false,
         }
     }
 
@@ -858,6 +861,7 @@ where
         self.exits.merge(incoming.exits);
         self.is_recovered |= incoming.is_recovered;
         self.query_failed |= incoming.query_failed;
+        self.rejected_result_escape |= incoming.rejected_result_escape;
         self.cleanup_continuations.extend(incoming.cleanup_continuations);
         self.operation_invalidations.append(incoming.operation_invalidations);
         self.pure_effect_premises.extend(incoming.pure_effect_premises);
