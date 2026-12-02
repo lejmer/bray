@@ -54,7 +54,6 @@ pub(super) fn infer_component(
         let inputs = compilation.body_analysis_inputs(key.clone(), cancellation)?;
 
         for callee in body_callees(
-            context.semantic_values(),
             inputs.bound.result().value(),
             inputs.behavior.result().value(),
             inputs.prepared.result().value(),

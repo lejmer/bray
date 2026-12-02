@@ -192,7 +192,6 @@ fn discovered_callees(
         .map_err(binder_error)?;
 
     let mut callees = body_callees(
-        context.semantic_values(),
         bound.result().value(),
         behavior.result().value(),
         prepared.result().value(),
@@ -268,7 +267,6 @@ pub(super) fn body_key(
 }
 
 pub(super) fn body_callees<'a>(
-    values: &'a bray_symbols::SemanticValueStore,
     bound: &'a bray_bound_tree::BoundUnit,
     behavior: &'a bray_bound_tree::BodyBehaviorContributions,
     prepared: &'a bray_checker::PreparedBodyAnalysis,
@@ -317,17 +315,14 @@ pub(super) fn body_callees<'a>(
                 .entries()
                 .iter()
                 .filter_map(|entry| {
+                    // A callable value checks its declaration's cleanup where it is formed.
                     let bray_bound_tree::SemanticSelection::CallableReference(instance) =
                         entry.selection()
                     else {
                         return None;
                     };
 
-                    (!values
-                        .generic_substitution_data(instance.substitution())
-                        .bindings()
-                        .is_empty())
-                    .then_some(ResultDependencyOwner::Declaration(
+                    Some(ResultDependencyOwner::Declaration(
                         instance.definition().callable_symbol().into_any(),
                     ))
                 }),
