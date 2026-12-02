@@ -2591,6 +2591,11 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.operand(frame)?;
                 self.runtime_reference(*runtime);
             }
+            Operation::QuiesceInactiveFrame { frame, runtime } => {
+                self.wire.write_u32(16);
+                self.operand(frame)?;
+                self.runtime_reference(*runtime);
+            }
             Operation::DestroyInactiveFrame { frame, runtime } => {
                 self.wire.write_u32(11);
                 self.operand(frame)?;

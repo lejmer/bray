@@ -204,6 +204,7 @@ fn validate_operation_block(block_kind: MirBlockKind, kind: &MirOperationKind) -
         }
         MirOperationKind::Async(
             MirAsyncOperation::ResolveInactiveFrame { .. }
+            | MirAsyncOperation::QuiesceInactiveFrame { .. }
             | MirAsyncOperation::DestroyInactiveFrame { .. },
         ) => block_kind != MirBlockKind::CleanupBroadcast,
         MirOperationKind::Async(MirAsyncOperation::RequestTaskCancellation { .. }) => {
@@ -319,6 +320,7 @@ fn validate_operation_result(unit: &MirUnit, operation: &MirOperation) -> Option
                     | MirAsyncOperation::BroadcastInactiveFrame { .. }
                     | MirAsyncOperation::DestroyInactiveFrame { .. }
                     | MirAsyncOperation::ResolveInactiveFrame { .. }
+                    | MirAsyncOperation::QuiesceInactiveFrame { .. }
                     | MirAsyncOperation::TransferCleanupIncident { .. }
                     | MirAsyncOperation::DestroyTerminalTask { .. }
             )
@@ -933,6 +935,10 @@ fn validate_async_operation(
         MirAsyncOperation::ResolveInactiveFrame { frame, runtime } => {
             validate_operand(unit, frame, block, Some(operation_id))?;
             validate_runtime_role(unit, *runtime, RuntimeAbiRole::InactiveFrameResolution)?;
+        }
+        MirAsyncOperation::QuiesceInactiveFrame { frame, runtime } => {
+            validate_operand(unit, frame, block, Some(operation_id))?;
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::InactiveFrameQuiescence)?;
         }
         MirAsyncOperation::DestroyInactiveFrame { frame, runtime } => {
             validate_operand(unit, frame, block, Some(operation_id))?;

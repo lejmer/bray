@@ -75,14 +75,26 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
                 let operation = match role {
                     bray_ir::MirGeneratedLifecycleRole::Quiesce => {
-                        return self.compose_cleanup_frame(
-                            builder,
-                            block,
-                            source,
-                            MirOperand::Copy(place),
-                            bray_ir::MirFrameComposition::Quiesce,
-                            &outcome,
-                        );
+                        if self.frame.is_some() {
+                            return self.compose_cleanup_frame(
+                                builder,
+                                block,
+                                source,
+                                MirOperand::Copy(place),
+                                bray_ir::MirFrameComposition::Quiesce,
+                                &outcome,
+                            );
+                        }
+
+                        // Synchronous represented-part helpers inherit the caller's
+                        // checked admission of synchronous inactive captures.
+                        bray_ir::MirAsyncOperation::QuiesceInactiveFrame {
+                            frame: MirOperand::Copy(place),
+                            runtime: MirRuntimeReference::new(
+                                RuntimeAbiRole::InactiveFrameQuiescence,
+                                runtime_abi,
+                            ),
+                        }
                     }
                     bray_ir::MirGeneratedLifecycleRole::Cleanup(
                         bray_ir::MirCleanupPhase::LifecycleResolution,

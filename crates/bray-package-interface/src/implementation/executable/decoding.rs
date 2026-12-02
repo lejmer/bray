@@ -2125,6 +2125,10 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 frame: self.operand()?,
                 runtime: self.runtime_reference()?,
             }),
+            16 => Ok(Operation::QuiesceInactiveFrame {
+                frame: self.operand()?,
+                runtime: self.runtime_reference()?,
+            }),
             _ => Err(ExecutableTemplateDecodeError::Malformed),
         }
     }

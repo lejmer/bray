@@ -351,6 +351,7 @@ fn validate_call_outcome_check(
                 crate::MirAsyncOperation::CommitAwaitedCompletion { .. }
                 | crate::MirAsyncOperation::BroadcastInactiveFrame { .. }
                 | crate::MirAsyncOperation::ResolveInactiveFrame { .. }
+                | crate::MirAsyncOperation::QuiesceInactiveFrame { .. }
                 | crate::MirAsyncOperation::DestroyInactiveFrame { .. },
             )
             | crate::MirOperationKind::AdmitOutgoing { .. }
