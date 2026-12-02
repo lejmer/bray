@@ -147,8 +147,8 @@ cargo xtask package-interface validate <path>
 ## Compiler test tiers
 
 The test runner lives in the `xtask` package, which does not depend on the checker, code generation, or LLVM bindings.
-Build it alone with `cargo build -p xtask --bin xtask`. The `test compiler --profile <profile>` option selects the Cargo profile used to
-prepare test binaries and defaults to `test`.
+Build it alone with `cargo build -p xtask --bin xtask`. The `test compiler --profile <profile>` option selects the Cargo
+profile used to prepare test binaries and defaults to `test`.
 
 Run `cargo xtask test compiler` for the measured fast compiler suite. Select `--tier native`, `--tier proof`,
 `--tier exhaustive`, or `--tier all` for broader coverage. Add `--shard index/count` for a deterministic portion of a

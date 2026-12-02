@@ -101,9 +101,9 @@ behavior test in `fast` where appropriate. New ignored tests must carry one of t
 
 The routine PR path avoids repeating full production proofs and cross-target matrices for every update. CI uses the
 `ci` Cargo profile, which retains test optimization and disables debug information. The runner is built with
-`cargo build --profile ci -p xtask --bin xtask`. The `xtask` package keeps the checker, code generation, and LLVM bindings
-out of the runner's dependencies. Its test command uses `--profile ci` so discovery reuses
-the prepared compiler-test binaries. Local commands retain the normal test profile and debug information. Jobs that run
+`cargo build --profile ci -p xtask --bin xtask`. The `xtask` package keeps the checker, code generation, and LLVM
+bindings out of the runner's dependencies. Its test command uses `--profile ci` so discovery reuses the prepared
+compiler-test binaries. Local commands retain the normal test profile and debug information. Jobs that run
 toolchain tasks with `cargo run --profile ci --bin xtask` also build `brayc` and `bray` in the `ci` profile, as
 described in [compiler tools follow the task profile](xtask.md#compiler-tools-follow-the-task-profile), so each job
 compiles the compiler once.
