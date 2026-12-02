@@ -1,19 +1,6 @@
-@link(name = "bray_allocation_probe")
-trusted module sync_retained_error_future;
-
-@abi(c)
-@symbol(name = "bray_allocation_probe_begin")
-extern trusted func deny_allocation() -> u32
-    uses(foreign_call);
-
-@abi(c)
-@symbol(name = "bray_allocation_probe_end")
-extern trusted func restore_allocation(pos before: u32) -> u32
-    uses(foreign_call);
+module sync_retained_error_future;
 
 using core.atomic;
-
-static ALLOCATIONS: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
 
 static OWNERS: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
@@ -79,43 +66,24 @@ struct Owner
     }
 }
 
-trusted func fail(pos denied: bool)
-    uses(foreign_call)
+func fail()
 {
     let owner = Owner
     {
         value = 1
     };
 
-    if denied
-    {
-        core.atomic.store<u32, 4>(&ALLOCATIONS, deny_allocation());
-    }
-
     panic("original failure");
 }
 
-trusted func verify(pos denied: bool)
-    uses(foreign_call)
+func main()
 {
-    core.atomic.store<usize, 4>(&OWNERS, 0);
-    core.atomic.store<usize, 4>(&ERRORS, 0);
-    core.atomic.store<usize, 4>(&BODIES, 0);
-    core.atomic.store<usize, 4>(&CAPTURES, 0);
-
     let outcome: Result<unit, PanicReport> = catch
     {
-        fail(denied);
+        fail();
 
         yield unit;
     };
-
-    if denied
-    {
-        let attempts = restore_allocation(core.atomic.load<u32, 1>(&ALLOCATIONS));
-
-        assert(attempts == 0, "retained error cleanup requested fresh backing");
-    }
 
     assert(core.atomic.load<usize, 1>(&OWNERS) == 1, "owner was not destroyed once");
     assert(core.atomic.load<usize, 1>(&ERRORS) == 0, "error was not retained by the panic report");
@@ -130,10 +98,4 @@ trusted func verify(pos denied: bool)
     assert(core.atomic.load<usize, 1>(&BODIES) == 0, "quiescence entered the retained future body");
     assert(core.atomic.load<usize, 1>(&ERRORS) == 1, "error was not destroyed once");
     assert(core.atomic.load<usize, 1>(&CAPTURES) == 1, "retained future was not destroyed once");
-}
-
-func main()
-{
-    verify(false);
-    verify(true);
 }

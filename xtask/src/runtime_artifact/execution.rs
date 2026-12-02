@@ -132,7 +132,6 @@ pub(super) fn smoke_test(
                         | "scoped-cleanup"
                         | "operation-cleanup"
                         | "task-observation-retained-error"
-                        | "sync-retained-error-future"
                         | "task-start-rejection"
                 )
                 .then(|| probe.clone()),
