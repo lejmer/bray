@@ -34,6 +34,8 @@ where
                 || bray_bound_tree::storage_identity_transfers_at_unit_exit(self.storage, owner),
         };
 
+        // Storage that outlives the evaluation's outermost scope can only escape through its result.
+        let leaves_evaluation = self.evaluation_scope() == Some(block);
         let returned = self.returned_loans(state);
         let mut carried_borrows = returned.clone();
         let mut report_storage = std::collections::BTreeSet::new();
@@ -85,7 +87,7 @@ where
                 continue;
             }
 
-            self.rejected_result_escape |= returned.contains(&borrow);
+            self.rejected_result_escape |= leaves_evaluation || returned.contains(&borrow);
             self.report_escaping_access(exit, capability.access());
         }
 
@@ -102,8 +104,31 @@ where
         }).collect::<std::collections::BTreeSet<_>>();
 
         for access in expired {
+            self.rejected_result_escape |= leaves_evaluation;
             self.report_escaping_access(exit, access);
         }
+    }
+
+    /// The scope that ends when this evaluation returns, if its root has one.
+    fn evaluation_scope(&self) -> Option<bray_bound_tree::StorageScope> {
+        let block = match self.request.root() {
+            crate::CheckerUnitRoot::CallableBody(id) => {
+                let body = self
+                    .request
+                    .view()
+                    .callable_body(id)
+                    .expect("the unit root callable body is bound");
+
+                match body.kind() {
+                    bray_bound_tree::BoundCallableBodyKind::Block(block) => Some(block),
+                    bray_bound_tree::BoundCallableBodyKind::Error(error) => error.body(),
+                }
+            }
+            crate::CheckerUnitRoot::ExpressionSequence(block) => Some(block),
+            crate::CheckerUnitRoot::Expression(_) => None,
+        };
+
+        block.map(bray_bound_tree::StorageScope::Block)
     }
 
     fn returned_loans(&self, state: &StorageFlowState) -> std::collections::BTreeSet<bray_bound_tree::BorrowCapabilityId> {
