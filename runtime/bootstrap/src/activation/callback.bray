@@ -23,6 +23,9 @@ internal union Exit
     SynchronousQuiescence;
 }
 
+// The number of `Exit` cases. Every resolve-argument bound uses it.
+internal const EXIT_COUNT: usize = 8;
+
 @copy
 @layout(c, tag = u32)
 internal union Operation
@@ -97,7 +100,7 @@ trusted internal func prepare_invocation(
     requires(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
         operation < 6,
-        operation != 3 || argument < 8,
+        operation != 3 || argument < bray.runtime.bootstrap.activation.callback.EXIT_COUNT,
         operation != 5 || description matches ?_
     )
     ensures(
@@ -294,7 +297,7 @@ trusted internal func take_returned(
 }
 
 trusted internal func selected_operation(pos operation: u32, pos argument: usize) -> Operation
-    requires(operation < 6, operation != 3 || argument < 8)
+    requires(operation < 6, operation != 3 || argument < bray.runtime.bootstrap.activation.callback.EXIT_COUNT)
     uses(intrinsic)
 {
     return match operation
