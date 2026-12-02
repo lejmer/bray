@@ -12,7 +12,7 @@ Follow-up issues are exceptional. Create one only for a verified problem with ma
 
 ## Bugs
 
-Finding a bug is not about blame. Until the first release, fix every bug you find, regardless of who introduced it. Fix a reasonably contained bug in the active pull request, as a separate commit. When a bug needs work too large for the active pull request, reuse its active owner issue or create one, and fix it right after the active pull request merges. That work takes priority over other issues. After the first release, track bugs separately unless the active work introduced them.
+Finding a bug is not about blame. Until the first release, fix every bug you find, regardless of who introduced it. Fix a bug found during a pull request in that pull request, as a separate commit. Only a very major fix, on the order of thousands of lines, gets its own pull request. For that, reuse the bug's active owner issue or create one, and fix it right after the active pull request merges. That work takes priority over other issues. After the first release, track bugs separately unless the active work introduced them.
 
 ## Platform parity
 
