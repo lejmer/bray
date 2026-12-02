@@ -289,6 +289,15 @@ impl InternState<'_> {
 
                     DependencyRequirement::SynchronousCleanup(ty)
                 }
+                InterfaceDependencyRequirementValue::SynchronousInputCleanup { subject, ty } => {
+                    let (Some(subject), Some(ty)) =
+                        (self.convert_dependency_subject(subject, symbols)?, self.type_id(*ty))
+                    else {
+                        return Ok(None);
+                    };
+
+                    DependencyRequirement::SynchronousInputCleanup { subject, ty }
+                }
                 InterfaceDependencyRequirementValue::FinalizerBodyCleanup(ty) => {
                     let Some(ty) = self.type_id(*ty) else {
                         return Ok(None);

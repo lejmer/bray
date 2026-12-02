@@ -586,6 +586,26 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
     }
 
+    /// Whether a path still holds the value its callable input supplied at entry.
+    pub(in crate::analysis) fn holds_entry_input(
+        &self,
+        state: &ExecutionState,
+        path: &bray_bound_tree::StoragePath,
+    ) -> bool {
+        let Some(place) = self.storage_place(path) else {
+            return false;
+        };
+
+        let mut value = self.storage_path_value(state, path).without_captured_storage();
+
+        // Cleanup phases observe the same entry value without replacing it.
+        while let crate::ExecutionConditionKind::Observation { owner, .. } = value.kind() {
+            value = owner.without_captured_storage();
+        }
+
+        matches!(value.kind(), crate::ExecutionConditionKind::Input(input) if *input == place)
+    }
+
     pub(in crate::analysis) fn inactive_future_captures(
         &self,
         state: &ExecutionState,

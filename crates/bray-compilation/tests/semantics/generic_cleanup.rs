@@ -418,6 +418,79 @@ fn recursive_generic_cleanup_retains_constant_completion_arguments() {
 }
 
 #[test]
+fn synchronous_input_future_cleanup_rejects_suspending_captures() {
+    for call in [
+        "drop_concrete(holds(pending.start()));",
+        "drop_generic<Future<unit>>(holds(pending.start()));",
+        "forward(holds(pending.start()));",
+        "await pass(holds(pending.start()));",
+        "drop_concrete(owns(Owner { value = 1 }));",
+    ] {
+        let source = format!(
+            r#"
+            module app;
+            async func pause() {{}}
+            struct Owner
+            {{
+                value: i32;
+                async finalize() {{ await pause(); }}
+            }}
+            async func holds(pos task: Task<unit>) {{}}
+            async func owns(pos owner: Owner) {{}}
+            func drop_concrete(pos value: Future<unit>) {{}}
+            func drop_generic<T>(pos value: T) {{}}
+            func forward(pos value: Future<unit>) {{ drop_concrete(value); }}
+            async func pass(pos value: Future<unit>) {{ drop_generic<Future<unit>>(value); }}
+            async func main() {{ let pending = pause(); {call} }}
+            "#
+        );
+
+        let application = compilation(&source);
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            application.check_diagnostics(),
+            DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+        );
+    }
+}
+
+#[test]
+fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
+    for call in [
+        "drop_concrete(pause());",
+        "drop_generic<Future<unit>>(pause());",
+        "drop_concrete(holds(Plain { value = 1 }));",
+        "forward(pause());",
+        "await pass(pause());",
+        "let kept = keep(holds(Plain { value = 1 })); await kept;",
+    ] {
+        let source = format!(
+            r#"
+            module app;
+            async func pause() {{}}
+            struct Plain
+            {{
+                value: i32;
+                destruct() {{}}
+            }}
+            async func holds(pos plain: Plain) {{}}
+            func drop_concrete(pos value: Future<unit>) {{}}
+            func drop_generic<T>(pos value: T) {{}}
+            func forward(pos value: Future<unit>) {{ drop_concrete(value); }}
+            func keep(pos value: Future<unit>) -> Future<unit> {{ return value; }}
+            async func pass(pos value: Future<unit>) {{ drop_generic<Future<unit>>(value); }}
+            async func main() {{ {call} }}
+            "#
+        );
+
+        let application = compilation(&source);
+        let diagnostics = application.check_diagnostics();
+
+        assert!(diagnostics.is_empty(), "{source}: {diagnostics:?}");
+    }
+}
+
+#[test]
 fn generic_inactive_future_cleanup_checks_remaining_captures() {
     for (ty, value, valid) in [("i32", "1", true), ("Owner", "Owner {}", false)] {
         let application = compilation(&format!(

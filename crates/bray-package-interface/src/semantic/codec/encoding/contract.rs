@@ -318,6 +318,11 @@ pub(super) fn encode_dependency_requirement(
             encoder.write_u32(7);
             encoder.write_u32(ty.raw());
         }
+        InterfaceDependencyRequirementValue::SynchronousInputCleanup { subject, ty } => {
+            encoder.write_u32(11);
+            encode_dependency_subject(encoder, subject);
+            encoder.write_u32(ty.raw());
+        }
         InterfaceDependencyRequirementValue::FinalizerBodyCleanup(ty) => {
             encoder.write_u32(8);
             encoder.write_u32(ty.raw());

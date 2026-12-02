@@ -356,6 +356,7 @@ pub(super) fn concrete_requirements(
             DependencyRequirement::ResultCall { .. }
             | DependencyRequirement::FixedPoint { .. }
             | DependencyRequirement::SynchronousCleanup(_)
+            | DependencyRequirement::SynchronousInputCleanup { .. }
             | DependencyRequirement::FinalizerBodyCleanup(_)
             | DependencyRequirement::DefaultCleanup { .. }
             | DependencyRequirement::Variable { .. } => Vec::new(),

@@ -68,6 +68,7 @@ fn requirement_reaches_exact_thread(requirement: &bray_symbols::DependencyRequir
             .any(requirement_reaches_exact_thread),
         bray_symbols::DependencyRequirement::Variable { .. }
         | bray_symbols::DependencyRequirement::SynchronousCleanup(_)
+        | bray_symbols::DependencyRequirement::SynchronousInputCleanup { .. }
         | bray_symbols::DependencyRequirement::FinalizerBodyCleanup(_)
         | bray_symbols::DependencyRequirement::DefaultCleanup { .. } => false,
         bray_symbols::DependencyRequirement::ResultCall { inputs, .. } => {
@@ -167,6 +168,7 @@ fn collect_witness_requirements(
         }
         bray_symbols::DependencyRequirement::Variable { .. }
         | bray_symbols::DependencyRequirement::SynchronousCleanup(_)
+        | bray_symbols::DependencyRequirement::SynchronousInputCleanup { .. }
         | bray_symbols::DependencyRequirement::FinalizerBodyCleanup(_)
         | bray_symbols::DependencyRequirement::DefaultCleanup { .. } => {}
         bray_symbols::DependencyRequirement::ResultCall { inputs, .. } => {
@@ -266,6 +268,7 @@ fn collect_static_requirement_dependencies(
         }
         bray_symbols::DependencyRequirement::Variable { .. }
         | bray_symbols::DependencyRequirement::SynchronousCleanup(_)
+        | bray_symbols::DependencyRequirement::SynchronousInputCleanup { .. }
         | bray_symbols::DependencyRequirement::FinalizerBodyCleanup(_)
         | bray_symbols::DependencyRequirement::DefaultCleanup { .. } => {}
         bray_symbols::DependencyRequirement::ResultCall { inputs, .. } => {

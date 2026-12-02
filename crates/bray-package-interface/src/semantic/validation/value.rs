@@ -563,6 +563,11 @@ impl InterfaceSemantics {
             | InterfaceDependencyRequirementValue::FinalizerBodyCleanup(ty) => {
                 validate_index(ty.to_index(), self.types.len())
             }
+            InterfaceDependencyRequirementValue::SynchronousInputCleanup { subject, ty } => {
+                self.validate_dependency_subject(subject, symbol_count, dependency_count)?;
+
+                validate_index(ty.to_index(), self.types.len())
+            }
             InterfaceDependencyRequirementValue::DefaultCleanup {
                 provider,
                 substitution,
@@ -633,6 +638,7 @@ impl InterfaceSemantics {
                 }
             }
             InterfaceDependencyRequirementValue::SynchronousCleanup(_)
+            | InterfaceDependencyRequirementValue::SynchronousInputCleanup { .. }
             | InterfaceDependencyRequirementValue::FinalizerBodyCleanup(_)
             | InterfaceDependencyRequirementValue::DefaultCleanup { .. } => {
                 return Err(crate::semantic::codec::invalid_value(

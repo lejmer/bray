@@ -36,6 +36,9 @@ impl OrderEncoder<'_, '_> {
             DependencyRequirement::SynchronousCleanup(ty) => {
                 term("synchronous_cleanup", [self.ty(*ty)?])
             }
+            DependencyRequirement::SynchronousInputCleanup { subject, ty } => {
+                term("synchronous_input_cleanup", [self.subject(subject)?, self.ty(*ty)?])
+            }
             DependencyRequirement::FinalizerBodyCleanup(ty) => {
                 term("finalizer_body_cleanup", [self.ty(*ty)?])
             }

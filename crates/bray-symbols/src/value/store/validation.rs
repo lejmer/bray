@@ -528,6 +528,7 @@ pub(super) fn validate_dependency_template_data(
     while let Some((output, requirement)) = pending.pop() {
         let cleanup = match requirement {
             DependencyRequirement::SynchronousCleanup(_)
+            | DependencyRequirement::SynchronousInputCleanup { .. }
             | DependencyRequirement::FinalizerBodyCleanup(_)
             | DependencyRequirement::DefaultCleanup { .. } => true,
             DependencyRequirement::ResultCall {
@@ -558,6 +559,10 @@ pub(super) fn validate_dependency_template_data(
             }
             DependencyRequirement::SynchronousCleanup(ty)
             | DependencyRequirement::FinalizerBodyCleanup(ty) => {
+                tables.types.get(store, *ty);
+            }
+            DependencyRequirement::SynchronousInputCleanup { subject, ty } => {
+                validate_dependency_subject(tables, store, subject);
                 tables.types.get(store, *ty);
             }
             DependencyRequirement::DefaultCleanup {
@@ -663,6 +668,7 @@ fn validate_dependency_variables(requirements: &[DependencyRequirement], scopes:
             }
             DependencyRequirement::Direct { .. }
             | DependencyRequirement::SynchronousCleanup(_)
+            | DependencyRequirement::SynchronousInputCleanup { .. }
             | DependencyRequirement::FinalizerBodyCleanup(_)
             | DependencyRequirement::DefaultCleanup { .. } => {}
         }

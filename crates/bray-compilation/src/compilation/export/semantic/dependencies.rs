@@ -373,6 +373,12 @@ impl<'a> SemanticExporter<'a> {
             DependencyRequirement::SynchronousCleanup(ty) => Ok(
                 InterfaceDependencyRequirement::synchronous_cleanup(self.type_id(*ty)?),
             ),
+            DependencyRequirement::SynchronousInputCleanup { subject, ty } => {
+                Ok(InterfaceDependencyRequirement::synchronous_input_cleanup(
+                    self.dependency_subject(subject)?,
+                    self.type_id(*ty)?,
+                ))
+            }
             DependencyRequirement::FinalizerBodyCleanup(ty) => Ok(
                 InterfaceDependencyRequirement::finalizer_body_cleanup(self.type_id(*ty)?),
             ),

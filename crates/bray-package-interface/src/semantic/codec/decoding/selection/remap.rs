@@ -871,6 +871,10 @@ fn remap_dependency_requirement(
         | InterfaceDependencyRequirementValue::FinalizerBodyCleanup(ty) => {
             *ty = maps.type_id(*ty)?;
         }
+        InterfaceDependencyRequirementValue::SynchronousInputCleanup { subject, ty } => {
+            remap_dependency_subject(subject, maps)?;
+            *ty = maps.type_id(*ty)?;
+        }
         InterfaceDependencyRequirementValue::DefaultCleanup {
             substitution,
             contextual_self,

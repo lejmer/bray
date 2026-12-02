@@ -299,15 +299,52 @@ pub(crate) fn resolved_result_template<C: CheckerRequestContext + ?Sized>(
             .intern_callable_instance(instance)
             .expect("selected cleanup call retains its checked semantic identity");
 
-        result = result.with_synchronous_cleanup([DependencyRequirement::result_call(
+        // The call checks the callee's inputs against its actual values. The deferred edge
+        // covers the rest of the callee's cleanup.
+        let inputs = if requirement.is_none() {
+            input_cleanup(request, &data, instance)
+        } else {
+            Vec::new()
+        };
+
+        result = result.with_synchronous_cleanup(inputs.into_iter().chain([DependencyRequirement::result_call(
             callable,
             requirement,
             [],
             bray_symbols::DependencyCallOutput::SynchronousCleanup,
-        )]);
+        )]));
     }
 
     Ok(result)
+}
+
+fn input_cleanup<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    data: &DependencyContractTemplateData,
+    instance: bray_symbols::CallableInstanceData,
+) -> Vec<DependencyRequirement> {
+    let inputs = data
+        .synchronous_cleanup()
+        .iter()
+        .filter(|item| matches!(item, DependencyRequirement::SynchronousInputCleanup { .. }))
+        .cloned()
+        .collect::<Vec<_>>();
+
+    if inputs.is_empty() {
+        return inputs;
+    }
+
+    let store = request.semantic_values();
+
+    let template = store
+        .intern_dependency_contract_template(DependencyContractTemplateData::new([]).with_synchronous_cleanup(inputs))
+        .expect("callee input cleanup retains checked semantic values");
+
+    let template = store
+        .substitute_dependency_contract(template, instance.substitution())
+        .expect("callee input cleanup retains its selected substitution");
+
+    store.dependency_contract_template_data(template).synchronous_cleanup().to_vec()
 }
 
 pub(super) fn input_requirements(
@@ -406,6 +443,7 @@ pub(crate) fn result_inputs(
             }
             DependencyRequirement::Variable { .. }
             | DependencyRequirement::SynchronousCleanup(_)
+            | DependencyRequirement::SynchronousInputCleanup { .. }
             | DependencyRequirement::FinalizerBodyCleanup(_)
             | DependencyRequirement::DefaultCleanup { .. } => {}
         }

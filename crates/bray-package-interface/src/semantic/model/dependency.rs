@@ -120,6 +120,16 @@ impl InterfaceDependencyRequirement {
         }
     }
 
+    /// Requires the value supplied at one formal input to end synchronously.
+    pub const fn synchronous_input_cleanup(
+        subject: InterfaceDependencySubject,
+        ty: crate::InterfaceTypeId,
+    ) -> Self {
+        Self {
+            value: InterfaceDependencyRequirementValue::SynchronousInputCleanup { subject, ty },
+        }
+    }
+
     /// Requires the selected type's pending finalizer body to admit its callees.
     pub const fn finalizer_body_cleanup(ty: crate::InterfaceTypeId) -> Self {
         Self {
@@ -210,6 +220,13 @@ impl InterfaceDependencyRequirement {
 pub enum InterfaceDependencyRequirementValue {
     /// The selected type's remaining cleanup must execute synchronously.
     SynchronousCleanup(crate::InterfaceTypeId),
+    /// The value supplied at one formal input must end synchronously.
+    SynchronousInputCleanup {
+        /// Formal input carrying the value.
+        subject: InterfaceDependencySubject,
+        /// The value's type.
+        ty: crate::InterfaceTypeId,
+    },
     /// A pending finalizer body must admit its synchronous callees.
     FinalizerBodyCleanup(crate::InterfaceTypeId),
     /// Report dependencies conditional on the capture type's cleanup work.

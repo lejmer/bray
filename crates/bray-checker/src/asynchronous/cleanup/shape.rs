@@ -160,6 +160,18 @@ where
         Ok(cleanup)
     }
 
+    /// Whether cleanup of `ty` can retain incidents: finalization or quiescence. Open
+    /// parameters resolve to every phase, so a constructed open type without either keeps
+    /// that answer under every substitution.
+    pub(crate) fn can_retain_incidents(
+        &mut self,
+        ty: TypeId,
+    ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
+        let shape = self.resolve(ty)?;
+
+        Ok(shape.graceful || shape.quiescence || shape.suspending || shape.recovered)
+    }
+
     pub(crate) fn prepare_lowering_types(
         &mut self,
         selections: &bray_bound_tree::CheckedSemanticSelections,

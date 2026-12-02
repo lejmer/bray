@@ -32,7 +32,14 @@ where
     let mut schemes = Vec::<super::induction::CleanupScheme>::new();
     let mut proofs = BTreeMap::new();
 
-    let Some(roots) = stage_requirements(request, &mut cleanup, requirements, completed)? else {
+    // The unit's own input requirements are discharged by its callers with their actual values.
+    let requirements = requirements
+        .iter()
+        .filter(|requirement| !matches!(requirement, DependencyRequirement::SynchronousInputCleanup { .. }))
+        .cloned()
+        .collect::<Vec<_>>();
+
+    let Some(roots) = stage_requirements(request, &mut cleanup, &requirements, completed)? else {
         return Ok(DiagnosticResult::new((), cleanup.diagnostics));
     };
 
@@ -157,8 +164,9 @@ where
     let mut dependencies = Vec::new();
     let mut calls = Vec::new();
 
-    for requirement in requirements {
-        match requirement {
+    // A callee template has no actual inputs here, so its input subjects keep only their types.
+    for requirement in requirements.iter().cloned().map(DependencyRequirement::without_input) {
+        match &requirement {
             DependencyRequirement::SynchronousCleanup(ty) => {
                 let ty = crate::type_normalization::normalize_type_valued_members(
                     request.context(),

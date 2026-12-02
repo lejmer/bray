@@ -492,6 +492,7 @@ where
 {
     match requirement {
         DependencyRequirement::SynchronousCleanup(_)
+        | DependencyRequirement::SynchronousInputCleanup { .. }
         | DependencyRequirement::FinalizerBodyCleanup(_)
         | DependencyRequirement::DefaultCleanup { .. } => {
             panic!("cleanup requirements are admitted separately from value lifetime contracts")
