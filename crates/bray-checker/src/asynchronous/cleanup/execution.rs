@@ -34,19 +34,15 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
 
         let cleanup = self.receiver_cleanup(*target)?;
 
-        for ty in &cleanup {
-            if !self.cleanup_is_synchronous(*ty, completed, &mut |_| {})? {
-                return Ok(false);
-            }
-        }
-
-        Ok(true)
+        self.parts_are_synchronous(cleanup, completed, &mut |_| {})
     }
 
+    /// Returns each residual receiver owner with whether its destructor body resolves it.
+    /// A concrete owner's inactive futures resolve in that body with a report collection.
     fn receiver_cleanup(
         &mut self,
         target: CallableInstanceData,
-    ) -> Result<Vec<TypeId>, CheckerQueryError<C::UpstreamError>> {
+    ) -> Result<Vec<(TypeId, bool)>, CheckerQueryError<C::UpstreamError>> {
         let contract = self
             .request
             .context()
@@ -64,10 +60,13 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
             .receiver_cleanup()
             .iter()
             .map(|ty| {
-                self.request
-                    .semantic_values()
+                let values = self.request.semantic_values();
+
+                let substituted = values
                     .substitute_type(*ty, target.substitution())
-                    .expect("checked receiver cleanup substitution retains valid semantic types")
+                    .expect("checked receiver cleanup substitution retains valid semantic types");
+
+                (substituted, values.type_is_concrete(*ty))
             })
             .collect())
     }
@@ -84,15 +83,30 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
         ) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
         G: FnMut(bray_symbols::DependencyRequirement),
     {
-        let mut pending = vec![ty];
+        // Instantiated generic cleanup has no report collection for inactive futures.
+        self.parts_are_synchronous(vec![(ty, false)], completed, dependency)
+    }
+
+    fn parts_are_synchronous<F, G>(
+        &mut self,
+        mut pending: Vec<(TypeId, bool)>,
+        completed: &mut F,
+        dependency: &mut G,
+    ) -> Result<bool, CheckerQueryError<C::UpstreamError>>
+    where
+        F: FnMut(
+            bray_bound_tree::LifecycleCallable,
+        ) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
+        G: FnMut(bray_symbols::DependencyRequirement),
+    {
         let mut expanded = BTreeSet::new();
 
-        while let Some(ty) = pending.pop() {
-            if !expanded.insert(ty) {
+        while let Some(owner) = pending.pop() {
+            if !expanded.insert(owner) {
                 continue;
             }
 
-            if !self.cleanup_parts_are_synchronous(ty, completed, &mut pending, dependency)? {
+            if !self.cleanup_parts_are_synchronous(owner, completed, &mut pending, dependency)? {
                 return Ok(false);
             }
         }
@@ -100,11 +114,14 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
         Ok(true)
     }
 
+    /// Classifies one owner's parts. `resolved` records whether the selected body resolves
+    /// each reached inactive future as its own represented part, as structural disposal of a
+    /// concrete owner does. Buffer elements and selected projections stay opaque there.
     fn cleanup_parts_are_synchronous<F, G>(
         &mut self,
-        ty: TypeId,
+        (ty, resolved): (TypeId, bool),
         completed: &mut F,
-        pending: &mut Vec<TypeId>,
+        pending: &mut Vec<(TypeId, bool)>,
         dependency: &mut G,
     ) -> Result<bool, CheckerQueryError<C::UpstreamError>>
     where
@@ -140,7 +157,7 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
                     .add_range(selected.diagnostics().iter().cloned());
 
                 if let Some(selected) = selected.value() {
-                    pending.push(*selected);
+                    pending.push((*selected, false));
                 } else {
                     dependency(bray_symbols::DependencyRequirement::SynchronousCleanup(*ty));
                 }
@@ -173,6 +190,15 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
                 }
             }
 
+            // An inactive future resolves without suspension. Its creation already
+            // admitted each captured obligation at the owner's synchronous boundary.
+            if resolved
+                && crate::representation::type_representation(self.request, *ty)
+                    == Some(bray_compiler_known::RepresentationRole::Future)
+            {
+                continue;
+            }
+
             if let TypeData::Named {
                 definition,
                 substitution,
@@ -182,7 +208,7 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
                     .context()
                     .raw_buffer_element(*definition, *substitution)?
             {
-                pending.push(element);
+                pending.push((element, false));
             }
 
             if part
@@ -221,9 +247,12 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
             if let Some((target, _)) = selected.value() {
                 self.observe_cleanup_call(*target, dependency);
 
-                for child in &self.receiver_cleanup(*target)? {
-                    pending.push(*child);
-                }
+                // A nested tail's incidents also need this owner's report collection.
+                pending.extend(
+                    self.receiver_cleanup(*target)?
+                        .into_iter()
+                        .map(|(child, concrete)| (child, resolved && concrete)),
+                );
             }
         }
 

@@ -3442,6 +3442,57 @@ fn destructor_receiver_tail_resolves_inactive_futures_as_structural_disposal() {
 }
 
 #[test]
+fn destructor_receiver_inactive_futures_resolve_at_synchronous_ownership_ends() {
+    // A generic destructor body cannot collect incidents for a future that
+    // its substitution supplies, so only the concrete receiver tail is admitted.
+    for (owner, valid) in [("Holder", true), ("Generic<Future<unit>>", false)] {
+        let application = compilation(&format!(
+            r#"
+            module app;
+            async func body() {{}}
+            struct Holder
+            {{
+                pending: Future<unit>;
+                destruct()
+                {{
+                }}
+            }}
+            struct Generic<T>
+            {{
+                pending: T;
+                destruct()
+                {{
+                }}
+            }}
+            func main()
+            {{
+                let owner: {owner} = {{ pending = body() }};
+            }}
+        "#
+        ));
+
+        if valid {
+            assert!(
+                !application.check_diagnostics().has_errors(),
+                "{owner}: {:?}",
+                application.check_diagnostics()
+            );
+
+            let lowered = application
+                .lowered_unit(source_function_body_key(&application, "main"))
+                .expect("fixture callable must lower successfully");
+
+            assert!(lowered_mir(&lowered).is_valid());
+        } else {
+            bray_testing::assert_goal_state_diagnostic_kind(
+                application.check_diagnostics(),
+                bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+            );
+        }
+    }
+}
+
+#[test]
 fn destructor_receiver_cleanup_excludes_consumed_parts_and_preserves_local_context() {
     for (finalizer, valid) in [
         ("async finalize() executes(pure, total) {}", true),
