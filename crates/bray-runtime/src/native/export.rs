@@ -87,7 +87,7 @@ unsafe extern "C" {
 
 // Bundled Rust hosts and runtime test images own a resident final image. Bray images
 // select unbundled runtime components and publish their own generated descriptor.
-#[cfg(any(feature = "bundled-bootstrap", test))]
+#[cfg(any(feature = "bundled-bootstrap", feature = "prebuilt-bootstrap", test))]
 #[expect(
     unsafe_code,
     reason = "the explicitly bundled native host publishes its resident descriptor"
@@ -100,7 +100,7 @@ static bray_linked_product_host: bray_runtime_abi::NativeProductHostDescriptor =
         0,
     );
 
-#[cfg(any(feature = "bundled-bootstrap", test))]
+#[cfg(any(feature = "bundled-bootstrap", feature = "prebuilt-bootstrap", test))]
 extern "C" fn no_host_statics(_: usize) -> bray_runtime_abi::NativeStaticHostEntry {
     panic!("the Rust native host has no compiler-generated statics")
 }

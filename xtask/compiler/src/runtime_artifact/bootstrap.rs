@@ -127,8 +127,64 @@ pub fn build(
         .parent()
         .expect("bootstrap archive must have an output directory");
 
+    complete_rust_host_archive(root, target, output, destination)
+}
+
+/// Names the file in a Rust host bootstrap directory that lists one Cargo `rustc-link-lib` value
+/// per line. The `bray-runtime` build script reads it with the `prebuilt-bootstrap` feature.
+const RUST_HOST_LINKS_FILE_NAME: &str = "native-links";
+
+/// Publishes the bootstrap of a built runtime bundle for a Rust host. The directory receives the
+/// completed bootstrap archive, the foreign archives it needs, and the list of libraries that the
+/// host must still link.
+pub(super) fn publish_rust_host(
+    root: &Path,
+    target: NativeTarget,
+    bundle: &Path,
+    directory: &Path,
+) -> Result<(), String> {
+    match fs::remove_dir_all(directory) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("could not clear {}: {error}", directory.display())),
+    }
+
+    fs::create_dir_all(directory)
+        .map_err(|error| format!("could not create {}: {error}", directory.display()))?;
+
+    let name =
+        super::command::archive_file_name(target, super::command::RuntimeArchiveKind::Bootstrap);
+
+    let destination = directory.join(&name);
+
+    fs::copy(bundle.join(&name), &destination)
+        .map_err(|error| format!("could not copy the bundle bootstrap archive: {error}"))?;
+
+    let links = complete_rust_host_archive(root, target, bundle, &destination)?
+        .iter()
+        .map(|link| format!("{}\n", crate::native_archive::rust_native_link_argument(link)))
+        .collect::<String>();
+
+    let path = directory.join(RUST_HOST_LINKS_FILE_NAME);
+
+    fs::write(&path, links).map_err(|error| format!("could not write {}: {error}", path.display()))
+}
+
+/// Adds the standard library objects that the bootstrap archive at `destination` selects, and stages
+/// the foreign archives it needs beside it. `components` holds the bootstrap package implementation.
+/// Returns the libraries that a Rust host must link in addition to the completed archive.
+fn complete_rust_host_archive(
+    root: &Path,
+    target: NativeTarget,
+    components: &Path,
+    destination: &Path,
+) -> Result<Vec<NativeLinkRequirement>, String> {
+    let output = destination
+        .parent()
+        .expect("bootstrap archive must have an output directory");
+
     let owned = bray_package_interface::PackageArtifactInput::file(
-        BrayRuntimeComponent::Bootstrap.implementation_path(output, target),
+        BrayRuntimeComponent::Bootstrap.implementation_path(components, target),
         None,
     )
     .load_implementation()
