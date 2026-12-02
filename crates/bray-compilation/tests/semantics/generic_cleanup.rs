@@ -427,6 +427,7 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
         "drop_concrete(owns(Owner { value = 1 }));",
         "keep_concrete(holds(pending.start()));",
         "keep_generic<Future<unit>>(holds(pending.start()));",
+        "apply(drop_concrete, holds(pending.start()));",
     ] {
         let source = format!(
             r#"
@@ -446,6 +447,7 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
             func keep<T>(pos value: T) -> T {{ return value; }}
             func keep_concrete(pos value: Future<unit>) {{ let kept = keep<Future<unit>>(value); }}
             func keep_generic<T>(pos value: T) {{ let kept = keep<T>(value); }}
+            func apply(pos f: func(pos value: Future<unit>), pos value: Future<unit>) {{ f(value); }}
             async func main() {{ let pending = pause(); {call} }}
             "#
         );
