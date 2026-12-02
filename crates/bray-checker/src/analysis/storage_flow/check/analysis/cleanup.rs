@@ -637,18 +637,29 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     /// The callable input that supplied this value at entry, when it is still that value.
     pub(super) fn input_subject(&self, value: &crate::ExecutionCondition) -> Option<bray_symbols::DependencySubject> {
         let mut value = value.without_captured_storage();
+        let mut components = Vec::new();
 
-        while let crate::ExecutionConditionKind::Observation { owner, .. } = value.kind() {
-            value = owner.without_captured_storage();
-        }
+        // Cleanup of an owner's other parts and observations keep a part's entry value.
+        let place = loop {
+            value = match value.kind() {
+                crate::ExecutionConditionKind::Input(place) => break place.clone(),
+                crate::ExecutionConditionKind::Observation { owner, .. } => owner.without_captured_storage(),
+                crate::ExecutionConditionKind::PostState(
+                    bray_bound_tree::StorageMutation::Cleanup(_) | bray_bound_tree::StorageMutation::CleanupFailure { .. },
+                    owner,
+                ) => owner.without_captured_storage(),
+                crate::ExecutionConditionKind::Projection(projection, owner) => {
+                    components.push(*projection);
 
-        let crate::ExecutionConditionKind::Input(place) = value.kind() else {
-            return None;
+                    owner.without_captured_storage()
+                }
+                _ => return None,
+            };
         };
 
         let root = crate::dependency::parameter_root(self.request, place.reference()?)?;
 
-        let projections = place.projections.iter().map(|projection| match projection {
+        let projections = place.projections.iter().chain(components.iter().rev()).map(|projection| match projection {
             bray_symbols::ConstantProjectionKind::ProductField(field) => Some(bray_symbols::DependencyProjection::ProductField(*field)),
             bray_symbols::ConstantProjectionKind::TupleElement(index) => Some(bray_symbols::DependencyProjection::TupleElement(*index)),
             bray_symbols::ConstantProjectionKind::NullableValue => Some(bray_symbols::DependencyProjection::NullableValue),
@@ -678,28 +689,30 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let path = operands.task_path.as_deref()?;
         let open = !self.request.semantic_values().type_is_concrete(*ty);
 
-        if !(open && path.projections.is_empty()
-            || operands.inactive && operands.inactive_captures.is_none())
-        {
+        if !open && !(operands.inactive && operands.inactive_captures.is_none()) {
             return None;
         }
 
-        let Some(root) = self.formal_root(path.root).filter(|root| {
+        // A part of an owned input whose root still holds its entry value.
+        if let Some(root) = self.formal_root(path.root).filter(|root| {
             matches!(root, bray_symbols::DependencySubjectRoot::Parameter(_) | bray_symbols::DependencySubjectRoot::Receiver)
-        }) else {
-            return self.supplied_input(execution, path, *ty, open);
-        };
+        }) && self.owned_input(path.root)
+        {
+            let entry = bray_bound_tree::StoragePath { root: path.root, projections: std::sync::Arc::new([]) };
 
-        if !self.owned_input(path.root) || !self.execution.holds_entry_input(execution, path) {
-            return self.supplied_input(execution, path, *ty, open);
+            if self.input_subject(&self.execution.storage_path_value(execution, &entry))
+                .is_some_and(|subject| subject.subject_root() == root && subject.projections().is_empty())
+            {
+                let projections = crate::storage::dependency_projections(self.request, &path.projections)?;
+
+                return Some(bray_symbols::DependencyRequirement::SynchronousInputCleanup {
+                    subject: bray_symbols::DependencySubject::new(root, projections),
+                    ty: *ty,
+                });
+            }
         }
 
-        let projections = crate::storage::dependency_projections(self.request, &path.projections)?;
-
-        Some(bray_symbols::DependencyRequirement::SynchronousInputCleanup {
-            subject: bray_symbols::DependencySubject::new(root, projections),
-            ty: *ty,
-        })
+        self.supplied_input(execution, path, *ty, open)
     }
 
     /// A value this body ends may still be an input's entry value, such as one that a callee
@@ -715,10 +728,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let subject = self.input_subject(&self.execution.storage_path_value(execution, path))?;
 
         if open
-            && !(subject.projections().is_empty()
-                && self.storage.identity_entries().any(|(identity, _)| {
-                    self.formal_root(identity) == Some(subject.subject_root()) && self.owned_input(identity)
-                }))
+            && !self.storage.identity_entries().any(|(identity, _)| {
+                self.formal_root(identity) == Some(subject.subject_root()) && self.owned_input(identity)
+            })
         {
             return None;
         }

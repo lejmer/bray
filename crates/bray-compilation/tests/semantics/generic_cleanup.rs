@@ -428,6 +428,8 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
         "keep_concrete(holds(pending.start()));",
         "keep_generic<Future<unit>>(holds(pending.start()));",
         "apply(drop_concrete, holds(pending.start()));",
+        "drop_wrapped({ value = holds(pending.start()) });",
+        "drop_wrapper<Future<unit>>({ value = holds(pending.start()) });",
     ] {
         let source = format!(
             r#"
@@ -448,6 +450,10 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
             func keep_concrete(pos value: Future<unit>) {{ let kept = keep<Future<unit>>(value); }}
             func keep_generic<T>(pos value: T) {{ let kept = keep<T>(value); }}
             func apply(pos f: func(pos value: Future<unit>), pos value: Future<unit>) {{ f(value); }}
+            struct Wrapped {{ value: Future<unit>; }}
+            struct Wrapper<T> {{ value: T; }}
+            func drop_wrapped(pos wrapped: Wrapped) {{}}
+            func drop_wrapper<T>(pos wrapper: Wrapper<T>) {{}}
             async func main() {{ let pending = pause(); {call} }}
             "#
         );
@@ -472,6 +478,11 @@ fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
         "let kept = keep(holds(Plain { value = 1 })); await kept;",
         "keep_concrete(holds(Plain { value = 1 }));",
         "keep_generic<Future<unit>>(pause());",
+        "drop_wrapped({ value = pause() });",
+        "drop_nullable(pause());",
+        "drop_tuple((pause(), 1));",
+        "drop_wrapper<Future<unit>>({ value = pause() });",
+        "wrap_local<Future<unit>>(pause());",
     ] {
         let source = format!(
             r#"
@@ -491,6 +502,13 @@ fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
             func keep_concrete(pos value: Future<unit>) {{ let kept = keep(value); }}
             func keep_generic<T>(pos value: T) {{ let kept = keep_any<T>(value); }}
             async func pass(pos value: Future<unit>) {{ drop_generic<Future<unit>>(value); }}
+            struct Wrapped {{ value: Future<unit>; }}
+            struct Wrapper<T> {{ value: T; }}
+            func drop_wrapped(pos wrapped: Wrapped) {{}}
+            func drop_nullable(pos value: Future<unit>?) {{}}
+            func drop_tuple(pos value: (Future<unit>, i32)) {{}}
+            func drop_wrapper<T>(pos wrapper: Wrapper<T>) {{}}
+            func wrap_local<T>(pos value: T) {{ let wrapper: Wrapper<T> = {{ value = value }}; }}
             async func main() {{ {call} }}
             "#
         );
