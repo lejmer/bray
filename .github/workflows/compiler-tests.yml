@@ -69,19 +69,19 @@ jobs:
         id: prepare
         run: |
           cargo test --profile ci -p bray-compilation --no-run
-          cargo build --profile ci -p xtask --no-default-features --bin xtask
+          cargo build --profile ci -p xtask --bin xtask
       - name: Report fast compiler reference timing
-        run: cargo run --profile ci -p xtask --no-default-features --bin xtask -- test compiler --profile ci
+        run: cargo run --profile ci -p xtask --bin xtask -- test compiler --profile ci
       - name: Run native compiler integration coverage
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: cargo run --profile ci -p xtask --no-default-features --bin xtask -- test compiler --profile ci --tier native
+        run: cargo run --profile ci -p xtask --bin xtask -- test compiler --profile ci --tier native
       - name: Run nightly or manual proof and exhaustive coverage
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
         shell: bash
         run: |
           status=0
           for tier in proof exhaustive; do
-            cargo run --profile ci -p xtask --no-default-features --bin xtask -- test compiler --profile ci --tier "$tier" || status=1
+            cargo run --profile ci -p xtask --bin xtask -- test compiler --profile ci --tier "$tier" || status=1
           done
           exit "$status"
       - name: Retain selection, timing, phase, and failure reports

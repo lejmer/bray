@@ -181,4 +181,9 @@ Contributor-only development tools.
 Repository automation.
 
 - `xtask`
-    - Repository automation invoked through Cargo, including generated-source and conformance tasks.
+    - The `cargo xtask` entry point, Rust source style, Bray formatting, the compiler test runner, and helpers shared by
+      repository tasks. It never depends on compiler libraries, so these tasks do not wait for a compiler rebuild.
+
+- `xtask-compiler`
+    - Repository tasks that link the compiler, including generated-source, readiness, runtime, standard-library,
+      performance, and conformance tasks. `cargo xtask` runs them through this package's executable.

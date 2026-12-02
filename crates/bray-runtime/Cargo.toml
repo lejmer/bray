@@ -10,7 +10,7 @@ crate-type = ["rlib", "staticlib"]
 
 [features]
 default = ["bundled-bootstrap"]
-bundled-bootstrap = ["dep:bray-target", "dep:xtask"]
+bundled-bootstrap = ["dep:bray-target", "dep:xtask-compiler"]
 test-output = ["bray-platform/test-output"]
 
 [dependencies]
@@ -27,7 +27,7 @@ bray-testing = { path = "../bray-testing" }
 
 [build-dependencies]
 bray-target = { path = "../bray-target", optional = true }
-xtask = { path = "../../xtask", optional = true }
+xtask-compiler = { path = "../../xtask/compiler", optional = true }
 
 [lints]
 workspace = true

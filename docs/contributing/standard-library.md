@@ -22,10 +22,11 @@ transactionally replaces an existing bundle at the output path.
 The bundle records the exact source, dependency, compiler, and packaging inputs that produced it. Repeated builds
 authenticate the manifest and every published artifact, then reuse a current bundle that contains all requested targets.
 
-To produce the installed layout expected by Bray Tack beside release binaries in `target/release/`, run:
+To produce the installed layout expected by Bray Tack beside the compiler tools that `cargo xtask` builds in
+`target/tooling/`, run:
 
 ```text
-cargo xtask standard-library build --output target/release/lib/bray/standard-library
+cargo xtask standard-library build --output target/tooling/lib/bray/standard-library
 ```
 
 ## Run focused native tests

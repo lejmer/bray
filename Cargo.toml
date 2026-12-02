@@ -48,9 +48,10 @@ members = [
     "tools/llvm-toolchain",
     "tools/worktree-cache",
     "xtask",
+    "xtask/compiler",
 ]
 # Select the developer tools together so named binary runs share dependency features.
-default-members = ["crates/bray", "crates/brayc", "xtask"]
+default-members = ["crates/bray", "crates/brayc", "xtask", "xtask/compiler"]
 resolver = "3"
 
 [workspace.package]
@@ -91,6 +92,9 @@ codegen-units = 16
 [profile.test.package.xtask]
 opt-level = 0
 
+[profile.test.package.xtask-compiler]
+opt-level = 0
+
 # Retain test optimization without local debugging information in CI.
 [profile.ci]
 inherits = "test"
@@ -100,7 +104,8 @@ debug = 0
 [profile.ci.package.bray-compilation]
 debug = 0
 
-# Keep release optimization and its codegen-unit count while enabling incremental reuse.
+# `cargo xtask` builds its tools here. Keep release optimization and its codegen-unit count while enabling
+# incremental reuse, so a compiler edit does not rebuild the tools from scratch.
 [profile.tooling]
 inherits = "release"
 incremental = true

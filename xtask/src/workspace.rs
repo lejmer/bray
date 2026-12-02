@@ -1,44 +1,73 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-pub(crate) use bray_llvm_toolchain::workspace_root as root;
+pub use bray_llvm_toolchain::workspace_root as root;
 
 /// Creates a private directory beneath the repository's `target/test-tmp` for test outputs.
 ///
 /// Test outputs, including built fixture executables, must stay inside the repository.
-#[cfg(any(test, feature = "full"))]
-pub(crate) fn test_directory(prefix: &str) -> std::io::Result<tempfile::TempDir> {
+pub fn test_directory(prefix: &str) -> std::io::Result<tempfile::TempDir> {
     private_directory(&repository().join("target/test-tmp"), prefix)
 }
 
 /// Creates a private build directory beneath the Cargo target directory.
 ///
 /// Repository tooling keeps intermediate files in its build tree, never in system temporary storage.
-#[cfg(feature = "full")]
-pub(crate) fn scratch_directory(prefix: &str) -> std::io::Result<tempfile::TempDir> {
+pub fn scratch_directory(prefix: &str) -> std::io::Result<tempfile::TempDir> {
     private_directory(&cargo_target(repository()).join("xtask-tmp"), prefix)
 }
 
-#[cfg(any(test, feature = "full"))]
 fn repository() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("xtask must live directly beneath the repository root")
 }
 
-#[cfg(any(test, feature = "full"))]
 fn private_directory(parent: &Path, prefix: &str) -> std::io::Result<tempfile::TempDir> {
     std::fs::create_dir_all(parent)?;
 
     tempfile::Builder::new().prefix(prefix).tempdir_in(parent)
 }
 
-#[cfg(test)]
-pub(crate) fn temporary_directory() -> tempfile::TempDir {
+/// Creates a private test directory beneath the repository's `target/test-tmp`.
+pub fn temporary_directory() -> tempfile::TempDir {
     test_directory(".tmp").expect("test temporary directory must be created")
 }
 
-pub(crate) fn cargo_target(root: &Path) -> PathBuf {
+/// Names the Cargo profile that built the running task executable.
+///
+/// Tasks build the compiler tools in this profile, so they reuse the compiler libraries that the task build already
+/// compiled.
+pub fn task_profile() -> String {
+    let directory = task_directory();
+
+    let name = directory
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_else(|| {
+            panic!(
+                "task executable directory {} must be a Cargo profile directory",
+                directory.display()
+            )
+        });
+
+    // Cargo places the `dev` profile's executables in `debug`.
+    if name == "debug" { "dev" } else { name }.to_owned()
+}
+
+/// Returns the Cargo profile directory that holds the running task executable.
+pub fn task_directory() -> PathBuf {
+    let executable =
+        std::env::current_exe().expect("the running task executable must have a known path");
+
+    executable
+        .parent()
+        .expect("the task executable must live in a Cargo profile directory")
+        .to_path_buf()
+}
+
+/// Returns the Cargo target directory for the workspace at `root`.
+pub fn cargo_target(root: &Path) -> PathBuf {
     cargo_target_from(root, std::env::var_os("CARGO_TARGET_DIR"))
 }
 
@@ -56,12 +85,13 @@ fn cargo_target_from(root: &Path, configured: Option<OsString>) -> PathBuf {
     root.join(configured)
 }
 
-#[cfg(feature = "full")]
-pub(crate) fn io_error(action: &str, path: &Path, error: std::io::Error) -> String {
+/// Describes a failed filesystem action on `path`.
+pub fn io_error(action: &str, path: &Path, error: std::io::Error) -> String {
     format!("failed to {action} {}: {error}", path.display())
 }
 
-pub(crate) fn collect_rust_files(directory: &Path, files: &mut Vec<PathBuf>) -> Result<(), String> {
+/// Appends every Rust source file beneath `directory` to `files`.
+pub fn collect_rust_files(directory: &Path, files: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries = std::fs::read_dir(directory)
         .map_err(|error| format!("could not read {}: {error}", directory.display()))?;
 
