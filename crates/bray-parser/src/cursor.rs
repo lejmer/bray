@@ -695,6 +695,8 @@ mod tests {
             diagnostic_kinds(&diagnostics),
             [DiagnosticKind::SyntaxUnexpectedToken]
         );
+
+        assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::SyntaxUnexpectedToken);
     }
 
     #[test]
