@@ -6,7 +6,7 @@ use bray_symbols::{
 
 use crate::{InterfaceGenericArgument, InterfaceSemantics};
 
-use super::common::{invalid_symbol, resolve_exact, resolve_symbol};
+use super::common::{invalid_symbol, resolve, resolve_symbol};
 use super::{InterfaceSemanticInternError, InterfaceSymbolResolver, InternState};
 
 impl InternState<'_> {
@@ -84,7 +84,7 @@ impl InternState<'_> {
                 continue;
             };
 
-            let definition = resolve_exact::<TraitSymbolId>(symbols, &input.definition)?;
+            let definition = resolve::<TraitSymbolId>(symbols, &input.definition)?;
 
             self.trait_applications[index] =
                 Some(store.intern_trait_application(TraitApplicationData::new(

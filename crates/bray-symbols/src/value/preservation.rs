@@ -15,8 +15,8 @@ type SemanticPreservation<I> = DependencyValuePreservation<SemanticSelector<I>>;
 
 type SemanticSelector<I> = crate::ConstantProjectionKind<
     <I as SemanticIds>::ConstantTerm,
-    <I as SemanticIds>::StructField,
-    <I as SemanticIds>::UnionPayloadField,
+    <I as SemanticIds>::Symbol<crate::StructFieldSymbolId>,
+    <I as SemanticIds>::Symbol<crate::UnionPayloadFieldSymbolId>,
 >;
 
 impl<I: SemanticIds> SemanticValue<I> for SemanticPreservation<I> {

@@ -9,7 +9,7 @@ use super::{ConstantTermId, DependencyValuePreservation};
 /// Contents preservation is separate. The owner's identity alone does not retain
 /// its previous descendants.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
-#[semantic(instance(Projection = crate::ConstantProjectionKind<I::ConstantTerm, I::StructField, I::UnionPayloadField>, Input = I::ConstantTerm))]
+#[semantic(instance(Projection = crate::ConstantProjectionKind<I::ConstantTerm, I::Symbol<crate::StructFieldSymbolId>, I::Symbol<crate::UnionPayloadFieldSymbolId>>, Input = I::ConstantTerm))]
 #[semantic(family = Dependency)]
 pub struct DependencyOwnedTransfer<
     Projection = super::ConstantProjectionKind,
@@ -76,7 +76,7 @@ impl<Projection, Input: Clone> DependencyOwnedTransfer<Projection, Input> {
 /// The complete owning layouts possible at a callable's normal return.
 /// Alternatives preserve complete-carrier boundaries and simultaneous field mappings.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
-#[semantic(instance(Projection = crate::ConstantProjectionKind<I::ConstantTerm, I::StructField, I::UnionPayloadField>, Input = I::ConstantTerm))]
+#[semantic(instance(Projection = crate::ConstantProjectionKind<I::ConstantTerm, I::Symbol<crate::StructFieldSymbolId>, I::Symbol<crate::UnionPayloadFieldSymbolId>>, Input = I::ConstantTerm))]
 #[semantic(family = Dependency, recursive)]
 pub enum DependencyOwnedResult<Projection = super::ConstantProjectionKind, Input = ConstantTermId> {
     /// One complete input moves into a result subvalue.

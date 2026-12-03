@@ -375,10 +375,7 @@ pub(super) fn decode_predicate_definition(
     let owner = read_symbol_reference(reader, context)?;
     let state = decode_tag(read_u32(reader)?)?;
 
-    let domain = super::super::common::decode_predicate_domain(
-        read_u32(reader)?,
-        crate::InterfaceValidationField::Declaration,
-    )?;
+    let domain = super::super::traversal::decode_value(reader, context.limits(), context)?;
 
     let count = read_count(reader, context.limits(), InterfaceLimit::RecordCount)?;
     let mut parameters = context.allocate_items(reader, count)?;

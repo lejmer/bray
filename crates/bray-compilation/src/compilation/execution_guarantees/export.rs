@@ -8,7 +8,7 @@ use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableExecutionContract, CallableExecutionDomain,
     CallableExecutionEvidence, CallableExecutionObligation, CallableExecutionOrigin,
     CallableExecutionTarget, CallableSignatureQuery, CallableSymbolId,
-    ResolvedCallableExecutionContract, SymbolOrdinal, SymbolQueryRequest,
+    SymbolOrdinal, SymbolQueryRequest,
 };
 
 use crate::compilation::{
@@ -29,7 +29,7 @@ type CollectedExecutionProofs = (
     BTreeMap<bray_declarations::SyntaxAnchor, AnySymbolId>,
 );
 type PortableExecutionContract = (
-    Vec<CallableExecutionDomain<bray_symbols::ConstantTermId>>,
+    Vec<CallableExecutionDomain>,
     BTreeMap<ExecutionObligation, PortableObligation>,
     Vec<(PortableObligation, PortableObligation)>,
     DiagnosticBag,
@@ -41,7 +41,7 @@ impl Compilation {
         selected: &BTreeSet<AnySymbolId>,
         cancellation: &CancellationToken,
     ) -> Result<
-        DiagnosticResult<BTreeMap<AnySymbolId, ResolvedCallableExecutionContract>>,
+        DiagnosticResult<BTreeMap<AnySymbolId, CallableExecutionContract>>,
         FactQueryError,
     > {
         let graph = self.symbol_graph()?;

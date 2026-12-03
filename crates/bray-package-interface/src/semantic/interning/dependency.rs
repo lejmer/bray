@@ -1,9 +1,7 @@
 use bray_symbols::{
-    CallableInstanceId, ConstantTermId, DefaultValueProvider, DependencyContractTemplateData,
-    GenericSubstitutionId, IdMap,
-    ImplementationInstanceId, ImplementationRequirementKey, SelfTypeContext, SemanticValue,
-    SemanticValueStore, StaticReferenceId, StaticSymbolId, StructFieldSymbolId, SymbolIds, TypeId,
-    UnionPayloadFieldSymbolId, UnionVariantSymbolId,
+    CallableInstanceId, ConstantTermId, GenericSubstitutionId, IdMap,
+    ImplementationInstanceId, ImplementationRequirementKey, SemanticValue, SemanticValueStore,
+    StaticReferenceId, SymbolIds, TypeId,
 };
 
 use crate::{
@@ -12,14 +10,14 @@ use crate::{
     InterfaceSymbolReference, InterfaceTraitApplicationId, InterfaceTypeId,
 };
 
-use super::common::{resolve_exact, resolve_family};
+use super::common::resolve;
 use super::{InterfaceSemanticInternError, InterfaceSymbolResolver, InternState};
 
 impl InternState<'_> {
     fn convert_captured_static(&self, root: &crate::InterfaceStaticReference, symbols: &impl InterfaceSymbolResolver)
         -> Result<bray_symbols::StaticReferenceSelection, Option<InterfaceSemanticInternError>>
     {
-        let declaration = resolve_exact::<bray_symbols::StaticSymbolId>(symbols, &root.declaration).map_err(Some)?;
+        let declaration = resolve::<bray_symbols::StaticSymbolId>(symbols, &root.declaration).map_err(Some)?;
         let substitution = self.substitution_id(root.substitution).ok_or(None)?;
 
         let witnesses = root.selected_witnesses.iter().map(|witness| self.implementation_instance_id(*witness).ok_or(None))
@@ -45,9 +43,12 @@ impl InternState<'_> {
                 continue;
             }
 
-            let Some(contract) = self.convert_dependency_contract(input, symbols)? else {
+            let Some(contract) = self.convert_value(input, symbols)? else {
                 continue;
             };
+
+            // Distinct interface values can intern to the same compiler value.
+            let contract = contract.canonical();
 
             self.dependency_contracts[index] = Some(store.intern_dependency_contract_template(contract)?);
         }
@@ -55,47 +56,13 @@ impl InternState<'_> {
         Ok(())
     }
 
-    /// Converts one contract. `Ok(None)` means a record it references is not interned yet.
-    fn convert_dependency_contract(
+    /// Interns a semantic value. `Ok(None)` means a record it references is not interned yet.
+    pub(super) fn convert_value<T: SemanticValue<InterfaceIds>>(
         &self,
-        input: &crate::InterfaceDependencyContract,
+        value: &T,
         symbols: &impl InterfaceSymbolResolver,
-    ) -> Result<Option<DependencyContractTemplateData>, InterfaceSemanticInternError> {
-        let (Some(requirements), Some(synchronous_cleanup), Some(effects), Some(captured_values)) = (
-            self.convert_values(&input.requirements, symbols)?,
-            self.convert_values(&input.synchronous_cleanup, symbols)?,
-            self.convert_values(&input.effects, symbols)?,
-            self.convert_values(&input.captured_values, symbols)?,
-        ) else {
-            return Ok(None);
-        };
-
-        let failures = match input.failure_outcomes.as_deref() {
-            Some(rows) => match self.convert_values(rows, symbols)? {
-                Some(rows) => Some(rows),
-                None => return Ok(None),
-            },
-            None => None,
-        };
-
-        // Distinct interface values can intern to the same compiler value.
-        Ok(Some(DependencyContractTemplateData::new(requirements)
-            .with_failure_outcomes(failures)
-            .with_captured_values(captured_values.into_iter().map(bray_symbols::CapturedValueOutcome::canonical))
-            .with_possible_effects(effects)
-            .with_synchronous_cleanup(synchronous_cleanup)
-            .with_normal_completion(input.normal_completion)))
-    }
-
-    /// Interns semantic values. `Ok(None)` means a record they reference is not interned yet.
-    pub(super) fn convert_values<T: SemanticValue<InterfaceIds>>(
-        &self,
-        values: &[T],
-        symbols: &impl InterfaceSymbolResolver,
-    ) -> Result<Option<Vec<T::Mapped<SymbolIds>>>, InterfaceSemanticInternError> {
-        let mut map = InternMap { state: self, symbols };
-
-        ready(values.iter().map(|value| value.map_ids(&mut map)).collect())
+    ) -> Result<Option<T::Mapped<SymbolIds>>, InterfaceSemanticInternError> {
+        ready(value.map_ids(&mut InternMap { state: self, symbols }))
     }
 }
 
@@ -124,6 +91,17 @@ impl<R: InterfaceSymbolResolver> IdMap<InterfaceIds, SymbolIds> for InternMap<'_
         self.state.substitution_id(*id).ok_or(None)
     }
 
+    fn trait_application(&mut self, id: &InterfaceTraitApplicationId) -> InternResult<bray_symbols::TraitApplicationId> {
+        self.state.trait_application_id(*id).ok_or(None)
+    }
+
+    fn dependency_contract(
+        &mut self,
+        id: &crate::InterfaceDependencyContractId,
+    ) -> InternResult<bray_symbols::DependencyContractTemplateId> {
+        self.state.dependency_contract_id(*id).ok_or(None)
+    }
+
     fn callable_instance(&mut self, id: &InterfaceCallableInstanceId) -> InternResult<CallableInstanceId> {
         self.state.callable_instance_id(*id).ok_or(None)
     }
@@ -145,8 +123,8 @@ impl<R: InterfaceSymbolResolver> IdMap<InterfaceIds, SymbolIds> for InternMap<'_
         ))
     }
 
-    fn static_declaration(&mut self, id: &InterfaceSymbolReference) -> InternResult<StaticSymbolId> {
-        resolve_exact(self.symbols, id).map_err(Some)
+    fn symbol<S: bray_symbols::SemanticSymbol>(&mut self, id: &InterfaceSymbolReference) -> InternResult<S> {
+        resolve(self.symbols, id).map_err(Some)
     }
 
     fn static_reference(&mut self, id: &InterfaceStaticReference) -> InternResult<StaticReferenceId> {
@@ -157,26 +135,6 @@ impl<R: InterfaceSymbolResolver> IdMap<InterfaceIds, SymbolIds> for InternMap<'_
 
     fn static_selection(&mut self, id: &InterfaceStaticReference) -> InternResult<bray_symbols::StaticReferenceSelection> {
         self.state.convert_captured_static(id, self.symbols)
-    }
-
-    fn struct_field(&mut self, id: &InterfaceSymbolReference) -> InternResult<StructFieldSymbolId> {
-        resolve_exact(self.symbols, id).map_err(Some)
-    }
-
-    fn union_payload_field(&mut self, id: &InterfaceSymbolReference) -> InternResult<UnionPayloadFieldSymbolId> {
-        resolve_exact(self.symbols, id).map_err(Some)
-    }
-
-    fn union_variant(&mut self, id: &InterfaceSymbolReference) -> InternResult<UnionVariantSymbolId> {
-        resolve_exact(self.symbols, id).map_err(Some)
-    }
-
-    fn default_provider(&mut self, id: &InterfaceSymbolReference) -> InternResult<DefaultValueProvider> {
-        resolve_family(self.symbols, id).map_err(Some)
-    }
-
-    fn self_context(&mut self, id: &InterfaceSymbolReference) -> InternResult<SelfTypeContext> {
-        resolve_family(self.symbols, id).map_err(Some)
     }
 }
 

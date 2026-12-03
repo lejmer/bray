@@ -4,7 +4,7 @@ use std::sync::Arc;
 use bray_diagnostics::DiagnosticResult;
 use bray_package_interface::InterfaceCallableContract;
 use bray_symbols::{
-    AnySymbolId, CallableContractSet, CallableExecutionTarget, CallableSymbolId, SymbolQueryKind,
+    AnySymbolId, CallableContractSet, CallableSymbolId, SymbolQueryKind,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -16,7 +16,7 @@ pub(super) fn callable_contracts(
     compilation: &Compilation,
     resolved: &BTreeMap<AnySymbolId, Arc<DiagnosticResult<CallableContractSet>>>,
     selected: &BTreeSet<AnySymbolId>,
-    execution: &BTreeMap<AnySymbolId, bray_symbols::ResolvedCallableExecutionContract>,
+    execution: &BTreeMap<AnySymbolId, bray_symbols::CallableExecutionContract>,
     export: &mut SemanticExporter<'_>,
 ) -> Result<Vec<InterfaceCallableContract>, PackageInterfaceExportError> {
     let mut contracts = Vec::new();
@@ -57,36 +57,11 @@ pub(super) fn callable_contracts(
             return Err(super::templates::incomplete(symbol));
         }
 
-        let mut serialized = export.callable_contract(symbol, contract.value())?;
-
-        if let Some(evidence) = execution.get(&symbol) {
-            let evidence = evidence.try_map(
-                export,
-                |export, term| export.constant_term_id(term),
-                |export, target| match target {
-                    CallableExecutionTarget::Callable(callable) => export
-                        .callable_instance_id(callable)
-                        .map(CallableExecutionTarget::Callable),
-                    CallableExecutionTarget::Requirement {
-                        callable,
-                        requirement,
-                    } => Ok(CallableExecutionTarget::Requirement {
-                        callable: export.callable_instance_id(callable)?,
-                        requirement: (
-                            export.type_id(requirement.subject())?,
-                            export.trait_application_id(requirement.trait_application())?,
-                        ),
-                    }),
-                    CallableExecutionTarget::Indirect(ty) => {
-                        export.type_id(ty).map(CallableExecutionTarget::Indirect)
-                    }
-                },
-            )?;
-
-            serialized = serialized.with_execution_contract(evidence);
-        }
-
-        contracts.push(serialized);
+        contracts.push(export.callable_contract(
+            symbol,
+            contract.value(),
+            execution.get(&symbol),
+        )?);
     }
 
     contracts.sort_by(|left, right| left.owner().cmp(right.owner()));

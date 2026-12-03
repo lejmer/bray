@@ -15,8 +15,8 @@ enum Pointer {
 
 /// How the traversal reaches the IDs inside one field.
 enum Shape {
-    /// An ID of the named kind, visited through the kind's method.
-    Id(Ident),
+    /// An ID, visited through the method of its kind.
+    Id(TokenStream),
     Option(Box<Shape>),
     Tuple(Vec<Shape>),
     /// A shared or boxed value.
@@ -43,7 +43,7 @@ impl Shape {
 
 pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
     let name = &input.ident;
-    let TypeOptions { instance, family, recursive, check } = type_options(input)?;
+    let TypeOptions { instance, family, recursive, check, finish } = type_options(input)?;
 
     let ids = match &instance {
         Some(_) => Some(Ident::new("I", Span::call_site())),
@@ -141,6 +141,13 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
         (None, None) => (quote!(#name), quote!(#name), quote!(::core::result::Result::Ok(::core::clone::Clone::clone(self)))),
     };
 
+    let finish = finish.map(|method| quote!(.#method()));
+
+    let map = match &finish {
+        Some(finish) => quote!((#map).map(|value| value #finish)),
+        None => map,
+    };
+
     Ok(quote! {
         impl<#space: crate::SemanticIds> crate::SemanticValue<#space> for #self_type {
             const RECURSIVE: bool = #recursive;
@@ -173,7 +180,7 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
 
                 #check
 
-                ::core::result::Result::Ok(value)
+                ::core::result::Result::Ok(value #finish)
             }
         }
     })
@@ -230,20 +237,23 @@ struct TypeOptions {
     recursive: bool,
     /// Rejects a decoded value whose named method returns false.
     check: TokenStream,
+    /// Derives the fields a mapping or decoding does not produce, through the named method.
+    finish: Option<Ident>,
 }
 
 /// Reads the type-level options.
 ///
 /// `instance(Param = Type, ...)` names every type parameter in declaration order.
 /// Arguments refer to the ID space as `I`. `family = Name` sets the failure family,
-/// `recursive` marks a type that nests itself and `check = method` rejects a decoded value
-/// for which the method returns false.
+/// `recursive` marks a type that nests itself. `check = method` rejects a decoded value for
+/// which the method returns false. `finish = method` completes a mapped or decoded value.
 fn type_options(input: &DeriveInput) -> syn::Result<TypeOptions> {
     let mut options = TypeOptions {
         instance: None,
         family: quote!(::core::option::Option::None),
         recursive: false,
         check: TokenStream::new(),
+        finish: None,
     };
 
     for attribute in input.attrs.iter().filter(|attribute| attribute.path().is_ident("semantic")) {
@@ -262,6 +272,8 @@ fn type_options(input: &DeriveInput) -> syn::Result<TypeOptions> {
                         return ::core::result::Result::Err(decoder.invalid());
                     }
                 };
+            } else if meta.path.is_ident("finish") {
+                options.finish = Some(meta.value()?.parse()?);
             } else if meta.path.is_ident("instance") {
                 let mut instance = Instance::new();
 
@@ -276,7 +288,7 @@ fn type_options(input: &DeriveInput) -> syn::Result<TypeOptions> {
 
                 options.instance = Some(instance);
             } else {
-                return Err(meta.error("expected `instance`, `family`, `recursive` or `check`"));
+                return Err(meta.error("expected `instance`, `family`, `recursive`, `check` or `finish`"));
             }
 
             Ok(())
@@ -360,7 +372,13 @@ fn shape(ty: &Type, ids: Option<&Ident>, set: bool) -> syn::Result<Shape> {
             if let (Some(ids), 2) = (ids, segments.len())
                 && segments[0].ident == *ids
             {
-                return Ok(Shape::Id(Ident::new(&snake_case(&segments[1].ident.to_string()), segments[1].ident.span())));
+                let method = Ident::new(&snake_case(&segments[1].ident.to_string()), segments[1].ident.span());
+
+                // A kind with an argument, such as a symbol category, passes it to its method.
+                return Ok(Shape::Id(match &segments[1].arguments {
+                    PathArguments::AngleBracketed(arguments) => quote!(#method::#arguments),
+                    PathArguments::None | PathArguments::Parenthesized(_) => quote!(#method),
+                }));
             }
 
             let last = segments.last().expect("a type path has a segment");
@@ -555,7 +573,7 @@ fn decode_expression(shape: &Shape) -> TokenStream {
 
             quote!(#pointer::new(#inner))
         }
-        Shape::Set => quote!(::bray_base::sorted_unique_shared_slice(decoder.sequence(|decoder| decoder.value())?)),
+        Shape::Set => quote!(decoder.set()?),
         Shape::Value => quote!(decoder.value()?),
     }
 }

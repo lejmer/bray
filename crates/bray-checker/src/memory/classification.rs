@@ -604,9 +604,9 @@ where
             .iter()
             .chain(
                 behavior
-                    .execution_domains()
+                    .execution_promises()
                     .iter()
-                    .flat_map(|domain| domain.properties.iter()),
+                    .flat_map(|promise| promise.properties()),
             )
             .next()
         {
@@ -1235,12 +1235,7 @@ mod tests {
                             )
                             .with_condition(Some(truth), bray_symbols::PredicateDomain::Value);
 
-                            phases.with_execution_domains([bray_symbols::CallableExecutionDomain {
-                                ordinal: bray_symbols::SymbolOrdinal::new(0),
-                                entry: [predicate].into(),
-                                properties: [property].into(),
-                                postconditions: Default::default(),
-                            }])
+                            phases.with_execution_promises([bray_symbols::CallableExecutionPromise::new([predicate], [property])])
                         } else {
                             phases.with_execution_properties([property])
                         };

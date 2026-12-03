@@ -1,9 +1,6 @@
 use std::sync::Arc;
 
-use bray_symbols::{
-    AnyConstantDefinitionId, AnySymbolId, CallableSymbolId,
-    ExactSymbolId, GenericParameterSymbolId, ImplementationSymbolId, NamedTypeSymbolId, SymbolKey,
-};
+use bray_symbols::{AnyConstantDefinitionId, AnySymbolId, SemanticSymbol, SymbolKey};
 
 use crate::{ InterfaceSemanticInternError, InterfaceSymbolReference,
     InterfaceSymbolResolver,
@@ -29,62 +26,13 @@ pub(super) fn resolve_symbol_key(
         .ok_or_else(|| InterfaceSemanticInternError::UnresolvedSymbol(reference.clone()))
 }
 
-pub(super) fn resolve_exact<I: ExactSymbolId>(
+pub(super) fn resolve<S: SemanticSymbol>(
     symbols: &impl InterfaceSymbolResolver,
     reference: &InterfaceSymbolReference,
-) -> Result<I, InterfaceSemanticInternError> {
+) -> Result<S, InterfaceSemanticInternError> {
     let symbol = resolve_symbol(symbols, reference)?;
 
-    I::try_from_any(symbol).ok_or_else(|| invalid_symbol(reference))
-}
-
-pub(super) trait SymbolFamily: Sized {
-    fn try_from_any(id: AnySymbolId) -> Option<Self>;
-}
-
-impl SymbolFamily for bray_symbols::SelfTypeContext {
-    fn try_from_any(id: AnySymbolId) -> Option<Self> {
-        Self::try_new(id)
-    }
-}
-
-impl SymbolFamily for bray_symbols::DefaultValueProvider {
-    fn try_from_any(id: AnySymbolId) -> Option<Self> {
-        Self::try_from_symbol(id)
-    }
-}
-
-impl SymbolFamily for NamedTypeSymbolId {
-    fn try_from_any(id: AnySymbolId) -> Option<Self> {
-        Self::try_from_any(id)
-    }
-}
-
-impl SymbolFamily for ImplementationSymbolId {
-    fn try_from_any(id: AnySymbolId) -> Option<Self> {
-        Self::try_from_any(id)
-    }
-}
-
-impl SymbolFamily for CallableSymbolId {
-    fn try_from_any(id: AnySymbolId) -> Option<Self> {
-        Self::try_from_any(id)
-    }
-}
-
-impl SymbolFamily for GenericParameterSymbolId {
-    fn try_from_any(id: AnySymbolId) -> Option<Self> {
-        Self::try_from_any(id)
-    }
-}
-
-pub(super) fn resolve_family<I: SymbolFamily>(
-    symbols: &impl InterfaceSymbolResolver,
-    reference: &InterfaceSymbolReference,
-) -> Result<I, InterfaceSemanticInternError> {
-    let symbol = resolve_symbol(symbols, reference)?;
-
-    I::try_from_any(symbol).ok_or_else(|| invalid_symbol(reference))
+    S::try_from_symbol(symbol).ok_or_else(|| invalid_symbol(reference))
 }
 
 pub(super) fn resolve_constant_definition(

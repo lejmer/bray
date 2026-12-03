@@ -49,7 +49,7 @@ pub(super) fn validate_foreign_import_requirements(
             phase
                 .trusted_capabilities()
                 .iter()
-                .any(|capability| capability.capability() == foreign_call)
+                .any(|capability| *capability.capability() == foreign_call)
         })
     });
 

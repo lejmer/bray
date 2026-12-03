@@ -3,19 +3,20 @@
 use std::collections::BTreeSet;
 use std::convert::Infallible;
 
-use bray_symbols::{SemanticValue, SemanticVisitor};
+use bray_symbols::{CallableExecutionTarget, SemanticValue, SemanticVisitor};
 
 use bray_symbols::InterfaceSymbolId;
 
 use super::tables::SelectedTables;
 use crate::semantic::codec::common::SemanticDecodeContext;
+use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::codec::decoding::selection::model::SelectedRecords;
 use crate::semantic::codec::decoding::selection::remap::{
     remap_selected_records, remap_selected_template_values,
 };
 use crate::semantic::codec::decoding::{bundle, contract, declaration, directory, surface, template, value};
 use crate::semantic::model::{
-    InterfaceCallablePhaseBehavior, InterfaceConstantTerm, InterfaceConstantValueKind, InterfaceGenericArgument, InterfacePredicateSummary,
+    InterfaceConstantTerm, InterfaceConstantValueKind, InterfaceGenericArgument,
     InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSupportEntity,
     InterfaceType,
 };
@@ -140,6 +141,18 @@ impl SemanticVisitor<InterfaceIds> for ReferenceCollector<'_, '_, '_> {
         Ok(())
     }
 
+    fn trait_application(&mut self, id: &crate::InterfaceTraitApplicationId) -> Result<(), Self::Error> {
+        self.0.enqueue(PendingRecord::TraitApplication(id.raw()));
+
+        Ok(())
+    }
+
+    fn dependency_contract(&mut self, id: &crate::InterfaceDependencyContractId) -> Result<(), Self::Error> {
+        self.0.enqueue(PendingRecord::DependencyContract(id.raw()));
+
+        Ok(())
+    }
+
     fn callable_instance(&mut self, id: &crate::InterfaceCallableInstanceId) -> Result<(), Infallible> {
         self.0.enqueue(PendingRecord::CallableInstance(id.raw()));
 
@@ -162,7 +175,7 @@ impl SemanticVisitor<InterfaceIds> for ReferenceCollector<'_, '_, '_> {
         Ok(())
     }
 
-    fn static_declaration(&mut self, _id: &InterfaceSymbolReference) -> Result<(), Infallible> {
+    fn symbol<S: bray_symbols::SemanticSymbol>(&mut self, _id: &InterfaceSymbolReference) -> Result<(), Self::Error> {
         Ok(())
     }
 
@@ -178,26 +191,6 @@ impl SemanticVisitor<InterfaceIds> for ReferenceCollector<'_, '_, '_> {
 
     fn static_selection(&mut self, reference: &crate::InterfaceStaticReference) -> Result<(), Infallible> {
         self.static_reference(reference)
-    }
-
-    fn struct_field(&mut self, _id: &InterfaceSymbolReference) -> Result<(), Infallible> {
-        Ok(())
-    }
-
-    fn union_payload_field(&mut self, _id: &InterfaceSymbolReference) -> Result<(), Infallible> {
-        Ok(())
-    }
-
-    fn union_variant(&mut self, _id: &InterfaceSymbolReference) -> Result<(), Infallible> {
-        Ok(())
-    }
-
-    fn default_provider(&mut self, _id: &InterfaceSymbolReference) -> Result<(), Infallible> {
-        Ok(())
-    }
-
-    fn self_context(&mut self, _id: &InterfaceSymbolReference) -> Result<(), Infallible> {
-        Ok(())
     }
 }
 
@@ -433,7 +426,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
 
         if !self.records.callable_signatures.values().is_empty()
             && self.records.dependency_contracts.values().values().any(|contract| {
-            contract.captured_values.iter().flat_map(|row| row.ownership.transfers()).any(|transfer| !transfer.preservation().children().is_empty())
+            contract.captured_values().iter().flat_map(|row| row.ownership.transfers()).any(|transfer| !transfer.preservation().children().is_empty())
         }) {
             self.include_preservation_representations()?;
         }
@@ -448,15 +441,13 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             let owners = self.records.callable_signatures.values().values().filter_map(|signature| {
                 let InterfaceSymbolReference::Local(owner) = signature.owner else { return None; };
 
-                let Some(InterfaceType::Callable { invocation_behavior, deferred_execution_behavior, .. }) =
+                let Some(InterfaceType::Callable { phase_behaviors, .. }) =
                     self.records.types.values().get(&signature.callable_type.raw())
                 else {
                     return None;
                 };
 
-                std::iter::once(invocation_behavior.as_ref()).chain(deferred_execution_behavior.as_deref())
-                    .any(|behavior| !behavior.execution_properties.is_empty() || !behavior.execution_domains.is_empty())
-                    .then_some(owner)
+                phase_behaviors.promises_execution().then_some(owner)
             }).collect::<Vec<_>>();
 
             for owner in owners {
@@ -601,45 +592,6 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
         }
     }
 
-    fn include_predicate(&mut self, predicate: InterfacePredicateSummary) {
-        self.enqueue(PendingRecord::DependencyContract(
-            predicate.dependency_contract.raw(),
-        ));
-
-        if let Some(term) = predicate.condition {
-            self.enqueue(PendingRecord::ConstantTerm(term.raw()));
-        }
-    }
-
-    fn include_callable_behavior(&mut self, behavior: &InterfaceCallablePhaseBehavior) {
-        self.enqueue(PendingRecord::DependencyContract(
-            behavior.dependency_contract.raw(),
-        ));
-
-        for ty in &*behavior.receiver_cleanup {
-            self.enqueue(PendingRecord::Type(ty.raw()));
-        }
-
-        for domain in &*behavior.execution_domains {
-            for predicate in domain.entry.iter().copied().chain(
-                domain
-                    .postconditions
-                    .iter()
-                    .map(|(_, predicate)| *predicate),
-            ) {
-                self.include_predicate(predicate);
-            }
-        }
-
-        for predicate in behavior
-            .predicate_requirements
-            .iter()
-            .chain(behavior.predicate_guarantees.iter())
-        {
-            self.include_predicate(*predicate);
-        }
-    }
-
     fn include_callable_contract(
         &mut self,
         index: u32,
@@ -657,65 +609,22 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             ));
         }
 
-        for clause in contract
-            .invocation_preconditions
-            .iter()
-            .chain(contract.static_constraints.iter())
-            .chain(contract.normal_completion_postconditions.iter())
-        {
-            match clause.value {
-                crate::InterfaceCallableContractClauseValue::Predicate(predicate) => {
-                    self.include_predicate(predicate);
-                }
-                crate::InterfaceCallableContractClauseValue::TraitSatisfaction {
-                    subject,
-                    application,
-                } => {
-                    self.enqueue(PendingRecord::Type(subject.raw()));
-                    self.enqueue(PendingRecord::TraitApplication(application.raw()));
-                }
-            }
-        }
-
-        for behavior in std::iter::once(&contract.invocation_behavior)
-            .chain(contract.deferred_execution_behavior.iter())
-        {
-            self.include_callable_behavior(behavior);
-        }
+        self.include_value(&contract.contract);
 
         if contract.has_execution_semantics() {
             // Execution validation reads the owner's signature.
             self.enqueue_owned_record(owner, InterfaceSemanticRecordKind::CallableSignature)?;
-            self.include_execution_contract(&contract.execution_contract);
+
+            for (target, _) in contract.contract.execution_contract().evidence.iter().flat_map(|evidence| evidence.dependencies.iter()) {
+                if let CallableExecutionTarget::Callable(callable) = target {
+                    self.enqueue(PendingRecord::ExecutionTarget(callable.raw()));
+                }
+            }
         }
 
         self.records.callable_contracts.insert(index, contract);
 
         Ok(())
-    }
-
-    fn include_execution_contract(&mut self, contract: &crate::InterfaceCallableExecutionContract) {
-        use bray_symbols::CallableExecutionTarget;
-
-        for domain in &*contract.domains {
-            for term in domain.entry.iter().chain(domain.postconditions.iter().map(|(_, term)| term)) {
-                self.enqueue(PendingRecord::ConstantTerm(term.raw()));
-            }
-        }
-
-        for (target, _) in contract.evidence.iter().flat_map(|evidence| evidence.dependencies.iter()) {
-            match *target {
-                CallableExecutionTarget::Callable(callable) => {
-                    self.enqueue(PendingRecord::ExecutionTarget(callable.raw()));
-                }
-                CallableExecutionTarget::Requirement { callable, requirement: (subject, application) } => {
-                    self.enqueue(PendingRecord::CallableInstance(callable.raw()));
-                    self.enqueue(PendingRecord::Type(subject.raw()));
-                    self.enqueue(PendingRecord::TraitApplication(application.raw()));
-                }
-                CallableExecutionTarget::Indirect(ty) => self.enqueue(PendingRecord::Type(ty.raw())),
-            }
-        }
     }
 
     fn include_execution_target(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
@@ -912,7 +821,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
         let constraint = self.tables.contracts.constraints.decode(
             index,
             &mut self.context,
-            contract::decode_constraint,
+            |reader, context| contract::decode_constraint(reader, context.limits(), context),
         )?;
 
         if constraint.owner != self.owner {
@@ -921,23 +830,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             ));
         }
 
-        match constraint.kind {
-            crate::InterfaceConstraintKind::Predicate(predicate) => {
-                self.include_predicate(predicate);
-            }
-            crate::InterfaceConstraintKind::TraitSatisfaction {
-                subject,
-                application,
-            } => {
-                self.enqueue(PendingRecord::Type(subject.raw()));
-                self.enqueue(PendingRecord::TraitApplication(application.raw()));
-            }
-            crate::InterfaceConstraintKind::TypeEquality { left, right } => {
-                self.enqueue(PendingRecord::Type(left.raw()));
-                self.enqueue(PendingRecord::Type(right.raw()));
-            }
-        }
-
+        self.include_value(&constraint.constraint);
         self.records.constraints.insert(index, constraint);
 
         Ok(())
@@ -1104,6 +997,10 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
     }
 
     fn include_callable_instance(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
+        if self.records.callable_instances.values().contains_key(&index) {
+            return Ok(());
+        }
+
         let instance = self.tables.types.callable_instances.decode(
             index,
             &mut self.context,
@@ -1183,8 +1080,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             InterfaceType::Callable {
                 parameters,
                 result,
-                invocation_behavior,
-                deferred_execution_behavior,
+                phase_behaviors,
                 ..
             } => {
                 for parameter in &**parameters {
@@ -1193,11 +1089,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
 
                 self.enqueue(PendingRecord::Type(result.raw()));
 
-                for behavior in
-                    std::iter::once(invocation_behavior).chain(deferred_execution_behavior.iter())
-                {
-                    self.include_callable_behavior(behavior);
-                }
+                self.include_value(phase_behaviors);
             }
             InterfaceType::TypeParameter(_) | InterfaceType::ContextualSelf(_) => {}
         }
@@ -1392,18 +1284,11 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             index,
             &mut self.context,
             |reader, context| {
-                contract::decode_dependency_contract(reader, context.limits(), context)
+                decode_value(reader, context.limits(), context)
             },
         )?;
 
-        self.include_values(&contract.requirements);
-        self.include_values(&contract.synchronous_cleanup);
-        self.include_values(&contract.captured_values);
-        self.include_values(&contract.effects);
-
-        if let Some(rows) = &contract.failure_outcomes {
-            self.include_values(rows);
-        }
+        self.include_value(&contract);
 
         self.records.dependency_contracts.insert(index, contract);
 
@@ -1412,11 +1297,5 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
 
     fn include_value<T: SemanticValue<InterfaceIds>>(&mut self, value: &T) {
         let Ok(()) = value.visit(&mut ReferenceCollector(self));
-    }
-
-    fn include_values<T: SemanticValue<InterfaceIds>>(&mut self, values: &[T]) {
-        for value in values {
-            self.include_value(value);
-        }
     }
 }

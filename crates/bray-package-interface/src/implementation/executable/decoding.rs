@@ -27,11 +27,11 @@ use bray_runtime_interface::{
 };
 use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
 use bray_symbols::{
-    AnySymbolId, CallableCapabilityRequirement, CallableDefinitionId, CallableEffectRequirement,
-    CallableExecutionRequirement, CallableInstanceData, CallablePhaseBehavior,
-    CallablePhaseBehaviors, CurrentRunCancellation, ExactSymbolId, GenericOwnerId,
-    ImplementationRequirementKey, LifecycleObligationKind, SymbolOrdinal, TraitConstraintDispatch,
-    TrustedCapabilityRequirement,
+    AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableInstanceId, CallablePhaseBehaviors,
+    ConstantTermId, DependencyContractTemplateId, ExactSymbolId, GenericOwnerId, GenericSubstitutionId,
+    ImplementationInstanceId, ImplementationRequirementKey, SemanticDecoder, SemanticSymbol,
+    SemanticValue, StaticReferenceId, StaticReferenceSelection, SymbolIds, SymbolOrdinal,
+    TraitApplicationId, TraitConstraintDispatch, TypeId,
 };
 
 use crate::implementation::map_wire_error;
@@ -610,6 +610,87 @@ fn require_slot(actual: u32, expected: usize) -> Result<(), ExecutableTemplateDe
 impl From<InterfaceValidationError> for ExecutableTemplateDecodeError {
     fn from(error: InterfaceValidationError) -> Self {
         Self::Validation(error)
+    }
+}
+
+/// Reads semantic values written through the executable template encoder.
+impl<R: InterfaceSymbolResolver> SemanticDecoder<SymbolIds> for Decoder<'_, '_, R> {
+    type Error = ExecutableTemplateDecodeError;
+
+    fn variant(&mut self) -> Result<u32, Self::Error> {
+        self.word()
+    }
+
+    fn unknown_variant(&mut self, _tag: u32) -> Self::Error {
+        self.invalid()
+    }
+
+    fn word(&mut self) -> Result<u32, Self::Error> {
+        Ok(read_u32(&mut self.reader)?)
+    }
+
+    fn sequence<T>(
+        &mut self,
+        mut item: impl FnMut(&mut Self) -> Result<T, Self::Error>,
+    ) -> Result<Vec<T>, Self::Error> {
+        let count = self.count()?;
+        let mut items = self.items(count)?;
+
+        for _ in 0..count {
+            items.push(item(self)?);
+        }
+
+        Ok(items)
+    }
+
+    fn invalid(&mut self) -> Self::Error {
+        ExecutableTemplateDecodeError::Malformed
+    }
+
+    fn ty(&mut self) -> Result<TypeId, Self::Error> {
+        self.ty()
+    }
+
+    fn constant_term(&mut self) -> Result<ConstantTermId, Self::Error> {
+        self.constant_term()
+    }
+
+    fn substitution(&mut self) -> Result<GenericSubstitutionId, Self::Error> {
+        self.substitution()
+    }
+
+    fn trait_application(&mut self) -> Result<TraitApplicationId, Self::Error> {
+        self.trait_application()
+    }
+
+    fn dependency_contract(&mut self) -> Result<DependencyContractTemplateId, Self::Error> {
+        let slot = self.slot(TemplateTable::DependencyContract)?;
+
+        self.semantics.dependency_contracts().get(slot).copied().ok_or(ExecutableTemplateDecodeError::Malformed)
+    }
+
+    fn callable_instance(&mut self) -> Result<CallableInstanceId, Self::Error> {
+        Err(self.invalid())
+    }
+
+    fn implementation_instance(&mut self) -> Result<ImplementationInstanceId, Self::Error> {
+        self.implementation()
+    }
+
+    fn implementation_requirement(&mut self) -> Result<ImplementationRequirementKey, Self::Error> {
+        self.implementation_requirement()
+    }
+
+    fn symbol<S: SemanticSymbol>(&mut self) -> Result<S, Self::Error> {
+        S::try_from_symbol(self.symbol()?).ok_or(ExecutableTemplateDecodeError::Malformed)
+    }
+
+    fn static_reference(&mut self) -> Result<StaticReferenceId, Self::Error> {
+        Err(self.invalid())
+    }
+
+    fn static_selection(&mut self) -> Result<StaticReferenceSelection, Self::Error> {
+        Err(self.invalid())
     }
 }
 
@@ -1237,98 +1318,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     ) -> Result<Option<CallablePhaseBehaviors>, ExecutableTemplateDecodeError> {
         match read_u32(&mut self.reader)? {
             0 => Ok(None),
-            1 => {
-                let invocation = self.phase_behavior()?;
-
-                let behaviors = match read_u32(&mut self.reader)? {
-                    0 => CallablePhaseBehaviors::synchronous(invocation),
-                    1 => CallablePhaseBehaviors::asynchronous(invocation, self.phase_behavior()?),
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
-                };
-
-                Ok(Some(behaviors))
-            }
+            1 => SemanticValue::decode(self).map(Some),
             _ => Err(ExecutableTemplateDecodeError::Malformed),
         }
-    }
-
-    fn phase_behavior(&mut self) -> Result<CallablePhaseBehavior, ExecutableTemplateDecodeError> {
-        let effect_count = self.count()?;
-        let mut effects = self.items(effect_count)?;
-
-        for _ in 0..effect_count {
-            effects.push(CallableEffectRequirement::new(self.symbol()?));
-        }
-
-        let capability_count = self.count()?;
-        let mut capabilities = self.items(capability_count)?;
-
-        for _ in 0..capability_count {
-            capabilities.push(CallableCapabilityRequirement::new(self.symbol()?));
-        }
-
-        let trusted_count = self.count()?;
-        let mut trusted_capabilities = self.items(trusted_count)?;
-
-        for _ in 0..trusted_count {
-            trusted_capabilities.push(TrustedCapabilityRequirement::new(
-                SymbolOrdinal::new(read_u32(&mut self.reader)?),
-                self.exact_symbol()?,
-            ));
-        }
-
-        let execution_count = self.count()?;
-        let mut execution_requirements = self.items(execution_count)?;
-
-        for _ in 0..execution_count {
-            execution_requirements.push(CallableExecutionRequirement::new(self.symbol()?));
-        }
-
-        let lifecycle_count = self.count()?;
-        let mut lifecycle_obligations = self.items(lifecycle_count)?;
-
-        for _ in 0..lifecycle_count {
-            lifecycle_obligations.push(match read_u32(&mut self.reader)? {
-                0 => LifecycleObligationKind::Destruction,
-                1 => LifecycleObligationKind::Finalization,
-                2 => LifecycleObligationKind::Cancellation,
-                3 => LifecycleObligationKind::Joining,
-                _ => return Err(ExecutableTemplateDecodeError::Malformed),
-            });
-        }
-
-        let dependency_slot = self.slot(TemplateTable::DependencyContract)?;
-
-        let dependency_contract = self
-            .semantics
-            .dependency_contracts()
-            .get(dependency_slot)
-            .copied()
-            .ok_or(ExecutableTemplateDecodeError::Malformed)?;
-
-        let cancellation = match read_u32(&mut self.reader)? {
-            0 => CurrentRunCancellation::NotEntered,
-            1 => CurrentRunCancellation::MayEnter,
-            _ => return Err(ExecutableTemplateDecodeError::Malformed),
-        };
-
-        let count = self.count()?;
-        let mut receiver_cleanup = self.items(count)?;
-
-        for _ in 0..count {
-            receiver_cleanup.push(self.ty()?);
-        }
-
-        Ok(CallablePhaseBehavior::new(
-            effects,
-            capabilities,
-            trusted_capabilities,
-            execution_requirements,
-            lifecycle_obligations,
-            dependency_contract,
-            cancellation,
-        )
-        .with_receiver_cleanup(receiver_cleanup))
     }
 
     fn outgoing_owner(
@@ -3088,7 +3080,7 @@ mod tests {
             &mut self,
             _: bray_symbols::DependencyContractTemplateId,
         ) -> Result<crate::InterfaceDependencyContractId, ()> {
-            Err(())
+            Ok(crate::InterfaceDependencyContractId::new(0))
         }
         fn nested_executable_id(
             &mut self,
@@ -3118,11 +3110,22 @@ mod tests {
         let values =
             SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
+        decode_with(bytes, symbols, &values, |decoder| decoder.projection_kind())
+    }
+
+    /// Decodes one value beside an interface whose only record is an empty dependency contract.
+    fn decode_with<T>(
+        bytes: &[u8],
+        symbols: &ProjectionSymbols,
+        values: &SemanticValueStore,
+        decode: impl FnOnce(&mut super::Decoder<'_, '_, ProjectionSymbols>) -> Result<T, ExecutableTemplateDecodeError>,
+    ) -> Result<T, ExecutableTemplateDecodeError> {
         let semantics = crate::InterfaceSemantics::new()
-            .intern(&values, symbols)
+            .with_values([crate::InterfaceDependencyContract::new([])], [], [], [])
+            .intern(values, symbols)
             .expect("fixture `intern` call must succeed");
 
-        let mut decoder = super::Decoder {
+        decode(&mut super::Decoder {
             reader: crate::wire::WireReader::new(bytes),
             semantic: crate::semantic::SemanticDecodeContext::new(
                 crate::InterfaceValidationLimits::default(),
@@ -3136,9 +3139,37 @@ mod tests {
             family_size: 1,
             target: bray_target::TargetIdentity::try_new("x86_64-pc-windows-msvc")
                 .expect("fixture target identity must be valid"),
+        })
+    }
+
+    #[test]
+    fn call_phases_keep_unwinding_and_execution_promises() {
+        use bray_symbols::{
+            CallableExecutionPromise, CallablePhaseBehavior, CallablePhaseBehaviors, ExecutionProperty,
+            PredicateSemanticSummary,
         };
 
-        decoder.projection_kind()
+        let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+        let dependency = values.empty_dependency_contract_template().expect("fixture contract must intern");
+
+        let behavior = CallablePhaseBehavior::empty(dependency)
+            .with_may_unwind(false)
+            .with_execution_properties([ExecutionProperty::Total]);
+
+        let entry = PredicateSemanticSummary::new(dependency);
+
+        let phases = CallablePhaseBehaviors::synchronous(behavior)
+            .with_predicates([entry], [entry])
+            .with_execution_promises([CallableExecutionPromise::new([entry], [ExecutionProperty::Pure])]);
+
+        let mut symbols = ProjectionSymbols(
+            bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7)).into(),
+        );
+
+        let bytes = super::super::encoding::encode_phases_for_test(&phases, &mut symbols)
+            .expect("fixture phases must encode");
+
+        assert_eq!(decode_with(&bytes, &symbols, &values, |decoder| decoder.phase_behaviors()), Ok(Some(phases)));
     }
 
     #[test]

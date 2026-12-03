@@ -2,9 +2,7 @@ use std::hash::Hasher;
 
 use bray_symbols::{
     CallableAbi, CallableConstness, CallableParameterMode, CallablePosition, CallableTrust,
-    ConstantBinaryOperation, ConstantUnaryOperation, CurrentRunCancellation,
-    IntegerConstant, IntegerSign, LifecycleObligationKind,
-    RealConstantBits, SymbolOrdinal, TargetSizedIntegerType,
+    ConstantBinaryOperation, ConstantUnaryOperation, IntegerConstant, IntegerSign, RealConstantBits, SymbolOrdinal, TargetSizedIntegerType,
 };
 
 use super::encoding::StructuralValueEncoder;
@@ -74,15 +72,6 @@ impl StructuralValueEncoder<'_, '_> {
         });
     }
 
-    pub(super) fn lifecycle_obligation(&mut self, obligation: LifecycleObligationKind) {
-        self.tag(match obligation {
-            LifecycleObligationKind::Destruction => 0,
-            LifecycleObligationKind::Finalization => 1,
-            LifecycleObligationKind::Cancellation => 2,
-            LifecycleObligationKind::Joining => 3,
-        });
-    }
-
     pub(super) fn target_sized_integer_type(&mut self, ty: TargetSizedIntegerType) {
         self.tag(match ty {
             TargetSizedIntegerType::Isize => 0,
@@ -130,13 +119,6 @@ impl StructuralValueEncoder<'_, '_> {
             CallableAbi::Bray => 0,
             CallableAbi::C => 1,
             CallableAbi::System => 2,
-        });
-    }
-
-    pub(super) fn current_run_cancellation(&mut self, value: CurrentRunCancellation) {
-        self.tag(match value {
-            CurrentRunCancellation::NotEntered => 0,
-            CurrentRunCancellation::MayEnter => 1,
         });
     }
 

@@ -11,15 +11,12 @@ use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     CallableExecutionTarget, CallableInstanceId, GenericSubstitutionId,
-    ImplementationRequirementKey, TypeId,
+    ImplementationRequirementKey,
 };
 
 use super::imported::{ExecutionProofGraph, ExecutionProofOwner};
 use crate::compilation::{Compilation, implementation};
 use crate::fact::{CancellationToken, FactQueryError};
-
-pub(super) type CheckedExecutionTarget =
-    CallableExecutionTarget<CallableInstanceId, TypeId, ImplementationRequirementKey>;
 
 /// A new invocation must establish entry conditions. A checked proof edge has already done so.
 pub(super) enum ExecutionProofEntry<'a> {
@@ -33,7 +30,7 @@ impl Compilation {
         target: ExecutionDependencyTarget,
         substitution: Option<GenericSubstitutionId>,
         cancellation: &CancellationToken,
-    ) -> Result<Option<CheckedExecutionTarget>, FactQueryError> {
+    ) -> Result<Option<CallableExecutionTarget>, FactQueryError> {
         let values = self.semantic_value_store()?;
 
         let map_callable = |callable| {
@@ -136,7 +133,7 @@ impl Compilation {
     )]
     pub(super) fn selected_execution_target(
         &self,
-        target: CheckedExecutionTarget,
+        target: CallableExecutionTarget,
         required: ExecutionObligation,
         entry: ExecutionProofEntry<'_>,
         permit_premises: bool,
@@ -224,9 +221,9 @@ impl Compilation {
 
                 let promises = behavior.execution_properties().contains(&property)
                     || behavior
-                        .execution_domains()
+                        .execution_promises()
                         .iter()
-                        .any(|domain| domain.properties.contains(&property));
+                        .any(|promise| promise.properties().contains(&property));
 
                 if !promises {
                     return Ok(None);
@@ -266,12 +263,12 @@ impl Compilation {
                     if !behavior.execution_properties().contains(&property) {
                         let mut applicable = false;
 
-                        for domain in behavior
-                            .execution_domains()
+                        for promise in behavior
+                            .execution_promises()
                             .iter()
-                            .filter(|domain| domain.properties.contains(&property))
+                            .filter(|promise| promise.properties().contains(&property))
                         {
-                            if evidence.prove_trusted_requirements(&decode(&domain.entry)?).is_ok() {
+                            if evidence.prove_trusted_requirements(&decode(promise.entry())?).is_ok() {
                                 applicable = true;
                                 break;
                             }

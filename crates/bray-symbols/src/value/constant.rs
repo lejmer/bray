@@ -394,7 +394,7 @@ pub enum ConstantBinaryOperation {
 
 /// The exact projection applied to an open constant subject.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
-#[semantic(instance(Term = I::ConstantTerm, ProductField = I::StructField, UnionField = I::UnionPayloadField))]
+#[semantic(instance(Term = I::ConstantTerm, ProductField = I::Symbol<crate::StructFieldSymbolId>, UnionField = I::Symbol<crate::UnionPayloadFieldSymbolId>))]
 #[semantic(family = Constant)]
 pub enum ConstantProjectionKind<
     Term = ConstantTermId,

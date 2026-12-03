@@ -9,26 +9,14 @@ fn invalid() -> InterfaceValidationError {
 }
 
 impl InterfaceSemantics {
-    pub(super) fn validate_failure_outcomes(&self, contract: &InterfaceDependencyContract) -> Result<(), InterfaceValidationError> {
-        for row in contract.failure_outcomes.as_deref().into_iter().flatten() {
-            if row.effects.as_deref().is_some_and(|effects| {
-                effects.iter().any(|effect| contract.effects.binary_search(effect).is_err())
-            }) {
-                return Err(invalid());
-            }
-        }
-
-        Ok(())
-    }
-
     pub(super) fn validate_captured_value_graph(&self, contract: &InterfaceDependencyContract,
         limits: InterfaceValidationLimits,
     ) -> Result<(), InterfaceValidationError> {
-        if !contract.normal_completion && !contract.captured_values.is_empty() { return Err(invalid()); }
+        if !contract.normal_completion() && !contract.captured_values().is_empty() { return Err(invalid()); }
 
         let mut count = 0u64;
 
-        for outcome in &*contract.captured_values {
+        for outcome in contract.captured_values() {
             if !outcome.bindings.windows(2).all(|pair| pair[0].0 < pair[1].0)
                 || !outcome.report_payloads.windows(2).all(|pair| pair[0].destination < pair[1].destination)
                 || outcome.report_payloads.iter().any(|payload| payload.destination.subject_root() != DependencySubjectRoot::Result)
@@ -41,7 +29,7 @@ impl InterfaceSemantics {
             }
         }
 
-        let failures = contract.failure_outcomes.as_deref().into_iter().flatten();
+        let failures = contract.failure_outcomes().into_iter().flatten();
 
         for row in failures.clone() {
             if !row.writes.windows(2).all(|pair| pair[0].0 < pair[1].0)
@@ -53,7 +41,7 @@ impl InterfaceSemantics {
             }
         }
 
-        let bindings = contract.captured_values.iter().map(|row| row.bindings.as_ref())
+        let bindings = contract.captured_values().iter().map(|row| row.bindings.as_ref())
             .chain(failures.map(|row| row.writes.as_ref()));
 
         for bindings in bindings {
@@ -161,11 +149,11 @@ impl InterfaceSemantics {
     pub(in crate::semantic::validation) fn validate_captured_execution(&self, contract: &InterfaceDependencyContract,
         inputs: usize, surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
-        for guard in contract.failure_outcomes.as_deref().into_iter().flatten().filter_map(|outcome| outcome.guard) {
+        for guard in contract.failure_outcomes().into_iter().flatten().filter_map(|outcome| outcome.guard) {
             self.validate_execution_term(guard, inputs, false, surface)?;
         }
 
-        for outcome in &*contract.captured_values {
+        for outcome in contract.captured_values() {
             if let Some(guard) = outcome.guard { self.validate_execution_term(guard, inputs, true, surface)?; }
 
             for support in outcome.carriers.iter().filter_map(bray_symbols::DependencyWitnessCarrier::support) {
@@ -184,8 +172,8 @@ impl InterfaceSemantics {
 
         }
 
-        let bindings = contract.captured_values.iter().flat_map(|row| row.bindings.iter())
-            .chain(contract.failure_outcomes.as_deref().into_iter().flatten().flat_map(|row| row.writes.iter()));
+        let bindings = contract.captured_values().iter().flat_map(|row| row.bindings.iter())
+            .chain(contract.failure_outcomes().into_iter().flatten().flat_map(|row| row.writes.iter()));
 
         for (destination, value) in bindings {
             if matches!(destination.subject_root(), DependencySubjectRoot::Parameter(ordinal)

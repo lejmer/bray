@@ -2,7 +2,7 @@ use super::super::model::{
     InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId,
     InterfaceDependencyContractId, InterfaceGenericSubstitutionId,
     InterfaceImplementationInstanceId, InterfaceSemanticRecordKind, InterfaceSemantics,
-    InterfaceTraitApplicationId, InterfaceTypeId,
+    InterfaceTraitApplicationId, InterfaceTypeId, RenumberIds,
 };
 use super::super::validation::{InterfaceTypeGraphError, interface_type_graph_depth};
 use crate::InterfaceSymbolReference;
@@ -197,8 +197,12 @@ impl InterfaceSemanticIdRemap {
 
         Ok(())
     }
+}
 
-    pub(super) fn substitution(
+impl RenumberIds for InterfaceSemanticIdRemap {
+    type Error = InterfaceSemanticCommitError;
+
+    fn substitution_id(
         &self,
         id: InterfaceGenericSubstitutionId,
     ) -> Result<InterfaceGenericSubstitutionId, InterfaceSemanticCommitError> {
@@ -209,7 +213,7 @@ impl InterfaceSemanticIdRemap {
         )
     }
 
-    pub(super) fn trait_application(
+    fn trait_application_id(
         &self,
         id: InterfaceTraitApplicationId,
     ) -> Result<InterfaceTraitApplicationId, InterfaceSemanticCommitError> {
@@ -220,7 +224,7 @@ impl InterfaceSemanticIdRemap {
         )
     }
 
-    pub(super) fn dependency_contract(
+    fn dependency_contract_id(
         &self,
         id: InterfaceDependencyContractId,
     ) -> Result<InterfaceDependencyContractId, InterfaceSemanticCommitError> {
@@ -231,14 +235,14 @@ impl InterfaceSemanticIdRemap {
         )
     }
 
-    pub(super) fn ty(
+    fn type_id(
         &self,
         id: InterfaceTypeId,
     ) -> Result<InterfaceTypeId, InterfaceSemanticCommitError> {
         mapped(&self.types, id.raw(), InterfaceSemanticTableKind::Type)
     }
 
-    pub(super) fn callable_instance(
+    fn callable_instance_id(
         &self,
         id: InterfaceCallableInstanceId,
     ) -> Result<InterfaceCallableInstanceId, InterfaceSemanticCommitError> {
@@ -249,7 +253,7 @@ impl InterfaceSemanticIdRemap {
         )
     }
 
-    pub(super) fn constant_term(
+    fn constant_term_id(
         &self,
         id: InterfaceConstantTermId,
     ) -> Result<InterfaceConstantTermId, InterfaceSemanticCommitError> {
@@ -257,6 +261,17 @@ impl InterfaceSemanticIdRemap {
             &self.constant_terms,
             id.raw(),
             InterfaceSemanticTableKind::ConstantTerm,
+        )
+    }
+
+    fn implementation_instance_id(
+        &self,
+        id: InterfaceImplementationInstanceId,
+    ) -> Result<InterfaceImplementationInstanceId, InterfaceSemanticCommitError> {
+        mapped(
+            &self.implementation_instances,
+            id.raw(),
+            InterfaceSemanticTableKind::ImplementationInstance,
         )
     }
 }

@@ -58,15 +58,14 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
             .phase_behaviors()
             .invocation()
             .receiver_cleanup()
-            .iter()
             .map(|ty| {
                 let values = self.request.semantic_values();
 
                 let substituted = values
-                    .substitute_type(*ty, target.substitution())
+                    .substitute_type(ty, target.substitution())
                     .expect("checked receiver cleanup substitution retains valid semantic types");
 
-                (substituted, values.type_is_concrete(*ty))
+                (substituted, values.type_is_concrete(ty))
             })
             .collect())
     }

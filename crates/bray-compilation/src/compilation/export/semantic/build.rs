@@ -140,7 +140,7 @@ fn constant_callable_bodies(
     compilation: &Compilation,
     binder: &crate::compilation::binder::CompilationBindingContext<'_>,
     selected: &BTreeSet<AnySymbolId>,
-    execution: &BTreeMap<AnySymbolId, bray_symbols::ResolvedCallableExecutionContract>,
+    execution: &BTreeMap<AnySymbolId, bray_symbols::CallableExecutionContract>,
     export: &mut SemanticExporter<'_>,
 ) -> Result<Vec<InterfaceConstantCallableBody>, PackageInterfaceExportError> {
     let values = export.values;

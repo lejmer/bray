@@ -11,7 +11,7 @@ use bray_symbols::{ConstantValueId, ConstantValueKind, PackageIdentity};
 use crate::test_support::source_function_body_key;
 use crate::{Compilation, DependencyInterfaceInput};
 
-use super::fixtures::{compilation, execution_consumer, export};
+use super::fixtures::{compilation, execution_consumer, export, with_execution};
 
 #[test]
 fn imported_callable_static_access_orders_local_cleanup() {
@@ -448,7 +448,7 @@ fn imported_finalizer_success_requires_its_certified_guarded_domain() {
             .callable_contracts()
             .iter()
             .map(|contract| {
-                let mut execution = contract.execution_contract().clone();
+                let mut execution = contract.contract().execution_contract().clone();
 
                 let evidence = execution
                     .evidence
@@ -470,7 +470,7 @@ fn imported_finalizer_success_requires_its_certified_guarded_domain() {
 
                 execution.evidence = evidence.into();
 
-                contract.clone().with_execution_contract(execution)
+                with_execution(contract, execution)
             })
             .collect::<Vec<_>>();
 

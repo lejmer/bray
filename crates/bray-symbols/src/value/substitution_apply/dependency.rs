@@ -2,7 +2,7 @@ use super::context::{Substitution, SubstitutionMap};
 use crate::{SemanticValue, SymbolIds};
 
 use super::super::{
-    CallableDependencyContracts, ConstantTermData, GenericArgument,
+    ConstantTermData, GenericArgument,
     GenericSubstitutionData, GenericSubstitutionId, SemanticValueStore, SemanticValueStoreError,
     TypeData,
 };
@@ -24,7 +24,7 @@ impl SemanticValueStore {
         predicate: crate::PredicateSemanticSummary,
         types: &std::collections::BTreeMap<crate::TypeId, crate::TypeId>,
     ) -> Result<crate::PredicateSemanticSummary, SemanticValueStoreError> {
-        self.substitute_predicate_data(predicate, &Substitution::Types(types))
+        self.substitute_value_data(&predicate, &Substitution::Types(types))
     }
 
     /// Rewrites types throughout phases using the same traversal as generic instantiation.
@@ -33,81 +33,26 @@ impl SemanticValueStore {
         phases: &crate::CallablePhaseBehaviors,
         types: &std::collections::BTreeMap<crate::TypeId, crate::TypeId>,
     ) -> Result<crate::CallablePhaseBehaviors, SemanticValueStoreError> {
-        self.substitute_callable_phase_behaviors(phases, &Substitution::Types(types))
+        self.substitute_value_data(phases, &Substitution::Types(types))
     }
 
-    pub(super) fn substitute_predicate_data(
+    /// Applies one generic substitution to every ID of a semantic value.
+    pub fn substitute_value<T: SemanticValue<SymbolIds>>(
         &self,
-        predicate: crate::PredicateSemanticSummary,
-        substitution: &Substitution<'_>,
-    ) -> Result<crate::PredicateSemanticSummary, SemanticValueStoreError> {
-        Ok(crate::PredicateSemanticSummary::new(
-            self.substitute_dependency_contract_data(
-                predicate.dependency_contract(),
-                substitution,
-            )?,
-        )
-        .with_condition(
-            predicate
-                .condition()
-                .map(|term| self.substitute_constant_term_data(term, substitution))
-                .transpose()?,
-            predicate.domain(),
-        ))
+        value: &T,
+        substitution: GenericSubstitutionId,
+    ) -> Result<T::Mapped<SymbolIds>, SemanticValueStoreError> {
+        let substitution = self.generic_substitution_data(substitution);
+
+        self.substitute_value_data(value, &Substitution::Generic(&substitution))
     }
 
-    pub(super) fn substitute_callable_phase_behaviors(
+    pub(super) fn substitute_value_data<T: SemanticValue<SymbolIds>>(
         &self,
-        phases: &crate::CallablePhaseBehaviors,
+        value: &T,
         substitution: &Substitution<'_>,
-    ) -> Result<crate::CallablePhaseBehaviors, SemanticValueStoreError> {
-        let dependencies = self.substitute_callable_dependency_contracts(
-            phases.dependency_contracts(),
-            substitution,
-        )?;
-
-        // Phase behavior is immutable and Arc-backed. Preserve unchanged execution properties.
-        let phase_behaviors = phases
-            .clone()
-            .try_with_dependency_contracts(dependencies)
-            .expect("substitution preserves callable phase contracts");
-
-        let body = phases
-            .deferred_execution()
-            .unwrap_or_else(|| phases.invocation());
-
-        let phase_behaviors = phase_behaviors.with_receiver_cleanup(
-            body.receiver_cleanup()
-                .iter()
-                .map(|ty| self.substitute_type_data(*ty, substitution))
-                .collect::<Result<Vec<_>, _>>()?,
-        );
-
-        let phase_behaviors = phase_behaviors.with_predicates(
-            phases
-                .invocation()
-                .predicate_requirements()
-                .iter()
-                .copied()
-                .map(|predicate| self.substitute_predicate_data(predicate, substitution))
-                .collect::<Result<Vec<_>, _>>()?,
-            body.predicate_guarantees()
-                .iter()
-                .copied()
-                .map(|predicate| self.substitute_predicate_data(predicate, substitution))
-                .collect::<Result<Vec<_>, _>>()?,
-        );
-
-        Ok(phase_behaviors.with_execution_domains(
-            body.execution_domains()
-                .iter()
-                .map(|domain| {
-                    domain.try_map(|predicate| {
-                        self.substitute_predicate_data(predicate, substitution)
-                    })
-                })
-                .collect::<Result<Vec<_>, _>>()?,
-        ))
+    ) -> Result<T::Mapped<SymbolIds>, SemanticValueStoreError> {
+        value.map_ids(&mut SubstitutionMap { store: self, substitution })
     }
 
     /// Applies one generic substitution throughout a dependency contract.
@@ -160,55 +105,18 @@ impl SemanticValueStore {
         Ok(self.substitute_dependency_contract(template, substitution)? != template)
     }
 
-    pub(super) fn substitute_callable_dependency_contracts(
-        &self,
-        contracts: CallableDependencyContracts,
-        substitution: &Substitution<'_>,
-    ) -> Result<CallableDependencyContracts, SemanticValueStoreError> {
-        let invocation =
-            self.substitute_dependency_contract_data(contracts.invocation(), substitution)?;
-
-        match contracts.deferred_execution() {
-            Some(deferred) => Ok(CallableDependencyContracts::asynchronous(
-                invocation,
-                self.substitute_dependency_contract_data(deferred, substitution)?,
-            )),
-            None => Ok(CallableDependencyContracts::synchronous(invocation)),
-        }
-    }
-
     pub(super) fn substitute_dependency_contract_data(
         &self,
         template: super::super::DependencyContractTemplateId,
         substitution: &Substitution<'_>,
     ) -> Result<super::super::DependencyContractTemplateId, SemanticValueStoreError> {
         let template = self.dependency_contract_template_data(template);
-        let mut map = SubstitutionMap { store: self, substitution };
 
-        let requirements = map_each(template.requirements(), &mut map)?;
-        let synchronous_cleanup = map_each(template.synchronous_cleanup(), &mut map)?;
-        let effects = map_each(template.effects(), &mut map)?;
+        // Substitution can make distinct destinations equal, so the outcomes merge them again.
+        let substituted = self.substitute_value_data(template, substitution)?.canonical();
 
-        // Substitution can make distinct destinations equal, so the constructors merge them again.
-        let captured_values = template.captured_values().iter()
-            .map(|outcome| outcome.map_ids(&mut map).map(super::super::CapturedValueOutcome::canonical))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let failures = template.failure_outcomes().map(|rows| map_each(rows, &mut map)).transpose()?;
-
-        self.intern_dependency_contract_template(
-            template.with_requirements(requirements).with_synchronous_cleanup(synchronous_cleanup)
-                .with_captured_values(captured_values).with_failure_outcomes(failures)
-                .with_possible_effects(effects),
-        )
+        self.intern_dependency_contract_template(substituted)
     }
-}
-
-fn map_each<T: SemanticValue<SymbolIds, Mapped<SymbolIds> = T>>(
-    values: &[T],
-    map: &mut SubstitutionMap<'_>,
-) -> Result<Vec<T>, SemanticValueStoreError> {
-    values.iter().map(|value| value.map_ids(map)).collect()
 }
 
 #[cfg(test)]

@@ -1,21 +1,12 @@
-use super::common::{decode_tag, validate_record_count};
-use crate::semantic::codec::common::{
-    SemanticDecodeContext, map_wire_error, read_count, read_optional_u32, read_symbol_reference,
-    read_symbol_references, read_u32,
-};
+use super::common::validate_record_count;
+use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error, read_symbol_reference};
 use crate::semantic::codec::record::RecordTable;
-use crate::semantic::codec::traversal::{decode_optional_values, decode_values};
+use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::model::{
-    InterfaceCallableContract, InterfaceCallableContractClause, InterfaceCallablePhaseBehavior,
-    InterfaceConstantTermId, InterfaceConstraint, InterfaceDependencyContract,
-    InterfaceDependencyContractId, InterfacePredicateSummary,
-    InterfaceSemantics, InterfaceTrustedCapabilityRequirement,
+    InterfaceCallableContract, InterfaceConstraint, InterfaceSemantics,
 };
 use crate::wire::WireReader;
-use crate::{
-    InterfaceLimit, InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection,
-};
-use bray_symbols::{CallableContractClauseKind, SymbolOrdinal};
+use crate::{InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection};
 
 pub(super) struct ContractRecordTables<'bytes> {
     pub(super) dependencies: RecordTable<'bytes>,
@@ -56,10 +47,12 @@ pub(super) fn decode_contracts(
     let tables = decode_contract_tables(section, context)?;
 
     let dependencies = tables.dependencies.decode_all(context, |reader, context| {
-        decode_dependency_contract(reader, limits, context)
+        decode_value(reader, limits, context)
     })?;
 
-    let constraints = tables.constraints.decode_all(context, decode_constraint)?;
+    let constraints = tables.constraints.decode_all(context, |reader, context| {
+        decode_constraint(reader, limits, context)
+    })?;
 
     let callables = tables.callables.decode_all(context, |reader, context| {
         decode_callable_contract(reader, limits, context)
@@ -72,61 +65,15 @@ pub(super) fn decode_contracts(
     Ok(())
 }
 
-pub(super) fn decode_dependency_contract(
+pub(super) fn decode_constraint(
     reader: &mut WireReader<'_>,
     limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
-) -> Result<InterfaceDependencyContract, InterfaceValidationError> {
-    let synchronous_cleanup = decode_values(reader, limits, context)?;
-
-    let normal_completion =
-        super::common::decode_bool(reader, crate::InterfaceValidationField::Dependency)?;
-
-    let requirements = decode_values(reader, limits, context)?;
-    let failure_outcomes = decode_optional_values::<crate::InterfaceFailureOutcome>(reader, limits, context)?;
-    let captured_values = decode_values::<crate::InterfaceNormalOutcome>(reader, limits, context)?;
-    let effects = decode_values(reader, limits, context)?;
-
-    // Outcome sets decode sorted but unmerged, so validation can reject contradictory duplicates.
-    Ok(InterfaceDependencyContract::new(requirements)
-        .with_failure_outcomes(failure_outcomes)
-        .with_captured_values(captured_values)
-        .with_effects(effects)
-        .with_synchronous_cleanup(synchronous_cleanup)
-        .with_normal_completion(normal_completion))
-}
-
-pub(super) fn decode_constraint(
-    reader: &mut WireReader<'_>,
-    context: &mut SemanticDecodeContext,
 ) -> Result<InterfaceConstraint, InterfaceValidationError> {
-    let owner = read_symbol_reference(reader, context)?;
-    let ordinal = SymbolOrdinal::new(read_u32(reader)?);
-    let raw = read_u32(reader)?;
-
-    match raw {
-        1 => Ok(InterfaceConstraint::new(
-            owner,
-            ordinal,
-            decode_predicate_summary(reader)?,
-        )),
-        2 => Ok(InterfaceConstraint::trait_satisfaction(
-            owner,
-            ordinal,
-            crate::InterfaceTypeId::new(read_u32(reader)?),
-            crate::InterfaceTraitApplicationId::new(read_u32(reader)?),
-        )),
-        3 => Ok(InterfaceConstraint::type_equality(
-            owner,
-            ordinal,
-            crate::InterfaceTypeId::new(read_u32(reader)?),
-            crate::InterfaceTypeId::new(read_u32(reader)?),
-        )),
-        _ => Err(crate::semantic::codec::invalid_discriminant(
-            crate::InterfaceValidationField::Dependency,
-            raw,
-        )),
-    }
+    Ok(InterfaceConstraint::new(
+        read_symbol_reference(reader, context)?,
+        decode_value(reader, limits, context)?,
+    ))
 }
 
 pub(super) fn decode_callable_contract(
@@ -134,202 +81,20 @@ pub(super) fn decode_callable_contract(
     limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<InterfaceCallableContract, InterfaceValidationError> {
-    let owner = read_symbol_reference(reader, context)?;
-
-    let mut decoded_clauses = decode_callable_clauses(
-        reader,
-        limits,
-        context,
-        CallableContractClauseKind::Requires,
-    )?;
-
-    decoded_clauses.extend(decode_callable_clauses(
-        reader,
-        limits,
-        context,
-        CallableContractClauseKind::Static,
-    )?);
-
-    decoded_clauses.extend(decode_callable_clauses(
-        reader,
-        limits,
-        context,
-        CallableContractClauseKind::Ensures,
-    )?);
-
-    let execution_contract = super::execution::decode_execution_contract(reader, limits, context)?;
-    let invocation_behavior = decode_callable_behavior(reader, limits, context)?;
-    let deferred_execution_behavior_raw = read_u32(reader)?;
-
-    let deferred_execution_behavior = match deferred_execution_behavior_raw {
-        0 => None,
-        1 => Some(decode_callable_behavior(reader, limits, context)?),
-        _ => {
-            return Err(crate::semantic::codec::invalid_discriminant(
-                crate::InterfaceValidationField::Dependency,
-                deferred_execution_behavior_raw,
-            ));
-        }
-    };
-
     Ok(InterfaceCallableContract::new(
-        owner,
-        decoded_clauses,
-        invocation_behavior,
-        deferred_execution_behavior,
-    )
-    .with_execution_contract(execution_contract))
-}
-
-fn decode_callable_clauses(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-    kind: CallableContractClauseKind,
-) -> Result<Vec<InterfaceCallableContractClause>, InterfaceValidationError> {
-    let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-    let mut clauses = context.allocate_items(reader, count)?;
-
-    for _ in 0..count {
-        let ordinal = SymbolOrdinal::new(read_u32(reader)?);
-        let raw = read_u32(reader)?;
-
-        let clause = match raw {
-            1 => InterfaceCallableContractClause::new(
-                ordinal,
-                kind,
-                decode_predicate_summary(reader)?,
-            ),
-            2 if kind == CallableContractClauseKind::Static => {
-                InterfaceCallableContractClause::trait_satisfaction(
-                    ordinal,
-                    crate::InterfaceTypeId::new(read_u32(reader)?),
-                    crate::InterfaceTraitApplicationId::new(read_u32(reader)?),
-                )
-            }
-            _ => {
-                return Err(crate::semantic::codec::invalid_discriminant(
-                    crate::InterfaceValidationField::Dependency,
-                    raw,
-                ));
-            }
-        };
-
-        clauses.push(clause);
-    }
-
-    Ok(clauses)
-}
-
-pub(super) fn decode_callable_behavior(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceCallablePhaseBehavior, InterfaceValidationError> {
-    let mut predicate_sets = Vec::with_capacity(2);
-
-    for _ in 0..2 {
-        let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-        let mut predicates = context.allocate_items(reader, count)?;
-
-        for _ in 0..count {
-            predicates.push(decode_predicate_summary(reader)?);
-        }
-
-        predicate_sets.push(predicates);
-    }
-
-    let effects = read_symbol_references(reader, limits, context)?;
-    let capabilities = read_symbol_references(reader, limits, context)?;
-    let execution_requirements = read_symbol_references(reader, limits, context)?;
-
-    let trusted_count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-
-    let mut trusted_capabilities = context.allocate_items(reader, trusted_count)?;
-
-    for _ in 0..trusted_count {
-        trusted_capabilities.push(InterfaceTrustedCapabilityRequirement::new(
-            SymbolOrdinal::new(read_u32(reader)?),
-            read_symbol_reference(reader, context)?,
-        ));
-    }
-
-    let lifecycle_obligations = super::super::traversal::decode_values(reader, limits, context)?;
-
-    let dependency_contract = InterfaceDependencyContractId::new(read_u32(reader)?);
-    let current_run_cancellation = decode_tag(read_u32(reader)?)?;
-
-    let may_unwind =
-        super::common::decode_bool(reader, crate::InterfaceValidationField::Dependency)?;
-
-    let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-    let mut receiver_cleanup = context.allocate_items(reader, count)?;
-
-    for _ in 0..count {
-        receiver_cleanup.push(crate::InterfaceTypeId::new(read_u32(reader)?));
-    }
-
-    let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-    let mut execution_properties = context.allocate_items(reader, count)?;
-
-    for _ in 0..count {
-        execution_properties.push(decode_tag(read_u32(reader)?)?);
-    }
-
-    let mut behavior = InterfaceCallablePhaseBehavior::new(
-        effects,
-        capabilities,
-        trusted_capabilities,
-        execution_requirements,
-        lifecycle_obligations,
-        dependency_contract,
-        current_run_cancellation,
-    )
-    .with_may_unwind(may_unwind)
-    .with_receiver_cleanup(receiver_cleanup);
-
-    behavior.predicate_guarantees = predicate_sets
-        .pop()
-        .expect("two phase predicate sets")
-        .into();
-
-    behavior.predicate_requirements = predicate_sets
-        .pop()
-        .expect("two phase predicate sets")
-        .into();
-
-    // Retain wire ordering so validation can reject duplicate or unordered promises.
-    behavior.execution_properties = execution_properties.into();
-
-    behavior.execution_domains = super::execution::decode_execution_domains(
-        reader,
-        limits,
-        context,
-        decode_predicate_summary,
-    )?
-    .into();
-
-    Ok(behavior)
-}
-
-fn decode_predicate_summary(
-    reader: &mut WireReader<'_>,
-) -> Result<InterfacePredicateSummary, InterfaceValidationError> {
-    let dependency = InterfaceDependencyContractId::new(read_u32(reader)?);
-    let condition = read_optional_u32(reader)?.map(InterfaceConstantTermId::new);
-
-    let domain = super::super::common::decode_predicate_domain(
-        read_u32(reader)?,
-        crate::InterfaceValidationField::Reference,
-    )?;
-
-    Ok(InterfacePredicateSummary::new(dependency).with_condition(condition, domain))
+        read_symbol_reference(reader, context)?,
+        decode_value(reader, limits, context)?,
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use bray_symbols::{DependencyCallInput, DependencyProjection, DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot};
-    use super::{SemanticDecodeContext, WireReader, decode_dependency_contract, map_wire_error};
+    use bray_symbols::PredicateSemanticSummary;
+
+    use crate::InterfaceValidationField;
+    use crate::semantic::codec::{invalid_discriminant, invalid_value};
+    use super::{SemanticDecodeContext, WireReader, decode_value, map_wire_error};
     use crate::{
         InterfaceDependencyContract, InterfaceLimit, InterfaceValidationError,
         InterfaceValidationLimits,
@@ -341,16 +106,9 @@ mod tests {
     }
 
     fn encode(contract: &InterfaceDependencyContract) -> Vec<u8> {
-        use crate::semantic::codec::traversal::{encode_optional_values, encode_values};
-
         let mut encoder = crate::wire::WireEncoder::new();
 
-        encode_values(&mut encoder, &contract.synchronous_cleanup);
-        encoder.write_u32(u32::from(contract.normal_completion));
-        encode_values(&mut encoder, &contract.requirements);
-        encode_optional_values(&mut encoder, contract.failure_outcomes.as_deref());
-        encode_values(&mut encoder, &contract.captured_values);
-        encode_values(&mut encoder, &contract.effects);
+        crate::semantic::codec::traversal::encode_value(&mut encoder, contract);
 
         encoder.bytes().to_vec()
     }
@@ -358,7 +116,7 @@ mod tests {
     fn decode(bytes: &[u8], limits: InterfaceValidationLimits) -> Result<InterfaceDependencyContract, InterfaceValidationError> {
         let mut reader = WireReader::new(bytes);
         let mut context = SemanticDecodeContext::new(limits);
-        let contract = decode_dependency_contract(&mut reader, limits, &mut context)?;
+        let contract = decode_value(&mut reader, limits, &mut context)?;
 
         reader.finish().map_err(map_wire_error)?;
 
@@ -462,7 +220,7 @@ mod tests {
             inputs: [(DependencySubject::new(DependencySubjectRoot::Receiver, []), [route].into())].into(),
         }));
 
-        let contract = InterfaceDependencyContract::new([]).with_effects([effect]);
+        let contract = InterfaceDependencyContract::new([]).with_possible_effects([effect]);
 
         assert_eq!(decode(&encode(&contract), InterfaceValidationLimits::default()), Ok(contract));
     }
@@ -498,21 +256,32 @@ mod tests {
     }
 
     #[test]
-    fn unordered_sets_decode_to_their_canonical_form() {
+    fn possible_effects_must_cover_every_outcome() {
+        let contract = InterfaceDependencyContract::new([]).with_captured_values([
+            crate::InterfaceNormalOutcome::new(None, []).with_effects(crate::InterfaceStorageEffect::opaque_call()),
+        ]);
+
+        let mut bytes = encode(&contract);
+
+        // The contract ends with its two possible effects. Claim that it has none.
+        assert_eq!(bytes.split_off(bytes.len() - 12), [2u32, 5, 6].map(u32::to_le_bytes).concat());
+
+        bytes.extend(0u32.to_le_bytes());
+
+        assert_eq!(
+            decode(&bytes, InterfaceValidationLimits::default()),
+            Err(invalid_value(InterfaceValidationField::Dependency))
+        );
+    }
+
+    #[test]
+    fn unordered_sets_are_rejected() {
         let effects = crate::InterfaceStorageEffect::opaque_call();
 
         let contract = InterfaceDependencyContract::new([])
-            .with_captured_values([crate::InterfaceNormalOutcome::new(None, []).with_effects(effects.clone())]);
-
-        let mut reversed = contract.clone();
-
-        reversed.captured_values = [crate::InterfaceNormalOutcome::new(None, [])
-            .with_effects(effects.into_iter().rev())].into();
+            .with_captured_values([crate::InterfaceNormalOutcome::new(None, []).with_effects(effects)]);
 
         let mut bytes = encode(&contract);
-        let reversed_bytes = encode(&reversed);
-
-        assert_eq!(bytes, reversed_bytes, "construction already sorts the set");
 
         // Swap the two encoded effect words of the outcome so the wire holds them out of order.
         let words = bytes.chunks_exact(4).map(|word| u32::from_le_bytes(word.try_into().expect("word"))).collect::<Vec<_>>();
@@ -520,42 +289,35 @@ mod tests {
 
         bytes[first * 4 + 4..first * 4 + 12].copy_from_slice(&[6u32.to_le_bytes(), 5u32.to_le_bytes()].concat());
 
-        assert_eq!(decode(&bytes, InterfaceValidationLimits::default()), Ok(contract));
+        assert_eq!(
+            decode(&bytes, InterfaceValidationLimits::default()),
+            Err(invalid_value(InterfaceValidationField::Dependency))
+        );
     }
 
     #[test]
     fn predicate_checking_domains_decode_and_reject_unknown_tags() {
         for (tag, domain) in [
-            (0u32, bray_symbols::PredicateDomain::Value),
-            (1, bray_symbols::PredicateDomain::Trusted),
-            (2, bray_symbols::PredicateDomain::Execution),
+            (1, bray_symbols::PredicateDomain::Value),
+            (2, bray_symbols::PredicateDomain::Trusted),
+            (3, bray_symbols::PredicateDomain::Execution),
         ] {
-            let predicate =
-                crate::InterfacePredicateSummary::new(crate::InterfaceDependencyContractId::new(3))
-                    .with_condition(Some(crate::InterfaceConstantTermId::new(7)), domain);
+            let predicate = PredicateSemanticSummary::new(crate::InterfaceDependencyContractId::new(3))
+                .with_condition(Some(crate::InterfaceConstantTermId::new(7)), domain);
 
-            let mut bytes = [3, 1, 7, tag]
-                .into_iter()
-                .flat_map(u32::to_le_bytes)
-                .collect::<Vec<_>>();
+            let decode = |words: [u32; 4]| {
+                let bytes = words.map(u32::to_le_bytes).concat();
+                let limits = InterfaceValidationLimits::default();
 
-            let mut reader = WireReader::new(&bytes);
+                crate::semantic::codec::traversal::decode_value::<PredicateSemanticSummary<crate::InterfaceIds>>(
+                    &mut WireReader::new(&bytes),
+                    limits,
+                    &mut SemanticDecodeContext::new(limits),
+                )
+            };
 
-            assert_eq!(
-                super::decode_predicate_summary(&mut reader)
-                    .expect("fixture `super::decode_predicate_summary` call must succeed"),
-                predicate
-            );
-
-            reader
-                .finish()
-                .expect("fixture operation must finish successfully");
-
-            let end = bytes.len();
-
-            bytes[end - 4..].copy_from_slice(&3u32.to_le_bytes());
-
-            assert!(super::decode_predicate_summary(&mut WireReader::new(&bytes)).is_err());
+            assert_eq!(decode([3, 1, 7, tag]), Ok(predicate));
+            assert_eq!(decode([3, 1, 7, 4]), Err(invalid_discriminant(InterfaceValidationField::Discriminant, 4)));
         }
     }
 
@@ -656,6 +418,7 @@ mod tests {
             }),
         ));
     }
+
     #[test]
     fn dependency_equations_decode_with_bounded_nesting() {
         let words = [

@@ -37,10 +37,10 @@ pub enum DependencySubjectRoot<I: SemanticIds = SymbolIds> {
     ImplementationRequirement(I::ImplementationRequirement),
     /// Declaration-wide region for a product static.
     #[semantic(tag = 8)]
-    ProductStatic(I::StaticDeclaration),
+    ProductStatic(I::Symbol<crate::StaticSymbolId>),
     /// Declaration-wide region for a native-thread static.
     #[semantic(tag = 9)]
-    ExactThreadStatic(I::StaticDeclaration),
+    ExactThreadStatic(I::Symbol<crate::StaticSymbolId>),
     /// Exact selected storage in the product or thread domain.
     #[semantic(tag = 10)]
     StaticInstance(I::StaticReference, StaticStorageDuration),
@@ -92,7 +92,7 @@ impl DependencySubjectRoot {
 pub enum DependencyProjection<I: SemanticIds = SymbolIds> {
     /// A named product field.
     #[semantic(tag = 1)]
-    ProductField(I::StructField),
+    ProductField(I::Symbol<crate::StructFieldSymbolId>),
     /// A tuple element by stable ordinal.
     #[semantic(tag = 2)]
     TupleElement(SymbolOrdinal),
@@ -110,7 +110,7 @@ pub enum DependencyProjection<I: SemanticIds = SymbolIds> {
     NullableValue,
     /// A named union payload field.
     #[semantic(tag = 7)]
-    UnionPayloadField(I::UnionPayloadField),
+    UnionPayloadField(I::Symbol<crate::UnionPayloadFieldSymbolId>),
     /// The target owned through an indirection layer.
     #[semantic(tag = 8)]
     OwnedTarget,
@@ -299,7 +299,7 @@ pub enum DependencyGuard<I: SemanticIds = SymbolIds> {
         /// The guarded union subject.
         subject: DependencySubject<I>,
         /// The required active variant.
-        variant: I::UnionVariant,
+        variant: I::Symbol<crate::UnionVariantSymbolId>,
     },
 }
 
@@ -344,6 +344,18 @@ impl<I: SemanticIds> GuardedDependencyRequirement<I> {
     }
 }
 
+impl DependencyContractTemplateData {
+    /// Derives the ownership layout before selecting one normal exit.
+    pub fn owned_result(&self) -> DependencyOwnedResult {
+        super::CapturedValueOutcome::ownership_layout(&self.captured_values)
+    }
+
+    /// Guarantees supported by the same returned owner on every normal exit.
+    pub fn common_carriers(&self) -> Arc<[DependencyWitnessCarrier]> {
+        super::CapturedValueOutcome::common_carriers(&self.captured_values)
+    }
+}
+
 /// One portable value, report, or cleanup requirement.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 #[semantic(family = Dependency, recursive)]
@@ -376,11 +388,11 @@ pub enum DependencyRequirement<I: SemanticIds = SymbolIds> {
     #[semantic(tag = 5)]
     DefaultCleanup {
         /// The selected parameter or field provider.
-        provider: I::DefaultProvider,
+        provider: I::Symbol<crate::DefaultValueProvider>,
         /// The enclosing declaration's selected generic arguments.
         substitution: I::Substitution,
         /// The provider's lexical Self context and selected subject, when present.
-        contextual_self: Option<(I::SelfContext, I::Ty)>,
+        contextual_self: Option<(I::Symbol<crate::SelfTypeContext>, I::Ty)>,
     },
     /// Finite equations for dependencies carried around a local control-flow cycle.
     #[semantic(tag = 6)]
@@ -812,47 +824,47 @@ impl<Subject, Projection> DependencyBorrowRelation<Subject, Projection> {
 }
 
 /// A normalized source-independent dependency-contract template.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct DependencyContractTemplateData {
-    requirements: Arc<[DependencyRequirement]>,
-    failure_outcomes: Option<Arc<[super::CapturedFailureOutcome]>>,
-    captured_values: Arc<[super::CapturedValueOutcome]>,
-    effects: super::DependencyEffectOutcomes<DependencyStorageEffect>,
-    synchronous_cleanup: Arc<[DependencyRequirement]>,
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(family = Dependency, check = envelope_covers_outcomes, finish = refresh_normal_effects)]
+pub struct DependencyContractTemplateData<I: SemanticIds = SymbolIds> {
+    #[semantic(set)]
+    synchronous_cleanup: Arc<[DependencyRequirement<I>]>,
     normal_completion: bool,
+    #[semantic(set)]
+    requirements: Arc<[DependencyRequirement<I>]>,
+    #[semantic(set)]
+    failure_outcomes: Option<Arc<[super::FailureOutcome<I>]>>,
+    #[semantic(set)]
+    captured_values: Arc<[super::NormalOutcome<I>]>,
+    effects: super::DependencyEffectOutcomes<super::StorageEffect<I>>,
 }
 
-impl DependencyContractTemplateData {
+impl<I: SemanticIds> DependencyContractTemplateData<I> {
     /// Records the actual whole-value expression produced by normal completion.
-    pub fn with_captured_values(mut self, values: impl IntoIterator<Item = super::CapturedValueOutcome>) -> Self {
+    pub fn with_captured_values(mut self, values: impl IntoIterator<Item = super::NormalOutcome<I>>) -> Self {
         self.captured_values = sorted_unique_shared_slice(values);
 
         self.refresh_normal_effects()
     }
 
     /// Returns the whole-value expression, with explicit unknown for lost precision.
-    pub fn captured_values(&self) -> &[super::CapturedValueOutcome] { &self.captured_values }
+    pub fn captured_values(&self) -> &[super::NormalOutcome<I>] { &self.captured_values }
 
     /// Shares the normalized outcome rows with a bound invocation.
-    pub fn shared_captured_values(&self) -> Arc<[super::CapturedValueOutcome]> {
+    pub fn shared_captured_values(&self) -> Arc<[super::NormalOutcome<I>]> {
         Arc::clone(&self.captured_values)
     }
 
     /// Derives possible stored-value dependencies across normal outcomes.
-    pub fn stored_values(&self) -> Arc<[DependencyStoredValue]> {
+    pub fn stored_values(&self) -> Arc<[DependencyStoredValue<DependencySubject<I>>]> {
         super::CapturedValueOutcome::stored_dependencies(self.captured_values.iter(), DependencySubject::contains)
-    }
-
-    /// Derives the ownership layout before selecting one normal exit.
-    pub fn owned_result(&self) -> DependencyOwnedResult {
-        super::CapturedValueOutcome::ownership_layout(&self.captured_values)
     }
 
     /// Attaches dependencies of reports that can accompany normal completion.
     /// An empty set still records that an independently owned report can be produced.
     pub fn with_completion_reports(
         mut self,
-        requirements: impl IntoIterator<Item = DependencyRequirement>,
+        requirements: impl IntoIterator<Item = DependencyRequirement<I>>,
     ) -> Self {
         let report = sorted_unique_shared_slice(requirements);
 
@@ -868,14 +880,14 @@ impl DependencyContractTemplateData {
     }
 
     /// Returns report dependencies for normal completion, absent when no report is produced.
-    pub fn completion_reports(&self) -> Option<Arc<[DependencyRequirement]>> {
+    pub fn completion_reports(&self) -> Option<Arc<[DependencyRequirement<I>]>> {
         super::CapturedValueOutcome::possible_report(self.captured_values.iter())
     }
 
     /// Describes a possible report from a callable whose failure prefix is opaque.
     pub fn with_abnormal_reports(
         self,
-        requirements: impl IntoIterator<Item = DependencyRequirement>,
+        requirements: impl IntoIterator<Item = DependencyRequirement<I>>,
     ) -> Self {
         self.with_failure_outcomes(Some([super::CapturedFailureOutcome {
             kind: None,
@@ -890,19 +902,19 @@ impl DependencyContractTemplateData {
     }
 
     /// Records checked failure prefixes. An empty list proves no abnormal exit.
-    pub fn with_failure_outcomes(mut self, outcomes: Option<impl IntoIterator<Item = super::CapturedFailureOutcome>>) -> Self {
+    pub fn with_failure_outcomes(mut self, outcomes: Option<impl IntoIterator<Item = super::FailureOutcome<I>>>) -> Self {
         self.failure_outcomes = outcomes.map(sorted_unique_shared_slice);
 
         self.refresh_normal_effects()
     }
 
     /// Returns reached failure rows, absent when the body's failure path is opaque.
-    pub fn failure_outcomes(&self) -> Option<&[super::CapturedFailureOutcome]> {
+    pub fn failure_outcomes(&self) -> Option<&[super::FailureOutcome<I>]> {
         self.failure_outcomes.as_deref()
     }
 
     /// Derives possible report dependencies across failure outcomes.
-    pub fn abnormal_reports(&self) -> Option<Arc<[DependencyRequirement]>> {
+    pub fn abnormal_reports(&self) -> Option<Arc<[DependencyRequirement<I>]>> {
         let mut reports = self.failure_outcomes.as_deref()?.iter().filter_map(|row| row.report.as_ref());
         let first = reports.next()?;
 
@@ -928,8 +940,8 @@ impl DependencyContractTemplateData {
         &self,
         mut map: impl FnMut(
             DependencyCallOutput,
-            &[DependencyRequirement],
-        ) -> Result<Vec<DependencyRequirement>, E>,
+            &[DependencyRequirement<I>],
+        ) -> Result<Vec<DependencyRequirement<I>>, E>,
     ) -> Result<Self, E> {
         let mut result =
             self.with_requirements(map(DependencyCallOutput::Value, self.requirements())?);
@@ -977,9 +989,9 @@ impl DependencyContractTemplateData {
     /// Replaces each effect on every completion channel and outcome row by its resolution.
     pub fn try_flat_map_effects<E>(
         &self,
-        mut map: impl FnMut(&DependencyStorageEffect) -> Result<Vec<DependencyStorageEffect>, E>,
+        mut map: impl FnMut(&super::StorageEffect<I>) -> Result<Vec<super::StorageEffect<I>>, E>,
     ) -> Result<Self, E> {
-        let mut flat_map = |effects: &[DependencyStorageEffect]| -> Result<Vec<_>, E> {
+        let mut flat_map = |effects: &[super::StorageEffect<I>]| -> Result<Vec<_>, E> {
             let mut mapped = Vec::with_capacity(effects.len());
 
             for effect in effects {
@@ -1011,8 +1023,8 @@ impl DependencyContractTemplateData {
         })
     }
 
-    /// Enumerates requirements in every output of this callable.
-    pub fn all_requirements(&self) -> impl Iterator<Item = &DependencyRequirement> {
+    /// Enumerates the lifetime requirements of the result and of every report.
+    pub fn lifetime_requirements(&self) -> impl Iterator<Item = &DependencyRequirement<I>> {
         self.requirements
             .iter()
             .chain(
@@ -1023,12 +1035,11 @@ impl DependencyContractTemplateData {
             .chain(
                 self.failure_outcomes().into_iter().flatten().filter_map(|row| row.report.as_deref()).flatten(),
             )
-            .chain(self.synchronous_cleanup.iter())
     }
 
     /// Enumerates paths needed to prepare references, effects and stored-value bounds.
     /// A stored-value path does not itself establish reference authority.
-    pub fn reference_subjects(&self) -> impl Iterator<Item = &DependencySubject> {
+    pub fn reference_subjects(&self) -> impl Iterator<Item = &DependencySubject<I>> {
         let storage_rows = self.captured_values().iter().map(|row| {
             (row.references.as_ref(), row.stored_values.as_ref())
         }).chain(self.failure_outcomes().into_iter().flatten().map(|row| {
@@ -1057,14 +1068,14 @@ impl DependencyContractTemplateData {
     }
 
     /// Visits the exact cell changes present in a guarded normal or abnormal outcome.
-    pub fn cell_changes(&self) -> impl Iterator<Item = &DependencyStorageEffect> {
+    pub fn cell_changes(&self) -> impl Iterator<Item = &super::StorageEffect<I>> {
         self.captured_values().iter().flat_map(|row| row.cell_changes.as_deref().into_iter().flatten())
             .chain(self.failure_outcomes().into_iter().flatten()
                 .flat_map(|row| row.cell_changes.as_deref().into_iter().flatten()))
     }
 
     /// Visits the declared subjects of phase requirements, including their guards.
-    pub fn requirement_subjects(&self) -> impl Iterator<Item = &DependencySubject> {
+    pub fn requirement_subjects(&self) -> impl Iterator<Item = &DependencySubject<I>> {
         let mut pending = self.requirements().iter().rev().collect::<Vec<_>>();
 
         std::iter::from_fn(move || loop {
@@ -1089,7 +1100,7 @@ impl DependencyContractTemplateData {
 
     /// Returns requirements for one selected output.
     /// Absence and an independent report both have no lifetime requirements.
-    pub fn output_requirements(&self, output: DependencyCallOutput) -> Arc<[DependencyRequirement]> {
+    pub fn output_requirements(&self, output: DependencyCallOutput) -> Arc<[DependencyRequirement<I>]> {
         match output {
             DependencyCallOutput::Value => Arc::clone(&self.requirements),
             DependencyCallOutput::CompletionReport => self.completion_reports().unwrap_or_default(),
@@ -1099,7 +1110,7 @@ impl DependencyContractTemplateData {
     }
 
     /// Creates a template after deterministic sorting and deduplication.
-    pub fn new(requirements: impl IntoIterator<Item = DependencyRequirement>) -> Self {
+    pub fn new(requirements: impl IntoIterator<Item = DependencyRequirement<I>>) -> Self {
         Self {
             requirements: sorted_unique_shared_slice(requirements),
             failure_outcomes: None,
@@ -1113,7 +1124,7 @@ impl DependencyContractTemplateData {
     /// Replaces requirements while retaining the checked reference, effect and completion summary.
     pub fn with_requirements(
         &self,
-        requirements: impl IntoIterator<Item = DependencyRequirement>,
+        requirements: impl IntoIterator<Item = DependencyRequirement<I>>,
     ) -> Self {
         Self {
             requirements: sorted_unique_shared_slice(requirements),
@@ -1124,11 +1135,6 @@ impl DependencyContractTemplateData {
             synchronous_cleanup: Arc::clone(&self.synchronous_cleanup),
             normal_completion: self.normal_completion,
         }
-    }
-
-    /// Guarantees supported by the same returned owner on every normal exit.
-    pub fn common_carriers(&self) -> Arc<[DependencyWitnessCarrier]> {
-        super::CapturedValueOutcome::common_carriers(&self.captured_values)
     }
 
     /// Records whether the checked body can produce a normal result.
@@ -1143,6 +1149,26 @@ impl DependencyContractTemplateData {
         self.normal_completion
     }
 
+    /// Restores the canonical form after a mapping that can merge distinct values, such as a
+    /// substitution.
+    pub fn canonical(self) -> Self {
+        let values = self.captured_values.iter().cloned().map(super::CapturedValueOutcome::canonical);
+        let captured_values = sorted_unique_shared_slice(values);
+
+        let failure_outcomes = self.failure_outcomes.as_deref().map(|rows|
+            sorted_unique_shared_slice(rows.iter().cloned().map(super::CapturedFailureOutcome::canonical)));
+
+        let possible = self.effects().iter().cloned().collect::<Vec<_>>();
+
+        Self { captured_values, failure_outcomes, ..self }.with_possible_effects(possible)
+    }
+
+    /// Whether the possible effects already include the effects of every outcome.
+    fn envelope_covers_outcomes(&self) -> bool {
+        self.clone().refresh_normal_effects().effects() == self.effects()
+    }
+
+    /// Derives the effects of each completion channel from the outcomes.
     fn refresh_normal_effects(mut self) -> Self {
         let mut effects = self.effects.with_unselected_outcomes();
 
@@ -1169,12 +1195,12 @@ impl DependencyContractTemplateData {
     }
 
     /// Derives established origins before selecting a normal outcome.
-    pub fn borrows(&self) -> Arc<[DependencyBorrowRelation]> {
+    pub fn borrows(&self) -> Arc<[DependencyBorrowRelation<DependencySubject<I>, DependencyProjection<I>>]> {
         super::CapturedValueOutcome::reference_origins(self.captured_values.iter(), DependencySubject::contains)
     }
 
     /// Attaches the conservative transition envelope, retaining every normal row.
-    pub fn with_possible_effects(mut self, effects: impl IntoIterator<Item = DependencyStorageEffect>) -> Self {
+    pub fn with_possible_effects(mut self, effects: impl IntoIterator<Item = super::StorageEffect<I>>) -> Self {
         self.effects = super::DependencyEffectOutcomes::new(DependencyStorageEffect::normalize(effects).iter().cloned());
 
         self.refresh_normal_effects()
@@ -1184,7 +1210,7 @@ impl DependencyContractTemplateData {
     /// These obligations survive forwarding through asynchronous callers.
     pub fn with_synchronous_cleanup(
         mut self,
-        requirements: impl IntoIterator<Item = DependencyRequirement>,
+        requirements: impl IntoIterator<Item = DependencyRequirement<I>>,
     ) -> Self {
         self.synchronous_cleanup = sorted_unique_shared_slice(requirements);
 
@@ -1192,23 +1218,23 @@ impl DependencyContractTemplateData {
     }
 
     /// Returns cleanup obligations to discharge after generic substitution.
-    pub fn synchronous_cleanup(&self) -> &[DependencyRequirement] {
+    pub fn synchronous_cleanup(&self) -> &[DependencyRequirement<I>] {
         &self.synchronous_cleanup
     }
 
     /// Returns possible mutations. An empty slice proves storage is unchanged.
-    pub fn effects(&self) -> &[DependencyStorageEffect] {
+    pub fn effects(&self) -> &[super::StorageEffect<I>] {
         self.effects.possible()
     }
 
     /// Returns possible transitions on normal completion.
-    pub fn normal_effects(&self) -> &[DependencyStorageEffect] { self.effects.normal() }
+    pub fn normal_effects(&self) -> &[super::StorageEffect<I>] { self.effects.normal() }
 
     /// Returns the connected effect contract for every completion boundary.
-    pub const fn effect_outcomes(&self) -> &super::DependencyEffectOutcomes<DependencyStorageEffect> { &self.effects }
+    pub const fn effect_outcomes(&self) -> &super::DependencyEffectOutcomes<super::StorageEffect<I>> { &self.effects }
 
     /// Returns the normalized requirements.
-    pub fn requirements(&self) -> &[DependencyRequirement] {
+    pub fn requirements(&self) -> &[DependencyRequirement<I>] {
         &self.requirements
     }
 }
@@ -1259,7 +1285,7 @@ mod tests {
 
     #[test]
     fn output_mapping_preserves_absence_and_normalizes_every_owned_output() {
-        let input = DependencyRequirement::direct(
+        let input: DependencyRequirement = DependencyRequirement::direct(
             DependencySubject::root(DependencySubjectRoot::Receiver),
             DependencyRequirementKind::StorageAlive,
         );
@@ -1275,15 +1301,15 @@ mod tests {
             .expect("fixture map requirements must succeed");
 
         assert_eq!(mapped, template);
-        assert_eq!(mapped.all_requirements().collect::<Vec<_>>(), [&input]);
+        assert_eq!(mapped.lifetime_requirements().collect::<Vec<_>>(), [&input]);
 
         assert_ne!(
-            DependencyContractTemplateData::new([]),
+            <DependencyContractTemplateData>::new([]),
             DependencyContractTemplateData::new([]).with_completion_reports([])
         );
 
         assert!(
-            DependencyContractTemplateData::new([])
+            <DependencyContractTemplateData>::new([])
                 .try_map_requirements::<()>(|_, _| Ok(Vec::new()))
                 .expect("fixture map requirements must succeed")
                 .completion_reports()
@@ -1293,7 +1319,7 @@ mod tests {
 
     #[test]
     fn dependency_templates_are_normalized() {
-        let subject =
+        let subject: DependencySubject =
             DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)));
 
         let requirement =
@@ -1306,7 +1332,7 @@ mod tests {
     }
     #[test]
     fn replacing_requirements_retains_the_checked_summary() {
-        let subject = DependencySubject::root(DependencySubjectRoot::Receiver);
+        let subject: DependencySubject = DependencySubject::root(DependencySubjectRoot::Receiver);
 
         let relation = crate::DependencyBorrowRelation::new(
             Some(subject.clone()),

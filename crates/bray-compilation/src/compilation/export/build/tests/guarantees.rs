@@ -16,6 +16,7 @@ use crate::{
 use super::fixtures::{
     compilation, compilation_from_sources, compilation_from_sources_for_product_with_platform_services_and_worker_budget,
     execution_bundle_dependency, execution_consumer, execution_dependency, export,
+    with_execution,
 };
 
 #[test]
@@ -1103,7 +1104,7 @@ fn imported_execution_domains_require_live_authority_and_ordinary_conditions() {
 
 #[test]
 fn execution_guarantees_reject_malformed_interface_evidence() {
-    use bray_symbols::{CallableExecutionOrigin, SymbolOrdinal};
+    use bray_symbols::{CallableContractSet, CallableExecutionOrigin, CallablePhaseBehavior, SymbolOrdinal};
 
     let provider = compilation(
         r#"
@@ -1128,7 +1129,7 @@ fn execution_guarantees_reject_malformed_interface_evidence() {
         .semantics()
         .callable_contracts()
         .iter()
-        .flat_map(|contract| contract.execution_contract().evidence.iter())
+        .flat_map(|contract| contract.contract().execution_contract().evidence.iter())
         .flat_map(|proof| proof.dependencies.iter())
         .find(|(_, obligation)| {
             obligation.property() == Some(bray_symbols::ExecutionProperty::Total)
@@ -1144,20 +1145,16 @@ fn execution_guarantees_reject_malformed_interface_evidence() {
             .filter(|_| corruption != 8)
             .map(|contract| {
                 if corruption == 7 {
+                    let phases = contract.contract().phase_behaviors();
+                    let strip = |behavior: &CallablePhaseBehavior<_>| behavior.clone().with_execution_properties([]);
+
                     return bray_package_interface::InterfaceCallableContract::new(
                         contract.owner().clone(),
-                        [],
-                        contract
-                            .invocation_behavior()
-                            .clone()
-                            .with_execution_properties([]),
-                        contract
-                            .deferred_execution_behavior()
-                            .map(|behavior| behavior.clone().with_execution_properties([])),
+                        CallableContractSet::new([], strip(phases.invocation()), phases.deferred_execution().map(strip)),
                     );
                 }
 
-                let mut execution = contract.execution_contract().clone();
+                let mut execution = contract.contract().execution_contract().clone();
 
                 if !execution.evidence.is_empty() {
                     match corruption {
@@ -1212,7 +1209,7 @@ fn execution_guarantees_reject_malformed_interface_evidence() {
                     }
                 }
 
-                contract.clone().with_execution_contract(execution)
+                with_execution(contract, execution)
             })
             .collect::<Vec<_>>();
 
@@ -1646,7 +1643,7 @@ fn execution_guarantees_round_trip_and_reject_result_as_an_entry_guard() {
     let index = contracts.iter().position(|contract| contract.owner() == checked)
         .expect("fixture function has a decoded contract");
 
-    let mut execution = contracts[index].execution_contract().clone();
+    let mut execution = contracts[index].contract().execution_contract().clone();
 
     let domain = Arc::make_mut(&mut execution.domains).iter_mut()
         .find(|domain| !domain.entry.is_empty())
@@ -1663,7 +1660,7 @@ fn execution_guarantees_round_trip_and_reject_result_as_an_entry_guard() {
     );
 
     domain.entry = Arc::from([result]);
-    contracts[index] = contracts[index].clone().with_execution_contract(execution);
+    contracts[index] = with_execution(&contracts[index], execution);
 
     let semantics = decoded
         .clone()
@@ -1744,7 +1741,7 @@ fn execution_guarantees_retain_foreign_trust_and_caller_obligations() {
             .semantics()
             .callable_contracts()
             .iter()
-            .flat_map(|contract| &*contract.execution_contract().evidence)
+            .flat_map(|contract| &*contract.contract().execution_contract().evidence)
             .all(|proof| proof.origin == bray_symbols::CallableExecutionOrigin::ForeignAssertion)
     );
 
@@ -1779,13 +1776,13 @@ fn execution_guarantees_retain_foreign_trust_and_caller_obligations() {
         .callable_contracts()
         .iter()
         .map(|contract| {
-            let mut execution = contract.execution_contract().clone();
+            let mut execution = contract.contract().execution_contract().clone();
 
             for proof in Arc::make_mut(&mut execution.evidence) {
                 proof.origin = bray_symbols::CallableExecutionOrigin::CompilerIntrinsic;
             }
 
-            contract.clone().with_execution_contract(execution)
+            with_execution(contract, execution)
         });
 
     let forged = PackageInterfaceExportBundle::try_new(
@@ -3156,7 +3153,7 @@ fn guarded_foreign_assertions_and_postconditions_match_imported_behavior() {
             .semantics()
             .callable_contracts()
             .iter()
-            .flat_map(|c| &*c.execution_contract().evidence)
+            .flat_map(|c| &*c.contract().execution_contract().evidence)
             .all(|e| e.origin == bray_symbols::CallableExecutionOrigin::ForeignAssertion)
     );
 

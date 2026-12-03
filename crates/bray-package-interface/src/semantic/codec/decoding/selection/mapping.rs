@@ -1,13 +1,11 @@
 use std::collections::BTreeMap;
 
 use super::model::{RecordSet, SelectedRecords};
-use bray_symbols::IdMap;
-
-use crate::{InterfaceIds, InterfaceStaticReference, InterfaceSymbolReference, InterfaceValidationError};
+use crate::InterfaceValidationError;
 use crate::semantic::model::{
     InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId,
     InterfaceDependencyContractId, InterfaceGenericSubstitutionId,
-    InterfaceImplementationInstanceId, InterfaceTraitApplicationId, InterfaceTypeId,
+    InterfaceImplementationInstanceId, InterfaceTraitApplicationId, InterfaceTypeId, RenumberIds,
 };
 
 pub(super) struct RecordMaps {
@@ -38,8 +36,12 @@ impl RecordMaps {
             support_entities: record_map(&records.support_entities)?,
         })
     }
+}
 
-    pub(super) fn substitution_id(
+impl RenumberIds for RecordMaps {
+    type Error = InterfaceValidationError;
+
+    fn substitution_id(
         &self,
         id: InterfaceGenericSubstitutionId,
     ) -> Result<InterfaceGenericSubstitutionId, InterfaceValidationError> {
@@ -50,7 +52,7 @@ impl RecordMaps {
         )
     }
 
-    pub(super) fn trait_application_id(
+    fn trait_application_id(
         &self,
         id: InterfaceTraitApplicationId,
     ) -> Result<InterfaceTraitApplicationId, InterfaceValidationError> {
@@ -61,7 +63,7 @@ impl RecordMaps {
         )
     }
 
-    pub(super) fn callable_instance_id(
+    fn callable_instance_id(
         &self,
         id: InterfaceCallableInstanceId,
     ) -> Result<InterfaceCallableInstanceId, InterfaceValidationError> {
@@ -72,7 +74,7 @@ impl RecordMaps {
         )
     }
 
-    pub(super) fn implementation_instance_id(
+    fn implementation_instance_id(
         &self,
         id: InterfaceImplementationInstanceId,
     ) -> Result<InterfaceImplementationInstanceId, InterfaceValidationError> {
@@ -83,32 +85,21 @@ impl RecordMaps {
         )
     }
 
-    pub(super) fn type_id(
+    fn type_id(
         &self,
         id: InterfaceTypeId,
     ) -> Result<InterfaceTypeId, InterfaceValidationError> {
         remap_id(&self.types, id.raw(), InterfaceTypeId::new)
     }
 
-    pub(super) fn constant_value_id(
-        &self,
-        id: InterfaceConstantValueId,
-    ) -> Result<InterfaceConstantValueId, InterfaceValidationError> {
-        remap_id(
-            &self.constant_values,
-            id.raw(),
-            InterfaceConstantValueId::new,
-        )
-    }
-
-    pub(super) fn constant_term_id(
+    fn constant_term_id(
         &self,
         id: InterfaceConstantTermId,
     ) -> Result<InterfaceConstantTermId, InterfaceValidationError> {
         remap_id(&self.constant_terms, id.raw(), InterfaceConstantTermId::new)
     }
 
-    pub(super) fn dependency_contract_id(
+    fn dependency_contract_id(
         &self,
         id: InterfaceDependencyContractId,
     ) -> Result<InterfaceDependencyContractId, InterfaceValidationError> {
@@ -121,6 +112,17 @@ impl RecordMaps {
 }
 
 impl RecordMaps {
+    pub(super) fn constant_value_id(
+        &self,
+        id: InterfaceConstantValueId,
+    ) -> Result<InterfaceConstantValueId, InterfaceValidationError> {
+        remap_id(
+            &self.constant_values,
+            id.raw(),
+            InterfaceConstantValueId::new,
+        )
+    }
+
     /// The renumbering of the tables that executable templates reference by slot.
     pub(super) fn template_slots(&self) -> crate::ExecutableTemplateSlots {
         crate::ExecutableTemplateSlots {
@@ -173,81 +175,6 @@ impl crate::semantic::model::InterfaceTemplateReferenceMap for &RecordMaps {
 
     fn support(&mut self, entity: bray_symbols::InterfaceSupportEntityId) -> Result<bray_symbols::InterfaceSupportEntityId, Self::Error> {
         self.support_entity_id(entity)
-    }
-}
-
-/// Renumbers the IDs of a selected semantic value into the selected graph.
-impl IdMap<InterfaceIds, InterfaceIds> for &RecordMaps {
-    type Error = InterfaceValidationError;
-
-    fn ty(&mut self, id: &InterfaceTypeId) -> Result<InterfaceTypeId, Self::Error> {
-        self.type_id(*id)
-    }
-
-    fn constant_term(&mut self, id: &InterfaceConstantTermId) -> Result<InterfaceConstantTermId, Self::Error> {
-        self.constant_term_id(*id)
-    }
-
-    fn substitution(&mut self, id: &InterfaceGenericSubstitutionId) -> Result<InterfaceGenericSubstitutionId, Self::Error> {
-        self.substitution_id(*id)
-    }
-
-    fn callable_instance(&mut self, id: &InterfaceCallableInstanceId) -> Result<InterfaceCallableInstanceId, Self::Error> {
-        self.callable_instance_id(*id)
-    }
-
-    fn implementation_instance(
-        &mut self,
-        id: &InterfaceImplementationInstanceId,
-    ) -> Result<InterfaceImplementationInstanceId, Self::Error> {
-        self.implementation_instance_id(*id)
-    }
-
-    fn implementation_requirement(
-        &mut self,
-        (subject, application): &(InterfaceTypeId, InterfaceTraitApplicationId),
-    ) -> Result<(InterfaceTypeId, InterfaceTraitApplicationId), Self::Error> {
-        Ok((self.type_id(*subject)?, self.trait_application_id(*application)?))
-    }
-
-    fn static_declaration(&mut self, id: &InterfaceSymbolReference) -> Result<InterfaceSymbolReference, Self::Error> {
-        Ok(id.clone())
-    }
-
-    fn static_reference(&mut self, id: &InterfaceStaticReference) -> Result<InterfaceStaticReference, Self::Error> {
-        let mut reference = id.clone();
-
-        reference.substitution = self.substitution_id(reference.substitution)?;
-
-        reference.selected_witnesses = reference.selected_witnesses.iter()
-            .map(|witness| self.implementation_instance_id(*witness))
-            .collect::<Result<_, _>>()?;
-
-        Ok(reference)
-    }
-
-    fn static_selection(&mut self, id: &InterfaceStaticReference) -> Result<InterfaceStaticReference, Self::Error> {
-        self.static_reference(id)
-    }
-
-    fn struct_field(&mut self, id: &InterfaceSymbolReference) -> Result<InterfaceSymbolReference, Self::Error> {
-        Ok(id.clone())
-    }
-
-    fn union_payload_field(&mut self, id: &InterfaceSymbolReference) -> Result<InterfaceSymbolReference, Self::Error> {
-        Ok(id.clone())
-    }
-
-    fn union_variant(&mut self, id: &InterfaceSymbolReference) -> Result<InterfaceSymbolReference, Self::Error> {
-        Ok(id.clone())
-    }
-
-    fn default_provider(&mut self, id: &InterfaceSymbolReference) -> Result<InterfaceSymbolReference, Self::Error> {
-        Ok(id.clone())
-    }
-
-    fn self_context(&mut self, id: &InterfaceSymbolReference) -> Result<InterfaceSymbolReference, Self::Error> {
-        Ok(id.clone())
     }
 }
 

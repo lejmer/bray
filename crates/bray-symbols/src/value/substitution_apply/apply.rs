@@ -242,10 +242,7 @@ impl SemanticValueStore {
                     })
                     .collect::<Result<Vec<_>, SemanticValueStoreError>>()?;
 
-                let phase_behaviors = self.substitute_callable_phase_behaviors(
-                    callable.phase_behaviors(),
-                    substitution,
-                )?;
+                let phase_behaviors = self.substitute_value_data(callable.phase_behaviors(), substitution)?;
 
                 let dependencies = phase_behaviors.dependency_contracts();
 

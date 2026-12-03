@@ -1,13 +1,12 @@
 use std::collections::BTreeSet;
 
-use bray_symbols::SymbolKind;
-
-use crate::semantic::model::{
-    InterfaceCallableContract, InterfaceCallableContractClause, InterfaceCallablePhaseBehavior,
+use bray_symbols::{
+    CallableContractClauseKind, CallablePhaseBehaviors, PredicateSemanticSummary, SymbolKind,
 };
-use crate::validation::is_strictly_sorted;
+
+use crate::semantic::model::InterfaceCallableContract;
 use crate::{
-    InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference,
+    InterfaceIds, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference,
     InterfaceValidationError, PackageInterfaceSurface,
 };
 
@@ -60,27 +59,11 @@ impl InterfaceSemantics {
         for ty in &*self.types {
             if let crate::InterfaceType::Callable {
                 parameters,
-                invocation_behavior,
-                deferred_execution_behavior,
+                phase_behaviors,
                 ..
             } = ty
             {
-                for behavior in std::iter::once(invocation_behavior.as_ref())
-                    .chain(deferred_execution_behavior.as_deref())
-                {
-                    for domain in &*behavior.execution_domains {
-                        for predicate in &*domain.entry {
-                            if let Some(term) = predicate.condition {
-                                self.validate_execution_term(
-                                    term,
-                                    parameters.len(),
-                                    false,
-                                    surface,
-                                )?;
-                            }
-                        }
-                    }
-                }
+                self.validate_promise_terms(phase_behaviors, parameters.len(), surface)?;
             }
         }
 
@@ -136,7 +119,7 @@ impl InterfaceSemantics {
         self.validate_captured_execution(result_dependencies,
             signature.parameters.len() + usize::from(signature.receiver.is_some()), surface)?;
 
-        for condition in result_dependencies.captured_values.iter().flat_map(|row| row.ownership.conditions()) {
+        for condition in result_dependencies.captured_values().iter().flat_map(|row| row.ownership.conditions()) {
             self.validate_execution_term(
                 *condition,
                 signature.parameters.len() + usize::from(signature.receiver.is_some()),
@@ -145,7 +128,7 @@ impl InterfaceSemantics {
             )?;
         }
 
-        for transfer in result_dependencies.captured_values.iter().flat_map(|row| row.ownership.transfers()) {
+        for transfer in result_dependencies.captured_values().iter().flat_map(|row| row.ownership.transfers()) {
             self.validate_owned_transfer(
                 transfer,
                 signature.parameters.len() + usize::from(signature.receiver.is_some()),
@@ -153,7 +136,7 @@ impl InterfaceSemantics {
             )?;
         }
 
-        for carrier in result_dependencies.captured_values.iter().flat_map(|row| row.carriers.iter()) {
+        for carrier in result_dependencies.captured_values().iter().flat_map(|row| row.carriers.iter()) {
             self.validate_execution_term(
                 carrier.guarantee(),
                 signature.parameters.len() + usize::from(signature.receiver.is_some()),
@@ -183,7 +166,7 @@ impl InterfaceSemantics {
         let input_types = signature.receiver.iter().map(|receiver| receiver.ty)
             .chain(parameters.iter().map(|parameter| parameter.ty)).collect::<Vec<_>>();
 
-        for transfer in result_dependencies.captured_values.iter().flat_map(|row| row.ownership.transfers()) {
+        for transfer in result_dependencies.captured_values().iter().flat_map(|row| row.ownership.transfers()) {
             self.validate_owned_preservation(transfer, &input_types, surface)?;
         }
 
@@ -306,60 +289,45 @@ impl InterfaceSemantics {
         dependency_count: usize,
     ) -> Result<(), InterfaceValidationError> {
         validate_symbol(&contract.owner, symbol_count, dependency_count)?;
-        self.validate_callable_clauses(&contract.invocation_preconditions)?;
-        self.validate_callable_clauses(&contract.static_constraints)?;
-        self.validate_callable_clauses(&contract.normal_completion_postconditions)?;
+        self.validate_references(&contract.contract, symbol_count, dependency_count)?;
 
         let mut clause_ordinals = BTreeSet::new();
 
-        for clause in contract
-            .invocation_preconditions
-            .iter()
-            .chain(contract.static_constraints.iter())
-            .chain(contract.normal_completion_postconditions.iter())
-        {
-            if !clause_ordinals.insert(clause.ordinal) {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ));
+        for clauses in [
+            contract.contract.invocation_preconditions(),
+            contract.contract.static_constraints(),
+            contract.contract.normal_completion_postconditions(),
+        ] {
+            if !clauses.windows(2).all(|pair| pair[0].ordinal() < pair[1].ordinal()) {
+                return Err(invalid_reference());
+            }
+
+            for clause in clauses {
+                if !clause_ordinals.insert(clause.ordinal()) {
+                    return Err(invalid_reference());
+                }
+
+                match clause.predicate() {
+                    Some(predicate) => self.validate_predicate_summary(predicate)?,
+                    None if clause.kind() == CallableContractClauseKind::Static => {}
+                    None => return Err(invalid_reference()),
+                }
             }
         }
 
-        self.validate_callable_behavior(
-            &contract.invocation_behavior,
-            symbol_count,
-            dependency_count,
-        )?;
-
-        if let Some(behavior) = &contract.deferred_execution_behavior {
-            self.validate_callable_behavior(behavior, symbol_count, dependency_count)?;
-        }
-
-        Ok(())
+        self.validate_phase_behaviors(contract.contract.phase_behaviors(), symbol_count, dependency_count)
     }
 
     pub(super) fn validate_predicate_summary(
         &self,
-        predicate: crate::InterfacePredicateSummary,
+        predicate: PredicateSemanticSummary<InterfaceIds>,
     ) -> Result<(), InterfaceValidationError> {
-        let invalid =
-            || crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference);
+        let execution = self.predicate_uses_execution(predicate.condition())?;
 
-        validate_index(
-            predicate.dependency_contract.to_index(),
-            self.dependency_contracts.len(),
-        )?;
-
-        if let Some(term) = predicate.condition {
-            validate_index(term.to_index(), self.constant_terms.len())?;
-        }
-
-        let execution = self.predicate_uses_execution(predicate.condition)?;
-
-        if execution == (predicate.domain == bray_symbols::PredicateDomain::Execution) {
+        if execution == (predicate.domain() == bray_symbols::PredicateDomain::Execution) {
             Ok(())
         } else {
-            Err(invalid())
+            Err(invalid_reference())
         }
     }
 
@@ -447,128 +415,54 @@ impl InterfaceSemantics {
         Ok(execution)
     }
 
-    fn validate_callable_clauses(
+    /// Checks the references and meaning of a callable's phases. Decoding already ordered their sets.
+    pub(in crate::semantic::validation) fn validate_phase_behaviors(
         &self,
-        clauses: &[InterfaceCallableContractClause],
+        behaviors: &CallablePhaseBehaviors<InterfaceIds>,
+        symbol_count: usize,
+        dependency_count: usize,
     ) -> Result<(), InterfaceValidationError> {
-        if !clauses
-            .windows(2)
-            .all(|pair| pair[0].ordinal < pair[1].ordinal)
-        {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
-        }
+        self.validate_references(behaviors, symbol_count, dependency_count)?;
 
-        for clause in clauses {
-            match clause.value {
-                crate::InterfaceCallableContractClauseValue::Predicate(predicate) => {
-                    self.validate_predicate_summary(predicate)?;
-                }
-                crate::InterfaceCallableContractClauseValue::TraitSatisfaction {
-                    subject,
-                    application,
-                } => {
-                    if clause.kind != bray_symbols::CallableContractClauseKind::Static {
-                        return Err(crate::semantic::codec::invalid_value(
-                            crate::InterfaceValidationField::Reference,
-                        ));
-                    }
+        for behavior in behaviors.phases() {
+            if behavior.execution_promises().iter().any(|promise| promise.properties().is_empty())
+                || !behavior.trusted_capabilities().windows(2).all(|pair| pair[0].ordinal() < pair[1].ordinal())
+            {
+                return Err(invalid_reference());
+            }
 
-                    validate_index(subject.to_index(), self.types.len())?;
-                    validate_index(application.to_index(), self.trait_applications.len())?;
-                }
+            for predicate in behavior
+                .predicate_requirements()
+                .iter()
+                .chain(behavior.predicate_guarantees())
+                .chain(behavior.execution_promises().iter().flat_map(|promise| promise.entry()))
+            {
+                self.validate_predicate_summary(*predicate)?;
             }
         }
 
         Ok(())
     }
 
-    pub(in crate::semantic::validation) fn validate_callable_behavior(
+    /// Checks that conditional promises only constrain the callable's inputs.
+    pub(super) fn validate_promise_terms(
         &self,
-        behavior: &InterfaceCallablePhaseBehavior,
-        symbol_count: usize,
-        dependency_count: usize,
+        behaviors: &CallablePhaseBehaviors<InterfaceIds>,
+        inputs: usize,
+        surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
-        for predicates in [
-            &behavior.predicate_requirements,
-            &behavior.predicate_guarantees,
-        ] {
-            if !is_strictly_sorted(predicates) {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ));
-            }
-
-            for predicate in &**predicates {
-                self.validate_predicate_summary(*predicate)?;
+        for promise in behaviors.phases().flat_map(|behavior| behavior.execution_promises()) {
+            for term in promise.entry().iter().filter_map(|predicate| predicate.condition()) {
+                self.validate_execution_term(term, inputs, false, surface)?;
             }
         }
 
-        for (index, domain) in behavior.execution_domains.iter().enumerate() {
-            if usize::try_from(domain.ordinal.raw()).ok() != Some(index)
-                || domain.properties.is_empty()
-                || !is_strictly_sorted(&domain.properties)
-                || !domain.postconditions.is_empty()
-            {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ));
-            }
-
-            for predicate in &*domain.entry {
-                self.validate_predicate_summary(*predicate)?;
-            }
-        }
-
-        for requirements in [
-            &behavior.effects,
-            &behavior.capabilities,
-            &behavior.execution_requirements,
-        ] {
-            if !is_strictly_sorted(requirements) {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ));
-            }
-
-            for requirement in &**requirements {
-                validate_symbol(requirement, symbol_count, dependency_count)?;
-            }
-        }
-
-        if !behavior
-            .trusted_capabilities
-            .windows(2)
-            .all(|pair| pair[0].ordinal < pair[1].ordinal)
-        {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
-        }
-
-        for requirement in &*behavior.trusted_capabilities {
-            validate_symbol(&requirement.capability, symbol_count, dependency_count)?;
-        }
-
-        for ty in &*behavior.receiver_cleanup {
-            validate_index(ty.to_index(), self.types.len())?;
-        }
-
-        if !is_strictly_sorted(&behavior.receiver_cleanup)
-            || !is_strictly_sorted(&behavior.lifecycle_obligations)
-            || !is_strictly_sorted(&behavior.execution_properties)
-        {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
-        }
-
-        validate_index(
-            behavior.dependency_contract.to_index(),
-            self.dependency_contracts.len(),
-        )
+        Ok(())
     }
+}
+
+fn invalid_reference() -> InterfaceValidationError {
+    crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference)
 }
 
 fn validate_callable_parameter_default(
@@ -605,10 +499,10 @@ mod tests {
     fn execution_domains_require_the_actual_compiler_predicate() {
         use crate::{
             InterfaceConstantTerm, InterfaceConstantTermId, InterfaceDependencyContract,
-            InterfaceDependencyContractId, InterfacePredicateSummary,
+            InterfaceDependencyContractId,
         };
 
-        use bray_symbols::{PredicateDomain, SymbolOrdinal};
+        use bray_symbols::{PredicateDomain, PredicateSemanticSummary, SymbolOrdinal};
 
         let key = bray_symbols::SymbolKey::compiler_known_declaration(
             bray_compiler_known::CompilerKnownDeclarationKey::try_new("BlockingExecution")
@@ -680,7 +574,7 @@ mod tests {
             (Some(6), PredicateDomain::Execution, true),
             (Some(7), PredicateDomain::Execution, false),
         ] {
-            let summary = InterfacePredicateSummary::new(InterfaceDependencyContractId::new(0))
+            let summary = PredicateSemanticSummary::new(InterfaceDependencyContractId::new(0))
                 .with_condition(term.map(InterfaceConstantTermId::new), domain);
 
             assert_eq!(

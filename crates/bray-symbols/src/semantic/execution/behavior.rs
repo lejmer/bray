@@ -1,35 +1,39 @@
 use std::sync::Arc;
 
 use bray_base::sorted_unique_shared_slice;
+use bray_symbols_derive::SemanticValue;
 
 use crate::{
-    AnySymbolId, CallableDependencyContracts, CallableExecution, DependencyContractTemplateId,
-    LifecycleObligationKind,
+    AnySymbolId, CallableDependencyContracts, CallableExecution, CallableExecutionPromise,
+    LifecycleObligationKind, PredicateSemanticSummary, SemanticIds, SymbolIds,
+    TrustedCapabilityRequirement,
 };
 
-use crate::TrustedCapabilityRequirement;
-
 /// Whether checked execution can enter cancellation propagation for its current run.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum CurrentRunCancellation {
     /// No checked path enters current-run cancellation.
+    #[semantic(tag = 1)]
     NotEntered,
     /// At least one checked path can enter current-run cancellation.
+    #[semantic(tag = 2)]
     MayEnter,
 }
 
 macro_rules! define_callable_requirement {
     ($name:ident, $documentation:literal) => {
         #[doc = $documentation]
-        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-        pub struct $name(AnySymbolId);
+        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+        pub struct $name<I: SemanticIds = SymbolIds>(I::Symbol<AnySymbolId>);
 
-        impl $name {
+        impl<I: SemanticIds> $name<I> {
             /// Creates a requirement for an exact semantic declaration.
-            pub const fn new(declaration: AnySymbolId) -> Self {
+            pub const fn new(declaration: I::Symbol<AnySymbolId>) -> Self {
                 Self(declaration)
             }
+        }
 
+        impl $name {
             /// Returns the exact declaration that defines the requirement.
             pub const fn declaration(self) -> AnySymbolId {
                 self.0
@@ -51,40 +55,55 @@ define_callable_requirement!(
     "One checked execution-lane predicate required by a callable contract phase."
 );
 
+/// A represented owner that an implicit consuming-receiver tail disposes.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+struct ReceiverCleanup<I: SemanticIds>(I::Ty);
+
 /// Caller-visible behavior and execution promises of one callable contract phase.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CallablePhaseBehavior {
-    predicate_requirements: Arc<[crate::PredicateSemanticSummary]>,
-    predicate_guarantees: Arc<[crate::PredicateSemanticSummary]>,
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Dependency)]
+pub struct CallablePhaseBehavior<I: SemanticIds = SymbolIds> {
+    #[semantic(set)]
+    predicate_requirements: Arc<[PredicateSemanticSummary<I>]>,
+    #[semantic(set)]
+    predicate_guarantees: Arc<[PredicateSemanticSummary<I>]>,
+    #[semantic(set)]
     execution_properties: Arc<[crate::ExecutionProperty]>,
-    execution_domains: Arc<[crate::CallableExecutionDomain<crate::PredicateSemanticSummary>]>,
-    effects: Arc<[CallableEffectRequirement]>,
-    capabilities: Arc<[CallableCapabilityRequirement]>,
-    trusted_capabilities: Arc<[TrustedCapabilityRequirement]>,
-    execution_requirements: Arc<[CallableExecutionRequirement]>,
+    #[semantic(set)]
+    execution_promises: Arc<[CallableExecutionPromise<I>]>,
+    #[semantic(set)]
+    effects: Arc<[CallableEffectRequirement<I>]>,
+    #[semantic(set)]
+    capabilities: Arc<[CallableCapabilityRequirement<I>]>,
+    #[semantic(set)]
+    trusted_capabilities: Arc<[TrustedCapabilityRequirement<I>]>,
+    #[semantic(set)]
+    execution_requirements: Arc<[CallableExecutionRequirement<I>]>,
+    #[semantic(set)]
     lifecycle_obligations: Arc<[LifecycleObligationKind]>,
-    receiver_cleanup: Arc<[crate::TypeId]>,
-    dependency_contract: DependencyContractTemplateId,
+    #[semantic(set)]
+    receiver_cleanup: Arc<[ReceiverCleanup<I>]>,
+    dependency_contract: I::DependencyContract,
     current_run_cancellation: CurrentRunCancellation,
     may_unwind: bool,
 }
 
-impl CallablePhaseBehavior {
+impl<I: SemanticIds> CallablePhaseBehavior<I> {
     /// Creates phase behavior as canonical semantic sets.
     pub fn new(
-        effects: impl IntoIterator<Item = CallableEffectRequirement>,
-        capabilities: impl IntoIterator<Item = CallableCapabilityRequirement>,
-        trusted_capabilities: impl IntoIterator<Item = TrustedCapabilityRequirement>,
-        execution_requirements: impl IntoIterator<Item = CallableExecutionRequirement>,
+        effects: impl IntoIterator<Item = CallableEffectRequirement<I>>,
+        capabilities: impl IntoIterator<Item = CallableCapabilityRequirement<I>>,
+        trusted_capabilities: impl IntoIterator<Item = TrustedCapabilityRequirement<I>>,
+        execution_requirements: impl IntoIterator<Item = CallableExecutionRequirement<I>>,
         lifecycle_obligations: impl IntoIterator<Item = LifecycleObligationKind>,
-        dependency_contract: DependencyContractTemplateId,
+        dependency_contract: I::DependencyContract,
         current_run_cancellation: CurrentRunCancellation,
     ) -> Self {
         Self {
             predicate_requirements: Arc::new([]),
             predicate_guarantees: Arc::new([]),
             execution_properties: Arc::new([]),
-            execution_domains: Arc::new([]),
+            execution_promises: Arc::new([]),
             effects: sorted_unique_shared_slice(effects),
             capabilities: sorted_unique_shared_slice(capabilities),
             trusted_capabilities: sorted_unique_shared_slice(trusted_capabilities),
@@ -100,8 +119,8 @@ impl CallablePhaseBehavior {
     /// Attaches checked predicates in portable callable input coordinates.
     pub fn with_predicates(
         mut self,
-        requirements: impl IntoIterator<Item = crate::PredicateSemanticSummary>,
-        guarantees: impl IntoIterator<Item = crate::PredicateSemanticSummary>,
+        requirements: impl IntoIterator<Item = PredicateSemanticSummary<I>>,
+        guarantees: impl IntoIterator<Item = PredicateSemanticSummary<I>>,
     ) -> Self {
         self.predicate_requirements = sorted_unique_shared_slice(requirements);
         self.predicate_guarantees = sorted_unique_shared_slice(guarantees);
@@ -110,7 +129,7 @@ impl CallablePhaseBehavior {
     }
 
     /// Returns obligations incurred before this phase begins.
-    pub fn predicate_requirements(&self) -> &[crate::PredicateSemanticSummary] {
+    pub fn predicate_requirements(&self) -> &[PredicateSemanticSummary<I>] {
         &self.predicate_requirements
     }
 
@@ -122,7 +141,7 @@ impl CallablePhaseBehavior {
     }
 
     /// Returns guarantees established by normal completion of this phase.
-    pub fn predicate_guarantees(&self) -> &[crate::PredicateSemanticSummary] {
+    pub fn predicate_guarantees(&self) -> &[PredicateSemanticSummary<I>] {
         &self.predicate_guarantees
     }
 
@@ -142,26 +161,22 @@ impl CallablePhaseBehavior {
     }
 
     /// Attaches execution promises whose additional entry predicates must be established by callers.
-    pub fn with_execution_domains(
+    pub fn with_execution_promises(
         mut self,
-        domains: impl IntoIterator<
-            Item = crate::CallableExecutionDomain<crate::PredicateSemanticSummary>,
-        >,
+        promises: impl IntoIterator<Item = CallableExecutionPromise<I>>,
     ) -> Self {
-        self.execution_domains = domains.into_iter().collect();
+        self.execution_promises = sorted_unique_shared_slice(promises);
 
         self
     }
 
     /// Returns conditional execution promises in portable callable input coordinates.
-    pub fn execution_domains(
-        &self,
-    ) -> &[crate::CallableExecutionDomain<crate::PredicateSemanticSummary>] {
-        &self.execution_domains
+    pub fn execution_promises(&self) -> &[CallableExecutionPromise<I>] {
+        &self.execution_promises
     }
 
     /// Creates behavior with no requirements other than its dependency template.
-    pub fn empty(dependency_contract: DependencyContractTemplateId) -> Self {
+    pub fn empty(dependency_contract: I::DependencyContract) -> Self {
         Self::new(
             [],
             [],
@@ -174,24 +189,24 @@ impl CallablePhaseBehavior {
     }
 
     /// Returns checked effects in canonical semantic order.
-    pub fn effects(&self) -> &[CallableEffectRequirement] {
+    pub fn effects(&self) -> &[CallableEffectRequirement<I>] {
         &self.effects
     }
 
     /// Returns checked capabilities in canonical semantic order.
-    pub fn capabilities(&self) -> &[CallableCapabilityRequirement] {
+    pub fn capabilities(&self) -> &[CallableCapabilityRequirement<I>] {
         &self.capabilities
     }
 
     /// Returns trusted capability requirements in canonical semantic order.
-    pub fn trusted_capabilities(&self) -> &[TrustedCapabilityRequirement] {
+    pub fn trusted_capabilities(&self) -> &[TrustedCapabilityRequirement<I>] {
         &self.trusted_capabilities
     }
 
     /// Replaces implementation authority without changing caller obligations.
     pub fn with_trusted_capabilities(
         mut self,
-        capabilities: impl IntoIterator<Item = TrustedCapabilityRequirement>,
+        capabilities: impl IntoIterator<Item = TrustedCapabilityRequirement<I>>,
     ) -> Self {
         self.trusted_capabilities = sorted_unique_shared_slice(capabilities);
 
@@ -199,21 +214,21 @@ impl CallablePhaseBehavior {
     }
 
     /// Returns execution-lane requirements in canonical semantic order.
-    pub fn execution_requirements(&self) -> &[CallableExecutionRequirement] {
+    pub fn execution_requirements(&self) -> &[CallableExecutionRequirement<I>] {
         &self.execution_requirements
     }
 
     /// Retains the checked owners disposed by an implicit consuming-receiver tail.
     /// The tail executes in the consuming caller rather than the synchronous source body.
-    pub fn with_receiver_cleanup(mut self, types: impl IntoIterator<Item = crate::TypeId>) -> Self {
-        self.receiver_cleanup = sorted_unique_shared_slice(types);
+    pub fn with_receiver_cleanup(mut self, types: impl IntoIterator<Item = I::Ty>) -> Self {
+        self.receiver_cleanup = sorted_unique_shared_slice(types.into_iter().map(ReceiverCleanup));
 
         self
     }
 
     /// Returns the remaining receiver owners on any reachable cleanup outcome.
-    pub fn receiver_cleanup(&self) -> &[crate::TypeId] {
-        &self.receiver_cleanup
+    pub fn receiver_cleanup(&self) -> impl ExactSizeIterator<Item = I::Ty> {
+        self.receiver_cleanup.iter().map(|owner| owner.0)
     }
 
     /// Returns lifecycle obligations in canonical semantic order.
@@ -222,7 +237,7 @@ impl CallablePhaseBehavior {
     }
 
     /// Returns the portable dependencies retained by this phase.
-    pub const fn dependency_contract(&self) -> DependencyContractTemplateId {
+    pub const fn dependency_contract(&self) -> I::DependencyContract {
         self.dependency_contract
     }
 
@@ -246,7 +261,7 @@ impl CallablePhaseBehavior {
     /// Returns this phase behavior with a replacement portable dependency template.
     pub fn with_dependency_contract(
         mut self,
-        dependency_contract: DependencyContractTemplateId,
+        dependency_contract: I::DependencyContract,
     ) -> Self {
         self.dependency_contract = dependency_contract;
 
@@ -255,18 +270,19 @@ impl CallablePhaseBehavior {
 }
 
 /// Caller-visible behavior split across callable invocation and deferred execution.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CallablePhaseBehaviors {
-    invocation: Arc<CallablePhaseBehavior>,
-    deferred_execution: Option<Arc<CallablePhaseBehavior>>,
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Dependency)]
+pub struct CallablePhaseBehaviors<I: SemanticIds = SymbolIds> {
+    invocation: Arc<CallablePhaseBehavior<I>>,
+    deferred_execution: Option<Arc<CallablePhaseBehavior<I>>>,
 }
 
-impl CallablePhaseBehaviors {
+impl<I: SemanticIds> CallablePhaseBehaviors<I> {
     /// Preserves caller obligations through invocation and lazy body execution.
     pub fn with_predicates(
         mut self,
-        requirements: impl IntoIterator<Item = crate::PredicateSemanticSummary>,
-        guarantees: impl IntoIterator<Item = crate::PredicateSemanticSummary>,
+        requirements: impl IntoIterator<Item = PredicateSemanticSummary<I>>,
+        guarantees: impl IntoIterator<Item = PredicateSemanticSummary<I>>,
     ) -> Self {
         let requirements = sorted_unique_shared_slice(requirements);
         let guarantees = sorted_unique_shared_slice(guarantees);
@@ -302,18 +318,16 @@ impl CallablePhaseBehaviors {
     }
 
     /// Attaches conditional promises to the phase that executes the callable body.
-    pub fn with_execution_domains(
+    pub fn with_execution_promises(
         mut self,
-        domains: impl IntoIterator<
-            Item = crate::CallableExecutionDomain<crate::PredicateSemanticSummary>,
-        >,
+        promises: impl IntoIterator<Item = CallableExecutionPromise<I>>,
     ) -> Self {
         let body = self
             .deferred_execution
             .as_mut()
             .unwrap_or(&mut self.invocation);
 
-        Arc::make_mut(body).execution_domains = domains.into_iter().collect();
+        Arc::make_mut(body).execution_promises = sorted_unique_shared_slice(promises);
 
         self
     }
@@ -321,7 +335,7 @@ impl CallablePhaseBehaviors {
     /// Attaches implementation authority to the phase that executes the body.
     pub fn with_trusted_capabilities(
         mut self,
-        capabilities: impl IntoIterator<Item = TrustedCapabilityRequirement>,
+        capabilities: impl IntoIterator<Item = TrustedCapabilityRequirement<I>>,
     ) -> Self {
         let body = self
             .deferred_execution
@@ -336,7 +350,7 @@ impl CallablePhaseBehaviors {
     }
 
     /// Creates behavior for an immediately executing callable.
-    pub fn synchronous(invocation: CallablePhaseBehavior) -> Self {
+    pub fn synchronous(invocation: CallablePhaseBehavior<I>) -> Self {
         Self {
             invocation: Arc::new(invocation),
             deferred_execution: None,
@@ -345,8 +359,8 @@ impl CallablePhaseBehaviors {
 
     /// Creates behavior for lazy async invocation and deferred body execution.
     pub fn asynchronous(
-        invocation: CallablePhaseBehavior,
-        deferred_execution: CallablePhaseBehavior,
+        invocation: CallablePhaseBehavior<I>,
+        deferred_execution: CallablePhaseBehavior<I>,
     ) -> Self {
         Self {
             invocation: Arc::new(invocation),
@@ -355,7 +369,7 @@ impl CallablePhaseBehaviors {
     }
 
     /// Creates empty phase behavior with the supplied dependency templates.
-    pub fn empty(dependencies: CallableDependencyContracts) -> Self {
+    pub fn empty(dependencies: CallableDependencyContracts<I>) -> Self {
         let invocation = CallablePhaseBehavior::empty(dependencies.invocation());
 
         match dependencies.deferred_execution() {
@@ -367,7 +381,7 @@ impl CallablePhaseBehaviors {
     }
 
     /// Returns behavior incurred while invoking the callable.
-    pub fn invocation(&self) -> &CallablePhaseBehavior {
+    pub fn invocation(&self) -> &CallablePhaseBehavior<I> {
         &self.invocation
     }
 
@@ -406,18 +420,28 @@ impl CallablePhaseBehaviors {
     }
 
     /// Returns behavior retained until deferred async execution.
-    pub fn deferred_execution(&self) -> Option<&CallablePhaseBehavior> {
+    pub fn deferred_execution(&self) -> Option<&CallablePhaseBehavior<I>> {
         self.deferred_execution.as_deref()
     }
 
+    /// Returns the behavior of each phase in execution order.
+    pub fn phases(&self) -> impl Iterator<Item = &CallablePhaseBehavior<I>> {
+        std::iter::once(self.invocation()).chain(self.deferred_execution())
+    }
+
+    /// Whether any phase declares an execution property, with or without conditions.
+    pub fn promises_execution(&self) -> bool {
+        self.phases().any(|phase| !phase.execution_properties.is_empty() || !phase.execution_promises.is_empty())
+    }
+
     /// Replaces implicit receiver cleanup on the phase that executes the callable body.
-    pub fn with_receiver_cleanup(mut self, types: impl IntoIterator<Item = crate::TypeId>) -> Self {
+    pub fn with_receiver_cleanup(mut self, types: impl IntoIterator<Item = I::Ty>) -> Self {
         let body = self
             .deferred_execution
             .as_mut()
             .unwrap_or(&mut self.invocation);
 
-        Arc::make_mut(body).receiver_cleanup = sorted_unique_shared_slice(types);
+        Arc::make_mut(body).receiver_cleanup = sorted_unique_shared_slice(types.into_iter().map(ReceiverCleanup));
 
         self
     }
@@ -431,7 +455,7 @@ impl CallablePhaseBehaviors {
     }
 
     /// Returns portable dependency templates for both callable phases.
-    pub fn dependency_contracts(&self) -> CallableDependencyContracts {
+    pub fn dependency_contracts(&self) -> CallableDependencyContracts<I> {
         match self.deferred_execution() {
             Some(deferred) => CallableDependencyContracts::asynchronous(
                 self.invocation().dependency_contract(),
@@ -446,7 +470,7 @@ impl CallablePhaseBehaviors {
     /// Replaces both phase dependency templates when the execution shape matches.
     pub fn try_with_dependency_contracts(
         &self,
-        dependencies: CallableDependencyContracts,
+        dependencies: CallableDependencyContracts<I>,
     ) -> Option<Self> {
         // The updated value owns its Arc-backed phase snapshots independently of `self`.
         match (self.deferred_execution(), dependencies.deferred_execution()) {
