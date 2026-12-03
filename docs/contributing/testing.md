@@ -51,19 +51,23 @@ workflow:
 
 | Job                      | Work                                                                                        |
 |--------------------------|---------------------------------------------------------------------------------------------|
-| `build`                  | Builds `xtask-compiler`, `brayc` and `bray`, then the host standard library and runtime bundles |
+| `build`                  | Builds `xtask-compiler`, `brayc` and `bray`, then the host standard library and runtime bundles and the Rust host bootstrap |
 | `compiler-tests`         | Builds and runs the `bray-compilation` tests                                                |
-| `runtime-tests`          | Builds and runs the `bray-runtime` tests                                                    |
+| `runtime-tests`          | Builds and runs the `bray-runtime` tests against the bootstrap from `build`                 |
 | `runtime-artifact-smoke` | Runs the readiness audits and the runtime artifact smoke test                               |
 | `standard-library-api`   | Runs the standard library API and outcome tests                                             |
 | `native-execution`       | Runs the standard library Unicode, provider and interoperability audits, then native readiness |
 | `performance-corpus`     | Runs the performance corpus, nightly and manual runs only                                   |
 
-The last four jobs start when `build` on the same image finishes. They install its `xtask-compiler`, compiler tools and
-bundles instead of compiling the Rust workspace, and run in parallel. They run `xtask-compiler` directly from the same
-path with the same environment as `build`, so the bundles' input identities match and the tasks reuse the bundles.
-They set `BRAY_PREBUILT_COMPILER_TOOLS`, which makes tasks use the `brayc` and `bray` beside `xtask-compiler` instead
-of building them with Cargo.
+Every job except `compiler-tests` starts when `build` on the same image finishes, and they run in parallel. The last
+four jobs install its `xtask-compiler`, compiler tools and bundles instead of compiling the Rust workspace. They run
+`xtask-compiler` directly from the same path with the same environment as `build`, so the bundles' input identities
+match and the tasks reuse the bundles. They set `BRAY_PREBUILT_COMPILER_TOOLS`, which makes tasks use the `brayc` and
+`bray` beside `xtask-compiler` instead of building them with Cargo.
+
+`runtime-tests` still compiles the Rust runtime crate and its tests. It enables the `prebuilt-bootstrap` feature of
+`bray-runtime` instead of the default `bundled-bootstrap` feature, so its build script links the bootstrap from `build`
+rather than compiling the compiler as a build dependency and building the bootstrap again.
 
 The input identities also cover the system C and C++ tools of the runner image. While GitHub rolls out a new image
 version, `build` and a later job can run on different versions. That job then rebuilds the bundles it needs. The
