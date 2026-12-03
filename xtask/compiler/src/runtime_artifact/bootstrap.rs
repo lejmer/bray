@@ -44,17 +44,15 @@ impl BrayRuntimeComponent {
         }
     }
 
-    pub(super) fn implementation_path(
+    pub(super) fn artifact_path(
         self,
         output: &Path,
         target: NativeTarget,
+        kind: TargetOutputKind,
     ) -> std::path::PathBuf {
-        let name = TargetOutputName::for_native(
-            target.object_format(),
-            TargetOutputKind::PackageImplementation,
-        )
-        .file_name(self.product())
-        .expect("runtime implementation artifact name must be valid");
+        let name = TargetOutputName::for_native(target.object_format(), kind)
+            .file_name(self.product())
+            .expect("runtime artifact name must be valid");
 
         output.join(name)
     }
@@ -86,17 +84,13 @@ pub(super) fn cache_identity(
     for component in BrayRuntimeComponent::ALL {
         let (_, product) = selected_product(&graph, target, component)?;
 
-        for kind in [
-            TargetOutputKind::PackageInterface,
-            TargetOutputKind::PackageImplementation,
-        ] {
-            let name = TargetOutputName::for_native(target.object_format(), kind)
-                .file_name(product.identity().name())
-                .unwrap_or_else(|| unreachable!("package artifacts always have file names"));
+        for kind in product.outputs() {
+            // The static library is published under the name of its runtime archive.
+            if *kind == TargetOutputKind::StaticLibrary {
+                continue;
+            }
 
-            let path = output.join(name);
-
-            paths.push(path);
+            paths.push(component.artifact_path(output, target, *kind));
         }
     }
 
@@ -184,7 +178,11 @@ fn complete_rust_host_archive(
         .expect("bootstrap archive must have an output directory");
 
     let owned = bray_package_interface::PackageArtifactInput::file(
-        BrayRuntimeComponent::Bootstrap.implementation_path(components, target),
+        BrayRuntimeComponent::Bootstrap.artifact_path(
+            components,
+            target,
+            TargetOutputKind::PackageImplementation,
+        ),
         None,
     )
     .load_implementation()
@@ -551,17 +549,17 @@ fn publish_outputs(
 
         let destination = match kind {
             TargetOutputKind::StaticLibrary => archive_destination.to_path_buf(),
-            TargetOutputKind::PackageInterface | TargetOutputKind::PackageImplementation => {
-                archive_destination
-                    .parent()
-                    .unwrap_or_else(|| Path::new(""))
-                    .join(
-                        artifact
-                            .path()
-                            .file_name()
-                            .ok_or_else(|| "bootstrap output has no file name".to_owned())?,
-                    )
-            }
+            TargetOutputKind::PackageInterface
+            | TargetOutputKind::PackageImplementation
+            | TargetOutputKind::PackageNativeImplementation => archive_destination
+                .parent()
+                .unwrap_or_else(|| Path::new(""))
+                .join(
+                    artifact
+                        .path()
+                        .file_name()
+                        .ok_or_else(|| "bootstrap output has no file name".to_owned())?,
+                ),
             unsupported => {
                 return Err(format!(
                     "bootstrap manifest requests unsupported output {unsupported:?}"

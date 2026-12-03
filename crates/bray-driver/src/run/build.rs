@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use bray_compilation::ProductEmissionInputs;
 use bray_diagnostics::{
@@ -11,6 +12,7 @@ use bray_emitter::{
     ArtifactKind, ArtifactRequirement, EmissionRequest, EmissionStatus, ProductBuildIdentity,
     ProductBuildIdentityPart, ReplacementPolicy, RequestedArtifact, RequestedArtifactDestination,
 };
+use bray_linker::NativeExternalToolHost;
 use bray_symbols::{ProductIdentity, ProductKind};
 use bray_target::{TargetOutputDescription, TargetOutputKind};
 use bray_tooling::{
@@ -132,6 +134,7 @@ pub fn run_build_request(
             native_target,
             configuration.linker_map_output().cloned(),
             configuration.output_root(),
+            Arc::new(NativeExternalToolHost::default()),
         ) {
             Ok(linker) => Some(linker),
             Err(error) => {

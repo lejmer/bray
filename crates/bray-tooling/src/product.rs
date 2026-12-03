@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 #[cfg(feature = "compiler")]
-use std::{env, ffi::OsString, num::NonZeroUsize, sync::Arc};
+use std::{env, ffi::OsString, sync::Arc};
 
 #[cfg(feature = "compiler")]
 use bray_codegen::{CodegenFailure, codegen_failure_diagnostic};
@@ -18,8 +18,8 @@ use bray_diagnostics::{
 };
 #[cfg(feature = "compiler")]
 use bray_linker::{
-    ExternalToolHost, ExternalToolProcessBudget, Linker, LinkerDriver, LinkerDriverIdentity,
-    LinkerDriverKind, LinkerTargetIdentity, LlvmArchiveDriver, NativeExternalToolHost,
+    ExternalToolHost, Linker, LinkerDriver, LinkerDriverIdentity, LinkerDriverKind,
+    LinkerTargetIdentity, LlvmArchiveDriver,
     SystemLinkerConfiguration, SystemLinkerDriver, SystemLinkerFamily,
 };
 use bray_package_interface::{
@@ -197,13 +197,10 @@ pub fn native_linker(
     target: NativeTarget,
     map_output: Option<bray_linker::SystemLinkerMapOutput>,
     compiler_state_root: &Path,
+    host: Arc<dyn ExternalToolHost>,
 ) -> Result<NativeLinker, NativeLinkerBuildError> {
     let archive =
         llvm_tool_path(DiagnosticLlvmToolRole::Archiver).map_err(NativeLinkerBuildError::Tool)?;
-
-    let host = Arc::new(NativeExternalToolHost::new(ExternalToolProcessBudget::new(
-        NonZeroUsize::MIN,
-    )));
 
     let llvm_toolchain = bray_codegen_llvm::LlvmCodeGenerator::llvm_toolchain_identity();
 
@@ -216,7 +213,7 @@ pub fn native_linker(
         archive,
         [],
         None,
-        Arc::clone(&host) as Arc<dyn ExternalToolHost>,
+        Arc::clone(&host),
     )
     .unwrap_or_else(|cause| panic!("fixed native ArchiveDriver construction failed: {cause:?}"));
 
@@ -265,7 +262,7 @@ pub fn native_linker(
         let system = SystemLinkerDriver::try_new(
             system_identity,
             configuration,
-            Arc::clone(&host) as Arc<dyn ExternalToolHost>,
+            host,
         )
         .unwrap_or_else(|cause| panic!("fixed native SystemDriver construction failed: {cause:?}"));
 

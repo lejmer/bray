@@ -5,37 +5,6 @@ using std.task;
 using std.testing;
 using std.thread;
 
-internal async func increment_with_compare_exchange(pos counter: &std.atomic.Atomic<u32>, pos iterations: u32)
-{
-    let mut remaining: u32 = iterations;
-
-    while remaining > 0
-    {
-        let mut committed: bool = false;
-
-        while !committed
-        {
-            let observed: u32 = counter.load(order = std.atomic.LoadOrder.Acquire);
-
-            let exchange = counter.compare_exchange_weak(
-                observed,
-                observed + 1,
-                order = std.atomic.CompareExchangeOrder.AcquireReleaseAcquire,
-            );
-
-            committed = exchange.1;
-
-            if !committed
-            {
-                await std.task.yield_now();
-            }
-        }
-
-        remaining -= 1;
-        await std.task.yield_now();
-    }
-}
-
 internal func wait_for_atomic_change(pos state: (&std.atomic.Atomic<u32>, &std.atomic.Atomic<u32>))
 {
     let (value, ready) = state;
@@ -195,21 +164,4 @@ func concurrency_model_atomic_wait_observes_notification()
 
     std.testing.assert_completed<unit>(waiting.join());
     std.testing.assert_completed<unit>(publishing.join());
-}
-
-@test
-async func concurrency_stress_atomic_compare_exchange_serializes_contended_updates()
-{
-    let counter: std.atomic.Atomic<u32> = std.atomic.Atomic<u32>(0);
-    let first: Task<unit> = increment_with_compare_exchange(&counter, iterations = 64).start();
-    let second: Task<unit> = increment_with_compare_exchange(&counter, iterations = 64).start();
-    let third: Task<unit> = increment_with_compare_exchange(&counter, iterations = 64).start();
-    let fourth: Task<unit> = increment_with_compare_exchange(&counter, iterations = 64).start();
-
-    try await first.join();
-    try await second.join();
-    try await third.join();
-    try await fourth.join();
-
-    assert(counter.load(order = std.atomic.LoadOrder.Acquire) == 256);
 }

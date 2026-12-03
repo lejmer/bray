@@ -8,7 +8,7 @@ use bray_native_artifact::{
 };
 use bray_runtime_interface::RuntimeArtifactPurpose;
 use bray_symbols::{NativeLinkKind, NativeLinkRequirement};
-use bray_target::NativeTarget;
+use bray_target::{NativeTarget, TargetOutputKind};
 use sha2::{Digest, Sha256};
 
 use super::command::{
@@ -80,7 +80,7 @@ pub(super) fn publish(
                     .find(|owner| owner.archive_kind() == component.kind)
                 {
                     collect_package(
-                        owner.implementation_path(output, target).as_path(),
+                        owner.artifact_path(output, target, TargetOutputKind::PackageImplementation).as_path(),
                         target,
                         &native_links,
                         &bundled_libraries,

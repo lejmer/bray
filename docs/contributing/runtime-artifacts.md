@@ -72,6 +72,16 @@ The release build of the `examples/hello_world` source may be at most 5% larger 
 [performance corpus](performance.md#run-in-ci). The smoke test builds that peer with the pinned `rustc`, prints both
 sizes and fails when the Bray executable exceeds the bound. CI runs this check on every pull request.
 
+### Test threaded code
+
+The smoke test also runs a Bray program whose threads take turns. A controller lets one thread run at a time and can
+switch to another one before every atomic operation and wait. A seed decides every switch, so a program gives the same
+result for a seed every time. The program, the standard library and the runtime all run under the controller.
+
+The test runs 200 seeds and reports the first one that fails. Set `BRAY_THREAD_SEED` to that number to repeat the run
+with the retained executable. Add cases to `xtask/fixtures/native-execution/thread-schedules.bray` instead of writing
+tests that depend on timing. The controller does not simulate memory reordering.
+
 ## Understand component packaging
 
 The catalog separates the Bray bootstrap and observation implementations from the remaining host, callback, scheduler,

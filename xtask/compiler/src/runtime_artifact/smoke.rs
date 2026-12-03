@@ -150,6 +150,10 @@ pub(super) fn smoke_test(
         super::execution::smoke_test(package, target, directory)
     })?;
 
+    xtask::progress::run("Running thread schedule smoke tests", || {
+        super::schedule::smoke_test(package, target, directory)
+    })?;
+
     xtask::progress::run("Running synchronous smoke tests", || {
         super::synchronous::smoke_test(package, target, directory)
     })?;
@@ -173,7 +177,7 @@ pub(super) fn add_package_dependencies(
         .into_iter()
         .map(|component| {
             bray_package_interface::PackageArtifactInput::file(
-                component.implementation_path(output, target),
+                component.artifact_path(output, target, TargetOutputKind::PackageImplementation),
                 None,
             )
             .load_implementation()

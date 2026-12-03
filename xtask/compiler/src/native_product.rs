@@ -1,5 +1,6 @@
 use std::path::Path;
 use std::process::Command;
+use std::sync::Arc;
 
 use bray_compilation::{BuildConfiguration, Compilation, ProductEmissionInputs, SelectedTarget};
 use bray_emitter::{
@@ -7,7 +8,7 @@ use bray_emitter::{
     ManagedFilesystemDestination, ManagedOutputDirectory, ReplacementPolicy, RequestedArtifact,
     RequestedArtifactDestination,
 };
-use bray_linker::LinkSearchPath;
+use bray_linker::{ExternalToolHost, LinkSearchPath, NativeExternalToolHost};
 use bray_symbols::{ProductIdentity, ProductKind};
 use bray_target::{NativeTarget, TargetOutputDescription, TargetOutputKind};
 use bray_tooling::{load_runtime_artifact, native_linker};
@@ -83,7 +84,33 @@ pub(crate) fn emit_executable_with_configuration(
         map_output,
         configuration,
         ProductKind::Executable,
+        Arc::new(NativeExternalToolHost::default()),
     )
+}
+
+/// Emits a release executable whose native tools run through the given host.
+pub(crate) fn emit_executable_through(
+    host: Arc<dyn ExternalToolHost>,
+    compilation: &Compilation,
+    product: ProductIdentity,
+    target: NativeTarget,
+    runtime: &Path,
+    output: &Path,
+    additional_search_paths: impl IntoIterator<Item = LinkSearchPath>,
+) -> Result<(), String> {
+    emit_with_configuration(
+        compilation,
+        product,
+        target,
+        runtime,
+        output,
+        additional_search_paths,
+        None,
+        BuildConfiguration::Release,
+        ProductKind::Executable,
+        host,
+    )
+    .map(|_| ())
 }
 
 pub(crate) fn emit_library(
@@ -103,6 +130,7 @@ pub(crate) fn emit_library(
         None,
         BuildConfiguration::Release,
         ProductKind::Library,
+        Arc::new(NativeExternalToolHost::default()),
     )
     .map(|_| ())
 }
@@ -121,6 +149,7 @@ fn emit_with_configuration(
     map_output: Option<bray_linker::SystemLinkerMapOutput>,
     configuration: BuildConfiguration,
     kind: ProductKind,
+    host: Arc<dyn ExternalToolHost>,
 ) -> Result<bray_compilation::NativeProductPlan, String> {
     let (linked, artifact, output_kind) = match kind {
         ProductKind::Library => (
@@ -139,7 +168,7 @@ fn emit_with_configuration(
     let selected = SelectedTarget::for_native(target);
     let destination = managed_destination(output)?;
 
-    let linker = native_linker(target, map_output, destination.root()).map_err(|error| {
+    let linker = native_linker(target, map_output, destination.root(), host).map_err(|error| {
         format!(
             "native linker is unavailable for {}: {error:?}",
             target.as_str()

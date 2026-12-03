@@ -733,7 +733,6 @@ mod tests {
                 "api-parallel",
                 "api-filtered",
                 "concurrency-model",
-                "concurrency-stress",
                 "no-build",
             ] {
                 super::super::native::api_selection(&catalog, plan)

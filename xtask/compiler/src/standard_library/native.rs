@@ -412,7 +412,6 @@ fn audit_api(
         test_batch_plan("api-parallel", std::iter::empty::<&str>(), 2, Some(5000))?,
         test_batch_plan("api-filtered", ["standard_output"], 2, Some(1000))?,
         test_batch_plan("concurrency-model", ["concurrency_model_"], 2, Some(5000))?,
-        test_batch_plan("concurrency-stress", ["concurrency_stress_"], 2, Some(5000))?,
     ])?;
 
     let output = run_test_batch(
@@ -478,13 +477,6 @@ pub(super) fn api_selection<'catalog>(
             "bray.standard_library_tests.sync.concurrency_model_failed_once_initialization_can_be_retried",
             "bray.standard_library_tests.sync.concurrency_model_reader_writer_lock_admits_a_pending_writer_before_later_readers",
             "bray.standard_library_tests.thread.concurrency_model_native_thread_identity_and_exact_thread_cleanup_are_observable",
-        ],
-        "concurrency-stress" => &[
-            "bray.standard_library_tests.atomic.concurrency_stress_atomic_compare_exchange_serializes_contended_updates",
-            "bray.standard_library_tests.channel.concurrency_stress_contended_producers_preserve_each_senders_commit_order",
-            "bray.standard_library_tests.sync.concurrency_stress_mutex_contention_and_panic_cleanup_preserve_progress",
-            "bray.standard_library_tests.sync.concurrency_stress_barrier_reuses_its_generation_across_contended_rounds",
-            "bray.standard_library_tests.thread.concurrency_stress_native_thread_cancellation_reaches_a_checkpoint",
         ],
         _ => panic!("validated API request must name a known plan: {plan}"),
     };
