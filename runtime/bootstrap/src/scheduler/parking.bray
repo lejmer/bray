@@ -102,8 +102,9 @@ trusted internal func register_parking(pos owner: &Reference) -> u32
         group += 1;
     }
 
-    // Both committed broadcasts are still being acknowledged. Recheck work
-    // immediately. No new waiter may clear either outstanding signal.
+    // Both committed broadcasts are still being acknowledged, and no new waiter
+    // may clear either outstanding signal. Parking waits for the first group to
+    // drain, so the woken consumers can run.
     return 2;
 }
 
@@ -119,20 +120,26 @@ trusted internal func withdraw_parking(pos owner: &Reference, pos group: u32)
     }
 
     let value = trusted domain(owner);
-    let mut guard = trusted lock(value);
-    let state = trusted guard.get();
     let index = group as usize;
 
-    if state.waiters[index] == 0
+    let drained =
     {
-        trusted core.target.abort();
-    }
+        let mut guard = trusted lock(value);
+        let state = trusted guard.get();
 
-    state.waiters[index] -= 1;
+        if state.waiters[index] == 0
+        {
+            trusted core.target.abort();
+        }
 
-    if state.waiters[index] == 0
+        state.waiters[index] -= 1;
+
+        yield state.waiters[index] == 0 && core.atomic.exchange<u32, 4>(&value.signals[index], 0) != 0;
+    };
+
+    if drained && index == 0
     {
-        core.atomic.store<u32, 4>(&value.signals[index], 0);
+        core.atomic.notify_all<u32>(&value.signals[0]);
     }
 }
 
@@ -160,13 +167,13 @@ trusted internal func park_reference(pos owner: &Reference, pos group: u32, pos 
     ensures(trusted retained(owner = owner))
     requires(blocking_execution())
 {
+    let value = trusted domain(owner);
 
     if group == 2
     {
+        trusted internal std.atomic.platform_wait_word_for(&value.signals[0], 1, milliseconds);
         return;
     }
-
-    let value = trusted domain(owner);
 
     trusted internal std.atomic.platform_wait_word_for(&value.signals[group as usize], 0, milliseconds);
 }
