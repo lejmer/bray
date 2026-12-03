@@ -31,8 +31,8 @@ use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableInstanceId,
     CallablePhaseBehaviors, ConstantTermId, DependencyContractTemplateId, ExactSymbolId,
     GenericOwnerId, GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey,
-    SemanticDecoder, SemanticSymbol, SemanticValue, StaticReferenceId, StaticReferenceSelection,
-    SymbolIds, SymbolOrdinal, TraitApplicationId, TraitConstraintDispatch, TypeId,
+    SemanticDecoder, SemanticSymbol, SemanticValue, StaticReferenceId, SymbolIds, SymbolOrdinal,
+    TraitApplicationId, TraitConstraintDispatch, TypeId,
 };
 
 use crate::implementation::map_wire_error;
@@ -705,10 +705,6 @@ impl<R: InterfaceSymbolResolver> SemanticDecoder<SymbolIds> for Decoder<'_, '_, 
     fn static_reference(&mut self) -> Result<StaticReferenceId, Self::Error> {
         Err(self.invalid())
     }
-
-    fn static_selection(&mut self) -> Result<StaticReferenceSelection, Self::Error> {
-        Err(self.invalid())
-    }
 }
 
 impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
@@ -1156,8 +1152,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn call(&mut self) -> Result<MirCall, ExecutableTemplateDecodeError> {
         let cleanup = read_bool(&mut self.reader)?;
 
-        let invocation = crate::tag::WireTag::from_wire(read_u32(&mut self.reader)?)
-            .ok_or(ExecutableTemplateDecodeError::Malformed)?;
+        let invocation = SemanticValue::decode(self)?;
 
         let target = match read_u32(&mut self.reader)? {
             5 => MirCallTarget::Lifecycle {
@@ -2516,12 +2511,12 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     witnesses.push(self.implementation()?);
                 }
 
-                let reference = bray_symbols::StaticReferenceSelection::open(
-                    bray_symbols::StaticInstanceTemplateId::new(declaration),
+                let reference = bray_symbols::StaticReferenceSelection::open(bray_symbols::StaticInstanceKey::new(
+                    declaration,
                     substitution,
                     witnesses,
                     self.target.clone(),
-                );
+                ));
 
                 Ok(if tag == 8 {
                     MirStorageKind::Static(reference)

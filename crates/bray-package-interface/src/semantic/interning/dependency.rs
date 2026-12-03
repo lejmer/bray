@@ -14,24 +14,6 @@ use super::common::resolve;
 use super::{InterfaceSemanticInternError, InterfaceSymbolResolver, InternState};
 
 impl InternState<'_> {
-    fn convert_captured_static(&self, root: &crate::InterfaceStaticReference, symbols: &impl InterfaceSymbolResolver)
-        -> Result<bray_symbols::StaticReferenceSelection, Option<InterfaceSemanticInternError>>
-    {
-        let declaration = resolve::<bray_symbols::StaticSymbolId>(symbols, &root.declaration).map_err(Some)?;
-        let substitution = self.substitution_id(root.substitution).ok_or(None)?;
-
-        let witnesses = root.selected_witnesses.iter().map(|witness| self.implementation_instance_id(*witness).ok_or(None))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let template = bray_symbols::StaticInstanceTemplateId::new(declaration);
-
-        Ok(if root.closed {
-            bray_symbols::StaticReferenceSelection::Closed(bray_symbols::StaticInstanceKey::new(template, substitution, witnesses, root.target.clone()))
-        } else {
-            bray_symbols::StaticReferenceSelection::open(template, substitution, witnesses, root.target.clone())
-        })
-    }
-
     pub(super) fn intern_dependency_contracts(
         &mut self,
         semantics: &InterfaceSemantics,
@@ -132,13 +114,9 @@ impl<R: InterfaceSymbolResolver> IdMap<InterfaceIds, SymbolIds> for InternMap<'_
     }
 
     fn static_reference(&mut self, id: &InterfaceStaticReference) -> InternResult<StaticReferenceId> {
-        let reference = self.static_selection(id)?;
+        let reference = id.map_ids(self)?;
 
         self.state.store.intern_static_reference(reference).map_err(|error| Some(error.into()))
-    }
-
-    fn static_selection(&mut self, id: &InterfaceStaticReference) -> InternResult<bray_symbols::StaticReferenceSelection> {
-        self.state.convert_captured_static(id, self.symbols)
     }
 }
 

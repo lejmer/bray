@@ -217,7 +217,7 @@ pub enum ConstantValueKind<I: SemanticIds = SymbolIds> {
     String(Arc<str>),
     /// A shared address of one selected static instance in a static initializer.
     #[semantic(tag = 8)]
-    StaticAddress(I::StaticSelection),
+    StaticAddress(crate::StaticReferenceSelection<I>),
     /// A shared immutable observation used during evaluation, never materialized as stored data.
     #[semantic(tag = 9)]
     Borrowed(I::ConstantValue),

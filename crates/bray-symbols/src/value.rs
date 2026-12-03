@@ -51,7 +51,7 @@ pub use id::{
 pub use store::SemanticValueStore;
 pub use traversal::{
     IdMap, SemanticDecoder, SemanticFamily, SemanticId, SemanticIds, SemanticValue,
-    SemanticVisitor, SymbolIds, UncheckedIds,
+    SemanticReference, SemanticVisitor, SymbolIds, UncheckedIds,
 };
 pub use substitution::{
     GenericArgument, GenericArgumentKind, GenericBinding, GenericOwnerId, GenericSubstitutionData,

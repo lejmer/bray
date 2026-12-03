@@ -269,7 +269,7 @@ fn checked_runtime_default(
             let checked = template_record.template();
             let result = checked_template_result(owner, checked)?;
             let generic_context = imported_generic_context(context, owner, checked)?;
-            let behavior = imported_runtime_default_behavior(context, owner, checked, result)?;
+            let behavior = imported_runtime_default_behavior(context, checked, result)?;
             let diagnostics = template_diagnostics.merged(imported.diagnostics());
 
             Ok(DiagnosticResult::new(
@@ -351,20 +351,12 @@ fn imported_generic_context(
     owner: AnySymbolId,
     template: &CheckedTemplate,
 ) -> BindingQueryResult<RuntimeDefaultGenericContext> {
-    let imported = context
-        .imported_symbols()?
-        .ok_or(BindingQueryError::Binding(
-            BindingError::SymbolRecordUnavailable(owner),
-        ))?;
-
     let parameters = template
         .inputs()
         .iter()
         .filter_map(|input| match input.kind() {
-            bray_bound_tree::CheckedTemplateInputKind::GenericType(key)
-            | bray_bound_tree::CheckedTemplateInputKind::GenericConstant(key) => {
-                imported_template_symbol(context, imported, key)
-            }
+            bray_bound_tree::CheckedTemplateInputKind::GenericType(symbol)
+            | bray_bound_tree::CheckedTemplateInputKind::GenericConstant(symbol) => Some(*symbol),
             bray_bound_tree::CheckedTemplateInputKind::Receiver
             | bray_bound_tree::CheckedTemplateInputKind::Parameter(_)
             | bray_bound_tree::CheckedTemplateInputKind::PostconditionResult => None,
@@ -471,54 +463,16 @@ fn runtime_default_behavior(
 
 fn imported_runtime_default_behavior(
     context: &CompilationBindingContext<'_>,
-    owner: AnySymbolId,
     template: &CheckedTemplate,
     result: TypeId,
 ) -> BindingQueryResult<RuntimeDefaultBehavior> {
-    let imported = context
-        .imported_symbols()?
-        .ok_or(BindingQueryError::Binding(
-            BindingError::SymbolRecordUnavailable(owner),
-        ))?;
-
     let behavior = template.behavior();
-
-    let effects = behavior
-        .effects()
-        .iter()
-        .map(|requirement| {
-            let key = requirement.declaration();
-
-            let symbol = imported_template_symbol(context, imported, key)
-                .ok_or_else(|| missing_template_symbol(key))?;
-
-            Ok(bray_symbols::RuntimeDefaultEffectRequirement::new(symbol))
-        })
-        .collect::<BindingQueryResult<Vec<_>>>()?;
-
-    let capabilities = behavior
-        .capabilities()
-        .iter()
-        .map(|requirement| {
-            let key = requirement.declaration();
-
-            let symbol = imported_template_symbol(context, imported, key)
-                .ok_or_else(|| missing_template_symbol(key))?;
-
-            Ok(bray_symbols::RuntimeDefaultCapabilityRequirement::new(
-                symbol,
-            ))
-        })
-        .collect::<BindingQueryResult<Vec<_>>>()?;
 
     let trusted = behavior
         .trusted_obligations()
         .iter()
         .map(|requirement| {
-            let key = requirement.declaration();
-
-            let symbol = imported_template_symbol(context, imported, key)
-                .ok_or_else(|| missing_template_symbol(key))?;
+            let symbol = *requirement.declaration();
 
             let trusted = TrustedCapabilitySymbolId::try_from_any(symbol).ok_or_else(|| {
                 binding_contract(
@@ -538,24 +492,18 @@ fn imported_runtime_default_behavior(
 
     Ok(RuntimeDefaultBehavior::new(
         ownership,
-        effects,
-        capabilities,
+        behavior
+            .effects()
+            .iter()
+            .map(|effect| bray_symbols::RuntimeDefaultEffectRequirement::new(*effect.declaration())),
+        behavior.capabilities().iter().map(|capability| {
+            bray_symbols::RuntimeDefaultCapabilityRequirement::new(*capability.declaration())
+        }),
         trusted,
         behavior.lifecycle_obligations().iter().copied(),
         behavior.dependency_contract(),
         behavior.result_dependencies(),
     ))
-}
-
-fn imported_template_symbol(
-    context: &CompilationBindingContext<'_>,
-    imported: &bray_symbols::ImportedSymbolSkeleton,
-    key: &bray_symbols::SymbolKey,
-) -> Option<AnySymbolId> {
-    match key.data() {
-        bray_symbols::SymbolKeyData::External(key) => imported.symbol_by_external_key(key),
-        _ => context.symbols().symbol_for_key(key),
-    }
 }
 
 fn runtime_default_ownership(
@@ -636,26 +584,14 @@ fn duplicate_generic_parameter(
     )
 }
 
-fn missing_template_symbol(
-    key: &bray_symbols::SymbolKey,
-) -> BindingQueryError<crate::fact::FactQueryError> {
-    // The failure owns the Arc-backed symbol key independently of the imported template.
-    binding_contract(
-        crate::compilation::SemanticQueryContext::SymbolKey(key.clone()),
-        crate::compilation::SemanticQueryViolation::Missing(
-            crate::compilation::SemanticDataKind::Symbol,
-        ),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
     use bray_symbols::{
-        BorrowKind, CallableParameterDefaultValue, DependencyRequirementKind,
-        RuntimeDefaultOwnership, RuntimeDefaultProviderInput, RuntimeDefaultTemplateReference,
-        StructFieldDefaultValue, SymbolOrigin, UnionPayloadDefaultValue,
+        BorrowKind, CallableParameterDefaultValue, DependencyRequirementKind, RuntimeDefaultOwnership,
+        RuntimeDefaultProviderInput, RuntimeDefaultTemplateReference, StructFieldDefaultValue,
+        SymbolOrigin, UnionPayloadDefaultValue,
     };
 
     use super::super::super::test_support::assert_parameter_dependency_contract;

@@ -2,6 +2,9 @@
 
 #![forbid(unsafe_code)]
 
+// rust-style: allow(non-thin-lib-root, reason = "derived semantic values name this crate by its own name, here and in other crates")
+extern crate self as bray_symbols;
+
 mod allocator;
 mod availability;
 mod build;
@@ -84,7 +87,7 @@ pub use imported::{
     ImportedSymbolIdentityInput, ImportedSymbolRelationship, ImportedSymbolSkeleton,
     ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput,
 };
-pub use interface::{ImportedInterfaceId, InterfaceSupportEntityId, InterfaceSymbolId};
+pub use interface::{ImportedInterfaceId, InterfaceSymbolId};
 pub use key::{
     ModulePathKey, PackageIdentity, SymbolKey, SymbolKeyData, SymbolOrdinal, SymbolRootKey,
     SynthesizedSymbolKey, SynthesizedSymbolRole,
@@ -154,15 +157,15 @@ pub use semantic::{
     DeclaredUnionStorageVariant, DeclaredUnionTag, DirectiveArgumentName,
     DirectiveArgumentTemplate, DirectiveAttachment, DirectiveKind, DirectiveSurface,
     DirectiveTemplate, EXECUTION_CONDITION_WORK_LIMIT, ErrorCallableParameterDefault,
-    ErrorConstantDefinition, ErrorPredicateDefinition, ErrorStructFieldDefault,
-    ErrorUnionPayloadDefault, ExecutionProofFailure, ExecutionProofKey, ExecutionProperty,
-    ForeignCallableContract, ForeignCallableDirection, ForeignStaticContract,
-    GenericArgumentTemplate, GenericConstParameterDeclaredTypeQuery,
-    GenericConstraintObligationKey, GenericConstraintSatisfactionQuery, GenericConstraintSet,
-    GenericConstraintTemplate, GenericConstraintsQuery, GenericDeclarationTemplate,
-    GenericDeclarationTemplateQuery, GenericTypeConstraintsQuery, ImplementationAmbiguity,
-    ImplementationAmbiguityError, ImplementationCandidate, ImplementationCandidateError,
-    ImplementationCandidateSet, ImplementationCandidateSetError, ImplementationCandidateSetQuery,
+    ErrorConstantDefinition, ErrorStructFieldDefault, ErrorUnionPayloadDefault,
+    ExecutionProofFailure, ExecutionProofKey, ExecutionProperty, ForeignCallableContract,
+    ForeignCallableDirection, ForeignStaticContract, GenericArgumentTemplate,
+    GenericConstParameterDeclaredTypeQuery, GenericConstraintObligationKey,
+    GenericConstraintSatisfactionQuery, GenericConstraintSet, GenericConstraintTemplate,
+    GenericConstraintsQuery, GenericDeclarationTemplate, GenericDeclarationTemplateQuery,
+    GenericTypeConstraintsQuery, ImplementationAmbiguity, ImplementationAmbiguityError,
+    ImplementationCandidate, ImplementationCandidateError, ImplementationCandidateSet,
+    ImplementationCandidateSetError, ImplementationCandidateSetQuery,
     ImplementationCoherenceDomainKey, ImplementationCoherenceEvidence,
     ImplementationCoherenceEvidenceError, ImplementationCoherenceKey,
     ImplementationCoherenceParticipant, ImplementationCoherenceQuery, ImplementationHeadTemplate,
@@ -176,7 +179,7 @@ pub use semantic::{
     ModuleSurfaceQuery, ModuleUsing, NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding,
     NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence, NeverCancelSymbolCompletion,
     OverloadArmTemplate, OverloadSignatureTemplate, ParticipatingImplementation,
-    PredicateDefinition, PredicateDefinitionQuery, PredicateDefinitionState, PredicateDomain,
+    PredicateDefinitionQuery, PredicateDefinitionState, PredicateDomain,
     PredicateParameterTemplate, PredicateSemanticSummary, PredicateSignatureTemplate,
     PredicateSignatureTemplateQuery, ProofOutcome, ReceiverMode, ReceiverParameterSignature,
     RuntimeDefaultBehavior, RuntimeDefaultCapabilityRequirement, RuntimeDefaultEffectRequirement,
@@ -225,7 +228,7 @@ pub use value::{
     IntegerConstant, IntegerSign, LifecycleObligationKind, NumericTruncation,
     PredicateInstanceData, RealConstantBits, IdMap, SelfTypeContext, SemanticDecoder,
     SemanticFamily, SemanticId, SemanticIds, SemanticValue, SemanticValueKind, SemanticValueStore,
-    SemanticValueStoreCreateError, SemanticVisitor, SymbolIds, UncheckedIds,
+    SemanticValueStoreCreateError, SemanticReference, SemanticVisitor, SymbolIds, UncheckedIds,
     SemanticValueStoreError, SemanticValueStoreId, TargetSizedIntegerType, TraitApplicationData,
     StaticReferenceId, TraitApplicationId, TypeData, TypeId,
 };

@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy,
-    PackageInterfaceExportBundle, ValidatedPackageInterface, encode_package_interface,
+    InterfaceLanguageRevision, InterfacePredicateDefinition, InterfaceProductIdentity,
+    InterfaceValidationPolicy, PackageInterfaceExportBundle, ValidatedPackageInterface,
+    encode_package_interface,
 };
-use bray_symbols::{PackageIdentity, ProductKind};
+use bray_symbols::{PackageIdentity, PredicateDefinitionState, ProductKind};
 use bray_testing::test_source_inputs;
 
 use crate::test_support::package_version;
@@ -14,9 +15,9 @@ use crate::{
 };
 
 use super::fixtures::{
-    compilation, compilation_from_sources, compilation_from_sources_for_product_with_platform_services_and_worker_budget,
-    execution_bundle_dependency, execution_consumer, execution_dependency, export,
-    with_execution,
+    compilation, compilation_from_sources,
+    compilation_from_sources_for_product_with_platform_services_and_worker_budget,
+    execution_bundle_dependency, execution_consumer, execution_dependency, export, with_execution,
 };
 
 #[test]
@@ -920,10 +921,12 @@ fn imported_predicate_meanings_reject_a_callable_result_as_a_parameter() {
 
     for corrupt in [false, true] {
         let predicates = source.predicate_definitions().iter().map(|predicate| {
-            if corrupt {
-                predicate.clone().with_condition(Some(result))
-            } else {
-                predicate.clone()
+            match predicate.state() {
+                PredicateDefinitionState::Defined(summary) if corrupt => InterfacePredicateDefinition::new(
+                    predicate.signature().clone(),
+                    PredicateDefinitionState::Defined(summary.with_condition(Some(result), summary.domain())),
+                ),
+                _ => predicate.clone(),
             }
         });
 
@@ -965,7 +968,10 @@ fn generic_predicate_meanings_export_const_parameters() {
             .semantics()
             .predicate_definitions()
             .iter()
-            .any(|predicate| { predicate.condition().is_some() })
+            .any(|predicate| matches!(
+                predicate.state(),
+                PredicateDefinitionState::Defined(summary) if summary.condition().is_some()
+            ))
     );
 }
 

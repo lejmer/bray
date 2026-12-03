@@ -499,9 +499,7 @@ fn imported_finalizer_success_requires_its_certified_guarded_domain() {
 
 #[test]
 fn imported_union_cleanup_retains_members_without_exported_field_identities() {
-    use bray_package_interface::{
-        InterfaceStorageMember, InterfaceStorageShape, InterfaceUnionStorageVariant,
-    };
+    use bray_symbols::{DeclaredStorageShape, DeclaredUnionStorageMember, DeclaredUnionStorageVariant};
 
     let provider = compilation(
         r#"
@@ -580,32 +578,29 @@ fn imported_union_cleanup_retains_members_without_exported_field_identities() {
         .type_representations()
         .iter()
         .map(|representation| {
-            let InterfaceStorageShape::Union(variants) = representation.storage() else {
+            let DeclaredStorageShape::Union(variants) = representation.storage() else {
                 return representation.clone();
             };
 
             let variants = variants
                 .iter()
                 .map(|variant| {
-                    InterfaceUnionStorageVariant::new(
-                        variant.variant().clone(),
+                    DeclaredUnionStorageVariant::new(
+                        variant.variant(),
                         variant.members().iter().enumerate().map(|(index, member)| {
-                            InterfaceStorageMember::new(
-                                if index == 0 {
-                                    member.field().cloned()
-                                } else {
-                                    None
-                                },
-                                member.ty(),
+                            DeclaredUnionStorageMember::new(
+                                (index == 0).then(|| member.field()).flatten(),
+                                *member.ty(),
                             )
                         }),
                     )
                 })
                 .collect::<Vec<_>>();
 
-            representation
-                .clone()
-                .with_storage(InterfaceStorageShape::Union(variants.into()))
+            bray_package_interface::InterfaceTypeRepresentation::with_storage(
+                representation.subject(),
+                DeclaredStorageShape::Union(variants.into()),
+            )
         })
         .collect::<Vec<_>>();
 
@@ -768,14 +763,15 @@ fn public_static_initializers_round_trip_as_checked_source_templates() {
 
     assert_eq!(
         semantics
-            .checked_templates()
+            .declaration_templates()
             .iter()
+            .map(|declaration| declaration.template())
             .filter(|template| { template.kind() == CheckedTemplateKind::ProductStaticInitializer })
             .count(),
         4
     );
 
-    assert!(semantics.checked_templates().iter().any(|template| {
+    assert!(semantics.declaration_templates().iter().map(|declaration| declaration.template()).any(|template| {
         template.nodes().iter().any(|node| {
             matches!(
                 node.operation(),
@@ -789,8 +785,9 @@ fn public_static_initializers_round_trip_as_checked_source_templates() {
 
     assert_eq!(
         semantics
-            .checked_templates()
+            .declaration_templates()
             .iter()
+            .map(|declaration| declaration.template())
             .filter(|template| {
                 template.kind() == CheckedTemplateKind::ThreadLocalStaticInitializer
             })
@@ -902,8 +899,9 @@ fn aggregate_static_initializers_export_for_source_independent_consumers() {
     assert!(
         bundle
             .semantics()
-            .checked_templates()
+            .declaration_templates()
             .iter()
+            .map(|declaration| declaration.template())
             .flat_map(|template| template.nodes())
             .any(|node| matches!(
                 node.operation(),

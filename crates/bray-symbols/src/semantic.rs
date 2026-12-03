@@ -71,8 +71,9 @@ pub use execution::{
 
 pub use execution::{
     CallableExecutionContract, CallableExecutionDomain, CallableExecutionEvidence,
-    CallableExecutionObligation, CallableExecutionOrigin, CallableExecutionPromise, CallableExecutionTarget,
-    EXECUTION_CONDITION_WORK_LIMIT, ExecutionProofFailure, ExecutionProofKey, ExecutionProperty,  check_execution_proof_dependencies,
+    CallableExecutionObligation, CallableExecutionOrigin, CallableExecutionPromise,
+    CallableExecutionTarget, EXECUTION_CONDITION_WORK_LIMIT, ExecutionProofFailure,
+    ExecutionProofKey, ExecutionProperty, check_execution_proof_dependencies,
 };
 pub use foreign::{
     ForeignCallableContract, ForeignCallableDirection, ForeignStaticContract, NativeLinkKind,
@@ -93,10 +94,9 @@ pub use implementation::{
 pub use module::{ModuleReExport, ModuleSurface, ModuleUsing};
 pub use predicate::{
     CallableContractClause, CallableContractClauseKind, CallableContractClauseValue,
-    CallableContractSet, CheckedConstraint, CheckedConstraintKind, ErrorPredicateDefinition,
-    GenericConstraintObligationKey, GenericConstraintSet, PredicateDefinition,
-    PredicateDefinitionState, PredicateDomain, PredicateSemanticSummary, ProofOutcome,
-    TraitConstraintDispatch, TrustedCapabilityRequirement,
+    CallableContractSet, CheckedConstraint, CheckedConstraintKind, GenericConstraintObligationKey,
+    GenericConstraintSet, PredicateDefinitionState, PredicateDomain, PredicateSemanticSummary,
+    ProofOutcome, TraitConstraintDispatch, TrustedCapabilityRequirement,
 };
 pub use representation::{
     DeclaredCopyContract, DeclaredLayoutMode, DeclaredStorageShape, DeclaredStructStorageMember,

@@ -1,10 +1,8 @@
-use bray_bound_tree::{CheckedTemplateKind, CheckedTemplateShortCircuitKind};
 use bray_runtime_interface::{ExecutionLaneRequirement, RuntimeCapability};
-use bray_symbols::{ReceiverMode, SymbolKind, SynthesizedSymbolRole};
+use bray_symbols::{SymbolKind, SynthesizedSymbolRole};
 
 use super::{
-    ExportedLookupKind, InterfacePredicateDefinitionState, InterfaceProductKind,
-    InterfaceSemanticRecordKind, SymbolRelationshipKind,
+    ExportedLookupKind, InterfaceProductKind, InterfaceSemanticRecordKind, SymbolRelationshipKind,
 };
 
 pub(crate) trait WireTag: Sized {
@@ -134,13 +132,6 @@ wire_tags!(SymbolKind {
     54 => SymbolKind::Static,
 });
 
-wire_tags!(ReceiverMode {
-    1 => ReceiverMode::Shared,
-    2 => ReceiverMode::Mutable,
-    3 => ReceiverMode::Consuming,
-    4 => ReceiverMode::ConsumingMutable,
-});
-
 wire_tags!(InterfaceSemanticRecordKind {
     1 => InterfaceSemanticRecordKind::GenericConstraint,
     2 => InterfaceSemanticRecordKind::CallableContracts,
@@ -174,40 +165,12 @@ wire_tags!(ExecutionLaneRequirement {
     3 => ExecutionLaneRequirement::MainThread,
 });
 
-wire_tags!(InterfacePredicateDefinitionState {
-    1 => InterfacePredicateDefinitionState::Defined,
-    2 => InterfacePredicateDefinitionState::Required,
-    3 => InterfacePredicateDefinitionState::OpaqueTrusted,
-});
-
-wire_tags!(CheckedTemplateKind {
-    1 => CheckedTemplateKind::RuntimeDefault,
-    2 => CheckedTemplateKind::ConstantDefinition,
-    3 => CheckedTemplateKind::PredicateDefinition,
-    4 => CheckedTemplateKind::GenericConstraint,
-    5 => CheckedTemplateKind::CallableContract,
-    6 => CheckedTemplateKind::ConstantCallableBody,
-    7 => CheckedTemplateKind::ProductStaticInitializer,
-    8 => CheckedTemplateKind::ThreadLocalStaticInitializer,
-});
-
-wire_tags!(CheckedTemplateShortCircuitKind {
-    1 => CheckedTemplateShortCircuitKind::And,
-    2 => CheckedTemplateShortCircuitKind::Or,
-});
-
-wire_tags!(bray_symbols::CallableInvocation {
-    1 => bray_symbols::CallableInvocation::Bray,
-    2 => bray_symbols::CallableInvocation::Native,
-});
-
 #[cfg(test)]
 mod tests {
-    use bray_bound_tree::{CheckedTemplateKind, CheckedTemplateShortCircuitKind};
     use bray_symbols::SymbolKind;
 
     use super::WireTag;
-    use crate::{InterfacePredicateDefinitionState, SymbolRelationshipKind};
+    use crate::SymbolRelationshipKind;
 
     #[test]
     fn symbol_kind_tags_are_exact_and_closed() {
@@ -235,63 +198,5 @@ mod tests {
 
         assert_eq!(SymbolRelationshipKind::from_wire(0), None);
         assert_eq!(SymbolRelationshipKind::from_wire(15), None);
-    }
-
-    #[test]
-    fn checked_template_tags_are_exact_and_closed() {
-        let kinds = [
-            CheckedTemplateKind::RuntimeDefault,
-            CheckedTemplateKind::ConstantDefinition,
-            CheckedTemplateKind::PredicateDefinition,
-            CheckedTemplateKind::GenericConstraint,
-            CheckedTemplateKind::CallableContract,
-            CheckedTemplateKind::ConstantCallableBody,
-            CheckedTemplateKind::ProductStaticInitializer,
-            CheckedTemplateKind::ThreadLocalStaticInitializer,
-        ];
-
-        for (index, kind) in kinds.into_iter().enumerate() {
-            let wire = index_u32(index + 1);
-
-            assert_eq!(CheckedTemplateKind::from_wire(wire), Some(kind));
-            assert_eq!(kind.to_wire(), wire);
-        }
-
-        assert_eq!(CheckedTemplateKind::from_wire(0), None);
-        assert_eq!(CheckedTemplateKind::from_wire(9), None);
-
-        assert_eq!(CheckedTemplateShortCircuitKind::And.to_wire(), 1);
-        assert_eq!(CheckedTemplateShortCircuitKind::Or.to_wire(), 2);
-        assert_eq!(CheckedTemplateShortCircuitKind::from_wire(3), None);
-    }
-
-    #[test]
-    fn predicate_definition_state_tags_are_exact_and_closed() {
-        let states = [
-            InterfacePredicateDefinitionState::Defined,
-            InterfacePredicateDefinitionState::Required,
-            InterfacePredicateDefinitionState::OpaqueTrusted,
-        ];
-
-        for (index, state) in states.into_iter().enumerate() {
-            let wire = index_u32(index + 1);
-
-            assert_eq!(
-                InterfacePredicateDefinitionState::from_wire(wire),
-                Some(state)
-            );
-
-            assert_eq!(state.to_wire(), wire);
-        }
-
-        assert_eq!(InterfacePredicateDefinitionState::from_wire(0), None);
-        assert_eq!(InterfacePredicateDefinitionState::from_wire(4), None);
-    }
-
-    fn index_u32(index: usize) -> u32 {
-        match u32::try_from(index) {
-            Ok(index) => index,
-            Err(_) => panic!("small test index must fit in u32"),
-        }
     }
 }

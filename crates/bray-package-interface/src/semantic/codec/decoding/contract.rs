@@ -1,10 +1,10 @@
 use super::common::validate_record_count;
-use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error, read_symbol_reference};
+use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error};
 use crate::semantic::codec::record::RecordTable;
 use crate::semantic::codec::traversal::decode_value;
-use crate::semantic::model::{InterfaceCallableContract, InterfaceConstraint, InterfaceSemantics};
+use crate::semantic::model::{InterfaceSemantics};
 use crate::wire::WireReader;
-use crate::{InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection};
+use crate::{InterfaceValidationError, ValidatedInterfaceSection};
 
 pub(super) struct ContractRecordTables<'bytes> {
     pub(super) dependencies: RecordTable<'bytes>,
@@ -38,51 +38,22 @@ pub(super) fn decode_contract_tables<'bytes>(
 
 pub(super) fn decode_contracts(
     section: ValidatedInterfaceSection<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
     semantics: &mut InterfaceSemantics,
 ) -> Result<(), InterfaceValidationError> {
     let tables = decode_contract_tables(section, context)?;
 
-    let dependencies = tables.dependencies.decode_all(context, |reader, context| {
-        decode_value(reader, limits, context)
-    })?;
+    let dependencies = tables.dependencies.decode_all(context, decode_value)?;
 
-    let constraints = tables.constraints.decode_all(context, |reader, context| {
-        decode_constraint(reader, limits, context)
-    })?;
+    let constraints = tables.constraints.decode_all(context, decode_value)?;
 
-    let callables = tables.callables.decode_all(context, |reader, context| {
-        decode_callable_contract(reader, limits, context)
-    })?;
+    let callables = tables.callables.decode_all(context, decode_value)?;
 
     semantics.dependency_contracts = dependencies.into();
     semantics.constraints = constraints.into();
     semantics.callable_contracts = callables.into();
 
     Ok(())
-}
-
-pub(super) fn decode_constraint(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceConstraint, InterfaceValidationError> {
-    Ok(InterfaceConstraint::new(
-        read_symbol_reference(reader, context)?,
-        decode_value(reader, limits, context)?,
-    ))
-}
-
-pub(super) fn decode_callable_contract(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceCallableContract, InterfaceValidationError> {
-    Ok(InterfaceCallableContract::new(
-        read_symbol_reference(reader, context)?,
-        decode_value(reader, limits, context)?,
-    ))
 }
 
 #[cfg(test)]
@@ -117,7 +88,7 @@ mod tests {
     fn decode(bytes: &[u8], limits: InterfaceValidationLimits) -> Result<InterfaceDependencyContract, InterfaceValidationError> {
         let mut reader = WireReader::new(bytes);
         let mut context = SemanticDecodeContext::new(limits);
-        let contract = decode_value(&mut reader, limits, &mut context)?;
+        let contract = decode_value(&mut reader, &mut context)?;
 
         reader.finish().map_err(map_wire_error)?;
 
@@ -312,7 +283,6 @@ mod tests {
 
                 crate::semantic::codec::traversal::decode_value::<PredicateSemanticSummary<crate::InterfaceIds>>(
                     &mut WireReader::new(&bytes),
-                    limits,
                     &mut SemanticDecodeContext::new(limits),
                 )
             };

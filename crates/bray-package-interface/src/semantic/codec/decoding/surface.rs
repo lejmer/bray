@@ -1,16 +1,13 @@
 use super::common::{decode_tag, validate_record_count};
 use crate::semantic::codec::coherence::coherence_record_indexes;
 use crate::semantic::codec::common::{
-    SemanticDecodeContext, map_wire_error, read_count, read_optional_u32, read_string,
-    read_symbol_reference, read_u32,
+    SemanticDecodeContext, map_wire_error, read_count, read_string, read_symbol_reference, read_u32,
 };
 use crate::semantic::codec::record::RecordTable;
 use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::model::{
-    InterfaceAbiDependency, InterfaceCoherenceRecord, InterfaceConstantValueId,
     InterfaceImplementationRecord, InterfaceRuntimeRequirement, InterfaceSemantics,
-    InterfaceSourceProvenance, InterfaceTargetPropertyDependency, InterfaceTraitApplicationId,
-    InterfaceTypeId,
+    InterfaceSourceProvenance,
 };
 use crate::tag::WireTag;
 use crate::wire::WireReader;
@@ -65,9 +62,7 @@ pub(super) fn decode_implementations(
             decode_implementation_record(reader, limits, context)
         })?;
 
-    let coherence = tables.coherence.decode_all(context, |reader, context| {
-        decode_coherence_record(reader, limits, context)
-    })?;
+    let coherence = tables.coherence.decode_all(context, decode_value)?;
 
     let coherence_by_implementation = coherence_record_indexes(&coherence).ok_or(
         crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type),
@@ -100,12 +95,7 @@ pub(super) fn decode_implementation_record(
     limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<DecodedImplementationRecord, InterfaceValidationError> {
-    let implementation = InterfaceImplementationRecord::new(
-        read_symbol_reference(reader, context)?,
-        InterfaceTypeId::new(read_u32(reader)?),
-        read_optional_u32(reader)?.map(InterfaceTraitApplicationId::new),
-    );
-
+    let implementation = decode_value(reader, context)?;
     let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
     let mut coherence = context.allocate_items(reader, count)?;
 
@@ -125,27 +115,6 @@ pub(super) fn decode_implementation_record(
     })
 }
 
-pub(super) fn decode_coherence_record(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceCoherenceRecord, InterfaceValidationError> {
-    let subject = InterfaceTypeId::new(read_u32(reader)?);
-    let trait_application = InterfaceTraitApplicationId::new(read_u32(reader)?);
-
-    let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-    let mut implementations = context.allocate_items(reader, count)?;
-
-    for _ in 0..count {
-        implementations.push(read_symbol_reference(reader, context)?);
-    }
-
-    Ok(InterfaceCoherenceRecord::new(
-        subject,
-        trait_application,
-        implementations,
-    ))
-}
 pub(super) struct TargetRecordTables<'bytes> {
     pub(super) targets: RecordTable<'bytes>,
     pub(super) abis: RecordTable<'bytes>,
@@ -180,8 +149,8 @@ pub(super) fn decode_target_dependencies(
 ) -> Result<(), InterfaceValidationError> {
     let tables = decode_target_tables(section, context)?;
 
-    let targets = tables.targets.decode_all(context, decode_target_record)?;
-    let abis = tables.abis.decode_all(context, decode_abi_record)?;
+    let targets = tables.targets.decode_all(context, decode_value)?;
+    let abis = tables.abis.decode_all(context, decode_value)?;
 
     let runtimes = tables.runtimes.decode_all(context, |reader, context| {
         decode_runtime_record(reader, limits, context)
@@ -192,27 +161,6 @@ pub(super) fn decode_target_dependencies(
     semantics.runtime_requirements = runtimes.into();
 
     Ok(())
-}
-
-pub(super) fn decode_target_record(
-    reader: &mut WireReader<'_>,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceTargetPropertyDependency, InterfaceValidationError> {
-    Ok(InterfaceTargetPropertyDependency::new(
-        read_symbol_reference(reader, context)?,
-        read_symbol_reference(reader, context)?,
-        InterfaceConstantValueId::new(read_u32(reader)?),
-    ))
-}
-
-pub(super) fn decode_abi_record(
-    reader: &mut WireReader<'_>,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceAbiDependency, InterfaceValidationError> {
-    Ok(InterfaceAbiDependency::new(
-        read_symbol_reference(reader, context)?,
-        decode_value(reader, context.limits(), context)?,
-    ))
 }
 
 pub(super) fn decode_runtime_record(

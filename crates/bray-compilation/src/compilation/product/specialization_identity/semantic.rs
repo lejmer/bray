@@ -1,7 +1,7 @@
 use bray_symbols::{
     CallableInstanceId, ConstantTermId, GenericSubstitutionId, ImplementationInstanceId,
-    ImplementationRequirementKey, SemanticValue, SemanticVisitor, StaticReferenceId,
-    StaticReferenceSelection, SymbolIds, TypeId,
+    ImplementationRequirementKey, SemanticValue, SemanticVisitor, StaticReferenceId, SymbolIds,
+    TypeId,
 };
 
 use super::encoding::StructuralValueEncoder;
@@ -89,11 +89,7 @@ impl SemanticVisitor<SymbolIds> for Encoder<'_, '_> {
     fn static_reference(&mut self, id: &StaticReferenceId) -> Result<(), FactQueryError> {
         let reference = self.values.static_reference(*id);
 
-        super::content::static_reference(self, &reference)
-    }
-
-    fn static_selection(&mut self, selection: &StaticReferenceSelection) -> Result<(), FactQueryError> {
-        super::content::static_reference(self, selection)
+        reference.visit(self)
     }
 
     fn set<T: SemanticValue<SymbolIds>>(&mut self, items: &[T]) -> Result<(), FactQueryError> {

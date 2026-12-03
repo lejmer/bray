@@ -9,8 +9,8 @@ use bray_package_interface::{
 };
 use bray_symbols::{
     AnySymbolId, ConstantDefinitionState, ImplementationCoherenceQuery, ImplementationSymbolId,
-    PredicateDefinition, PredicateDefinitionState, StaticInstanceTemplateQuery,
-    StaticStorageDuration, SymbolKind, SymbolQueryRequest,
+    PredicateDefinitionState, StaticInstanceTemplateQuery, StaticStorageDuration, SymbolKind,
+    SymbolQueryRequest,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -135,16 +135,7 @@ pub(super) fn export_constant_semantics(
         dependency_contract,
     )?;
 
-    push_declaration_template(
-        export,
-        symbol,
-        kind,
-        bray_symbols::SymbolOrdinal::new(0),
-        checked,
-        &mut semantics.checked_templates,
-        &mut semantics.declaration_templates,
-        &mut semantics.support_entities,
-    )
+    push_declaration_template(export, symbol, bray_symbols::SymbolOrdinal::new(0), checked, semantics)
 }
 
 pub(super) fn export_static_semantics(
@@ -201,16 +192,7 @@ pub(super) fn export_static_semantics(
         template.value().dependency_contract(),
     )?;
 
-    push_declaration_template(
-        export,
-        symbol,
-        kind,
-        bray_symbols::SymbolOrdinal::new(0),
-        checked,
-        &mut semantics.checked_templates,
-        &mut semantics.declaration_templates,
-        &mut semantics.support_entities,
-    )
+    push_declaration_template(export, symbol, bray_symbols::SymbolOrdinal::new(0), checked, semantics)
 }
 
 pub(super) fn incomplete_type() -> PackageInterfaceExportError {
@@ -223,7 +205,7 @@ pub(super) fn incomplete_type() -> PackageInterfaceExportError {
 pub(super) fn predicate_definition(
     binder: &CompilationBindingContext<'_>,
     symbol: AnySymbolId,
-) -> Result<Option<PredicateDefinitionState<PredicateDefinition>>, PackageInterfaceExportError> {
+) -> Result<Option<PredicateDefinitionState>, PackageInterfaceExportError> {
     let Some(predicate) = bray_symbols::PredicateDefinitionSymbolId::try_from_any(symbol) else {
         return Ok(None);
     };
@@ -237,6 +219,5 @@ pub(super) fn predicate_definition(
         return Err(incomplete(symbol));
     }
 
-    // The exported summary shares its immutable semantic arrays with the query.
-    Ok(Some(semantics.value().clone()))
+    Ok(Some(*semantics.value()))
 }

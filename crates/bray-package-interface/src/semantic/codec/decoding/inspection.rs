@@ -5,7 +5,7 @@ use crate::{
     ValidatedInterfaceSection,
 };
 
-use super::{bundle, contract, declaration, directory, support, surface, template, value};
+use super::{bundle, contract, declaration, directory, surface, template, value};
 
 pub(crate) fn decode_inspection_records(
     section: ValidatedInterfaceSection<'_>,
@@ -20,18 +20,18 @@ pub(crate) fn decode_inspection_records(
         InterfaceSectionTag::SemanticRecordDirectory => {
             inspect_semantic_directory(section, limits, &mut context)
         }
-        InterfaceSectionTag::SemanticTypes => inspect_types(section, limits, &mut context),
+        InterfaceSectionTag::SemanticTypes => inspect_types(section, &mut context),
         InterfaceSectionTag::Constants => {
-            inspect_constants(section, limits, &mut context, &mut decoded)
+            inspect_constants(section, &mut context, &mut decoded)
         }
         InterfaceSectionTag::Contracts => {
-            inspect_contracts(section, limits, &mut context, &mut decoded)
+            inspect_contracts(section, &mut context, &mut decoded)
         }
         InterfaceSectionTag::DeclarationSemantics => {
-            inspect_declarations(section, limits, &mut context, &mut decoded)
+            inspect_declarations(section, &mut context, &mut decoded)
         }
         InterfaceSectionTag::DeclarationTemplates => {
-            inspect_templates(section, limits, &mut context, &mut decoded)
+            inspect_templates(section, &mut context, &mut decoded)
         }
         InterfaceSectionTag::Implementations => {
             inspect_implementations(section, limits, &mut context, &mut decoded)
@@ -41,9 +41,6 @@ pub(crate) fn decode_inspection_records(
         }
         InterfaceSectionTag::SourceProvenance => {
             inspect_provenance(section, limits, &mut context, &mut decoded)
-        }
-        InterfaceSectionTag::SupportGraph => {
-            inspect_support_graph(section, limits, &mut context, &mut decoded)
         }
         InterfaceSectionTag::Strings
         | InterfaceSectionTag::PackageMetadata
@@ -71,10 +68,9 @@ fn inspect_semantic_directory(
 
 fn inspect_types(
     section: ValidatedInterfaceSection<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<Vec<InterfaceInspectionRecord>, InterfaceValidationError> {
-    let decoded = value::decode_types(section, limits, context)?;
+    let decoded = value::decode_types(section, context)?;
 
     Ok(vec![
         record(
@@ -102,11 +98,10 @@ fn inspect_types(
 
 fn inspect_constants(
     section: ValidatedInterfaceSection<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
     decoded: &mut InterfaceSemantics,
 ) -> Result<Vec<InterfaceInspectionRecord>, InterfaceValidationError> {
-    value::decode_constants(section, limits, context, decoded)?;
+    value::decode_constants(section, context, decoded)?;
 
     Ok(vec![
         record(
@@ -122,11 +117,10 @@ fn inspect_constants(
 
 fn inspect_contracts(
     section: ValidatedInterfaceSection<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
     decoded: &mut InterfaceSemantics,
 ) -> Result<Vec<InterfaceInspectionRecord>, InterfaceValidationError> {
-    contract::decode_contracts(section, limits, context, decoded)?;
+    contract::decode_contracts(section, context, decoded)?;
 
     Ok(vec![
         record(
@@ -146,11 +140,10 @@ fn inspect_contracts(
 
 fn inspect_declarations(
     section: ValidatedInterfaceSection<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
     decoded: &mut InterfaceSemantics,
 ) -> Result<Vec<InterfaceInspectionRecord>, InterfaceValidationError> {
-    declaration::decode_declarations(section, limits, context, decoded)?;
+    declaration::decode_declarations(section, context, decoded)?;
 
     Ok(vec![
         record(
@@ -178,22 +171,15 @@ fn inspect_declarations(
 
 fn inspect_templates(
     section: ValidatedInterfaceSection<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
     decoded: &mut InterfaceSemantics,
 ) -> Result<Vec<InterfaceInspectionRecord>, InterfaceValidationError> {
-    template::decode_templates(section, limits, context, decoded)?;
+    template::decode_templates(section, context, decoded)?;
 
-    Ok(vec![
-        record(
-            InterfaceInspectionRecordKind::CheckedTemplates,
-            decoded.checked_templates.len(),
-        ),
-        record(
-            InterfaceInspectionRecordKind::DeclarationTemplates,
-            decoded.declaration_templates.len(),
-        ),
-    ])
+    Ok(vec![record(
+        InterfaceInspectionRecordKind::DeclarationTemplates,
+        decoded.declaration_templates.len(),
+    )])
 }
 
 fn inspect_implementations(
@@ -251,20 +237,6 @@ fn inspect_provenance(
     Ok(vec![record(
         InterfaceInspectionRecordKind::SourceProvenance,
         decoded.provenance.len(),
-    )])
-}
-
-fn inspect_support_graph(
-    section: ValidatedInterfaceSection<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-    decoded: &mut InterfaceSemantics,
-) -> Result<Vec<InterfaceInspectionRecord>, InterfaceValidationError> {
-    support::decode_support_graph(section, limits, context, decoded)?;
-
-    Ok(vec![record(
-        InterfaceInspectionRecordKind::SupportEntities,
-        decoded.support_entities.len(),
     )])
 }
 

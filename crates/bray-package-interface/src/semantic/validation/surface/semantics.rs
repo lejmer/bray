@@ -1,15 +1,16 @@
-use bray_symbols::SymbolKind;
+use bray_symbols::{DeclaredStorageShape, SymbolKind};
 
 use crate::validation::is_strictly_sorted;
 use crate::{
-    InterfaceLimit, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference,
-    InterfaceValidationError, InterfaceValidationLimits, PackageInterfaceSurface,
+    InterfaceIds, InterfaceLimit, InterfaceSemanticRecordKind, InterfaceSemantics,
+    InterfaceSymbolReference, InterfaceValidationError, InterfaceValidationLimits,
+    PackageInterfaceSurface,
 };
 
 use super::super::declaration::validate_predicate_definition;
 use super::super::saturating_u64;
 use super::context::semantic_record_error;
-use super::reference::{local_symbol, validate_index, validate_symbol, validate_symbol_kind};
+use super::reference::{local_symbol, validate_symbol, validate_symbol_kind};
 
 impl InterfaceSemantics {
     pub(in crate::semantic::validation) fn validate_surface_semantics(
@@ -24,7 +25,7 @@ impl InterfaceSemantics {
         self.validate_constraints(symbol_count, dependency_count)?;
         self.validate_callable_surface(surface, symbol_count, dependency_count)?;
         self.validate_declarations(surface, symbol_count, dependency_count)?;
-        self.validate_type_representations(surface)?;
+        self.validate_type_representations(surface, symbol_count, dependency_count)?;
         self.validate_implementations(symbol_count, dependency_count)?;
 
         self.validate_environment(symbol_count, dependency_count, limits)
@@ -113,7 +114,7 @@ impl InterfaceSemantics {
             || !self
                 .predicate_definitions
                 .windows(2)
-                .all(|pair| pair[0].owner < pair[1].owner)
+                .all(|pair| pair[0].signature().owner() < pair[1].signature().owner())
             || !self
                 .declared_types
                 .windows(2)
@@ -121,14 +122,14 @@ impl InterfaceSemantics {
             || !self
                 .type_representations
                 .windows(2)
-                .all(|pair| pair[0].owner < pair[1].owner)
+                .all(|pair| pair[0].subject() < pair[1].subject())
             || !self
                 .implementations
                 .windows(2)
                 .all(|pair| pair[0].implementation < pair[1].implementation)
             || !is_strictly_sorted(&self.coherence)
             || !self.target_dependencies.windows(2).all(|pair| {
-                (&pair[0].owner, &pair[0].property) < (&pair[1].owner, &pair[1].property)
+                (&pair[0].owner, pair[0].dependency.property()) < (&pair[1].owner, pair[1].dependency.property())
             })
             || !self
                 .abi_dependencies
@@ -155,9 +156,7 @@ impl InterfaceSemantics {
     ) -> Result<(), InterfaceValidationError> {
         for (index, constraint) in self.constraints.iter().enumerate() {
             let validation = (|| {
-                validate_symbol(&constraint.owner, symbol_count, dependency_count)?;
-
-                self.validate_references(&constraint.constraint, symbol_count, dependency_count)?;
+                self.validate_references(constraint, symbol_count, dependency_count)?;
 
                 if let Some(predicate) = constraint.constraint.predicate() {
                     self.validate_predicate_summary(predicate)?;
@@ -184,17 +183,19 @@ impl InterfaceSemantics {
             let validation = (|| {
                 validate_predicate_definition(definition, surface)?;
 
-                if let Some(condition) = definition.condition() {
-                    self.validate_execution_term(
-                        condition,
-                        definition.parameters().len(),
-                        false,
-                        surface,
-                    )?;
-                }
+                self.validate_references(definition, symbol_count, dependency_count)?;
 
-                for (_, _, ty) in definition.parameters() {
-                    validate_index(ty.to_index(), self.types.len())?;
+                if let bray_symbols::PredicateDefinitionState::Defined(summary) = definition.state() {
+                    self.validate_predicate_summary(*summary)?;
+
+                    if let Some(condition) = summary.condition() {
+                        self.validate_execution_term(
+                            condition,
+                            definition.signature().parameters().len(),
+                            false,
+                            surface,
+                        )?;
+                    }
                 }
 
                 Ok(())
@@ -210,11 +211,7 @@ impl InterfaceSemantics {
         }
 
         for (index, declared) in self.declared_types.iter().enumerate() {
-            let validation = (|| {
-                validate_symbol(&declared.owner, symbol_count, dependency_count)?;
-
-                validate_index(declared.ty.to_index(), self.types.len())
-            })();
+            let validation = self.validate_references(declared, symbol_count, dependency_count);
 
             validation.map_err(|error| {
                 semantic_record_error(error, InterfaceSemanticRecordKind::DeclaredType, index)
@@ -227,42 +224,42 @@ impl InterfaceSemantics {
     fn validate_type_representations(
         &self,
         surface: &PackageInterfaceSurface,
+        symbol_count: usize,
+        dependency_count: usize,
     ) -> Result<(), InterfaceValidationError> {
         for (index, representation) in self.type_representations.iter().enumerate() {
             let validation = (|| {
-                let owner = local_symbol(&representation.owner)?;
-                let owner_kind = validate_symbol_kind(&representation.owner, surface)?;
+                self.validate_references(representation, symbol_count, dependency_count)?;
+
+                let subject = representation.subject();
+                let owner = local_symbol(&subject)?;
+                let owner_kind = validate_symbol_kind(&subject, surface)?;
 
                 if !matches!(owner_kind, SymbolKind::Struct | SymbolKind::Union)
-                    || representation
-                        .alignment
-                        .is_some_and(|value| !value.is_power_of_two())
-                    || representation
-                        .packing
-                        .is_some_and(|value| !value.is_power_of_two())
+                    || representation.is_recovered()
+                    || [representation.alignment(), representation.packing()]
+                        .into_iter()
+                        .flatten()
+                        .any(|value| !value.is_power_of_two())
                 {
                     return Err(crate::semantic::codec::invalid_value(
                         crate::InterfaceValidationField::Reference,
                     ));
-                }
-
-                if let Some(tag_type) = representation.union_tag_type {
-                    validate_index(tag_type.to_index(), self.types.len())?;
                 }
 
                 if owner_kind != SymbolKind::Union
-                    && (representation.union_tag_type.is_some()
-                        || !representation.union_tags.is_empty())
+                    && (representation.union_tag_type().is_some()
+                        || !representation.union_tags().is_empty())
                 {
                     return Err(crate::semantic::codec::invalid_value(
                         crate::InterfaceValidationField::Reference,
                     ));
                 }
 
-                for tag in &*representation.union_tags {
-                    let variant = local_symbol(&tag.variant)?;
+                for tag in representation.union_tags() {
+                    let variant = local_symbol(&tag.variant())?;
 
-                    if validate_symbol_kind(&tag.variant, surface)? != SymbolKind::UnionVariant
+                    if validate_symbol_kind(&tag.variant(), surface)? != SymbolKind::UnionVariant
                         || !surface
                             .relationships_for(
                                 owner,
@@ -278,28 +275,27 @@ impl InterfaceSemantics {
                 }
 
                 validate_storage_shape(
-                    &representation.storage,
+                    representation.storage(),
                     owner,
                     owner_kind,
-                    self.types.len(),
                     surface,
                 )?;
 
-                if representation.copy == bray_symbols::DeclaredCopyContract::Conditional {
-                    if representation.copy_dependencies.is_empty()
-                        || !is_strictly_sorted(&representation.copy_dependencies)
+                if representation.copy_contract() == bray_symbols::DeclaredCopyContract::Conditional {
+                    if representation.copy_dependencies().is_empty()
+                        || !is_strictly_sorted(representation.copy_dependencies())
                     {
                         return Err(crate::semantic::codec::invalid_value(
                             crate::InterfaceValidationField::Reference,
                         ));
                     }
-                } else if !representation.copy_dependencies.is_empty() {
+                } else if !representation.copy_dependencies().is_empty() {
                     return Err(crate::semantic::codec::invalid_value(
                         crate::InterfaceValidationField::Reference,
                     ));
                 }
 
-                for dependency in &*representation.copy_dependencies {
+                for dependency in representation.copy_dependencies() {
                     let parameter = local_symbol(dependency)?;
 
                     if validate_symbol_kind(dependency, surface)?
@@ -339,21 +335,7 @@ impl InterfaceSemantics {
         dependency_count: usize,
     ) -> Result<(), InterfaceValidationError> {
         for (index, implementation) in self.implementations.iter().enumerate() {
-            let validation = (|| {
-                validate_symbol(
-                    &implementation.implementation,
-                    symbol_count,
-                    dependency_count,
-                )?;
-
-                validate_index(implementation.subject.to_index(), self.types.len())?;
-
-                if let Some(id) = implementation.trait_application {
-                    validate_index(id.to_index(), self.trait_applications.len())?;
-                }
-
-                Ok(())
-            })();
+            let validation = self.validate_references(implementation, symbol_count, dependency_count);
 
             validation.map_err(|error| {
                 semantic_record_error(error, InterfaceSemanticRecordKind::Implementation, index)
@@ -361,12 +343,7 @@ impl InterfaceSemantics {
         }
 
         for coherence in &*self.coherence {
-            validate_index(coherence.subject.to_index(), self.types.len())?;
-
-            validate_index(
-                coherence.trait_application.to_index(),
-                self.trait_applications.len(),
-            )?;
+            self.validate_references(coherence, symbol_count, dependency_count)?;
 
             if coherence.implementations.is_empty()
                 || !coherence
@@ -377,10 +354,6 @@ impl InterfaceSemantics {
                 return Err(crate::semantic::codec::invalid_value(
                     crate::InterfaceValidationField::Reference,
                 ));
-            }
-
-            for implementation in &*coherence.implementations {
-                validate_symbol(implementation, symbol_count, dependency_count)?;
             }
         }
 
@@ -394,12 +367,7 @@ impl InterfaceSemantics {
         limits: InterfaceValidationLimits,
     ) -> Result<(), InterfaceValidationError> {
         for (index, target) in self.target_dependencies.iter().enumerate() {
-            let validation = (|| {
-                validate_symbol(&target.owner, symbol_count, dependency_count)?;
-                validate_symbol(&target.property, symbol_count, dependency_count)?;
-
-                validate_index(target.value.to_index(), self.constant_values.len())
-            })();
+            let validation = self.validate_references(target, symbol_count, dependency_count);
 
             validation.map_err(|error| {
                 semantic_record_error(error, InterfaceSemanticRecordKind::TargetProperty, index)
@@ -407,7 +375,7 @@ impl InterfaceSemantics {
         }
 
         for (index, dependency) in self.abi_dependencies.iter().enumerate() {
-            validate_symbol(&dependency.symbol, symbol_count, dependency_count).map_err(
+            self.validate_references(dependency, symbol_count, dependency_count).map_err(
                 |error| semantic_record_error(error, InterfaceSemanticRecordKind::Abi, index),
             )?;
         }
@@ -483,56 +451,47 @@ impl InterfaceSemantics {
 }
 
 fn validate_storage_shape(
-    storage: &crate::InterfaceStorageShape,
+    storage: &DeclaredStorageShape<InterfaceIds>,
     owner: bray_symbols::InterfaceSymbolId,
     owner_kind: SymbolKind,
-    type_count: usize,
     surface: &PackageInterfaceSurface,
 ) -> Result<(), InterfaceValidationError> {
     match storage {
-        crate::InterfaceStorageShape::Structure(members) if owner_kind == SymbolKind::Struct => {
-            for member in &**members {
-                validate_index(member.ty().to_index(), type_count)?;
-
-                if let Some(field) = member.field() {
-                    validate_storage_member(
-                        field,
-                        owner,
-                        SymbolKind::StructField,
-                        bray_symbols::SymbolRelationshipKind::StructField,
-                        surface,
-                    )?;
-                }
+        DeclaredStorageShape::Structure(members) if owner_kind == SymbolKind::Struct => {
+            for field in members.iter().filter_map(|member| member.field()) {
+                validate_storage_member(
+                    &field,
+                    owner,
+                    SymbolKind::StructField,
+                    bray_symbols::SymbolRelationshipKind::StructField,
+                    surface,
+                )?;
             }
         }
-        crate::InterfaceStorageShape::Union(variants) if owner_kind == SymbolKind::Union => {
+        DeclaredStorageShape::Union(variants) if owner_kind == SymbolKind::Union => {
             for variant in &**variants {
-                let variant_id = local_symbol(variant.variant())?;
+                let variant_id = local_symbol(&variant.variant())?;
 
                 validate_storage_member(
-                    variant.variant(),
+                    &variant.variant(),
                     owner,
                     SymbolKind::UnionVariant,
                     bray_symbols::SymbolRelationshipKind::UnionVariant,
                     surface,
                 )?;
 
-                for member in variant.members() {
-                    validate_index(member.ty().to_index(), type_count)?;
-
-                    if let Some(field) = member.field() {
-                        validate_storage_member(
-                            field,
-                            variant_id,
-                            SymbolKind::UnionPayloadField,
-                            bray_symbols::SymbolRelationshipKind::UnionPayloadField,
-                            surface,
-                        )?;
-                    }
+                for field in variant.members().iter().filter_map(|member| member.field()) {
+                    validate_storage_member(
+                        &field,
+                        variant_id,
+                        SymbolKind::UnionPayloadField,
+                        bray_symbols::SymbolRelationshipKind::UnionPayloadField,
+                        surface,
+                    )?;
                 }
             }
         }
-        crate::InterfaceStorageShape::Structure(_) | crate::InterfaceStorageShape::Union(_) => {
+        DeclaredStorageShape::Structure(_) | DeclaredStorageShape::Union(_) => {
             return Err(crate::semantic::codec::invalid_value(
                 crate::InterfaceValidationField::Reference,
             ));

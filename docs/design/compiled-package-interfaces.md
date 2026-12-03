@@ -38,15 +38,13 @@ paths and ancestry; package-relative spelling belongs to name lookup. Re-exports
 declaration rather than cloning it. Synthesized identities required by public contracts belong in the skeleton
 without becoming ordinary lookup candidates.
 
-## Declaration and support graphs
+## Declaration graph
 
 The declaration graph retains public and internal accessibility on declarations, modules, and re-export edges. Both
 remain ordinary declarations. Owning name analysis applies lexical acknowledgement and the declaration's owner and
 module caps equally to source and imported identities. An exporting module's acknowledgement is not a consumer grant.
 
 The graph includes the relationships needed for lookup, overloads, implementations, coherence, and contract use.
-Checked templates may also require compiler-only support entities. Those entities do not become ordinary lookup
-candidates simply because a declaration-owned template refers to them.
 
 Export construction requests the reachable semantic records, then freezes an error-free bundle. That narrow query does
 not waive the complete product check required for final emission. Recovery values and unresolved public dependencies
@@ -61,6 +59,10 @@ syntax or checker-local flow state.
 Types, constants, open terms, constraints, callable contracts, and dependencies use durable typed representations.
 Decode interns equivalent values in the consumer's semantic store rather than preserving producer-local numeric IDs.
 Recursive relationships are graphs with validated references.
+
+Each semantic value type is defined once. The compiler uses it with its own identities, and an interface uses it with
+artifact-local ones. One shared traversal interns, substitutes, compares, encodes, and decodes every type, so a new
+variant does not change those stages.
 
 Portable dependency templates use formal receiver, parameter, result, capability, projection, and witness identities.
 Binding instantiates them into local storage and access identities. Open run-transfer requirements therefore survive

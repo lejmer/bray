@@ -1,39 +1,32 @@
 use std::sync::Arc;
 
-use crate::{ConstantSymbolId, ConstantValueId, SymbolKey};
+use bray_base::sorted_unique_shared_slice;
+
+use crate::{ConstantSymbolId, SemanticIds, SemanticValue, SymbolIds};
 
 /// One exact compiler-known target property and the value required from it.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct TargetPropertyDependency {
-    key: SymbolKey,
-    property: ConstantSymbolId,
-    value: ConstantValueId,
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Declaration)]
+pub struct TargetPropertyDependency<I: SemanticIds = SymbolIds> {
+    property: I::Symbol<ConstantSymbolId>,
+    value: I::ConstantValue,
 }
 
-impl TargetPropertyDependency {
-    /// Creates one target-property dependency.
-    ///
-    /// `key` must be the stable semantic key for `property`.
-    pub const fn new(key: SymbolKey, property: ConstantSymbolId, value: ConstantValueId) -> Self {
-        Self {
-            key,
-            property,
-            value,
-        }
-    }
+impl Copy for TargetPropertyDependency {}
 
-    /// Returns the target property's stable semantic key.
-    pub const fn key(&self) -> &SymbolKey {
-        &self.key
+impl<I: SemanticIds> TargetPropertyDependency<I> {
+    /// Creates one target-property dependency.
+    pub const fn new(property: I::Symbol<ConstantSymbolId>, value: I::ConstantValue) -> Self {
+        Self { property, value }
     }
 
     /// Returns the compiler-known target property declaration.
-    pub const fn property(&self) -> ConstantSymbolId {
-        self.property
+    pub fn property(&self) -> I::Symbol<ConstantSymbolId> {
+        self.property.clone()
     }
 
     /// Returns the required canonical value.
-    pub const fn value(&self) -> ConstantValueId {
+    pub const fn value(&self) -> I::ConstantValue {
         self.value
     }
 }
@@ -51,14 +44,9 @@ impl ModuleContributionGate {
         enabled: bool,
         dependencies: impl IntoIterator<Item = TargetPropertyDependency>,
     ) -> Self {
-        let mut dependencies = dependencies.into_iter().collect::<Vec<_>>();
-
-        dependencies.sort_unstable_by(|left, right| left.key().cmp(right.key()));
-        dependencies.dedup();
-
         Self {
             enabled,
-            dependencies: dependencies.into(),
+            dependencies: sorted_unique_shared_slice(dependencies),
         }
     }
 

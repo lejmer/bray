@@ -1,34 +1,15 @@
-use bray_bound_tree::{CheckedTemplateInputId, CheckedTemplateNodeId, CheckedTemplateTemporaryId};
-use bray_symbols::{InterfaceSupportEntityId, SymbolOrdinal};
-
-use super::common::{decode_tag, validate_record_count};
-use crate::semantic::codec::common::{
-    SemanticDecodeContext, map_wire_error, read_count, read_optional_u32, read_symbol_reference,
-    read_symbol_references, read_u32,
-};
-use crate::semantic::codec::traversal::{decode_value, decode_values};
+use super::common::validate_record_count;
+use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error, read_u32};
 use crate::semantic::codec::record::RecordTable;
-use crate::semantic::model::{
-    InterfaceCheckedTemplate, InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateExecution,
-    InterfaceCheckedTemplateInput, InterfaceCheckedTemplateInputKind, InterfaceCheckedTemplateNode,
-    InterfaceCheckedTemplateOperation, InterfaceCheckedTemplateTemporary, InterfaceConstantTermId,
-    InterfaceDeclarationTemplate, InterfaceDependencyContractId, InterfaceImplementationReference,
-    InterfaceSemantics, InterfaceTemplateReference, InterfaceTypeId,
-};
+use crate::semantic::codec::traversal::decode_value;
+use crate::semantic::model::{InterfaceCheckedTemplate, InterfaceSemantics};
 use crate::wire::WireReader;
-use crate::{
-    InterfaceLimit, InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection,
-};
+use crate::{InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection};
 
-pub(super) struct TemplateRecordTables<'bytes> {
-    pub(super) checked_templates: RecordTable<'bytes>,
-    pub(super) declaration_templates: RecordTable<'bytes>,
-}
-
-pub(super) fn decode_template_tables<'bytes>(
+pub(super) fn decode_template_table<'bytes>(
     section: ValidatedInterfaceSection<'bytes>,
     context: &mut SemanticDecodeContext,
-) -> Result<TemplateRecordTables<'bytes>, InterfaceValidationError> {
+) -> Result<RecordTable<'bytes>, InterfaceValidationError> {
     let mut reader = WireReader::new(section.bytes());
     let format_version = read_u32(&mut reader)?;
 
@@ -38,42 +19,22 @@ pub(super) fn decode_template_tables<'bytes>(
         ));
     }
 
-    let checked_templates = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let declaration_templates = RecordTable::read_from(&mut reader, context, section.tag())?;
+    let templates = RecordTable::read_from(&mut reader, context, section.tag())?;
 
-    validate_record_count(
-        section,
-        [checked_templates.len(), declaration_templates.len()],
-    )?;
-
+    validate_record_count(section, [templates.len()])?;
     reader.finish().map_err(map_wire_error)?;
 
-    Ok(TemplateRecordTables {
-        checked_templates,
-        declaration_templates,
-    })
+    Ok(templates)
 }
 
 pub(super) fn decode_templates(
     section: ValidatedInterfaceSection<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
     semantics: &mut InterfaceSemantics,
 ) -> Result<(), InterfaceValidationError> {
-    let tables = decode_template_tables(section, context)?;
-
-    let templates = tables
-        .checked_templates
-        .decode_all(context, |reader, context| {
-            decode_template(reader, limits, context)
-        })?;
-
-    let declarations = tables
-        .declaration_templates
-        .decode_all(context, decode_declaration_template)?;
-
-    semantics.checked_templates = templates.into();
-    semantics.declaration_templates = declarations.into();
+    semantics.declaration_templates = decode_template_table(section, context)?
+        .decode_all(context, decode_value)?
+        .into();
 
     Ok(())
 }
@@ -84,590 +45,11 @@ pub(crate) fn decode_template_payload(
 ) -> Result<InterfaceCheckedTemplate, InterfaceValidationError> {
     let mut reader = WireReader::new(bytes);
     let mut context = SemanticDecodeContext::new(limits);
-    let template = decode_template(&mut reader, limits, &mut context)?;
+    let template = decode_value(&mut reader, &mut context)?;
 
     reader.finish().map_err(map_wire_error)?;
 
     Ok(template)
-}
-
-pub(super) fn decode_template(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceCheckedTemplate, InterfaceValidationError> {
-    let kind = decode_tag(read_u32(reader)?)?;
-    let input_count = read_count(reader, limits, InterfaceLimit::TemplateGraphSize)?;
-    let mut graph_size = input_count;
-    let mut inputs = context.allocate_items(reader, input_count)?;
-
-    for _ in 0..input_count {
-        inputs.push(
-            InterfaceCheckedTemplateInput::new(
-                decode_input_kind(reader, context)?,
-                InterfaceTypeId::new(read_u32(reader)?),
-            )
-            .with_state_output(read_optional_u32(reader)?.map(CheckedTemplateNodeId::new)),
-        );
-    }
-
-    let node_count = read_count(reader, limits, InterfaceLimit::TemplateGraphSize)?;
-
-    graph_size = add_graph_count(graph_size, node_count, limits)?;
-
-    let mut nodes = context.allocate_items(reader, node_count)?;
-
-    for _ in 0..node_count {
-        let operation = decode_operation(reader, limits, context)?;
-        let ty = InterfaceTypeId::new(read_u32(reader)?);
-        let raw_bits = reader.read_u8().map_err(map_wire_error)?;
-
-        if raw_bits > 64 {
-            return Err(crate::semantic::codec::common::invalid_discriminant(
-                crate::InterfaceValidationField::IntegerBitWidth,
-                u32::from(raw_bits),
-            ));
-        }
-
-        let bits = std::num::NonZeroU8::new(raw_bits);
-
-        nodes.push(
-            InterfaceCheckedTemplateNode::new(operation, ty).with_unsigned_integer_bits(bits),
-        );
-    }
-
-    let temporary_count = read_count(reader, limits, InterfaceLimit::TemplateGraphSize)?;
-
-    add_graph_count(graph_size, temporary_count, limits)?;
-
-    let mut temporaries = context.allocate_items(reader, temporary_count)?;
-
-    for _ in 0..temporary_count {
-        temporaries.push(InterfaceCheckedTemplateTemporary::new(
-            CheckedTemplateNodeId::new(read_u32(reader)?),
-            InterfaceTypeId::new(read_u32(reader)?),
-        ));
-    }
-
-    let result = CheckedTemplateNodeId::new(read_u32(reader)?);
-
-    let constant_eligible = match read_u32(reader)? {
-        0 => false,
-        1 => true,
-        _ => {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
-        }
-    };
-
-    let may_unwind = match read_u32(reader)? {
-        0 => false,
-        1 => true,
-        _ => {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
-        }
-    };
-
-    let properties = decode_values(reader, limits, context)?;
-    let effects = read_symbol_references(reader, limits, context)?;
-    let capabilities = read_symbol_references(reader, limits, context)?;
-    let trusted_obligations = read_symbol_references(reader, limits, context)?;
-    let execution_requirements = read_symbol_references(reader, limits, context)?;
-    let lifecycle_obligations = decode_values(reader, limits, context)?;
-
-    let dependency_contract = InterfaceDependencyContractId::new(read_u32(reader)?);
-    let result_dependencies = InterfaceDependencyContractId::new(read_u32(reader)?);
-    let current_run_cancellation = decode_value(reader, limits, context)?;
-
-    let witness_count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-    let mut witnesses = context.allocate_items(reader, witness_count)?;
-
-    for _ in 0..witness_count {
-        witnesses.push(decode_implementation_reference(reader, context)?);
-    }
-
-    let behavior = InterfaceCheckedTemplateBehavior::new(
-        effects,
-        capabilities,
-        trusted_obligations,
-        InterfaceCheckedTemplateExecution::new(execution_requirements, current_run_cancellation)
-            .with_certification(properties, constant_eligible, may_unwind),
-        lifecycle_obligations,
-        dependency_contract,
-        result_dependencies,
-        witnesses,
-    );
-
-    Ok(InterfaceCheckedTemplate::new(
-        kind,
-        inputs,
-        nodes,
-        temporaries,
-        result,
-        behavior,
-    ))
-}
-
-pub(super) fn decode_declaration_template(
-    reader: &mut WireReader<'_>,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceDeclarationTemplate, InterfaceValidationError> {
-    Ok(InterfaceDeclarationTemplate::new(
-        read_symbol_reference(reader, context)?,
-        decode_tag(read_u32(reader)?)?,
-        SymbolOrdinal::new(read_u32(reader)?),
-        InterfaceSupportEntityId::new(read_u32(reader)?),
-    ))
-}
-
-fn add_graph_count(
-    current: usize,
-    additional: usize,
-    limits: InterfaceValidationLimits,
-) -> Result<usize, InterfaceValidationError> {
-    let total =
-        current
-            .checked_add(additional)
-            .ok_or(InterfaceValidationError::ResourceLimitExceeded {
-                limit: InterfaceLimit::TemplateGraphSize,
-                actual: u64::MAX,
-                maximum: limits.maximum(InterfaceLimit::TemplateGraphSize),
-            })?;
-
-    limits.check(
-        InterfaceLimit::TemplateGraphSize,
-        u64::try_from(total).unwrap_or(u64::MAX),
-    )?;
-
-    Ok(total)
-}
-
-fn decode_input_kind(
-    reader: &mut WireReader<'_>,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceCheckedTemplateInputKind, InterfaceValidationError> {
-    let raw = read_u32(reader)?;
-
-    match raw {
-        1 => Ok(InterfaceCheckedTemplateInputKind::GenericType(
-            read_symbol_reference(reader, context)?,
-        )),
-        2 => Ok(InterfaceCheckedTemplateInputKind::GenericConstant(
-            read_symbol_reference(reader, context)?,
-        )),
-        3 => Ok(InterfaceCheckedTemplateInputKind::Receiver),
-        4 => Ok(InterfaceCheckedTemplateInputKind::Parameter(
-            SymbolOrdinal::new(read_u32(reader)?),
-        )),
-        5 => Ok(InterfaceCheckedTemplateInputKind::PostconditionResult),
-        _ => Err(crate::semantic::codec::invalid_discriminant(
-            crate::InterfaceValidationField::Template,
-            raw,
-        )),
-    }
-}
-
-// rust-style: allow(function-too-large, reason = "one checked-template wire dispatch keeps every operation tag and its complete payload in one place")
-fn decode_operation(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceCheckedTemplateOperation, InterfaceValidationError> {
-    let raw = read_u32(reader)?;
-
-    match raw {
-        1 => Ok(InterfaceCheckedTemplateOperation::Input(
-            CheckedTemplateInputId::new(read_u32(reader)?),
-        )),
-        2 => Ok(InterfaceCheckedTemplateOperation::Constant {
-            term: InterfaceConstantTermId::new(read_u32(reader)?),
-            usage: bray_bound_tree::CheckedTemplateConstantUsage::new(
-                reader.read_u64().map_err(map_wire_error)?,
-                reader.read_u64().map_err(map_wire_error)?,
-                reader.read_u64().map_err(map_wire_error)?,
-            ),
-        }),
-        3 => Ok(InterfaceCheckedTemplateOperation::Declaration {
-            declaration: decode_template_reference(reader, context)?,
-            substitution: read_optional_u32(reader)?
-                .map(crate::semantic::model::InterfaceGenericSubstitutionId::new),
-        }),
-        4 => {
-            let callable = decode_template_reference(reader, context)?;
-            let substitution = crate::InterfaceGenericSubstitutionId::new(read_u32(reader)?);
-            let arguments = read_node_ids(reader, limits, context)?;
-            let count = read_count(reader, limits, InterfaceLimit::TemplateGraphSize)?;
-            let mut ordinals = context.allocate_items(reader, count)?;
-
-            for _ in 0..count {
-                ordinals.push(read_u32(reader)?);
-            }
-
-            let state_inputs = match read_u32(reader)? {
-                0 => None,
-                1 => {
-                    let count = read_count(reader, limits, InterfaceLimit::TemplateGraphSize)?;
-                    let mut inputs = context.allocate_items(reader, count)?;
-
-                    for _ in 0..count {
-                        inputs.push(read_u32(reader)?);
-                    }
-
-                    Some(inputs)
-                }
-                _ => {
-                    return Err(crate::semantic::codec::invalid_value(
-                        crate::InterfaceValidationField::Template,
-                    ));
-                }
-            };
-
-            let raw = read_u32(reader)?;
-
-            let dispatch = if raw == 0 {
-                None
-            } else {
-                Some(decode_template_dispatch(reader, context, raw)?)
-            };
-
-            let count = read_count(reader, limits, InterfaceLimit::TemplateGraphSize)?;
-            let mut witnesses = context.allocate_items(reader, count)?;
-
-            for _ in 0..count {
-                witnesses.push((
-                    decode_implementation_reference(reader, context)?,
-                    crate::InterfaceGenericSubstitutionId::new(read_u32(reader)?),
-                ));
-            }
-
-            let call = InterfaceCheckedTemplateOperation::ordered_call(
-                callable,
-                substitution,
-                arguments,
-                ordinals,
-                dispatch,
-            )
-            .with_implementation_witnesses(witnesses);
-
-            Ok(match state_inputs {
-                Some(inputs) => call.with_state_inputs(inputs),
-                None => call,
-            })
-        }
-        5 => Ok(InterfaceCheckedTemplateOperation::Convert {
-            value: CheckedTemplateNodeId::new(read_u32(reader)?),
-            target: InterfaceTypeId::new(read_u32(reader)?),
-        }),
-        6 => Ok(InterfaceCheckedTemplateOperation::tuple(read_node_ids(
-            reader, limits, context,
-        )?)),
-        7 => Ok(InterfaceCheckedTemplateOperation::array(read_node_ids(
-            reader, limits, context,
-        )?)),
-        32 => Ok(InterfaceCheckedTemplateOperation::RepeatedArray {
-            value: CheckedTemplateNodeId::new(read_u32(reader)?),
-        }),
-        8 => Ok(InterfaceCheckedTemplateOperation::Project {
-            subject: CheckedTemplateNodeId::new(read_u32(reader)?),
-            member: decode_template_reference(reader, context)?,
-        }),
-        9 => {
-            let condition = CheckedTemplateNodeId::new(read_u32(reader)?);
-            let when_true = CheckedTemplateNodeId::new(read_u32(reader)?);
-            let when_false = CheckedTemplateNodeId::new(read_u32(reader)?);
-            let count = read_count(reader, limits, InterfaceLimit::TemplateGraphSize)?;
-            let mut state_outputs = context.allocate_items(reader, count)?;
-
-            for _ in 0..count {
-                state_outputs.push((
-                    read_optional_u32(reader)?.map(CheckedTemplateNodeId::new),
-                    read_optional_u32(reader)?.map(CheckedTemplateNodeId::new),
-                ));
-            }
-
-            Ok(InterfaceCheckedTemplateOperation::Conditional {
-                condition,
-                when_true,
-                when_false,
-                state_outputs: state_outputs.into(),
-            })
-        }
-        10 => Ok(InterfaceCheckedTemplateOperation::ShortCircuit {
-            kind: decode_tag(read_u32(reader)?)?,
-            left: CheckedTemplateNodeId::new(read_u32(reader)?),
-            right: CheckedTemplateNodeId::new(read_u32(reader)?),
-        }),
-        11 => Ok(InterfaceCheckedTemplateOperation::Temporary(
-            CheckedTemplateTemporaryId::new(read_u32(reader)?),
-        )),
-        12 => Ok(InterfaceCheckedTemplateOperation::Unary {
-            operation: decode_value(reader, limits, context)?,
-            operand: CheckedTemplateNodeId::new(read_u32(reader)?),
-        }),
-        13 => Ok(InterfaceCheckedTemplateOperation::Binary {
-            operation: decode_value(reader, limits, context)?,
-            left: CheckedTemplateNodeId::new(read_u32(reader)?),
-            right: CheckedTemplateNodeId::new(read_u32(reader)?),
-        }),
-        25 => Ok(InterfaceCheckedTemplateOperation::MachineUnary {
-            operation: decode_value(reader, limits, context)?,
-            operand: CheckedTemplateNodeId::new(read_u32(reader)?),
-        }),
-        26 => Ok(InterfaceCheckedTemplateOperation::MachineBinary {
-            operation: decode_value(reader, limits, context)?,
-            left: CheckedTemplateNodeId::new(read_u32(reader)?),
-            right: CheckedTemplateNodeId::new(read_u32(reader)?),
-        }),
-        14 => Ok(InterfaceCheckedTemplateOperation::Borrow {
-            kind: decode_value(reader, limits, context)?,
-            operand: CheckedTemplateNodeId::new(read_u32(reader)?),
-        }),
-        15 => Ok(InterfaceCheckedTemplateOperation::Index {
-            call: decode_index_call(reader, limits, context)?,
-            subject: CheckedTemplateNodeId::new(read_u32(reader)?),
-            index: CheckedTemplateNodeId::new(read_u32(reader)?),
-        }),
-        16 => Ok(InterfaceCheckedTemplateOperation::Slice {
-            call: decode_index_call(reader, limits, context)?,
-            subject: CheckedTemplateNodeId::new(read_u32(reader)?),
-            lower: read_optional_u32(reader)?.map(CheckedTemplateNodeId::new),
-            upper: read_optional_u32(reader)?.map(CheckedTemplateNodeId::new),
-        }),
-        19 => Ok(InterfaceCheckedTemplateOperation::VariantTest {
-            subject: CheckedTemplateNodeId::new(read_u32(reader)?),
-            variant: decode_template_reference(reader, context)?,
-        }),
-        21 => Ok(InterfaceCheckedTemplateOperation::Unreachable),
-        23 => Ok(InterfaceCheckedTemplateOperation::ArrayElement {
-            subject: CheckedTemplateNodeId::new(read_u32(reader)?),
-        }),
-        24 => Ok(InterfaceCheckedTemplateOperation::ArrayTransform {
-            subject: CheckedTemplateNodeId::new(read_u32(reader)?),
-            element: CheckedTemplateNodeId::new(read_u32(reader)?),
-            value: CheckedTemplateNodeId::new(read_u32(reader)?),
-        }),
-        30 => Ok(InterfaceCheckedTemplateOperation::LoopValue {
-            initial: CheckedTemplateNodeId::new(read_u32(reader)?),
-        }),
-        31 => {
-            let start = CheckedTemplateNodeId::new(read_u32(reader)?);
-            let count = read_count(reader, limits, InterfaceLimit::TemplateGraphSize)?;
-            let mut bindings = context.allocate_items(reader, count)?;
-
-            for _ in 0..count {
-                bindings.push(CheckedTemplateNodeId::new(read_u32(reader)?));
-            }
-
-            let condition = CheckedTemplateNodeId::new(read_u32(reader)?);
-            let protocol = read_u32(reader)?;
-            let body = CheckedTemplateNodeId::new(read_u32(reader)?);
-
-            let body = match protocol {
-                0 => bray_bound_tree::CheckedTemplateLoopBody::Repeat(body),
-                1 => bray_bound_tree::CheckedTemplateLoopBody::Return(body),
-                raw => {
-                    return Err(crate::semantic::codec::invalid_discriminant(
-                        crate::InterfaceValidationField::Template,
-                        raw,
-                    ));
-                }
-            };
-
-            let mut next = context.allocate_items(reader, count)?;
-
-            for _ in 0..count {
-                next.push(CheckedTemplateNodeId::new(read_u32(reader)?));
-            }
-
-            let completed = CheckedTemplateNodeId::new(read_u32(reader)?);
-            let mut outputs = context.allocate_items(reader, count)?;
-
-            for _ in 0..count {
-                outputs.push(CheckedTemplateNodeId::new(read_u32(reader)?));
-            }
-
-            Ok(InterfaceCheckedTemplateOperation::Loop {
-                start,
-                bindings: bindings.into(),
-                condition,
-                body,
-                next: next.into(),
-                completed,
-                outputs: outputs.into(),
-            })
-        }
-        29 => Ok(InterfaceCheckedTemplateOperation::StateAfter {
-            operation: CheckedTemplateNodeId::new(read_u32(reader)?),
-            ordinal: read_u32(reader)?,
-        }),
-        28 => Ok(InterfaceCheckedTemplateOperation::Update {
-            subject: CheckedTemplateNodeId::new(read_u32(reader)?),
-            base: CheckedTemplateNodeId::new(read_u32(reader)?),
-            component: CheckedTemplateNodeId::new(read_u32(reader)?),
-            value: CheckedTemplateNodeId::new(read_u32(reader)?),
-        }),
-        27 => Ok(InterfaceCheckedTemplateOperation::Snapshot {
-            value: CheckedTemplateNodeId::new(read_u32(reader)?),
-        }),
-        22 => Ok(InterfaceCheckedTemplateOperation::Sequence {
-            before: CheckedTemplateNodeId::new(read_u32(reader)?),
-            value: CheckedTemplateNodeId::new(read_u32(reader)?),
-        }),
-        20 => Ok(InterfaceCheckedTemplateOperation::NullableValue {
-            subject: CheckedTemplateNodeId::new(read_u32(reader)?),
-        }),
-        18 => Ok(InterfaceCheckedTemplateOperation::TupleElement {
-            subject: CheckedTemplateNodeId::new(read_u32(reader)?),
-            index: bray_symbols::SymbolOrdinal::new(read_u32(reader)?),
-        }),
-        17 => {
-            let variant = match read_u32(reader)? {
-                0 => None,
-                1 => Some(decode_template_reference(reader, context)?),
-                _ => {
-                    return Err(crate::semantic::codec::invalid_value(
-                        crate::InterfaceValidationField::Template,
-                    ));
-                }
-            };
-
-            let count = read_count(reader, limits, InterfaceLimit::TemplateGraphSize)?;
-            let mut fields = context.allocate_items(reader, count)?;
-
-            for _ in 0..count {
-                fields.push((decode_template_reference(reader, context)?, CheckedTemplateNodeId::new(read_u32(reader)?)));
-            }
-
-            Ok(InterfaceCheckedTemplateOperation::construct(
-                variant, fields,
-            ))
-        }
-        _ => Err(crate::semantic::codec::invalid_discriminant(
-            crate::InterfaceValidationField::Template,
-            raw,
-        )),
-    }
-}
-
-fn read_node_ids(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<Vec<CheckedTemplateNodeId>, InterfaceValidationError> {
-    let count = read_count(reader, limits, InterfaceLimit::TemplateGraphSize)?;
-    let mut nodes = context.allocate_items(reader, count)?;
-
-    for _ in 0..count {
-        nodes.push(CheckedTemplateNodeId::new(read_u32(reader)?));
-    }
-
-    Ok(nodes)
-}
-
-fn decode_template_reference(
-    reader: &mut WireReader<'_>,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceTemplateReference, InterfaceValidationError> {
-    let raw = read_u32(reader)?;
-
-    match raw {
-        1 => Ok(InterfaceTemplateReference::Symbol(read_symbol_reference(
-            reader, context,
-        )?)),
-        2 => Ok(InterfaceTemplateReference::Support(
-            InterfaceSupportEntityId::new(read_u32(reader)?),
-        )),
-        _ => Err(crate::semantic::codec::invalid_discriminant(
-            crate::InterfaceValidationField::Template,
-            raw,
-        )),
-    }
-}
-
-fn decode_implementation_reference(
-    reader: &mut WireReader<'_>,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceImplementationReference, InterfaceValidationError> {
-    let raw = read_u32(reader)?;
-
-    match raw {
-        1 => Ok(InterfaceImplementationReference::Symbol(
-            read_symbol_reference(reader, context)?,
-        )),
-        2 => Ok(InterfaceImplementationReference::Support(
-            InterfaceSupportEntityId::new(read_u32(reader)?),
-        )),
-        _ => Err(crate::semantic::codec::invalid_discriminant(
-            crate::InterfaceValidationField::Template,
-            raw,
-        )),
-    }
-}
-
-fn decode_template_dispatch(
-    reader: &mut WireReader<'_>,
-    context: &mut SemanticDecodeContext,
-    present: u32,
-) -> Result<crate::InterfaceCheckedTemplateDispatch, InterfaceValidationError> {
-    Ok(match present {
-        1 => bray_bound_tree::CheckedTemplateDispatch::Implementation(
-            decode_implementation_reference(reader, context)?,
-            crate::InterfaceGenericSubstitutionId::new(read_u32(reader)?),
-        ),
-        2 => bray_bound_tree::CheckedTemplateDispatch::Constraint {
-            owner: decode_template_reference(reader, context)?,
-            ordinal: SymbolOrdinal::new(read_u32(reader)?),
-        },
-        3 => bray_bound_tree::CheckedTemplateDispatch::TraitDefault {
-            subject: crate::InterfaceTypeId::new(read_u32(reader)?),
-            substitution: crate::InterfaceGenericSubstitutionId::new(read_u32(reader)?),
-        },
-        _ => {
-            return Err(crate::semantic::codec::invalid_discriminant(
-                crate::InterfaceValidationField::Template,
-                present,
-            ));
-        }
-    })
-}
-
-fn decode_index_call(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<
-    Option<std::sync::Arc<crate::InterfaceCheckedTemplateIndexCall>>,
-    InterfaceValidationError,
-> {
-    let present = read_u32(reader)?;
-
-    match present {
-        0 => Ok(None),
-        1 => {
-            let callable = decode_template_reference(reader, context)?;
-            let substitution = crate::InterfaceGenericSubstitutionId::new(read_u32(reader)?);
-            let borrow_kind = decode_value(reader, limits, context)?;
-            let present = read_u32(reader)?;
-
-            let dispatch = decode_template_dispatch(reader, context, present)?;
-
-            Ok(Some(std::sync::Arc::new(
-                crate::InterfaceCheckedTemplateIndexCall {
-                    callable,
-                    substitution,
-                    borrow_kind,
-                    dispatch,
-                },
-            )))
-        }
-        _ => Err(crate::semantic::codec::invalid_discriminant(
-            crate::InterfaceValidationField::Template,
-            present,
-        )),
-    }
 }
 
 #[cfg(test)]
@@ -676,38 +58,39 @@ mod tests {
         DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot,
     };
     use bray_bound_tree::{
-        CheckedTemplateInputId, CheckedTemplateKind, CheckedTemplateNodeId, CheckedTemplateOperation,
-        CheckedTemplateShortCircuitKind, CheckedTemplateTemporaryId,
+        CheckedTemplateCapability, CheckedTemplateDispatch, CheckedTemplateEffect,
+        CheckedTemplateExecution, CheckedTemplateExecutionRequirement, CheckedTemplateIndexCall,
+        CheckedTemplateInput, CheckedTemplateTemporary, CheckedTemplateTrustedObligation,
+        CheckedTemplateWitness, CheckedTemplateInputId, CheckedTemplateKind, CheckedTemplateNodeId,
+        CheckedTemplateOperation, CheckedTemplateShortCircuitKind, CheckedTemplateTemporaryId,
     };
     use bray_symbols::{
         CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, ConstantSymbolId,
         ExternalSymbolKey, FunctionSymbolId, GenericConstParameterSymbolId,
-        GenericTypeParameterSymbolId, InterfaceSupportEntityId, LifecycleObligationKind,
-        ModuleSymbolId, PackageIdentity, PackageSymbolId, PredicateSymbolId, SemanticValueStore,
+        GenericTypeParameterSymbolId, InherentImplementationSymbolId, LifecycleObligationKind,
+        ModuleSymbolId, PackageIdentity, PackageSymbolId, PredicateDefinitionState,
+        PredicateSemanticSummary, PredicateSignatureTemplate, PredicateSymbolId, SemanticValueStore,
         StructSymbolId, SymbolId, SymbolKind, SymbolOrdinal, SynthesizedSymbolRole,
     };
 
     use super::super::decode_semantics;
     use super::super::test_support::{
-        Resolver, interface_surface, key_by_kind as symbol_key, local_by_kind as symbol_reference,
-        owned_section_views, owned_sections, record_range,
+        Resolver, interface_surface, local_by_kind as symbol_reference, owned_section_views,
+        owned_sections, record_range,
     };
     use crate::semantic::codec::encode_semantics;
     use crate::test_support::{module_key as test_module_key, named_key};
     use crate::{
-        InterfaceCheckedTemplate, InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateId,
-        InterfaceCheckedTemplateInput, InterfaceCheckedTemplateInputKind, InterfaceCheckedTemplateNode,
-        InterfaceCheckedTemplateOperation, InterfaceCheckedTemplateTemporary, InterfaceConstantTerm,
+        InterfaceCheckedTemplate, InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateInputKind,
+        InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation, InterfaceConstantTerm,
         InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind,
-        InterfaceDeclarationTemplate, InterfaceDependencyContract, InterfaceImplementationReference,
-        InterfacePredicateDefinition, InterfacePredicateDefinitionState, InterfaceSectionTag,
-        InterfaceSemantics, InterfaceSupportEntity, InterfaceSupportImplementation,
-        InterfaceTemplateReference, InterfaceType, InterfaceTypeId, InterfaceValidationError,
-        InterfaceValidationLimits,
+        InterfaceDeclarationTemplate, InterfaceDependencyContract, InterfacePredicateDefinition,
+        InterfaceSectionTag, InterfaceSemantics, InterfaceType, InterfaceTypeId,
+        InterfaceValidationError, InterfaceValidationLimits,
     };
 
     #[test]
-    fn every_declaration_template_kind_round_trips_with_private_support() {
+    fn every_declaration_template_kind_round_trips() {
         let (surface, semantics) = template_fixture();
 
         let limits = InterfaceValidationLimits::default();
@@ -740,10 +123,10 @@ mod tests {
         assert_eq!(imported.declaration_templates().len(), 5);
         assert_eq!(imported.predicate_definitions().len(), 1);
 
-        assert_eq!(
+        assert!(matches!(
             imported.predicate_definitions()[0].state(),
-            InterfacePredicateDefinitionState::Defined
-        );
+            PredicateDefinitionState::Defined(_)
+        ));
 
         for template in imported.declaration_templates() {
             assert_eq!(template.kind(), template.template().kind());
@@ -772,21 +155,21 @@ mod tests {
     fn custom_index_dispatch_payloads_preserve_witness_identity_and_missing_bounds() {
         let (surface, semantics) = operation_fixture();
 
-        let original = &semantics.checked_templates()[0];
+        let original = first_template(&semantics);
 
         let owner =
-            InterfaceTemplateReference::Symbol(symbol_reference(&surface, SymbolKind::Function));
+            symbol_reference(&surface, SymbolKind::Function);
 
         for dispatch in [
-            bray_bound_tree::CheckedTemplateDispatch::Implementation(
-                InterfaceImplementationReference::Support(InterfaceSupportEntityId::new(1)),
+            CheckedTemplateDispatch::Implementation(
+                symbol_reference(&surface, SymbolKind::InherentImplementation),
                 crate::InterfaceGenericSubstitutionId::new(0),
             ),
-            bray_bound_tree::CheckedTemplateDispatch::Constraint {
+            CheckedTemplateDispatch::Constraint {
                 owner: owner.clone(),
                 ordinal: SymbolOrdinal::new(7),
             },
-            bray_bound_tree::CheckedTemplateDispatch::TraitDefault {
+            CheckedTemplateDispatch::TraitDefault {
                 subject: InterfaceTypeId::new(2),
                 substitution: crate::InterfaceGenericSubstitutionId::new(3),
             },
@@ -801,7 +184,7 @@ mod tests {
                 nodes.push(InterfaceCheckedTemplateNode::new(
                     InterfaceCheckedTemplateOperation::Slice {
                         call: Some(std::sync::Arc::new(
-                            crate::InterfaceCheckedTemplateIndexCall {
+                            CheckedTemplateIndexCall {
                                 callable: owner.clone(),
                                 substitution: crate::InterfaceGenericSubstitutionId::new(0),
                                 borrow_kind: bray_symbols::BorrowKind::Mutable,
@@ -815,7 +198,7 @@ mod tests {
                     InterfaceTypeId::new(0),
                 ));
 
-                let template = InterfaceCheckedTemplate::new(
+                let template = InterfaceCheckedTemplate::from_checked_parts(
                     original.kind(),
                     original.inputs().iter().cloned(),
                     nodes,
@@ -838,12 +221,12 @@ mod tests {
     fn checked_integer_widths_round_trip_without_changing_declared_types() {
         let (_, semantics) = template_fixture();
 
-        let original = &semantics.checked_templates()[0];
+        let original = first_template(&semantics);
 
         for raw_bits in 0..=64 {
             let bits = std::num::NonZeroU8::new(raw_bits);
 
-            let template = InterfaceCheckedTemplate::new(
+            let template = InterfaceCheckedTemplate::from_checked_parts(
                 original.kind(),
                 [],
                 [InterfaceCheckedTemplateNode::new(
@@ -869,15 +252,16 @@ mod tests {
     fn decoded_integer_widths_reject_values_outside_the_checked_domain() {
         let (_, semantics) = template_fixture();
 
-        let original = &semantics.checked_templates()[0];
+        let original = first_template(&semantics);
 
-        let template = InterfaceCheckedTemplate::new(
+        let template = InterfaceCheckedTemplate::from_checked_parts(
             original.kind(),
             [],
             [InterfaceCheckedTemplateNode::new(
                 InterfaceCheckedTemplateOperation::Unreachable,
                 InterfaceTypeId::new(0),
-            )],
+            )
+            .with_unsigned_integer_bits(std::num::NonZeroU8::new(64))],
             [],
             CheckedTemplateNodeId::new(0),
             original.behavior().clone(),
@@ -885,18 +269,15 @@ mod tests {
 
         let mut bytes = crate::semantic::codec::encoding::encode_template_payload(&template);
 
-        // Kind, input count, node count, operation tag and declared type precede the width byte.
-        let certificate_offset = 5 * std::mem::size_of::<u32>();
+        // Kind, input count, node count and the presence word precede the width.
+        let certificate_offset = 4 * std::mem::size_of::<u32>();
 
         for invalid in [65, u8::MAX] {
             bytes[certificate_offset] = invalid;
 
             assert_eq!(
                 super::decode_template_payload(&bytes, InterfaceValidationLimits::default()),
-                Err(crate::semantic::codec::common::invalid_discriminant(
-                    crate::InterfaceValidationField::IntegerBitWidth,
-                    u32::from(invalid),
-                )),
+                Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template)),
             );
         }
     }
@@ -911,18 +292,15 @@ mod tests {
 
         for node_index in [0, 1] {
             for bits in [1, 64] {
-                let mut malformed = semantics.clone();
-                let mut templates = malformed.checked_templates.to_vec();
-                let mut nodes = templates[0].nodes().to_vec();
+                let template = first_template(&semantics);
+                let mut nodes = template.nodes().to_vec();
                 let node = &nodes[node_index];
 
                 nodes[node_index] =
                     InterfaceCheckedTemplateNode::new(node.operation().clone(), node.ty())
                         .with_unsigned_integer_bits(std::num::NonZeroU8::new(bits));
 
-                let template = &templates[0];
-
-                templates[0] = InterfaceCheckedTemplate::new(
+                let replacement = InterfaceCheckedTemplate::from_checked_parts(
                     template.kind(),
                     template.inputs().iter().cloned(),
                     nodes,
@@ -931,7 +309,7 @@ mod tests {
                     template.behavior().clone(),
                 );
 
-                malformed.checked_templates = templates.into();
+                let malformed = with_first_template(&semantics, replacement);
 
                 assert_eq!(
                     encode_semantics(&malformed, &surface, limits),
@@ -995,11 +373,11 @@ mod tests {
 
     #[test]
     fn product_template_operation_payload_round_trips_field_identity_and_order() {
-        let (_, semantics) = operation_fixture();
+        let (surface, semantics) = operation_fixture();
 
-        let original = &semantics.checked_templates()[0];
+        let original = first_template(&semantics);
 
-        let template = InterfaceCheckedTemplate::new(
+        let template = InterfaceCheckedTemplate::from_checked_parts(
             original.kind(),
             original.inputs().iter().cloned(),
             [
@@ -1009,15 +387,11 @@ mod tests {
                         None,
                         [
                             (
-                                InterfaceTemplateReference::Support(InterfaceSupportEntityId::new(
-                                    0,
-                                )),
+                                symbol_reference(&surface, SymbolKind::Function),
                                 CheckedTemplateNodeId::new(0),
                             ),
                             (
-                                InterfaceTemplateReference::Support(InterfaceSupportEntityId::new(
-                                    1,
-                                )),
+                                symbol_reference(&surface, SymbolKind::Constant),
                                 CheckedTemplateNodeId::new(0),
                             ),
                         ],
@@ -1039,14 +413,14 @@ mod tests {
     }
 
     #[test]
-    fn template_validation_rejects_forward_nodes_and_wrong_support_categories() {
+    fn template_validation_rejects_forward_nodes() {
         let (surface, semantics) = template_fixture();
 
         let behavior = InterfaceCheckedTemplateBehavior::new(
             [],
             [],
             [],
-            crate::InterfaceCheckedTemplateExecution::new(
+            CheckedTemplateExecution::new(
                 [],
                 bray_symbols::CurrentRunCancellation::NotEntered,
             ),
@@ -1056,7 +430,7 @@ mod tests {
             [],
         );
 
-        let invalid = InterfaceCheckedTemplate::new(
+        let invalid = InterfaceCheckedTemplate::from_checked_parts(
             CheckedTemplateKind::RuntimeDefault,
             [],
             [InterfaceCheckedTemplateNode::new(
@@ -1068,18 +442,7 @@ mod tests {
             behavior,
         );
 
-        let forward_reference = semantics.clone().with_templates(
-            [invalid],
-            [InterfaceDeclarationTemplate::new(
-                symbol_reference(&surface, SymbolKind::CallableParameterDefaultProvider),
-                CheckedTemplateKind::RuntimeDefault,
-                SymbolOrdinal::new(0),
-                InterfaceSupportEntityId::new(0),
-            )],
-            [InterfaceSupportEntity::CheckedTemplate(
-                InterfaceCheckedTemplateId::new(0),
-            )],
-        );
+        let forward_reference = with_first_template(&semantics, invalid);
 
         assert_eq!(
             encode_semantics(
@@ -1091,38 +454,13 @@ mod tests {
                 crate::InterfaceValidationField::Template
             ))
         );
-
-        let mut entities = semantics.support_entities().to_vec();
-
-        let InterfaceSupportEntity::CheckedTemplate(template) = entities[2] else {
-            panic!("fixture template support entity must be present");
-        };
-
-        entities[2] = InterfaceSupportEntity::Declaration(helper_key());
-        entities[0] = InterfaceSupportEntity::CheckedTemplate(template);
-
-        let templates = semantics.checked_templates().to_vec();
-        let declarations = semantics.declaration_templates().to_vec();
-
-        let wrong_support_category = semantics.with_templates(templates, declarations, entities);
-
-        assert_eq!(
-            encode_semantics(
-                &wrong_support_category,
-                &surface,
-                InterfaceValidationLimits::default()
-            ),
-            Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Support
-            ))
-        );
     }
 
     #[test]
     fn template_validation_rejects_invalid_tuple_projections() {
         let (surface, semantics) = operation_fixture();
 
-        let template = &semantics.checked_templates()[0];
+        let template = first_template(&semantics);
 
         for (subject, index, ty) in [(0, 0, 0), (5, 2, 0), (5, 0, 1)] {
             let mut nodes = template.nodes().to_vec();
@@ -1135,7 +473,7 @@ mod tests {
                 InterfaceTypeId::new(ty),
             );
 
-            let invalid = InterfaceCheckedTemplate::new(
+            let invalid = InterfaceCheckedTemplate::from_checked_parts(
                 template.kind(),
                 template.inputs().iter().cloned(),
                 nodes,
@@ -1144,11 +482,7 @@ mod tests {
                 template.behavior().clone(),
             );
 
-            let semantics = semantics.clone().with_templates(
-                [invalid],
-                semantics.declaration_templates().iter().cloned(),
-                semantics.support_entities().iter().cloned(),
-            );
+            let semantics = with_first_template(&semantics, invalid);
 
             assert_eq!(
                 encode_semantics(&semantics, &surface, InterfaceValidationLimits::default()),
@@ -1163,7 +497,7 @@ mod tests {
     fn template_validation_rejects_missing_and_uninitialized_temporaries() {
         let (surface, semantics) = operation_fixture();
 
-        let template = semantics.checked_templates()[0].clone();
+        let template = first_template(&semantics).clone();
 
         let invalid_semantics = |node_index, operation| {
             let mut nodes = template.nodes().to_vec();
@@ -1171,7 +505,7 @@ mod tests {
             nodes[node_index] =
                 InterfaceCheckedTemplateNode::new(operation, InterfaceTypeId::new(0));
 
-            let invalid_template = InterfaceCheckedTemplate::new(
+            let invalid_template = InterfaceCheckedTemplate::from_checked_parts(
                 template.kind(),
                 template.inputs().iter().cloned(),
                 nodes,
@@ -1180,11 +514,7 @@ mod tests {
                 template.behavior().clone(),
             );
 
-            semantics.clone().with_templates(
-                [invalid_template],
-                semantics.declaration_templates().iter().cloned(),
-                semantics.support_entities().iter().cloned(),
-            )
+            with_first_template(&semantics, invalid_template)
         };
 
         let missing = invalid_semantics(
@@ -1222,7 +552,7 @@ mod tests {
     fn materialized_temporaries_reuse_earlier_nodes_in_allocation_order() {
         let (surface, semantics) = operation_fixture();
 
-        let template = &semantics.checked_templates()[0];
+        let template = first_template(&semantics);
         let mut nodes = template.nodes().to_vec();
 
         nodes.push(InterfaceCheckedTemplateNode::new(
@@ -1230,13 +560,13 @@ mod tests {
             InterfaceTypeId::new(0),
         ));
 
-        let template = InterfaceCheckedTemplate::new(
+        let template = InterfaceCheckedTemplate::from_checked_parts(
             template.kind(),
             template.inputs().iter().cloned(),
             nodes,
             [
                 template.temporaries()[0],
-                InterfaceCheckedTemplateTemporary::new(
+                CheckedTemplateTemporary::new(
                     CheckedTemplateNodeId::new(0),
                     InterfaceTypeId::new(0),
                 ),
@@ -1245,11 +575,7 @@ mod tests {
             template.behavior().clone(),
         );
 
-        let expected = semantics.clone().with_templates(
-            [template],
-            semantics.declaration_templates().iter().cloned(),
-            semantics.support_entities().iter().cloned(),
-        );
+        let expected = with_first_template(&semantics, template);
 
         let limits = InterfaceValidationLimits::default();
 
@@ -1326,18 +652,13 @@ mod tests {
 
         *runtime = InterfaceDeclarationTemplate::new(
             symbol_reference(&surface, SymbolKind::Module),
-            runtime.kind(),
             runtime.ordinal(),
-            runtime.entity(),
+            runtime.template().clone(),
         );
 
         declarations.sort();
 
-        let invalid_owner = semantics.clone().with_templates(
-            semantics.checked_templates().iter().cloned(),
-            declarations,
-            semantics.support_entities().iter().cloned(),
-        );
+        let invalid_owner = semantics.clone().with_templates(declarations);
 
         assert_eq!(
             encode_semantics(&invalid_owner, &surface, limits),
@@ -1346,11 +667,10 @@ mod tests {
             ))
         );
 
-        let mut templates = semantics.checked_templates().to_vec();
-        let template = templates[0].clone();
+        let template = first_template(&semantics).clone();
         let input = template.inputs()[0].clone();
 
-        templates[0] = InterfaceCheckedTemplate::new(
+        let replacement = InterfaceCheckedTemplate::from_checked_parts(
             template.kind(),
             [input.clone(), input],
             template.nodes().iter().cloned(),
@@ -1359,11 +679,7 @@ mod tests {
             template.behavior().clone(),
         );
 
-        let duplicate_input = semantics.clone().with_templates(
-            templates,
-            semantics.declaration_templates().iter().cloned(),
-            semantics.support_entities().iter().cloned(),
-        );
+        let duplicate_input = with_first_template(&semantics, replacement);
 
         assert_eq!(
             encode_semantics(&duplicate_input, &surface, limits),
@@ -1372,12 +688,11 @@ mod tests {
             ))
         );
 
-        let mut templates = semantics.checked_templates().to_vec();
-        let template = templates[0].clone();
+        let template = first_template(&semantics).clone();
 
-        templates[0] = InterfaceCheckedTemplate::new(
+        let replacement = InterfaceCheckedTemplate::from_checked_parts(
             template.kind(),
-            [InterfaceCheckedTemplateInput::new(
+            [CheckedTemplateInput::new(
                 InterfaceCheckedTemplateInputKind::GenericType(symbol_reference(
                     &surface,
                     SymbolKind::GenericConstParameter,
@@ -1390,11 +705,7 @@ mod tests {
             template.behavior().clone(),
         );
 
-        let wrong_generic_category = semantics.clone().with_templates(
-            templates,
-            semantics.declaration_templates().iter().cloned(),
-            semantics.support_entities().iter().cloned(),
-        );
+        let wrong_generic_category = with_first_template(&semantics, replacement);
 
         assert_eq!(
             encode_semantics(&wrong_generic_category, &surface, limits),
@@ -1408,16 +719,15 @@ mod tests {
     fn template_validation_rejects_calls_to_noncallable_declarations() {
         let (surface, semantics) = operation_fixture();
 
-        let mut templates = semantics.checked_templates().to_vec();
-        let template = templates[0].clone();
+        let template = first_template(&semantics).clone();
         let mut nodes = template.nodes().to_vec();
 
         nodes[3] = InterfaceCheckedTemplateNode::new(
             InterfaceCheckedTemplateOperation::call(
-                InterfaceTemplateReference::Symbol(symbol_reference(
+                symbol_reference(
                     &surface,
                     SymbolKind::Constant,
-                )),
+                ),
                 crate::InterfaceGenericSubstitutionId::new(0),
                 [CheckedTemplateNodeId::new(0), CheckedTemplateNodeId::new(1)],
                 None,
@@ -1425,7 +735,7 @@ mod tests {
             InterfaceTypeId::new(0),
         );
 
-        templates[0] = InterfaceCheckedTemplate::new(
+        let replacement = InterfaceCheckedTemplate::from_checked_parts(
             template.kind(),
             template.inputs().iter().cloned(),
             nodes,
@@ -1434,11 +744,7 @@ mod tests {
             template.behavior().clone(),
         );
 
-        let invalid = semantics.clone().with_templates(
-            templates,
-            semantics.declaration_templates().iter().cloned(),
-            semantics.support_entities().iter().cloned(),
-        );
+        let invalid = with_first_template(&semantics, replacement);
 
         assert_eq!(
             encode_semantics(&invalid, &surface, InterfaceValidationLimits::default()),
@@ -1452,14 +758,14 @@ mod tests {
     fn template_validation_rejects_invalid_borrows_and_index_selections() {
         let (surface, semantics) = operation_fixture();
 
-        let template = semantics.checked_templates()[0].clone();
+        let template = first_template(&semantics).clone();
 
         let invalid_semantics = |node_index, node| {
             let mut nodes = template.nodes().to_vec();
 
             nodes[node_index] = node;
 
-            let invalid_template = InterfaceCheckedTemplate::new(
+            let invalid_template = InterfaceCheckedTemplate::from_checked_parts(
                 template.kind(),
                 template.inputs().iter().cloned(),
                 nodes,
@@ -1468,11 +774,7 @@ mod tests {
                 template.behavior().clone(),
             );
 
-            semantics.clone().with_templates(
-                [invalid_template],
-                semantics.declaration_templates().iter().cloned(),
-                semantics.support_entities().iter().cloned(),
-            )
+            with_first_template(&semantics, invalid_template)
         };
 
         for (node_index, kind, operand, ty, valid) in [
@@ -1571,19 +873,19 @@ mod tests {
         }
 
         for dispatch in [
-            bray_bound_tree::CheckedTemplateDispatch::Constraint {
-                owner: InterfaceTemplateReference::Symbol(symbol_reference(
+            CheckedTemplateDispatch::Constraint {
+                owner: symbol_reference(
                     &surface,
                     SymbolKind::Module,
-                )),
+                ),
                 ordinal: SymbolOrdinal::new(0),
             },
-            bray_bound_tree::CheckedTemplateDispatch::TraitDefault {
+            CheckedTemplateDispatch::TraitDefault {
                 subject: InterfaceTypeId::new(0),
                 substitution: crate::InterfaceGenericSubstitutionId::new(0),
             },
-            bray_bound_tree::CheckedTemplateDispatch::Implementation(
-                InterfaceImplementationReference::Support(InterfaceSupportEntityId::new(0)),
+            CheckedTemplateDispatch::Implementation(
+                symbol_reference(&surface, SymbolKind::Function),
                 crate::InterfaceGenericSubstitutionId::new(0),
             ),
         ] {
@@ -1594,11 +896,11 @@ mod tests {
                         subject: CheckedTemplateNodeId::new(6),
                         index: CheckedTemplateNodeId::new(1),
                         call: Some(std::sync::Arc::new(
-                            crate::InterfaceCheckedTemplateIndexCall {
-                                callable: InterfaceTemplateReference::Symbol(symbol_reference(
+                            CheckedTemplateIndexCall {
+                                callable: symbol_reference(
                                     &surface,
                                     SymbolKind::Function,
-                                )),
+                                ),
                                 substitution: crate::InterfaceGenericSubstitutionId::new(0),
                                 borrow_kind: bray_symbols::BorrowKind::Shared,
                                 dispatch,
@@ -1613,52 +915,6 @@ mod tests {
                 encode_semantics(&invalid, &surface, InterfaceValidationLimits::default()).is_err()
             );
         }
-    }
-
-    #[test]
-    fn support_validation_rejects_foreign_and_exported_keys() {
-        let (surface, semantics) = template_fixture();
-
-        let limits = InterfaceValidationLimits::default();
-        let templates = semantics.checked_templates().to_vec();
-        let declarations = semantics.declaration_templates().to_vec();
-        let mut entities = semantics.support_entities().to_vec();
-
-        let foreign_package = PackageIdentity::try_new("foreign.templates")
-            .unwrap_or_else(|| panic!("foreign test package identity must be valid"));
-
-        let foreign_module = test_module_key(foreign_package, "templates");
-
-        entities[0] = InterfaceSupportEntity::Declaration(named_key(
-            foreign_module,
-            SymbolKind::Function,
-            "helper",
-        ));
-
-        let foreign_support = semantics.clone().with_templates(
-            templates.clone(),
-            declarations.clone(),
-            entities.clone(),
-        );
-
-        assert_eq!(
-            encode_semantics(&foreign_support, &surface, limits),
-            Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Support
-            ))
-        );
-
-        entities[0] =
-            InterfaceSupportEntity::Declaration(symbol_key(&surface, SymbolKind::Function));
-
-        let exported_alias = semantics.with_templates(templates, declarations, entities);
-
-        assert_eq!(
-            encode_semantics(&exported_alias, &surface, limits),
-            Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Support
-            ))
-        );
     }
 
     #[test]
@@ -1686,6 +942,20 @@ mod tests {
             decoded,
             Err(InterfaceValidationError::Truncated { .. })
         ));
+    }
+
+    fn first_template(semantics: &InterfaceSemantics) -> &InterfaceCheckedTemplate {
+        semantics.declaration_templates()[0].template()
+    }
+
+    /// Replaces the first declaration's template.
+    fn with_first_template(semantics: &InterfaceSemantics, template: InterfaceCheckedTemplate) -> InterfaceSemantics {
+        let mut declarations = semantics.declaration_templates().to_vec();
+
+        declarations[0] =
+            InterfaceDeclarationTemplate::new(declarations[0].owner().clone(), declarations[0].ordinal(), template);
+
+        semantics.clone().with_templates(declarations)
     }
 
     fn template_fixture() -> (crate::PackageInterfaceSurface, InterfaceSemantics) {
@@ -1726,24 +996,20 @@ mod tests {
 
             let operation = if index == 0 {
                 InterfaceCheckedTemplateOperation::Declaration {
-                    declaration: InterfaceTemplateReference::Support(
-                        InterfaceSupportEntityId::new(0),
-                    ),
+                    declaration: symbol_reference(surface, SymbolKind::Function),
                     substitution: None,
                 }
             } else {
                 InterfaceCheckedTemplateOperation::Input(CheckedTemplateInputId::new(0))
             };
 
-            let witnesses = (index == 1).then_some(InterfaceImplementationReference::Support(
-                InterfaceSupportEntityId::new(1),
-            ));
+            let witnesses = (index == 1).then(|| CheckedTemplateWitness::new(symbol_reference(surface, SymbolKind::InherentImplementation)));
 
             let behavior = InterfaceCheckedTemplateBehavior::new(
                 [],
                 [],
                 [],
-                crate::InterfaceCheckedTemplateExecution::new(
+                CheckedTemplateExecution::new(
                     [],
                     bray_symbols::CurrentRunCancellation::NotEntered,
                 ),
@@ -1753,9 +1019,9 @@ mod tests {
                 witnesses,
             );
 
-            InterfaceCheckedTemplate::new(
+            InterfaceCheckedTemplate::from_checked_parts(
                 kind,
-                [InterfaceCheckedTemplateInput::new(
+                [CheckedTemplateInput::new(
                     input_kind,
                     InterfaceTypeId::new(0),
                 )],
@@ -1769,37 +1035,12 @@ mod tests {
             )
         });
 
-        let mut declarations: Vec<_> = kinds
-            .into_iter()
-            .enumerate()
-            .map(|(index, kind)| {
-                InterfaceDeclarationTemplate::new(
-                    owners[index].clone(),
-                    kind,
-                    SymbolOrdinal::new(0),
-                    InterfaceSupportEntityId::new(index_u32(index + 2)),
-                )
-            })
+        let mut declarations: Vec<_> = templates
+            .zip(owners)
+            .map(|(template, owner)| InterfaceDeclarationTemplate::new(owner, SymbolOrdinal::new(0), template))
             .collect();
 
         declarations.sort();
-
-        let template_entities = (0..kinds.len()).map(|index| {
-            InterfaceSupportEntity::CheckedTemplate(InterfaceCheckedTemplateId::new(index_u32(
-                index,
-            )))
-        });
-
-        let support = [
-            InterfaceSupportEntity::Declaration(helper_key()),
-            InterfaceSupportEntity::Implementation(InterfaceSupportImplementation::new(
-                implementation_key(),
-                InterfaceTypeId::new(0),
-                None,
-            )),
-        ]
-        .into_iter()
-        .chain(template_entities);
 
         InterfaceSemantics::new()
             .with_values(
@@ -1822,19 +1063,20 @@ mod tests {
                 [],
                 [],
                 [InterfacePredicateDefinition::new(
-                    symbol_reference(surface, SymbolKind::Predicate),
-                    InterfacePredicateDefinitionState::Defined,
-                    bray_symbols::PredicateDomain::Value,
+                    PredicateSignatureTemplate::new(symbol_reference(surface, SymbolKind::Predicate), [], false),
+                    PredicateDefinitionState::Defined(PredicateSemanticSummary::new(
+                        crate::InterfaceDependencyContractId::new(0),
+                    )),
                 )],
             )
-            .with_templates(templates, declarations, support)
+            .with_templates(declarations)
     }
 
     #[test]
     fn template_validation_rejects_array_elements_outside_their_transform() {
         let (surface, semantics) = operation_fixture();
 
-        let template = &semantics.checked_templates[0];
+        let template = first_template(&semantics);
         let mut nodes = template.nodes().to_vec();
         let result = template.result();
 
@@ -1847,7 +1089,7 @@ mod tests {
                 InterfaceTypeId::new(0),
             );
 
-        let replacement = InterfaceCheckedTemplate::new(
+        let replacement = InterfaceCheckedTemplate::from_checked_parts(
             template.kind(),
             template.inputs().iter().cloned(),
             nodes,
@@ -1856,9 +1098,7 @@ mod tests {
             template.behavior().clone(),
         );
 
-        let mut invalid = semantics;
-
-        invalid.checked_templates = vec![replacement].into();
+        let invalid = with_first_template(&semantics, replacement);
 
         assert_eq!(
             encode_semantics(&invalid, &surface, InterfaceValidationLimits::default()),
@@ -1888,13 +1128,13 @@ mod tests {
                 .expect("fixture compiler known symbol reference must be valid"),
         );
 
-        let declaration = InterfaceTemplateReference::Support(InterfaceSupportEntityId::new(0));
+        let declaration = symbol_reference(surface, SymbolKind::Function);
 
         let callable =
-            InterfaceTemplateReference::Symbol(symbol_reference(surface, SymbolKind::Function));
+            symbol_reference(surface, SymbolKind::Function);
 
         let implementation =
-            InterfaceImplementationReference::Support(InterfaceSupportEntityId::new(1));
+            symbol_reference(&surface, SymbolKind::InherentImplementation);
 
         let mut nodes = vec![
             InterfaceCheckedTemplateNode::new(
@@ -2103,27 +1343,27 @@ mod tests {
         ));
 
         let behavior = InterfaceCheckedTemplateBehavior::new(
-            [symbol_reference(surface, SymbolKind::Function)],
-            [symbol_reference(surface, SymbolKind::Function)],
-            [symbol_reference(surface, SymbolKind::Function)],
-            crate::InterfaceCheckedTemplateExecution::new(
-                [symbol_reference(surface, SymbolKind::Function)],
+            [CheckedTemplateEffect::new(symbol_reference(surface, SymbolKind::Function))],
+            [CheckedTemplateCapability::new(symbol_reference(surface, SymbolKind::Function))],
+            [CheckedTemplateTrustedObligation::new(symbol_reference(surface, SymbolKind::Function))],
+            CheckedTemplateExecution::new(
+                [CheckedTemplateExecutionRequirement::new(symbol_reference(surface, SymbolKind::Function))],
                 bray_symbols::CurrentRunCancellation::MayEnter,
             ),
             [LifecycleObligationKind::Joining],
             crate::InterfaceDependencyContractId::new(0),
             crate::InterfaceDependencyContractId::new(0),
-            [implementation],
+            [CheckedTemplateWitness::new(implementation)],
         );
 
-        let template = InterfaceCheckedTemplate::new(
+        let template = InterfaceCheckedTemplate::from_checked_parts(
             CheckedTemplateKind::RuntimeDefault,
-            [InterfaceCheckedTemplateInput::new(
+            [CheckedTemplateInput::new(
                 InterfaceCheckedTemplateInputKind::Receiver,
                 InterfaceTypeId::new(0),
             )],
             nodes,
-            [InterfaceCheckedTemplateTemporary::new(
+            [CheckedTemplateTemporary::new(
                 CheckedTemplateNodeId::new(4),
                 InterfaceTypeId::new(0),
             )],
@@ -2150,16 +1390,6 @@ mod tests {
                 target: InterfaceTypeId::new(0),
             },
             InterfaceType::Slice(InterfaceTypeId::new(0)),
-        ];
-
-        let support = [
-            InterfaceSupportEntity::Declaration(helper_key()),
-            InterfaceSupportEntity::Implementation(InterfaceSupportImplementation::new(
-                implementation_key(),
-                InterfaceTypeId::new(0),
-                None,
-            )),
-            InterfaceSupportEntity::CheckedTemplate(InterfaceCheckedTemplateId::new(0)),
         ];
 
         InterfaceSemantics::new()
@@ -2193,16 +1423,11 @@ mod tests {
                     },
                 ],
             )
-            .with_templates(
-                [template],
-                [InterfaceDeclarationTemplate::new(
+            .with_templates([InterfaceDeclarationTemplate::new(
                     symbol_reference(surface, SymbolKind::CallableParameterDefaultProvider),
-                    CheckedTemplateKind::RuntimeDefault,
                     SymbolOrdinal::new(0),
-                    InterfaceSupportEntityId::new(2),
-                )],
-                support,
-            )
+                    template,
+            )])
     }
 
     fn template_surface() -> crate::PackageInterfaceSurface {
@@ -2247,6 +1472,7 @@ mod tests {
             generic_constant,
             named_key(module.clone(), SymbolKind::Constant, "answer"),
             named_key(module, SymbolKind::Predicate, "valid"),
+            implementation_key(),
         ];
 
         interface_surface(package_identity(), symbols, [])
@@ -2285,6 +1511,7 @@ mod tests {
                         GenericConstParameterSymbolId::from_symbol_id(id).into()
                     }
                     SymbolKind::Constant => ConstantSymbolId::from_symbol_id(id).into(),
+                    SymbolKind::InherentImplementation => InherentImplementationSymbolId::from_symbol_id(id).into(),
                     SymbolKind::Predicate => PredicateSymbolId::from_symbol_id(id).into(),
                     kind => panic!("unexpected test symbol kind: {kind:?}"),
                 }
@@ -2304,21 +1531,13 @@ mod tests {
         )
     }
 
-    fn helper_key() -> ExternalSymbolKey {
-        named_key(
-            test_module_key(package_identity(), "templates"),
-            SymbolKind::Function,
-            "helper",
-        )
-    }
-
     fn implementation_key() -> ExternalSymbolKey {
         let Some(key) = ExternalSymbolKey::ordinal(
             test_module_key(package_identity(), "templates"),
             SymbolKind::InherentImplementation,
             SymbolOrdinal::new(0),
         ) else {
-            panic!("implementation support key must be valid");
+            panic!("test implementation key must be valid");
         };
 
         key
@@ -2329,10 +1548,4 @@ mod tests {
             .unwrap_or_else(|| panic!("test package identity must be valid"))
     }
 
-    fn index_u32(index: usize) -> u32 {
-        match u32::try_from(index) {
-            Ok(index) => index,
-            Err(_) => panic!("small test index must fit in u32"),
-        }
-    }
 }

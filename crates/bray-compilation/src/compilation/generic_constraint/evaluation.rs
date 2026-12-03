@@ -352,32 +352,11 @@ impl Compilation {
             .into());
         };
 
-        let imported = self.imported_symbol_skeleton_result_with_cancellation(cancellation)?;
-
-        let Some(imported_symbols) = imported.value().as_deref() else {
-            if imported.diagnostics().has_errors() {
-                return Ok(DiagnosticResult::new(
-                    ProofOutcome::Recovered,
-                    DiagnosticBag::merged_all([
-                        template_result.diagnostics(),
-                        imported.diagnostics(),
-                    ]),
-                ));
-            }
-
-            return Err(SemanticQueryFailure::contract(
-                SemanticQueryContext::Symbol(owner.symbol()),
-                SemanticQueryViolation::Missing(SemanticDataKind::ImportedTemplate),
-            )
-            .into());
-        };
-
         let context = CompilationCheckerContext::new(binding_context);
 
         let resolver = super::super::constant::CompilationConstantTemplateResolver::new(
             self,
             cancellation,
-            Some(imported_symbols),
         );
 
         let result_index = usize::try_from(template.template().result().raw()).map_err(|_| {
@@ -421,7 +400,6 @@ impl Compilation {
 
         let diagnostics = DiagnosticBag::merged_all([
             template_result.diagnostics(),
-            imported.diagnostics(),
             evaluated.diagnostics(),
         ]);
 

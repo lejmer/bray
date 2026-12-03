@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_symbols::{
     CallableParameterData, ConstantTermData, ConstantTermId, GenericArgument,
     GenericArgumentTemplate, GenericConstParameterSymbolId, GenericParameterSymbolId,
-    GenericTypeParameterSymbolId, SemanticValueStore, TraitApplicationId, TypeData,
-    TypeExpressionTemplate, TypeId,
+    GenericTypeParameterSymbolId, SemanticReference, SemanticValueStore, TraitApplicationId,
+    TypeData, TypeExpressionTemplate, TypeId,
 };
 
 pub(in crate::compilation::overlap) struct SemanticUnifier<'values> {
@@ -354,7 +354,7 @@ impl<'values> SemanticUnifier<'values> {
         parameter: GenericTypeParameterSymbolId,
         value: TypeId,
     ) -> bool {
-        if self.type_contains_parameter(value, parameter, &mut BTreeSet::new()) {
+        if self.contains_parameter(SemanticReference::Type(value), parameter.into()) {
             return false;
         }
 
@@ -490,7 +490,7 @@ impl<'values> SemanticUnifier<'values> {
         parameter: GenericConstParameterSymbolId,
         value: ConstantTermId,
     ) -> bool {
-        if self.constant_contains_parameter(value, parameter, &mut BTreeSet::new()) {
+        if self.contains_parameter(SemanticReference::ConstantTerm(value), parameter.into()) {
             return false;
         }
 

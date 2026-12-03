@@ -1,5 +1,3 @@
-// rust-style: allow(module-too-large, reason = "public surface validation shares one recursive semantic dependency closure")
-
 use std::collections::BTreeSet;
 
 use bray_binder::SymbolQueryProvider;
@@ -10,12 +8,11 @@ use bray_diagnostics::{
 };
 use bray_symbols::{
     AnySymbolId, CallableContractTypeQuery, CallableInstanceData, CallableSignatureQuery,
-    CallableSymbolId, ConstantDeclaredTypeQuery, ConstantProjectionKind, ConstantTermData,
-    ConstantTermId, GenericArgument, GenericArgumentTemplate,
+    CallableSymbolId, ConstantDeclaredTypeQuery, GenericArgument, GenericArgumentTemplate,
     GenericConstParameterDeclaredTypeQuery, GenericSubstitutionId, ImplementationInstanceId,
     InherentTypeMemberValueQuery, PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery,
-    SemanticValueStore, StructFieldTypeQuery, SymbolGraph, SymbolKey, SymbolOrigin,
-    SymbolQueryContract, SymbolQueryRequest, TraitApplicationId,
+    SemanticReference, SemanticValueStore, StructFieldTypeQuery, SymbolGraph, SymbolKey,
+    SymbolOrigin, SymbolQueryContract, SymbolQueryRequest,
     TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery,
     TraitTypeFulfillmentValueQuery, TypeData, TypeExpressionTemplate, TypeId,
     UnionPayloadFieldTypeQuery,
@@ -455,12 +452,12 @@ pub(super) fn resolved_type_internal_dependency(
     symbols: &SymbolGraph,
     declarations: &DeclarationTable,
 ) -> Result<Option<AnySymbolId>, FactQueryError> {
-    semantic_values_internal_dependency(
-        [SemanticValueDependency::Type(ty)],
+    Ok(semantic_value_internal_dependency(
+        SemanticReference::Type(ty),
         semantic_values,
         symbols,
         declarations,
-    )
+    ))
 }
 
 pub(super) fn substitution_internal_dependency(
@@ -469,12 +466,12 @@ pub(super) fn substitution_internal_dependency(
     symbols: &SymbolGraph,
     declarations: &DeclarationTable,
 ) -> Result<Option<AnySymbolId>, FactQueryError> {
-    semantic_values_internal_dependency(
-        [SemanticValueDependency::Substitution(substitution)],
+    Ok(semantic_value_internal_dependency(
+        SemanticReference::Substitution(substitution),
         semantic_values,
         symbols,
         declarations,
-    )
+    ))
 }
 
 pub(super) fn callable_instance_internal_dependency(
@@ -505,461 +502,52 @@ pub(super) fn implementation_instance_internal_dependency(
     symbols: &SymbolGraph,
     declarations: &DeclarationTable,
 ) -> Result<Option<AnySymbolId>, FactQueryError> {
-    semantic_values_internal_dependency(
-        [SemanticValueDependency::Implementation(instance)],
+    Ok(semantic_value_internal_dependency(
+        SemanticReference::ImplementationInstance(instance),
         semantic_values,
         symbols,
         declarations,
-    )
+    ))
 }
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-enum SemanticValueDependency {
-    Type(TypeId),
-    ConstantTerm(ConstantTermId),
-    Substitution(GenericSubstitutionId),
-    TraitApplication(TraitApplicationId),
-    Implementation(ImplementationInstanceId),
-}
-
-fn semantic_values_internal_dependency(
-    roots: impl IntoIterator<Item = SemanticValueDependency>,
+fn semantic_value_internal_dependency(
+    root: SemanticReference,
     semantic_values: &SemanticValueStore,
     symbols: &SymbolGraph,
     declarations: &DeclarationTable,
-) -> Result<Option<AnySymbolId>, FactQueryError> {
-    let mut pending = roots.into_iter().collect::<Vec<_>>();
+) -> Option<AnySymbolId> {
+    let mut pending = vec![root];
     let mut visited = BTreeSet::new();
 
-    while let Some(dependency) = pending.pop() {
-        if !visited.insert(dependency) {
+    while let Some(reference) = pending.pop() {
+        if !visited.insert(reference.clone()) {
             continue;
         }
 
-        let internal = match dependency {
-            SemanticValueDependency::Type(ty) => {
-                type_exposes_internal(ty, &mut pending, semantic_values, symbols, declarations)
+        let mut internal = None;
+
+        if let SemanticReference::Type(ty) = reference {
+            assert!(
+                !matches!(semantic_values.type_data(ty), TypeData::ExactInteger { .. }),
+                "internal exact integer cannot enter a public declaration surface"
+            );
+        }
+
+        semantic_values.written_references(reference, |reference| match reference {
+            SemanticReference::Symbol(symbol) => {
+                if internal.is_none() && source_symbol_is_not_publicly_reachable(symbol, declarations, symbols) {
+                    internal = Some(symbol);
+                }
             }
-            SemanticValueDependency::ConstantTerm(term) => constant_term_exposes_internal(
-                term,
-                &mut pending,
-                semantic_values,
-                symbols,
-                declarations,
-            ),
-            SemanticValueDependency::Substitution(substitution) => {
-                substitution_exposes_internal_value(substitution, &mut pending, semantic_values)
-            }
-            SemanticValueDependency::TraitApplication(application) => {
-                trait_application_exposes_internal(
-                    application,
-                    &mut pending,
-                    semantic_values,
-                    symbols,
-                    declarations,
-                )
-            }
-            SemanticValueDependency::Implementation(implementation) => {
-                implementation_exposes_internal(
-                    implementation,
-                    &mut pending,
-                    semantic_values,
-                    symbols,
-                    declarations,
-                )?
-            }
-        };
+            reference => pending.push(reference),
+        });
 
         if internal.is_some() {
-            return Ok(internal);
-        }
-    }
-
-    Ok(None)
-}
-
-fn type_exposes_internal(
-    ty: TypeId,
-    pending: &mut Vec<SemanticValueDependency>,
-    semantic_values: &SemanticValueStore,
-    symbols: &SymbolGraph,
-    declarations: &DeclarationTable,
-) -> Option<AnySymbolId> {
-    let data = semantic_values.type_data(ty);
-
-    match data {
-        TypeData::ExactInteger { .. } => {
-            panic!("internal exact integer cannot enter a public declaration surface")
-        }
-        TypeData::Error => {}
-        TypeData::Named {
-            definition,
-            substitution,
-        } => {
-            if source_symbol_is_not_publicly_reachable(definition.into_any(), declarations, symbols)
-            {
-                return Some(definition.into_any());
-            }
-
-            pending.push(SemanticValueDependency::Substitution(*substitution));
-        }
-        TypeData::TypeParameter(_) | TypeData::ContextualSelf(_) => {}
-        TypeData::TypeValuedMemberProjection {
-            subject,
-            application,
-            member,
-        } => {
-            if source_symbol_is_not_publicly_reachable((*member).into(), declarations, symbols) {
-                return Some((*member).into());
-            }
-
-            pending.push(SemanticValueDependency::Type(*subject));
-            pending.push(SemanticValueDependency::TraitApplication(*application));
-        }
-        TypeData::Tuple(elements) => {
-            pending.extend(elements.iter().copied().map(SemanticValueDependency::Type));
-        }
-        TypeData::Array { element, length } => {
-            pending.push(SemanticValueDependency::Type(*element));
-            pending.push(SemanticValueDependency::ConstantTerm(*length));
-        }
-        TypeData::FlexibleArray(element)
-        | TypeData::Slice(element)
-        | TypeData::Generator(element)
-        | TypeData::Nullable(element) => {
-            pending.push(SemanticValueDependency::Type(*element));
-        }
-        TypeData::Borrow { target, .. } => {
-            pending.push(SemanticValueDependency::Type(*target));
-        }
-        TypeData::TraitView(application) => {
-            pending.push(SemanticValueDependency::TraitApplication(*application));
-        }
-        TypeData::OwnedIndirection { storage, target } => {
-            pending.push(SemanticValueDependency::Type(*storage));
-            pending.push(SemanticValueDependency::Type(*target));
-        }
-        TypeData::Callable(callable) => {
-            pending.extend(
-                callable
-                    .parameters()
-                    .iter()
-                    .map(|parameter| SemanticValueDependency::Type(parameter.ty())),
-            );
-
-            pending.push(SemanticValueDependency::Type(callable.result()));
+            return internal;
         }
     }
 
     None
-}
-
-fn substitution_exposes_internal_value(
-    substitution: GenericSubstitutionId,
-    pending: &mut Vec<SemanticValueDependency>,
-    semantic_values: &SemanticValueStore,
-) -> Option<AnySymbolId> {
-    let substitution = semantic_values.generic_substitution_data(substitution);
-
-    pending.extend(
-        substitution
-            .bindings()
-            .iter()
-            .map(|binding| match binding.argument() {
-                GenericArgument::Type(ty) => SemanticValueDependency::Type(ty),
-                GenericArgument::Constant(term) => SemanticValueDependency::ConstantTerm(term),
-            }),
-    );
-
-    None
-}
-
-fn constant_term_exposes_internal(
-    term: ConstantTermId,
-    pending: &mut Vec<SemanticValueDependency>,
-    semantic_values: &SemanticValueStore,
-    symbols: &SymbolGraph,
-    declarations: &DeclarationTable,
-) -> Option<AnySymbolId> {
-    let data = semantic_values.constant_term_data(term);
-
-    match data {
-        ConstantTermData::Typed { term, ty } => {
-            pending.push(SemanticValueDependency::ConstantTerm(*term));
-            pending.push(SemanticValueDependency::Type(*ty));
-        }
-        ConstantTermData::Value(value) => {
-            let value = semantic_values.constant_value_data(*value);
-
-            pending.push(SemanticValueDependency::Type(value.ty()));
-        }
-        ConstantTermData::IntegerLiteral { .. } => {}
-        ConstantTermData::CallableArgument(_) => {}
-        ConstantTermData::Parameter(_) => {}
-        ConstantTermData::TargetProperty(constant) => {
-            return source_symbol_is_not_publicly_reachable(
-                (*constant).into(),
-                declarations,
-                symbols,
-            )
-            .then_some((*constant).into());
-        }
-        ConstantTermData::Unary { operand, .. } => {
-            pending.push(SemanticValueDependency::ConstantTerm(*operand));
-        }
-        ConstantTermData::RepeatedArray {
-            value: left,
-            count: right,
-        }
-        | ConstantTermData::Binary { left, right, .. } => {
-            pending.push(SemanticValueDependency::ConstantTerm(*left));
-            pending.push(SemanticValueDependency::ConstantTerm(*right));
-        }
-        ConstantTermData::Conversion { operand, target } => {
-            pending.push(SemanticValueDependency::ConstantTerm(*operand));
-            pending.push(SemanticValueDependency::Type(*target));
-        }
-        ConstantTermData::VariantTest { subject, variant } => {
-            if source_symbol_is_not_publicly_reachable((*variant).into(), declarations, symbols) {
-                return Some((*variant).into());
-            }
-
-            pending.push(SemanticValueDependency::ConstantTerm(*subject));
-        }
-        ConstantTermData::NullablePresent(value) => {
-            pending.push(SemanticValueDependency::ConstantTerm(*value));
-        }
-        ConstantTermData::Tuple(values) | ConstantTermData::Array(values) => {
-            pending.extend(
-                values
-                    .iter()
-                    .copied()
-                    .map(SemanticValueDependency::ConstantTerm),
-            );
-        }
-        ConstantTermData::Product(fields) => {
-            if let Some(internal) =
-                constant_fields_expose_internal(fields, pending, symbols, declarations)
-            {
-                return Some(internal);
-            }
-        }
-        ConstantTermData::Union { variant, fields } => {
-            if source_symbol_is_not_publicly_reachable((*variant).into(), declarations, symbols) {
-                return Some((*variant).into());
-            }
-
-            if let Some(internal) =
-                constant_fields_expose_internal(fields, pending, symbols, declarations)
-            {
-                return Some(internal);
-            }
-        }
-        ConstantTermData::TraitConstant {
-            requirement,
-            member,
-        } => {
-            if source_symbol_is_not_publicly_reachable((*member).into(), declarations, symbols) {
-                return Some((*member).into());
-            }
-
-            pending.push(SemanticValueDependency::Type(requirement.subject()));
-
-            let application =
-                semantic_values.trait_application_data(requirement.trait_application());
-
-            if source_symbol_is_not_publicly_reachable(
-                application.definition().into(),
-                declarations,
-                symbols,
-            ) {
-                return Some(application.definition().into());
-            }
-
-            pending.push(SemanticValueDependency::Substitution(
-                application.substitution(),
-            ));
-        }
-        ConstantTermData::DefinitionApplication {
-            definition,
-            substitution,
-            selected_implementation,
-        } => {
-            if source_symbol_is_not_publicly_reachable(definition.into_any(), declarations, symbols)
-            {
-                return Some(definition.into_any());
-            }
-
-            pending.push(SemanticValueDependency::Substitution(*substitution));
-
-            if let Some(implementation) = selected_implementation {
-                pending.push(SemanticValueDependency::Implementation(*implementation));
-            }
-        }
-        ConstantTermData::Call {
-            callable,
-            selected_implementation,
-            arguments,
-            implementation_witnesses,
-        } => {
-            let callable = semantic_values.callable_instance_data(*callable);
-
-            if source_symbol_is_not_publicly_reachable(
-                callable.definition().symbol(),
-                declarations,
-                symbols,
-            ) {
-                return Some(callable.definition().symbol());
-            }
-
-            pending.push(SemanticValueDependency::Substitution(
-                callable.substitution(),
-            ));
-
-            for implementation in implementation_witnesses
-                .iter()
-                .copied()
-                .chain(*selected_implementation)
-            {
-                pending.push(SemanticValueDependency::Implementation(implementation));
-            }
-
-            pending.extend(
-                arguments
-                    .iter()
-                    .copied()
-                    .map(SemanticValueDependency::ConstantTerm),
-            );
-        }
-        ConstantTermData::PredicateCall {
-            predicate,
-            arguments,
-        } => {
-            if source_symbol_is_not_publicly_reachable(
-                predicate.definition().into_any(),
-                declarations,
-                symbols,
-            ) {
-                return Some(predicate.definition().into_any());
-            }
-
-            pending.push(SemanticValueDependency::Substitution(
-                predicate.substitution(),
-            ));
-
-            pending.extend(
-                arguments
-                    .iter()
-                    .copied()
-                    .map(SemanticValueDependency::ConstantTerm),
-            );
-        }
-        ConstantTermData::Projection(projection) => {
-            pending.push(SemanticValueDependency::ConstantTerm(projection.subject()));
-
-            match projection.kind() {
-                ConstantProjectionKind::ArrayElement(index) => {
-                    pending.push(SemanticValueDependency::ConstantTerm(index));
-                }
-                ConstantProjectionKind::ArraySlice { lower, upper } => {
-                    for bound in [lower, upper].into_iter().flatten() {
-                        pending.push(SemanticValueDependency::ConstantTerm(bound));
-                    }
-                }
-                ConstantProjectionKind::ProductField(field) => {
-                    return source_symbol_is_not_publicly_reachable(
-                        field.into(),
-                        declarations,
-                        symbols,
-                    )
-                    .then_some(field.into());
-                }
-                ConstantProjectionKind::UnionPayloadField(field) => {
-                    return source_symbol_is_not_publicly_reachable(
-                        field.into(),
-                        declarations,
-                        symbols,
-                    )
-                    .then_some(field.into());
-                }
-                ConstantProjectionKind::TupleElement(_)
-                | ConstantProjectionKind::ArrayElementOrdinal(_)
-                | ConstantProjectionKind::NullableValue => {}
-            }
-        }
-    }
-
-    None
-}
-
-fn constant_fields_expose_internal<I>(
-    fields: &[(I, ConstantTermId)],
-    pending: &mut Vec<SemanticValueDependency>,
-    symbols: &SymbolGraph,
-    declarations: &DeclarationTable,
-) -> Option<AnySymbolId>
-where
-    I: Copy + Into<AnySymbolId>,
-{
-    for entry in fields {
-        let field = entry.0.into();
-
-        if source_symbol_is_not_publicly_reachable(field, declarations, symbols) {
-            return Some(field);
-        }
-
-        pending.push(SemanticValueDependency::ConstantTerm(entry.1));
-    }
-
-    None
-}
-
-fn trait_application_exposes_internal(
-    application: TraitApplicationId,
-    pending: &mut Vec<SemanticValueDependency>,
-    semantic_values: &SemanticValueStore,
-    symbols: &SymbolGraph,
-    declarations: &DeclarationTable,
-) -> Option<AnySymbolId> {
-    let application = semantic_values.trait_application_data(application);
-
-    if source_symbol_is_not_publicly_reachable(
-        application.definition().into(),
-        declarations,
-        symbols,
-    ) {
-        return Some(application.definition().into());
-    }
-
-    pending.push(SemanticValueDependency::Substitution(
-        application.substitution(),
-    ));
-
-    None
-}
-
-fn implementation_exposes_internal(
-    implementation: ImplementationInstanceId,
-    pending: &mut Vec<SemanticValueDependency>,
-    semantic_values: &SemanticValueStore,
-    symbols: &SymbolGraph,
-    declarations: &DeclarationTable,
-) -> Result<Option<AnySymbolId>, FactQueryError> {
-    let implementation = semantic_values.implementation_instance_data(implementation);
-
-    if source_symbol_is_not_publicly_reachable(
-        implementation.definition().into_any(),
-        declarations,
-        symbols,
-    ) {
-        return Ok(Some(implementation.definition().into_any()));
-    }
-
-    pending.push(SemanticValueDependency::Substitution(
-        implementation.substitution(),
-    ));
-
-    Ok(None)
 }
 
 pub(in crate::compilation) fn symbol_is_publicly_reachable(

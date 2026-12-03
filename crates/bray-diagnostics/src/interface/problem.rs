@@ -531,81 +531,6 @@ pub enum DiagnosticSemanticContentProblem {
     },
 }
 
-/// Locale-neutral exact checked-template contract violation.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum DiagnosticCheckedTemplateProblem {
-    CapacityExceeded,
-    RecoveredTemplate,
-    MissingInput(u32),
-    DuplicateInput {
-        first: u32,
-        duplicate: u32,
-    },
-    InputTypeMismatch {
-        node: u32,
-        input: u32,
-        expected_type: u32,
-        actual_type: u32,
-    },
-    MissingNode(u32),
-    ForwardNodeReference {
-        node: u32,
-        referenced: u32,
-    },
-    MissingTemporary(u32),
-    UninitializedTemporary {
-        node: u32,
-        temporary: u32,
-    },
-    TemporaryInitializerTypeMismatch {
-        initializer: u32,
-        expected_type: u32,
-        actual_type: u32,
-    },
-    TemporaryTypeMismatch {
-        node: u32,
-        temporary: u32,
-        expected_type: u32,
-        actual_type: u32,
-    },
-    ConversionTypeMismatch {
-        node: u32,
-        expected_type: u32,
-        actual_type: u32,
-    },
-    ConditionalBranchTypeMismatch {
-        node: u32,
-        when_true_type: u32,
-        when_false_type: u32,
-    },
-    ValueTypeMismatch {
-        node: u32,
-        expected_type: u32,
-        actual_type: u32,
-    },
-    ConditionalResultTypeMismatch {
-        node: u32,
-        expected_type: u32,
-        actual_type: u32,
-    },
-    ShortCircuitOperandTypeMismatch {
-        node: u32,
-        left_type: u32,
-        right_type: u32,
-    },
-    ShortCircuitResultTypeMismatch {
-        node: u32,
-        expected_type: u32,
-        actual_type: u32,
-    },
-    ArrayElementTypeMismatch {
-        node: u32,
-        element: u32,
-        expected_type: u32,
-        actual_type: u32,
-    },
-}
-
 /// Locale-neutral exact reason imported semantic content could not be represented.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticInterfaceSemanticProblem {
@@ -613,6 +538,4 @@ pub enum DiagnosticInterfaceSemanticProblem {
     InvalidSymbolKind(DiagnosticInterfaceSymbolReference),
     UnresolvedValueGraph,
     SemanticContent(DiagnosticSemanticContentProblem),
-    InvalidTemplate(DiagnosticCheckedTemplateProblem),
-    InvalidSupportEntity(u32),
 }

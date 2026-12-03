@@ -36,9 +36,7 @@ use super::binder::CompilationBindingContext;
 use super::implementation::{
     TypeValuedMemberResolution, implementation_fulfillments, selected_type_valued_member,
 };
-use super::standard_library::{
-    ImportedStandardLibraryRecognition, source_standard_library_scope_owner,
-};
+use super::standard_library::{ImportedStandardLibraryRecognition, source_standard_library_scope_owner};
 use crate::fact::{CancellationToken, FactQueryError};
 
 type CheckerQueryError = bray_checker::CheckerQueryError<FactQueryError>;
@@ -701,9 +699,6 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         let resolver = crate::compilation::constant::CompilationConstantTemplateResolver::new(
             self.binding_context.compilation(),
             self.binding_context.cancellation(),
-            self.binding_context
-                .imported_symbols()
-                .map_err(checker_binder_error)?,
         )
         .with_implementation_witnesses(&self.implementation_witnesses);
 
@@ -812,9 +807,6 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         let resolver = crate::compilation::constant::CompilationConstantTemplateResolver::new(
             compilation,
             self.binding_context.cancellation(),
-            self.binding_context
-                .imported_symbols()
-                .map_err(checker_binder_error)?,
         );
 
         let evaluated = checker_result(bray_checker::evaluate_constant_term(
@@ -1382,9 +1374,7 @@ mod tests {
         CallableSignatureQuery, CallableSymbolId, PackageIdentity, SymbolOrigin, SymbolQueryRequest,
     };
 
-    use super::{
-        Compilation, checker_query_error, checker_result, is_public_standard_library_source,
-    };
+    use super::{Compilation, checker_query_error, checker_result, is_public_standard_library_source};
     use crate::fact::{CompilationFactKey, FactQueryError};
     use crate::request::CompilationRequest;
 

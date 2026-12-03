@@ -468,57 +468,48 @@ impl Compilation {
     ) -> Result<ConcreteStaticSelection, CodegenPreparationError> {
         let values = self.semantic_value_store()?;
 
-        let (template, substitution, witnesses, target) = match reference {
-            StaticReferenceSelection::Open {
-                template,
+        let declaration = reference.template().declaration();
+
+        let (substitution, witnesses) = if reference.closed_instance().is_some() {
+            (reference.substitution(), reference.selected_witnesses().to_vec())
+        } else {
+            let substitution = match owner.substitution() {
+                Some(owner) => values
+                    .substitute_generic_substitution(reference.substitution(), owner)
+                    .map_err(FactQueryError::SemanticValueStore)?,
+                None => reference.substitution(),
+            };
+
+            let binding_context = self.binding_context(cancellation)?;
+            let contextual_self = codegen_instance_contextual_self(&binding_context, owner)?;
+
+            let substitution = substitute_contextual_self_in_substitution(
+                values,
                 substitution,
+                contextual_self,
+            )?;
+
+            let selected_witnesses = if reference.selected_witnesses().is_empty()
+                && owner.static_declaration() == Some(declaration)
+            {
+                owner.implementation_witnesses()
+            } else {
+                reference.selected_witnesses()
+            };
+
+            let witnesses = self.concrete_codegen_demand_witnesses(
                 selected_witnesses,
-                target,
-            } => {
-                let substitution = match owner.substitution() {
-                    Some(owner) => values
-                        .substitute_generic_substitution(*substitution, owner)
-                        .map_err(FactQueryError::SemanticValueStore)?,
-                    None => *substitution,
-                };
+                owner.substitution(),
+                contextual_self,
+            )?;
 
-                let binding_context = self.binding_context(cancellation)?;
-                let contextual_self = codegen_instance_contextual_self(&binding_context, owner)?;
-
-                let substitution = substitute_contextual_self_in_substitution(
-                    values,
-                    substitution,
-                    contextual_self,
-                )?;
-
-                let selected_witnesses = if selected_witnesses.is_empty()
-                    && owner.static_declaration() == Some(template.declaration())
-                {
-                    owner.implementation_witnesses()
-                } else {
-                    selected_witnesses
-                };
-
-                let witnesses = self.concrete_codegen_demand_witnesses(
-                    selected_witnesses,
-                    owner.substitution(),
-                    contextual_self,
-                )?;
-
-                (*template, substitution, witnesses, target.clone())
-            }
-            StaticReferenceSelection::Closed(instance) => (
-                instance.template(),
-                instance.substitution(),
-                instance.selected_witnesses().to_vec(),
-                instance.target().clone(),
-            ),
+            (substitution, witnesses)
         };
 
         let substitution = self.realize_codegen_substitution(substitution)?;
 
         let instance =
-            StaticInstanceKey::new(template, substitution, witnesses.iter().copied(), target);
+            StaticInstanceKey::new(declaration, substitution, witnesses.iter().copied(), reference.target().clone());
 
         let specialization = self.codegen_specialization(substitution)?;
         let witnesses = self.concrete_codegen_witnesses(witnesses, cancellation)?;

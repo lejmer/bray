@@ -24,10 +24,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 witness,
                 ..
             } => {
-                let (callable, substitution) = self.declaration_reference(
-                    fulfillment.definition().symbol(),
-                    fulfillment.substitution(),
-                )?;
+                let (callable, substitution) = (fulfillment.definition().symbol(), fulfillment.substitution());
 
                 Some(std::sync::Arc::new(
                     bray_bound_tree::CheckedTemplateIndexCall {
@@ -36,7 +33,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                         borrow_kind: *borrow_kind,
                         dispatch: {
                             let (implementation, substitution) =
-                                self.implementation_reference(*witness)?;
+                                self.implementation_reference(*witness);
 
                             bray_bound_tree::CheckedTemplateDispatch::Implementation(
                                 implementation,
@@ -52,8 +49,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 dispatch,
                 ..
             } => {
-                let (callable, substitution) = self
-                    .declaration_reference(member.definition().symbol(), member.substitution())?;
+                let (callable, substitution) = (member.definition().symbol(), member.substitution());
 
                 Some(std::sync::Arc::new(
                     bray_bound_tree::CheckedTemplateIndexCall {

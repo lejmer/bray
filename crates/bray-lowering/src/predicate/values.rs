@@ -291,7 +291,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             }
             CheckedTemplateOperation::Construct { variant, fields } => {
                 let target = match variant {
-                    Some(key) => match self.context.predicate_symbol(key)? {
+                    Some(key) => match *key {
                         AnySymbolId::UnionVariant(variant) => {
                             ConstructionTarget::UnionVariant(variant)
                         }
@@ -309,7 +309,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 let mut inputs = Vec::with_capacity(fields.len());
 
                 for field in fields.iter() {
-                    let id = match self.context.predicate_symbol(&field.0)? {
+                    let id = match field.0 {
                         AnySymbolId::StructField(field) => ConstructionInputId::StructField(field),
                         AnySymbolId::UnionPayloadField(field) => {
                             ConstructionInputId::UnionPayloadField(field)
@@ -341,7 +341,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 block = continued;
 
-                let member = match self.context.predicate_symbol(member)? {
+                let member = match *member {
                     AnySymbolId::StructField(field) => MirFieldReference::Struct(field),
                     AnySymbolId::UnionPayloadField(field) => MirFieldReference::UnionPayload(field),
                     symbol => panic!("checked value projection retains a field: {symbol:?}"),
@@ -423,7 +423,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 block = continued;
 
-                let AnySymbolId::UnionVariant(variant) = self.context.predicate_symbol(variant)?
+                let AnySymbolId::UnionVariant(variant) = *variant
                 else {
                     panic!("checked union test retains its variant");
                 };

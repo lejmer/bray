@@ -5,18 +5,17 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, CheckedTemplateKind};
 use bray_diagnostics::DiagnosticResult;
 use bray_package_interface::{
-    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCheckedTemplate,
-    InterfaceCheckedTemplateId, InterfaceConstraint, InterfaceDeclarationTemplate,
-    InterfaceDeclaredType, InterfaceGenericDeclaration, InterfacePredicateDefinition,
-    InterfaceSupportEntity, InterfaceTypeRepresentation,
+    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceConstraint,
+    InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration,
+    InterfacePredicateDefinition, InterfaceTypeRepresentation,
 };
 use bray_symbols::{
     AnySymbolId, CallableContractSet, CallableContractTemplate, CallableContractTemplateQuery,
     CallableContractsQuery, CallableParameterDefaultTemplateQuery, CallableParameterDefaultValue,
     CallableSignatureQuery, CallableSymbolId, CheckedConstraintKind,
     DeclarationPredicateClauseKind, GenericConstraintsQuery, GenericDeclarationTemplateQuery,
-    GenericOwnerId, InterfaceSupportEntityId, NamedTypeSymbolId, RuntimeDefaultPresence,
-    StructFieldDefaultValue, SymbolQueryRequest, UnionPayloadDefaultValue,
+    GenericOwnerId, NamedTypeSymbolId, RuntimeDefaultPresence, StructFieldDefaultValue,
+    SymbolQueryRequest, UnionPayloadDefaultValue,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -27,7 +26,7 @@ use crate::compilation::binder::CompilationBindingContext;
 use super::context::SemanticExporter;
 use super::defaults::{generic_parameters, push_declaration_template};
 
-use super::templates::{checked_constraint_expression, incomplete, index};
+use super::templates::{checked_constraint_expression, incomplete};
 
 #[derive(Default)]
 pub(super) struct ExportedDeclarations {
@@ -39,9 +38,7 @@ pub(super) struct ExportedDeclarations {
     pub(super) predicate_definitions: Vec<InterfacePredicateDefinition>,
     pub(super) declared_types: Vec<InterfaceDeclaredType>,
     pub(super) type_representations: Vec<InterfaceTypeRepresentation>,
-    pub(super) checked_templates: Vec<InterfaceCheckedTemplate>,
     pub(super) declaration_templates: Vec<InterfaceDeclarationTemplate>,
-    pub(super) support_entities: Vec<InterfaceSupportEntity>,
 }
 
 pub(super) fn export_callable_semantics(
@@ -88,11 +85,11 @@ pub(super) fn export_callable_semantics(
         return Err(incomplete(symbol));
     }
 
-    semantics.signatures.push(export.callable_signature(
-        symbol,
-        signature.value(),
-        *result_dependencies.value(),
-    )?);
+    semantics.signatures.push(InterfaceCallableSignature::new(
+        export.symbol_reference(symbol)?,
+        export.value(signature.value())?,
+        export.dependency_contract_id(*result_dependencies.value())?,
+    ));
 
     let completed_contract = output
         .as_ref()
@@ -176,16 +173,7 @@ pub(super) fn export_callable_semantics(
             predicate.dependency_contract(),
         )?;
 
-        push_declaration_template(
-            export,
-            symbol,
-            CheckedTemplateKind::CallableContract,
-            expression.ordinal(),
-            checked,
-            &mut semantics.checked_templates,
-            &mut semantics.declaration_templates,
-            &mut semantics.support_entities,
-        )?;
+        push_declaration_template(export, symbol, expression.ordinal(), checked, semantics)?;
     }
 
     Ok(())
@@ -212,9 +200,19 @@ pub(super) fn export_generic_semantics(
         return Err(incomplete(symbol));
     }
 
+    let parameters = generic
+        .value()
+        .parameters()
+        .iter()
+        .map(|parameter| export.symbol_reference(parameter.into_any()))
+        .collect::<Result<Vec<_>, _>>()?;
+
     semantics
         .generic_declarations
-        .push(export.generic_declaration(symbol, generic.value())?);
+        .push(InterfaceGenericDeclaration::new(
+            export.symbol_reference(symbol)?,
+            parameters,
+        ));
 
     let checked = binder
         .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
@@ -246,29 +244,13 @@ pub(super) fn export_generic_semantics(
         let checked_expression =
             checked_constraint_expression(compilation, generic.value(), unit, expression)?;
 
-        let checked_id = InterfaceCheckedTemplateId::new(index(semantics.checked_templates.len())?);
-        let entity = InterfaceSupportEntityId::new(index(semantics.support_entities.len())?);
+        let template = export.checked_constant_template(
+            CheckedTemplateKind::GenericConstraint,
+            checked_expression,
+            predicate.dependency_contract(),
+        )?;
 
-        semantics
-            .checked_templates
-            .push(export.checked_constant_template(
-                CheckedTemplateKind::GenericConstraint,
-                checked_expression,
-                predicate.dependency_contract(),
-            )?);
-
-        semantics
-            .support_entities
-            .push(InterfaceSupportEntity::CheckedTemplate(checked_id));
-
-        semantics
-            .declaration_templates
-            .push(InterfaceDeclarationTemplate::new(
-                export.symbol_reference(symbol)?,
-                CheckedTemplateKind::GenericConstraint,
-                constraint.ordinal(),
-                entity,
-            ));
+        push_declaration_template(export, symbol, constraint.ordinal(), template, semantics)?;
     }
 
     Ok(())
@@ -414,9 +396,12 @@ pub(super) fn export_type_semantics(
         return Err(incomplete(symbol));
     }
 
-    semantics
-        .type_representations
-        .push(export.type_representation(symbol, representation.value())?);
+    let visible = representation
+        .value()
+        .clone()
+        .with_visible_fields(|field| export.keys.contains_key(&field));
+
+    semantics.type_representations.push(export.value(&visible)?);
 
     Ok(())
 }
@@ -441,16 +426,7 @@ fn export_runtime_default(
             .expect("missing checked source default retains its diagnostics")
     })?;
 
-    let checked = super::super::template::encode_template(export, template)?;
+    let checked = export.value(template)?;
 
-    push_declaration_template(
-        export,
-        provider,
-        CheckedTemplateKind::RuntimeDefault,
-        bray_symbols::SymbolOrdinal::new(0),
-        checked,
-        &mut semantics.checked_templates,
-        &mut semantics.declaration_templates,
-        &mut semantics.support_entities,
-    )
+    push_declaration_template(export, provider, bray_symbols::SymbolOrdinal::new(0), checked, semantics)
 }

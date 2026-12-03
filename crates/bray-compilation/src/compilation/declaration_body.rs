@@ -4,11 +4,10 @@ use bray_binder::SymbolQueryProvider;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     CallableParameterDefaultQuery, CallableParameterSymbolId, CheckedCallableParameterDefault,
-    CheckedStructFieldDefault, CheckedUnionPayloadDefault, PredicateDefinition,
-    PredicateDefinitionQuery, PredicateDefinitionState, PredicateDefinitionSymbolId,
-    StructFieldDefaultQuery, StructFieldSymbolId, SymbolQueryRequest,
-    TraitPredicateFulfillmentDefinitionQuery, TraitPredicateMemberDefinitionQuery,
-    UnionPayloadFieldDefaultQuery, UnionPayloadFieldSymbolId,
+    CheckedStructFieldDefault, CheckedUnionPayloadDefault, PredicateDefinitionQuery,
+    PredicateDefinitionState, PredicateDefinitionSymbolId, StructFieldDefaultQuery,
+    StructFieldSymbolId, SymbolQueryRequest, TraitPredicateFulfillmentDefinitionQuery,
+    TraitPredicateMemberDefinitionQuery, UnionPayloadFieldDefaultQuery, UnionPayloadFieldSymbolId,
 };
 
 use super::Compilation;
@@ -60,7 +59,7 @@ impl Compilation {
     pub fn predicate_definition(
         &self,
         owner: PredicateDefinitionSymbolId,
-    ) -> Result<Arc<DiagnosticResult<PredicateDefinitionState<PredicateDefinition>>>, FactQueryError>
+    ) -> Result<Arc<DiagnosticResult<PredicateDefinitionState>>, FactQueryError>
     {
         self.predicate_definition_with_cancellation(owner, &self.state.cancellation)
     }
@@ -69,7 +68,7 @@ impl Compilation {
         &self,
         owner: PredicateDefinitionSymbolId,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<DiagnosticResult<PredicateDefinitionState<PredicateDefinition>>>, FactQueryError>
+    ) -> Result<Arc<DiagnosticResult<PredicateDefinitionState>>, FactQueryError>
     {
         let binding_context = self.binding_context(cancellation)?;
 

@@ -9,7 +9,7 @@ use bray_bound_tree::{
 use bray_symbols::{
     AnySymbolId, ConstantBinaryOperation, ConstantTermData, ConstantTermId, ConstantUnaryOperation,
     ConstantValueData, ConstantValueId, ConstantValueKind, GenericSubstitutionId,
-    ImplementationInstanceId, SymbolKey, TypeId,
+    ImplementationInstanceId, TypeId,
 };
 
 use super::context::{SourceTemplateBuilder, incomplete, index};
@@ -102,7 +102,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             };
 
             if nominal {
-                fields.push((self.symbol_key(input.symbol())?, value));
+                fields.push((input.symbol(), value));
             } else {
                 arguments.push(value);
                 ordinals.push(ordinal);
@@ -112,18 +112,15 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         match construction.target() {
             ConstructionTarget::Struct(_) => Ok(CheckedTemplateOperation::construct(None, fields)),
             ConstructionTarget::UnionVariant(variant) => Ok(CheckedTemplateOperation::construct(
-                Some(self.symbol_key(variant.into())?),
+                Some(variant.into()),
                 fields,
             )),
             ConstructionTarget::TypeForm {
                 callable, witness, ..
             } => {
-                let (callable, substitution) = self.declaration_reference(
-                    callable.definition().symbol(),
-                    callable.substitution(),
-                )?;
+                let (callable, substitution) = (callable.definition().symbol(), callable.substitution());
 
-                let (witness, witness_substitution) = self.implementation_reference(witness)?;
+                let (witness, witness_substitution) = self.implementation_reference(witness);
 
                 Ok(CheckedTemplateOperation::ordered_call(
                     callable,
@@ -183,7 +180,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         };
 
         Ok(CheckedTemplateOperation::Declaration {
-            declaration: self.symbol_key(symbol)?,
+            declaration: symbol,
             substitution,
         })
     }
@@ -344,38 +341,16 @@ pub(in crate::compilation::template) fn binary_operator(
 }
 
 impl SourceTemplateBuilder<'_, '_, '_> {
-    pub(in crate::compilation::template) fn symbol_key(
-        &self,
-        symbol: AnySymbolId,
-    ) -> Result<SymbolKey, FactQueryError> {
-        self.context
-            .symbol_key(symbol)
-            .map_err(crate::compilation::binder::binding_query_error)?
-            .cloned()
-            .ok_or_else(|| incomplete("checked template declaration has no stable identity"))
-    }
-
-    pub(in crate::compilation::template) fn declaration_reference(
-        &self,
-        symbol: AnySymbolId,
-        substitution: GenericSubstitutionId,
-    ) -> Result<(SymbolKey, GenericSubstitutionId), FactQueryError> {
-        Ok((self.symbol_key(symbol)?, substitution))
-    }
-
     pub(in crate::compilation::template) fn implementation_reference(
         &self,
         instance: ImplementationInstanceId,
-    ) -> Result<(SymbolKey, GenericSubstitutionId), FactQueryError> {
+    ) -> (AnySymbolId, GenericSubstitutionId) {
         let data = self
             .context
             .semantic_values()
             .implementation_instance_data(instance);
 
-        Ok((
-            self.symbol_key(data.definition().into_any())?,
-            data.substitution(),
-        ))
+        (data.definition().into_any(), data.substitution())
     }
 
     pub(in crate::compilation::template) fn trait_default_requirement(

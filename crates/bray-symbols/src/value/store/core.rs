@@ -4,7 +4,8 @@ use std::sync::{
 };
 
 use crate::{
-    GenericArgument, GenericOwnerId, GenericParameterSymbolId, NamedTypeSymbolId, SymbolGraph,
+    GenericArgument, GenericOwnerId, GenericParameterSymbolId, NamedTypeSymbolId,
+    SemanticReference, SemanticValue, SymbolGraph,
 };
 
 use super::{
@@ -278,6 +279,35 @@ impl SemanticValueStore {
         self.tables.statics.get(self.id, id)
     }
 
+    /// Reports every ID that the referenced value names where it is written. A callable type's contract and
+    /// the contents of a constant value are defined elsewhere.
+    pub fn written_references(&self, reference: SemanticReference, mut report: impl FnMut(SemanticReference)) {
+        match reference {
+            SemanticReference::Type(id) => match self.type_data(id) {
+                TypeData::Callable(callable) => {
+                    for parameter in callable.parameters() {
+                        report(SemanticReference::Type(parameter.ty()));
+                    }
+
+                    report(SemanticReference::Type(callable.result()));
+                }
+                ty => ty.references(report),
+            },
+            SemanticReference::ConstantValue(id) => report(SemanticReference::Type(self.constant_value_data(id).ty())),
+            SemanticReference::ConstantTerm(id) => self.constant_term_data(id).references(report),
+            SemanticReference::Substitution(id) => self.generic_substitution_data(id).references(report),
+            SemanticReference::TraitApplication(id) => self.trait_application_data(id).references(report),
+            SemanticReference::CallableInstance(id) => self.callable_instance_data(id).references(report),
+            SemanticReference::ImplementationInstance(id) => self.implementation_instance_data(id).references(report),
+            SemanticReference::StaticReference(id) => self.static_reference(id).references(report),
+            SemanticReference::ImplementationRequirement(id) => {
+                report(SemanticReference::Type(id.subject()));
+                report(SemanticReference::TraitApplication(id.trait_application()));
+            }
+            SemanticReference::DependencyContract(_) | SemanticReference::Symbol(_) => {}
+        }
+    }
+
     /// Returns a shared handle to a static reference issued by this store, for values that outlive the read.
     pub fn shared_static_reference(&self, id: crate::StaticReferenceId) -> Arc<crate::StaticReferenceSelection> {
         Arc::clone(self.tables.statics.shared(self.id, id))
@@ -428,17 +458,16 @@ mod tests {
 
     use super::SemanticValueStore;
     use crate::{
-        AnySymbolId, CallableAbi, CallableConstness, CallableDefinitionId,
-        CallableDependencyContracts, CallableExecution, CallableInstanceData,
-        CallablePhaseBehaviors, CallableTrust, CallableTypeData, ConstantBinaryOperation,
-        ConstantTermData, ConstantValueData, ConstantValueKind, DependencyContractTemplateData,
-        DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot,
-        FunctionSymbolId, GenericArgument, GenericConstParameterSymbolId, GenericOwnerId,
-        GenericParameterSymbolId, GenericSubstitutionData, GenericTypeParameterSymbolId,
-        ImplementationInstanceData, ImplementationSymbolId, InherentImplementationSymbolId,
-        IntegerConstant, IntegerSign, NamedTypeSymbolId, PredicateDomain, PredicateSemanticSummary,
-        StructSymbolId, SymbolId, SymbolOrdinal,
-        TraitApplicationData, TraitSymbolId, TypeData,
+        AnySymbolId, CallableAbi, CallableConstness, CallableDefinitionId, CallableDependencyContracts,
+        CallableExecution, CallableInstanceData, CallablePhaseBehaviors, CallableTrust,
+        CallableTypeData, ConstantBinaryOperation, ConstantTermData, ConstantValueData,
+        ConstantValueKind, DependencyContractTemplateData, DependencyRequirement,
+        DependencyRequirementKind, DependencySubject, DependencySubjectRoot, FunctionSymbolId,
+        GenericArgument, GenericConstParameterSymbolId, GenericOwnerId, GenericParameterSymbolId,
+        GenericSubstitutionData, GenericTypeParameterSymbolId, ImplementationInstanceData,
+        ImplementationSymbolId, InherentImplementationSymbolId, IntegerConstant, IntegerSign,
+        NamedTypeSymbolId, PredicateDomain, PredicateSemanticSummary, StructSymbolId, SymbolId,
+        SymbolOrdinal, TraitApplicationData, TraitSymbolId, TypeData,
     };
 
     fn store() -> SemanticValueStore {

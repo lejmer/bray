@@ -4,12 +4,13 @@ use bray_base::{shared_slice, sorted_unique_shared_slice};
 use bray_target::TargetIdentity;
 
 use crate::{
-    DependencyContractTemplateId, GenericSubstitutionId, ImplementationInstanceId,
-    LifecycleObligationKind, StaticSymbolId, SymbolKey, TypeExpressionTemplate,
+    DependencyContractTemplateId, GenericSubstitutionId, IdMap, ImplementationInstanceId,
+    LifecycleObligationKind, SemanticDecoder, SemanticIds, SemanticValue, SemanticVisitor,
+    StaticSymbolId, SymbolIds, SymbolKey, TypeExpressionTemplate,
 };
 
 /// The owner domain of one static declaration instance.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum StaticStorageDuration {
     /// One instance belongs to each exact product instance.
     #[semantic(tag = 1)]
@@ -21,60 +22,54 @@ pub enum StaticStorageDuration {
 
 /// One selected static reference before or after its substitution becomes fully closed.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum StaticReferenceSelection {
-    /// An open template reference retained for later generic instantiation.
-    Open {
-        /// Selected declaration template.
-        template: StaticInstanceTemplateId,
-        /// Exact symbolic substitution.
-        substitution: GenericSubstitutionId,
-        /// Selected implementation witnesses in requirement order.
-        selected_witnesses: Arc<[ImplementationInstanceId]>,
-        /// Selected target profile.
-        target: TargetIdentity,
-    },
-    /// A fully closed semantic instance.
-    Closed(StaticInstanceKey),
+pub struct StaticReferenceSelection<I: SemanticIds = SymbolIds> {
+    instance: StaticInstanceKey<I>,
+    closed: bool,
+}
+
+impl<I: SemanticIds> StaticReferenceSelection<I> {
+    /// Selects a fully closed instance.
+    pub const fn closed(instance: StaticInstanceKey<I>) -> Self {
+        Self { instance, closed: true }
+    }
+
+    /// Selects an open template reference retained for later generic instantiation.
+    pub const fn open(instance: StaticInstanceKey<I>) -> Self {
+        Self { instance, closed: false }
+    }
+
+    /// Returns the selected identity, whether or not its substitution is closed.
+    pub const fn instance(&self) -> &StaticInstanceKey<I> {
+        &self.instance
+    }
+
+    /// Returns the closed instance when all arguments are concrete.
+    pub const fn closed_instance(&self) -> Option<&StaticInstanceKey<I>> {
+        if self.closed { Some(&self.instance) } else { None }
+    }
+
+    pub(crate) fn map_parts<J: SemanticIds, M: IdMap<I, J> + ?Sized>(
+        &self,
+        map: &mut M,
+    ) -> Result<StaticReferenceSelection<J>, M::Error> {
+        Ok(StaticReferenceSelection { instance: self.instance.map_ids(map)?, closed: self.closed })
+    }
 }
 
 impl StaticReferenceSelection {
-    /// Creates one open template reference.
-    pub fn open(
-        template: StaticInstanceTemplateId,
-        substitution: GenericSubstitutionId,
-        selected_witnesses: impl IntoIterator<Item = ImplementationInstanceId>,
-        target: TargetIdentity,
-    ) -> Self {
-        Self::Open {
-            template,
-            substitution,
-            selected_witnesses: shared_slice(selected_witnesses),
-            target,
-        }
-    }
-
     /// Returns the selected declaration template.
     pub const fn template(&self) -> StaticInstanceTemplateId {
-        match self {
-            Self::Open { template, .. } => *template,
-            Self::Closed(instance) => instance.template(),
-        }
+        self.instance.template()
     }
 
     /// Returns the exact open or closed substitution.
     pub const fn substitution(&self) -> GenericSubstitutionId {
-        match self {
-            Self::Open { substitution, .. } => *substitution,
-            Self::Closed(instance) => instance.substitution(),
-        }
+        self.instance.substitution
     }
 
     /// Returns the implementation choices retained by this exact selected reference.
     pub fn selected_witnesses(&self) -> &[ImplementationInstanceId] {
-        match self {
-            Self::Open { selected_witnesses, .. } => selected_witnesses,
-            Self::Closed(instance) => instance.selected_witnesses(),
-        }
+        &self.instance.selected_witnesses
     }
 
     /// Whether these references can select the same closed instance.
@@ -86,18 +81,25 @@ impl StaticReferenceSelection {
 
     /// Returns the selected target profile for this static reference.
     pub const fn target(&self) -> &TargetIdentity {
-        match self {
-            Self::Open { target, .. } => target,
-            Self::Closed(instance) => instance.target(),
-        }
+        &self.instance.target
+    }
+}
+
+impl<I: SemanticIds> SemanticValue<I> for StaticReferenceSelection<I> {
+    type Mapped<J: SemanticIds> = StaticReferenceSelection<J>;
+
+    fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(&self, map: &mut M) -> Result<Self::Mapped<J>, M::Error> {
+        map.static_selection(self)
     }
 
-    /// Returns the closed instance when all arguments are concrete.
-    pub const fn closed_instance(&self) -> Option<&StaticInstanceKey> {
-        match self {
-            Self::Open { .. } => None,
-            Self::Closed(instance) => Some(instance),
-        }
+    fn visit<V: SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error> {
+        self.instance.visit(visitor)?;
+
+        visitor.word(u32::from(self.closed))
+    }
+
+    fn decode<D: SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error> {
+        Ok(Self { instance: decoder.value()?, closed: decoder.value()? })
     }
 }
 
@@ -187,37 +189,44 @@ impl StaticInstanceTemplate {
     }
 }
 
-/// Canonical semantic identity of one demanded closed static-instance template.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct StaticInstanceKey {
-    template: StaticInstanceTemplateId,
-    substitution: GenericSubstitutionId,
-    selected_witnesses: Arc<[ImplementationInstanceId]>,
+/// Semantic identity of one selected static instance. The compiler materializes only closed ones.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct StaticInstanceKey<I: SemanticIds = SymbolIds> {
+    declaration: I::Symbol<StaticSymbolId>,
+    substitution: I::Substitution,
+    selected_witnesses: Arc<[I::ImplementationInstance]>,
     target: TargetIdentity,
 }
 
-impl StaticInstanceKey {
-    /// Creates one closed identity from its exact semantic inputs.
+impl<I: SemanticIds> StaticInstanceKey<I> {
+    /// Creates an identity from its exact semantic inputs, with witnesses in requirement order.
     pub fn new(
-        template: StaticInstanceTemplateId,
-        substitution: GenericSubstitutionId,
-        selected_witnesses: impl IntoIterator<Item = ImplementationInstanceId>,
+        declaration: I::Symbol<StaticSymbolId>,
+        substitution: I::Substitution,
+        selected_witnesses: impl IntoIterator<Item = I::ImplementationInstance>,
         target: TargetIdentity,
     ) -> Self {
         Self {
-            template,
+            declaration,
             substitution,
             selected_witnesses: shared_slice(selected_witnesses),
             target,
         }
     }
 
+    /// Returns the instantiated static declaration.
+    pub const fn declaration(&self) -> &I::Symbol<StaticSymbolId> {
+        &self.declaration
+    }
+}
+
+impl StaticInstanceKey {
     /// Returns the open template being instantiated.
     pub const fn template(&self) -> StaticInstanceTemplateId {
-        self.template
+        StaticInstanceTemplateId::new(self.declaration)
     }
 
-    /// Returns the exact normalized closed substitution.
+    /// Returns the exact normalized substitution.
     pub const fn substitution(&self) -> GenericSubstitutionId {
         self.substitution
     }

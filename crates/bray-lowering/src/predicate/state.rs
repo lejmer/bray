@@ -163,7 +163,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
         let (block, projection) = match operation {
             CheckedTemplateOperation::Project { member, .. } => {
-                let field = match self.context.predicate_symbol(&member)? {
+                let field = match member {
                     AnySymbolId::StructField(field) => MirFieldReference::Struct(field),
                     AnySymbolId::UnionPayloadField(field) => MirFieldReference::UnionPayload(field),
                     symbol => panic!("checked update retains its field: {symbol:?}"),

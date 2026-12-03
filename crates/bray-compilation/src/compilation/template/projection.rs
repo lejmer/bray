@@ -43,12 +43,12 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         Ok(match projection {
             StorageProjection::ProductField(field) => CheckedTemplateOperation::Project {
                 subject,
-                member: self.symbol_key(field.into())?,
+                member: field.into(),
             },
             StorageProjection::ActiveUnionPayloadField { field, .. } => {
                 CheckedTemplateOperation::Project {
                     subject,
-                    member: self.symbol_key(field.into())?,
+                    member: field.into(),
                 }
             }
             StorageProjection::TupleElement(index) => {

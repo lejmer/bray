@@ -221,10 +221,6 @@ pub(crate) fn format_english_interface_semantic_problem(
             "semantic values contain an unresolved dependency cycle".to_owned()
         }
         Problem::SemanticContent(problem) => format_english_semantic_content_problem(problem),
-        Problem::InvalidTemplate(problem) => format_english_checked_template_problem(problem),
-        Problem::InvalidSupportEntity(entity) => {
-            format!("semantic content references missing private support entity {entity}")
-        }
     }
 }
 
@@ -351,105 +347,6 @@ fn format_english_semantic_content_problem(
     }
 }
 
-fn format_english_checked_template_problem(
-    problem: &bray_diagnostics::DiagnosticCheckedTemplateProblem,
-) -> String {
-    use bray_diagnostics::DiagnosticCheckedTemplateProblem as Problem;
-
-    match problem {
-        Problem::CapacityExceeded => {
-            "the executable template cannot represent another entry".to_owned()
-        }
-        Problem::RecoveredTemplate => {
-            "the executable template contains recovered semantic content".to_owned()
-        }
-        Problem::MissingInput(input) => {
-            format!("executable template references missing input {input}")
-        }
-        Problem::DuplicateInput { first, duplicate } => {
-            format!("template input {duplicate} duplicates the role declared by input {first}")
-        }
-        Problem::InputTypeMismatch {
-            node,
-            input,
-            expected_type,
-            actual_type,
-        } => format!(
-            "template node {node} reads input {input} as type {actual_type}, but type {expected_type} is declared"
-        ),
-        Problem::MissingNode(node) => format!("template references missing node {node}"),
-        Problem::ForwardNodeReference { node, referenced } => {
-            format!("template node {node} references node {referenced} before it is available")
-        }
-        Problem::MissingTemporary(temporary) => {
-            format!("template references missing temporary {temporary}")
-        }
-        Problem::UninitializedTemporary { node, temporary } => {
-            format!("template node {node} reads temporary {temporary} before initialization")
-        }
-        Problem::TemporaryInitializerTypeMismatch {
-            initializer,
-            expected_type,
-            actual_type,
-        } => format!(
-            "temporary initializer {initializer} produces type {actual_type}, but type {expected_type} is declared"
-        ),
-        Problem::TemporaryTypeMismatch {
-            node,
-            temporary,
-            expected_type,
-            actual_type,
-        } => format!(
-            "template node {node} reads temporary {temporary} as type {actual_type}, but it stores type {expected_type}"
-        ),
-        Problem::ConversionTypeMismatch {
-            node,
-            expected_type,
-            actual_type,
-        } => format!(
-            "conversion node {node} produces type {actual_type}, but its destination is type {expected_type}"
-        ),
-        Problem::ValueTypeMismatch { .. } => {
-            "a compiled expression produces a value that does not match its declared result type"
-                .to_owned()
-        }
-        Problem::ConditionalBranchTypeMismatch {
-            node,
-            when_true_type,
-            when_false_type,
-        } => format!(
-            "conditional node {node} has branch types {when_true_type} and {when_false_type}"
-        ),
-        Problem::ConditionalResultTypeMismatch {
-            node,
-            expected_type,
-            actual_type,
-        } => format!(
-            "conditional node {node} produces type {actual_type}, but its branches produce type {expected_type}"
-        ),
-        Problem::ShortCircuitOperandTypeMismatch {
-            node,
-            left_type,
-            right_type,
-        } => format!("short-circuit node {node} has operand types {left_type} and {right_type}"),
-        Problem::ShortCircuitResultTypeMismatch {
-            node,
-            expected_type,
-            actual_type,
-        } => format!(
-            "short-circuit node {node} produces type {actual_type}, but its operands produce type {expected_type}"
-        ),
-        Problem::ArrayElementTypeMismatch {
-            node,
-            element,
-            expected_type,
-            actual_type,
-        } => format!(
-            "array node {node} has element {element} of type {actual_type}, but type {expected_type} is required"
-        ),
-    }
-}
-
 const fn format_english_interface_relationship_kind(
     kind: bray_diagnostics::DiagnosticInterfaceRelationshipKind,
 ) -> &'static str {
@@ -558,24 +455,6 @@ pub(crate) const fn format_english_interface_symbol_kind(
 mod tests {
     use super::format_english_interface_symbol_graph_problem;
     use bray_diagnostics::DiagnosticInterfaceSymbolGraphProblem;
-
-    #[test]
-    fn value_type_mismatch_describes_the_expression_without_internal_identifiers() {
-        let text = super::format_english_interface_semantic_problem(
-            &bray_diagnostics::DiagnosticInterfaceSemanticProblem::InvalidTemplate(
-                bray_diagnostics::DiagnosticCheckedTemplateProblem::ValueTypeMismatch {
-                    node: 7,
-                    expected_type: 9,
-                    actual_type: 11,
-                },
-            ),
-        );
-
-        assert_eq!(
-            text,
-            "a compiled expression produces a value that does not match its declared result type"
-        );
-    }
 
     #[test]
     fn direct_visibility_mismatch_names_the_declaration_and_both_accessibilities() {

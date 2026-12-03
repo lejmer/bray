@@ -5,8 +5,7 @@ use super::super::{
     SemanticValueStore, SemanticValueStoreError, TypeData, TypeId,
 };
 use crate::{
-    GenericOwnerId, GenericParameterSymbolId, IdMap, SelfTypeContext, StaticInstanceKey,
-    StaticReferenceSelection,
+    GenericOwnerId, GenericParameterSymbolId, IdMap, SelfTypeContext, StaticReferenceSelection,
 };
 
 impl SemanticValueStore {
@@ -176,38 +175,16 @@ impl SemanticValueStore {
         selection: &StaticReferenceSelection,
         substitution: &Substitution<'_>,
     ) -> Result<StaticReferenceSelection, SemanticValueStoreError> {
-        let StaticReferenceSelection::Open {
-            template,
-            substitution: nested,
-            selected_witnesses,
-            target,
-        } = selection
-        else {
+        if selection.closed_instance().is_some() {
             return Ok(selection.clone());
-        };
-
-        let nested = self.substitute_generic_substitution_data(*nested, substitution)?;
-
-        let selected_witnesses = selected_witnesses
-            .iter()
-            .copied()
-            .map(|witness| self.substitute_implementation_instance_data(witness, substitution))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        match self.substitution_is_concrete(nested) {
-            true => Ok(StaticReferenceSelection::Closed(StaticInstanceKey::new(
-                *template,
-                nested,
-                selected_witnesses,
-                target.clone(),
-            ))),
-            false => Ok(StaticReferenceSelection::open(
-                *template,
-                nested,
-                selected_witnesses,
-                target.clone(),
-            )),
         }
+
+        let instance = self.substitute_value_data(selection.instance(), substitution)?;
+
+        Ok(match self.substitution_is_concrete(instance.substitution()) {
+            true => StaticReferenceSelection::closed(instance),
+            false => StaticReferenceSelection::open(instance),
+        })
     }
 
     pub(super) fn substitute_callable_instance_data(

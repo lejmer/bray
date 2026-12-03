@@ -911,37 +911,13 @@ impl Compilation {
             )
         })?;
 
-        let imported_symbols =
-            self.imported_symbol_skeleton_result_with_cancellation(cancellation)?;
-
-        let Some(symbols) = imported_symbols.value().as_deref() else {
-            if imported_symbols.diagnostics().has_errors() {
-                return recovered_error_constant_instance(
-                    self.semantic_value_store()?,
-                    ErrorConstantDefinition::new(definition.ty()),
-                    instance.substitution(),
-                    DiagnosticBag::merged_all([
-                        template.diagnostics(),
-                        definition_result.diagnostics(),
-                        imported_symbols.diagnostics(),
-                    ]),
-                );
-            }
-
-            return Err(SemanticQueryFailure::contract(
-                SemanticQueryContext::Symbol(instance.definition().into_any()),
-                SemanticQueryViolation::Missing(SemanticDataKind::ImportedTemplate),
-            )
-            .into());
-        };
-
         let context = self
             .checker_context(cancellation)?
             .with_implementation_witnesses(instance.selected_implementation());
 
         let selected_implementation = instance.selected_implementation();
 
-        let resolver = CompilationConstantTemplateResolver::new(self, cancellation, Some(symbols))
+        let resolver = CompilationConstantTemplateResolver::new(self, cancellation)
             .with_implementation_witnesses(selected_implementation.as_slice());
 
         let diagnostic_span = self
@@ -961,7 +937,6 @@ impl Compilation {
         let diagnostics = DiagnosticBag::merged_all([
             template.diagnostics(),
             definition_result.diagnostics(),
-            imported_symbols.diagnostics(),
             evaluated.diagnostics(),
         ]);
 

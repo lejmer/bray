@@ -22,7 +22,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 witness,
                 ..
             } => {
-                let (implementation, substitution) = self.implementation_reference(*witness)?;
+                let (implementation, substitution) = self.implementation_reference(*witness);
 
                 (
                     *fulfillment,
@@ -45,7 +45,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         };
 
         let (callable, substitution) =
-            self.declaration_reference(callable.definition().symbol(), callable.substitution())?;
+            (callable.definition().symbol(), callable.substitution());
 
         Ok(CheckedTemplateOperation::call(
             callable,

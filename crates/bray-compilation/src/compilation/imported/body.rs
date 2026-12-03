@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use bray_bound_tree::CheckedTemplate;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_package_interface::InterfaceSymbolResolver;
+use bray_package_interface::{InterfaceSymbolResolver, InterfaceValidationLimits};
 use bray_symbols::{AnySymbolId, ImportedSemanticAddress};
 
 use super::diagnostic::{
@@ -535,6 +535,17 @@ impl super::super::Compilation {
                 ));
             }
         };
+
+        if let Err(error) = graph.validate_checked_template(
+            surface,
+            body.template(),
+            InterfaceValidationLimits::default(),
+        ) {
+            return Ok(DiagnosticResult::new(
+                None,
+                implementation_validation_diagnostics(error, input),
+            ));
+        }
 
         let skeleton = self.imported_symbol_skeleton_result_with_cancellation(cancellation)?;
 

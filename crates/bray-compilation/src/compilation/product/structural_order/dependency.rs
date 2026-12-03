@@ -4,7 +4,7 @@ use crate::compilation::CodegenPreparationError;
 use bray_symbols::{
     CallableInstanceId, ConstantTermId, ConstantValueId, GenericSubstitutionId,
     ImplementationInstanceId, ImplementationRequirementKey, IntegerConstant, RealConstantBits,
-    SemanticValue, SemanticVisitor, StaticReferenceId, StaticReferenceSelection, SymbolIds, TypeId,
+    SemanticValue, SemanticVisitor, StaticReferenceId, SymbolIds, TypeId,
 };
 
 impl OrderEncoder<'_, '_> {
@@ -124,23 +124,7 @@ impl SemanticVisitor<SymbolIds> for OrderKeyBuilder<'_, '_, '_> {
     fn static_reference(&mut self, id: &StaticReferenceId) -> Result<(), CodegenPreparationError> {
         let reference = self.encoder.compilation.semantic_value_store()?.static_reference(*id);
 
-        self.static_selection(&reference)
-    }
-
-    fn static_selection(&mut self, reference: &StaticReferenceSelection) -> Result<(), CodegenPreparationError> {
-        let witnesses = reference
-            .selected_witnesses()
-            .iter()
-            .map(|witness| self.encoder.implementation(*witness))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        self.push(Ok(sequence([
-            self.encoder.symbol(reference.template().declaration().into())?,
-            self.encoder.substitution(reference.substitution())?,
-            reference.target().as_str().as_bytes().to_vec().into(),
-            vec![u8::from(reference.closed_instance().is_some())].into(),
-            sequence(witnesses),
-        ])))
+        reference.visit(self)
     }
 
     fn set<T: SemanticValue<SymbolIds>>(&mut self, items: &[T]) -> Result<(), CodegenPreparationError> {

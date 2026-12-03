@@ -1,11 +1,17 @@
+use std::convert::Infallible;
 use std::fmt::Debug;
 use std::hash::Hash;
-use std::num::NonZeroU16;
+use std::num::{NonZeroU8, NonZeroU16};
 use std::sync::Arc;
 
 use bray_base::sorted_unique_shared_slice;
 
-use crate::{IntegerConstant, IntegerSign, RealConstantBits, SemanticSymbol, SymbolName, SymbolOrdinal};
+use bray_target::TargetIdentity;
+
+use crate::{
+    AnySymbolId, IntegerConstant, IntegerSign, RealConstantBits, SemanticSymbol,
+    StaticReferenceSelection, SymbolName, SymbolOrdinal, TypeExpressionTemplate,
+};
 
 /// One identity of a semantic value inside an ID space.
 pub trait SemanticId: Clone + Debug + Eq + Hash + Ord + Send + Sync {}
@@ -39,8 +45,17 @@ pub trait SemanticIds: 'static + Copy + Debug + Eq + Hash + Ord + Send + Sync {
     type Symbol<S: SemanticSymbol>: SemanticId;
     /// One selected static specialization.
     type StaticReference: SemanticId;
-    /// A static specialization selected inside a captured value, open or closed.
-    type StaticSelection: SemanticId;
+    /// A declaration's written type. The compiler keeps it unevaluated.
+    type DeclaredType: SemanticId;
+
+    /// Returns a checked type as a declared type.
+    fn declared_type(ty: Self::Ty) -> Self::DeclaredType;
+
+    /// Returns a declared type that is already checked.
+    fn checked_type(ty: &Self::DeclaredType) -> Option<Self::Ty>;
+
+    /// Returns a declaration without its static category.
+    fn any_symbol<S: SemanticSymbol>(id: &Self::Symbol<S>) -> Self::Symbol<AnySymbolId>;
 }
 
 /// Identities of values that are checked only when they are converted to [`SymbolIds`].
@@ -64,7 +79,22 @@ impl SemanticIds for SymbolIds {
     type ImplementationRequirement = crate::ImplementationRequirementKey;
     type Symbol<S: SemanticSymbol> = S;
     type StaticReference = crate::StaticReferenceId;
-    type StaticSelection = crate::StaticReferenceSelection;
+    type DeclaredType = TypeExpressionTemplate;
+
+    fn declared_type(ty: crate::TypeId) -> TypeExpressionTemplate {
+        TypeExpressionTemplate::Resolved(ty)
+    }
+
+    fn checked_type(ty: &TypeExpressionTemplate) -> Option<crate::TypeId> {
+        match ty {
+            TypeExpressionTemplate::Resolved(ty) => Some(*ty),
+            _ => None,
+        }
+    }
+
+    fn any_symbol<S: SemanticSymbol>(id: &S) -> AnySymbolId {
+        id.symbol()
+    }
 }
 
 /// A group of semantic value types whose decoding failures report one field.
@@ -80,6 +110,8 @@ pub enum SemanticFamily {
     Type,
     /// Generic arguments.
     Argument,
+    /// A checked template.
+    Template,
 }
 
 /// A semantic value with one traversal over the IDs it refers to.
@@ -106,6 +138,11 @@ pub trait SemanticValue<I: SemanticIds>: Clone + Debug + Eq + Hash + Ord {
 
     /// Visits the value's structure and IDs in encoding order.
     fn visit<V: SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error>;
+
+    /// Reports every ID that the value refers to, in encoding order.
+    fn references(&self, report: impl FnMut(SemanticReference<I>)) {
+        let Ok(()) = self.visit(&mut References(report));
+    }
 
     /// Reads a value in the order [`SemanticValue::visit`] produces.
     fn decode<D: SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error>;
@@ -144,8 +181,16 @@ pub trait IdMap<I: SemanticIds, J: SemanticIds> {
     fn symbol<S: SemanticSymbol>(&mut self, id: &I::Symbol<S>) -> Result<J::Symbol<S>, Self::Error>;
     /// Maps a selected static reference.
     fn static_reference(&mut self, id: &I::StaticReference) -> Result<J::StaticReference, Self::Error>;
-    /// Maps a static selection inside a captured value.
-    fn static_selection(&mut self, id: &I::StaticSelection) -> Result<J::StaticSelection, Self::Error>;
+    /// Maps a static selection. Substitution closes it when its last open argument is known.
+    fn static_selection(&mut self, selection: &StaticReferenceSelection<I>) -> Result<StaticReferenceSelection<J>, Self::Error> {
+        selection.map_parts(self)
+    }
+    /// Maps a declared type. Only an export maps one that is not checked yet.
+    fn declared_type(&mut self, ty: &I::DeclaredType) -> Result<J::DeclaredType, Self::Error> {
+        let ty = I::checked_type(ty).expect("only an export maps an unchecked declared type");
+
+        self.ty(&ty).map(J::declared_type)
+    }
 
     /// Maps a sorted deduplicated set. The result is sorted again in the target space.
     fn set<T: SemanticValue<I>>(&mut self, items: &[T]) -> Result<Arc<[T::Mapped<J>]>, Self::Error> {
@@ -205,8 +250,10 @@ pub trait SemanticVisitor<I: SemanticIds> {
     fn symbol<S: SemanticSymbol>(&mut self, id: &I::Symbol<S>) -> Result<(), Self::Error>;
     /// Visits a selected static reference.
     fn static_reference(&mut self, id: &I::StaticReference) -> Result<(), Self::Error>;
-    /// Visits a static selection inside a captured value.
-    fn static_selection(&mut self, id: &I::StaticSelection) -> Result<(), Self::Error>;
+    /// Visits a declared type. Structural visitors see only checked types.
+    fn declared_type(&mut self, ty: &I::DeclaredType) -> Result<(), Self::Error> {
+        self.ty(&I::checked_type(ty).expect("a structural visitor sees only checked types"))
+    }
 
     /// Visits a sorted deduplicated set. Its order follows this space's IDs, so a structural
     /// visitor whose result must not depend on ID allocation orders the items itself.
@@ -214,6 +261,118 @@ pub trait SemanticVisitor<I: SemanticIds> {
         self.count(items.len())?;
 
         items.iter().try_for_each(|item| item.visit(self))
+    }
+}
+
+/// One ID that a semantic value refers to.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum SemanticReference<I: SemanticIds = SymbolIds> {
+    /// A type.
+    Type(I::Ty),
+    /// A constant value.
+    ConstantValue(I::ConstantValue),
+    /// A constant term.
+    ConstantTerm(I::ConstantTerm),
+    /// A generic substitution.
+    Substitution(I::Substitution),
+    /// A trait and its generic arguments.
+    TraitApplication(I::TraitApplication),
+    /// A dependency contract.
+    DependencyContract(I::DependencyContract),
+    /// A callable declaration and its generic arguments.
+    CallableInstance(I::CallableInstance),
+    /// A selected implementation and its generic arguments.
+    ImplementationInstance(I::ImplementationInstance),
+    /// A subject and trait application that select an implementation.
+    ImplementationRequirement(I::ImplementationRequirement),
+    /// One selected static specialization.
+    StaticReference(I::StaticReference),
+    /// A declaration.
+    Symbol(I::Symbol<AnySymbolId>),
+}
+
+/// Reports the IDs of a semantic value and ignores its other contents.
+struct References<F>(F);
+
+impl<I: SemanticIds, F: FnMut(SemanticReference<I>)> SemanticVisitor<I> for References<F> {
+    type Error = Infallible;
+
+    fn variant(&mut self, _tag: u32) -> Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn word(&mut self, _value: u32) -> Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn count(&mut self, _count: usize) -> Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn ty(&mut self, id: &I::Ty) -> Result<(), Infallible> {
+        (self.0)(SemanticReference::Type(id.clone()));
+
+        Ok(())
+    }
+
+    fn constant_value(&mut self, id: &I::ConstantValue) -> Result<(), Infallible> {
+        (self.0)(SemanticReference::ConstantValue(id.clone()));
+
+        Ok(())
+    }
+
+    fn constant_term(&mut self, id: &I::ConstantTerm) -> Result<(), Infallible> {
+        (self.0)(SemanticReference::ConstantTerm(id.clone()));
+
+        Ok(())
+    }
+
+    fn substitution(&mut self, id: &I::Substitution) -> Result<(), Infallible> {
+        (self.0)(SemanticReference::Substitution(id.clone()));
+
+        Ok(())
+    }
+
+    fn trait_application(&mut self, id: &I::TraitApplication) -> Result<(), Infallible> {
+        (self.0)(SemanticReference::TraitApplication(id.clone()));
+
+        Ok(())
+    }
+
+    fn dependency_contract(&mut self, id: &I::DependencyContract) -> Result<(), Infallible> {
+        (self.0)(SemanticReference::DependencyContract(id.clone()));
+
+        Ok(())
+    }
+
+    fn callable_instance(&mut self, id: &I::CallableInstance) -> Result<(), Infallible> {
+        (self.0)(SemanticReference::CallableInstance(id.clone()));
+
+        Ok(())
+    }
+
+    fn implementation_instance(&mut self, id: &I::ImplementationInstance) -> Result<(), Infallible> {
+        (self.0)(SemanticReference::ImplementationInstance(id.clone()));
+
+        Ok(())
+    }
+
+    fn implementation_requirement(&mut self, id: &I::ImplementationRequirement) -> Result<(), Infallible> {
+        (self.0)(SemanticReference::ImplementationRequirement(id.clone()));
+
+        Ok(())
+    }
+
+    fn static_reference(&mut self, id: &I::StaticReference) -> Result<(), Infallible> {
+        (self.0)(SemanticReference::StaticReference(id.clone()));
+
+        Ok(())
+    }
+
+    fn symbol<S: SemanticSymbol>(&mut self, id: &I::Symbol<S>) -> Result<(), Infallible> {
+        (self.0)(SemanticReference::Symbol(I::any_symbol(id)));
+
+        Ok(())
     }
 }
 
@@ -264,8 +423,10 @@ pub trait SemanticDecoder<I: SemanticIds> {
     fn symbol<S: SemanticSymbol>(&mut self) -> Result<I::Symbol<S>, Self::Error>;
     /// Reads a selected static reference.
     fn static_reference(&mut self) -> Result<I::StaticReference, Self::Error>;
-    /// Reads a static selection inside a captured value.
-    fn static_selection(&mut self) -> Result<I::StaticSelection, Self::Error>;
+    /// Reads a declared type.
+    fn declared_type(&mut self) -> Result<I::DeclaredType, Self::Error> {
+        self.ty().map(I::declared_type)
+    }
 
     /// Reads a sorted deduplicated set. A decoder that reads IDs in their encoded space can
     /// reject any other order. Others sort the set in their own space.
@@ -333,8 +494,20 @@ plain_values! {
         value => Err(decoder.unknown_variant(value)),
     };
 
+    u64: |value, visitor| {
+        let [a, b, c, d, e, f, g, h] = value.to_be_bytes();
+
+        visitor.word(u32::from_be_bytes([a, b, c, d]))?;
+
+        visitor.word(u32::from_be_bytes([e, f, g, h]))
+    }, |decoder| Ok((Self::from(decoder.word()?) << 32) | Self::from(decoder.word()?));
+
     char: |value, visitor| visitor.word(u32::from(*value)), |decoder| {
         char::from_u32(decoder.word()?).ok_or_else(|| decoder.invalid())
+    };
+
+    NonZeroU8: |value, visitor| visitor.word(value.get().into()), |decoder| {
+        u8::try_from(decoder.word()?).ok().and_then(Self::new).ok_or_else(|| decoder.invalid())
     };
 
     NonZeroU16: |value, visitor| visitor.word(value.get().into()), |decoder| {
@@ -354,6 +527,10 @@ plain_values! {
     };
 
     SymbolName: |value, visitor| visitor.bytes(value.as_str().as_bytes()), |decoder| {
+        Self::try_new(decoder.text()?).ok_or_else(|| decoder.invalid())
+    };
+
+    TargetIdentity: |value, visitor| visitor.bytes(value.as_str().as_bytes()), |decoder| {
         Self::try_new(decoder.text()?).ok_or_else(|| decoder.invalid())
     };
 

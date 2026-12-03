@@ -17,11 +17,10 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnyConstantDefinitionId, AnySymbolId, ConstantSymbolId, ConstantValueData, ConstantValueId,
-    ConstantValueKind, DirectiveArgumentTemplate, DirectiveKind, DirectiveSurface,
-    DirectiveTemplate, IntegerConstant, IntegerSign, ModuleContributionGate, ModuleSymbol,
-    NamedTypeSymbolId, ProductKind, StructSymbolId, SymbolProvider, TargetPropertyDependency,
-    TypeId,
+    AnyConstantDefinitionId, AnySymbolId, ConstantValueData, ConstantValueId, ConstantValueKind,
+    DirectiveArgumentTemplate, DirectiveKind, DirectiveSurface, DirectiveTemplate, IntegerConstant,
+    IntegerSign, ModuleContributionGate, ModuleSymbol, NamedTypeSymbolId, ProductKind,
+    StructSymbolId, TargetPropertyDependency, TypeId,
 };
 use bray_target::{TargetPropertyKind, TargetPropertyValue};
 
@@ -80,16 +79,6 @@ impl Compilation {
             let Some(property) = provider.symbol_target_property(dependency.property()) else {
                 return Ok(false);
             };
-
-            let Some(symbol) =
-                SymbolProvider::<ConstantSymbolId>::symbol(provider, dependency.property())
-            else {
-                return Ok(false);
-            };
-
-            if symbol.key() != dependency.key() {
-                return Ok(false);
-            }
 
             if self.target_property_value(property)? != dependency.value() {
                 return Ok(false);
@@ -333,20 +322,9 @@ impl Compilation {
 
         let value = self.target_property_value(property)?;
 
-        // Dependency evidence owns the provider's Arc-backed symbol key beyond this lookup.
-        let key = SymbolProvider::<ConstantSymbolId>::symbol(provider, symbol)
-            .map(bray_symbols::ConstantSymbol::key)
-            .cloned()
-            .ok_or_else(|| {
-                FactQueryError::from(SemanticQueryFailure::contract(
-                    SemanticQueryContext::Symbol(symbol.into()),
-                    SemanticQueryViolation::Missing(SemanticDataKind::SymbolKey),
-                ))
-            })?;
-
         Ok((
             ConstantReferenceResolution::Value(value),
-            Some(TargetPropertyDependency::new(key, symbol, value)),
+            Some(TargetPropertyDependency::new(symbol, value)),
         ))
     }
 

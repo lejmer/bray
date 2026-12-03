@@ -3,8 +3,7 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AnySymbolId, CallableInstanceData, ConstantInstanceKey, ConstantValueId,
-    ImplementationInstanceId, SymbolKey, TypeId,
+    CallableInstanceData, ConstantInstanceKey, ConstantValueId, ImplementationInstanceId, TypeId,
 };
 
 use crate::CheckerQueryResult;
@@ -281,9 +280,6 @@ pub trait ConstantTemplateResolver: ConstantCallResolver {
         DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>,
         Self::UpstreamError,
     >;
-
-    /// Resolves one stable declaration identity into the consuming compilation.
-    fn symbol(&self, key: &SymbolKey) -> Option<AnySymbolId>;
 
     /// Evaluates one constant declaration retained by a checked body template.
     fn resolve_constant(

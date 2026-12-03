@@ -366,7 +366,7 @@ where
                 self.evaluate_borrow(*kind, *operand, ty)
             }
             CheckedTemplateOperation::Declaration { declaration, .. } => {
-                self.evaluate_declaration(declaration, ty)
+                self.evaluate_declaration(*declaration, ty)
             }
             CheckedTemplateOperation::Call {
                 callable,
@@ -379,7 +379,7 @@ where
             } => self.evaluate_call(
                 owner,
                 state_inputs.as_deref(),
-                callable,
+                *callable,
                 *substitution,
                 arguments,
                 ordinals,
@@ -423,10 +423,10 @@ where
                 Ok(self.intern_value(ty, ConstantValueKind::Array(values.into())))
             }
             CheckedTemplateOperation::Construct { variant, fields } => {
-                self.evaluate_construction(variant.as_ref(), fields, ty)
+                self.evaluate_construction(*variant, fields, ty)
             }
             CheckedTemplateOperation::VariantTest { subject, variant } => {
-                self.evaluate_variant_test(*subject, variant, ty)
+                self.evaluate_variant_test(*subject, *variant, ty)
             }
             CheckedTemplateOperation::NullableValue { subject } => {
                 let subject = self.evaluate_node(*subject)?;
@@ -444,7 +444,7 @@ where
             CheckedTemplateOperation::Project { subject, member } => {
                 let subject = self.evaluate_node(*subject)?;
 
-                self.evaluate_projection(subject, member, ty)
+                self.evaluate_projection(subject, *member, ty)
             }
             CheckedTemplateOperation::Index { call: Some(_), .. }
             | CheckedTemplateOperation::Slice { call: Some(_), .. } => {

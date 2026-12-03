@@ -2,30 +2,38 @@ use std::sync::Arc;
 
 use bray_base::{shared_slice, sorted_unique_shared_slice};
 use bray_symbols::{
-    CurrentRunCancellation, DependencyContractTemplateId, LifecycleObligationKind, SymbolKey,
-    SymbolKind, SymbolOrdinal, TypeId,
+    AnySymbolId, CurrentRunCancellation, LifecycleObligationKind, SemanticIds, SemanticValue,
+    SymbolIds, SymbolKind, SymbolOrdinal,
 };
 
 use super::{CheckedTemplateNodeId, CheckedTemplateOperation};
 
 /// The declaration-owned semantic behavior represented by a checked template.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum CheckedTemplateKind {
     /// A parameter, field, or payload runtime default.
+    #[semantic(tag = 1)]
     RuntimeDefault,
     /// A compile-time constant definition.
+    #[semantic(tag = 2)]
     ConstantDefinition,
     /// A product-static constant initializer.
+    #[semantic(tag = 7)]
     ProductStaticInitializer,
     /// An exact-thread static constant initializer.
+    #[semantic(tag = 8)]
     ThreadLocalStaticInitializer,
     /// A reusable predicate definition.
+    #[semantic(tag = 3)]
     PredicateDefinition,
     /// A generic declaration constraint.
+    #[semantic(tag = 4)]
     GenericConstraint,
     /// A callable precondition, postcondition, or static contract clause.
+    #[semantic(tag = 5)]
     CallableContract,
     /// A checked const-callable body retained for cross-package evaluation.
+    #[semantic(tag = 6)]
     ConstantCallableBody,
 }
 
@@ -63,41 +71,37 @@ impl CheckedTemplateKind {
     }
 }
 
-/// Whether checked construction completed without semantic recovery.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum CheckedTemplateCompletion {
-    /// Every operation was checked successfully and can be serialized and lowered.
-    Complete,
-    /// Semantic recovery contributed to the representation.
-    Recovered,
-}
-
 /// The closed role of one explicit checked-template input.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum CheckedTemplateInputKind {
-    /// A generic type parameter addressed by stable semantic identity.
-    GenericType(SymbolKey),
-    /// A generic constant parameter addressed by stable semantic identity.
-    GenericConstant(SymbolKey),
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum CheckedTemplateInputKind<I: SemanticIds = SymbolIds> {
+    /// A generic type parameter.
+    #[semantic(tag = 1)]
+    GenericType(I::Symbol<AnySymbolId>),
+    /// A generic constant parameter.
+    #[semantic(tag = 2)]
+    GenericConstant(I::Symbol<AnySymbolId>),
     /// The receiver accepted by a declaration-owned provider.
+    #[semantic(tag = 3)]
     Receiver,
     /// A callable parameter addressed by declaration-stable ordinal.
+    #[semantic(tag = 4)]
     Parameter(SymbolOrdinal),
     /// The result visible while checking a postcondition.
+    #[semantic(tag = 5)]
     PostconditionResult,
 }
 
 /// One typed contextual or generic input declared by a checked template.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CheckedTemplateInput {
-    kind: CheckedTemplateInputKind,
-    ty: TypeId,
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct CheckedTemplateInput<I: SemanticIds = SymbolIds> {
+    kind: CheckedTemplateInputKind<I>,
+    ty: I::Ty,
     state_output: Option<CheckedTemplateNodeId>,
 }
 
-impl CheckedTemplateInput {
+impl<I: SemanticIds> CheckedTemplateInput<I> {
     /// Creates an explicit typed template input.
-    pub const fn new(kind: CheckedTemplateInputKind, ty: TypeId) -> Self {
+    pub const fn new(kind: CheckedTemplateInputKind<I>, ty: I::Ty) -> Self {
         Self {
             kind,
             ty,
@@ -118,12 +122,12 @@ impl CheckedTemplateInput {
     }
 
     /// Returns the input's stable semantic role.
-    pub const fn kind(&self) -> &CheckedTemplateInputKind {
+    pub const fn kind(&self) -> &CheckedTemplateInputKind<I> {
         &self.kind
     }
 
     /// Returns the checked input type.
-    pub const fn ty(&self) -> TypeId {
+    pub const fn ty(&self) -> I::Ty {
         self.ty
     }
 }
@@ -131,17 +135,17 @@ impl CheckedTemplateInput {
 macro_rules! define_stable_requirement {
     ($name:ident, $documentation:literal) => {
         #[doc = $documentation]
-        #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-        pub struct $name(SymbolKey);
+        #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+        pub struct $name<I: SemanticIds = SymbolIds>(I::Symbol<AnySymbolId>);
 
-        impl $name {
-            /// Creates a requirement from a stable declaration identity.
-            pub const fn new(declaration: SymbolKey) -> Self {
+        impl<I: SemanticIds> $name<I> {
+            /// Creates a requirement from its declaration.
+            pub const fn new(declaration: I::Symbol<AnySymbolId>) -> Self {
                 Self(declaration)
             }
 
-            /// Returns the required declaration's stable identity.
-            pub const fn declaration(&self) -> &SymbolKey {
+            /// Returns the required declaration's identity.
+            pub const fn declaration(&self) -> &I::Symbol<AnySymbolId> {
                 &self.0
             }
         }
@@ -166,19 +170,21 @@ define_stable_requirement!(
 );
 
 /// Execution-context behavior retained by a checked template.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CheckedTemplateExecution {
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct CheckedTemplateExecution<I: SemanticIds = SymbolIds> {
+    #[semantic(set)]
     properties: Arc<[bray_symbols::ExecutionProperty]>,
     constant_eligible: bool,
     may_unwind: bool,
-    requirements: Arc<[CheckedTemplateExecutionRequirement]>,
+    #[semantic(set)]
+    requirements: Arc<[CheckedTemplateExecutionRequirement<I>]>,
     current_run_cancellation: CurrentRunCancellation,
 }
 
-impl CheckedTemplateExecution {
+impl<I: SemanticIds> CheckedTemplateExecution<I> {
     /// Creates normalized execution-context behavior.
     pub fn new(
-        requirements: impl IntoIterator<Item = CheckedTemplateExecutionRequirement>,
+        requirements: impl IntoIterator<Item = CheckedTemplateExecutionRequirement<I>>,
         current_run_cancellation: CurrentRunCancellation,
     ) -> Self {
         Self {
@@ -220,7 +226,7 @@ impl CheckedTemplateExecution {
     }
 
     /// Returns execution-lane requirements in canonical semantic-set order.
-    pub fn requirements(&self) -> &[CheckedTemplateExecutionRequirement] {
+    pub fn requirements(&self) -> &[CheckedTemplateExecutionRequirement<I>] {
         &self.requirements
     }
 
@@ -235,33 +241,38 @@ define_stable_requirement!(
 );
 
 /// Portable checked behavior retained at a declaration boundary.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CheckedTemplateBehavior {
-    effects: Arc<[CheckedTemplateEffect]>,
-    capabilities: Arc<[CheckedTemplateCapability]>,
-    trusted_obligations: Arc<[CheckedTemplateTrustedObligation]>,
-    execution: CheckedTemplateExecution,
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct CheckedTemplateBehavior<I: SemanticIds = SymbolIds> {
+    #[semantic(set)]
+    effects: Arc<[CheckedTemplateEffect<I>]>,
+    #[semantic(set)]
+    capabilities: Arc<[CheckedTemplateCapability<I>]>,
+    #[semantic(set)]
+    trusted_obligations: Arc<[CheckedTemplateTrustedObligation<I>]>,
+    execution: CheckedTemplateExecution<I>,
+    #[semantic(set)]
     lifecycle_obligations: Arc<[LifecycleObligationKind]>,
-    dependency_contract: DependencyContractTemplateId,
-    result_dependencies: DependencyContractTemplateId,
-    witnesses: Arc<[CheckedTemplateWitness]>,
+    dependency_contract: I::DependencyContract,
+    result_dependencies: I::DependencyContract,
+    #[semantic(set)]
+    witnesses: Arc<[CheckedTemplateWitness<I>]>,
 }
 
-impl CheckedTemplateBehavior {
+impl<I: SemanticIds> CheckedTemplateBehavior<I> {
     /// Creates portable behavior as canonical sorted semantic sets.
     #[expect(
         clippy::too_many_arguments,
         reason = "portable behavior retains independent effects, authority, lifecycle and dependency sets"
     )]
     pub fn new(
-        effects: impl IntoIterator<Item = CheckedTemplateEffect>,
-        capabilities: impl IntoIterator<Item = CheckedTemplateCapability>,
-        trusted_obligations: impl IntoIterator<Item = CheckedTemplateTrustedObligation>,
-        execution: CheckedTemplateExecution,
+        effects: impl IntoIterator<Item = CheckedTemplateEffect<I>>,
+        capabilities: impl IntoIterator<Item = CheckedTemplateCapability<I>>,
+        trusted_obligations: impl IntoIterator<Item = CheckedTemplateTrustedObligation<I>>,
+        execution: CheckedTemplateExecution<I>,
         lifecycle_obligations: impl IntoIterator<Item = LifecycleObligationKind>,
-        dependency_contract: DependencyContractTemplateId,
-        result_dependencies: DependencyContractTemplateId,
-        witnesses: impl IntoIterator<Item = CheckedTemplateWitness>,
+        dependency_contract: I::DependencyContract,
+        result_dependencies: I::DependencyContract,
+        witnesses: impl IntoIterator<Item = CheckedTemplateWitness<I>>,
     ) -> Self {
         Self {
             effects: sorted_unique_shared_slice(effects),
@@ -276,27 +287,27 @@ impl CheckedTemplateBehavior {
     }
 
     /// Returns the complete checked execution behavior of this template.
-    pub const fn execution(&self) -> &CheckedTemplateExecution {
+    pub const fn execution(&self) -> &CheckedTemplateExecution<I> {
         &self.execution
     }
 
     /// Returns checked effects in canonical semantic-set order.
-    pub fn effects(&self) -> &[CheckedTemplateEffect] {
+    pub fn effects(&self) -> &[CheckedTemplateEffect<I>] {
         &self.effects
     }
 
     /// Returns checked capabilities in canonical semantic-set order.
-    pub fn capabilities(&self) -> &[CheckedTemplateCapability] {
+    pub fn capabilities(&self) -> &[CheckedTemplateCapability<I>] {
         &self.capabilities
     }
 
     /// Returns trusted obligations in canonical semantic-set order.
-    pub fn trusted_obligations(&self) -> &[CheckedTemplateTrustedObligation] {
+    pub fn trusted_obligations(&self) -> &[CheckedTemplateTrustedObligation<I>] {
         &self.trusted_obligations
     }
 
     /// Returns execution-lane requirements in canonical semantic-set order.
-    pub fn execution_requirements(&self) -> &[CheckedTemplateExecutionRequirement] {
+    pub fn execution_requirements(&self) -> &[CheckedTemplateExecutionRequirement<I>] {
         self.execution.requirements()
     }
 
@@ -306,7 +317,7 @@ impl CheckedTemplateBehavior {
     }
 
     /// Returns the normalized portable dependency contract.
-    pub const fn dependency_contract(&self) -> DependencyContractTemplateId {
+    pub const fn dependency_contract(&self) -> I::DependencyContract {
         self.dependency_contract
     }
 
@@ -316,27 +327,29 @@ impl CheckedTemplateBehavior {
     }
 
     /// Returns selected implementation witnesses in canonical semantic-set order.
-    pub fn witnesses(&self) -> &[CheckedTemplateWitness] {
+    pub fn witnesses(&self) -> &[CheckedTemplateWitness<I>] {
         &self.witnesses
     }
 
     /// Returns dependencies retained by the produced value after evaluation completes.
-    pub const fn result_dependencies(&self) -> DependencyContractTemplateId {
+    pub const fn result_dependencies(&self) -> I::DependencyContract {
         self.result_dependencies
     }
 }
 
 /// The exact lazy boolean evaluation rule of a short-circuit operation.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum CheckedTemplateShortCircuitKind {
     /// Evaluates the right operand only when the left operand is true.
+    #[semantic(tag = 1)]
     And,
     /// Evaluates the right operand only when the left operand is false.
+    #[semantic(tag = 2)]
     Or,
 }
 
 /// Deterministic materialization work retained with one checked constant term.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct CheckedTemplateConstantUsage {
     aggregate_elements: u64,
     literal_bytes: u64,
@@ -370,16 +383,17 @@ impl CheckedTemplateConstantUsage {
 }
 
 /// One typed normalized operation in deterministic dependency order.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CheckedTemplateNode {
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(check = has_supported_integer_bits)]
+pub struct CheckedTemplateNode<I: SemanticIds = SymbolIds> {
     unsigned_integer_bits: Option<std::num::NonZeroU8>,
-    operation: CheckedTemplateOperation,
-    ty: TypeId,
+    operation: CheckedTemplateOperation<I>,
+    ty: I::Ty,
 }
 
-impl CheckedTemplateNode {
+impl<I: SemanticIds> CheckedTemplateNode<I> {
     /// Creates one typed checked-template operation.
-    pub const fn new(operation: CheckedTemplateOperation, ty: TypeId) -> Self {
+    pub const fn new(operation: CheckedTemplateOperation<I>, ty: I::Ty) -> Self {
         Self {
             operation,
             ty,
@@ -389,16 +403,21 @@ impl CheckedTemplateNode {
 
     /// Retains the owning analysis's unsigned value-width proof without changing the declared type.
     pub const fn with_unsigned_integer_bits(mut self, bits: Option<std::num::NonZeroU8>) -> Self {
-        if let Some(bits) = bits {
-            assert!(
-                bits.get() <= 64,
-                "u64 value bounds require at most 64 unsigned bits"
-            );
-        }
-
         self.unsigned_integer_bits = bits;
 
+        assert!(
+            self.has_supported_integer_bits(),
+            "u64 value bounds require at most 64 unsigned bits"
+        );
+
         self
+    }
+
+    const fn has_supported_integer_bits(&self) -> bool {
+        match self.unsigned_integer_bits {
+            Some(bits) => bits.get() <= 64,
+            None => true,
+        }
     }
 
     /// Returns the established unsigned value width used by native exact arithmetic.
@@ -407,26 +426,26 @@ impl CheckedTemplateNode {
     }
 
     /// Returns the normalized operation.
-    pub const fn operation(&self) -> &CheckedTemplateOperation {
+    pub const fn operation(&self) -> &CheckedTemplateOperation<I> {
         &self.operation
     }
 
     /// Returns the checked result type.
-    pub const fn ty(&self) -> TypeId {
+    pub const fn ty(&self) -> I::Ty {
         self.ty
     }
 }
 
 /// One explicitly materialized template-local temporary.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CheckedTemplateTemporary {
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct CheckedTemplateTemporary<I: SemanticIds = SymbolIds> {
     initializer: CheckedTemplateNodeId,
-    ty: TypeId,
+    ty: I::Ty,
 }
 
-impl CheckedTemplateTemporary {
+impl<I: SemanticIds> CheckedTemplateTemporary<I> {
     /// Creates storage for one already-checked initializer value.
-    pub const fn new(initializer: CheckedTemplateNodeId, ty: TypeId) -> Self {
+    pub const fn new(initializer: CheckedTemplateNodeId, ty: I::Ty) -> Self {
         Self { initializer, ty }
     }
 
@@ -436,37 +455,36 @@ impl CheckedTemplateTemporary {
     }
 
     /// Returns the checked temporary type.
-    pub const fn ty(self) -> TypeId {
+    pub const fn ty(self) -> I::Ty {
         self.ty
     }
 }
 
 /// An immutable source-independent checked declaration-owned template.
 ///
-/// Canonical type, constant-term, and dependency-contract handles are resolved through their
-/// semantic store when encoding. Their store-local numeric representations are never serialized.
-/// All operation identities are template-local, and all declaration references use stable
-/// stable symbol keys.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CheckedTemplate {
+/// Operation identities are template-local. Types, constants and declarations belong to the ID
+/// space.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Template)]
+pub struct CheckedTemplate<I: SemanticIds = SymbolIds> {
     kind: CheckedTemplateKind,
-    inputs: Arc<[CheckedTemplateInput]>,
-    nodes: Arc<[CheckedTemplateNode]>,
-    temporaries: Arc<[CheckedTemplateTemporary]>,
+    inputs: Arc<[CheckedTemplateInput<I>]>,
+    nodes: Arc<[CheckedTemplateNode<I>]>,
+    temporaries: Arc<[CheckedTemplateTemporary<I>]>,
     result: CheckedTemplateNodeId,
-    behavior: CheckedTemplateBehavior,
+    behavior: CheckedTemplateBehavior<I>,
 }
 
-impl CheckedTemplate {
+impl<I: SemanticIds> CheckedTemplate<I> {
     /// Owns a complete checked graph produced with valid local identities and semantic types.
     /// The producer establishes these phase contracts before publication.
     pub fn from_checked_parts(
         kind: CheckedTemplateKind,
-        inputs: impl IntoIterator<Item = CheckedTemplateInput>,
-        nodes: impl IntoIterator<Item = CheckedTemplateNode>,
-        temporaries: impl IntoIterator<Item = CheckedTemplateTemporary>,
+        inputs: impl IntoIterator<Item = CheckedTemplateInput<I>>,
+        nodes: impl IntoIterator<Item = CheckedTemplateNode<I>>,
+        temporaries: impl IntoIterator<Item = CheckedTemplateTemporary<I>>,
         result: CheckedTemplateNodeId,
-        behavior: CheckedTemplateBehavior,
+        behavior: CheckedTemplateBehavior<I>,
     ) -> Self {
         Self {
             kind,
@@ -484,7 +502,7 @@ impl CheckedTemplate {
     }
 
     /// Returns explicit generic and contextual inputs in binding order.
-    pub fn inputs(&self) -> &[CheckedTemplateInput] {
+    pub fn inputs(&self) -> &[CheckedTemplateInput<I>] {
         &self.inputs
     }
 
@@ -492,12 +510,12 @@ impl CheckedTemplate {
     ///
     /// Consumers begin with [`Self::result`] and follow operation semantics. Table order alone is
     /// not an evaluation schedule because conditional and short-circuit children are lazy.
-    pub fn nodes(&self) -> &[CheckedTemplateNode] {
+    pub fn nodes(&self) -> &[CheckedTemplateNode<I>] {
         &self.nodes
     }
 
     /// Returns explicitly materialized temporaries in deterministic allocation order.
-    pub fn temporaries(&self) -> &[CheckedTemplateTemporary] {
+    pub fn temporaries(&self) -> &[CheckedTemplateTemporary<I>] {
         &self.temporaries
     }
 
@@ -507,7 +525,7 @@ impl CheckedTemplate {
     }
 
     /// Returns effects, capabilities, dependencies, and implementation witnesses.
-    pub const fn behavior(&self) -> &CheckedTemplateBehavior {
+    pub const fn behavior(&self) -> &CheckedTemplateBehavior<I> {
         &self.behavior
     }
 }
@@ -515,8 +533,8 @@ impl CheckedTemplate {
 #[cfg(test)]
 mod tests {
     use bray_symbols::{
-        DependencyContractTemplateData, LifecycleObligationKind, PackageIdentity,
-        SemanticValueStore, SymbolKey,
+        AnySymbolId, DependencyContractTemplateData, FunctionSymbolId, LifecycleObligationKind,
+        SemanticValueStore, SymbolId,
     };
 
     use super::{
@@ -528,30 +546,30 @@ mod tests {
     #[test]
     fn behavior_sets_are_canonical_across_permutations_and_duplicates() {
         let dependencies = dependencies();
-        let first_key = external_key("example.first");
-        let second_key = external_key("example.second");
 
-        let first = CheckedTemplateBehavior::new(
+        let [first, second] = [0, 1].map(|id| AnySymbolId::Function(FunctionSymbolId::from_symbol_id(SymbolId::new(id))));
+
+        let repeated: CheckedTemplateBehavior = CheckedTemplateBehavior::new(
             [
-                CheckedTemplateEffect::new(second_key.clone()),
-                CheckedTemplateEffect::new(first_key.clone()),
-                CheckedTemplateEffect::new(first_key.clone()),
+                CheckedTemplateEffect::new(second),
+                CheckedTemplateEffect::new(first),
+                CheckedTemplateEffect::new(first),
             ],
             [
-                CheckedTemplateCapability::new(second_key.clone()),
-                CheckedTemplateCapability::new(first_key.clone()),
-                CheckedTemplateCapability::new(second_key.clone()),
+                CheckedTemplateCapability::new(second),
+                CheckedTemplateCapability::new(first),
+                CheckedTemplateCapability::new(second),
             ],
             [
-                CheckedTemplateTrustedObligation::new(first_key.clone()),
-                CheckedTemplateTrustedObligation::new(second_key.clone()),
-                CheckedTemplateTrustedObligation::new(first_key.clone()),
+                CheckedTemplateTrustedObligation::new(first),
+                CheckedTemplateTrustedObligation::new(second),
+                CheckedTemplateTrustedObligation::new(first),
             ],
             CheckedTemplateExecution::new(
                 [
-                    CheckedTemplateExecutionRequirement::new(second_key.clone()),
-                    CheckedTemplateExecutionRequirement::new(first_key.clone()),
-                    CheckedTemplateExecutionRequirement::new(second_key.clone()),
+                    CheckedTemplateExecutionRequirement::new(second),
+                    CheckedTemplateExecutionRequirement::new(first),
+                    CheckedTemplateExecutionRequirement::new(second),
                 ],
                 bray_symbols::CurrentRunCancellation::MayEnter,
             ),
@@ -563,29 +581,29 @@ mod tests {
             dependencies,
             dependencies,
             [
-                CheckedTemplateWitness::new(second_key.clone()),
-                CheckedTemplateWitness::new(first_key.clone()),
-                CheckedTemplateWitness::new(second_key.clone()),
+                CheckedTemplateWitness::new(second),
+                CheckedTemplateWitness::new(first),
+                CheckedTemplateWitness::new(second),
             ],
         );
 
-        let second = CheckedTemplateBehavior::new(
+        let canonical: CheckedTemplateBehavior = CheckedTemplateBehavior::new(
             [
-                CheckedTemplateEffect::new(first_key.clone()),
-                CheckedTemplateEffect::new(second_key.clone()),
+                CheckedTemplateEffect::new(first),
+                CheckedTemplateEffect::new(second),
             ],
             [
-                CheckedTemplateCapability::new(first_key.clone()),
-                CheckedTemplateCapability::new(second_key.clone()),
+                CheckedTemplateCapability::new(first),
+                CheckedTemplateCapability::new(second),
             ],
             [
-                CheckedTemplateTrustedObligation::new(second_key.clone()),
-                CheckedTemplateTrustedObligation::new(first_key.clone()),
+                CheckedTemplateTrustedObligation::new(second),
+                CheckedTemplateTrustedObligation::new(first),
             ],
             CheckedTemplateExecution::new(
                 [
-                    CheckedTemplateExecutionRequirement::new(first_key.clone()),
-                    CheckedTemplateExecutionRequirement::new(second_key.clone()),
+                    CheckedTemplateExecutionRequirement::new(first),
+                    CheckedTemplateExecutionRequirement::new(second),
                 ],
                 bray_symbols::CurrentRunCancellation::MayEnter,
             ),
@@ -596,18 +614,18 @@ mod tests {
             dependencies,
             dependencies,
             [
-                CheckedTemplateWitness::new(first_key),
-                CheckedTemplateWitness::new(second_key),
+                CheckedTemplateWitness::new(first),
+                CheckedTemplateWitness::new(second),
             ],
         );
 
-        assert_eq!(first, second);
-        assert_eq!(first.effects().len(), 2);
-        assert_eq!(first.execution_requirements().len(), 2);
-        assert_eq!(first.capabilities().len(), 2);
-        assert_eq!(first.trusted_obligations().len(), 2);
-        assert_eq!(first.lifecycle_obligations().len(), 2);
-        assert_eq!(first.witnesses().len(), 2);
+        assert_eq!(repeated, canonical);
+        assert_eq!(repeated.effects().len(), 2);
+        assert_eq!(repeated.execution_requirements().len(), 2);
+        assert_eq!(repeated.capabilities().len(), 2);
+        assert_eq!(repeated.trusted_obligations().len(), 2);
+        assert_eq!(repeated.lifecycle_obligations().len(), 2);
+        assert_eq!(repeated.witnesses().len(), 2);
     }
 
     fn dependencies() -> bray_symbols::DependencyContractTemplateId {
@@ -622,13 +640,5 @@ mod tests {
         };
 
         dependencies
-    }
-
-    fn external_key(package: &str) -> SymbolKey {
-        let Some(package) = PackageIdentity::try_new(package) else {
-            panic!("test package identity must be valid");
-        };
-
-        SymbolKey::external(bray_symbols::ExternalSymbolKey::package(package))
     }
 }

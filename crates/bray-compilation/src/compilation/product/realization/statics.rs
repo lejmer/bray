@@ -498,7 +498,7 @@ impl Compilation {
             if let Some(definition) = owner.static_instance() {
                 mappings.push(self.codegen_static_storage_mapping(
                     owner,
-                    &StaticReferenceSelection::Closed(definition.clone()),
+                    &StaticReferenceSelection::closed(definition.clone()),
                     None,
                     target,
                     cancellation,
@@ -795,7 +795,7 @@ impl Compilation {
             outgoing_calls,
             finalization,
             destroy,
-            reference: StaticReferenceSelection::Closed(instance),
+            reference: StaticReferenceSelection::closed(instance),
             ty,
             lifecycle_dependencies,
         })

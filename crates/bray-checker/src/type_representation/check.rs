@@ -401,10 +401,9 @@ where
 
         let flexible = !flexible_members.is_empty();
         let finite_size = opaque || (!incomplete && !flexible && member_representation.finite);
-        let storage = storage_shape(definition);
 
         Ok(CheckedRepresentation {
-            representation: DeclaredTypeRepresentation::new(definition.subject())
+            representation: DeclaredTypeRepresentation::with_storage(definition.subject(), storage_shape(definition))
                 .with_layout(
                     layout.mode,
                     layout.alignment,
@@ -415,7 +414,6 @@ where
                 .with_tagless_union(layout.tagless)
                 .with_opaque_size(layout.size)
                 .with_incomplete(incomplete)
-                .with_storage(storage)
                 .with_properties(copy, plain_storage, finite_size, recovered)
                 .with_copy_dependencies(copy_dependencies),
             recursive_cycles: member_representation.recursive_cycles,

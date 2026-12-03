@@ -1,10 +1,5 @@
-use super::super::model::{
-    InterfaceCallableContract, InterfaceDeclarationTemplate, InterfaceSemanticRecordKind,
-    InterfaceSemantics,
-};
-use super::model::{
-    InterfaceSemanticCommitError, InterfaceSemanticIdRemap, InterfaceSemanticTableKind,
-};
+use super::super::model::{InterfaceSemanticRecordKind, InterfaceSemantics};
+use super::model::{InterfaceSemanticCommitError, InterfaceSemanticIdRemap};
 use super::remap::{commit_fragment, extend_records, normalize_records};
 
 /// Commits declaration-owned semantic fragments onto one package-wide value table.
@@ -15,32 +10,10 @@ pub fn commit_interface_semantic_fragments(
     mut base: InterfaceSemantics,
     fragments: impl IntoIterator<Item = (InterfaceSemantics, InterfaceSemanticIdRemap)>,
 ) -> Result<InterfaceSemantics, InterfaceSemanticCommitError> {
-    let mut checked_template_count = base.checked_templates.len();
-    let mut support_entity_count = base.support_entities.len();
-    let mut committed = Vec::new();
-
-    for (fragment, remap) in fragments {
-        let fragment = commit_fragment(
-            fragment,
-            &remap,
-            checked_template_count,
-            support_entity_count,
-        )?;
-
-        checked_template_count = checked_template_count
-            .checked_add(fragment.checked_templates.len())
-            .ok_or(InterfaceSemanticCommitError::IdentityOverflow(
-                InterfaceSemanticTableKind::CheckedTemplate,
-            ))?;
-
-        support_entity_count = support_entity_count
-            .checked_add(fragment.support_entities.len())
-            .ok_or(InterfaceSemanticCommitError::IdentityOverflow(
-                InterfaceSemanticTableKind::SupportEntity,
-            ))?;
-
-        committed.push(fragment);
-    }
+    let committed = fragments
+        .into_iter()
+        .map(|(fragment, remap)| commit_fragment(fragment, &remap))
+        .collect::<Result<Vec<_>, _>>()?;
 
     extend_records(
         &mut base.constraints,
@@ -99,20 +72,6 @@ pub fn commit_interface_semantic_fragments(
     );
 
     extend_records(
-        &mut base.checked_templates,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.checked_templates.iter().cloned()),
-    );
-
-    extend_records(
-        &mut base.support_entities,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.support_entities.iter().cloned()),
-    );
-
-    extend_records(
         &mut base.declaration_templates,
         committed
             .iter()
@@ -123,56 +82,56 @@ pub fn commit_interface_semantic_fragments(
         &mut base.constraints,
         InterfaceSemanticRecordKind::GenericConstraint,
         |left, right| left.owner == right.owner && left.constraint.ordinal() == right.constraint.ordinal(),
-        |record| &record.owner,
+        |record| record.owner.clone(),
     )?;
 
     normalize_records(
         &mut base.callable_contracts,
         InterfaceSemanticRecordKind::CallableContracts,
         |left, right| left.owner == right.owner,
-        InterfaceCallableContract::owner,
+        |record| record.owner.clone(),
     )?;
 
     normalize_records(
         &mut base.callable_signatures,
         InterfaceSemanticRecordKind::CallableSignature,
         |left, right| left.owner == right.owner,
-        |record| &record.owner,
+        |record| record.owner.clone(),
     )?;
 
     normalize_records(
         &mut base.generic_declarations,
         InterfaceSemanticRecordKind::GenericDeclaration,
         |left, right| left.owner == right.owner,
-        |record| &record.owner,
+        |record| record.owner.clone(),
     )?;
 
     normalize_records(
         &mut base.callable_parameter_defaults,
         InterfaceSemanticRecordKind::CallableParameterDefault,
         |left, right| left.parameter == right.parameter,
-        |record| &record.parameter,
+        |record| record.parameter.clone(),
     )?;
 
     normalize_records(
         &mut base.predicate_definitions,
         InterfaceSemanticRecordKind::PredicateDefinition,
-        |left, right| left.owner == right.owner,
-        |record| &record.owner,
+        |left, right| left.signature().owner() == right.signature().owner(),
+        |record| record.signature().owner(),
     )?;
 
     normalize_records(
         &mut base.declared_types,
         InterfaceSemanticRecordKind::DeclaredType,
         |left, right| left.owner == right.owner,
-        |record| &record.owner,
+        |record| record.owner.clone(),
     )?;
 
     normalize_records(
         &mut base.type_representations,
         InterfaceSemanticRecordKind::TypeRepresentation,
-        |left, right| left.owner == right.owner,
-        |record| &record.owner,
+        |left, right| left.subject() == right.subject(),
+        |record| record.subject(),
     )?;
 
     normalize_records(
@@ -183,7 +142,7 @@ pub fn commit_interface_semantic_fragments(
                 && left.kind() == right.kind()
                 && left.ordinal() == right.ordinal()
         },
-        InterfaceDeclarationTemplate::owner,
+        |record| record.owner.clone(),
     )?;
 
     Ok(base)

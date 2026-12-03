@@ -107,7 +107,7 @@ where
         let index = template_index(operand.raw());
 
         let Some(CheckedTemplateOperation::Declaration {
-            declaration,
+            declaration: AnySymbolId::Static(declaration),
             substitution: Some(substitution),
         }) = self
             .template()
@@ -118,17 +118,11 @@ where
             panic!("static address operand {operand:?} must be a static declaration node");
         };
 
-        let Some(AnySymbolId::Static(declaration)) = self.resolver.symbol(declaration) else {
-            panic!(
-                "static address declaration must resolve to a static symbol, actual: {declaration:?}"
-            );
-        };
-
         let substitution = self.substitute_arguments(*substitution);
 
         let selection = self
             .resolver
-            .resolve_static(declaration, substitution)
+            .resolve_static(*declaration, substitution)
             .map_err(|error| self.record_query_failure(error))?;
 
         let (selection, diagnostics) = selection.into_parts();
@@ -140,17 +134,13 @@ where
 
     pub(super) fn evaluate_fields<F>(
         &mut self,
-        fields: &[(bray_symbols::SymbolKey, CheckedTemplateNodeId)],
+        fields: &[(AnySymbolId, CheckedTemplateNodeId)],
         field_id: impl Fn(AnySymbolId) -> Option<F>,
     ) -> Result<Vec<(F, ConstantValueId)>, TemplateEvaluationFailure> {
         let mut values = Vec::with_capacity(fields.len());
 
         for field in fields {
-            let id = self
-                .resolver
-                .symbol(&field.0)
-                .and_then(&field_id)
-                .expect("checked constructor retains its field category");
+            let id = field_id(field.0).expect("checked constructor retains its field category");
 
             values.push((id, self.evaluate_node(field.1)?));
         }
@@ -180,10 +170,8 @@ where
                     .any(|input| input.kind() == &CheckedTemplateInputKind::Receiver))))
                 .copied().unwrap_or_else(|| panic!("checked constant parameter ordinal {ordinal:?} must exist in the application"))),
             CheckedTemplateInputKind::GenericConstant(parameter) => {
-                let Some(AnySymbolId::GenericConstParameter(parameter)) =
-                    self.resolver.symbol(parameter)
-                else {
-                    panic!("constant template parameter must resolve to a generic constant, actual: {parameter:?}");
+                let AnySymbolId::GenericConstParameter(parameter) = *parameter else {
+                    panic!("constant template parameter must name a generic constant, actual: {parameter:?}");
                 };
 
                 let substitution = self
@@ -534,14 +522,10 @@ where
     pub(in crate::constant::template_evaluation) fn evaluate_projection(
         &self,
         subject: ConstantValueId,
-        member: &bray_symbols::SymbolKey,
+        member: AnySymbolId,
         ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
         let subject = self.observed_value(subject)?;
-
-        let member = self
-            .resolver
-            .symbol(member).unwrap_or_else(|| panic!("evaluate_projection requires constant projection member, subject: {subject:?}, ty: {ty:?}, member: {member:?}"));
 
         let value = match (subject.kind(), member) {
             (ConstantValueKind::Product(fields), AnySymbolId::StructField(field)) => fields
@@ -584,13 +568,13 @@ where
 
     pub(super) fn evaluate_construction(
         &mut self,
-        variant: Option<&bray_symbols::SymbolKey>,
-        fields: &[(bray_symbols::SymbolKey, CheckedTemplateNodeId)],
+        variant: Option<AnySymbolId>,
+        fields: &[(AnySymbolId, CheckedTemplateNodeId)],
         ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
         let kind = match variant {
-            Some(key) => {
-                let Some(AnySymbolId::UnionVariant(variant)) = self.resolver.symbol(key) else {
+            Some(variant) => {
+                let AnySymbolId::UnionVariant(variant) = variant else {
                     panic!("checked union constructor retains its active variant");
                 };
 
@@ -615,16 +599,11 @@ where
     pub(super) fn evaluate_variant_test(
         &mut self,
         subject: CheckedTemplateNodeId,
-        variant: &bray_symbols::SymbolKey,
+        variant: AnySymbolId,
         ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
         let subject = self.evaluate_node(subject)?;
         let subject = self.observed_value(subject)?;
-
-        let variant = self
-            .resolver
-            .symbol(variant)
-            .expect("checked variant declaration resolves");
 
         let AnySymbolId::UnionVariant(variant) = variant else {
             panic!("checked variant test retains its union variant");

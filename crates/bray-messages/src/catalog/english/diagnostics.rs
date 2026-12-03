@@ -3109,8 +3109,6 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         | DiagnosticKind::InterfaceSemanticSymbolKindInvalid
         | DiagnosticKind::InterfaceSemanticValueGraphInvalid
         | DiagnosticKind::InterfaceSemanticValueInvalid
-        | DiagnosticKind::InterfaceExecutableTemplateInvalid
-        | DiagnosticKind::InterfaceSupportEntityInvalid
         | DiagnosticKind::InterfaceConstantCallableBodyUnavailable
         | DiagnosticKind::InterfaceExecutableTemplateUnavailable => {
             interface_diagnostic_template(kind)

@@ -597,39 +597,22 @@ impl<I: SemanticIds> CallableContractSet<I> {
     }
 }
 
-/// A checked semantic predicate definition.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct PredicateDefinition {
-    semantic: PredicateSemanticSummary,
-}
-
-impl PredicateDefinition {
-    /// Creates a checked semantic predicate definition.
-    pub const fn new(semantic: PredicateSemanticSummary) -> Self {
-        Self { semantic }
-    }
-
-    /// Returns the checked predicate meaning.
-    pub const fn semantic(self) -> PredicateSemanticSummary {
-        self.semantic
-    }
-}
-
-/// Marks an invalid predicate definition whose diagnostics belong to the query result.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ErrorPredicateDefinition;
-
 /// The checked declaration state of a predicate symbol.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum PredicateDefinitionState<T> {
-    /// A checked semantic definition is available.
-    Defined(T),
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Declaration)]
+pub enum PredicateDefinitionState<I: SemanticIds = SymbolIds> {
+    /// A checked predicate meaning is available.
+    #[semantic(tag = 1)]
+    Defined(PredicateSemanticSummary<I>),
     /// A trait member requires a definition from an implementation.
+    #[semantic(tag = 2)]
     Required,
     /// The trusted declaration intentionally hides its implementation.
+    #[semantic(tag = 3)]
     OpaqueTrusted,
     /// Checking failed and diagnostics are retained by the query result.
-    Error(ErrorPredicateDefinition),
+    #[semantic(tag = 4)]
+    Error,
 }
 
 #[cfg(test)]
@@ -678,7 +661,7 @@ mod tests {
         fn assert_send_sync<T: Send + Sync>() {}
 
         assert_send_sync::<CallableContractSet>();
-        assert_send_sync::<PredicateDefinitionState<super::PredicateDefinition>>();
+        assert_send_sync::<PredicateDefinitionState>();
     }
 
     #[test]

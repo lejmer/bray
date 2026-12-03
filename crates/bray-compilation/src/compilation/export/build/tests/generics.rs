@@ -388,7 +388,6 @@ fn public_callable_and_type_semantics_round_trip_without_source() {
     assert_eq!(semantics.callable_signatures().len(), 2);
     assert_eq!(semantics.generic_declarations().len(), 4);
     assert_eq!(semantics.constraints().len(), 1);
-    assert_eq!(semantics.checked_templates().len(), 3);
     assert_eq!(semantics.declaration_templates().len(), 3);
     assert_eq!(semantics.declared_types().len(), 2);
     assert_eq!(semantics.type_representations().len(), 2);

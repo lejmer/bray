@@ -261,10 +261,6 @@ define_diagnostic_kinds! {
     InterfaceSemanticValueGraphInvalid,
     /// Package-interface semantic values violate the canonical compiled-content contract.
     InterfaceSemanticValueInvalid,
-    /// A package-interface executable template violates the checked template contract.
-    InterfaceExecutableTemplateInvalid,
-    /// Package-interface semantic content references an incompatible private support entity.
-    InterfaceSupportEntityInvalid,
     /// A selected imported const callable has no compatible implementation body.
     InterfaceConstantCallableBodyUnavailable,
     /// A selected imported generic callable has no compatible executable template.
@@ -838,8 +834,6 @@ impl DiagnosticKind {
             Self::InterfaceSemanticSymbolKindInvalid => 5027,
             Self::InterfaceSemanticValueGraphInvalid => 5028,
             Self::InterfaceSemanticValueInvalid => 5029,
-            Self::InterfaceExecutableTemplateInvalid => 5030,
-            Self::InterfaceSupportEntityInvalid => 5031,
             Self::InterfaceConstantCallableBodyUnavailable => 5014,
             Self::InterfaceExecutableTemplateUnavailable => 5015,
             Self::BindingUnresolvedName => 6001,
@@ -1219,8 +1213,6 @@ impl DiagnosticKind {
             Self::InterfaceSemanticSymbolKindInvalid => "interface_semantic_symbol_kind_invalid",
             Self::InterfaceSemanticValueGraphInvalid => "interface_semantic_value_graph_invalid",
             Self::InterfaceSemanticValueInvalid => "interface_semantic_value_invalid",
-            Self::InterfaceExecutableTemplateInvalid => "interface_executable_template_invalid",
-            Self::InterfaceSupportEntityInvalid => "interface_support_entity_invalid",
             Self::InterfaceConstantCallableBodyUnavailable => INTERFACE_CONSTANT_BODY_KEY,
             Self::InterfaceExecutableTemplateUnavailable => INTERFACE_EXECUTABLE_TEMPLATE_KEY,
             Self::BindingUnresolvedName => "binding_unresolved_name",

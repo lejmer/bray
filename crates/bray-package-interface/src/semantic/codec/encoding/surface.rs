@@ -1,9 +1,7 @@
 use super::bundle::section;
 use super::model::EncodedSemanticSection;
 use crate::semantic::codec::coherence::coherence_record_indexes;
-use crate::semantic::codec::common::{
-    write_count, write_optional_u32, write_string, write_symbol_reference,
-};
+use crate::semantic::codec::common::{write_count, write_string, write_symbol_reference};
 use crate::semantic::codec::record::encode_record_table;
 use crate::semantic::codec::traversal::encode_value;
 use crate::tag::WireTag;
@@ -22,15 +20,7 @@ pub(super) fn encode_implementations(semantics: &InterfaceSemantics) -> EncodedS
         &mut encoder,
         &semantics.implementations,
         |encoder, implementation| {
-            write_symbol_reference(encoder, &implementation.implementation);
-            encoder.write_u32(implementation.subject.raw());
-
-            write_optional_u32(
-                encoder,
-                implementation
-                    .trait_application
-                    .map(|application| application.raw()),
-            );
+            encode_value(encoder, implementation);
 
             let coherence = coherence_by_implementation
                 .get(&implementation.implementation)
@@ -44,16 +34,7 @@ pub(super) fn encode_implementations(semantics: &InterfaceSemantics) -> EncodedS
         },
     );
 
-    encode_record_table(&mut encoder, &semantics.coherence, |encoder, coherence| {
-        encoder.write_u32(coherence.subject.raw());
-        encoder.write_u32(coherence.trait_application.raw());
-
-        write_count(encoder, coherence.implementations.len());
-
-        for implementation in &*coherence.implementations {
-            write_symbol_reference(encoder, implementation);
-        }
-    });
+    encode_record_table(&mut encoder, &semantics.coherence, encode_value);
 
     section(
         InterfaceSectionTag::Implementations,
@@ -65,24 +46,8 @@ pub(super) fn encode_implementations(semantics: &InterfaceSemantics) -> EncodedS
 pub(super) fn encode_target_dependencies(semantics: &InterfaceSemantics) -> EncodedSemanticSection {
     let mut encoder = WireEncoder::new();
 
-    encode_record_table(
-        &mut encoder,
-        &semantics.target_dependencies,
-        |encoder, dependency| {
-            write_symbol_reference(encoder, &dependency.owner);
-            write_symbol_reference(encoder, &dependency.property);
-            encoder.write_u32(dependency.value.raw());
-        },
-    );
-
-    encode_record_table(
-        &mut encoder,
-        &semantics.abi_dependencies,
-        |encoder, dependency| {
-            write_symbol_reference(encoder, &dependency.symbol);
-            encode_value(encoder, &dependency.abi);
-        },
-    );
+    encode_record_table(&mut encoder, &semantics.target_dependencies, encode_value);
+    encode_record_table(&mut encoder, &semantics.abi_dependencies, encode_value);
 
     encode_record_table(
         &mut encoder,

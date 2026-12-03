@@ -432,16 +432,16 @@ mod tests {
     use std::sync::Arc;
 
     use bray_bound_tree::{
-        CheckedTemplateBehavior, CheckedTemplateBuilder, CheckedTemplateCompletion,
-        CheckedTemplateExecution, CheckedTemplateKind, CheckedTemplateNode, CheckedTemplateOperation,
+        CheckedTemplate, CheckedTemplateBehavior, CheckedTemplateExecution, CheckedTemplateKind,
+        CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation,
     };
     use bray_source::{SourceId, SourceSpan, TextRange, TextSize};
     use bray_symbols::{
         CallableInstanceData, ConstantProjection, ConstantProjectionKind, ConstantTermData,
         ConstantValueData, ConstantValueKind, CurrentRunCancellation, DependencyContractTemplateData,
-        FunctionSymbolId, GenericOwnerId, GenericSubstitutionData, ModulePathKey, PackageIdentity,
-        StaticInstanceKey, StaticInstanceTemplateId, StaticReferenceSelection, StaticSymbolId,
-        StructFieldSymbolId, SymbolId, SymbolKey, SymbolKind, SymbolOrdinal, SymbolRootKey, TypeData,
+        FunctionSymbolId, GenericOwnerId, GenericSubstitutionData, StaticInstanceKey,
+        StaticReferenceSelection, StaticSymbolId, StructFieldSymbolId, SymbolId, SymbolOrdinal,
+        TypeData,
     };
     use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -456,6 +456,17 @@ mod tests {
     };
     use crate::test_support::{TestCheckerContext, semantic_values};
     use crate::{CheckerQueryResult, ConstantReferenceResolution};
+
+    /// Creates a template whose last node is its result.
+    fn template<const N: usize>(
+        kind: CheckedTemplateKind,
+        behavior: CheckedTemplateBehavior,
+        nodes: [CheckedTemplateNode; N],
+    ) -> CheckedTemplate {
+        let result = u32::try_from(N - 1).expect("fixture node count must fit its identity space");
+
+        CheckedTemplate::from_checked_parts(kind, [], nodes, [], CheckedTemplateNodeId::new(result), behavior)
+    }
 
     #[test]
     fn constant_body_templates_evaluate_closed_results_and_report_usage() {
@@ -491,22 +502,13 @@ mod tests {
             [],
         );
 
-        let mut builder =
-            CheckedTemplateBuilder::new(CheckedTemplateKind::ConstantCallableBody, behavior);
-
-        let result = builder
-            .push_node(CheckedTemplateNode::new(
+        let template = template(CheckedTemplateKind::ConstantCallableBody, behavior, [CheckedTemplateNode::new(
                 CheckedTemplateOperation::Constant {
                     term,
                     usage: bray_bound_tree::CheckedTemplateConstantUsage::new(2, 3, 4),
                 },
                 ty,
-            ))
-            .unwrap_or_else(|error| panic!("constant body node must validate: {error:?}"));
-
-        let template = builder
-            .finish(result, CheckedTemplateCompletion::Complete)
-            .unwrap_or_else(|error| panic!("constant body template must validate: {error:?}"));
+        )]);
 
         let owner =
             GenericOwnerId::try_new(FunctionSymbolId::from_symbol_id(SymbolId::new(999)).into())
@@ -776,22 +778,13 @@ mod tests {
             [],
         );
 
-        let mut builder =
-            CheckedTemplateBuilder::new(CheckedTemplateKind::ConstantCallableBody, behavior);
-
-        let result = builder
-            .push_node(CheckedTemplateNode::new(
+        let template = template(CheckedTemplateKind::ConstantCallableBody, behavior, [CheckedTemplateNode::new(
                 CheckedTemplateOperation::Constant {
                     term,
                     usage: bray_bound_tree::CheckedTemplateConstantUsage::new(1, 0, 0),
                 },
                 ty,
-            ))
-            .unwrap_or_else(|error| panic!("callable argument node must validate: {error:?}"));
-
-        let template = builder
-            .finish(result, CheckedTemplateCompletion::Complete)
-            .unwrap_or_else(|error| panic!("constant body template must validate: {error:?}"));
+        )]);
 
         let owner =
             GenericOwnerId::try_new(FunctionSymbolId::from_symbol_id(SymbolId::new(999)).into())
@@ -910,22 +903,13 @@ mod tests {
             [],
         );
 
-        let mut builder =
-            CheckedTemplateBuilder::new(CheckedTemplateKind::ConstantCallableBody, behavior);
-
-        let result = builder
-            .push_node(CheckedTemplateNode::new(
+        let template = template(CheckedTemplateKind::ConstantCallableBody, behavior, [CheckedTemplateNode::new(
                 CheckedTemplateOperation::Constant {
                     term: result,
                     usage: bray_bound_tree::CheckedTemplateConstantUsage::new(1, 1, 0),
                 },
                 outer_type,
-            ))
-            .unwrap_or_else(|error| panic!("constant body node must validate: {error:?}"));
-
-        let template = builder
-            .finish(result, CheckedTemplateCompletion::Complete)
-            .unwrap_or_else(|error| panic!("constant body template must validate: {error:?}"));
+        )]);
 
         let outcome = evaluate_constant_call(
             &TestCheckerContext::new(false),
@@ -997,22 +981,13 @@ mod tests {
             [],
         );
 
-        let mut builder =
-            CheckedTemplateBuilder::new(CheckedTemplateKind::GenericConstraint, behavior);
-
-        let result = builder
-            .push_node(CheckedTemplateNode::new(
+        let template = template(CheckedTemplateKind::GenericConstraint, behavior, [CheckedTemplateNode::new(
                 CheckedTemplateOperation::Constant {
                     term,
                     usage: bray_bound_tree::CheckedTemplateConstantUsage::new(1, 0, 0),
                 },
                 ty,
-            ))
-            .unwrap_or_else(|error| panic!("predicate node must validate: {error:?}"));
-
-        let template = builder
-            .finish(result, CheckedTemplateCompletion::Complete)
-            .unwrap_or_else(|error| panic!("predicate template must validate: {error:?}"));
+        )]);
 
         let owner =
             GenericOwnerId::try_new(FunctionSymbolId::from_symbol_id(SymbolId::new(999)).into())
@@ -1071,67 +1046,23 @@ mod tests {
             [],
         );
 
-        let mut builder =
-            CheckedTemplateBuilder::new(CheckedTemplateKind::ProductStaticInitializer, behavior);
+        let [first, second] = [0, 1].map(|id| StructFieldSymbolId::from_symbol_id(SymbolId::new(id)));
 
-        let first_value = builder
-            .push_node(CheckedTemplateNode::new(
-                CheckedTemplateOperation::Constant {
-                    term,
-                    usage: Default::default(),
-                },
-                ty,
-            ))
-            .unwrap_or_else(|error| panic!("first field node must validate: {error:?}"));
+        let constant = CheckedTemplateNode::new(CheckedTemplateOperation::Constant { term, usage: Default::default() }, ty);
 
-        let second_value = builder
-            .push_node(CheckedTemplateNode::new(
-                CheckedTemplateOperation::Constant {
-                    term,
-                    usage: Default::default(),
-                },
-                ty,
-            ))
-            .unwrap_or_else(|error| panic!("second field node must validate: {error:?}"));
+        let product = CheckedTemplateOperation::construct(
+            None,
+            [
+                (second.into(), CheckedTemplateNodeId::new(1)),
+                (first.into(), CheckedTemplateNodeId::new(0)),
+            ],
+        );
 
-        let package = PackageIdentity::try_new("example.package")
-            .unwrap_or_else(|| panic!("test package identity must be valid"));
-
-        let path = ModulePathKey::try_new(["api"])
-            .unwrap_or_else(|| panic!("test module path must be valid"));
-
-        let owner = SymbolKey::module(SymbolRootKey::Package(package), path);
-
-        let first = SymbolKey::source_declaration(
-            owner.clone(),
-            SymbolKind::StructField,
-            bray_declarations::DeclarationId::new(0),
-        )
-        .unwrap_or_else(|| panic!("first field key must be valid"));
-
-        let second = SymbolKey::source_declaration(
-            owner,
-            SymbolKind::StructField,
-            bray_declarations::DeclarationId::new(1),
-        )
-        .unwrap_or_else(|| panic!("second field key must be valid"));
-
-        let result = builder
-            .push_node(CheckedTemplateNode::new(
-                CheckedTemplateOperation::construct(
-                    None,
-                    [
-                        (second.clone(), second_value),
-                        (first.clone(), first_value),
-                    ],
-                ),
-                ty,
-            ))
-            .unwrap_or_else(|error| panic!("product node must validate: {error:?}"));
-
-        let template = builder
-            .finish(result, CheckedTemplateCompletion::Complete)
-            .unwrap_or_else(|error| panic!("product template must validate: {error:?}"));
+        let template = template(
+            CheckedTemplateKind::ProductStaticInitializer,
+            behavior,
+            [constant.clone(), constant, CheckedTemplateNode::new(product, ty)],
+        );
 
         let generic_owner =
             GenericOwnerId::try_new(FunctionSymbolId::from_symbol_id(SymbolId::new(999)).into())
@@ -1144,15 +1075,13 @@ mod tests {
             )
             .unwrap_or_else(|error| panic!("empty substitution must intern: {error:?}"));
 
-        let resolver = ProductResolver { first, second };
-
         let outcome = evaluate_static_initializer_template(
             &TestCheckerContext::new(false),
             &template,
             CheckedTemplateKind::ProductStaticInitializer,
             substitution,
             ty,
-            &resolver,
+            &UnusedTemplateResolver,
             None,
             ConstantEvaluationLimits::default(),
         )
@@ -1170,8 +1099,8 @@ mod tests {
             panic!("product template must materialize a product value");
         };
 
-        assert_eq!(fields[0].0, resolver.second_id());
-        assert_eq!(fields[1].0, resolver.first_id());
+        assert_eq!(fields[0].0, second);
+        assert_eq!(fields[1].0, first);
     }
 
     #[test]
@@ -1209,7 +1138,7 @@ mod tests {
             .expect("fixture target identity must be valid");
 
         let instance = StaticInstanceKey::new(
-            StaticInstanceTemplateId::new(static_symbol),
+            static_symbol,
             substitution,
             [],
             target,
@@ -1218,7 +1147,7 @@ mod tests {
         let borrowed_value = values
             .intern_constant_value(ConstantValueData::new(
                 borrowed,
-                ConstantValueKind::StaticAddress(StaticReferenceSelection::Closed(instance)),
+                ConstantValueKind::StaticAddress(StaticReferenceSelection::closed(instance)),
             ))
             .expect("fixture constant value must be interned");
 
@@ -1266,22 +1195,13 @@ mod tests {
             [],
         );
 
-        let mut builder =
-            CheckedTemplateBuilder::new(CheckedTemplateKind::ConstantDefinition, behavior);
-
-        let result = builder
-            .push_node(CheckedTemplateNode::new(
+        let template = template(CheckedTemplateKind::ConstantDefinition, behavior, [CheckedTemplateNode::new(
                 CheckedTemplateOperation::Constant {
                     term,
                     usage: Default::default(),
                 },
                 unit,
-            ))
-            .expect("fixture node must fit its identity space");
-
-        let template = builder
-            .finish(result, CheckedTemplateCompletion::Complete)
-            .expect("fixture operation must finish successfully");
+        )]);
 
         let span = SourceSpan::new(
             SourceId::new(0),
@@ -1339,21 +1259,6 @@ mod tests {
     struct TypedCallResolver {
         result: bray_symbols::ConstantValueId,
         expected_result_type: bray_symbols::TypeId,
-    }
-
-    struct ProductResolver {
-        first: SymbolKey,
-        second: SymbolKey,
-    }
-
-    impl ProductResolver {
-        fn first_id(&self) -> StructFieldSymbolId {
-            StructFieldSymbolId::from_symbol_id(SymbolId::new(1000))
-        }
-
-        fn second_id(&self) -> StructFieldSymbolId {
-            StructFieldSymbolId::from_symbol_id(SymbolId::new(1001))
-        }
     }
 
     impl ConstantCallResolver for TypedCallResolver {
@@ -1416,10 +1321,6 @@ mod tests {
             panic!("this fixture does not invoke a contracted callable");
         }
 
-        fn symbol(&self, _key: &SymbolKey) -> Option<bray_symbols::AnySymbolId> {
-            None
-        }
-
         fn resolve_constant(
             &self,
             _instance: bray_symbols::ConstantInstanceKey,
@@ -1447,94 +1348,6 @@ mod tests {
         ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<StaticReferenceSelection>>
         {
             unreachable!("typed call template must not resolve statics")
-        }
-    }
-
-    impl ConstantCallResolver for ProductResolver {
-        type UpstreamError = std::convert::Infallible;
-
-        fn is_constant_callable(
-            &self,
-            _callable: CallableInstanceData,
-        ) -> CheckerQueryResult<bool> {
-            unreachable!("product template must not resolve calls")
-        }
-
-        fn contract(
-            &self,
-            _target: &crate::ConstantCallTarget,
-            _selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
-            _implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
-        ) -> CheckerQueryResult<
-            bray_diagnostics::DiagnosticResult<Option<crate::ConstantCallContract>>,
-        > {
-            panic!("this fixture evaluates checked nodes without semantic contract queries")
-        }
-
-        fn requirement_origin(
-            &self,
-            _target: &crate::ConstantCallTarget,
-            _index: usize,
-        ) -> CheckerQueryResult<Option<SourceSpan>> {
-            panic!("this fixture has no failing callable requirements")
-        }
-
-        fn resolve(
-            &self,
-            _request: &ConstantCallRequest,
-        ) -> CheckerQueryResult<ConstantCallResolution> {
-            unreachable!("product template must not resolve calls")
-        }
-    }
-
-    impl ConstantTemplateResolver for ProductResolver {
-        fn requirement_template(
-            &self,
-            _target: &crate::ConstantCallTarget,
-            _index: usize,
-        ) -> CheckerQueryResult<
-            bray_diagnostics::DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>,
-        > {
-            panic!("this fixture does not invoke a contracted callable");
-        }
-
-        fn symbol(&self, key: &SymbolKey) -> Option<bray_symbols::AnySymbolId> {
-            if key == &self.first {
-                Some(self.first_id().into())
-            } else if key == &self.second {
-                Some(self.second_id().into())
-            } else {
-                None
-            }
-        }
-
-        fn resolve_constant(
-            &self,
-            _instance: bray_symbols::ConstantInstanceKey,
-            _limits: ConstantEvaluationLimits,
-        ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<ConstantReferenceResolution>>
-        {
-            unreachable!("product template must not resolve constants")
-        }
-
-        fn resolve_trait_constant(
-            &self,
-            _requirement: bray_symbols::ImplementationRequirementKey,
-            _member: bray_symbols::TraitConstantMemberSymbolId,
-            _implementation: Option<bray_symbols::ImplementationInstanceId>,
-            _limits: ConstantEvaluationLimits,
-        ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<ConstantReferenceResolution>>
-        {
-            panic!("this fixture does not evaluate trait constant references");
-        }
-
-        fn resolve_static(
-            &self,
-            _declaration: StaticSymbolId,
-            _substitution: bray_symbols::GenericSubstitutionId,
-        ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<StaticReferenceSelection>>
-        {
-            unreachable!("product template must not resolve statics")
         }
     }
 
@@ -1584,10 +1397,6 @@ mod tests {
             bray_diagnostics::DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>,
         > {
             panic!("this fixture does not invoke a contracted callable");
-        }
-
-        fn symbol(&self, _key: &SymbolKey) -> Option<bray_symbols::AnySymbolId> {
-            None
         }
 
         fn resolve_constant(

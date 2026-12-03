@@ -157,8 +157,6 @@ pub enum InterfaceInspectionRecordKind {
     PredicateDefinitions,
     /// Declared type representation semantics.
     TypeRepresentations,
-    /// Source-independent checked templates.
-    CheckedTemplates,
     /// Declaration-owned template semantics.
     DeclarationTemplates,
     /// Public implementation records.
@@ -173,8 +171,6 @@ pub enum InterfaceInspectionRecordKind {
     RuntimeRequirements,
     /// Optional source provenance.
     SourceProvenance,
-    /// Private support entities summarized without exposing their layout.
-    SupportEntities,
 }
 
 impl InterfaceInspectionRecordKind {
@@ -203,7 +199,6 @@ impl InterfaceInspectionRecordKind {
             Self::CallableParameterDefaults => "callable_parameter_defaults",
             Self::PredicateDefinitions => "predicate_definitions",
             Self::TypeRepresentations => "type_representations",
-            Self::CheckedTemplates => "checked_templates",
             Self::DeclarationTemplates => "declaration_templates",
             Self::Implementations => "implementations",
             Self::Coherence => "coherence",
@@ -211,7 +206,6 @@ impl InterfaceInspectionRecordKind {
             Self::AbiDependencies => "abi_dependencies",
             Self::RuntimeRequirements => "runtime_requirements",
             Self::SourceProvenance => "source_provenance",
-            Self::SupportEntities => "support_entities",
         }
     }
 }
@@ -357,8 +351,7 @@ fn decode_surface_inspection_records(
         | InterfaceSectionTag::DeclarationTemplates
         | InterfaceSectionTag::Implementations
         | InterfaceSectionTag::TargetDependencies
-        | InterfaceSectionTag::SourceProvenance
-        | InterfaceSectionTag::SupportGraph => {
+        | InterfaceSectionTag::SourceProvenance => {
             return Err(InterfaceValidationError::Malformed {
                 context: crate::InterfaceValidationContext::Section(section.tag()),
                 cause: crate::InterfaceMalformedCause::InvalidValue {
@@ -414,7 +407,6 @@ const fn is_semantic_section(section: InterfaceSectionTag) -> bool {
             | InterfaceSectionTag::Implementations
             | InterfaceSectionTag::TargetDependencies
             | InterfaceSectionTag::SourceProvenance
-            | InterfaceSectionTag::SupportGraph
     )
 }
 

@@ -143,8 +143,9 @@ fn custom_index_templates_preserve_selected_calls_and_capabilities() {
 
         let operations = export(&provider)
             .semantics()
-            .checked_templates()
+            .declaration_templates()
             .iter()
+            .map(|declaration| declaration.template())
             .flat_map(|template| template.nodes())
             .map(|node| node.operation());
 
@@ -254,7 +255,7 @@ fn constrained_index_defaults_preserve_abstract_dispatch() {
         provider.check_diagnostics()
     );
 
-    assert!(export(&provider).semantics().checked_templates().iter().flat_map(|template| template.nodes()).any(|node| matches!(node.operation(),
+    assert!(export(&provider).semantics().declaration_templates().iter().map(|declaration| declaration.template()).flat_map(|template| template.nodes()).any(|node| matches!(node.operation(),
         InterfaceCheckedTemplateOperation::Index { call: Some(call), .. }
             if matches!(call.dispatch, bray_bound_tree::CheckedTemplateDispatch::Constraint { .. })
     )));

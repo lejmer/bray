@@ -1,7 +1,4 @@
-use super::{
-    contract, declaration, directory, model::EncodedSemanticSection, support, surface, template,
-    value,
-};
+use super::{contract, declaration, directory, model::EncodedSemanticSection, surface, template, value};
 use crate::wire::WireEncoder;
 use crate::{
     InterfaceSectionTag, InterfaceSemantics, InterfaceValidationError, InterfaceValidationLimits,
@@ -34,7 +31,6 @@ pub(crate) fn encode_validated_semantics(
         surface::encode_implementations(semantics),
         surface::encode_target_dependencies(semantics),
         surface::encode_provenance(semantics),
-        support::encode_support_graph(semantics),
     ]
 }
 

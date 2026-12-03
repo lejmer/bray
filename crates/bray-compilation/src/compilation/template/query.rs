@@ -1,4 +1,3 @@
-use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundUnitKey, CheckedTemplate, CheckedTemplateKind};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
@@ -74,14 +73,6 @@ impl Compilation {
         )
         .map_err(crate::compilation::binder::binding_query_error)?;
 
-        let key_for = |symbol| -> Result<bray_symbols::SymbolKey, FactQueryError> {
-            Ok(context
-                .symbol_key(symbol)
-                .map_err(crate::compilation::binder::binding_query_error)?
-                .expect("checked source template declaration has stable identity")
-                .clone())
-        };
-
         let mut properties = Vec::new();
         let mut constant_eligible = false;
 
@@ -130,36 +121,20 @@ impl Compilation {
             behavior
                 .effects()
                 .iter()
-                .map(|requirement| {
-                    key_for(requirement.declaration())
-                        .map(bray_bound_tree::CheckedTemplateEffect::new)
-                })
-                .collect::<Result<Vec<_>, _>>()?,
+                .map(|requirement| bray_bound_tree::CheckedTemplateEffect::new(requirement.declaration())),
             behavior
                 .capabilities()
                 .iter()
-                .map(|requirement| {
-                    key_for(requirement.declaration())
-                        .map(bray_bound_tree::CheckedTemplateCapability::new)
-                })
-                .collect::<Result<Vec<_>, _>>()?,
+                .map(|requirement| bray_bound_tree::CheckedTemplateCapability::new(requirement.declaration())),
             behavior
                 .trusted_capabilities()
                 .iter()
-                .map(|requirement| {
-                    key_for((*requirement).into())
-                        .map(bray_bound_tree::CheckedTemplateTrustedObligation::new)
-                })
-                .collect::<Result<Vec<_>, _>>()?,
+                .map(|requirement| bray_bound_tree::CheckedTemplateTrustedObligation::new((*requirement).into())),
             bray_bound_tree::CheckedTemplateExecution::new(
                 behavior
                     .execution_requirements()
                     .iter()
-                    .map(|requirement| {
-                        key_for(requirement.declaration())
-                            .map(bray_bound_tree::CheckedTemplateExecutionRequirement::new)
-                    })
-                    .collect::<Result<Vec<_>, _>>()?,
+                    .map(|requirement| bray_bound_tree::CheckedTemplateExecutionRequirement::new(requirement.declaration())),
                 cancellation_behavior,
             )
             .with_certification(properties, constant_eligible, may_unwind),

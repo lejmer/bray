@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use bray_symbols::{AnySymbolId, ExternalSymbolKey, PackageIdentity, SymbolKind};
+use bray_symbols::{AnySymbolId, ExternalSymbolKey, PackageIdentity};
 
 use crate::test_support::{package_version, public_symbol_records};
 use crate::{
@@ -275,19 +275,6 @@ pub(super) fn interface_surface(
         [],
     )
     .unwrap_or_else(|error| panic!("test interface surface must be valid: {error:?}"))
-}
-
-pub(super) fn key_by_kind(
-    surface: &PackageInterfaceSurface,
-    kind: SymbolKind,
-) -> ExternalSymbolKey {
-    surface
-        .symbols()
-        .symbols()
-        .iter()
-        .find(|symbol| symbol.kind() == kind)
-        .map(|symbol| symbol.key().clone())
-        .unwrap_or_else(|| panic!("test symbol kind must be present"))
 }
 
 fn package_interface_identity(package: PackageIdentity) -> PackageInterfaceIdentity {
