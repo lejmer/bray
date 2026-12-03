@@ -423,6 +423,16 @@ const APPLICATIONS: &str = r#"
     func apply_nullable(pos f: func(pos value: Future<unit>?), pos value: Future<unit>?) { f(value); }
     func apply_tuple(pos f: func(pos value: (Future<unit>, i32)), pos value: (Future<unit>, i32)) { f(value); }
     func apply_any<T>(pos f: func(pos value: T), pos value: T) { f(value); }
+    func apply_holder(pos f: func(pos holder: Holder), pos holder: Holder) { f(holder); }
+    func apply_array(pos f: func(pos values: [Future<unit>; 2]), pos values: [Future<unit>; 2]) { f(values); }
+"#;
+
+/// Synchronous functions that end a future held in an enum payload or an array element.
+const PAYLOADS: &str = r#"
+    union Holder { Some(pos value: Future<unit>); Empty; }
+    func drop_holder(pos holder: Holder) {}
+    func drop_array(pos values: [Future<unit>; 2]) {}
+    func swap_holder(pos mut holder: Holder, pos other: Future<unit>) { holder = Holder.Some(other); }
 "#;
 
 /// Synchronous functions that replace a part of an owned input before ending it.
@@ -461,6 +471,12 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
         "apply_tuple(drop_tuple, (holds(pending.start()), 1));",
         "let f: func(pos value: Task<unit>) = drop_generic<Task<unit>>; apply_any<Task<unit>>(f, pending.start());",
         "let f: func(pos value: Wrapped) = drop_value; apply_any<Wrapped>(f, { value = holds(pending.start()) });",
+        "drop_holder(Holder.Some(holds(pending.start())));",
+        "drop_array([pause(), holds(pending.start())]);",
+        "apply_holder(drop_holder, Holder.Some(holds(pending.start())));",
+        "apply_array(drop_array, [holds(pending.start()), pause()]);",
+        "swap_holder(Holder.Some(pause()), holds(pending.start()));",
+        "swap_holder(Holder.Some(holds(pending.start())), pause());",
     ] {
         let source = format!(
             r#"
@@ -490,6 +506,7 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
             func drop_value(pos value: Wrapped) {{}}
             {REPLACEMENTS}
             {APPLICATIONS}
+            {PAYLOADS}
             async func main() {{ let pending = pause(); {call} }}
             "#
         );
@@ -505,21 +522,30 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
 
 #[test]
 fn synchronous_input_future_cleanup_rejects_parts_that_may_hold_another_input() {
-    let application = compilation(&format!(
+    for declaration in [
         r#"
-        module app;
-        {REPLACEMENTS}
+        struct Slot { mut value: Future<unit>; }
         func replace_either(pos mut left: Slot, pos mut right: Slot, pos other: Future<unit>, pos replace: bool)
-        {{
-            if replace {{ left.value = other; }} else {{ right.value = other; }}
-        }}
-        "#
-    ));
+        {
+            if replace { left.value = other; } else { right.value = other; }
+        }
+        "#,
+        r#"
+        union Holder { Some(pos value: Future<unit>); Empty; }
+        func replace_holder(pos mut holder: Holder, pos other: Future<unit>, pos replace: bool)
+        {
+            if replace { holder = Holder.Some(other); }
+        }
+        "#,
+    ] {
+        let application = compilation(&format!("module app;
+{declaration}"));
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        application.check_diagnostics(),
-        DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
-    );
+        bray_testing::assert_goal_state_diagnostic_kind(
+            application.check_diagnostics(),
+            DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+        );
+    }
 }
 
 #[test]
@@ -592,6 +618,11 @@ fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
         "apply_wrapped(drop_wrapped, { value = pause() });",
         "apply_nullable(drop_nullable, pause());",
         "apply_tuple(drop_tuple, (pause(), 1));",
+        "drop_holder(Holder.Some(pause()));",
+        "drop_array([pause(), pause()]);",
+        "apply_holder(drop_holder, Holder.Some(pause()));",
+        "apply_array(drop_array, [pause(), pause()]);",
+        "swap_holder(Holder.Some(pause()), pause());",
     ] {
         let source = format!(
             r#"
@@ -621,6 +652,7 @@ fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
             func apply(pos f: func(pos value: Future<unit>), pos value: Future<unit>) {{ f(value); }}
             {REPLACEMENTS}
             {APPLICATIONS}
+            {PAYLOADS}
             async func main() {{ {call} }}
             "#
         );

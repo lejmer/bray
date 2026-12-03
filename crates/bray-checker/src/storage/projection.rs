@@ -532,33 +532,77 @@ fn convert_projections<E>(
                 }
             }
             DependencyProjection::Element(term) => {
-                let term = values.constant_term_data(term);
-
-                if bind_inputs && let bray_symbols::ConstantTermData::CallableArgument(ordinal) = *term {
+                if bind_inputs && let bray_symbols::ConstantTermData::CallableArgument(ordinal) = *values.constant_term_data(term) {
                     result.push(StorageProjection::ElementFromInput(ordinal));
                     continue;
                 }
 
-                let bray_symbols::ConstantTermData::Value(value) = term else {
+                let Some(index) = constant_index(values, term) else {
                     return Ok(None);
                 };
 
-                let value = values.constant_value_data(*value);
-
-                let bray_symbols::ConstantValueKind::Integer(index) = value.kind() else {
-                    return Ok(None);
-                };
-
-                let Some(index) = index.to_u64().and_then(|index| u32::try_from(index).ok()) else {
-                    return Ok(None);
-                };
-
-                StorageProjection::ElementFromStart(bray_symbols::SymbolOrdinal::new(index))
+                StorageProjection::ElementFromStart(index)
             }
         });
     }
 
     Ok(Some(result))
+}
+
+/// The element ordinal that a constant array selector names.
+fn constant_index(
+    values: &bray_symbols::SemanticValueStore,
+    term: bray_symbols::ConstantTermId,
+) -> Option<bray_symbols::SymbolOrdinal> {
+    let bray_symbols::ConstantTermData::Value(value) = values.constant_term_data(term) else {
+        return None;
+    };
+
+    let bray_symbols::ConstantValueKind::Integer(index) = values.constant_value_data(*value).kind() else {
+        return None;
+    };
+
+    index.to_u64().and_then(|index| u32::try_from(index).ok()).map(bray_symbols::SymbolOrdinal::new)
+}
+
+/// Selects the component of an execution value that a portable path component names.
+pub(crate) fn dependency_value_projection(
+    values: &bray_symbols::SemanticValueStore,
+    projection: DependencyProjection,
+) -> Option<bray_symbols::ConstantProjectionKind> {
+    use bray_symbols::ConstantProjectionKind;
+
+    Some(match projection {
+        DependencyProjection::ProductField(field) => ConstantProjectionKind::ProductField(field),
+        DependencyProjection::UnionPayloadField(field) => ConstantProjectionKind::UnionPayloadField(field),
+        DependencyProjection::TupleElement(index) => ConstantProjectionKind::TupleElement(index),
+        DependencyProjection::NullableValue => ConstantProjectionKind::NullableValue,
+        DependencyProjection::Element(term) => ConstantProjectionKind::ArrayElementOrdinal(constant_index(values, term)?),
+        DependencyProjection::AnyElement
+        | DependencyProjection::AddressTarget
+        | DependencyProjection::OwnedTarget
+        | DependencyProjection::UninitPayload => return None,
+    })
+}
+
+/// Returns the portable path component that selects a component of an execution value.
+pub(crate) fn value_dependency_projection<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    projection: bray_symbols::ConstantProjectionKind,
+) -> Option<DependencyProjection> {
+    use bray_symbols::ConstantProjectionKind;
+
+    match projection {
+        ConstantProjectionKind::ProductField(field) => Some(DependencyProjection::ProductField(field)),
+        ConstantProjectionKind::UnionPayloadField(field) => Some(DependencyProjection::UnionPayloadField(field)),
+        ConstantProjectionKind::TupleElement(index) => Some(DependencyProjection::TupleElement(index)),
+        ConstantProjectionKind::NullableValue => Some(DependencyProjection::NullableValue),
+        ConstantProjectionKind::ArrayElement(index) => Some(DependencyProjection::Element(index)),
+        ConstantProjectionKind::ArrayElementOrdinal(index) => {
+            dependency_projection(request, StorageProjection::ElementFromStart(index))
+        }
+        ConstantProjectionKind::ArraySlice { .. } => None,
+    }
 }
 
 /// Resolves a checked storage component using its established declaration and substitution.

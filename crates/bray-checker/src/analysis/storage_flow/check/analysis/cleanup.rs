@@ -444,6 +444,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             _ => Vec::new(),
         };
 
+        let mut shapes = crate::asynchronous::CleanupShapeResolver::new(request);
+
         // A call through the value checks each future in its inputs that the call can see. A
         // value of a type parameter may later have any type, and the value cannot carry any other
         // input requirement, so only their types are checked here. A plain declaration checks
@@ -454,15 +456,18 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     let future = crate::representation::type_representation(request, *ty)
                         == Some(bray_compiler_known::RepresentationRole::Future);
 
-                    let visible = future && match subject.subject_root() {
-                        bray_symbols::DependencySubjectRoot::Parameter(ordinal) => match usize::try_from(ordinal.raw())
+                    let parameter = match subject.subject_root() {
+                        bray_symbols::DependencySubjectRoot::Parameter(ordinal) => usize::try_from(ordinal.raw())
                             .ok()
-                            .and_then(|ordinal| parameters.get(ordinal))
-                        {
-                            Some(parameter) => crate::dependency::call_checks_part(request, parameter.ty(), subject.projections())?,
-                            None => false,
-                        },
-                        _ => false,
+                            .and_then(|ordinal| parameters.get(ordinal)),
+                        _ => None,
+                    };
+
+                    let visible = future && match parameter {
+                        Some(parameter) => shapes.input_parts(parameter.ty())?
+                            .iter()
+                            .any(|(projections, _)| projections[..] == *subject.projections()),
+                        None => false,
                     };
 
                     if !callee && !visible {
@@ -626,9 +631,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return Vec::new();
         }
 
-        let value = value.and_then(|value| {
-            projections.iter().try_fold(value, |value, projection| Some(value.project(storage_projection(*projection)?)))
-        });
+        let values = self.request.semantic_values();
+
+        let value = value.and_then(|value| projections.iter().try_fold(value, |value, projection| {
+            Some(value.component(crate::storage::dependency_value_projection(values, *projection)?))
+        }));
 
         let future = crate::representation::type_representation(self.request, ty)
             == Some(bray_compiler_known::RepresentationRole::Future);
@@ -674,12 +681,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let root = crate::dependency::parameter_root(self.request, place.reference()?)?;
 
-        let projections = place.projections.iter().chain(components.iter().rev()).map(|projection| match projection {
-            bray_symbols::ConstantProjectionKind::ProductField(field) => Some(bray_symbols::DependencyProjection::ProductField(*field)),
-            bray_symbols::ConstantProjectionKind::TupleElement(index) => Some(bray_symbols::DependencyProjection::TupleElement(*index)),
-            bray_symbols::ConstantProjectionKind::NullableValue => Some(bray_symbols::DependencyProjection::NullableValue),
-            _ => None,
-        }).collect::<Option<Vec<_>>>()?;
+        let projections = place.projections.iter().chain(components.iter().rev())
+            .map(|projection| crate::storage::value_dependency_projection(self.request, *projection))
+            .collect::<Option<Vec<_>>>()?;
 
         Some(bray_symbols::DependencySubject::new(root, projections))
     }
@@ -714,7 +718,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let value = self.execution.storage_path_value(execution, path);
 
         // A part whose own value is no longer tracked, such as a nullable payload after its
-        // presence test, is still the matching part of an owned root that holds its entry value.
+        // presence test or an enum payload after its variant test, is still the matching part of an
+        // owned root that holds its entry value.
         let subject = if value.is_unknown() && self.owned_input(path.root) {
             let entry = bray_bound_tree::StoragePath { root: path.root, projections: std::sync::Arc::new([]) };
             let root = self.input_subject(&self.execution.storage_path_value(execution, &entry))?;
@@ -741,18 +746,5 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         self.storage.identity_type(identity).is_some_and(|input| {
             !matches!(self.request.semantic_values().type_data(input), bray_symbols::TypeData::Borrow { .. })
         })
-    }
-}
-
-/// The storage step for one formal projection that an input value can follow.
-fn storage_projection(projection: bray_symbols::DependencyProjection) -> Option<bray_bound_tree::StorageProjection> {
-    use bray_bound_tree::StorageProjection;
-    use bray_symbols::DependencyProjection;
-
-    match projection {
-        DependencyProjection::ProductField(field) => Some(StorageProjection::ProductField(field)),
-        DependencyProjection::TupleElement(index) => Some(StorageProjection::TupleElement(index)),
-        DependencyProjection::NullableValue => Some(StorageProjection::NullableValue),
-        _ => None,
     }
 }
