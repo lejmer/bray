@@ -6,7 +6,7 @@ first, and follow the [artifact storage rules](build-artifacts.md) when sharing 
 ## Build a bundle
 
 ```text
-cargo xtask runtime-artifact build --output <directory> [--target <triple>] [--profile <profile>] [--inspect <artifact>]...
+cargo xtask runtime-artifact build --output <directory> [--target <triple>] [--profile <profile>] [--inspect <artifact>]... [--rust-host <directory>]
 ```
 
 The target defaults to the compiler host and the Cargo profile defaults to `release`. The command creates a
@@ -19,6 +19,21 @@ cargo xtask runtime-artifact build --output target/tooling/lib/bray/runtime
 
 The bundle records its source, dependency, compiler, profile, target, and packaging inputs. Repeated builds authenticate
 the metadata and every component archive, then reuse a current runtime without rebuilding it.
+
+## Link the bootstrap into a Rust host
+
+By default, the `bray-runtime` build script builds the Bray runtime bootstrap itself, so `cargo test -p bray-runtime`
+needs no setup. That build compiles the compiler as a build dependency. To link a bootstrap that a bundle build already
+produced, pass `--rust-host <directory>` to `runtime-artifact build`. The directory receives the bootstrap archive with
+the standard library objects it selects, the foreign archives it needs, and a `native-links` file that lists the other
+libraries to link. Then select the `prebuilt-bootstrap` feature and name the directory with an absolute path:
+
+```text
+cargo xtask runtime-artifact build --output target/tooling/lib/bray/runtime --rust-host target/runtime-rust-host
+BRAY_RUNTIME_BOOTSTRAP=<absolute path to target/runtime-rust-host> cargo test -p bray-runtime --lib --no-default-features --features prebuilt-bootstrap
+```
+
+The build script fails when `BRAY_RUNTIME_BOOTSTRAP` is unset. It never falls back to building the bootstrap.
 
 ## Inspect generated runtime code
 

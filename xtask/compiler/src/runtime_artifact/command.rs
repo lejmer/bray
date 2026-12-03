@@ -23,7 +23,7 @@ use bray_symbols::NativeLinkRequirement;
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 
 const USAGE: &str = "usage: cargo xtask runtime-artifact \
-    <build --output <directory> [--target <triple>] [--profile <profile>] [--inspect <artifact>]... | \
+    <build --output <directory> [--target <triple>] [--profile <profile>] [--inspect <artifact>]...     [--rust-host <directory>] | \
     smoke-test [--output <directory> [--profile <profile>] [--inspect <artifact>]...]>";
 pub(super) const METADATA_FILE_NAME: &str = "bray-runtime.brayrt";
 const RUNTIME_IDENTITY: &str = "bray.runtime.reference";
@@ -83,8 +83,18 @@ fn build_command(arguments: impl Iterator<Item = String>) -> Result<Package, Com
         .ok_or(CommandError::HostTarget)?;
 
     let output = options.native.target_output(target);
+    let package = build(target, &output, &options.profile, &options.inspections)?;
 
-    build(target, &output, &options.profile, &options.inspections)
+    if let Some(directory) = &options.rust_host {
+        let root = workspace::root().map_err(CommandError::Workspace)?;
+
+        xtask::progress::run("Publishing the Rust host bootstrap", || {
+            super::bootstrap::publish_rust_host(&root, target, &output, directory)
+                .map_err(CommandError::Bootstrap)
+        })?;
+    }
+
+    Ok(package)
 }
 
 fn smoke_test_command(arguments: impl Iterator<Item = String>) -> Result<(), CommandError> {
@@ -95,6 +105,10 @@ fn smoke_test_command(arguments: impl Iterator<Item = String>) -> Result<(), Com
     } else {
         None
     };
+
+    if options.as_ref().is_some_and(|options| options.rust_host.is_some()) {
+        return Err(CommandError::UnexpectedArgument("--rust-host".to_owned()));
+    }
 
     let target = NativeTarget::current().ok_or(CommandError::HostTarget)?;
 
@@ -617,6 +631,8 @@ struct BuildOptions {
     native: NativeBuildOptions,
     profile: String,
     inspections: Vec<DriverInspectionArtifact>,
+    /// Receives the bootstrap prepared for linking into a Rust host, such as the runtime tests.
+    rust_host: Option<PathBuf>,
 }
 
 impl BuildOptions {
@@ -624,6 +640,7 @@ impl BuildOptions {
         let mut native = NativeBuildOptionsBuilder::default();
         let mut profile = "release".to_owned();
         let mut inspections = Vec::new();
+        let mut rust_host = None;
 
         while let Some(argument) = arguments.next() {
             if native
@@ -642,6 +659,9 @@ impl BuildOptions {
 
                     inspections.push(inspection_artifact(&artifact)?);
                 }
+                "--rust-host" => {
+                    rust_host = Some(PathBuf::from(required_value(&mut arguments, "--rust-host")?));
+                }
                 _ => return Err(CommandError::UnexpectedArgument(argument)),
             }
         }
@@ -656,6 +676,7 @@ impl BuildOptions {
             native,
             profile,
             inspections,
+            rust_host,
         })
     }
 }

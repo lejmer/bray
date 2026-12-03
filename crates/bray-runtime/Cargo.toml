@@ -11,6 +11,9 @@ crate-type = ["rlib", "staticlib"]
 [features]
 default = ["bundled-bootstrap"]
 bundled-bootstrap = ["dep:bray-target", "dep:xtask-compiler"]
+# Links the bootstrap that `cargo xtask runtime-artifact build --rust-host` published in the
+# directory that `BRAY_RUNTIME_BOOTSTRAP` names. Use it with `--no-default-features`.
+prebuilt-bootstrap = []
 test-output = ["bray-platform/test-output"]
 
 [dependencies]
