@@ -1044,6 +1044,11 @@ const CHECKING_MISSING_STORAGE_OWNERSHIP: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" does not own the reached storage"),
 ];
 
+const CHECKING_INACTIVE_UNION_PAYLOAD: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
+    MessageTemplatePart::Text(" reaches a variant that may not be active"),
+];
+
 const CHECKING_ESCAPING_STORAGE_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "a value leaving this scope depends on storage owned by the scope",
 )];
@@ -2520,6 +2525,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         }
         DiagnosticKind::CheckingMissingStorageOwnership => {
             MessageTemplate::new(CHECKING_MISSING_STORAGE_OWNERSHIP)
+        }
+        DiagnosticKind::CheckingInactiveUnionPayload => {
+            MessageTemplate::new(CHECKING_INACTIVE_UNION_PAYLOAD)
         }
         DiagnosticKind::CheckingEscapingStorageDependency => {
             MessageTemplate::new(CHECKING_ESCAPING_STORAGE_DEPENDENCY)

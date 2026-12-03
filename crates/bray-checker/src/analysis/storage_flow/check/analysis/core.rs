@@ -2679,9 +2679,7 @@ where
 
         if matches!(
             status,
-            StorageOperationStatus::Uninitialized
-                | StorageOperationStatus::InactiveProjection
-                | StorageOperationStatus::NotCopyable
+            StorageOperationStatus::Uninitialized | StorageOperationStatus::NotCopyable
         ) {
             if state.recovered {
                 // Recovery has cleared these guarantees. Other established storage
@@ -3624,6 +3622,7 @@ fn storage_diagnostic_label(kind: DiagnosticKind) -> DiagnosticLabelKind {
         DiagnosticKind::CheckingMissingStorageOwnership => {
             DiagnosticLabelKind::MissingStorageOwnership
         }
+        DiagnosticKind::CheckingInactiveUnionPayload => DiagnosticLabelKind::InactiveUnionPayload,
         _ => unreachable!("storage-flow diagnostics must describe a storage operation"),
     }
 }

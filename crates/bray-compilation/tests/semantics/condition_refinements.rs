@@ -163,6 +163,126 @@ fn pattern_conditions_refine_exact_paths_and_preserve_only_common_outcomes() {
 }
 
 #[test]
+fn payload_field_access_requires_a_proven_active_variant() {
+    use bray_diagnostics::DiagnosticKind::{
+        BindingAmbiguousName, CheckingInactiveUnionPayload, CheckingMissingMutationAuthority,
+        CheckingNoApplicableCandidate,
+    };
+
+    for (body, expected) in [
+        ("if shape matches Circle(..) { return shape.radius; } return 0;", None),
+        ("if !(shape matches Circle(..)) { return 0; } return shape.radius;", None),
+        ("if shape matches Circle(..) && shape.radius > 2 { return 1; } return 0;", None),
+        ("if shape matches Circle(..) { shape.radius = 3; } return 0;", None),
+        (
+            "return match shape { case Circle(..) { yield shape.radius; } case Square(..) { yield shape.side; } case Cube(..) { yield 0; } };",
+            None,
+        ),
+        (
+            "if shape matches Square(..) { shape.side = 3; } return 0;",
+            Some(CheckingMissingMutationAuthority),
+        ),
+        ("return shape.radius;", Some(CheckingInactiveUnionPayload)),
+        ("if shape matches Square(..) { return shape.radius; } return 0;", Some(CheckingInactiveUnionPayload)),
+        (
+            "if shape matches Circle(..) { shape = Square(side = 1, depth = 1); return shape.radius; } return 0;",
+            Some(CheckingInactiveUnionPayload),
+        ),
+        (
+            "if shape matches Square(..) { return shape.depth; } return 0;",
+            Some(BindingAmbiguousName),
+        ),
+        ("return Shape.radius;", Some(CheckingNoApplicableCandidate)),
+    ] {
+        let source = format!(
+            r"
+            module app;
+
+            union Shape
+            {{
+                Circle(mut radius: u32);
+                Square(side: u32, depth: u32);
+                Cube(depth: u32);
+            }}
+
+            func main(mut shape: Shape) -> u32
+            {{
+                {body}
+            }}
+            "
+        );
+
+        let compilation = compilation(&source);
+        let diagnostics = compilation.check_diagnostics();
+
+        match expected {
+            Some(kind) => bray_testing::assert_goal_state_diagnostic_kind(diagnostics, kind),
+            None => {
+                assert!(diagnostics.is_empty(), "{source}: {diagnostics:#?}");
+
+                let lowered = compilation
+                    .lowered_unit(source_callable_body_key(&compilation))
+                    .expect("accepted payload access must lower successfully");
+
+                assert!(lowered.value().is_some(), "{source}: {lowered:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn payload_field_access_supports_borrows_moves_and_constants() {
+    for declarations in [
+        "trait Reader { func value() -> u32; } union Other { Some(value: bool); } impl OtherReader = Other(Reader) { func value() -> u32 { return 1; } } func read(pos input: &Other) -> u32 { return input.value(); }",
+        "func read(pos input: &Maybe<u32>) -> u32 { if input matches Some(..) { return input.value; } return 0; }",
+        "func borrow(pos input: &Maybe<Item>) -> &u32 { return match input { case Some(..) { yield &input.value.count; } case Empty { panic(\"empty\"); } }; }",
+        "func take(pos input: Maybe<Item>) -> Item { if input matches Some(..) { return input.value; } return Item { count = 0 }; }",
+        r"
+        const func read(pos input: Maybe<usize>) -> usize
+        {
+            if input matches Some(..)
+            {
+                return input.value;
+            }
+
+            return 0;
+        }
+
+        const COUNT: usize = read(.Some(value = 2));
+
+        func pair() -> [u8; COUNT]
+        {
+            return [1, 2];
+        }
+        ",
+    ] {
+        let source = format!(
+            r"
+            module app;
+
+            struct Item
+            {{
+                count: u32;
+            }}
+
+            union Maybe<T>
+            {{
+                Some(value: T);
+                Empty;
+            }}
+
+            {declarations}
+            "
+        );
+
+        let compilation = compilation(&source);
+        let diagnostics = compilation.check_diagnostics();
+
+        assert!(diagnostics.is_empty(), "{source}: {diagnostics:#?}");
+    }
+}
+
+#[test]
 fn boolean_condition_refinements_respect_later_operand_mutation() {
     for (body, expected) in [
         (

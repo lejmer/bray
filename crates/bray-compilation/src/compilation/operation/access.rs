@@ -97,6 +97,31 @@ fn member_call_generic_arguments(
         .collect()
 }
 
+/// Finds the payload fields with this name in every variant of a union.
+fn payload_fields(
+    context: &CompilationBindingContext<'_>,
+    union: bray_symbols::UnionSymbolId,
+    name: &str,
+) -> Result<Vec<bray_symbols::UnionPayloadFieldSymbolId>, FactQueryError> {
+    let record = context
+        .union(union)
+        .map_err(binding_query_error)?
+        .expect("checked union type retains its declaration");
+
+    let mut fields = Vec::new();
+
+    for variant in record.variants() {
+        if let MemberLookupResult::Found(AnySymbolId::UnionPayloadField(field)) = context
+            .lookup_member((*variant).into(), name)
+            .map_err(binding_query_error)?
+        {
+            fields.push(field);
+        }
+    }
+
+    Ok(fields)
+}
+
 impl Compilation {
     pub(super) fn resolve_member_operation(
         &self,
@@ -229,7 +254,7 @@ impl Compilation {
                 let resolution = self.resolve_participating_trait_member_operation(
                     binding_context,
                     unit,
-                    types,
+                    semantics,
                     expression,
                     receiver,
                     raw_receiver_type,
@@ -321,6 +346,65 @@ impl Compilation {
             [],
             operation,
         )))
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "payload selection retains source, qualifier kind and substitution"
+    )]
+    fn resolve_payload_field(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        unit: &bray_bound_tree::BoundUnit,
+        expression: BoundExpressionId,
+        (union, fields): (bray_symbols::UnionSymbolId, &[bray_symbols::UnionPayloadFieldSymbolId]),
+        substitution: bray_symbols::GenericSubstitutionId,
+        qualifier: bool,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let field = match fields {
+            [field] if !qualifier => *field,
+            _ => {
+                // Selection precedes flow analysis, so the active variant cannot choose between fields.
+                diagnostics.add(super::query::member_selection_diagnostic(
+                    unit,
+                    expression,
+                    if qualifier {
+                        DiagnosticKind::CheckingNoApplicableCandidate
+                    } else {
+                        DiagnosticKind::BindingAmbiguousName
+                    },
+                ));
+
+                return Ok(None);
+            }
+        };
+
+        if !bray_binder::check_member_access(
+            context,
+            unit.view(),
+            expression.into(),
+            union.into(),
+            field.into(),
+            diagnostics,
+        )
+        .map_err(binding_query_error)?
+        {
+            return Ok(None);
+        }
+
+        let ty = self.resolve_member_type(
+            context,
+            SymbolQueryRequest::<bray_symbols::UnionPayloadFieldTypeQuery>::new(field),
+            substitution,
+            diagnostics,
+        )?;
+
+        Ok(ty.map(|ty| {
+            let target = MemberTarget::new(field.into(), ty, []);
+
+            SemanticResolution::new(expression, ty, [], Some(SelectedOperation::Member(target)))
+        }))
     }
 
     #[expect(
@@ -505,7 +589,7 @@ impl Compilation {
         &self,
         binding_context: &CompilationBindingContext<'_>,
         unit: &bray_bound_tree::BoundUnit,
-        types: &bray_bound_tree::CheckedExpressionTypes,
+        semantics: &bray_bound_tree::CheckedExpressionSemantics,
         expression: BoundExpressionId,
         receiver: BoundExpressionId,
         raw_receiver_type: TypeId,
@@ -598,6 +682,25 @@ impl Compilation {
         }
 
         if candidates.is_empty() {
+            if let TypeData::Named {
+                definition: NamedTypeSymbolId::Union(union),
+                substitution,
+            } = values.type_data(receiver_type)
+                && let fields = payload_fields(binding_context, *union, name)?
+                && !fields.is_empty()
+            {
+                return self.resolve_payload_field(
+                    binding_context,
+                    unit,
+                    expression,
+                    (*union, &fields),
+                    *substitution,
+                    unit.view()
+                        .is_compile_time_qualifier(receiver, Some(semantics.selections())),
+                    diagnostics,
+                );
+            }
+
             *diagnostics = diagnostics.merged(&inaccessible);
         }
 
@@ -670,7 +773,7 @@ impl Compilation {
             &key,
             binding_context,
             unit,
-            types,
+            semantics.types(),
             [receiver],
             operation_candidates,
             binding_context.cancellation(),

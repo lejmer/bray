@@ -13,11 +13,13 @@ pub(super) const fn diagnostic_kind(status: StorageOperationStatus) -> Option<Di
         StorageOperationStatus::MissingOwnership => {
             Some(DiagnosticKind::CheckingMissingStorageOwnership)
         }
+        StorageOperationStatus::InactiveProjection => {
+            Some(DiagnosticKind::CheckingInactiveUnionPayload)
+        }
         StorageOperationStatus::Unreachable
         | StorageOperationStatus::Valid
         | StorageOperationStatus::Recovered
         | StorageOperationStatus::Uninitialized
-        | StorageOperationStatus::InactiveProjection
         | StorageOperationStatus::NotCopyable => None,
     }
 }
@@ -73,6 +75,10 @@ mod tests {
             (
                 StorageOperationStatus::MissingOwnership,
                 DiagnosticKind::CheckingMissingStorageOwnership,
+            ),
+            (
+                StorageOperationStatus::InactiveProjection,
+                DiagnosticKind::CheckingInactiveUnionPayload,
             ),
         ];
 
