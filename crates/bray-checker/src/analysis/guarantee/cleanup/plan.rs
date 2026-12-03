@@ -395,7 +395,7 @@ impl Plan {
 
             let mut steps = Vec::new();
 
-            super::selection::visit_cleanup_parts(request.semantic_values(), &parts, |ty, part, indices, repeat| {
+            crate::asynchronous::visit_cleanup_parts(request.semantic_values(), &parts, |ty, part, indices, repeat| {
                     let phases = part.map_or(bray_bound_tree::AsyncCleanupPhases::CancellationThenLifecycle,
                         bray_bound_tree::StorageCleanupPart::phases);
 

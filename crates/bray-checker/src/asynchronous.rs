@@ -12,4 +12,4 @@ pub(crate) use cleanup::{
 };
 
 pub(crate) use execution::{ExecutionCleanupMode, execution_cleanup_dependencies, lifecycle_execution_dependency};
-pub(crate) use parts::full_cleanup_parts;
+pub(crate) use parts::{full_cleanup_parts, visit_cleanup_parts};

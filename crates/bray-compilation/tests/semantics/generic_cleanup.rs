@@ -423,6 +423,30 @@ const APPLICATIONS: &str = r#"
     func apply_nullable(pos f: func(pos value: Future<unit>?), pos value: Future<unit>?) { f(value); }
     func apply_tuple(pos f: func(pos value: (Future<unit>, i32)), pos value: (Future<unit>, i32)) { f(value); }
     func apply_any<T>(pos f: func(pos value: T), pos value: T) { f(value); }
+    func apply_holder(pos f: func(pos holder: Holder), pos holder: Holder) { f(holder); }
+    func apply_array(pos f: func(pos values: [Future<unit>; 2]), pos values: [Future<unit>; 2]) { f(values); }
+    func apply_n<const N: usize>(pos f: func(pos values: [Future<unit>; N]), pos values: [Future<unit>; N]) { f(values); }
+"#;
+
+/// Synchronous functions that end a future held in an enum payload or an array element.
+const PAYLOADS: &str = r#"
+    union Holder { Some(pos value: Future<unit>); Empty; }
+    func drop_holder(pos holder: Holder) {}
+    func drop_array(pos values: [Future<unit>; 2]) {}
+    func swap_holder(pos mut holder: Holder, pos other: Future<unit>) { holder = Holder.Some(other); }
+    union Either { Left(pos value: Future<unit>); Right(pos value: Future<unit>); }
+    func drop_either(pos either: Either) {}
+    struct Outer { holder: Holder; }
+    func drop_outer(pos outer: Outer) {}
+    func drop_eithers(pos eithers: (Either, Either)) {}
+    struct Two { first: Either; second: Either; }
+    func drop_two(pos two: Two) {}
+    func drop_either_array(pos values: [Either; 2]) {}
+    union Spot { Some(pos mut value: Future<unit>); Empty; }
+    func fill_spot(pos mut spot: Spot, pos other: Future<unit>) { if let Spot.Some(payload) = &mut spot { payload = other; } }
+    struct Cell { mut value: Future<unit>; }
+    union Pen { Some(pos mut cell: Cell); Empty; }
+    func fill_pen(pos mut pen: Pen, pos other: Future<unit>) { if let Pen.Some(cell) = &mut pen { cell.value = other; } }
 "#;
 
 /// Synchronous functions that replace a part of an owned input before ending it.
@@ -461,6 +485,22 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
         "apply_tuple(drop_tuple, (holds(pending.start()), 1));",
         "let f: func(pos value: Task<unit>) = drop_generic<Task<unit>>; apply_any<Task<unit>>(f, pending.start());",
         "let f: func(pos value: Wrapped) = drop_value; apply_any<Wrapped>(f, { value = holds(pending.start()) });",
+        "drop_holder(Holder.Some(holds(pending.start())));",
+        "drop_array([pause(), holds(pending.start())]);",
+        "apply_holder(drop_holder, Holder.Some(holds(pending.start())));",
+        "apply_array(drop_array, [holds(pending.start()), pause()]);",
+        "swap_holder(Holder.Some(pause()), holds(pending.start()));",
+        "swap_holder(Holder.Some(holds(pending.start())), pause());",
+        "apply_n<2>(drop_array, [holds(pending.start()), pause()]);",
+        "drop_either(Either.Right(holds(pending.start())));",
+        "drop_outer({ holder = Holder.Some(holds(pending.start())) });",
+        "drop_eithers((Either.Left(pause()), Either.Right(holds(pending.start()))));",
+        "drop_two({ first = Either.Left(pause()), second = Either.Right(holds(pending.start())) });",
+        "drop_either_array([Either.Left(pause()), Either.Right(holds(pending.start()))]);",
+        "fill_spot(Spot.Some(pause()), holds(pending.start()));",
+        "fill_spot(Spot.Some(holds(pending.start())), pause());",
+        "fill_pen(Pen.Some({ value = pause() }), holds(pending.start()));",
+        "fill_pen(Pen.Some({ value = holds(pending.start()) }), pause());",
     ] {
         let source = format!(
             r#"
@@ -490,6 +530,7 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
             func drop_value(pos value: Wrapped) {{}}
             {REPLACEMENTS}
             {APPLICATIONS}
+            {PAYLOADS}
             async func main() {{ let pending = pause(); {call} }}
             "#
         );
@@ -503,16 +544,18 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
     }
 }
 
+/// A call through a function value that takes an array of generic length cannot name one element, so it
+/// checks any element. An array literal at the caller is not an input that can answer for any element,
+/// so its element type is checked and even plain futures are rejected.
 #[test]
-fn synchronous_input_future_cleanup_rejects_parts_that_may_hold_another_input() {
+fn synchronous_function_values_over_generic_length_arrays_check_literal_elements_by_type() {
     let application = compilation(&format!(
         r#"
         module app;
-        {REPLACEMENTS}
-        func replace_either(pos mut left: Slot, pos mut right: Slot, pos other: Future<unit>, pos replace: bool)
-        {{
-            if replace {{ left.value = other; }} else {{ right.value = other; }}
-        }}
+        async func pause() {{}}
+        {APPLICATIONS}
+        {PAYLOADS}
+        async func main() {{ apply_n<2>(drop_array, [pause(), pause()]); }}
         "#
     ));
 
@@ -520,6 +563,46 @@ fn synchronous_input_future_cleanup_rejects_parts_that_may_hold_another_input() 
         application.check_diagnostics(),
         DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
     );
+}
+
+#[test]
+fn synchronous_input_future_cleanup_rejects_parts_that_may_hold_another_input() {
+    for declaration in [
+        r#"
+        struct Slot { mut value: Future<unit>; }
+        func replace_either(pos mut left: Slot, pos mut right: Slot, pos other: Future<unit>, pos replace: bool)
+        {
+            if replace { left.value = other; } else { right.value = other; }
+        }
+        "#,
+        r#"
+        union Holder { Some(pos value: Future<unit>); Empty; }
+        func replace_holder(pos mut holder: Holder, pos other: Future<unit>, pos replace: bool)
+        {
+            if replace { holder = Holder.Some(other); }
+        }
+        "#,
+        r#"
+        union Either { Left(pos value: Future<unit>); Right(pos value: Future<unit>); }
+        func replace_first(pos mut pair: (Either, Either), pos other: Future<unit>, pos replace: bool)
+        {
+            if replace { pair.0 = Either.Left(other); }
+        }
+        "#,
+        r#"
+        func replace_at(pos mut values: [Future<unit>; 2], pos other: Future<unit>, pos index: usize)
+        {
+            values[index] = other;
+        }
+        "#,
+    ] {
+        let application = compilation(&format!("module app;\n{declaration}"));
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            application.check_diagnostics(),
+            DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+        );
+    }
 }
 
 #[test]
@@ -592,6 +675,19 @@ fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
         "apply_wrapped(drop_wrapped, { value = pause() });",
         "apply_nullable(drop_nullable, pause());",
         "apply_tuple(drop_tuple, (pause(), 1));",
+        "drop_holder(Holder.Some(pause()));",
+        "drop_array([pause(), pause()]);",
+        "apply_holder(drop_holder, Holder.Some(pause()));",
+        "apply_array(drop_array, [pause(), pause()]);",
+        "swap_holder(Holder.Some(pause()), pause());",
+        "drop_holder(Holder.Empty);",
+        "drop_either(Either.Right(pause()));",
+        "drop_outer({ holder = Holder.Some(pause()) });",
+        "drop_eithers((Either.Left(pause()), Either.Right(pause())));",
+        "drop_two({ first = Either.Left(pause()), second = Either.Right(pause()) });",
+        "drop_either_array([Either.Left(pause()), Either.Right(pause())]);",
+        "fill_spot(Spot.Some(pause()), pause());",
+        "fill_pen(Pen.Some({ value = pause() }), pause());",
     ] {
         let source = format!(
             r#"
@@ -621,6 +717,7 @@ fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
             func apply(pos f: func(pos value: Future<unit>), pos value: Future<unit>) {{ f(value); }}
             {REPLACEMENTS}
             {APPLICATIONS}
+            {PAYLOADS}
             async func main() {{ {call} }}
             "#
         );

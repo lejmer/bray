@@ -250,7 +250,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             bray_symbols::DependencySubject::contains,
         );
 
-        let task_path = operands.task_path.as_deref();
         let task_source = operands.frame.as_deref();
         let inactive_captures = operands.inactive_captures.as_deref();
 
@@ -264,10 +263,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let inherited_tail =
             self.record_cleanup_obligations(operation, execution, mutation, operands, input.as_ref(), effects.as_deref());
 
-        if let CleanupMutation::Opaque { ty, access, .. } = mutation
+        // The report names the ended part as the access names it. A replacement's task path can
+        // name the same element through another index form.
+        if let CleanupMutation::Opaque { ty, access, path, .. } = mutation
             && let Some((requirements, pending)) =
                 self.inactive_cleanup_report(operation, *ty, inactive_captures, input.is_some())
-            && let Some(report) = self.cleanup_report_snapshot(state, *access, task_path, &requirements)
+            && let Some(report) = self.cleanup_report_snapshot(state, *access, *path, &requirements)
         {
             state.retain_reports(self.report_boundary, report, pending);
         }

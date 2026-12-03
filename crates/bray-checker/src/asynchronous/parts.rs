@@ -2,7 +2,7 @@ use bray_bound_tree::{
     AsyncStorageCleanupRequirement, BoundSourceAnchor, StorageCleanupPart,
     StorageCleanupProjection, StorageCleanupProjectionKind, StorageProjection, StorageProtocolCall,
 };
-use bray_symbols::{DeclaredStorageShape, SymbolOrdinal, TypeData, TypeId};
+use bray_symbols::{DeclaredStorageShape, DependencyProjection, SymbolOrdinal, TypeData, TypeId};
 
 use super::cleanup::{CleanupShape, CleanupShapeResolver};
 use crate::{CheckerQueryError, CheckerRequestContext};
@@ -12,6 +12,8 @@ pub(super) enum CleanupExpansion {
     MovedPaths,
     DestructorReceiver,
     FullDisposal,
+    /// Every part stored inline, including the parts a destructor ends. A box is a leaf.
+    Inputs,
 }
 
 impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
@@ -46,16 +48,17 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
             return Ok(false);
         }
 
+        let structural = matches!(expansion, CleanupExpansion::FullDisposal | CleanupExpansion::Inputs);
+
         if expansion == CleanupExpansion::FullDisposal {
             self.expanded_types.insert(ty);
+        }
 
-            let repeated = path.iter().any(|projection| projection.source_type() == ty);
+        if structural && path.iter().any(|projection| projection.source_type() == ty) {
+            // A recursive part has no finite path. Full disposal reports it by type.
+            self.recursive_cleanup |= expansion == CleanupExpansion::FullDisposal;
 
-            if repeated {
-                self.recursive_cleanup = true;
-
-                return Ok(true);
-            }
+            return Ok(true);
         }
 
         if path.len() >= self.request.context().maximum_recursion_depth() {
@@ -64,9 +67,7 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
             return Ok(false);
         }
 
-        if expansion == CleanupExpansion::FullDisposal
-            && matches!(cleanup, AsyncStorageCleanupRequirement::None)
-        {
+        if structural && matches!(cleanup, AsyncStorageCleanupRequirement::None) {
             return Ok(true);
         }
 
@@ -89,6 +90,8 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
         let mut destructor_owns_parts = false;
 
         let children = match data {
+            // A box's target is not stored inline, and a call cannot check it.
+            TypeData::OwnedIndirection { .. } if expansion == CleanupExpansion::Inputs => return Ok(true),
             TypeData::OwnedIndirection { storage, target } => {
                 let Some(borrow) = self.storage_call(*storage, *target, "StorageBorrowMut")? else {
                     return Ok(false);
@@ -134,9 +137,7 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
                 definition,
                 substitution,
             } => {
-                if expansion == CleanupExpansion::FullDisposal
-                    && self.owns_hidden_cleanup(ty, *definition, *substitution)?
-                {
+                if structural && self.owns_hidden_cleanup(ty, *definition, *substitution)? {
                     let phases = match cleanup {
                         AsyncStorageCleanupRequirement::Cleanup(phases) => phases,
                         AsyncStorageCleanupRequirement::Recovered(_) => return Ok(false),
@@ -195,7 +196,7 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
 
                 children
             }
-            _ if expansion == CleanupExpansion::FullDisposal => {
+            _ if structural => {
                 if let AsyncStorageCleanupRequirement::Cleanup(phases) = cleanup {
                     parts.push(StorageCleanupPart::new(path.iter().copied(), phases));
 
@@ -252,7 +253,7 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
             let complete = self.append_parts(
                 child_type,
                 &child_moves,
-                if expansion == CleanupExpansion::FullDisposal {
+                if structural {
                     expansion
                 } else {
                     CleanupExpansion::MovedPaths
@@ -451,6 +452,117 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
 
         Ok(receivers)
     }
+
+    /// The parts of an input of type `ty` that a call checks against the actual value: each
+    /// future or open-typed part stored inline, with its path. Parts behind owned storage, inside
+    /// a recursive type or in an array too long to expand have no such path. The callee's own
+    /// cleanup keeps their type obligations.
+    pub(crate) fn input_parts(
+        &mut self,
+        ty: TypeId,
+    ) -> crate::CheckerQueryResult<Vec<(Vec<DependencyProjection>, TypeId)>, C::UpstreamError> {
+        let source = self.request.unit().key().source();
+
+        let Some(parts) = self.represented_parts(ty, &[], CleanupExpansion::Inputs, source)? else {
+            return Ok(Vec::new());
+        };
+
+        let parts = parts
+            .into_iter()
+            .map(|part| (part.projections().last().map_or(ty, |projection| projection.result_type()), Some(part)))
+            .collect::<Vec<_>>();
+
+        let request = self.request;
+        let mut inputs = Vec::new();
+
+        visit_cleanup_parts(request.semantic_values(), &parts, |reached, part, indices, _| {
+            if !crate::dependency::call_checks_input(request, reached) {
+                return Ok::<_, std::convert::Infallible>(());
+            }
+
+            let mut indices = indices.iter().copied();
+
+            // An array that stays unexpanded, such as one of generic length, names any element.
+            let path = part.into_iter().flat_map(|part| part.projections()).map(|projection| {
+                let component = match projection.projection() {
+                    StorageCleanupProjectionKind::Component(component) => component,
+                    StorageCleanupProjectionKind::ArrayElements(_) => indices.next()
+                        .map_or(StorageProjection::AnyElement, StorageProjection::ElementFromStart),
+                    StorageCleanupProjectionKind::UnionPayloadElement { .. } => return None,
+                    StorageCleanupProjectionKind::OwnedTarget(_) => unreachable!("input parts stop at boxes"),
+                };
+
+                crate::storage::dependency_projection(request, component)
+            }).collect::<Option<Vec<_>>>();
+
+            inputs.extend(path.map(|path| (path, reached)));
+
+            Ok(())
+        }).unwrap_or_else(|error| match error {});
+
+        Ok(inputs)
+    }
+}
+
+/// Visits resolved cleanup parts, expanding each array of known length into its elements while
+/// the total work stays within the analysis limit. A part inside an array that stays unexpanded
+/// has fewer indices than array projections. The last part of that array reports its length.
+pub(crate) fn visit_cleanup_parts<E>(
+    values: &bray_symbols::SemanticValueStore,
+    parts: &[crate::asynchronous::ResolvedCleanupPart],
+    mut visit: impl FnMut(TypeId, Option<&StorageCleanupPart>, &[SymbolOrdinal], Option<usize>) -> Result<(), E>,
+) -> Result<(), E> {
+    visit_cleanup_group(values, parts, 0, crate::ExecutionCondition::WORK_LIMIT, &mut Vec::new(), &mut visit)
+}
+
+fn visit_cleanup_group<E>(
+    values: &bray_symbols::SemanticValueStore,
+    mut parts: &[crate::asynchronous::ResolvedCleanupPart],
+    depth: usize,
+    budget: usize,
+    indices: &mut Vec<SymbolOrdinal>,
+    visit: &mut impl FnMut(TypeId, Option<&StorageCleanupPart>, &[SymbolOrdinal], Option<usize>) -> Result<(), E>,
+) -> Result<(), E> {
+    while let Some((ty, part)) = parts.first() {
+        let projection = |part: Option<&StorageCleanupPart>| part.and_then(|part| part.projections().get(depth).copied());
+
+        let Some(first) = projection(part.as_ref()) else {
+            visit(*ty, part.as_ref(), indices, None)?;
+            parts = &parts[1..];
+            continue;
+        };
+
+        let count = parts.iter().take_while(|(_, part)| projection(part.as_ref()) == Some(first)).count();
+
+        let (group, remaining) = parts.split_at(count);
+
+        if let StorageCleanupProjectionKind::ArrayElements(_) = first.projection() {
+            let extent = crate::constant::known_array_length(values, first.source_type())
+                .filter(|length| length.checked_mul(group.len()).is_some_and(|work| work <= budget));
+
+            if let Some(extent) = extent {
+                for index in (0..extent).rev() {
+                    indices.push(SymbolOrdinal::new(u32::try_from(index)
+                        .expect("bounded array cleanup index fits an ordinal")));
+
+                    visit_cleanup_group(values, group, depth + 1, budget / extent, indices, visit)?;
+                    indices.pop();
+                }
+            } else {
+                for (index, (ty, part)) in group.iter().enumerate() {
+                    let repeat = (index + 1 == group.len()).then_some(group.len());
+
+                    visit(*ty, part.as_ref(), indices, repeat)?;
+                }
+            }
+        } else {
+            visit_cleanup_group(values, group, depth + 1, budget, indices, visit)?;
+        }
+
+        parts = remaining;
+    }
+
+    Ok(())
 }
 
 pub(crate) fn full_cleanup_parts<C: CheckerRequestContext + ?Sized>(
