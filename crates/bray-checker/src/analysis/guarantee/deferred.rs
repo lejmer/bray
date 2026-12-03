@@ -136,6 +136,42 @@ mod tests {
     }
 
     #[test]
+    fn joined_frames_drop_guards_on_values_that_never_had_a_place() {
+        let (_, expressions) = expression_unit(BoundUnitId::new(93), |tree, origin| {
+            vec![push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))]
+        });
+
+        let argument = ValueName::argument(SymbolOrdinal::new(0));
+
+        let captured = ValueName::from(crate::ValueOrigin::FrameInput {
+            holder: Arc::new(ValueName::slot(0)),
+            argument: SymbolOrdinal::new(0),
+            source: Arc::new(ExecutionCondition::result()),
+        });
+
+        for name in [argument, captured] {
+            let copied = ExecutionCondition::opaque_scalar(ExecutionCondition::post_state(
+                bray_bound_tree::StorageMutation::Operation(expressions[0].into()),
+                ExecutionCondition::new(crate::ExecutionConditionKind::Input(name)),
+            ));
+
+            let mut state = ExecutionState::default();
+
+            state.expressions.insert(expressions[0], ExecutionCondition::result().with_deferred_value(Arc::new(DeferredValue {
+                producers: Default::default(),
+                unknown: Some(DeferredInvocation { callee: None, transition: None, entry: (), completed: None,
+                    reports: Default::default(), selection: [(copied, true)].into() }),
+            })));
+
+            let unchanged = [(ExecutionCondition::result(), ExecutionCondition::result())].into();
+
+            state.join_values(&crate::execution_guarantees::ExecutionSubstitution::new(&unchanged, &unchanged), true);
+
+            assert!(carried(&state).unknown.as_ref().expect("the frame keeps its unknown producer").selection.is_empty());
+        }
+    }
+
+    #[test]
     fn joining_frame_reports_preserves_output_channels_and_predecessors() {
         use bray_bound_tree::CallReportOutput::{DeferredAbnormal, DeferredCompleted};
         use bray_symbols::{DependencyFailureKind, DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot};

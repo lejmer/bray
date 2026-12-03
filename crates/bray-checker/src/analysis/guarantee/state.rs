@@ -1156,9 +1156,10 @@ impl ExecutionState {
                 matches!(
                     observed.kind(),
                     crate::ExecutionConditionKind::ScalarValue(_)
-                ) && observed.selector_name().and_then(|name| name.initial_place()).is_some_and(|place| {
-                    current
-                        .live_value(&place)
+                ) && observed.selector_name().is_some_and(|name| {
+                    // A value that never had a place here belongs to an earlier evaluation.
+                    name.initial_place()
+                        .and_then(|place| current.live_value(&place))
                         .is_none_or(|value| value.copied_value() != observed)
                 })
             })
