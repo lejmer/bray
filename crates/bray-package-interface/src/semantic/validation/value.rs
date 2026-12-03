@@ -2,7 +2,6 @@ use bray_symbols::{
     DependencyCallOutput, DependencyRequirement, DependencySubjectRoot, SemanticValue, SemanticVisitor,
 };
 
-use crate::validation::is_strictly_sorted;
 use crate::{
     InterfaceIds, InterfaceLimit, InterfaceSemantics, InterfaceSymbolReference, InterfaceTypeId,
     InterfaceValidationError, InterfaceValidationLimits,
@@ -73,32 +72,18 @@ impl InterfaceSemantics {
         }
 
         for contract in &*self.dependency_contracts {
-            for outcome in &*contract.captured_values {
-                self.validate_references(outcome, symbol_count, dependency_count)?;
+            for requirement in contract.lifetime_requirements() {
+                validate_dependency_requirement(requirement, 0, limits, &mut Vec::new())?;
             }
 
-            for row in contract.failure_outcomes.as_deref().into_iter().flatten() {
-                self.validate_references(row, symbol_count, dependency_count)?;
+            for requirement in contract.synchronous_cleanup() {
+                validate_cleanup_requirement(requirement)?;
             }
 
-            for effect in &*contract.effects {
-                self.validate_references(effect, symbol_count, dependency_count)?;
-            }
-
+            self.validate_references(contract, symbol_count, dependency_count)?;
             self.validate_captured_value_graph(contract, limits)?;
-            self.validate_failure_outcomes(contract)?;
 
-            if !is_strictly_sorted(&contract.requirements) || !is_strictly_sorted(&contract.synchronous_cleanup) {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Constant,
-                ));
-            }
-
-            for outcome in &*contract.captured_values {
-                if outcome.effects.iter().any(|effect| contract.effects.binary_search(effect).is_err()) {
-                    return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency));
-                }
-
+            for outcome in contract.captured_values() {
                 if outcome.ownership.canonical() != outcome.ownership {
                     return Err(invalid_dependency());
                 }
@@ -106,9 +91,9 @@ impl InterfaceSemantics {
                 validate_owned_result(&outcome.ownership, limits)?;
             }
 
-            let storage_rows = contract.captured_values.iter().map(|outcome| {
+            let storage_rows = contract.captured_values().iter().map(|outcome| {
                 (outcome.references.as_ref(), outcome.stored_values.as_ref())
-            }).chain(contract.failure_outcomes.as_deref().into_iter().flatten().map(|outcome| {
+            }).chain(contract.failure_outcomes().into_iter().flatten().map(|outcome| {
                 (outcome.references.as_ref(), outcome.stored_values.as_ref())
             }));
 
@@ -147,25 +132,15 @@ impl InterfaceSemantics {
             }
 
             if !contract.cell_changes().all(bray_symbols::DependencyStorageEffect::is_cell_change)
-                || contract.effects.iter().any(bray_symbols::DependencyStorageEffect::is_discharge)
+                || contract.effects().iter().any(bray_symbols::DependencyStorageEffect::is_discharge)
             {
                 return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency));
             }
 
-            for effect in contract.effects.iter().chain(contract.cell_changes()) {
+            for effect in contract.effects().iter().chain(contract.cell_changes()) {
                 if !effect.is_valid_route() {
                     return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency));
                 }
-            }
-
-            for requirement in contract.output_requirements() {
-                validate_dependency_requirement(requirement, 0, limits, &mut Vec::new())?;
-                self.validate_references(requirement, symbol_count, dependency_count)?;
-            }
-
-            for requirement in contract.synchronous_cleanup() {
-                validate_cleanup_requirement(requirement)?;
-                self.validate_references(requirement, symbol_count, dependency_count)?;
             }
         }
 
@@ -230,8 +205,7 @@ impl InterfaceSemantics {
             InterfaceType::Callable {
                 parameters,
                 result,
-                invocation_behavior,
-                deferred_execution_behavior,
+                phase_behaviors,
                 ..
             } => {
                 for parameter in &**parameters {
@@ -251,15 +225,7 @@ impl InterfaceSemantics {
 
                 validate_index(result.to_index(), self.types.len())?;
 
-                self.validate_callable_behavior(
-                    invocation_behavior,
-                    symbol_count,
-                    dependency_count,
-                )?;
-
-                if let Some(behavior) = deferred_execution_behavior {
-                    self.validate_callable_behavior(behavior, symbol_count, dependency_count)?;
-                }
+                self.validate_phase_behaviors(phase_behaviors, symbol_count, dependency_count)?;
             }
         }
 
@@ -502,12 +468,6 @@ struct ReferenceValidator<'a> {
     dependency_count: usize,
 }
 
-impl ReferenceValidator<'_> {
-    fn symbol(&self, reference: &InterfaceSymbolReference) -> Result<(), InterfaceValidationError> {
-        validate_symbol(reference, self.symbol_count, self.dependency_count)
-    }
-}
-
 impl SemanticVisitor<InterfaceIds> for ReferenceValidator<'_> {
     type Error = InterfaceValidationError;
 
@@ -535,6 +495,14 @@ impl SemanticVisitor<InterfaceIds> for ReferenceValidator<'_> {
         validate_index(id.to_index(), self.semantics.substitutions.len())
     }
 
+    fn trait_application(&mut self, id: &crate::InterfaceTraitApplicationId) -> Result<(), Self::Error> {
+        validate_index(id.to_index(), self.semantics.trait_applications.len())
+    }
+
+    fn dependency_contract(&mut self, id: &crate::InterfaceDependencyContractId) -> Result<(), Self::Error> {
+        validate_index(id.to_index(), self.semantics.dependency_contracts.len())
+    }
+
     fn callable_instance(&mut self, id: &crate::InterfaceCallableInstanceId) -> Result<(), InterfaceValidationError> {
         validate_index(id.to_index(), self.semantics.callable_instances.len())
     }
@@ -555,8 +523,8 @@ impl SemanticVisitor<InterfaceIds> for ReferenceValidator<'_> {
         validate_index(application.to_index(), self.semantics.trait_applications.len())
     }
 
-    fn static_declaration(&mut self, id: &InterfaceSymbolReference) -> Result<(), InterfaceValidationError> {
-        self.symbol(id)
+    fn symbol<S: bray_symbols::SemanticSymbol>(&mut self, id: &InterfaceSymbolReference) -> Result<(), Self::Error> {
+        validate_symbol(id, self.symbol_count, self.dependency_count)
     }
 
     fn static_reference(&mut self, id: &crate::InterfaceStaticReference) -> Result<(), InterfaceValidationError> {
@@ -565,26 +533,6 @@ impl SemanticVisitor<InterfaceIds> for ReferenceValidator<'_> {
 
     fn static_selection(&mut self, id: &crate::InterfaceStaticReference) -> Result<(), InterfaceValidationError> {
         self.static_reference(id)
-    }
-
-    fn struct_field(&mut self, id: &InterfaceSymbolReference) -> Result<(), InterfaceValidationError> {
-        self.symbol(id)
-    }
-
-    fn union_payload_field(&mut self, id: &InterfaceSymbolReference) -> Result<(), InterfaceValidationError> {
-        self.symbol(id)
-    }
-
-    fn union_variant(&mut self, id: &InterfaceSymbolReference) -> Result<(), InterfaceValidationError> {
-        self.symbol(id)
-    }
-
-    fn default_provider(&mut self, id: &InterfaceSymbolReference) -> Result<(), InterfaceValidationError> {
-        self.symbol(id)
-    }
-
-    fn self_context(&mut self, id: &InterfaceSymbolReference) -> Result<(), InterfaceValidationError> {
-        self.symbol(id)
     }
 }
 
@@ -920,14 +868,12 @@ mod tests {
                     0,
                 ))]
                 .into(),
-                dependency_contracts: vec![InterfaceDependencyContract {
-                    captured_values: [crate::InterfaceNormalOutcome::new(None, []).with_ownership(
+                dependency_contracts: vec![InterfaceDependencyContract::new([])
+                    .with_captured_values([crate::InterfaceNormalOutcome::new(None, []).with_ownership(
                         bray_symbols::DependencyOwnedResult::Transfer(
                             bray_symbols::DependencyOwnedTransfer::new(input, [projection]),
                         ),
-                    )].into(),
-                    ..InterfaceDependencyContract::new([])
-                }].into(),
+                    )])].into(),
                 ..InterfaceSemantics::default()
             };
 

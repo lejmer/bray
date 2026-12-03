@@ -54,6 +54,14 @@ impl crate::IdMap<crate::SymbolIds, crate::SymbolIds> for SubstitutionMap<'_> {
         self.store.substitute_generic_substitution_data(*id, self.substitution)
     }
 
+    fn trait_application(&mut self, id: &crate::TraitApplicationId) -> Result<crate::TraitApplicationId, Self::Error> {
+        self.store.substitute_trait_application_data(*id, self.substitution)
+    }
+
+    fn dependency_contract(&mut self, id: &crate::DependencyContractTemplateId) -> Result<crate::DependencyContractTemplateId, Self::Error> {
+        self.store.substitute_dependency_contract_data(*id, self.substitution)
+    }
+
     fn callable_instance(&mut self, id: &crate::CallableInstanceId) -> Result<crate::CallableInstanceId, Self::Error> {
         self.store.substitute_callable_instance_data(*id, self.substitution)
     }
@@ -75,7 +83,7 @@ impl crate::IdMap<crate::SymbolIds, crate::SymbolIds> for SubstitutionMap<'_> {
         ))
     }
 
-    fn static_declaration(&mut self, id: &crate::StaticSymbolId) -> Result<crate::StaticSymbolId, Self::Error> {
+    fn symbol<S: crate::SemanticSymbol>(&mut self, id: &S) -> Result<S, Self::Error> {
         Ok(*id)
     }
 
@@ -90,28 +98,5 @@ impl crate::IdMap<crate::SymbolIds, crate::SymbolIds> for SubstitutionMap<'_> {
         selection: &crate::StaticReferenceSelection,
     ) -> Result<crate::StaticReferenceSelection, Self::Error> {
         self.store.substitute_static_reference(selection, self.substitution)
-    }
-
-    fn struct_field(&mut self, id: &crate::StructFieldSymbolId) -> Result<crate::StructFieldSymbolId, Self::Error> {
-        Ok(*id)
-    }
-
-    fn union_payload_field(
-        &mut self,
-        id: &crate::UnionPayloadFieldSymbolId,
-    ) -> Result<crate::UnionPayloadFieldSymbolId, Self::Error> {
-        Ok(*id)
-    }
-
-    fn union_variant(&mut self, id: &crate::UnionVariantSymbolId) -> Result<crate::UnionVariantSymbolId, Self::Error> {
-        Ok(*id)
-    }
-
-    fn default_provider(&mut self, id: &crate::DefaultValueProvider) -> Result<crate::DefaultValueProvider, Self::Error> {
-        Ok(*id)
-    }
-
-    fn self_context(&mut self, id: &crate::SelfTypeContext) -> Result<crate::SelfTypeContext, Self::Error> {
-        Ok(*id)
     }
 }

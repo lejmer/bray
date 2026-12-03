@@ -820,7 +820,7 @@ impl DeclaredTrustedCapability {
     }
 
     const fn capability(self) -> TrustedCapabilitySymbolId {
-        self.requirement.capability()
+        *self.requirement.capability()
     }
 
     const fn source(self) -> bray_declarations::SyntaxAnchor {

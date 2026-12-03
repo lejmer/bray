@@ -59,7 +59,7 @@ pub use id::{
     AnySymbolId, CallableContractSymbolId, CallableOverloadSymbolId,
     CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, CallableSymbolId,
     CompilerKnownEnvironmentSymbolId, ConstantSymbolId, ConstructorSymbolId, DestructorSymbolId,
-    ExactSymbolId, FinalizerSymbolId, FunctionSymbolId, GenericConstParameterSymbolId,
+    ExactSymbolId, SemanticSymbol, FinalizerSymbolId, FunctionSymbolId, GenericConstParameterSymbolId,
     GenericParameterSymbolId, GenericTypeParameterSymbolId, ImplementationOverloadSymbolId,
     ImplementationSymbolId, InherentImplementationSymbolId, InherentTypeMemberSymbolId,
     ModuleOwnerId, ModuleSymbolId, NamedTraitImplementationSymbolId, NamedTypeSymbolId,
@@ -136,7 +136,7 @@ pub use semantic::{
     CallableContractTemplate, CallableContractTemplateQuery, CallableContractTypeQuery,
     CallableContractsQuery, CallableEffectRequirement, CallableExecutionContract,
     CallableExecutionDomain, CallableExecutionEvidence, CallableExecutionObligation,
-    CallableExecutionOrigin, CallableExecutionRequirement, CallableExecutionTarget,
+    CallableExecutionOrigin, CallableExecutionPromise, CallableExecutionRequirement, CallableExecutionTarget,
     CallableInvocation, CallableOverloadTemplateQuery, CallableParameterDefaultQuery,
     CallableParameterDefaultSurface, CallableParameterDefaultTemplateQuery,
     CallableParameterDefaultValue, CallableParameterSignature, CallableParameterTypeTemplate,
@@ -177,8 +177,7 @@ pub use semantic::{
     OverloadArmTemplate, OverloadSignatureTemplate, ParticipatingImplementation,
     PredicateDefinition, PredicateDefinitionQuery, PredicateDefinitionState, PredicateDomain,
     PredicateParameterTemplate, PredicateSemanticSummary, PredicateSignatureTemplate,
-    PredicateSignatureTemplateQuery, ProofOutcome, ReceiverMode, ReceiverParameterSignature,
-    ResolvedCallableExecutionContract, RuntimeDefaultBehavior, RuntimeDefaultCapabilityRequirement,
+    PredicateSignatureTemplateQuery, ProofOutcome, ReceiverMode, ReceiverParameterSignature,  RuntimeDefaultBehavior, RuntimeDefaultCapabilityRequirement,
     RuntimeDefaultEffectRequirement, RuntimeDefaultGenericArguments, RuntimeDefaultGenericContext,
     RuntimeDefaultOwnership, RuntimeDefaultProviderInput, RuntimeDefaultTemplateReference,
     RuntimeDefaultTrustedObligation, SemanticQueryContract, SourceCallableContractTemplate,
@@ -203,7 +202,7 @@ pub use semantic::{
 };
 pub use surface_kind::catalog_declaration_symbol_kind;
 pub use value::{
-    common_cell_changes, CapturedCallable, CapturedDeferredInvocation, CapturedFailureOutcome, CapturedReportPayload, CapturedValueOutcome, CapturedValueOperation, CapturedValueTemplate, DependencyFailureKind,
+    common_cell_changes, CapturedCallable, CapturedDeferredInvocation, CapturedFailureOutcome, CapturedReportPayload, CapturedValueOutcome, CapturedValueOperation, CapturedValueTemplate, DependencyFailureKind, FailureOutcome, NormalOutcome, StorageEffect,
     AnyConstantDefinitionId, BorrowKind, CallableAbi, CallableConstness, CallableDefinitionId,
     CallableDependencyContracts, CallableExecution, CallableInstanceData, CallableInstanceId,
     CallableParameterData, CallableParameterMode, CallableParameterName, CallablePosition,

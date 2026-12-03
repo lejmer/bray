@@ -1,6 +1,5 @@
 use bray_symbols::SymbolKind;
 
-use crate::semantic::model::InterfaceConstraintKind;
 use crate::validation::is_strictly_sorted;
 use crate::{
     InterfaceLimit, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference,
@@ -95,7 +94,7 @@ impl InterfaceSemantics {
         if !self
             .constraints
             .windows(2)
-            .all(|pair| (&pair[0].owner, pair[0].ordinal) < (&pair[1].owner, pair[1].ordinal))
+            .all(|pair| (&pair[0].owner, pair[0].constraint.ordinal()) < (&pair[1].owner, pair[1].constraint.ordinal()))
             || !self
                 .callable_contracts
                 .windows(2)
@@ -159,21 +158,10 @@ impl InterfaceSemantics {
             let validation = (|| {
                 validate_symbol(&constraint.owner, symbol_count, dependency_count)?;
 
-                match constraint.kind {
-                    InterfaceConstraintKind::Predicate(predicate) => {
-                        self.validate_predicate_summary(predicate)?;
-                    }
-                    InterfaceConstraintKind::TraitSatisfaction {
-                        subject,
-                        application,
-                    } => {
-                        validate_index(subject.to_index(), self.types.len())?;
-                        validate_index(application.to_index(), self.trait_applications.len())?;
-                    }
-                    InterfaceConstraintKind::TypeEquality { left, right } => {
-                        validate_index(left.to_index(), self.types.len())?;
-                        validate_index(right.to_index(), self.types.len())?;
-                    }
+                self.validate_references(&constraint.constraint, symbol_count, dependency_count)?;
+
+                if let Some(predicate) = constraint.constraint.predicate() {
+                    self.validate_predicate_summary(predicate)?;
                 }
 
                 Ok(())

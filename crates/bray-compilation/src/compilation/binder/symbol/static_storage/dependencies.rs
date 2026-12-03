@@ -201,6 +201,14 @@ impl SemanticVisitor<SymbolIds> for ContractIds<'_> {
         Ok(())
     }
 
+    fn trait_application(&mut self, _id: &bray_symbols::TraitApplicationId) -> Result<(), Self::Error> {
+        Ok(())
+    }
+
+    fn dependency_contract(&mut self, _id: &bray_symbols::DependencyContractTemplateId) -> Result<(), Self::Error> {
+        Ok(())
+    }
+
     fn callable_instance(&mut self, _id: &bray_symbols::CallableInstanceId) -> Result<(), Infallible> {
         Ok(())
     }
@@ -217,8 +225,10 @@ impl SemanticVisitor<SymbolIds> for ContractIds<'_> {
         Ok(())
     }
 
-    fn static_declaration(&mut self, id: &StaticSymbolId) -> Result<(), Infallible> {
-        self.statics.push(*id);
+    fn symbol<S: bray_symbols::SemanticSymbol>(&mut self, id: &S) -> Result<(), Self::Error> {
+        if let bray_symbols::AnySymbolId::Static(id) = id.symbol() {
+            self.statics.push(id);
+        }
 
         Ok(())
     }
@@ -232,26 +242,6 @@ impl SemanticVisitor<SymbolIds> for ContractIds<'_> {
     fn static_selection(&mut self, selection: &bray_symbols::StaticReferenceSelection) -> Result<(), Infallible> {
         self.statics.push(selection.template().declaration());
 
-        Ok(())
-    }
-
-    fn struct_field(&mut self, _id: &bray_symbols::StructFieldSymbolId) -> Result<(), Infallible> {
-        Ok(())
-    }
-
-    fn union_payload_field(&mut self, _id: &bray_symbols::UnionPayloadFieldSymbolId) -> Result<(), Infallible> {
-        Ok(())
-    }
-
-    fn union_variant(&mut self, _id: &bray_symbols::UnionVariantSymbolId) -> Result<(), Infallible> {
-        Ok(())
-    }
-
-    fn default_provider(&mut self, _id: &bray_symbols::DefaultValueProvider) -> Result<(), Infallible> {
-        Ok(())
-    }
-
-    fn self_context(&mut self, _id: &bray_symbols::SelfTypeContext) -> Result<(), Infallible> {
         Ok(())
     }
 }

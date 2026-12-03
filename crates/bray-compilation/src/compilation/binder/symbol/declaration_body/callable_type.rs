@@ -216,12 +216,12 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
         &mut diagnostics,
     )?;
 
-    let execution_domains = if selected_clauses.is_none() {
-        let domains = checked_callable_execution_domains(context, owner, syntax, template)?;
+    let execution_promises = if selected_clauses.is_none() {
+        let promises = checked_callable_execution_promises(context, owner, syntax, template)?;
 
-        diagnostics.add_range(domains.diagnostics().iter().cloned());
+        diagnostics.add_range(promises.diagnostics().iter().cloned());
 
-        domains.into_parts().0
+        promises.into_parts().0
     } else {
         Vec::new()
     };
@@ -230,7 +230,7 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
         .phase_behaviors()
         .clone()
         .with_predicates(requirements, guarantees)
-        .with_execution_domains(execution_domains)
+        .with_execution_promises(execution_promises)
         .with_trusted_capabilities(
             capabilities
                 .value()
@@ -251,17 +251,15 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
     ))
 }
 
-fn checked_callable_execution_domains(
+fn checked_callable_execution_promises(
     context: &CompilationBindingContext<'_>,
     owner: AnySymbolId,
     syntax: SyntaxNodeView<'_>,
     template: &TypeExpressionTemplate,
-) -> BindingQueryResult<
-    DiagnosticResult<Vec<bray_symbols::CallableExecutionDomain<PredicateSemanticSummary>>>,
-> {
+) -> BindingQueryResult<DiagnosticResult<Vec<bray_symbols::CallableExecutionPromise>>> {
     let declared = bray_checker::declared_execution_properties(syntax);
     let mut diagnostics = declared.diagnostics().clone();
-    let mut execution_domains = Vec::new();
+    let mut execution_promises = Vec::new();
 
     for domain in declared
         .value()
@@ -283,25 +281,13 @@ fn checked_callable_execution_domains(
             continue;
         }
 
-        execution_domains.push(bray_symbols::CallableExecutionDomain {
-            ordinal: bray_symbols::SymbolOrdinal::new(
-                u32::try_from(execution_domains.len())
-                    .expect("callable execution domains fit ordinals"),
-            ),
-            entry: checked
-                .value()
-                .invocation()
-                .predicate_requirements()
-                .to_vec()
-                .into(),
-            properties: bray_base::sorted_unique_shared_slice(
-                domain.properties.iter().map(|property| property.property),
-            ),
-            postconditions: Default::default(),
-        });
+        execution_promises.push(bray_symbols::CallableExecutionPromise::new(
+            checked.value().invocation().predicate_requirements().iter().cloned(),
+            domain.properties.iter().map(|property| property.property),
+        ));
     }
 
-    Ok(DiagnosticResult::new(execution_domains, diagnostics))
+    Ok(DiagnosticResult::new(execution_promises, diagnostics))
 }
 
 type CallableTypeClause = (

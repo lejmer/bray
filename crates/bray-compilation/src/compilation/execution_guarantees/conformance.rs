@@ -247,17 +247,14 @@ impl Compilation {
         ))
     }
 
-    pub(in crate::compilation) fn callable_declared_execution_domains(
+    pub(in crate::compilation) fn callable_declared_execution_promises(
         &self,
         symbol: AnySymbolId,
         diagnostics: &mut DiagnosticBag,
         cancellation: &CancellationToken,
-    ) -> Result<
-        Vec<bray_symbols::CallableExecutionDomain<bray_symbols::PredicateSemanticSummary>>,
-        FactQueryError,
-    > {
+    ) -> Result<Vec<bray_symbols::CallableExecutionPromise>, FactQueryError> {
         let values = self.semantic_value_store()?;
-        let mut domains = Vec::new();
+        let mut promises = Vec::new();
 
         if let Some(owner) = self.execution_contract_owner(symbol)? {
             let declared = self.execution_declaration(owner.source().syntax())?;
@@ -270,7 +267,7 @@ impl Compilation {
             {
                 diagnostics.add_range(declared.diagnostics().iter().cloned());
 
-                return Ok(domains);
+                return Ok(promises);
             }
 
             let inputs = self.execution_callable_inputs(symbol, cancellation)?;
@@ -306,16 +303,10 @@ impl Compilation {
                     })
                     .collect::<Result<Vec<_>, _>>()?;
 
-                domains.push(bray_symbols::CallableExecutionDomain {
-                    ordinal: bray_symbols::SymbolOrdinal::new(
-                        u32::try_from(domains.len()).expect("callable domains fit ordinals"),
-                    ),
-                    entry: entry.into(),
-                    properties: bray_base::sorted_unique_shared_slice(
-                        domain.properties.iter().map(|property| property.property),
-                    ),
-                    postconditions: Default::default(),
-                });
+                promises.push(bray_symbols::CallableExecutionPromise::new(
+                    entry,
+                    domain.properties.iter().map(|property| property.property),
+                ));
             }
         } else if let Some(callable) = CallableSymbolId::try_from_any(symbol) {
             let context = self.binding_context(cancellation)?;
@@ -325,7 +316,7 @@ impl Compilation {
                 .map_err(crate::compilation::binder::binding_query_error)?
                 .is_none()
             {
-                return Ok(domains);
+                return Ok(promises);
             }
 
             let contract = context
@@ -336,16 +327,16 @@ impl Compilation {
 
             diagnostics.add_range(contract.diagnostics().iter().cloned());
 
-            domains.extend_from_slice(
+            promises.extend_from_slice(
                 contract
                     .value()
                     .deferred_execution_behavior()
                     .unwrap_or_else(|| contract.value().invocation_behavior())
-                    .execution_domains(),
+                    .execution_promises(),
             );
         }
 
-        Ok(domains)
+        Ok(promises)
     }
 
     fn execution_contract_input_mapping(

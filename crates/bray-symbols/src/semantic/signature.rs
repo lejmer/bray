@@ -469,13 +469,13 @@ impl CallableSignature {
     }
 
     /// Retains conditional execution promises on an exposed callable value.
-    pub fn with_execution_domains(
+    pub fn with_execution_promises(
         mut self,
         values: &SemanticValueStore,
-        execution_domains: &[crate::CallableExecutionDomain<crate::PredicateSemanticSummary>],
+        promises: &[crate::CallableExecutionPromise],
         substitution: crate::GenericSubstitutionId,
     ) -> Result<Self, crate::SemanticValueStoreError> {
-        if execution_domains.is_empty() {
+        if promises.is_empty() {
             return Ok(self);
         }
 
@@ -485,35 +485,15 @@ impl CallableSignature {
             panic!("checked callable signature must retain its callable type");
         };
 
-        let execution_domains = execution_domains
+        let promises = promises
             .iter()
-            .map(|domain| {
-                domain.try_map(|predicate| {
-                    Ok::<_, crate::SemanticValueStoreError>(
-                        crate::PredicateSemanticSummary::new(
-                            values.substitute_dependency_contract(
-                                predicate.dependency_contract(),
-                                substitution,
-                            )?,
-                        )
-                        .with_condition(
-                            predicate
-                                .condition()
-                                .map(|condition| {
-                                    values.substitute_constant_term(condition, substitution)
-                                })
-                                .transpose()?,
-                            predicate.domain(),
-                        ),
-                    )
-                })
-            })
+            .map(|promise| values.substitute_value(promise, substitution))
             .collect::<Result<Vec<_>, _>>()?;
 
         let phases = callable
             .phase_behaviors()
             .clone()
-            .with_execution_domains(execution_domains);
+            .with_execution_promises(promises);
 
         self.callable_type = values.intern_type(TypeData::Callable(
             callable.clone().with_phase_behaviors(phases),

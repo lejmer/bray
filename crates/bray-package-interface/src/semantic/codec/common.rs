@@ -22,26 +22,6 @@ use crate::{
 pub(in crate::semantic) const DECLARATION_SEMANTICS_FORMAT_VERSION: u32 = 2;
 pub(in crate::semantic) const DECLARATION_TEMPLATE_FORMAT_VERSION: u32 = 1;
 
-pub(crate) const fn encode_predicate_domain(domain: bray_symbols::PredicateDomain) -> u32 {
-    match domain {
-        bray_symbols::PredicateDomain::Value => 0,
-        bray_symbols::PredicateDomain::Trusted => 1,
-        bray_symbols::PredicateDomain::Execution => 2,
-    }
-}
-
-pub(crate) fn decode_predicate_domain(
-    raw: u32,
-    field: InterfaceValidationField,
-) -> Result<bray_symbols::PredicateDomain, InterfaceValidationError> {
-    match raw {
-        0 => Ok(bray_symbols::PredicateDomain::Value),
-        1 => Ok(bray_symbols::PredicateDomain::Trusted),
-        2 => Ok(bray_symbols::PredicateDomain::Execution),
-        raw => Err(crate::semantic::codec::invalid_discriminant(field, raw)),
-    }
-}
-
 pub(crate) fn write_symbol_reference(
     encoder: &mut WireEncoder,
     reference: &InterfaceSymbolReference,

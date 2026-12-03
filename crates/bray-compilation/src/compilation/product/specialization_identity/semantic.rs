@@ -1,8 +1,7 @@
 use bray_symbols::{
-    CallableInstanceId, ConstantTermId, DefaultValueProvider, GenericSubstitutionId,
-    ImplementationInstanceId, ImplementationRequirementKey, SelfTypeContext, SemanticValue,
-    SemanticVisitor, StaticReferenceId, StaticReferenceSelection, StaticSymbolId, StructFieldSymbolId, SymbolIds, TypeId,
-    UnionPayloadFieldSymbolId, UnionVariantSymbolId,
+    CallableInstanceId, ConstantTermId, GenericSubstitutionId, ImplementationInstanceId,
+    ImplementationRequirementKey, SemanticValue, SemanticVisitor, StaticReferenceId,
+    StaticReferenceSelection, SymbolIds, TypeId,
 };
 
 use super::encoding::StructuralValueEncoder;
@@ -17,11 +16,6 @@ impl Encoder<'_, '_> {
         value: &T,
     ) -> Result<(), FactQueryError> {
         value.visit(self)
-    }
-
-    /// Digests a set of semantic values in the order of their structural identities.
-    pub(super) fn value_set<T: SemanticValue<SymbolIds>>(&mut self, values: &[T]) -> Result<(), FactQueryError> {
-        SemanticVisitor::set(self, values)
     }
 }
 
@@ -56,6 +50,14 @@ impl SemanticVisitor<SymbolIds> for Encoder<'_, '_> {
         Encoder::substitution(self, *id)
     }
 
+    fn trait_application(&mut self, id: &bray_symbols::TraitApplicationId) -> Result<(), Self::Error> {
+        Encoder::trait_application(self, *id)
+    }
+
+    fn dependency_contract(&mut self, id: &bray_symbols::DependencyContractTemplateId) -> Result<(), Self::Error> {
+        Encoder::dependency_contract(self, *id)
+    }
+
     fn callable_instance(&mut self, id: &CallableInstanceId) -> Result<(), FactQueryError> {
         Encoder::callable_instance(self, *id)
     }
@@ -70,8 +72,8 @@ impl SemanticVisitor<SymbolIds> for Encoder<'_, '_> {
         self.trait_application(id.trait_application())
     }
 
-    fn static_declaration(&mut self, id: &StaticSymbolId) -> Result<(), FactQueryError> {
-        self.symbol((*id).into())
+    fn symbol<S: bray_symbols::SemanticSymbol>(&mut self, id: &S) -> Result<(), Self::Error> {
+        Encoder::symbol(self, id.symbol())
     }
 
     fn static_reference(&mut self, id: &StaticReferenceId) -> Result<(), FactQueryError> {
@@ -82,26 +84,6 @@ impl SemanticVisitor<SymbolIds> for Encoder<'_, '_> {
 
     fn static_selection(&mut self, selection: &StaticReferenceSelection) -> Result<(), FactQueryError> {
         super::content::static_reference(self, selection)
-    }
-
-    fn struct_field(&mut self, id: &StructFieldSymbolId) -> Result<(), FactQueryError> {
-        self.symbol((*id).into())
-    }
-
-    fn union_payload_field(&mut self, id: &UnionPayloadFieldSymbolId) -> Result<(), FactQueryError> {
-        self.symbol((*id).into())
-    }
-
-    fn union_variant(&mut self, id: &UnionVariantSymbolId) -> Result<(), FactQueryError> {
-        self.symbol((*id).into())
-    }
-
-    fn default_provider(&mut self, id: &DefaultValueProvider) -> Result<(), FactQueryError> {
-        self.symbol(id.symbol())
-    }
-
-    fn self_context(&mut self, id: &SelfTypeContext) -> Result<(), FactQueryError> {
-        self.symbol(id.symbol())
     }
 
     fn set<T: SemanticValue<SymbolIds>>(&mut self, items: &[T]) -> Result<(), FactQueryError> {

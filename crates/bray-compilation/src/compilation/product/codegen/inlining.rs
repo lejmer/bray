@@ -1517,10 +1517,15 @@ mod tests {
             ] {
                 let graph = reachability_for_compilation(&consumer, options);
 
-                // Mutable progress keeps these imported bodies outside the scalar inliner's domain.
-                assert!(graph.graph().instances().iter().any(|instance| {
+                let keeps_imported_bodies = graph.graph().instances().iter().any(|instance| {
                     matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_))
-                }));
+                });
+
+                // The imported calls keep their non-unwinding behavior, so release builds inline them all.
+                assert_eq!(
+                    keeps_imported_bodies,
+                    options.optimization() != OptimizationLevel::Full
+                );
 
                 assert!(
                     graph

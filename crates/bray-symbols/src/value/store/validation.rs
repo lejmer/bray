@@ -57,21 +57,7 @@ pub(super) fn validate_type_data(
 
             tables.types.get(store, callable.result());
 
-            for behavior in std::iter::once(callable.phase_behaviors().invocation())
-                .chain(callable.phase_behaviors().deferred_execution())
-            {
-                validate_types(tables, store, behavior.receiver_cleanup());
-            }
-
-            let dependencies = callable.dependency_contracts();
-
-            tables
-                .dependency_contracts
-                .get(store, dependencies.invocation());
-
-            if let Some(deferred) = dependencies.deferred_execution() {
-                tables.dependency_contracts.get(store, deferred);
-            }
+            let Ok(()) = callable.phase_behaviors().visit(&mut StoreReferences { tables, store });
         }
     }
 }
@@ -614,6 +600,18 @@ impl SemanticVisitor<SymbolIds> for StoreReferences<'_> {
         Ok(())
     }
 
+    fn trait_application(&mut self, id: &crate::TraitApplicationId) -> Result<(), Self::Error> {
+        self.tables.trait_applications.get(self.store, *id);
+
+        Ok(())
+    }
+
+    fn dependency_contract(&mut self, id: &crate::DependencyContractTemplateId) -> Result<(), Self::Error> {
+        self.tables.dependency_contracts.get(self.store, *id);
+
+        Ok(())
+    }
+
     fn callable_instance(&mut self, id: &crate::CallableInstanceId) -> Result<(), Self::Error> {
         self.tables.callable_instances.get(self.store, *id);
 
@@ -633,7 +631,9 @@ impl SemanticVisitor<SymbolIds> for StoreReferences<'_> {
         Ok(())
     }
 
-    fn static_declaration(&mut self, _id: &crate::StaticSymbolId) -> Result<(), Self::Error> { Ok(()) }
+    fn symbol<S: crate::SemanticSymbol>(&mut self, _id: &S) -> Result<(), Self::Error> {
+        Ok(())
+    }
 
     fn static_reference(&mut self, id: &crate::StaticReferenceId) -> Result<(), Self::Error> {
         self.tables.statics.get(self.store, *id);
@@ -650,16 +650,6 @@ impl SemanticVisitor<SymbolIds> for StoreReferences<'_> {
 
         Ok(())
     }
-
-    fn struct_field(&mut self, _id: &crate::StructFieldSymbolId) -> Result<(), Self::Error> { Ok(()) }
-
-    fn union_payload_field(&mut self, _id: &crate::UnionPayloadFieldSymbolId) -> Result<(), Self::Error> { Ok(()) }
-
-    fn union_variant(&mut self, _id: &crate::UnionVariantSymbolId) -> Result<(), Self::Error> { Ok(()) }
-
-    fn default_provider(&mut self, _id: &crate::DefaultValueProvider) -> Result<(), Self::Error> { Ok(()) }
-
-    fn self_context(&mut self, _id: &crate::SelfTypeContext) -> Result<(), Self::Error> { Ok(()) }
 }
 
 fn validate_types(tables: &SemanticTables, store: SemanticValueStoreId, types: &[TypeId]) {

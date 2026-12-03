@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
 use bray_symbols::{
-    BorrowKind, CallableAbi, CallableConstness, CallableParameterMode, CallablePosition,
+    BorrowKind, CallableAbi, CallableConstness, CallableParameterMode, CallablePhaseBehaviors, CallablePosition,
     CallableTrust,
 };
 
 use super::{
-    InterfaceCallablePhaseBehavior, InterfaceConstantTermId, InterfaceGenericSubstitutionId,
+    InterfaceConstantTermId, InterfaceGenericSubstitutionId, InterfaceIds,
     InterfaceTraitApplicationId, InterfaceTypeId,
 };
 use crate::InterfaceSymbolReference;
@@ -107,10 +107,8 @@ pub enum InterfaceType {
         trust: CallableTrust,
         /// Calling convention.
         abi: CallableAbi,
-        /// Behavior incurred while invoking the callable.
-        invocation_behavior: Arc<InterfaceCallablePhaseBehavior>,
-        /// Behavior retained by a lazy async body and transferred from future to task.
-        deferred_execution_behavior: Option<Arc<InterfaceCallablePhaseBehavior>>,
+        /// Behavior of each phase of a call.
+        phase_behaviors: CallablePhaseBehaviors<InterfaceIds>,
     },
 }
 

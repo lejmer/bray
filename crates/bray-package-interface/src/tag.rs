@@ -3,7 +3,7 @@ use bray_runtime_interface::{ExecutionLaneRequirement, RuntimeCapability};
 use bray_symbols::{
     CallableAbi, CallableConstness, CallableExecution, CallableParameterMode,
     CallablePosition, CallableTrust, ConstantBinaryOperation, ConstantUnaryOperation,
-    CurrentRunCancellation, ReceiverMode,
+    ReceiverMode,
     SymbolKind, SynthesizedSymbolRole, TargetSizedIntegerType,
 };
 
@@ -271,17 +271,15 @@ wire_tags!(CheckedTemplateShortCircuitKind {
     2 => CheckedTemplateShortCircuitKind::Or,
 });
 
-wire_tags!(CurrentRunCancellation {
-    1 => CurrentRunCancellation::NotEntered,
-    2 => CurrentRunCancellation::MayEnter,
+wire_tags!(bray_symbols::CallableInvocation {
+    1 => bray_symbols::CallableInvocation::Bray,
+    2 => bray_symbols::CallableInvocation::Native,
 });
 
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{CheckedTemplateKind, CheckedTemplateShortCircuitKind};
-    use bray_symbols::{
-        CurrentRunCancellation, SymbolKind,
-    };
+    use bray_symbols::SymbolKind;
 
     use super::WireTag;
     use crate::{InterfacePredicateDefinitionState, SymbolRelationshipKind};
@@ -365,20 +363,6 @@ mod tests {
         assert_eq!(InterfacePredicateDefinitionState::from_wire(4), None);
     }
 
-    #[test]
-    fn current_run_cancellation_tags_are_shared_by_contracts_and_templates() {
-        assert_eq!(CurrentRunCancellation::NotEntered.to_wire(), 1);
-        assert_eq!(CurrentRunCancellation::MayEnter.to_wire(), 2);
-
-        assert_eq!(
-            CurrentRunCancellation::from_wire(2),
-            Some(CurrentRunCancellation::MayEnter)
-        );
-
-        assert_eq!(CurrentRunCancellation::from_wire(0), None);
-        assert_eq!(CurrentRunCancellation::from_wire(3), None);
-    }
-
     fn index_u32(index: usize) -> u32 {
         match u32::try_from(index) {
             Ok(index) => index,
@@ -386,20 +370,3 @@ mod tests {
         }
     }
 }
-
-wire_tags!(bray_symbols::ExecutionProperty {
-    0 => bray_symbols::ExecutionProperty::Pure,
-    1 => bray_symbols::ExecutionProperty::Total,
-});
-
-wire_tags!(bray_symbols::CallableExecutionOrigin {
-    0 => bray_symbols::CallableExecutionOrigin::CheckedBody,
-    1 => bray_symbols::CallableExecutionOrigin::ForeignAssertion,
-    2 => bray_symbols::CallableExecutionOrigin::Requirement,
-    3 => bray_symbols::CallableExecutionOrigin::CompilerIntrinsic,
-});
-
-wire_tags!(bray_symbols::CallableInvocation {
-    1 => bray_symbols::CallableInvocation::Bray,
-    2 => bray_symbols::CallableInvocation::Native,
-});

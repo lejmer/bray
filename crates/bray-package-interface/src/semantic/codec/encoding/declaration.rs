@@ -74,9 +74,7 @@ pub(super) fn encode_declaration_semantics(
             write_symbol_reference(encoder, &definition.owner);
             encoder.write_u32(definition.state.to_wire());
 
-            encoder.write_u32(super::super::common::encode_predicate_domain(
-                definition.domain,
-            ));
+            super::super::traversal::encode_value(encoder, &definition.domain);
 
             write_count(encoder, definition.parameters.len());
 

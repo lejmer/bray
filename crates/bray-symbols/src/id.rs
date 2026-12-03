@@ -19,6 +19,26 @@ pub trait ExactSymbolId: sealed::Sealed + Copy + Into<AnySymbolId> {
     fn symbol_id(self) -> SymbolId;
 }
 
+/// A surface symbol that a semantic value can refer to: one exact category, a family of
+/// categories or any symbol.
+pub trait SemanticSymbol: crate::SemanticId + Copy + 'static {
+    /// Recovers this category from type-erased identity.
+    fn try_from_symbol(id: AnySymbolId) -> Option<Self>;
+
+    /// Erases this category while retaining the exact kind.
+    fn symbol(self) -> AnySymbolId;
+}
+
+impl SemanticSymbol for AnySymbolId {
+    fn try_from_symbol(id: AnySymbolId) -> Option<Self> {
+        Some(id)
+    }
+
+    fn symbol(self) -> AnySymbolId {
+        self
+    }
+}
+
 /// A compact compilation-local handle identifying one exact surface symbol.
 ///
 /// Raw values are meaningful only within the compilation or immutable symbol snapshot that
@@ -89,6 +109,16 @@ macro_rules! define_symbol_ids {
 
                 fn symbol_id(self) -> SymbolId {
                     self.symbol_id()
+                }
+            }
+
+            impl SemanticSymbol for $id {
+                fn try_from_symbol(id: AnySymbolId) -> Option<Self> {
+                    Self::try_from_any(id)
+                }
+
+                fn symbol(self) -> AnySymbolId {
+                    self.into()
                 }
             }
 
@@ -193,6 +223,16 @@ macro_rules! define_family_id {
                 match self {
                     $(Self::$variant(id) => id.into(),)+
                 }
+            }
+        }
+
+        impl SemanticSymbol for $family {
+            fn try_from_symbol(id: AnySymbolId) -> Option<Self> {
+                Self::try_from_any(id)
+            }
+
+            fn symbol(self) -> AnySymbolId {
+                self.into_any()
             }
         }
 

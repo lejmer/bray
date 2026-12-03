@@ -182,12 +182,7 @@ impl Compilation {
 
                 let needs_execution_promises = match expected_type {
                     bray_symbols::TypeData::Callable(callable) => {
-                        std::iter::once(callable.phase_behaviors().invocation())
-                            .chain(callable.phase_behaviors().deferred_execution())
-                            .any(|phase| {
-                                !phase.execution_properties().is_empty()
-                                    || !phase.execution_domains().is_empty()
-                            })
+                        callable.phase_behaviors().promises_execution()
                     }
                     _ => false,
                 };
@@ -199,14 +194,14 @@ impl Compilation {
                         expected.ty(),
                     )
                 {
-                    let domains = self.callable_declared_execution_domains(
+                    let promises = self.callable_declared_execution_promises(
                         instance.definition().symbol(),
                         &mut diagnostics,
                         cancellation,
                     )?;
 
                     actual = actual
-                        .with_execution_domains(values, &domains, instance.substitution())
+                        .with_execution_promises(values, &promises, instance.substitution())
                         .map_err(FactQueryError::from)?;
                 }
 

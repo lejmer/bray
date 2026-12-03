@@ -20,9 +20,10 @@ use bray_ir::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallableInstanceData, CallablePhaseBehavior, CallablePhaseBehaviors,
-    ConstantTermId, ConstantValueId, DependencyContractTemplateId, GenericSubstitutionId,
-    ImplementationInstanceId, LifecycleObligationKind, TraitApplicationId, TypeId,
+    AnySymbolId, CallableInstanceData, CallableInstanceId, CallablePhaseBehaviors, ConstantTermId,
+    ConstantValueId, DependencyContractTemplateId, GenericSubstitutionId, ImplementationInstanceId,
+    ImplementationRequirementKey, SemanticSymbol, SemanticValue, SemanticVisitor, StaticReferenceId,
+    StaticReferenceSelection, SymbolIds, TraitApplicationId, TypeId,
 };
 
 use crate::semantic::write_symbol_reference;
@@ -272,6 +273,22 @@ pub(super) fn encode_projection_for_test<C: ExecutableTemplateEncodeContext>(
     projection: &MirProjectionKind,
     context: &mut C,
 ) -> Result<Vec<u8>, ExecutableTemplateEncodeError<C::Error>> {
+    encode_for_test(context, |encoder| encoder.projection_kind(projection))
+}
+
+#[cfg(test)]
+pub(super) fn encode_phases_for_test<C: ExecutableTemplateEncodeContext>(
+    phases: &CallablePhaseBehaviors,
+    context: &mut C,
+) -> Result<Vec<u8>, ExecutableTemplateEncodeError<C::Error>> {
+    encode_for_test(context, |encoder| encoder.phase_behaviors(Some(phases)))
+}
+
+#[cfg(test)]
+fn encode_for_test<C: ExecutableTemplateEncodeContext>(
+    context: &mut C,
+    encode: impl FnOnce(&mut Encoder<'_, C>) -> Result<(), ExecutableTemplateEncodeError<C::Error>>,
+) -> Result<Vec<u8>, ExecutableTemplateEncodeError<C::Error>> {
     let mut encoder = Encoder {
         wire: WireEncoder::new(),
         context,
@@ -279,7 +296,7 @@ pub(super) fn encode_projection_for_test<C: ExecutableTemplateEncodeContext>(
         references: Default::default(),
     };
 
-    encoder.projection_kind(projection)?;
+    encode(&mut encoder)?;
 
     Ok(encoder.wire.into_bytes())
 }
@@ -304,6 +321,79 @@ struct Encoder<'context, C> {
     context: &'context mut C,
     purpose: EncodingPurpose,
     references: [std::collections::BTreeSet<u32>; TemplateTable::COUNT],
+}
+
+/// Writes semantic values with this template's references to interface records.
+///
+/// The values inside a template name callables and statics only through dependency contracts.
+impl<C: ExecutableTemplateEncodeContext> SemanticVisitor<SymbolIds> for Encoder<'_, C> {
+    type Error = ExecutableTemplateEncodeError<C::Error>;
+
+    fn variant(&mut self, tag: u32) -> Result<(), Self::Error> {
+        self.word(tag)
+    }
+
+    fn word(&mut self, value: u32) -> Result<(), Self::Error> {
+        self.wire.write_u32(value);
+
+        Ok(())
+    }
+
+    fn count(&mut self, count: usize) -> Result<(), Self::Error> {
+        write_count(&mut self.wire, count);
+
+        Ok(())
+    }
+
+    fn ty(&mut self, id: &TypeId) -> Result<(), Self::Error> {
+        self.ty(*id)
+    }
+
+    fn constant_term(&mut self, id: &ConstantTermId) -> Result<(), Self::Error> {
+        self.constant_term(*id)
+    }
+
+    fn substitution(&mut self, id: &GenericSubstitutionId) -> Result<(), Self::Error> {
+        self.substitution(*id)
+    }
+
+    fn trait_application(&mut self, id: &TraitApplicationId) -> Result<(), Self::Error> {
+        self.trait_application(*id)
+    }
+
+    fn dependency_contract(&mut self, id: &DependencyContractTemplateId) -> Result<(), Self::Error> {
+        let id = Self::semantic(self.context.dependency_contract_id(*id))?;
+
+        self.references[TemplateTable::DependencyContract.index()].insert(id.raw());
+
+        self.word(id.raw())
+    }
+
+    fn callable_instance(&mut self, id: &CallableInstanceId) -> Result<(), Self::Error> {
+        unreachable!("template values do not name {id:?}")
+    }
+
+    fn implementation_instance(&mut self, id: &ImplementationInstanceId) -> Result<(), Self::Error> {
+        self.implementation(*id)
+    }
+
+    fn implementation_requirement(&mut self, id: &ImplementationRequirementKey) -> Result<(), Self::Error> {
+        self.ty(id.subject())?;
+
+        self.trait_application(id.trait_application())
+    }
+
+    fn symbol<S: SemanticSymbol>(&mut self, id: &S) -> Result<(), Self::Error> {
+        self.symbol(id.symbol())
+    }
+
+    fn static_reference(&mut self, id: &StaticReferenceId) -> Result<(), Self::Error> {
+        unreachable!("template values do not name {id:?}")
+    }
+
+    fn static_selection(&mut self, selection: &StaticReferenceSelection) -> Result<(), Self::Error> {
+        unreachable!("template values do not name {selection:?}")
+    }
 }
 
 impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
@@ -1183,80 +1273,8 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         };
 
         self.wire.write_u32(1);
-        self.phase_behavior(behaviors.invocation())?;
 
-        match behaviors.deferred_execution() {
-            Some(behavior) => {
-                self.wire.write_u32(1);
-                self.phase_behavior(behavior)?;
-            }
-            None => self.wire.write_u32(0),
-        }
-
-        Ok(())
-    }
-
-    fn phase_behavior(
-        &mut self,
-        behavior: &CallablePhaseBehavior,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
-        write_count(&mut self.wire, behavior.effects().len());
-
-        for requirement in behavior.effects() {
-            self.symbol(requirement.declaration())?;
-        }
-
-        write_count(&mut self.wire, behavior.capabilities().len());
-
-        for requirement in behavior.capabilities() {
-            self.symbol(requirement.declaration())?;
-        }
-
-        write_count(&mut self.wire, behavior.trusted_capabilities().len());
-
-        for requirement in behavior.trusted_capabilities() {
-            self.wire.write_u32(requirement.ordinal().raw());
-            self.symbol(requirement.capability().into())?;
-        }
-
-        write_count(&mut self.wire, behavior.execution_requirements().len());
-
-        for requirement in behavior.execution_requirements() {
-            self.symbol(requirement.declaration())?;
-        }
-
-        write_count(&mut self.wire, behavior.lifecycle_obligations().len());
-
-        for obligation in behavior.lifecycle_obligations() {
-            self.wire.write_u32(match obligation {
-                LifecycleObligationKind::Destruction => 0,
-                LifecycleObligationKind::Finalization => 1,
-                LifecycleObligationKind::Cancellation => 2,
-                LifecycleObligationKind::Joining => 3,
-            });
-        }
-
-        let dependency = Self::semantic(
-            self.context
-                .dependency_contract_id(behavior.dependency_contract()),
-        )?;
-
-        self.references[TemplateTable::DependencyContract.index()].insert(dependency.raw());
-        self.wire.write_u32(dependency.raw());
-
-        self.wire
-            .write_u32(match behavior.current_run_cancellation() {
-                bray_symbols::CurrentRunCancellation::NotEntered => 0,
-                bray_symbols::CurrentRunCancellation::MayEnter => 1,
-            });
-
-        write_count(&mut self.wire, behavior.receiver_cleanup().len());
-
-        for ty in behavior.receiver_cleanup() {
-            self.ty(*ty)?;
-        }
-
-        Ok(())
+        behaviors.visit(self)
     }
 
     fn callable_instance(

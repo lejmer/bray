@@ -2,10 +2,9 @@ use super::encoding::{OrderKey, sequence};
 use super::values::OrderEncoder;
 use crate::compilation::CodegenPreparationError;
 use bray_symbols::{
-    CallableInstanceId, ConstantTermId, DefaultValueProvider, GenericSubstitutionId,
-    ImplementationInstanceId, ImplementationRequirementKey, SelfTypeContext, SemanticValue,
-    SemanticVisitor, StaticReferenceId, StaticReferenceSelection, StaticSymbolId, StructFieldSymbolId, SymbolIds, TypeId,
-    UnionPayloadFieldSymbolId, UnionVariantSymbolId,
+    CallableInstanceId, ConstantTermId, GenericSubstitutionId, ImplementationInstanceId,
+    ImplementationRequirementKey, SemanticValue, SemanticVisitor, StaticReferenceId,
+    StaticReferenceSelection, SymbolIds, TypeId,
 };
 
 impl OrderEncoder<'_, '_> {
@@ -24,7 +23,7 @@ impl OrderEncoder<'_, '_> {
         Ok(sequence(keys))
     }
 
-    fn value<T: SemanticValue<SymbolIds>>(&self, value: &T) -> Result<OrderKey, CodegenPreparationError> {
+    pub(super) fn value<T: SemanticValue<SymbolIds>>(&self, value: &T) -> Result<OrderKey, CodegenPreparationError> {
         let mut key = OrderKeyBuilder { encoder: self, parts: Vec::new() };
 
         value.visit(&mut key)?;
@@ -78,6 +77,16 @@ impl SemanticVisitor<SymbolIds> for OrderKeyBuilder<'_, '_, '_> {
         self.push(self.encoder.substitution(*id))
     }
 
+    fn trait_application(&mut self, id: &bray_symbols::TraitApplicationId) -> Result<(), Self::Error> {
+        self.push(self.encoder.trait_application(*id))
+    }
+
+    fn dependency_contract(&mut self, id: &bray_symbols::DependencyContractTemplateId) -> Result<(), Self::Error> {
+        let contract = self.encoder.compilation.semantic_value_store()?.dependency_contract_template_data(*id);
+
+        self.push(self.encoder.value(contract))
+    }
+
     fn callable_instance(&mut self, id: &CallableInstanceId) -> Result<(), CodegenPreparationError> {
         let callable = self.encoder.compilation.semantic_value_store()?.callable_instance_data(*id);
 
@@ -97,8 +106,8 @@ impl SemanticVisitor<SymbolIds> for OrderKeyBuilder<'_, '_, '_> {
         self.push(self.encoder.trait_application(id.trait_application()))
     }
 
-    fn static_declaration(&mut self, id: &StaticSymbolId) -> Result<(), CodegenPreparationError> {
-        self.push(self.encoder.symbol((*id).into()))
+    fn symbol<S: bray_symbols::SemanticSymbol>(&mut self, id: &S) -> Result<(), Self::Error> {
+        self.push(self.encoder.symbol(id.symbol()))
     }
 
     fn static_reference(&mut self, id: &StaticReferenceId) -> Result<(), CodegenPreparationError> {
@@ -121,26 +130,6 @@ impl SemanticVisitor<SymbolIds> for OrderKeyBuilder<'_, '_, '_> {
             vec![u8::from(reference.closed_instance().is_some())].into(),
             sequence(witnesses),
         ])))
-    }
-
-    fn struct_field(&mut self, id: &StructFieldSymbolId) -> Result<(), CodegenPreparationError> {
-        self.push(self.encoder.symbol((*id).into()))
-    }
-
-    fn union_payload_field(&mut self, id: &UnionPayloadFieldSymbolId) -> Result<(), CodegenPreparationError> {
-        self.push(self.encoder.symbol((*id).into()))
-    }
-
-    fn union_variant(&mut self, id: &UnionVariantSymbolId) -> Result<(), CodegenPreparationError> {
-        self.push(self.encoder.symbol((*id).into()))
-    }
-
-    fn default_provider(&mut self, id: &DefaultValueProvider) -> Result<(), CodegenPreparationError> {
-        self.push(self.encoder.symbol(id.symbol()))
-    }
-
-    fn self_context(&mut self, id: &SelfTypeContext) -> Result<(), CodegenPreparationError> {
-        self.push(self.encoder.symbol(id.symbol()))
     }
 
     fn set<T: SemanticValue<SymbolIds>>(&mut self, items: &[T]) -> Result<(), CodegenPreparationError> {

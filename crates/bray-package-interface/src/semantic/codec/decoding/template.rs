@@ -6,6 +6,7 @@ use crate::semantic::codec::common::{
     SemanticDecodeContext, map_wire_error, read_count, read_optional_u32, read_symbol_reference,
     read_symbol_references, read_u32,
 };
+use crate::semantic::codec::traversal::{decode_value, decode_values};
 use crate::semantic::codec::record::RecordTable;
 use crate::semantic::model::{
     InterfaceCheckedTemplate, InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateExecution,
@@ -170,22 +171,16 @@ pub(super) fn decode_template(
         }
     };
 
-    let property_count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-    let mut properties = context.allocate_items(reader, property_count)?;
-
-    for _ in 0..property_count {
-        properties.push(decode_tag(read_u32(reader)?)?);
-    }
-
+    let properties = decode_values(reader, limits, context)?;
     let effects = read_symbol_references(reader, limits, context)?;
     let capabilities = read_symbol_references(reader, limits, context)?;
     let trusted_obligations = read_symbol_references(reader, limits, context)?;
     let execution_requirements = read_symbol_references(reader, limits, context)?;
-    let lifecycle_obligations = super::super::traversal::decode_values(reader, limits, context)?;
+    let lifecycle_obligations = decode_values(reader, limits, context)?;
 
     let dependency_contract = InterfaceDependencyContractId::new(read_u32(reader)?);
     let result_dependencies = InterfaceDependencyContractId::new(read_u32(reader)?);
-    let current_run_cancellation = decode_tag(read_u32(reader)?)?;
+    let current_run_cancellation = decode_value(reader, limits, context)?;
 
     let witness_count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
     let mut witnesses = context.allocate_items(reader, witness_count)?;

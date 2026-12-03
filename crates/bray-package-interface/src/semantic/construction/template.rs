@@ -5,7 +5,7 @@ use super::super::model::{
     InterfaceCheckedTemplateId, InterfaceCheckedTemplateInput, InterfaceCheckedTemplateNode,
     InterfaceCheckedTemplateOperation, InterfaceCheckedTemplateTemporary,
     InterfaceImplementationReference, InterfaceSupportEntity, InterfaceSupportImplementation,
-    InterfaceTemplateReference,
+    InterfaceTemplateReference, RenumberIds,
 };
 use super::model::{
     InterfaceSemanticCommitError, InterfaceSemanticIdRemap, InterfaceSemanticTableKind,
@@ -22,7 +22,7 @@ pub(super) fn remap_checked_template(
         .iter()
         .map(|input| {
             Ok(
-                InterfaceCheckedTemplateInput::new(input.kind().clone(), remap.ty(input.ty())?)
+                InterfaceCheckedTemplateInput::new(input.kind().clone(), remap.type_id(input.ty())?)
                     .with_state_output(input.state_output()),
             )
         })
@@ -34,7 +34,7 @@ pub(super) fn remap_checked_template(
         .map(|node| {
             Ok(InterfaceCheckedTemplateNode::new(
                 remap_checked_operation(node.operation(), remap, support_base, support_count)?,
-                remap.ty(node.ty())?,
+                remap.type_id(node.ty())?,
             ))
         })
         .collect::<Result<Vec<_>, InterfaceSemanticCommitError>>()?;
@@ -46,7 +46,7 @@ pub(super) fn remap_checked_template(
         .map(|temporary| {
             Ok(InterfaceCheckedTemplateTemporary::new(
                 temporary.initializer(),
-                remap.ty(temporary.ty())?,
+                remap.type_id(temporary.ty())?,
             ))
         })
         .collect::<Result<Vec<_>, InterfaceSemanticCommitError>>()?;
@@ -91,8 +91,8 @@ fn remap_checked_behavior(
         behavior.trusted_obligations().iter().cloned(),
         execution,
         behavior.lifecycle_obligations().iter().copied(),
-        remap.dependency_contract(behavior.dependency_contract())?,
-        remap.dependency_contract(behavior.result_dependencies())?,
+        remap.dependency_contract_id(behavior.dependency_contract())?,
+        remap.dependency_contract_id(behavior.result_dependencies())?,
         witnesses,
     ))
 }
@@ -104,10 +104,10 @@ fn remap_checked_operation(
     support_count: usize,
 ) -> Result<InterfaceCheckedTemplateOperation, InterfaceSemanticCommitError> {
     operation.try_map_references(
-        |term| remap.constant_term(*term),
-        |ty| remap.ty(*ty),
+        |term| remap.constant_term_id(*term),
+        |ty| remap.type_id(*ty),
         |reference| remap_template_reference(reference, support_base, support_count),
-        |substitution| remap.substitution(*substitution),
+        |substitution| remap.substitution_id(*substitution),
         |reference| remap_implementation_reference(reference, support_base, support_count),
     )
 }
@@ -157,10 +157,10 @@ pub(super) fn remap_support_entity(
         InterfaceSupportEntity::Implementation(implementation) => Ok(
             InterfaceSupportEntity::Implementation(InterfaceSupportImplementation::new(
                 implementation.declaration().clone(),
-                remap.ty(implementation.subject())?,
+                remap.type_id(implementation.subject())?,
                 implementation
                     .trait_application()
-                    .map(|application| remap.trait_application(application))
+                    .map(|application| remap.trait_application_id(application))
                     .transpose()?,
             )),
         ),

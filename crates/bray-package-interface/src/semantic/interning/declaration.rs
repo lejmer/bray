@@ -8,7 +8,7 @@ use bray_symbols::{
     UnionPayloadFieldSymbolId, UnionVariantSymbolId,
 };
 
-use super::common::{invalid_symbol, resolve_exact, resolve_family, resolve_symbol};
+use super::common::{invalid_symbol, resolve, resolve_symbol};
 use super::{
     ImportedCallableParameterDefault, ImportedCallableSignature, ImportedConstraint,
     ImportedDeclaredType, ImportedGenericDeclaration, ImportedPredicateDefinition,
@@ -58,7 +58,7 @@ impl InternState<'_> {
                 let receiver = input
                     .receiver()
                     .map(|receiver| {
-                        let parameter = resolve_exact::<ReceiverParameterSymbolId>(
+                        let parameter = resolve::<ReceiverParameterSymbolId>(
                             symbols,
                             receiver.parameter(),
                         )?;
@@ -78,7 +78,7 @@ impl InternState<'_> {
                 let parameters = input
                     .parameters()
                     .iter()
-                    .map(|parameter| resolve_exact::<CallableParameterSymbolId>(symbols, parameter))
+                    .map(|parameter| resolve::<CallableParameterSymbolId>(symbols, parameter))
                     .collect::<Result<Vec<_>, _>>()?;
 
                 Ok(ImportedCallableSignature {
@@ -87,7 +87,7 @@ impl InternState<'_> {
                         .ok_or(
                         InterfaceSemanticInternError::UnresolvedValueGraph,
                     )?,
-                    owner: resolve_family::<CallableSymbolId>(symbols, input.owner())?,
+                    owner: resolve::<CallableSymbolId>(symbols, input.owner())?,
                     signature: CallableSignatureTemplate::new(
                         TypeExpressionTemplate::Resolved(callable_type),
                         receiver,
@@ -120,7 +120,7 @@ impl InternState<'_> {
                 let parameters = input
                     .parameters()
                     .iter()
-                    .map(|parameter| resolve_family::<GenericParameterSymbolId>(symbols, parameter))
+                    .map(|parameter| resolve::<GenericParameterSymbolId>(symbols, parameter))
                     .collect::<Result<Vec<_>, _>>()?;
 
                 let constraints = constraints
@@ -152,7 +152,7 @@ impl InternState<'_> {
                 };
 
                 Ok(ImportedCallableParameterDefault {
-                    parameter: resolve_exact::<CallableParameterSymbolId>(
+                    parameter: resolve::<CallableParameterSymbolId>(
                         symbols,
                         input.parameter(),
                     )?,
@@ -195,7 +195,7 @@ impl InternState<'_> {
                             .iter()
                             .map(|(parameter, name, ty)| {
                                 Ok(bray_symbols::PredicateParameterTemplate::new(
-                                    resolve_exact::<bray_symbols::PredicateParameterSymbolId>(
+                                    resolve::<bray_symbols::PredicateParameterSymbolId>(
                                         symbols, parameter,
                                     )?,
                                     name.clone(),
@@ -224,7 +224,7 @@ impl InternState<'_> {
             .type_representations
             .iter()
             .map(|input| {
-                let subject = resolve_family::<NamedTypeSymbolId>(symbols, input.owner())?;
+                let subject = resolve::<NamedTypeSymbolId>(symbols, input.owner())?;
 
                 let union_tag_type = input
                     .union_tag_type()
@@ -239,7 +239,7 @@ impl InternState<'_> {
                     .iter()
                     .map(|tag| {
                         Ok(bray_symbols::DeclaredUnionTag::new(
-                            resolve_exact::<UnionVariantSymbolId>(symbols, tag.variant())?,
+                            resolve::<UnionVariantSymbolId>(symbols, tag.variant())?,
                             tag.value().clone(),
                         ))
                     })
@@ -249,7 +249,7 @@ impl InternState<'_> {
                     .copy_dependencies()
                     .iter()
                     .map(|dependency| {
-                        resolve_exact::<GenericTypeParameterSymbolId>(symbols, dependency)
+                        resolve::<GenericTypeParameterSymbolId>(symbols, dependency)
                     })
                     .collect::<Result<Vec<_>, _>>()?;
 
@@ -262,7 +262,7 @@ impl InternState<'_> {
                                     let field = member
                                         .field()
                                         .map(|field| {
-                                            resolve_exact::<StructFieldSymbolId>(symbols, field)
+                                            resolve::<StructFieldSymbolId>(symbols, field)
                                         })
                                         .transpose()?;
 
@@ -283,7 +283,7 @@ impl InternState<'_> {
                         variants
                             .iter()
                             .map(|variant| {
-                                let variant_id = resolve_exact::<UnionVariantSymbolId>(
+                                let variant_id = resolve::<UnionVariantSymbolId>(
                                     symbols,
                                     variant.variant(),
                                 )?;
@@ -295,7 +295,7 @@ impl InternState<'_> {
                                         let field = member
                                             .field()
                                             .map(|field| {
-                                                resolve_exact::<UnionPayloadFieldSymbolId>(
+                                                resolve::<UnionPayloadFieldSymbolId>(
                                                     symbols, field,
                                                 )
                                             })

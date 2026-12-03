@@ -282,7 +282,7 @@ impl Compilation {
                         declared
                             .value()
                             .iter()
-                            .map(|capability| capability.requirement().capability()),
+                            .map(|capability| *capability.requirement().capability()),
                     );
                 }
                 Some(
@@ -306,7 +306,7 @@ impl Compilation {
                             behavior
                                 .trusted_capabilities()
                                 .iter()
-                                .map(|requirement| requirement.capability()),
+                                .map(|requirement| *requirement.capability()),
                         );
                     }
                 }

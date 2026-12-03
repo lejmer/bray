@@ -963,7 +963,7 @@ mod tests {
             bray_symbols::DependencyStoredValue::new(path(incomplete.clone(), 0), [], false),
         ];
 
-        let contract = InterfaceDependencyContract::new([]).with_effects([
+        let contract = InterfaceDependencyContract::new([]).with_possible_effects([
             DependencyStorageEffect::UnboundedMutation {
                 kind: DependencyMutationKind::Consume,
                 access_type: Some(access),
@@ -1009,7 +1009,7 @@ mod tests {
         )
         .expect("fixture `decode_semantic_graph` call must succeed");
 
-        let stored = &decoded.dependency_contracts[0].captured_values[0].stored_values;
+        let stored = &decoded.dependency_contracts[0].captured_values()[0].stored_values;
 
         assert_eq!(stored.len(), 3);
         assert!(stored.iter().any(|value| value.destination() == &path(empty.clone(), 0) && value.is_complete() && value.sources().is_empty()));
@@ -1028,7 +1028,7 @@ mod tests {
         assert_ne!(*remapped, selected_term, "unused preceding term must not survive selection");
         assert_eq!(decoded.constant_terms()[remapped.raw() as usize], crate::InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(143)));
 
-        for effect in &*decoded.dependency_contracts[0].effects {
+        for effect in decoded.dependency_contracts[0].effects() {
             let (ty, original) = match effect {
                 DependencyStorageEffect::Direct { kind: DependencyMutationKind::Replace(ty), access_type: Some(original), .. }
                 | DependencyStorageEffect::Indirect { kind: DependencyMutationKind::Replace(ty), access_type: Some(original), .. } => (Some(ty), original),

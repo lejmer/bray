@@ -5,9 +5,8 @@ use super::{
 };
 use crate::compilation::CodegenPreparationError;
 use bray_symbols::{
-    CallableAbi, CallableConstness, CallableParameterMode, CallablePhaseBehavior, CallablePosition,
-    CallableTrust, CallableTypeData, CurrentRunCancellation, ExecutionProperty,
-    LifecycleObligationKind,
+    CallableAbi, CallableConstness, CallableParameterMode, CallablePosition, CallableTrust,
+    CallableTypeData,
 };
 
 impl OrderEncoder<'_, '_> {
@@ -39,14 +38,6 @@ impl OrderEncoder<'_, '_> {
             })
             .collect::<Result<Vec<_>, CodegenPreparationError>>()?;
 
-        let invocation = self.phase(callable.phase_behaviors().invocation())?;
-
-        let deferred = callable
-            .phase_behaviors()
-            .deferred_execution()
-            .map(|phase| self.phase(phase))
-            .transpose()?;
-
         Ok(term(
             "callable",
             [
@@ -66,108 +57,8 @@ impl OrderEncoder<'_, '_> {
                     CallableAbi::C => b"c".to_vec().into(),
                     CallableAbi::System => b"system".to_vec().into(),
                 },
-                invocation,
-                sequence(deferred),
+                self.value(callable.phase_behaviors())?,
             ],
         ))
-    }
-
-    fn phase(&self, phase: &CallablePhaseBehavior) -> Result<OrderKey, CodegenPreparationError> {
-        let symbols = |ids: Vec<bray_symbols::AnySymbolId>| {
-            let mut keys = ids
-                .into_iter()
-                .map(|id| self.symbol(id))
-                .collect::<Result<Vec<_>, _>>()?;
-
-            keys.sort_unstable();
-
-            Ok::<_, CodegenPreparationError>(sequence(keys))
-        };
-
-        let mut properties = phase
-            .execution_properties()
-            .iter()
-            .map(|value| match value {
-                ExecutionProperty::Pure => b"pure".to_vec().into(),
-                ExecutionProperty::Total => b"total".to_vec().into(),
-            })
-            .collect::<Vec<_>>();
-
-        properties.sort_unstable();
-
-        let trusted = phase
-            .trusted_capabilities()
-            .iter()
-            .map(|requirement| {
-                Ok(sequence([
-                    requirement.ordinal().raw().to_be_bytes().to_vec().into(),
-                    self.symbol(requirement.capability().into())?,
-                ]))
-            })
-            .collect::<Result<Vec<_>, CodegenPreparationError>>()?;
-
-        let mut lifecycle = phase
-            .lifecycle_obligations()
-            .iter()
-            .map(|value| lifecycle(*value))
-            .collect::<Vec<_>>();
-
-        lifecycle.sort_unstable();
-
-        let values = self.compilation.semantic_value_store()?;
-        let dependencies = values.dependency_contract_template_data(phase.dependency_contract());
-
-        let mut cleanup = phase
-            .receiver_cleanup()
-            .iter()
-            .map(|ty| self.ty(*ty))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        cleanup.sort_unstable();
-
-        Ok(term(
-            "phase",
-            [
-                sequence(properties),
-                symbols(
-                    phase
-                        .effects()
-                        .iter()
-                        .map(|value| value.declaration())
-                        .collect(),
-                )?,
-                symbols(
-                    phase
-                        .capabilities()
-                        .iter()
-                        .map(|value| value.declaration())
-                        .collect(),
-                )?,
-                sequence(trusted),
-                symbols(
-                    phase
-                        .execution_requirements()
-                        .iter()
-                        .map(|value| value.declaration())
-                        .collect(),
-                )?,
-                sequence(lifecycle),
-                sequence(cleanup),
-                self.value_set(dependencies.requirements())?,
-                vec![u8::from(
-                    phase.current_run_cancellation() == CurrentRunCancellation::MayEnter,
-                )]
-                .into(),
-            ],
-        ))
-    }
-}
-
-pub(super) fn lifecycle(value: LifecycleObligationKind) -> OrderKey {
-    match value {
-        LifecycleObligationKind::Destruction => b"destruction".to_vec().into(),
-        LifecycleObligationKind::Finalization => b"finalization".to_vec().into(),
-        LifecycleObligationKind::Cancellation => b"cancellation".to_vec().into(),
-        LifecycleObligationKind::Joining => b"joining".to_vec().into(),
     }
 }

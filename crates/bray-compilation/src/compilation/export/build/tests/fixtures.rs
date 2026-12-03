@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy,
+    InterfaceCallableContract, InterfaceIds, InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy,
     PackageInterfaceExportBundle, encode_package_interface,
 };
 use bray_runtime_interface::PlatformServiceBinding;
-use bray_symbols::{PackageIdentity, ProductKind};
+use bray_symbols::{CallableExecutionContract, PackageIdentity, ProductKind};
 use bray_testing::test_source_inputs;
 
 use crate::test_support::package_version;
@@ -24,6 +24,17 @@ pub(super) fn diagnostic_messages(diagnostics: &bray_diagnostics::DiagnosticBag)
     }
 
     messages.join("\n")
+}
+
+/// Replaces a contract's execution evidence, so a test can forge or remove proofs.
+pub(super) fn with_execution(
+    contract: &InterfaceCallableContract,
+    execution: CallableExecutionContract<InterfaceIds>,
+) -> InterfaceCallableContract {
+    InterfaceCallableContract::new(
+        contract.owner().clone(),
+        contract.contract().clone().with_execution_contract(execution),
+    )
 }
 
 pub(super) fn execution_consumer(provider: &Compilation, source: &str) -> Compilation {

@@ -429,13 +429,16 @@ mod tests {
 
     use super::SemanticValueStore;
     use crate::{
-        AnySymbolId, CallableDefinitionId, CallableInstanceData, ConstantBinaryOperation,
+        AnySymbolId, CallableAbi, CallableConstness, CallableDefinitionId,
+        CallableDependencyContracts, CallableExecution, CallableInstanceData,
+        CallablePhaseBehaviors, CallableTrust, CallableTypeData, ConstantBinaryOperation,
         ConstantTermData, ConstantValueData, ConstantValueKind, DependencyContractTemplateData,
         DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot,
         FunctionSymbolId, GenericArgument, GenericConstParameterSymbolId, GenericOwnerId,
         GenericParameterSymbolId, GenericSubstitutionData, GenericTypeParameterSymbolId,
         ImplementationInstanceData, ImplementationSymbolId, InherentImplementationSymbolId,
-        IntegerConstant, IntegerSign, NamedTypeSymbolId, StructSymbolId, SymbolId, SymbolOrdinal,
+        IntegerConstant, IntegerSign, NamedTypeSymbolId, PredicateDomain, PredicateSemanticSummary,
+        StructSymbolId, SymbolId, SymbolOrdinal,
         TraitApplicationData, TraitSymbolId, TypeData,
     };
 
@@ -771,6 +774,56 @@ mod tests {
                 .expect("fixture generic substitution must be interned");
 
             assert_eq!(store.substitution_is_concrete(substitution), expected);
+        }
+    }
+
+    #[test]
+    fn callable_types_stay_open_while_their_contract_names_a_generic_parameter() {
+        let store = store();
+        let unit = concrete_named_type(&store, 91);
+
+        let dependency = store
+            .empty_dependency_contract_template()
+            .expect("fixture dependency contract must be interned");
+
+        let parameter = ConstantTermData::Parameter(GenericConstParameterSymbolId::from_symbol_id(
+            SymbolId::new(92),
+        ));
+
+        // A contract may refer to the arguments of the call it describes.
+        let argument = ConstantTermData::CallableArgument(SymbolOrdinal::new(0));
+
+        for (condition, concrete) in [(argument, true), (parameter, false)] {
+            let condition = store
+                .intern_constant_term(condition)
+                .expect("fixture constant term must be interned");
+
+            let predicate = PredicateSemanticSummary::new(dependency)
+                .with_condition(Some(condition), PredicateDomain::Value);
+
+            let dependencies = CallableDependencyContracts::for_execution(
+                CallableExecution::Synchronous,
+                dependency,
+                dependency,
+            );
+
+            let callable = CallableTypeData::new(
+                [],
+                unit,
+                CallableConstness::Runtime,
+                CallableTrust::Safe,
+                CallableAbi::Bray,
+                dependencies,
+            )
+            .with_phase_behaviors(
+                CallablePhaseBehaviors::empty(dependencies).with_predicates([predicate], []),
+            );
+
+            let ty = store
+                .intern_type(TypeData::Callable(callable))
+                .expect("fixture type must be interned");
+
+            assert_eq!(store.type_is_concrete(ty), concrete);
         }
     }
 

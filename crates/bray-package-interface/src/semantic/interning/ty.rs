@@ -7,7 +7,7 @@ use bray_symbols::{
 
 use crate::{InterfaceSemantics, InterfaceType};
 
-use super::common::{collect_ids, resolve_exact, resolve_family};
+use super::common::{collect_ids, resolve};
 use super::{InterfaceSemanticInternError, InterfaceSymbolResolver, InternState};
 
 impl InternState<'_> {
@@ -47,19 +47,19 @@ impl InternState<'_> {
                 };
 
                 Some(TypeData::Named {
-                    definition: resolve_family::<NamedTypeSymbolId>(symbols, definition)?,
+                    definition: resolve::<NamedTypeSymbolId>(symbols, definition)?,
                     substitution,
                 })
             }
             InterfaceType::TypeParameter(parameter) => {
-                Some(TypeData::TypeParameter(resolve_exact::<
+                Some(TypeData::TypeParameter(resolve::<
                     GenericTypeParameterSymbolId,
                 >(
                     symbols, parameter
                 )?))
             }
             InterfaceType::ContextualSelf(context) => {
-                Some(TypeData::ContextualSelf(resolve_family(symbols, context)?))
+                Some(TypeData::ContextualSelf(resolve(symbols, context)?))
             }
             InterfaceType::TypeValuedMemberProjection {
                 subject,
@@ -77,7 +77,7 @@ impl InternState<'_> {
                 Some(TypeData::TypeValuedMemberProjection {
                     subject,
                     application,
-                    member: resolve_exact::<TraitTypeMemberSymbolId>(symbols, member)?,
+                    member: resolve::<TraitTypeMemberSymbolId>(symbols, member)?,
                 })
             }
             InterfaceType::Tuple(elements) => {
@@ -122,62 +122,15 @@ impl InternState<'_> {
                 constness,
                 trust,
                 abi,
-                invocation_behavior,
-                deferred_execution_behavior,
+                phase_behaviors,
             } => {
                 let Some(result) = self.type_id(*result) else {
                     return Ok(None);
                 };
 
                 // Predicate terms may depend on types resolved later in this graph pass.
-                // Defer the callable until all of its contract edges are available.
-                if std::iter::once(invocation_behavior)
-                    .chain(deferred_execution_behavior.iter())
-                    .any(|behavior| {
-                        self.dependency_contract_id(behavior.dependency_contract)
-                            .is_none()
-                            || behavior
-                                .receiver_cleanup
-                                .iter()
-                                .any(|ty| self.type_id(*ty).is_none())
-                            || behavior
-                                .predicate_requirements
-                                .iter()
-                                .chain(behavior.predicate_guarantees.iter())
-                                .chain(behavior.execution_domains.iter().flat_map(|domain| {
-                                    domain.entry.iter().chain(
-                                        domain
-                                            .postconditions
-                                            .iter()
-                                            .map(|(_, predicate)| predicate),
-                                    )
-                                }))
-                                .any(|predicate| {
-                                    self.dependency_contract_id(predicate.dependency_contract)
-                                        .is_none()
-                                        || predicate.condition.is_some_and(|term| {
-                                            self.constant_term_id(term).is_none()
-                                        })
-                                })
-                    })
-                {
+                let Some(phase_behaviors) = self.convert_value(phase_behaviors, symbols)? else {
                     return Ok(None);
-                }
-
-                let invocation_behavior =
-                    self.convert_callable_behavior(invocation_behavior, symbols)?;
-
-                let deferred_execution_behavior = deferred_execution_behavior
-                    .as_ref()
-                    .map(|behavior| self.convert_callable_behavior(behavior, symbols))
-                    .transpose()?;
-
-                let phase_behaviors = match deferred_execution_behavior {
-                    Some(deferred) => bray_symbols::CallablePhaseBehaviors::asynchronous(
-                        invocation_behavior,
-                        deferred,
-                    ),
-                    None => bray_symbols::CallablePhaseBehaviors::synchronous(invocation_behavior),
                 };
 
                 let mut converted = Vec::with_capacity(parameters.len());

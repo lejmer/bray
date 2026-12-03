@@ -6,7 +6,6 @@ use bray_symbols::{
 };
 
 use super::reference::{local_symbol, reference_owner, validate_symbol_kind};
-use crate::validation::is_strictly_sorted;
 use crate::{
     InterfaceCallableContract, InterfaceCallableSignature, InterfaceConstantTerm,
     InterfaceConstantTermId, InterfaceSemantics, InterfaceSymbolReference, InterfaceType,
@@ -91,26 +90,14 @@ impl InterfaceSemantics {
 
         let input_count = signature.parameters.len() + usize::from(signature.receiver.is_some());
 
-        for behavior in std::iter::once(&contract.invocation_behavior)
-            .chain(contract.deferred_execution_behavior.as_ref())
-        {
-            for domain in &*behavior.execution_domains {
-                for predicate in &*domain.entry {
-                    if let Some(term) = predicate.condition {
-                        self.validate_execution_term(term, input_count, false, surface)?;
-                    }
-                }
-            }
-        }
+        self.validate_promise_terms(contract.contract.phase_behaviors(), input_count, surface)?;
 
-        let execution = &contract.execution_contract;
+        let execution = contract.contract.execution_contract();
         let mut declared = BTreeSet::new();
         let mut posts = BTreeSet::new();
 
         for (index, domain) in execution.domains.iter().enumerate() {
-            if usize::try_from(domain.ordinal.raw()).ok() != Some(index)
-                || !is_strictly_sorted(&domain.properties)
-            {
+            if usize::try_from(domain.ordinal.raw()).ok() != Some(index) {
                 return Err(invalid());
             }
 
@@ -154,7 +141,6 @@ impl InterfaceSemantics {
 
             if (!internal && !declared.contains(&proof.obligation))
                 || !supplied.insert(proof.obligation)
-                || !is_strictly_sorted(&proof.dependencies)
             {
                 return Err(invalid());
             }
@@ -241,20 +227,18 @@ impl InterfaceSemantics {
                         // implementation is discharged when the checked provider is instantiated.
                     }
                     CallableExecutionTarget::Indirect(ty) => {
-                        let Some(InterfaceType::Callable {
-                            invocation_behavior,
-                            ..
-                        }) = ty.to_index().and_then(|index| self.types.get(index))
+                        let Some(InterfaceType::Callable { phase_behaviors, .. }) =
+                            ty.to_index().and_then(|index| self.types.get(index))
                         else {
                             return Err(invalid());
                         };
 
+                        let invocation = phase_behaviors.invocation();
+
                         if *required != Obligation::Property(ExecutionProperty::Pure, None)
-                            || !(invocation_behavior
-                                .execution_properties
-                                .contains(&ExecutionProperty::Pure)
-                                || invocation_behavior.execution_domains.iter().any(|domain| {
-                                    domain.properties.contains(&ExecutionProperty::Pure)
+                            || !(invocation.execution_properties().contains(&ExecutionProperty::Pure)
+                                || invocation.execution_promises().iter().any(|promise| {
+                                    promise.properties().contains(&ExecutionProperty::Pure)
                                 }))
                         {
                             return Err(invalid());
@@ -302,7 +286,7 @@ impl InterfaceSemantics {
                     let Some(InterfaceType::Callable {
                         trust: bray_symbols::CallableTrust::Trusted,
                         abi,
-                        deferred_execution_behavior: None,
+                        phase_behaviors,
                         ..
                     }) = signature
                         .callable_type
@@ -312,8 +296,10 @@ impl InterfaceSemantics {
                         return Err(invalid());
                     };
 
-                    if *abi == bray_symbols::CallableAbi::Bray || !contract.invocation_behavior.trusted_capabilities.iter().any(|requirement| {
-                            matches!(&requirement.capability, InterfaceSymbolReference::CompilerKnown(reference)
+                    if phase_behaviors.deferred_execution().is_some()
+                        || *abi == bray_symbols::CallableAbi::Bray
+                        || !contract.contract.invocation_behavior().trusted_capabilities().iter().any(|requirement| {
+                            matches!(requirement.capability(), InterfaceSymbolReference::CompilerKnown(reference)
                                 if matches!(reference.key().data(), bray_symbols::SymbolKeyData::CompilerKnownDeclaration { key, .. }
                                     if key.as_str() == "ForeignCall"))
                         }) { return Err(invalid()); }
@@ -330,33 +316,21 @@ impl InterfaceSemantics {
             }
         }
 
-        let requirements = contract
-            .invocation_preconditions
-            .iter()
-            .filter_map(|clause| {
-                clause
-                    .predicate()
-                    .and_then(|predicate| predicate.condition())
-            })
-            .collect::<BTreeSet<_>>();
+        let requirements = precondition_terms(contract);
 
-        for behavior in std::iter::once(&contract.invocation_behavior)
-            .chain(contract.deferred_execution_behavior.as_ref())
-        {
-            for promise in &*behavior.execution_domains {
-                let mut entry = requirements.clone();
+        for promise in contract.contract.phase_behaviors().phases().flat_map(|behavior| behavior.execution_promises()) {
+            let mut entry = requirements.clone();
 
-                for predicate in &*promise.entry {
-                    entry.insert(predicate.condition.ok_or_else(invalid)?);
-                }
+            for predicate in promise.entry() {
+                entry.insert(predicate.condition().ok_or_else(invalid)?);
+            }
 
-                for property in &*promise.properties {
-                    if !execution.domains.iter().any(|domain| {
-                        domain.properties.contains(property)
-                            && domain.entry.iter().copied().collect::<BTreeSet<_>>() == entry
-                    }) {
-                        return Err(invalid());
-                    }
+            for property in promise.properties() {
+                if !execution.domains.iter().any(|domain| {
+                    domain.properties.contains(property)
+                        && domain.entry.iter().copied().collect::<BTreeSet<_>>() == entry
+                }) {
+                    return Err(invalid());
                 }
             }
         }
@@ -377,11 +351,7 @@ impl InterfaceSemantics {
         &self,
         signature: &InterfaceCallableSignature,
     ) -> Result<(), InterfaceValidationError> {
-        let Some(InterfaceType::Callable {
-            invocation_behavior,
-            deferred_execution_behavior,
-            ..
-        }) = signature
+        let Some(InterfaceType::Callable { phase_behaviors, .. }) = signature
             .callable_type
             .to_index()
             .and_then(|index| self.types.get(index))
@@ -395,64 +365,34 @@ impl InterfaceSemantics {
             .ok()
             .map(|index| &self.callable_contracts[index])
         else {
-            return if invocation_behavior.execution_properties.is_empty()
-                && invocation_behavior.execution_domains.is_empty()
-                && deferred_execution_behavior.as_ref().is_none_or(|behavior| {
-                    behavior.execution_properties.is_empty()
-                        && behavior.execution_domains.is_empty()
-                }) {
-                Ok(())
-            } else {
-                Err(invalid())
-            };
+            return if phase_behaviors.promises_execution() { Err(invalid()) } else { Ok(()) };
         };
 
-        if invocation_behavior.execution_properties
-            != contract.invocation_behavior.execution_properties
-            || deferred_execution_behavior
-                .as_ref()
-                .map(|behavior| &behavior.execution_properties)
-                != contract
-                    .deferred_execution_behavior
-                    .as_ref()
-                    .map(|behavior| &behavior.execution_properties)
+        let declared = contract.contract.phase_behaviors();
+
+        if !phase_behaviors
+            .phases()
+            .map(|behavior| behavior.execution_properties())
+            .eq(declared.phases().map(|behavior| behavior.execution_properties()))
         {
             return Err(invalid());
         }
 
-        for (signature_phase, contract_phase) in
-            std::iter::once((invocation_behavior.as_ref(), &contract.invocation_behavior)).chain(
-                deferred_execution_behavior
-                    .as_deref()
-                    .zip(contract.deferred_execution_behavior.as_ref()),
-            )
-        {
+        for (signature_phase, contract_phase) in phase_behaviors.phases().zip(declared.phases()) {
             if signature_phase
-                .execution_domains
+                .execution_promises()
                 .iter()
-                .any(|domain| !contract_phase.execution_domains.contains(domain))
+                .any(|promise| !contract_phase.execution_promises().contains(promise))
             {
                 return Err(invalid());
             }
         }
 
-        let behavior = contract
-            .deferred_execution_behavior
-            .as_ref()
-            .unwrap_or(&contract.invocation_behavior);
+        let behavior = declared.deferred_execution().unwrap_or(declared.invocation());
+        let requirements = precondition_terms(contract);
 
-        let requirements = contract
-            .invocation_preconditions
-            .iter()
-            .filter_map(|clause| {
-                clause
-                    .predicate()
-                    .and_then(|predicate| predicate.condition())
-            })
-            .collect::<BTreeSet<_>>();
-
-        for property in &*behavior.execution_properties {
-            if !contract.execution_contract.domains.iter().any(|domain| {
+        for property in behavior.execution_properties() {
+            if !contract.contract.execution_contract().domains.iter().any(|domain| {
                 domain.properties.contains(property) && domain.requires_only(&requirements)
             }) {
                 return Err(invalid());
@@ -646,6 +586,16 @@ impl InterfaceSemantics {
 
         Ok(())
     }
+}
+
+/// Returns the terms a caller establishes before every invocation.
+fn precondition_terms(contract: &InterfaceCallableContract) -> BTreeSet<InterfaceConstantTermId> {
+    contract
+        .contract
+        .invocation_preconditions()
+        .iter()
+        .filter_map(|clause| clause.predicate()?.condition())
+        .collect()
 }
 
 fn invalid() -> InterfaceValidationError {

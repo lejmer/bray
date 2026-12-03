@@ -1,10 +1,16 @@
 use std::collections::HashSet;
+use std::convert::Infallible;
 
 use super::super::{
-    ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, GenericArgument,
-    GenericSubstitutionId, SemanticValueStoreId, TraitApplicationId, TypeData, TypeId,
+    CallableInstanceId, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind,
+    DependencyContractTemplateId, GenericArgument, GenericSubstitutionId, ImplementationInstanceId,
+    SemanticValueStoreId, TraitApplicationId, TypeData, TypeId,
 };
 use super::table::SemanticTables;
+use crate::{
+    ImplementationRequirementKey, SemanticSymbol, SemanticValue, SemanticVisitor,
+    StaticReferenceId, StaticReferenceSelection, SymbolIds,
+};
 
 pub(super) fn substitution_is_concrete(
     tables: &SemanticTables,
@@ -27,25 +33,31 @@ pub(super) fn constant_term_is_closed(
     store: SemanticValueStoreId,
     root: ConstantTermId,
 ) -> bool {
-    is_concrete(tables, store, ConcreteWork::Term(root))
+    is_concrete(tables, store, ConcreteWork::Term(root, TermScope::Value))
 }
 
 fn is_concrete(tables: &SemanticTables, store: SemanticValueStoreId, root: ConcreteWork) -> bool {
-    let closed_terms = matches!(root, ConcreteWork::Term(_));
+    let closed_terms = matches!(root, ConcreteWork::Term(..));
     let mut pending = vec![root];
 
     let mut terms = HashSet::new();
     let mut types = HashSet::new();
     let mut substitutions = HashSet::new();
     let mut trait_applications = HashSet::new();
+    let mut dependency_contracts = HashSet::new();
 
     while let Some(work) = pending.pop() {
         match work {
-            ConcreteWork::Term(id) if terms.insert(id) => {
+            ConcreteWork::Term(id, scope) if terms.insert((id, scope)) => {
+                let nested = |term| ConcreteWork::Term(term, scope);
+
                 match tables.constant_terms.get(store, id) {
-                    ConstantTermData::Parameter(_)
-                    | ConstantTermData::CallableArgument(_)
-                    | ConstantTermData::TargetProperty(_) => return false,
+                    ConstantTermData::Parameter(_) => return false,
+                    ConstantTermData::CallableArgument(_) | ConstantTermData::TargetProperty(_) => {
+                        if scope == TermScope::Value {
+                            return false;
+                        }
+                    }
                     ConstantTermData::Value(value) => {
                         if !append_closed_value_type(tables, store, *value, &mut pending) {
                             return false;
@@ -54,42 +66,42 @@ fn is_concrete(tables: &SemanticTables, store: SemanticValueStoreId, root: Concr
                     ConstantTermData::IntegerLiteral { .. } => {}
                     ConstantTermData::Typed { term, ty } => {
                         pending.push(ConcreteWork::Type(*ty));
-                        pending.push(ConcreteWork::Term(*term));
+                        pending.push(nested(*term));
                     }
                     ConstantTermData::Unary { operand, .. }
                     | ConstantTermData::NullablePresent(operand)
                     | ConstantTermData::VariantTest {
                         subject: operand, ..
                     } => {
-                        pending.push(ConcreteWork::Term(*operand));
+                        pending.push(nested(*operand));
                     }
                     ConstantTermData::Conversion { operand, target } => {
                         pending.push(ConcreteWork::Type(*target));
-                        pending.push(ConcreteWork::Term(*operand));
+                        pending.push(nested(*operand));
                     }
                     ConstantTermData::RepeatedArray {
                         value: left,
                         count: right,
                     }
                     | ConstantTermData::Binary { left, right, .. } => {
-                        pending.push(ConcreteWork::Term(*left));
-                        pending.push(ConcreteWork::Term(*right));
+                        pending.push(nested(*left));
+                        pending.push(nested(*right));
                     }
                     ConstantTermData::Tuple(elements) | ConstantTermData::Array(elements) => {
-                        pending.extend(elements.iter().copied().map(ConcreteWork::Term));
+                        pending.extend(elements.iter().copied().map(nested));
                     }
                     ConstantTermData::Product(fields) => {
                         pending.extend(
                             fields
                                 .iter()
-                                .map(|field| ConcreteWork::Term(*field.value())),
+                                .map(|field| nested(*field.value())),
                         );
                     }
                     ConstantTermData::Union { fields, .. } => {
                         pending.extend(
                             fields
                                 .iter()
-                                .map(|field| ConcreteWork::Term(*field.value())),
+                                .map(|field| nested(*field.value())),
                         );
                     }
                     ConstantTermData::TraitConstant { requirement, .. } => {
@@ -122,7 +134,7 @@ fn is_concrete(tables: &SemanticTables, store: SemanticValueStoreId, root: Concr
                         let callable = tables.callable_instances.get(store, *callable);
 
                         pending.push(ConcreteWork::Substitution(callable.substitution()));
-                        pending.extend(arguments.iter().copied().map(ConcreteWork::Term));
+                        pending.extend(arguments.iter().copied().map(nested));
 
                         for implementation in implementation_witnesses
                             .iter()
@@ -140,11 +152,11 @@ fn is_concrete(tables: &SemanticTables, store: SemanticValueStoreId, root: Concr
                         arguments,
                     } => {
                         pending.push(ConcreteWork::Substitution(predicate.substitution()));
-                        pending.extend(arguments.iter().copied().map(ConcreteWork::Term));
+                        pending.extend(arguments.iter().copied().map(nested));
                     }
                     ConstantTermData::Projection(projection) => {
-                        pending.push(ConcreteWork::Term(projection.subject()));
-                        pending.extend(projection.kind().term_references().map(ConcreteWork::Term));
+                        pending.push(nested(projection.subject()));
+                        pending.extend(projection.kind().term_references().map(nested));
                     }
                 }
             }
@@ -169,7 +181,7 @@ fn is_concrete(tables: &SemanticTables, store: SemanticValueStoreId, root: Concr
                         pending.push(ConcreteWork::Type(*element));
 
                         if closed_terms {
-                            pending.push(ConcreteWork::Term(*length));
+                            pending.push(ConcreteWork::Term(*length, TermScope::Value));
                         } else if !append_closed_array_length_type(
                             tables,
                             store,
@@ -202,6 +214,12 @@ fn is_concrete(tables: &SemanticTables, store: SemanticValueStoreId, root: Concr
                         );
 
                         pending.push(ConcreteWork::Type(callable.result()));
+
+                        let Ok(()) = callable.phase_behaviors().visit(&mut ContractReferences {
+                            tables,
+                            store,
+                            pending: &mut pending,
+                        });
                     }
                 }
             }
@@ -212,7 +230,7 @@ fn is_concrete(tables: &SemanticTables, store: SemanticValueStoreId, root: Concr
                     match binding.argument() {
                         GenericArgument::Type(ty) => pending.push(ConcreteWork::Type(ty)),
                         GenericArgument::Constant(term) if closed_terms => {
-                            pending.push(ConcreteWork::Term(term));
+                            pending.push(ConcreteWork::Term(term, TermScope::Value));
                         }
                         GenericArgument::Constant(term) => {
                             let ConstantTermData::Value(value) =
@@ -233,10 +251,20 @@ fn is_concrete(tables: &SemanticTables, store: SemanticValueStoreId, root: Concr
 
                 pending.push(ConcreteWork::Substitution(application.substitution()));
             }
-            ConcreteWork::Term(_)
+            ConcreteWork::DependencyContract(id) if dependency_contracts.insert(id) => {
+                let Ok(()) = tables.dependency_contracts.get(store, id).visit(
+                    &mut ContractReferences {
+                        tables,
+                        store,
+                        pending: &mut pending,
+                    },
+                );
+            }
+            ConcreteWork::Term(..)
             | ConcreteWork::Type(_)
             | ConcreteWork::Substitution(_)
-            | ConcreteWork::TraitApplication(_) => {}
+            | ConcreteWork::TraitApplication(_)
+            | ConcreteWork::DependencyContract(_) => {}
         }
     }
 
@@ -282,8 +310,108 @@ fn append_closed_value_type(
 }
 
 enum ConcreteWork {
-    Term(ConstantTermId),
+    Term(ConstantTermId, TermScope),
     Type(TypeId),
     Substitution(GenericSubstitutionId),
     TraitApplication(TraitApplicationId),
+    DependencyContract(DependencyContractTemplateId),
+}
+
+/// Where a constant term occurs.
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+enum TermScope {
+    /// A value that must be known on its own.
+    Value,
+    /// A callable type's contract, which may refer to call arguments and the target.
+    Contract,
+}
+
+/// Collects what the contract of a callable type refers to.
+struct ContractReferences<'a> {
+    tables: &'a SemanticTables,
+    store: SemanticValueStoreId,
+    pending: &'a mut Vec<ConcreteWork>,
+}
+
+impl SemanticVisitor<SymbolIds> for ContractReferences<'_> {
+    type Error = Infallible;
+
+    fn variant(&mut self, _tag: u32) -> Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn word(&mut self, _value: u32) -> Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn count(&mut self, _count: usize) -> Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn ty(&mut self, id: &TypeId) -> Result<(), Infallible> {
+        self.pending.push(ConcreteWork::Type(*id));
+
+        Ok(())
+    }
+
+    fn constant_term(&mut self, id: &ConstantTermId) -> Result<(), Infallible> {
+        self.pending
+            .push(ConcreteWork::Term(*id, TermScope::Contract));
+
+        Ok(())
+    }
+
+    fn substitution(&mut self, id: &GenericSubstitutionId) -> Result<(), Infallible> {
+        self.pending.push(ConcreteWork::Substitution(*id));
+
+        Ok(())
+    }
+
+    fn trait_application(&mut self, id: &TraitApplicationId) -> Result<(), Infallible> {
+        self.pending.push(ConcreteWork::TraitApplication(*id));
+
+        Ok(())
+    }
+
+    fn dependency_contract(
+        &mut self,
+        id: &DependencyContractTemplateId,
+    ) -> Result<(), Infallible> {
+        self.pending.push(ConcreteWork::DependencyContract(*id));
+
+        Ok(())
+    }
+
+    fn callable_instance(&mut self, id: &CallableInstanceId) -> Result<(), Infallible> {
+        let callable = self.tables.callable_instances.get(self.store, *id);
+
+        self.substitution(&callable.substitution())
+    }
+
+    fn implementation_instance(&mut self, id: &ImplementationInstanceId) -> Result<(), Infallible> {
+        let implementation = self.tables.implementation_instances.get(self.store, *id);
+
+        self.substitution(&implementation.substitution())
+    }
+
+    fn implementation_requirement(
+        &mut self,
+        id: &ImplementationRequirementKey,
+    ) -> Result<(), Infallible> {
+        self.ty(&id.subject())?;
+
+        self.trait_application(&id.trait_application())
+    }
+
+    fn symbol<S: SemanticSymbol>(&mut self, _id: &S) -> Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn static_reference(&mut self, id: &StaticReferenceId) -> Result<(), Infallible> {
+        self.static_selection(self.tables.statics.get(self.store, *id))
+    }
+
+    fn static_selection(&mut self, selection: &StaticReferenceSelection) -> Result<(), Infallible> {
+        self.substitution(&selection.substitution())
+    }
 }

@@ -1,15 +1,10 @@
 use bray_symbols::{
-    CallableCapabilityRequirement, CallableContractClause, CallableContractSet,
-    CallableEffectRequirement, CallableExecutionRequirement, CallableInstanceId,
-    CallablePhaseBehavior, CallableSymbolId, CheckedConstraint, ConstantTermId, ConstantValueId,
-    DependencyContractTemplateId, GenericOwnerId, GenericSubstitutionId,
-    ImplementationCoherenceEvidence, ImplementationCoherenceParticipant, ImplementationInstanceId,
-    ImplementationRequirementKey, ImplementationSubject, ImplementationSymbolId,
-    PredicateSemanticSummary, TargetPropertyDependency, TraitApplicationId,
-    TrustedCapabilityRequirement, TrustedCapabilitySymbolId, TypeId,
+    CallableInstanceId, CallableSymbolId, ConstantTermId, ConstantValueId, DependencyContractTemplateId,
+    GenericOwnerId, GenericSubstitutionId, ImplementationCoherenceEvidence,
+    ImplementationCoherenceParticipant, ImplementationInstanceId, ImplementationRequirementKey,
+    ImplementationSubject, ImplementationSymbolId, TargetPropertyDependency, TraitApplicationId, TypeId,
 };
 
-use crate::semantic::model::InterfaceCallablePhaseBehavior;
 use crate::{
     InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId,
     InterfaceDependencyContractId, InterfaceGenericSubstitutionId,
@@ -18,7 +13,7 @@ use crate::{
 };
 
 use super::common::{
-    finish_table, invalid_symbol, lookup, resolve_exact, resolve_family, resolve_symbol,
+    finish_table, invalid_symbol, lookup, resolve, resolve_symbol,
     resolve_symbol_key,
 };
 use super::{
@@ -108,47 +103,9 @@ impl InternState<'_> {
 
                 Ok(ImportedConstraint {
                     owner,
-                    constraint: match input.kind {
-                        crate::InterfaceConstraintKind::Predicate(predicate) => {
-                            let dependency = self
-                                .dependency_contract_id(predicate.dependency_contract)
-                                .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?;
-
-                            CheckedConstraint::new(
-                                input.ordinal,
-                                PredicateSemanticSummary::new(dependency).with_condition(
-                                    predicate
-                                        .condition
-                                        .map(|term| {
-                                            self.constant_term_id(term).ok_or(
-                                                InterfaceSemanticInternError::UnresolvedValueGraph,
-                                            )
-                                        })
-                                        .transpose()?,
-                                    predicate.domain,
-                                ),
-                            )
-                        }
-                        crate::InterfaceConstraintKind::TraitSatisfaction {
-                            subject,
-                            application,
-                        } => CheckedConstraint::trait_satisfaction(
-                            input.ordinal,
-                            self.type_id(subject)
-                                .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?,
-                            self.trait_application_id(application)
-                                .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?,
-                        ),
-                        crate::InterfaceConstraintKind::TypeEquality { left, right } => {
-                            CheckedConstraint::type_equality(
-                                input.ordinal,
-                                self.type_id(left)
-                                    .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?,
-                                self.type_id(right)
-                                    .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?,
-                            )
-                        }
-                    },
+                    constraint: self
+                        .convert_value(&input.constraint, symbols)?
+                        .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?,
                 })
             })
             .collect()
@@ -163,211 +120,14 @@ impl InternState<'_> {
             .callable_contracts
             .iter()
             .map(|input| {
-                let clause_count = input.invocation_preconditions.len()
-                    + input.static_constraints.len()
-                    + input.normal_completion_postconditions.len();
-
-                let mut clauses = Vec::with_capacity(clause_count);
-
-                for clause in input
-                    .invocation_preconditions
-                    .iter()
-                    .chain(input.static_constraints.iter())
-                    .chain(input.normal_completion_postconditions.iter())
-                {
-                    let clause = match clause.value {
-                        crate::InterfaceCallableContractClauseValue::Predicate(predicate) => {
-                            let dependency = self
-                                .dependency_contract_id(predicate.dependency_contract)
-                                .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?;
-
-                            CallableContractClause::new(
-                                clause.ordinal,
-                                clause.kind,
-                                PredicateSemanticSummary::new(dependency).with_condition(
-                                    predicate
-                                        .condition
-                                        .map(|term| {
-                                            self.constant_term_id(term).ok_or(
-                                                InterfaceSemanticInternError::UnresolvedValueGraph,
-                                            )
-                                        })
-                                        .transpose()?,
-                                    predicate.domain,
-                                ),
-                            )
-                        }
-                        crate::InterfaceCallableContractClauseValue::TraitSatisfaction {
-                            subject,
-                            application,
-                        } => CallableContractClause::trait_satisfaction(
-                            clause.ordinal,
-                            self.type_id(subject)
-                                .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?,
-                            self.trait_application_id(application)
-                                .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?,
-                        ),
-                    };
-
-                    clauses.push(clause);
-                }
-
-                let invocation_behavior =
-                    self.convert_callable_behavior(&input.invocation_behavior, symbols)?;
-
-                let deferred_execution_behavior = input
-                    .deferred_execution_behavior
-                    .as_ref()
-                    .map(|behavior| self.convert_callable_behavior(behavior, symbols))
-                    .transpose()?;
-
-                let execution_contract = input.execution_contract.try_map(
-                    &mut (),
-                    |_, term| {
-                        self.constant_term_id(term)
-                            .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)
-                    },
-                    |_, target| match target {
-                        bray_symbols::CallableExecutionTarget::Callable(callable) => self
-                            .callable_instance_id(callable)
-                            .map(bray_symbols::CallableExecutionTarget::Callable)
-                            .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph),
-                        bray_symbols::CallableExecutionTarget::Requirement {
-                            callable,
-                            requirement: (subject, application),
-                        } => Ok(bray_symbols::CallableExecutionTarget::Requirement {
-                            callable: self
-                                .callable_instance_id(callable)
-                                .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?,
-                            requirement: bray_symbols::ImplementationRequirementKey::new(
-                                self.type_id(subject)
-                                    .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?,
-                                self.trait_application_id(application)
-                                    .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?,
-                            ),
-                        }),
-                        bray_symbols::CallableExecutionTarget::Indirect(ty) => self
-                            .type_id(ty)
-                            .map(bray_symbols::CallableExecutionTarget::Indirect)
-                            .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph),
-                    },
-                )?;
-
                 Ok(ImportedCallableContract {
-                    owner: resolve_family::<CallableSymbolId>(symbols, &input.owner)?,
-                    contract: CallableContractSet::new(
-                        clauses,
-                        invocation_behavior,
-                        deferred_execution_behavior,
-                    )
-                    .with_execution_contract(execution_contract),
+                    owner: resolve::<CallableSymbolId>(symbols, &input.owner)?,
+                    contract: self
+                        .convert_value(&input.contract, symbols)?
+                        .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?,
                 })
             })
             .collect()
-    }
-
-    fn convert_predicate(
-        &self,
-        predicate: crate::InterfacePredicateSummary,
-    ) -> Result<PredicateSemanticSummary, InterfaceSemanticInternError> {
-        Ok(PredicateSemanticSummary::new(
-            self.dependency_contract_id(predicate.dependency_contract)
-                .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?,
-        )
-        .with_condition(
-            predicate
-                .condition
-                .map(|term| {
-                    self.constant_term_id(term)
-                        .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)
-                })
-                .transpose()?,
-            predicate.domain,
-        ))
-    }
-
-    pub(super) fn convert_callable_behavior(
-        &self,
-        input: &InterfaceCallablePhaseBehavior,
-        symbols: &impl InterfaceSymbolResolver,
-    ) -> Result<CallablePhaseBehavior, InterfaceSemanticInternError> {
-        let effects = input
-            .effects
-            .iter()
-            .map(|reference| resolve_symbol(symbols, reference).map(CallableEffectRequirement::new))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let capabilities = input
-            .capabilities
-            .iter()
-            .map(|reference| {
-                resolve_symbol(symbols, reference).map(CallableCapabilityRequirement::new)
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let trusted_capabilities = input
-            .trusted_capabilities
-            .iter()
-            .map(|requirement| {
-                Ok(TrustedCapabilityRequirement::new(
-                    requirement.ordinal,
-                    resolve_exact::<TrustedCapabilitySymbolId>(symbols, &requirement.capability)?,
-                ))
-            })
-            .collect::<Result<Vec<_>, InterfaceSemanticInternError>>()?;
-
-        let execution_requirements = input
-            .execution_requirements
-            .iter()
-            .map(|reference| {
-                resolve_symbol(symbols, reference).map(CallableExecutionRequirement::new)
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let dependency = self
-            .dependency_contract_id(input.dependency_contract)
-            .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?;
-
-        Ok(CallablePhaseBehavior::new(
-            effects,
-            capabilities,
-            trusted_capabilities,
-            execution_requirements,
-            input.lifecycle_obligations.iter().copied(),
-            dependency,
-            input.current_run_cancellation,
-        )
-        .with_receiver_cleanup(
-            input
-                .receiver_cleanup
-                .iter()
-                .map(|ty| {
-                    self.type_id(*ty)
-                        .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)
-                })
-                .collect::<Result<Vec<_>, _>>()?,
-        )
-        .with_may_unwind(input.may_unwind)
-        .with_execution_properties(input.execution_properties.iter().copied())
-        .with_execution_domains(
-            input
-                .execution_domains
-                .iter()
-                .map(|domain| domain.try_map(|predicate| self.convert_predicate(predicate)))
-                .collect::<Result<Vec<_>, _>>()?,
-        )
-        .with_predicates(
-            input
-                .predicate_requirements
-                .iter()
-                .map(|predicate| self.convert_predicate(*predicate))
-                .collect::<Result<Vec<_>, _>>()?,
-            input
-                .predicate_guarantees
-                .iter()
-                .map(|predicate| self.convert_predicate(*predicate))
-                .collect::<Result<Vec<_>, _>>()?,
-        ))
     }
 
     pub(super) fn convert_implementations(
@@ -382,7 +142,7 @@ impl InternState<'_> {
             .implementations
             .iter()
             .map(|input| {
-                let implementation = resolve_family(symbols, &input.implementation)?;
+                let implementation = resolve(symbols, &input.implementation)?;
 
                 let trait_application = input
                     .trait_application
@@ -466,7 +226,7 @@ impl InternState<'_> {
                     .implementations
                     .iter()
                     .map(|reference| {
-                        let implementation = resolve_family(symbols, reference)?;
+                        let implementation = resolve(symbols, reference)?;
 
                         if matches!(implementation, ImplementationSymbolId::Inherent(_)) {
                             return Err(invalid_symbol(reference));
@@ -505,7 +265,7 @@ impl InternState<'_> {
             .iter()
             .map(|input| {
                 let owner = resolve_symbol(symbols, &input.owner)?;
-                let property = resolve_exact(symbols, &input.property)?;
+                let property = resolve(symbols, &input.property)?;
 
                 let key = resolve_symbol_key(symbols, &input.property)?;
 
@@ -531,7 +291,7 @@ impl InternState<'_> {
             .iter()
             .map(|input| {
                 Ok(ImportedAbiDependency {
-                    symbol: resolve_family::<CallableSymbolId>(symbols, &input.symbol)?,
+                    symbol: resolve::<CallableSymbolId>(symbols, &input.symbol)?,
                     abi: input.abi,
                 })
             })

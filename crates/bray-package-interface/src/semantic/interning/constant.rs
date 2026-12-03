@@ -12,7 +12,7 @@ use crate::{
 };
 
 use super::common::{
-    collect_ids, invalid_symbol, resolve_constant_definition, resolve_exact, resolve_symbol,
+    collect_ids, invalid_symbol, resolve_constant_definition, resolve, resolve_symbol,
 };
 use super::{InterfaceSemanticInternError, InterfaceSymbolResolver, InternState};
 
@@ -87,7 +87,7 @@ impl InternState<'_> {
                     };
 
                     values.push(ConstantField::new(
-                        resolve_exact::<StructFieldSymbolId>(symbols, field.field())?,
+                        resolve::<StructFieldSymbolId>(symbols, field.field())?,
                         value,
                     ));
                 }
@@ -103,13 +103,13 @@ impl InternState<'_> {
                     };
 
                     values.push(ConstantField::new(
-                        resolve_exact::<UnionPayloadFieldSymbolId>(symbols, field.field())?,
+                        resolve::<UnionPayloadFieldSymbolId>(symbols, field.field())?,
                         value,
                     ));
                 }
 
                 Some(ConstantValueKind::union(
-                    resolve_exact::<UnionVariantSymbolId>(symbols, variant)?,
+                    resolve::<UnionVariantSymbolId>(symbols, variant)?,
                     values,
                 ))
             }
@@ -162,13 +162,13 @@ impl InternState<'_> {
                 })
             }
             InterfaceConstantTerm::Parameter(parameter) => Some(ConstantTermData::Parameter(
-                resolve_exact(symbols, parameter)?,
+                resolve(symbols, parameter)?,
             )),
             InterfaceConstantTerm::CallableArgument(ordinal) => {
                 Some(ConstantTermData::CallableArgument(*ordinal))
             }
             InterfaceConstantTerm::TargetProperty(record) => Some(
-                ConstantTermData::TargetProperty(resolve_exact(symbols, record)?),
+                ConstantTermData::TargetProperty(resolve(symbols, record)?),
             ),
             InterfaceConstantTerm::Unary { operation, operand } => self
                 .constant_term_id(*operand)
@@ -209,7 +209,7 @@ impl InternState<'_> {
 
                 Some(ConstantTermData::VariantTest {
                     subject,
-                    variant: resolve_exact::<bray_symbols::UnionVariantSymbolId>(symbols, variant)?,
+                    variant: resolve::<bray_symbols::UnionVariantSymbolId>(symbols, variant)?,
                 })
             }
             InterfaceConstantTerm::NullablePresent(value) => self
@@ -238,7 +238,7 @@ impl InternState<'_> {
                     };
 
                     values.push(ConstantField::new(
-                        resolve_exact::<StructFieldSymbolId>(symbols, field.field())?,
+                        resolve::<StructFieldSymbolId>(symbols, field.field())?,
                         value,
                     ));
                 }
@@ -254,13 +254,13 @@ impl InternState<'_> {
                     };
 
                     values.push(ConstantField::new(
-                        resolve_exact::<UnionPayloadFieldSymbolId>(symbols, field.field())?,
+                        resolve::<UnionPayloadFieldSymbolId>(symbols, field.field())?,
                         value,
                     ));
                 }
 
                 Some(ConstantTermData::union(
-                    resolve_exact::<UnionVariantSymbolId>(symbols, variant)?,
+                    resolve::<UnionVariantSymbolId>(symbols, variant)?,
                     values,
                 ))
             }
@@ -281,7 +281,7 @@ impl InternState<'_> {
                         subject,
                         application,
                     ),
-                    member: resolve_exact::<bray_symbols::TraitConstantMemberSymbolId>(
+                    member: resolve::<bray_symbols::TraitConstantMemberSymbolId>(
                         symbols, member,
                     )?,
                 })
@@ -426,14 +426,14 @@ impl InternState<'_> {
                 })
             }
             InterfaceConstantProjection::ProductField(field) => {
-                Some(ConstantProjectionKind::ProductField(resolve_exact::<
+                Some(ConstantProjectionKind::ProductField(resolve::<
                     StructFieldSymbolId,
                 >(
                     symbols, field
                 )?))
             }
             InterfaceConstantProjection::UnionPayloadField(field) => {
-                Some(ConstantProjectionKind::UnionPayloadField(resolve_exact::<
+                Some(ConstantProjectionKind::UnionPayloadField(resolve::<
                     UnionPayloadFieldSymbolId,
                 >(
                     symbols, field

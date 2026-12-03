@@ -4,6 +4,7 @@ use crate::semantic::codec::common::{
     write_count, write_optional_u32, write_symbol_reference, write_symbol_references,
 };
 use crate::semantic::codec::record::encode_record_table;
+use crate::semantic::codec::traversal::{encode_value, encode_values};
 use crate::semantic::model::{
     InterfaceCheckedTemplate, InterfaceCheckedTemplateInputKind, InterfaceCheckedTemplateOperation,
     InterfaceImplementationReference, InterfaceTemplateReference,
@@ -93,22 +94,18 @@ fn encode_template(encoder: &mut WireEncoder, template: &InterfaceCheckedTemplat
 
     encoder.write_u32(u32::from(behavior.execution().constant_eligible()));
     encoder.write_u32(u32::from(behavior.execution().may_unwind()));
-    write_count(encoder, behavior.execution().properties().len());
 
-    for property in behavior.execution().properties() {
-        encoder.write_u32(property.to_wire());
-    }
-
+    encode_values(encoder, behavior.execution().properties());
     write_symbol_references(encoder, behavior.effects());
     write_symbol_references(encoder, behavior.capabilities());
     write_symbol_references(encoder, behavior.trusted_obligations());
     write_symbol_references(encoder, behavior.execution_requirements());
 
-    super::super::traversal::encode_values(encoder, behavior.lifecycle_obligations());
+    encode_values(encoder, behavior.lifecycle_obligations());
 
     encoder.write_u32(behavior.dependency_contract().raw());
     encoder.write_u32(behavior.result_dependencies().raw());
-    encoder.write_u32(behavior.current_run_cancellation().to_wire());
+    encode_value(encoder, &behavior.current_run_cancellation());
     write_count(encoder, behavior.witnesses().len());
 
     for witness in behavior.witnesses() {

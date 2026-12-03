@@ -3,6 +3,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_bound_tree::{CheckedTemplateInputId, CheckedTemplateKind, CheckedTemplateNodeId};
 use bray_runtime_interface::{PanicAbiIdentity, RuntimeAbiVersion};
 use bray_symbols::{
+    CallableContractClause, CallableContractSet, CallablePhaseBehavior, CallablePhaseBehaviors,
+    CheckedConstraint, PredicateSemanticSummary,
+};
+use bray_symbols::{
     ExternalSymbolKey, InterfaceSupportEntityId, InterfaceSymbolId, ModulePathKey, PackageIdentity,
     PackageVersion, SymbolKind, SymbolName, SymbolOrdinal, SynthesizedSymbolRole,
 };
@@ -10,7 +14,7 @@ use bray_symbols::{
 use crate::{
     ExportLookupInput, ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput,
     ExportedLookupKind, InterfaceCallableParameter, InterfaceCallableParameterDefault,
-    InterfaceCallablePhaseBehavior, InterfaceCallableSignature, InterfaceCheckedTemplate,
+    InterfaceCallableSignature, InterfaceCheckedTemplate,
     InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateId, InterfaceCheckedTemplateInput,
     InterfaceCheckedTemplateInputKind, InterfaceCheckedTemplateNode,
     InterfaceCheckedTemplateOperation, InterfaceCoherenceRecord, InterfaceConstantTerm,
@@ -18,7 +22,7 @@ use crate::{
     InterfaceConstantValueKind, InterfaceDeclarationTemplate, InterfaceDependencyContract,
     InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceImplementationRecord,
     InterfaceLanguageRevision, InterfacePredicateDefinition, InterfacePredicateDefinitionState,
-    InterfacePredicateSummary, InterfaceProductIdentity, InterfaceProductKind, InterfaceSemantics,
+    InterfaceProductIdentity, InterfaceProductKind, InterfaceSemantics,
     InterfaceStorageMember, InterfaceStorageShape, InterfaceSupportEntity,
     InterfaceSymbolReference, InterfaceTargetPropertyDependency, InterfaceTraitApplication,
     InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation,
@@ -387,7 +391,7 @@ fn template_semantics(
     let constraint_template =
         checked_template(CheckedTemplateKind::GenericConstraint, generic_type.clone());
 
-    let predicate = InterfacePredicateSummary::new(crate::InterfaceDependencyContractId::new(0));
+    let predicate = PredicateSemanticSummary::new(crate::InterfaceDependencyContractId::new(0));
     let invocation_behavior = callable_phase_behavior();
     let declaration_templates = declaration_templates(&owner, &defined_predicate, &implementation);
 
@@ -429,8 +433,7 @@ fn template_semantics(
                     trust: bray_symbols::CallableTrust::Safe,
                     abi: bray_symbols::CallableAbi::Bray,
                     variadic: false,
-                    invocation_behavior: invocation_behavior.clone().into(),
-                    deferred_execution_behavior: None,
+                    phase_behaviors: CallablePhaseBehaviors::synchronous(invocation_behavior.clone()),
                 },
                 InterfaceType::Callable {
                     parameters: [].into(),
@@ -439,8 +442,7 @@ fn template_semantics(
                     trust: bray_symbols::CallableTrust::Safe,
                     abi: bray_symbols::CallableAbi::Bray,
                     variadic: false,
-                    invocation_behavior: invocation_behavior.clone().into(),
-                    deferred_execution_behavior: None,
+                    phase_behaviors: CallablePhaseBehaviors::synchronous(invocation_behavior.clone()),
                 },
             ],
             [InterfaceConstantValue::new(
@@ -451,27 +453,30 @@ fn template_semantics(
         )
         .with_contracts(
             [
-                crate::InterfaceConstraint::trait_satisfaction(
+                crate::InterfaceConstraint::new(
                     owner.clone(),
-                    SymbolOrdinal::new(0),
-                    InterfaceTypeId::new(0),
-                    InterfaceTraitApplicationId::new(0),
+                    CheckedConstraint::trait_satisfaction(
+                        SymbolOrdinal::new(0),
+                        InterfaceTypeId::new(0),
+                        InterfaceTraitApplicationId::new(0),
+                    ),
                 ),
                 crate::InterfaceConstraint::new(
                     implementation.clone(),
-                    SymbolOrdinal::new(0),
-                    predicate,
+                    CheckedConstraint::new(SymbolOrdinal::new(0), predicate),
                 ),
             ],
             [crate::InterfaceCallableContract::new(
                 owner.clone(),
-                [crate::InterfaceCallableContractClause::new(
-                    SymbolOrdinal::new(0),
-                    bray_symbols::CallableContractClauseKind::Requires,
-                    predicate,
-                )],
-                invocation_behavior,
-                None,
+                CallableContractSet::new(
+                    [CallableContractClause::new(
+                        SymbolOrdinal::new(0),
+                        bray_symbols::CallableContractClauseKind::Requires,
+                        predicate,
+                    )],
+                    invocation_behavior,
+                    None,
+                ),
             )],
         )
         .with_declarations(
@@ -628,8 +633,8 @@ fn type_representations(structure: InterfaceSymbolReference) -> [InterfaceTypeRe
         .with_properties(true, true)]
 }
 
-pub(crate) fn callable_phase_behavior() -> InterfaceCallablePhaseBehavior {
-    InterfaceCallablePhaseBehavior::new(
+pub(crate) fn callable_phase_behavior() -> CallablePhaseBehavior<crate::InterfaceIds> {
+    CallablePhaseBehavior::new(
         [],
         [],
         [],

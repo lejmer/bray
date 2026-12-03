@@ -1,13 +1,13 @@
-use bray_symbols::{IdMap, SemanticValue};
+use bray_symbols::SemanticValue;
 use std::sync::Arc;
 
 use super::mapping::RecordMaps;
 use super::model::{RecordSet, SelectedRecords};
-use crate::{InterfaceIds, InterfaceValidationError};
+use crate::InterfaceValidationError;
 use crate::semantic::model::{
     InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId,
     InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceGenericArgument, InterfaceSemantics, InterfaceType,
-    InterfaceTypeId,
+    InterfaceTypeId, Renumber, RenumberIds,
 };
 
 /// Remaps a template's selected values and keeps the slot maps its decoder reads through.
@@ -106,35 +106,14 @@ pub(super) fn remap_selected_records(
     let dependency_contracts = records
         .dependency_contracts
         .into_values()
-        .map(|contract| remap_dependency_contract(contract, &maps))
+        .map(|contract| contract.map_ids(&mut Renumber(&maps)))
         .collect::<Result<Vec<_>, InterfaceValidationError>>()?;
 
     let constraints = records
         .constraints
         .into_values()
         .map(|mut constraint| {
-            match &mut constraint.kind {
-                crate::InterfaceConstraintKind::Predicate(predicate) => {
-                    predicate.dependency_contract =
-                        maps.dependency_contract_id(predicate.dependency_contract)?;
-
-                    predicate.condition = predicate
-                        .condition
-                        .map(|term| maps.constant_term_id(term))
-                        .transpose()?;
-                }
-                crate::InterfaceConstraintKind::TraitSatisfaction {
-                    subject,
-                    application,
-                } => {
-                    *subject = maps.type_id(*subject)?;
-                    *application = maps.trait_application_id(*application)?;
-                }
-                crate::InterfaceConstraintKind::TypeEquality { left, right } => {
-                    *left = maps.type_id(*left)?;
-                    *right = maps.type_id(*right)?;
-                }
-            }
+            constraint.constraint = constraint.constraint.map_ids(&mut Renumber(&maps))?;
 
             Ok(constraint)
         })
@@ -162,7 +141,7 @@ pub(super) fn remap_selected_records(
         .callable_contracts
         .into_values()
         .map(|mut contract| {
-            remap_callable_contract(&mut contract, &maps)?;
+            contract.contract = contract.contract.map_ids(&mut Renumber(&maps))?;
 
             Ok(contract)
         })
@@ -305,83 +284,6 @@ fn remap_support_entity(
     })
 }
 
-fn remap_dependency_contract(
-    mut contract: crate::InterfaceDependencyContract,
-    maps: &RecordMaps,
-) -> Result<crate::InterfaceDependencyContract, InterfaceValidationError> {
-    remap_set(&mut contract.requirements, maps)?;
-    remap_set(&mut contract.synchronous_cleanup, maps)?;
-    remap_set(&mut contract.captured_values, maps)?;
-    remap_set(&mut contract.effects, maps)?;
-
-    if let Some(rows) = &mut contract.failure_outcomes {
-        remap_set(rows, maps)?;
-    }
-
-    Ok(contract)
-}
-
-fn remap_callable_contract(
-    contract: &mut crate::InterfaceCallableContract,
-    maps: &RecordMaps,
-) -> Result<(), InterfaceValidationError> {
-    for clauses in [
-        &mut contract.invocation_preconditions,
-        &mut contract.static_constraints,
-        &mut contract.normal_completion_postconditions,
-    ] {
-        for clause in Arc::make_mut(clauses) {
-            match &mut clause.value {
-                crate::InterfaceCallableContractClauseValue::Predicate(predicate) => {
-                    predicate.dependency_contract =
-                        maps.dependency_contract_id(predicate.dependency_contract)?;
-
-                    predicate.condition = predicate
-                        .condition
-                        .map(|term| maps.constant_term_id(term))
-                        .transpose()?;
-                }
-                crate::InterfaceCallableContractClauseValue::TraitSatisfaction {
-                    subject,
-                    application,
-                } => {
-                    *subject = maps.type_id(*subject)?;
-                    *application = maps.trait_application_id(*application)?;
-                }
-            }
-        }
-    }
-
-    for behavior in std::iter::once(&mut contract.invocation_behavior)
-        .chain(contract.deferred_execution_behavior.iter_mut())
-    {
-        remap_behavior(behavior, maps)?;
-    }
-
-    contract.execution_contract = contract.execution_contract.try_map(
-        &mut (),
-        |(), term| maps.constant_term_id(term),
-        |(), target| {
-            use bray_symbols::CallableExecutionTarget;
-
-            Ok(match target {
-                CallableExecutionTarget::Callable(callable) => {
-                    CallableExecutionTarget::Callable(maps.callable_instance_id(callable)?)
-                }
-                CallableExecutionTarget::Requirement { callable, requirement: (subject, application) } => {
-                    CallableExecutionTarget::Requirement {
-                        callable: maps.callable_instance_id(callable)?,
-                        requirement: (maps.type_id(subject)?, maps.trait_application_id(application)?),
-                    }
-                }
-                CallableExecutionTarget::Indirect(ty) => CallableExecutionTarget::Indirect(maps.type_id(ty)?),
-            })
-        },
-    )?;
-
-    Ok(())
-}
-
 fn remap_type(ty: &mut InterfaceType, maps: &RecordMaps) -> Result<(), InterfaceValidationError> {
     match ty {
         InterfaceType::Named { substitution, .. } => {
@@ -419,8 +321,7 @@ fn remap_type(ty: &mut InterfaceType, maps: &RecordMaps) -> Result<(), Interface
         InterfaceType::Callable {
             parameters,
             result,
-            invocation_behavior,
-            deferred_execution_behavior,
+            phase_behaviors,
             ..
         } => {
             for parameter in Arc::make_mut(parameters) {
@@ -429,65 +330,10 @@ fn remap_type(ty: &mut InterfaceType, maps: &RecordMaps) -> Result<(), Interface
 
             *result = maps.type_id(*result)?;
 
-            remap_behavior(Arc::make_mut(invocation_behavior), maps)?;
-
-            if let Some(behavior) = deferred_execution_behavior {
-                remap_behavior(Arc::make_mut(behavior), maps)?;
-            }
+            *phase_behaviors = phase_behaviors.map_ids(&mut Renumber(maps))?;
         }
         InterfaceType::TypeParameter(_) | InterfaceType::ContextualSelf(_) => {}
     }
-
-    Ok(())
-}
-
-fn remap_behavior(
-    behavior: &mut crate::InterfaceCallablePhaseBehavior,
-    maps: &RecordMaps,
-) -> Result<(), InterfaceValidationError> {
-    behavior.receiver_cleanup = bray_base::sorted_unique_shared_slice(
-        behavior
-            .receiver_cleanup
-            .iter()
-            .map(|ty| maps.type_id(*ty))
-            .collect::<Result<Vec<_>, _>>()?,
-    );
-
-    for predicates in [
-        &mut behavior.predicate_requirements,
-        &mut behavior.predicate_guarantees,
-    ] {
-        for predicate in Arc::make_mut(predicates) {
-            predicate.dependency_contract =
-                maps.dependency_contract_id(predicate.dependency_contract)?;
-
-            predicate.condition = predicate
-                .condition
-                .map(|term| maps.constant_term_id(term))
-                .transpose()?;
-        }
-    }
-
-    behavior.execution_domains = behavior
-        .execution_domains
-        .iter()
-        .map(|domain| {
-            domain.try_map(|mut predicate| {
-                predicate.dependency_contract =
-                    maps.dependency_contract_id(predicate.dependency_contract)?;
-
-                predicate.condition = predicate
-                    .condition
-                    .map(|term| maps.constant_term_id(term))
-                    .transpose()?;
-
-                Ok::<_, InterfaceValidationError>(predicate)
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?
-        .into();
-
-    behavior.dependency_contract = maps.dependency_contract_id(behavior.dependency_contract)?;
 
     Ok(())
 }
@@ -627,16 +473,6 @@ fn remap_constant_term(
         | InterfaceConstantTerm::Parameter(_)
         | InterfaceConstantTerm::TargetProperty(_) => {}
     }
-
-    Ok(())
-}
-
-/// Renumbers a selected set and restores its order in the selected graph.
-fn remap_set<T: SemanticValue<InterfaceIds, Mapped<InterfaceIds> = T>>(
-    values: &mut Arc<[T]>,
-    mut maps: &RecordMaps,
-) -> Result<(), InterfaceValidationError> {
-    *values = maps.set(values)?;
 
     Ok(())
 }

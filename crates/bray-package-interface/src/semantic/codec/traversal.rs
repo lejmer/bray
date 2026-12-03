@@ -1,4 +1,5 @@
 use std::convert::Infallible;
+use std::sync::Arc;
 
 use bray_symbols::{SemanticDecoder, SemanticFamily, SemanticValue, SemanticVisitor};
 
@@ -6,6 +7,7 @@ use super::common::{
     SemanticDecodeContext, invalid_discriminant, invalid_value, read_count, read_string,
     read_symbol_reference, read_u32, write_count, write_string, write_symbol_reference,
 };
+use crate::validation::is_strictly_sorted;
 use crate::wire::{WireEncoder, WireReader};
 use crate::{
     InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceGenericSubstitutionId,
@@ -30,15 +32,6 @@ pub(super) fn encode_values<T: SemanticValue<Ids>>(encoder: &mut WireEncoder, va
     }
 }
 
-/// Writes a sequence of semantic values that may be absent.
-pub(super) fn encode_optional_values<T: SemanticValue<Ids>>(encoder: &mut WireEncoder, values: Option<&[T]>) {
-    encoder.write_u32(u32::from(values.is_some()));
-
-    if let Some(values) = values {
-        encode_values(encoder, values);
-    }
-}
-
 /// Reads one semantic value written by [`encode_value`].
 pub(super) fn decode_value<T: SemanticValue<Ids>>(
     reader: &mut WireReader<'_>,
@@ -57,24 +50,12 @@ pub(super) fn decode_values<T: SemanticValue<Ids>>(
     WireValueDecoder { reader, limits, context, depth: 0, family: None }.sequence(|decoder| decoder.value())
 }
 
-/// Reads a sequence written by [`encode_optional_values`].
-pub(super) fn decode_optional_values<T: SemanticValue<Ids>>(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<Option<Vec<T>>, InterfaceValidationError> {
-    match read_u32(reader)? {
-        0 => Ok(None),
-        1 => decode_values(reader, limits, context).map(Some),
-        raw => Err(invalid_discriminant(family_field(T::FAMILY, InterfaceValidationField::Discriminant), raw)),
-    }
-}
-
 /// Returns the field that reports a failure inside a value of `family`.
 fn family_field(family: Option<SemanticFamily>, fallback: InterfaceValidationField) -> InterfaceValidationField {
     match family {
         Some(SemanticFamily::Dependency) => InterfaceValidationField::Dependency,
         Some(SemanticFamily::Constant) => InterfaceValidationField::Constant,
+        Some(SemanticFamily::Declaration) => InterfaceValidationField::Declaration,
         None => fallback,
     }
 }
@@ -112,6 +93,14 @@ impl SemanticVisitor<Ids> for WireValueEncoder<'_> {
         self.word(id.raw())
     }
 
+    fn trait_application(&mut self, id: &InterfaceTraitApplicationId) -> Result<(), Self::Error> {
+        self.word(id.raw())
+    }
+
+    fn dependency_contract(&mut self, id: &crate::InterfaceDependencyContractId) -> Result<(), Self::Error> {
+        self.word(id.raw())
+    }
+
     fn callable_instance(&mut self, id: &InterfaceCallableInstanceId) -> Result<(), Infallible> {
         self.word(id.raw())
     }
@@ -132,8 +121,10 @@ impl SemanticVisitor<Ids> for WireValueEncoder<'_> {
         self.word(application.raw())
     }
 
-    fn static_declaration(&mut self, id: &InterfaceSymbolReference) -> Result<(), Infallible> {
-        self.symbol(id)
+    fn symbol<S: bray_symbols::SemanticSymbol>(&mut self, id: &InterfaceSymbolReference) -> Result<(), Infallible> {
+        write_symbol_reference(self.0, id);
+
+        Ok(())
     }
 
     fn static_reference(&mut self, id: &InterfaceStaticReference) -> Result<(), Infallible> {
@@ -144,34 +135,6 @@ impl SemanticVisitor<Ids> for WireValueEncoder<'_> {
 
     fn static_selection(&mut self, id: &InterfaceStaticReference) -> Result<(), Infallible> {
         self.static_reference(id)
-    }
-
-    fn struct_field(&mut self, id: &InterfaceSymbolReference) -> Result<(), Infallible> {
-        self.symbol(id)
-    }
-
-    fn union_payload_field(&mut self, id: &InterfaceSymbolReference) -> Result<(), Infallible> {
-        self.symbol(id)
-    }
-
-    fn union_variant(&mut self, id: &InterfaceSymbolReference) -> Result<(), Infallible> {
-        self.symbol(id)
-    }
-
-    fn default_provider(&mut self, id: &InterfaceSymbolReference) -> Result<(), Infallible> {
-        self.symbol(id)
-    }
-
-    fn self_context(&mut self, id: &InterfaceSymbolReference) -> Result<(), Infallible> {
-        self.symbol(id)
-    }
-}
-
-impl WireValueEncoder<'_> {
-    fn symbol(&mut self, reference: &InterfaceSymbolReference) -> Result<(), Infallible> {
-        write_symbol_reference(self.0, reference);
-
-        Ok(())
     }
 }
 
@@ -231,6 +194,14 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
         self.word().map(InterfaceGenericSubstitutionId::new)
     }
 
+    fn trait_application(&mut self) -> Result<InterfaceTraitApplicationId, InterfaceValidationError> {
+        self.word().map(InterfaceTraitApplicationId::new)
+    }
+
+    fn dependency_contract(&mut self) -> Result<crate::InterfaceDependencyContractId, InterfaceValidationError> {
+        self.word().map(crate::InterfaceDependencyContractId::new)
+    }
+
     fn callable_instance(&mut self) -> Result<InterfaceCallableInstanceId, InterfaceValidationError> {
         self.word().map(InterfaceCallableInstanceId::new)
     }
@@ -247,8 +218,8 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
         Ok((self.ty()?, InterfaceTraitApplicationId::new(self.word()?)))
     }
 
-    fn static_declaration(&mut self) -> Result<InterfaceSymbolReference, InterfaceValidationError> {
-        self.symbol()
+    fn symbol<S: bray_symbols::SemanticSymbol>(&mut self) -> Result<InterfaceSymbolReference, InterfaceValidationError> {
+        read_symbol_reference(self.reader, self.context)
     }
 
     fn static_reference(&mut self) -> Result<InterfaceStaticReference, InterfaceValidationError> {
@@ -259,24 +230,14 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
         self.static_reference()
     }
 
-    fn struct_field(&mut self) -> Result<InterfaceSymbolReference, InterfaceValidationError> {
-        self.symbol()
-    }
+    fn set<T: SemanticValue<Ids>>(&mut self) -> Result<Arc<[T]>, InterfaceValidationError> {
+        let items = self.sequence(|decoder| decoder.value())?;
 
-    fn union_payload_field(&mut self) -> Result<InterfaceSymbolReference, InterfaceValidationError> {
-        self.symbol()
-    }
+        if !is_strictly_sorted(&items) {
+            return Err(self.invalid());
+        }
 
-    fn union_variant(&mut self) -> Result<InterfaceSymbolReference, InterfaceValidationError> {
-        self.symbol()
-    }
-
-    fn default_provider(&mut self) -> Result<InterfaceSymbolReference, InterfaceValidationError> {
-        self.symbol()
-    }
-
-    fn self_context(&mut self) -> Result<InterfaceSymbolReference, InterfaceValidationError> {
-        self.symbol()
+        Ok(items.into())
     }
 
     fn value<T: SemanticValue<Ids>>(&mut self) -> Result<T, InterfaceValidationError> {
@@ -294,12 +255,6 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
         (self.depth, self.family) = (depth, family);
 
         value
-    }
-}
-
-impl WireValueDecoder<'_, '_> {
-    fn symbol(&mut self) -> Result<InterfaceSymbolReference, InterfaceValidationError> {
-        read_symbol_reference(self.reader, self.context)
     }
 }
 
@@ -594,19 +549,139 @@ mod tests {
         assert_eq!(words(&Requirement::SynchronousCleanup(ty)), [1, 1]);
     }
 
+    /// The callable contract family's tags, pinned for the same reason.
+    #[test]
+    fn every_contract_variant_keeps_its_wire_tag() {
+        use bray_symbols::{
+            CallableContractClauseKind, CallableContractClauseValue, CallableExecutionObligation,
+            CallableExecutionOrigin, CallableExecutionTarget, CheckedConstraintKind,
+            CurrentRunCancellation, ExecutionProperty, PredicateDomain, PredicateSemanticSummary,
+        };
+
+        type Obligation = CallableExecutionObligation<SymbolOrdinal>;
+        type Constraint = CheckedConstraintKind<InterfaceIds>;
+        type Clause = CallableContractClauseValue<InterfaceIds>;
+        type Target = CallableExecutionTarget<InterfaceIds>;
+
+        let ty = InterfaceTypeId::new(1);
+        let application = InterfaceTraitApplicationId::new(2);
+        let callable = InterfaceCallableInstanceId::new(3);
+        let predicate = PredicateSemanticSummary::new(crate::InterfaceDependencyContractId::new(4));
+        let ordinal = SymbolOrdinal::new(5);
+        let tags = |values: Vec<Vec<u32>>| values.iter().map(|words| words[0]).collect::<Vec<_>>();
+
+        assert_eq!(tags([ExecutionProperty::Pure, ExecutionProperty::Total].iter().map(words).collect()), [1, 2]);
+
+        assert_eq!(tags([
+            PredicateDomain::Value,
+            PredicateDomain::Trusted,
+            PredicateDomain::Execution,
+        ].iter().map(words).collect()), [1, 2, 3]);
+
+        assert_eq!(tags([
+            CallableContractClauseKind::Requires,
+            CallableContractClauseKind::Ensures,
+            CallableContractClauseKind::Static,
+        ].iter().map(words).collect()), [1, 2, 3]);
+
+        assert_eq!(tags([
+            Clause::Predicate(predicate),
+            Clause::TraitSatisfaction { subject: ty, application },
+        ].iter().map(words).collect()), [1, 2]);
+
+        assert_eq!(tags([
+            Constraint::Predicate(predicate),
+            Constraint::TraitSatisfaction { subject: ty, application },
+            Constraint::TypeEquality { left: ty, right: ty },
+        ].iter().map(words).collect()), [1, 2, 3]);
+
+        assert_eq!(tags([
+            CurrentRunCancellation::NotEntered,
+            CurrentRunCancellation::MayEnter,
+        ].iter().map(words).collect()), [1, 2]);
+
+        assert_eq!(tags([
+            Obligation::Property(ExecutionProperty::Pure, None),
+            Obligation::Observation,
+            Obligation::Termination,
+            Obligation::FiniteIteration,
+            Obligation::Postcondition(ordinal),
+        ].iter().map(words).collect()), [1, 2, 3, 4, 5]);
+
+        assert_eq!(tags([
+            CallableExecutionOrigin::CheckedBody,
+            CallableExecutionOrigin::ForeignAssertion,
+            CallableExecutionOrigin::Requirement,
+            CallableExecutionOrigin::CompilerIntrinsic,
+        ].iter().map(words).collect()), [1, 2, 3, 4]);
+
+        assert_eq!(tags([
+            Target::Callable(callable),
+            Target::Requirement { callable, requirement: (ty, application) },
+            Target::Indirect(ty),
+        ].iter().map(words).collect()), [1, 2, 3]);
+    }
+
+    #[test]
+    fn inconsistent_callable_contracts_are_rejected() {
+        use bray_symbols::{
+            CallableContractClause, CallableContractClauseKind, CallableContractSet, CallablePhaseBehavior,
+            PredicateSemanticSummary,
+        };
+
+        let dependency = crate::InterfaceDependencyContractId::new(4);
+
+        let clause = CallableContractClause::new(
+            SymbolOrdinal::new(0),
+            CallableContractClauseKind::Requires,
+            PredicateSemanticSummary::new(dependency),
+        );
+
+        let contract = CallableContractSet::new([clause], CallablePhaseBehavior::empty(dependency), None);
+        let valid = words(&contract);
+
+        let decode = |words: &[u32]| {
+            let bytes = words.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<_>>();
+            let limits = InterfaceValidationLimits::default();
+
+            super::decode_value::<CallableContractSet<InterfaceIds>>(
+                &mut WireReader::new(&bytes),
+                limits,
+                &mut SemanticDecodeContext::new(limits),
+            )
+        };
+
+        assert_eq!(decode(&valid), Ok(contract));
+
+        // No execution domains or evidence, then one clause of ordinal, kind, tag and predicate.
+        assert_eq!(valid[..7], [0, 0, 1, 0, 1, 1, 4]);
+
+        let malformed = Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency));
+
+        for (word, value) in [
+            // A postcondition among the preconditions.
+            (4, 2),
+            // A clause whose predicate the invocation phase does not retain.
+            (6, 5),
+        ] {
+            let mut words = valid.clone();
+
+            words[word] = value;
+
+            assert_eq!(decode(&words), malformed);
+        }
+    }
+
     /// The contract outcome family's tags, pinned for the same reason.
     #[test]
     fn every_outcome_variant_keeps_its_wire_tag() {
         use bray_symbols::{
             CapturedValueOperation, CapturedValueTemplate, DependencyBorrowRelation, DependencyFailureKind,
-            DependencyMutationKind, DependencyOwnedResult, DependencyOwnedTransfer, DependencyReferenceKind,
-            DependencyReferenceProvenance,
+            DependencyMutationKind, DependencyOwnedResult, DependencyOwnedTransfer,
+            DependencyReferenceKind, DependencyReferenceProvenance,
         };
 
-        type Projection = DependencyProjection<InterfaceIds>;
-
-        type Template = CapturedValueTemplate<InterfaceConstantTermId, Projection, InterfaceStaticReference,
-            crate::InterfaceCapturedCallable, InterfaceSymbolReference>;
+        type Template = <CapturedValueTemplate as bray_symbols::SemanticValue<bray_symbols::SymbolIds>>::Mapped<InterfaceIds>;
 
         type Effect = crate::InterfaceStorageEffect;
         type Mutation = DependencyMutationKind<InterfaceTypeId>;

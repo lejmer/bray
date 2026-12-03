@@ -216,15 +216,7 @@ impl<'binding_context, 'compilation> StructuralValueEncoder<'binding_context, 'c
                 self.callable_trust(callable.trust());
                 self.callable_abi(callable.abi());
 
-                self.callable_phase_behavior(callable.phase_behaviors().invocation())?;
-
-                match callable.phase_behaviors().deferred_execution() {
-                    Some(behavior) => {
-                        self.tag(1);
-                        self.callable_phase_behavior(behavior)?;
-                    }
-                    None => self.tag(0),
-                }
+                self.value(callable.phase_behaviors())?;
             }
         }
 
@@ -992,40 +984,23 @@ mod tests {
             let mut identities = Vec::new();
 
             for reversed in [false, true] {
-                let mut domains = [false, true]
-                    .into_iter()
-                    .map(|flag| bray_symbols::CallableExecutionDomain {
-                        ordinal: bray_symbols::SymbolOrdinal::new(0),
-                        entry: [bray_symbols::PredicateSemanticSummary::new(dependency)
-                            .with_condition(
-                                Some(terms[&flag]),
-                                bray_symbols::PredicateDomain::Value,
-                            )]
-                        .into(),
-                        properties: [if flag {
-                            ExecutionProperty::Pure
-                        } else {
-                            ExecutionProperty::Total
-                        }]
-                        .into(),
-                        postconditions: Default::default(),
-                    })
-                    .collect::<Vec<_>>();
+                let mut promises = [false, true].map(|flag| {
+                    let entry = bray_symbols::PredicateSemanticSummary::new(dependency)
+                        .with_condition(Some(terms[&flag]), bray_symbols::PredicateDomain::Value);
+
+                    let property = if flag { ExecutionProperty::Pure } else { ExecutionProperty::Total };
+
+                    bray_symbols::CallableExecutionPromise::new([entry], [property])
+                });
 
                 if reversed {
-                    domains.reverse();
-                }
-
-                for (index, domain) in domains.iter_mut().enumerate() {
-                    domain.ordinal = bray_symbols::SymbolOrdinal::new(
-                        u32::try_from(index).expect("fixture ordinal"),
-                    );
+                    promises.reverse();
                 }
 
                 let dependencies = CallableDependencyContracts::synchronous(dependency);
 
                 let phases =
-                    CallablePhaseBehaviors::empty(dependencies).with_execution_domains(domains);
+                    CallablePhaseBehaviors::empty(dependencies).with_execution_promises(promises);
 
                 let ty = values
                     .intern_type(TypeData::Callable(

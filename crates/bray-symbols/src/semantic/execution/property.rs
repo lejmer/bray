@@ -1,9 +1,13 @@
+use bray_symbols_derive::SemanticValue;
+
 /// An independent property of ordinary callable execution.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum ExecutionProperty {
     /// Execution has no runtime effects, including cleanup effects.
+    #[semantic(tag = 1)]
     Pure,
     /// Execution and cleanup terminate normally on valid inputs.
+    #[semantic(tag = 2)]
     Total,
 }
 

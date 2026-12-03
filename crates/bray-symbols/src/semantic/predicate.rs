@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use bray_base::shared_slice;
+use bray_symbols_derive::SemanticValue;
 
 use crate::{
-    DependencyContractTemplateId, GenericOwnerId, GenericSubstitutionId,
-    ImplementationRequirementKey, SymbolOrdinal, TraitApplicationId, TrustedCapabilitySymbolId,
-    TypeId,
+    GenericOwnerId, GenericSubstitutionId, ImplementationRequirementKey, SemanticIds, SymbolIds,
+    SymbolOrdinal, TrustedCapabilitySymbolId,
 };
 
 /// The result of attempting to prove one semantic predicate.
@@ -61,29 +61,33 @@ impl GenericConstraintObligationKey {
 }
 
 /// The checking authority of a predicate, established with its semantic meaning.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Declaration)]
 pub enum PredicateDomain {
     /// An ordinary value condition that can require a runtime check.
+    #[semantic(tag = 1)]
     Value,
     /// A trusted obligation requiring caller evidence.
+    #[semantic(tag = 2)]
     Trusted,
     /// A compiler-provided execution-context obligation.
+    #[semantic(tag = 3)]
     Execution,
 }
 
 /// A checked source-independent semantic predicate summary.
 ///
 /// The full source-shaped checked expression remains owned by `bray-bound-tree`.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct PredicateSemanticSummary {
-    dependency_contract: DependencyContractTemplateId,
-    condition: Option<crate::ConstantTermId>,
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct PredicateSemanticSummary<I: SemanticIds = SymbolIds> {
+    dependency_contract: I::DependencyContract,
+    condition: Option<I::ConstantTerm>,
     domain: PredicateDomain,
 }
 
-impl PredicateSemanticSummary {
+impl<I: SemanticIds> PredicateSemanticSummary<I> {
     /// Creates a checked predicate summary.
-    pub const fn new(dependency_contract: DependencyContractTemplateId) -> Self {
+    pub const fn new(dependency_contract: I::DependencyContract) -> Self {
         Self {
             dependency_contract,
             condition: None,
@@ -94,7 +98,7 @@ impl PredicateSemanticSummary {
     /// Retains checked predicate meaning and its checking domain.
     pub const fn with_condition(
         mut self,
-        condition: Option<crate::ConstantTermId>,
+        condition: Option<I::ConstantTerm>,
         domain: PredicateDomain,
     ) -> Self {
         self.condition = condition;
@@ -103,6 +107,33 @@ impl PredicateSemanticSummary {
         self
     }
 
+    /// Returns bounded predicate meaning in receiver-first callable argument order.
+    pub const fn condition(self) -> Option<I::ConstantTerm> {
+        self.condition
+    }
+
+    /// Returns the established checking authority.
+    pub const fn domain(self) -> PredicateDomain {
+        self.domain
+    }
+
+    /// Whether satisfying this predicate requires trusted caller evidence.
+    pub const fn is_trusted(self) -> bool {
+        matches!(self.domain, PredicateDomain::Trusted)
+    }
+
+    /// Whether an unproved requirement needs runtime evaluation.
+    pub const fn requires_runtime_check(self) -> bool {
+        matches!(self.domain, PredicateDomain::Value)
+    }
+
+    /// Returns the portable dependencies of the predicate expression.
+    pub const fn dependency_contract(self) -> I::DependencyContract {
+        self.dependency_contract
+    }
+}
+
+impl PredicateSemanticSummary {
     /// Returns a direct execution-lane requirement that ordinary body-effect inference can propagate.
     pub fn execution_requirement(
         self,
@@ -131,64 +162,43 @@ impl PredicateSemanticSummary {
             }
         }
     }
-
-    /// Returns bounded predicate meaning in receiver-first callable argument order.
-    pub const fn condition(self) -> Option<crate::ConstantTermId> {
-        self.condition
-    }
-
-    /// Returns the established checking authority.
-    pub const fn domain(self) -> PredicateDomain {
-        self.domain
-    }
-
-    /// Whether satisfying this predicate requires trusted caller evidence.
-    pub const fn is_trusted(self) -> bool {
-        matches!(self.domain, PredicateDomain::Trusted)
-    }
-
-    /// Whether an unproved requirement needs runtime evaluation.
-    pub const fn requires_runtime_check(self) -> bool {
-        matches!(self.domain, PredicateDomain::Value)
-    }
-
-    /// Returns the portable dependencies of the predicate expression.
-    pub const fn dependency_contract(self) -> DependencyContractTemplateId {
-        self.dependency_contract
-    }
 }
 
 /// Source-independent meaning of one checked generic constraint.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum CheckedConstraintKind {
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum CheckedConstraintKind<I: SemanticIds = SymbolIds> {
     /// A constant predicate that must evaluate to true.
-    Predicate(PredicateSemanticSummary),
+    #[semantic(tag = 1)]
+    Predicate(PredicateSemanticSummary<I>),
     /// A subject type that must satisfy an exact applied trait.
+    #[semantic(tag = 2)]
     TraitSatisfaction {
         /// The implementation-eligible subject type.
-        subject: TypeId,
+        subject: I::Ty,
         /// The required applied trait.
-        application: TraitApplicationId,
+        application: I::TraitApplication,
     },
     /// Two type expressions that must resolve to the same semantic type.
+    #[semantic(tag = 3)]
     TypeEquality {
         /// The left type.
-        left: TypeId,
+        left: I::Ty,
         /// The right type.
-        right: TypeId,
+        right: I::Ty,
     },
 }
 
 /// One checked generic constraint in declaration order.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CheckedConstraint {
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Dependency)]
+pub struct CheckedConstraint<I: SemanticIds = SymbolIds> {
     ordinal: SymbolOrdinal,
-    kind: CheckedConstraintKind,
+    kind: CheckedConstraintKind<I>,
 }
 
-impl CheckedConstraint {
+impl<I: SemanticIds> CheckedConstraint<I> {
     /// Creates a checked generic constraint.
-    pub const fn new(ordinal: SymbolOrdinal, predicate: PredicateSemanticSummary) -> Self {
+    pub const fn new(ordinal: SymbolOrdinal, predicate: PredicateSemanticSummary<I>) -> Self {
         Self {
             ordinal,
             kind: CheckedConstraintKind::Predicate(predicate),
@@ -198,8 +208,8 @@ impl CheckedConstraint {
     /// Creates a checked trait-satisfaction constraint.
     pub const fn trait_satisfaction(
         ordinal: SymbolOrdinal,
-        subject: TypeId,
-        application: TraitApplicationId,
+        subject: I::Ty,
+        application: I::TraitApplication,
     ) -> Self {
         Self {
             ordinal,
@@ -211,7 +221,7 @@ impl CheckedConstraint {
     }
 
     /// Creates a checked type-equality constraint.
-    pub const fn type_equality(ordinal: SymbolOrdinal, left: TypeId, right: TypeId) -> Self {
+    pub const fn type_equality(ordinal: SymbolOrdinal, left: I::Ty, right: I::Ty) -> Self {
         Self {
             ordinal,
             kind: CheckedConstraintKind::TypeEquality { left, right },
@@ -224,12 +234,12 @@ impl CheckedConstraint {
     }
 
     /// Returns the checked predicate meaning.
-    pub const fn kind(self) -> CheckedConstraintKind {
+    pub const fn kind(self) -> CheckedConstraintKind<I> {
         self.kind
     }
 
     /// Returns predicate meaning when this is a constant predicate constraint.
-    pub const fn predicate(self) -> Option<PredicateSemanticSummary> {
+    pub const fn predicate(self) -> Option<PredicateSemanticSummary<I>> {
         match self.kind {
             CheckedConstraintKind::Predicate(predicate) => Some(predicate),
             CheckedConstraintKind::TraitSatisfaction { .. }
@@ -238,7 +248,7 @@ impl CheckedConstraint {
     }
 
     /// Returns the subject and application when this is a trait-satisfaction constraint.
-    pub const fn trait_satisfaction_requirement(self) -> Option<(TypeId, TraitApplicationId)> {
+    pub const fn trait_satisfaction_requirement(self) -> Option<(I::Ty, I::TraitApplication)> {
         match self.kind {
             CheckedConstraintKind::TraitSatisfaction {
                 subject,
@@ -251,7 +261,7 @@ impl CheckedConstraint {
     }
 
     /// Returns both sides when this is a type-equality constraint.
-    pub const fn type_equality_requirement(self) -> Option<(TypeId, TypeId)> {
+    pub const fn type_equality_requirement(self) -> Option<(I::Ty, I::Ty)> {
         match self.kind {
             CheckedConstraintKind::TypeEquality { left, right } => Some((left, right)),
             CheckedConstraintKind::Predicate(_)
@@ -323,44 +333,49 @@ impl GenericConstraintSet {
 }
 
 /// The semantic role of one checked callable contract predicate.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum CallableContractClauseKind {
     /// A precondition required at the call boundary.
+    #[semantic(tag = 1)]
     Requires,
     /// A postcondition established by successful completion.
+    #[semantic(tag = 2)]
     Ensures,
     /// A static predicate required while selecting or instantiating the callable.
+    #[semantic(tag = 3)]
     Static,
 }
 
 /// The checked meaning carried by one callable contract clause.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum CallableContractClauseValue {
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum CallableContractClauseValue<I: SemanticIds = SymbolIds> {
     /// A predicate expression checked in the clause's contract context.
-    Predicate(PredicateSemanticSummary),
+    #[semantic(tag = 1)]
+    Predicate(PredicateSemanticSummary<I>),
     /// A subject type that must satisfy an exact applied trait.
+    #[semantic(tag = 2)]
     TraitSatisfaction {
         /// The implementation-eligible subject type.
-        subject: TypeId,
+        subject: I::Ty,
         /// The required applied trait.
-        application: TraitApplicationId,
+        application: I::TraitApplication,
     },
 }
 
 /// One checked callable contract clause.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CallableContractClause {
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct CallableContractClause<I: SemanticIds = SymbolIds> {
     ordinal: SymbolOrdinal,
     kind: CallableContractClauseKind,
-    value: CallableContractClauseValue,
+    value: CallableContractClauseValue<I>,
 }
 
-impl CallableContractClause {
+impl<I: SemanticIds> CallableContractClause<I> {
     /// Creates one checked callable contract clause.
     pub const fn new(
         ordinal: SymbolOrdinal,
         kind: CallableContractClauseKind,
-        predicate: PredicateSemanticSummary,
+        predicate: PredicateSemanticSummary<I>,
     ) -> Self {
         Self {
             ordinal,
@@ -372,8 +387,8 @@ impl CallableContractClause {
     /// Creates one checked static trait-satisfaction constraint.
     pub const fn trait_satisfaction(
         ordinal: SymbolOrdinal,
-        subject: TypeId,
-        application: TraitApplicationId,
+        subject: I::Ty,
+        application: I::TraitApplication,
     ) -> Self {
         Self {
             ordinal,
@@ -396,12 +411,12 @@ impl CallableContractClause {
     }
 
     /// Returns the checked clause meaning.
-    pub const fn value(self) -> CallableContractClauseValue {
+    pub const fn value(self) -> CallableContractClauseValue<I> {
         self.value
     }
 
     /// Returns predicate meaning when this clause contains a predicate expression.
-    pub const fn predicate(self) -> Option<PredicateSemanticSummary> {
+    pub const fn predicate(self) -> Option<PredicateSemanticSummary<I>> {
         match self.value {
             CallableContractClauseValue::Predicate(predicate) => Some(predicate),
             CallableContractClauseValue::TraitSatisfaction { .. } => None,
@@ -409,7 +424,7 @@ impl CallableContractClause {
     }
 
     /// Returns the subject and application for a trait-satisfaction constraint.
-    pub const fn trait_satisfaction_requirement(self) -> Option<(TypeId, TraitApplicationId)> {
+    pub const fn trait_satisfaction_requirement(self) -> Option<(I::Ty, I::TraitApplication)> {
         match self.value {
             CallableContractClauseValue::TraitSatisfaction {
                 subject,
@@ -421,15 +436,15 @@ impl CallableContractClause {
 }
 
 /// One trusted capability named by a callable `uses` clause.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct TrustedCapabilityRequirement {
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct TrustedCapabilityRequirement<I: SemanticIds = SymbolIds> {
     ordinal: SymbolOrdinal,
-    capability: TrustedCapabilitySymbolId,
+    capability: I::Symbol<TrustedCapabilitySymbolId>,
 }
 
-impl TrustedCapabilityRequirement {
+impl<I: SemanticIds> TrustedCapabilityRequirement<I> {
     /// Creates a checked trusted-capability requirement.
-    pub const fn new(ordinal: SymbolOrdinal, capability: TrustedCapabilitySymbolId) -> Self {
+    pub const fn new(ordinal: SymbolOrdinal, capability: I::Symbol<TrustedCapabilitySymbolId>) -> Self {
         Self {
             ordinal,
             capability,
@@ -437,32 +452,33 @@ impl TrustedCapabilityRequirement {
     }
 
     /// Returns the stable declaration-order position within the owning capability list.
-    pub const fn ordinal(self) -> SymbolOrdinal {
+    pub const fn ordinal(&self) -> SymbolOrdinal {
         self.ordinal
     }
 
     /// Returns the exact resolved capability declaration.
-    pub const fn capability(self) -> TrustedCapabilitySymbolId {
-        self.capability
+    pub const fn capability(&self) -> &I::Symbol<TrustedCapabilitySymbolId> {
+        &self.capability
     }
 }
 
 /// Checked callable contracts, trusted obligations, and portable dependencies.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CallableContractSet {
-    execution_contract: super::ResolvedCallableExecutionContract,
-    invocation_preconditions: Arc<[CallableContractClause]>,
-    static_constraints: Arc<[CallableContractClause]>,
-    normal_completion_postconditions: Arc<[CallableContractClause]>,
-    phase_behaviors: super::CallablePhaseBehaviors,
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Dependency, check = is_consistent)]
+pub struct CallableContractSet<I: SemanticIds = SymbolIds> {
+    execution_contract: super::CallableExecutionContract<I>,
+    invocation_preconditions: Arc<[CallableContractClause<I>]>,
+    static_constraints: Arc<[CallableContractClause<I>]>,
+    normal_completion_postconditions: Arc<[CallableContractClause<I>]>,
+    phase_behaviors: super::CallablePhaseBehaviors<I>,
 }
 
-impl CallableContractSet {
+impl<I: SemanticIds> CallableContractSet<I> {
     /// Creates a checked callable contract with explicit invocation and completion phases.
     pub fn new(
-        clauses: impl IntoIterator<Item = CallableContractClause>,
-        invocation_behavior: super::CallablePhaseBehavior,
-        deferred_execution_behavior: Option<super::CallablePhaseBehavior>,
+        clauses: impl IntoIterator<Item = CallableContractClause<I>>,
+        invocation_behavior: super::CallablePhaseBehavior<I>,
+        deferred_execution_behavior: Option<super::CallablePhaseBehavior<I>>,
     ) -> Self {
         let mut invocation_preconditions = Vec::new();
         let mut static_constraints = Vec::new();
@@ -503,10 +519,40 @@ impl CallableContractSet {
         }
     }
 
+    /// Whether every clause has the role of its list and the phases retain exactly the declared predicates.
+    fn is_consistent(&self) -> bool {
+        let clauses = [
+            (&self.invocation_preconditions, CallableContractClauseKind::Requires),
+            (&self.static_constraints, CallableContractClauseKind::Static),
+            (&self.normal_completion_postconditions, CallableContractClauseKind::Ensures),
+        ];
+
+        let predicates = |clauses: &[CallableContractClause<I>]| {
+            clauses.iter().filter_map(|clause| clause.predicate()).collect::<Vec<_>>()
+        };
+
+        clauses.iter().all(|(clauses, kind)| clauses.iter().all(|clause| clause.kind == *kind))
+            && self.phase_behaviors
+                == self.phase_behaviors.clone().with_predicates(
+                    predicates(&self.invocation_preconditions),
+                    predicates(&self.normal_completion_postconditions),
+                )
+    }
+
+    /// Replaces the conditional execution promises of the phase that runs the callable body.
+    pub fn with_execution_promises(
+        mut self,
+        promises: impl IntoIterator<Item = super::CallableExecutionPromise<I>>,
+    ) -> Self {
+        self.phase_behaviors = self.phase_behaviors.with_execution_promises(promises);
+
+        self
+    }
+
     /// Attaches normalized execution domains and their checked evidence.
     pub fn with_execution_contract(
         mut self,
-        contract: super::ResolvedCallableExecutionContract,
+        contract: super::CallableExecutionContract<I>,
     ) -> Self {
         self.execution_contract = contract;
 
@@ -514,39 +560,39 @@ impl CallableContractSet {
     }
 
     /// Returns normalized execution domains and their checked evidence.
-    pub const fn execution_contract(&self) -> &super::ResolvedCallableExecutionContract {
+    pub const fn execution_contract(&self) -> &super::CallableExecutionContract<I> {
         &self.execution_contract
     }
 
     /// Returns preconditions checked before callable invocation.
-    pub fn invocation_preconditions(&self) -> &[CallableContractClause] {
+    pub fn invocation_preconditions(&self) -> &[CallableContractClause<I>] {
         &self.invocation_preconditions
     }
 
     /// Returns constraints checked while selecting or instantiating the callable.
-    pub fn static_constraints(&self) -> &[CallableContractClause] {
+    pub fn static_constraints(&self) -> &[CallableContractClause<I>] {
         &self.static_constraints
     }
 
     /// Returns postconditions established exclusively after normal completion.
-    pub fn normal_completion_postconditions(&self) -> &[CallableContractClause] {
+    pub fn normal_completion_postconditions(&self) -> &[CallableContractClause<I>] {
         &self.normal_completion_postconditions
     }
 
     /// Returns behavior incurred while invoking the callable.
-    pub fn invocation_behavior(&self) -> &super::CallablePhaseBehavior {
+    pub fn invocation_behavior(&self) -> &super::CallablePhaseBehavior<I> {
         self.phase_behaviors.invocation()
     }
 
     /// Returns behavior retained by an async future until direct await or task execution.
     ///
     /// Starting the future transfers this contract unchanged to the produced task.
-    pub fn deferred_execution_behavior(&self) -> Option<&super::CallablePhaseBehavior> {
+    pub fn deferred_execution_behavior(&self) -> Option<&super::CallablePhaseBehavior<I>> {
         self.phase_behaviors.deferred_execution()
     }
 
     /// Returns behavior for every callable execution phase.
-    pub const fn phase_behaviors(&self) -> &super::CallablePhaseBehaviors {
+    pub const fn phase_behaviors(&self) -> &super::CallablePhaseBehaviors<I> {
         &self.phase_behaviors
     }
 }
@@ -589,8 +635,8 @@ pub enum PredicateDefinitionState<T> {
 #[cfg(test)]
 mod tests {
     use super::{
-        CallableContractClause, CallableContractClauseKind, CallableContractSet,
-        GenericConstraintSet, PredicateDefinitionState, PredicateSemanticSummary, ProofOutcome,
+        CallableContractClause, CallableContractClauseKind, CallableContractSet, GenericConstraintSet,
+        PredicateDefinitionState, PredicateSemanticSummary, ProofOutcome,
     };
     use crate::{
         CallablePhaseBehavior, CurrentRunCancellation, DependencyContractTemplateData,
@@ -647,7 +693,7 @@ mod tests {
             panic!("empty dependency contract must be valid");
         };
 
-        let predicate = PredicateSemanticSummary::new(dependencies);
+        let predicate: PredicateSemanticSummary = PredicateSemanticSummary::new(dependencies);
 
         let behavior = CallablePhaseBehavior::new(
             [],
@@ -720,7 +766,7 @@ mod tests {
             super::PredicateDomain::Trusted,
             super::PredicateDomain::Execution,
         ] {
-            let predicate =
+            let predicate: PredicateSemanticSummary =
                 PredicateSemanticSummary::new(dependencies).with_condition(None, domain);
 
             for asynchronous in [false, true] {

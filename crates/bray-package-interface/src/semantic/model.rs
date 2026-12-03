@@ -25,22 +25,19 @@ pub use declaration::{
     InterfaceTypeRepresentation, InterfaceUnionStorageVariant, InterfaceUnionTag,
 };
 pub use dependency::{
-    InterfaceDependencyContract, InterfaceCapturedBinding, InterfaceCapturedCallable, InterfaceFailureOutcome, InterfaceNormalOutcome, InterfaceStorageEffect,
+    InterfaceDependencyContract, InterfaceFailureOutcome, InterfaceNormalOutcome, InterfaceStorageEffect,
 };
+pub(in crate::semantic) use id::{Renumber, RenumberIds};
 pub use id::{
     InterfaceCallableInstanceId, InterfaceCheckedTemplateId, InterfaceConstantTermId,
     InterfaceConstantValueId, InterfaceDependencyContractId, InterfaceGenericSubstitutionId,
     InterfaceIds, InterfaceImplementationInstanceId, InterfaceTraitApplicationId, InterfaceTypeId,
 };
 pub use record::{
-    InterfaceAbiDependency, InterfaceCallableContract, InterfaceCallableContractClause,
-    InterfaceCallableContractClauseValue, InterfaceCallableExecutionContract,
-    InterfaceCallablePhaseBehavior, InterfaceCoherenceRecord, InterfaceConstraint,
-    InterfaceConstraintKind, InterfaceImplementationRecord, InterfacePredicateSummary,
-    InterfaceRuntimeRequirement, InterfaceSemanticRecord, InterfaceSemanticRecordKind,
+    InterfaceAbiDependency, InterfaceCallableContract,         InterfaceCoherenceRecord, InterfaceConstraint,
+    InterfaceImplementationRecord,     InterfaceRuntimeRequirement, InterfaceSemanticRecord, InterfaceSemanticRecordKind,
     InterfaceSourceProvenance, InterfaceTargetPropertyDependency,
-    InterfaceTrustedCapabilityRequirement,
-};
+    };
 pub use support::{
     InterfaceImplementationReference, InterfaceSupportEntity, InterfaceSupportImplementation,
     InterfaceTemplateReference,

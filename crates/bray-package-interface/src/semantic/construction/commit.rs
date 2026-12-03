@@ -122,7 +122,7 @@ pub fn commit_interface_semantic_fragments(
     normalize_records(
         &mut base.constraints,
         InterfaceSemanticRecordKind::GenericConstraint,
-        |left, right| left.owner == right.owner && left.ordinal == right.ordinal,
+        |left, right| left.owner == right.owner && left.constraint.ordinal() == right.constraint.ordinal(),
         |record| &record.owner,
     )?;
 

@@ -141,8 +141,7 @@ pub(super) fn encode_type(encoder: &mut WireEncoder, ty: &InterfaceType) {
             constness,
             trust,
             abi,
-            invocation_behavior,
-            deferred_execution_behavior,
+            phase_behaviors,
         } => {
             encoder.write_u32(11);
 
@@ -161,15 +160,7 @@ pub(super) fn encode_type(encoder: &mut WireEncoder, ty: &InterfaceType) {
             encoder.write_u32((*constness).to_wire());
             encoder.write_u32((*trust).to_wire());
             encoder.write_u32((*abi).to_wire());
-            super::contract::encode_callable_behavior(encoder, invocation_behavior);
-
-            match deferred_execution_behavior {
-                Some(behavior) => {
-                    encoder.write_u32(1);
-                    super::contract::encode_callable_behavior(encoder, behavior);
-                }
-                None => encoder.write_u32(0),
-            }
+            super::super::traversal::encode_value(encoder, phase_behaviors);
         }
     }
 }

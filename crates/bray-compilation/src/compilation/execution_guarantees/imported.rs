@@ -8,8 +8,8 @@ use bray_checker::{
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CallableContractsQuery, CallableExecutionObligation, CallableExecutionOrigin,
-    CallableExecutionTarget, CallableInstanceData, ResolvedCallableExecutionContract,
+    CallableContractsQuery, CallableExecutionContract, CallableExecutionObligation,
+    CallableExecutionOrigin, CallableInstanceData,
     SymbolOrdinal, SymbolQueryRequest,
 };
 
@@ -64,7 +64,7 @@ impl Compilation {
         callable: CallableInstanceData,
         diagnostics: &mut DiagnosticBag,
         cancellation: &CancellationToken,
-    ) -> Result<ResolvedCallableExecutionContract, FactQueryError> {
+    ) -> Result<CallableExecutionContract, FactQueryError> {
         let context = self.binding_context(cancellation)?;
 
         let contract = context
@@ -77,36 +77,8 @@ impl Compilation {
 
         let values = self.semantic_value_store()?;
 
-        contract
-            .value()
-            .execution_contract()
-            .try_map(
-                &mut (),
-                |_, term| values.substitute_constant_term(term, callable.substitution()),
-                |_, target| match target {
-                    CallableExecutionTarget::Callable(target) => values
-                        .substitute_callable_instance(target, callable.substitution())
-                        .map(CallableExecutionTarget::Callable),
-                    CallableExecutionTarget::Requirement {
-                        callable: target,
-                        requirement,
-                    } => Ok(CallableExecutionTarget::Requirement {
-                        callable: values
-                            .substitute_callable_instance(target, callable.substitution())?,
-                        requirement: bray_symbols::ImplementationRequirementKey::new(
-                            values
-                                .substitute_type(requirement.subject(), callable.substitution())?,
-                            values.substitute_trait_application(
-                                requirement.trait_application(),
-                                callable.substitution(),
-                            )?,
-                        ),
-                    }),
-                    CallableExecutionTarget::Indirect(ty) => values
-                        .substitute_type(ty, callable.substitution())
-                        .map(CallableExecutionTarget::Indirect),
-                },
-            )
+        values
+            .substitute_value(contract.value().execution_contract(), callable.substitution())
             .map_err(FactQueryError::SemanticValueStore)
     }
 

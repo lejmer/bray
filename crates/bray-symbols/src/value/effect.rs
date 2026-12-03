@@ -178,6 +178,24 @@ impl<Effect: Ord + Clone> DependencyEffectOutcomes<Effect> {
     }
 }
 
+/// Only the possible effects belong to the value. The containing contract derives the effects of
+/// each completion channel from its outcomes.
+impl<I: crate::SemanticIds, Effect: crate::SemanticValue<I>> crate::SemanticValue<I> for DependencyEffectOutcomes<Effect> {
+    type Mapped<J: crate::SemanticIds> = DependencyEffectOutcomes<Effect::Mapped<J>>;
+
+    fn map_ids<J: crate::SemanticIds, M: crate::IdMap<I, J> + ?Sized>(&self, map: &mut M) -> Result<Self::Mapped<J>, M::Error> {
+        map.set(&self.possible).map(DependencyEffectOutcomes::from_envelope)
+    }
+
+    fn visit<V: crate::SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error> {
+        visitor.set(&self.possible)
+    }
+
+    fn decode<D: crate::SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error> {
+        decoder.set().map(Self::from_envelope)
+    }
+}
+
 impl<Effect> DependencyEffectOutcomes<Effect> {
     /// Transitions that may occur before any completion, including a failing prefix.
     pub fn possible(&self) -> &[Effect] { &self.possible }
@@ -651,7 +669,7 @@ mod tests {
 
     #[test]
     fn absent_summary_is_not_a_proof_of_no_mutation() {
-        let missing = super::super::DependencyContractTemplateData::new([]);
+        let missing = <super::super::DependencyContractTemplateData>::new([]);
         let unchanged = missing.clone().with_possible_effects([]);
 
         assert_eq!(

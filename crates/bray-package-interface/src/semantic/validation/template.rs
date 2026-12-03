@@ -153,11 +153,9 @@ pub(crate) fn validate_constraint_templates(
     semantics: &InterfaceSemantics,
 ) -> Result<(), InterfaceValidationError> {
     let constraints = semantics.constraints.iter().filter_map(|constraint| {
-        matches!(
-            constraint.kind,
-            crate::InterfaceConstraintKind::Predicate(_)
-        )
-        .then_some((&constraint.owner, constraint.ordinal))
+        let ordinal = constraint.constraint.ordinal();
+
+        constraint.constraint.predicate().map(|_| (&constraint.owner, ordinal))
     });
 
     let templates = semantics
@@ -422,11 +420,11 @@ fn validate_template(
 
     semantics.validate_captured_execution(result_dependencies, template.inputs().len(), surface)?;
 
-    for condition in result_dependencies.captured_values.iter().flat_map(|row| row.ownership.conditions()) {
+    for condition in result_dependencies.captured_values().iter().flat_map(|row| row.ownership.conditions()) {
         semantics.validate_execution_term(*condition, template.inputs().len(), true, surface)?;
     }
 
-    for transfer in result_dependencies.captured_values.iter().flat_map(|row| row.ownership.transfers()) {
+    for transfer in result_dependencies.captured_values().iter().flat_map(|row| row.ownership.transfers()) {
         semantics.validate_owned_transfer(transfer, template.inputs().len(), surface)?;
 
         semantics.validate_owned_preservation(
@@ -436,7 +434,7 @@ fn validate_template(
         )?;
     }
 
-    for carrier in result_dependencies.captured_values.iter().flat_map(|row| row.carriers.iter()) {
+    for carrier in result_dependencies.captured_values().iter().flat_map(|row| row.carriers.iter()) {
         semantics.validate_execution_term(
             carrier.guarantee(),
             template.inputs().len(),

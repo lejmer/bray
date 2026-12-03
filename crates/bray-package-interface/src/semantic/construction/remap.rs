@@ -1,17 +1,13 @@
 use std::sync::Arc;
 
+use bray_symbols::SemanticValue;
+
 use super::super::model::{
-    InterfaceCallableContract, InterfaceCallableContractClause,
-    InterfaceCallableContractClauseValue, InterfaceCallablePhaseBehavior, InterfaceConstraint,
-    InterfaceConstraintKind, InterfaceDeclarationTemplate, InterfacePredicateSummary,
-    InterfaceSemanticRecordKind, InterfaceSemantics,
+    InterfaceDeclarationTemplate, InterfaceSemanticRecordKind, InterfaceSemantics, Renumber,
+    RenumberIds,
 };
-use super::model::{
-    InterfaceSemanticCommitError, InterfaceSemanticIdRemap, InterfaceSemanticTableKind,
-};
-use super::template::{
-    offset, offset_support_entity, remap_checked_template, remap_support_entity,
-};
+use super::model::{InterfaceSemanticCommitError, InterfaceSemanticIdRemap, InterfaceSemanticTableKind};
+use super::template::{offset, offset_support_entity, remap_checked_template, remap_support_entity};
 use crate::InterfaceSymbolReference;
 
 pub(super) fn commit_fragment(
@@ -37,40 +33,40 @@ pub(super) fn commit_fragment(
     )?;
 
     for constraint in Arc::make_mut(&mut fragment.constraints) {
-        remap_constraint(constraint, remap)?;
+        constraint.constraint = constraint.constraint.map_ids(&mut Renumber(remap))?;
     }
 
     for contract in Arc::make_mut(&mut fragment.callable_contracts) {
-        remap_callable_contract(contract, remap)?;
+        contract.contract = contract.contract.map_ids(&mut Renumber(remap))?;
     }
 
     for signature in Arc::make_mut(&mut fragment.callable_signatures) {
-        signature.callable_type = remap.ty(signature.callable_type)?;
-        signature.result = remap.ty(signature.result)?;
-        signature.result_dependencies = remap.dependency_contract(signature.result_dependencies)?;
+        signature.callable_type = remap.type_id(signature.callable_type)?;
+        signature.result = remap.type_id(signature.result)?;
+        signature.result_dependencies = remap.dependency_contract_id(signature.result_dependencies)?;
 
         if let Some(receiver) = &mut signature.receiver {
-            receiver.ty = remap.ty(receiver.ty)?;
+            receiver.ty = remap.type_id(receiver.ty)?;
         }
     }
 
     for declared_type in Arc::make_mut(&mut fragment.declared_types) {
-        declared_type.ty = remap.ty(declared_type.ty)?;
+        declared_type.ty = remap.type_id(declared_type.ty)?;
     }
 
     for predicate in Arc::make_mut(&mut fragment.predicate_definitions) {
         predicate.condition = predicate
             .condition
-            .map(|term| remap.constant_term(term))
+            .map(|term| remap.constant_term_id(term))
             .transpose()?;
 
         for (_, _, ty) in Arc::make_mut(&mut predicate.parameters) {
-            *ty = remap.ty(*ty)?;
+            *ty = remap.type_id(*ty)?;
         }
     }
 
     for representation in Arc::make_mut(&mut fragment.type_representations) {
-        representation.try_map_types(|ty| remap.ty(ty))?;
+        representation.try_map_types(|ty| remap.type_id(ty))?;
     }
 
     fragment.checked_templates = fragment
@@ -153,148 +149,6 @@ fn unexpected_package_table(fragment: &InterfaceSemantics) -> Option<InterfaceSe
     .find_map(|(present, table)| present.then_some(table))
 }
 
-fn remap_constraint(
-    constraint: &mut InterfaceConstraint,
-    remap: &InterfaceSemanticIdRemap,
-) -> Result<(), InterfaceSemanticCommitError> {
-    match &mut constraint.kind {
-        InterfaceConstraintKind::Predicate(predicate) => remap_predicate(predicate, remap),
-        InterfaceConstraintKind::TraitSatisfaction {
-            subject,
-            application,
-        } => {
-            *subject = remap.ty(*subject)?;
-            *application = remap.trait_application(*application)?;
-
-            Ok(())
-        }
-        InterfaceConstraintKind::TypeEquality { left, right } => {
-            *left = remap.ty(*left)?;
-            *right = remap.ty(*right)?;
-
-            Ok(())
-        }
-    }
-}
-
-fn remap_callable_contract(
-    contract: &mut InterfaceCallableContract,
-    remap: &InterfaceSemanticIdRemap,
-) -> Result<(), InterfaceSemanticCommitError> {
-    for clause in Arc::make_mut(&mut contract.invocation_preconditions) {
-        remap_callable_clause(clause, remap)?;
-    }
-
-    for clause in Arc::make_mut(&mut contract.static_constraints) {
-        remap_callable_clause(clause, remap)?;
-    }
-
-    for clause in Arc::make_mut(&mut contract.normal_completion_postconditions) {
-        remap_callable_clause(clause, remap)?;
-    }
-
-    contract.execution_contract = contract.execution_contract.try_map(
-        &mut (),
-        |_, term| remap.constant_term(term),
-        |_, target| match target {
-            bray_symbols::CallableExecutionTarget::Callable(callable) => remap
-                .callable_instance(callable)
-                .map(bray_symbols::CallableExecutionTarget::Callable),
-            bray_symbols::CallableExecutionTarget::Requirement {
-                callable,
-                requirement: (subject, application),
-            } => Ok(bray_symbols::CallableExecutionTarget::Requirement {
-                callable: remap.callable_instance(callable)?,
-                requirement: (remap.ty(subject)?, remap.trait_application(application)?),
-            }),
-            bray_symbols::CallableExecutionTarget::Indirect(ty) => remap
-                .ty(ty)
-                .map(bray_symbols::CallableExecutionTarget::Indirect),
-        },
-    )?;
-
-    remap_callable_behavior(&mut contract.invocation_behavior, remap)?;
-
-    if let Some(behavior) = &mut contract.deferred_execution_behavior {
-        remap_callable_behavior(behavior, remap)?;
-    }
-
-    Ok(())
-}
-
-fn remap_callable_clause(
-    clause: &mut InterfaceCallableContractClause,
-    remap: &InterfaceSemanticIdRemap,
-) -> Result<(), InterfaceSemanticCommitError> {
-    match &mut clause.value {
-        InterfaceCallableContractClauseValue::Predicate(predicate) => {
-            remap_predicate(predicate, remap)
-        }
-        InterfaceCallableContractClauseValue::TraitSatisfaction {
-            subject,
-            application,
-        } => {
-            *subject = remap.ty(*subject)?;
-            *application = remap.trait_application(*application)?;
-
-            Ok(())
-        }
-    }
-}
-
-fn remap_callable_behavior(
-    behavior: &mut InterfaceCallablePhaseBehavior,
-    remap: &InterfaceSemanticIdRemap,
-) -> Result<(), InterfaceSemanticCommitError> {
-    for predicates in [
-        &mut behavior.predicate_requirements,
-        &mut behavior.predicate_guarantees,
-    ] {
-        for predicate in Arc::make_mut(predicates) {
-            remap_predicate(predicate, remap)?;
-        }
-    }
-
-    behavior.receiver_cleanup = bray_base::sorted_unique_shared_slice(
-        behavior
-            .receiver_cleanup
-            .iter()
-            .map(|ty| remap.ty(*ty))
-            .collect::<Result<Vec<_>, _>>()?,
-    );
-
-    behavior.execution_domains = behavior
-        .execution_domains
-        .iter()
-        .map(|domain| {
-            domain.try_map(|mut predicate| {
-                remap_predicate(&mut predicate, remap)?;
-
-                Ok::<_, InterfaceSemanticCommitError>(predicate)
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?
-        .into();
-
-    behavior.dependency_contract = remap.dependency_contract(behavior.dependency_contract)?;
-
-    Ok(())
-}
-
-fn remap_predicate(
-    predicate: &mut InterfacePredicateSummary,
-    remap: &InterfaceSemanticIdRemap,
-) -> Result<(), InterfaceSemanticCommitError> {
-    predicate.dependency_contract = remap.dependency_contract(predicate.dependency_contract)?;
-
-    predicate.condition = predicate
-        .condition
-        .map(|term| remap.constant_term(term))
-        .transpose()?;
-
-    Ok(())
-}
-
 pub(super) fn normalize_records<T>(
     records: &mut Arc<[T]>,
     kind: InterfaceSemanticRecordKind,
@@ -339,14 +193,17 @@ mod tests {
     use std::sync::Arc;
 
     use super::super::super::model::{
-        InterfaceDeclaredType, InterfaceSemanticRecordKind, InterfaceSemantics,
-        InterfaceSourceProvenance, InterfaceType, InterfaceTypeId,
+        InterfaceCallableContract, InterfaceConstantTerm, InterfaceConstantTermId,
+        InterfaceDeclaredType, InterfaceDependencyContract, InterfaceDependencyContractId,
+        InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSourceProvenance, InterfaceType,
+        InterfaceTypeId,
     };
     use super::super::commit::commit_interface_semantic_fragments;
-    use super::{
-        InterfaceSemanticCommitError, InterfaceSemanticIdRemap, InterfaceSemanticTableKind,
+    use super::{InterfaceSemanticCommitError, InterfaceSemanticIdRemap, InterfaceSemanticTableKind};
+    use bray_symbols::{
+        CallableContractClause, CallableContractClauseKind, CallableContractSet, CallablePhaseBehavior,
+        InterfaceSymbolId, PredicateDomain, PredicateSemanticSummary, SymbolOrdinal,
     };
-    use bray_symbols::InterfaceSymbolId;
 
     use crate::InterfaceSymbolReference;
 
@@ -380,6 +237,72 @@ mod tests {
                 .declared_types()
                 .iter()
                 .all(|declaration| declaration.ty() == InterfaceTypeId::new(0))
+        );
+    }
+
+    #[test]
+    fn renumbered_predicate_sets_follow_the_package_order() {
+        let empty_tuple = InterfaceConstantTerm::Tuple(Arc::new([]));
+        let empty_array = InterfaceConstantTerm::Array(Arc::new([]));
+        let dependency = InterfaceDependencyContractId::new(0);
+
+        let predicates = [0, 1].map(|term| {
+            PredicateSemanticSummary::new(dependency)
+                .with_condition(Some(InterfaceConstantTermId::new(term)), PredicateDomain::Value)
+        });
+
+        let clauses = predicates.iter().zip(0..).map(|(predicate, ordinal)| {
+            CallableContractClause::new(
+                SymbolOrdinal::new(ordinal),
+                CallableContractClauseKind::Requires,
+                *predicate,
+            )
+        });
+
+        let base = InterfaceSemantics::new().with_values(
+                [InterfaceDependencyContract::new([])],
+                [],
+                [],
+                [empty_tuple.clone(), empty_array.clone()],
+            );
+
+        let fragment = InterfaceSemantics::new()
+            .with_values(
+                [InterfaceDependencyContract::new([])],
+                [],
+                [],
+                [empty_array, empty_tuple],
+            )
+            .with_contracts(
+                [],
+                [InterfaceCallableContract::new(
+                    InterfaceSymbolReference::Local(InterfaceSymbolId::new(1)),
+                    CallableContractSet::new(
+                        clauses,
+                        CallablePhaseBehavior::empty(dependency),
+                        None,
+                    ),
+                )],
+            );
+
+        // The package lists the two terms in the opposite order.
+        let remap = InterfaceSemanticIdRemap::new().with_values(
+            [dependency],
+            [],
+            [],
+            [InterfaceConstantTermId::new(1), InterfaceConstantTermId::new(0)],
+        );
+
+        let semantics = commit_interface_semantic_fragments(base, [(fragment, remap)])
+            .unwrap_or_else(|error| panic!("fragment must commit: {error:?}"));
+
+        assert_eq!(
+            semantics.callable_contracts()[0]
+                .contract()
+                .phase_behaviors()
+                .invocation()
+                .predicate_requirements(),
+            predicates
         );
     }
 

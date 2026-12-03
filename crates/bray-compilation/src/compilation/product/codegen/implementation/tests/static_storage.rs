@@ -158,6 +158,49 @@ fn contextual_self_generic_statics_share_the_concrete_instance() {
 
 #[test]
 #[ignore = "tier:native"]
+fn generic_statics_resolve_the_contracts_of_callable_type_arguments() {
+    let (_, plan) = runtime_native_plan_for_product(
+        r#"
+            trusted module app;
+
+            trusted predicate ready<T>();
+
+            static VALUE<F>: u32 = 7;
+
+            func read<T>() -> u32
+            {
+                return VALUE<func() requires(trusted ready<T>())>;
+            }
+
+            func main() -> i32
+            {
+                if read<i32>() + read<u64>() != 14
+                {
+                    return 1;
+                }
+
+                return 0;
+            }
+        "#,
+        ProductKind::Executable,
+    );
+
+    let instances = plan
+        .mappings()
+        .iter()
+        .flat_map(bray_codegen::CodegenMappings::static_storages)
+        .map(|mapping| mapping.instance())
+        .collect::<BTreeSet<_>>();
+
+    assert_eq!(
+        instances.len(),
+        2,
+        "callable types with different contracts must select different storage"
+    );
+}
+
+#[test]
+#[ignore = "tier:native"]
 fn library_static_definition_survives_initializer_pruning() {
     let (backend, plan) = runtime_native_plan_for_product(
         "module app; static ANSWER: i32 = 42;",

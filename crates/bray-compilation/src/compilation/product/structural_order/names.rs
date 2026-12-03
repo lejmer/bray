@@ -25,14 +25,21 @@ impl OrderEncoder<'_, '_> {
                 current,
                 AnySymbolId::Module(_) | AnySymbolId::CompilerKnownEnvironment(_)
             ) {
-                let name = self
+                let name = match self
                     .context
                     .member_name(current)
                     .map_err(binding_query_error)?
-                    .expect("compiler-known declaration must have a name");
+                {
+                    Some(name) => name.as_str(),
+                    // `unit` and other declarations that source cannot name have only a catalog key.
+                    None => match graph.symbol_key(current).map(SymbolKey::data) {
+                        Some(SymbolKeyData::CompilerKnownDeclaration { key, .. }) => key.as_str(),
+                        key => panic!("compiler-known declaration {key:?} must have a catalog key"),
+                    },
+                };
 
                 names.push(sequence([
-                    name.as_str().as_bytes().to_vec().into(),
+                    name.as_bytes().to_vec().into(),
                     current.kind().as_str().as_bytes().to_vec().into(),
                 ]));
 

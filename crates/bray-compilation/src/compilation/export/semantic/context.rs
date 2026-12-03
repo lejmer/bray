@@ -3,21 +3,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_bound_tree::{CheckedTemplateConstantUsage, CheckedTemplateKind, CheckedTemplateNodeId};
 use bray_checker::resolve_type_expression_template;
 use bray_package_interface::{
-    InterfaceCallableContract, InterfaceCallableContractClause, InterfaceCallableInstance,
-    InterfaceCallableInstanceId, InterfaceCallableParameter, InterfaceCallablePhaseBehavior,
-    InterfaceCallableReceiver, InterfaceCallableSignature, InterfaceCheckedTemplate,
-    InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateExecution,
+    InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableInstanceId,
+    InterfaceCallableParameter, InterfaceCallableReceiver, InterfaceCallableSignature,
+    InterfaceCheckedTemplate, InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateExecution,
     InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation, InterfaceConstantTerm,
     InterfaceConstantTermId, InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstraint,
     InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceGenericDeclaration,
     InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceImplementationInstance,
-    InterfaceImplementationInstanceId, InterfacePredicateSummary, InterfaceTraitApplication,
-    InterfaceTraitApplicationId, InterfaceTrustedCapabilityRequirement, InterfaceType,
-    InterfaceTypeId, PackageInterfaceSurface,
+    InterfaceImplementationInstanceId, InterfaceTraitApplication, InterfaceTraitApplicationId,
+    InterfaceType, InterfaceTypeId, PackageInterfaceSurface,
 };
 use bray_symbols::{
-    AnySymbolId, CallableContractClauseValue, CallableInstanceId, CallablePhaseBehavior,
-    CheckedConstraintKind, ConstantTermId, ConstantValueId, CurrentRunCancellation,
+    AnySymbolId, CallableInstanceId, ConstantTermId, ConstantValueId, CurrentRunCancellation,
     ExternalSymbolKey, GenericSubstitutionId, ImplementationInstanceId, SemanticValueStore,
     TraitApplicationId, TypeData, TypeExpressionTemplate, TypeId,
 };
@@ -235,31 +232,7 @@ impl<'a> SemanticExporter<'a> {
         constraints
             .constraints()
             .iter()
-            .copied()
-            .map(|constraint| match constraint.kind() {
-                CheckedConstraintKind::Predicate(predicate) => Ok(InterfaceConstraint::new(
-                    owner.clone(),
-                    constraint.ordinal(),
-                    self.predicate_summary(predicate)?,
-                )),
-                CheckedConstraintKind::TraitSatisfaction {
-                    subject,
-                    application,
-                } => Ok(InterfaceConstraint::trait_satisfaction(
-                    owner.clone(),
-                    constraint.ordinal(),
-                    self.type_id(subject)?,
-                    self.trait_application_id(application)?,
-                )),
-                CheckedConstraintKind::TypeEquality { left, right } => {
-                    Ok(InterfaceConstraint::type_equality(
-                        owner.clone(),
-                        constraint.ordinal(),
-                        self.type_id(left)?,
-                        self.type_id(right)?,
-                    ))
-                }
-            })
+            .map(|constraint| Ok(InterfaceConstraint::new(owner.clone(), self.value(constraint)?)))
             .collect()
     }
 
@@ -267,37 +240,13 @@ impl<'a> SemanticExporter<'a> {
         &mut self,
         owner: AnySymbolId,
         contract: &bray_symbols::CallableContractSet,
+        execution: Option<&bray_symbols::CallableExecutionContract>,
     ) -> Result<InterfaceCallableContract, PackageInterfaceExportError> {
-        let clauses = contract
-            .invocation_preconditions()
-            .iter()
-            .chain(contract.static_constraints())
-            .chain(contract.normal_completion_postconditions())
-            .copied()
-            .map(|clause| match clause.value() {
-                CallableContractClauseValue::Predicate(predicate) => {
-                    Ok(InterfaceCallableContractClause::new(
-                        clause.ordinal(),
-                        clause.kind(),
-                        self.predicate_summary(predicate)?,
-                    ))
-                }
-                CallableContractClauseValue::TraitSatisfaction {
-                    subject,
-                    application,
-                } => Ok(InterfaceCallableContractClause::trait_satisfaction(
-                    clause.ordinal(),
-                    self.type_id(subject)?,
-                    self.trait_application_id(application)?,
-                )),
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-
         let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
 
-        let domains = self
+        let promises = self
             .compilation
-            .callable_declared_execution_domains(
+            .callable_declared_execution_promises(
                 owner,
                 &mut diagnostics,
                 &self.compilation.state.cancellation,
@@ -308,39 +257,15 @@ impl<'a> SemanticExporter<'a> {
             return Err(super::templates::incomplete(owner));
         }
 
-        let phases = contract
-            .phase_behaviors()
+        // Consumers receive the source promises and the evidence this package proved for them.
+        let contract = contract
             .clone()
-            .with_execution_domains(domains);
-
-        let invocation = self.phase_behavior(phases.invocation())?;
-
-        let deferred = phases
-            .deferred_execution()
-            .map(|behavior| self.phase_behavior(behavior))
-            .transpose()?;
+            .with_execution_promises(promises)
+            .with_execution_contract(execution.cloned().unwrap_or_default());
 
         Ok(InterfaceCallableContract::new(
             self.symbol_reference(owner)?,
-            clauses,
-            invocation,
-            deferred,
-        ))
-    }
-
-    pub(super) fn predicate_summary(
-        &mut self,
-        predicate: bray_symbols::PredicateSemanticSummary,
-    ) -> Result<InterfacePredicateSummary, PackageInterfaceExportError> {
-        Ok(InterfacePredicateSummary::new(
-            self.dependency_contract_id(predicate.dependency_contract())?,
-        )
-        .with_condition(
-            predicate
-                .condition()
-                .map(|term| self.constant_term_id(term))
-                .transpose()?,
-            predicate.domain(),
+            self.value(&contract)?,
         ))
     }
 
@@ -510,14 +435,6 @@ impl<'a> SemanticExporter<'a> {
             })
             .collect::<Result<Vec<_>, _>>()?;
 
-        let invocation_behavior = self.phase_behavior(callable.phase_behaviors().invocation())?;
-
-        let deferred_execution_behavior = callable
-            .phase_behaviors()
-            .deferred_execution()
-            .map(|behavior| self.phase_behavior(behavior))
-            .transpose()?;
-
         Ok(InterfaceType::Callable {
             parameters: parameters.into(),
             variadic: callable.is_variadic(),
@@ -525,81 +442,8 @@ impl<'a> SemanticExporter<'a> {
             constness: callable.constness(),
             trust: callable.trust(),
             abi: callable.abi(),
-            invocation_behavior: invocation_behavior.into(),
-            deferred_execution_behavior: deferred_execution_behavior.map(Into::into),
+            phase_behaviors: self.value(callable.phase_behaviors())?,
         })
-    }
-
-    pub(super) fn phase_behavior(
-        &mut self,
-        behavior: &CallablePhaseBehavior,
-    ) -> Result<InterfaceCallablePhaseBehavior, PackageInterfaceExportError> {
-        let effects = behavior
-            .effects()
-            .iter()
-            .map(|requirement| self.symbol_reference(requirement.declaration()))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let capabilities = behavior
-            .capabilities()
-            .iter()
-            .map(|requirement| self.symbol_reference(requirement.declaration()))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let trusted_capabilities = behavior
-            .trusted_capabilities()
-            .iter()
-            .map(|requirement| {
-                Ok(InterfaceTrustedCapabilityRequirement::new(
-                    requirement.ordinal(),
-                    self.symbol_reference(requirement.capability().into())?,
-                ))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let execution_requirements = behavior
-            .execution_requirements()
-            .iter()
-            .map(|requirement| self.symbol_reference(requirement.declaration()))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        Ok(InterfaceCallablePhaseBehavior::new(
-            effects,
-            capabilities,
-            trusted_capabilities,
-            execution_requirements,
-            behavior.lifecycle_obligations().iter().copied(),
-            self.dependency_contract_id(behavior.dependency_contract())?,
-            behavior.current_run_cancellation(),
-        )
-        .with_receiver_cleanup(
-            behavior
-                .receiver_cleanup()
-                .iter()
-                .map(|ty| self.type_id(*ty))
-                .collect::<Result<Vec<_>, _>>()?,
-        )
-        .with_may_unwind(behavior.may_unwind())
-        .with_execution_properties(behavior.execution_properties().iter().copied())
-        .with_execution_domains(
-            behavior
-                .execution_domains()
-                .iter()
-                .map(|domain| domain.try_map(|predicate| self.predicate_summary(predicate)))
-                .collect::<Result<Vec<_>, _>>()?,
-        )
-        .with_predicates(
-            behavior
-                .predicate_requirements()
-                .iter()
-                .map(|predicate| self.predicate_summary(*predicate))
-                .collect::<Result<Vec<_>, _>>()?,
-            behavior
-                .predicate_guarantees()
-                .iter()
-                .map(|predicate| self.predicate_summary(*predicate))
-                .collect::<Result<Vec<_>, _>>()?,
-        ))
     }
 }
 

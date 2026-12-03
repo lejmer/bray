@@ -9,8 +9,8 @@ pub use behavior::{
 };
 pub use contract::{
     CallableExecutionContract, CallableExecutionDomain, CallableExecutionEvidence,
-    CallableExecutionObligation, CallableExecutionOrigin, CallableExecutionTarget,
-    EXECUTION_CONDITION_WORK_LIMIT, ResolvedCallableExecutionContract,
+    CallableExecutionObligation, CallableExecutionOrigin, CallableExecutionPromise, CallableExecutionTarget,
+    EXECUTION_CONDITION_WORK_LIMIT,
 };
 pub use proof::{ExecutionProofFailure, ExecutionProofKey, check_execution_proof_dependencies};
 pub use property::ExecutionProperty;

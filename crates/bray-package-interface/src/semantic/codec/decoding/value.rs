@@ -17,9 +17,9 @@ use crate::semantic::model::{
 };
 use crate::wire::WireReader;
 use crate::{
-    InterfaceLimit, InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection,
+    InterfaceIds, InterfaceLimit, InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection,
 };
-use bray_symbols::{ConstantField, IntegerConstant, IntegerSign};
+use bray_symbols::{CallablePhaseBehavior, ConstantField, IntegerConstant, IntegerSign};
 
 pub(super) struct TypeRecordTables<'bytes> {
     pub(super) substitutions: RecordTable<'bytes>,
@@ -246,6 +246,8 @@ pub(super) fn decode_callable_type(
         ));
     }
 
+    context.charge_items::<CallablePhaseBehavior<InterfaceIds>>(2)?;
+
     Ok(InterfaceType::Callable {
         parameters: parameters.into(),
         variadic: {
@@ -266,29 +268,7 @@ pub(super) fn decode_callable_type(
         constness: decode_tag(read_u32(reader)?)?,
         trust: decode_tag(read_u32(reader)?)?,
         abi: decode_tag(read_u32(reader)?)?,
-        invocation_behavior: {
-            context.charge_items::<crate::InterfaceCallablePhaseBehavior>(1)?;
-
-            super::contract::decode_callable_behavior(reader, limits, context)?.into()
-        },
-        deferred_execution_behavior: {
-            let raw = read_u32(reader)?;
-
-            match raw {
-                0 => None,
-                1 => {
-                    context.charge_items::<crate::InterfaceCallablePhaseBehavior>(1)?;
-
-                    Some(super::contract::decode_callable_behavior(reader, limits, context)?.into())
-                }
-                _ => {
-                    return Err(crate::semantic::codec::invalid_discriminant(
-                        crate::InterfaceValidationField::Type,
-                        raw,
-                    ));
-                }
-            }
-        },
+        phase_behaviors: super::super::traversal::decode_value(reader, limits, context)?,
     })
 }
 
@@ -570,6 +550,7 @@ pub(super) fn decode_integer(
 mod tests {
     use bray_symbols::{DependencyProjection, DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot};
     use bray_symbols::{DependencyMutationKind, DependencyStorageEffect};
+    use bray_symbols::{CallableContractClause, CallableContractSet, CallableExecutionPromise, CallableExecutionRequirement, CallablePhaseBehavior, CallablePhaseBehaviors, CheckedConstraint, PredicateSemanticSummary};
     use bray_symbols::{
         CallableAbi, CallableConstness, CallableExecution, CallableParameterMode, CallablePosition,
         CallableTrust, ConstantField, ConstantSymbolId, ConstantTermData, ConstantValueKind,
@@ -592,7 +573,7 @@ mod tests {
         InterfaceCallableParameter, InterfaceConstantTerm, InterfaceConstantValue,
         InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceConstraint,
         InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceGenericSubstitution,
-        InterfaceGenericSubstitutionId, InterfaceImplementationRecord, InterfacePredicateSummary,
+        InterfaceGenericSubstitutionId, InterfaceImplementationRecord,
         InterfaceSemanticInternError, InterfaceSemantics, InterfaceSourceProvenance,
         InterfaceSymbolReference, InterfaceTargetPropertyDependency, InterfaceTraitApplication,
         InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId, InterfaceValidationError,
@@ -792,7 +773,7 @@ mod tests {
 
         semantics.dependency_contracts = vec![
             InterfaceDependencyContract::new([])
-                .with_effects(effects)
+                .with_possible_effects(effects)
                 .with_abnormal_reports([
                     DependencyRequirement::cleanup_dependencies(
                         crate::InterfaceTypeId::new(0),
@@ -811,7 +792,7 @@ mod tests {
                     ),
                 ])
                 .with_normal_completion(false),
-            InterfaceDependencyContract::new([]).with_effects([DependencyStorageEffect::Atomic]),
+            InterfaceDependencyContract::new([]).with_possible_effects([DependencyStorageEffect::Atomic]),
         ]
         .into();
 
@@ -928,15 +909,14 @@ mod tests {
         let mut types = semantics.types.to_vec();
 
         let InterfaceType::Callable {
-            deferred_execution_behavior: Some(behavior),
-            ..
+            phase_behaviors, ..
         } = &mut types[3]
         else {
-            panic!("fixture retains its deferred callable phase");
+            panic!("fixture retains its callable type");
         };
 
-        std::sync::Arc::make_mut(behavior).receiver_cleanup =
-            vec![InterfaceTypeId::new(0), InterfaceTypeId::new(2)].into();
+        *phase_behaviors = phase_behaviors.clone()
+            .with_receiver_cleanup([InterfaceTypeId::new(0), InterfaceTypeId::new(2)]);
 
         semantics.types = types.into();
 
@@ -1044,7 +1024,7 @@ mod tests {
 
         cleanup.sort();
 
-        assert_eq!(deferred.receiver_cleanup(), cleanup);
+        assert!(deferred.receiver_cleanup().eq(cleanup));
     }
 
     #[test]
@@ -1544,7 +1524,7 @@ mod tests {
             .with_support(Some(support));
 
         let contract = crate::InterfaceDependencyContract::new([])
-            .with_effects([crate::InterfaceStorageEffect::Ambient, crate::InterfaceStorageEffect::Escape])
+            .with_possible_effects([crate::InterfaceStorageEffect::Ambient, crate::InterfaceStorageEffect::Escape])
             .with_captured_values([outcome.with_effects([crate::InterfaceStorageEffect::Ambient]).with_carriers([carrier])]);
 
         let terms = [0, 1].map(|ordinal| crate::InterfaceConstantTerm::CallableArgument(bray_symbols::SymbolOrdinal::new(ordinal)));
@@ -1633,31 +1613,21 @@ mod tests {
             let mut ty = semantics.types[3].clone();
 
             let InterfaceType::Callable {
-                invocation_behavior,
-                deferred_execution_behavior,
-                ..
+                phase_behaviors, ..
             } = &mut ty
             else {
                 panic!("fixture type is callable")
             };
 
-            *invocation_behavior = std::sync::Arc::new(
-                invocation_behavior
-                    .as_ref()
-                    .clone()
-                    .with_execution_domains([bray_symbols::CallableExecutionDomain {
-                        ordinal: SymbolOrdinal::new(0),
-                        entry: [InterfacePredicateSummary::new(
-                            InterfaceDependencyContractId::new(0),
-                        )
-                        .with_condition(Some(term), bray_symbols::PredicateDomain::Value)]
-                        .into(),
-                        properties: [bray_symbols::ExecutionProperty::Pure].into(),
-                        postconditions: Default::default(),
-                    }]),
-            );
+            let predicate = PredicateSemanticSummary::new(InterfaceDependencyContractId::new(0))
+                .with_condition(Some(term), bray_symbols::PredicateDomain::Value);
 
-            *deferred_execution_behavior = None;
+            *phase_behaviors = CallablePhaseBehaviors::synchronous(phase_behaviors.invocation().clone())
+                .with_execution_promises([CallableExecutionPromise::new(
+                    [predicate],
+                    [bray_symbols::ExecutionProperty::Pure],
+                )]);
+
             semantics.types = semantics.types.iter().cloned().chain([ty]).collect();
 
             let encoded =
@@ -1691,7 +1661,7 @@ mod tests {
                     callable
                         .phase_behaviors()
                         .invocation()
-                        .execution_domains()
+                        .execution_promises()
                         .len(),
                     1
                 );
@@ -1715,6 +1685,18 @@ mod tests {
         let provenance =
             InterfaceSourceProvenance::try_new(function_reference.clone(), "source.bray", 4, 12)
                 .unwrap_or_else(|| panic!("ordered source provenance must be valid"));
+
+        let predicate = PredicateSemanticSummary::new(InterfaceDependencyContractId::new(0));
+
+        let deferred = CallablePhaseBehavior::new(
+            [],
+            [],
+            [],
+            [CallableExecutionRequirement::new(function_reference.clone())],
+            [bray_symbols::LifecycleObligationKind::Finalization],
+            InterfaceDependencyContractId::new(0),
+            bray_symbols::CurrentRunCancellation::MayEnter,
+        );
 
         InterfaceSemantics::new()
             .with_applications(
@@ -1751,18 +1733,9 @@ mod tests {
                         constness: CallableConstness::Runtime,
                         trust: CallableTrust::Safe,
                         abi: CallableAbi::Bray,
-                        invocation_behavior: crate::test_support::callable_phase_behavior().into(),
-                        deferred_execution_behavior: Some(
-                            crate::InterfaceCallablePhaseBehavior::new(
-                                [],
-                                [],
-                                [],
-                                [function_reference.clone()],
-                                [bray_symbols::LifecycleObligationKind::Finalization],
-                                InterfaceDependencyContractId::new(0),
-                                bray_symbols::CurrentRunCancellation::MayEnter,
-                            )
-                            .into(),
+                        phase_behaviors: CallablePhaseBehaviors::asynchronous(
+                            crate::test_support::callable_phase_behavior(),
+                            deferred.clone(),
                         ),
                     },
                 ],
@@ -1777,38 +1750,31 @@ mod tests {
             .with_contracts(
                 [InterfaceConstraint::new(
                     struct_reference,
-                    SymbolOrdinal::new(0),
-                    InterfacePredicateSummary::new(InterfaceDependencyContractId::new(0)),
+                    CheckedConstraint::new(SymbolOrdinal::new(0), predicate),
                 )],
                 [InterfaceCallableContract::new(
                     function_reference.clone(),
-                    [
-                        crate::InterfaceCallableContractClause::new(
-                            SymbolOrdinal::new(0),
-                            bray_symbols::CallableContractClauseKind::Requires,
-                            InterfacePredicateSummary::new(InterfaceDependencyContractId::new(0)),
-                        ),
-                        crate::InterfaceCallableContractClause::new(
-                            SymbolOrdinal::new(1),
-                            bray_symbols::CallableContractClauseKind::Ensures,
-                            InterfacePredicateSummary::new(InterfaceDependencyContractId::new(0)),
-                        ),
-                        crate::InterfaceCallableContractClause::trait_satisfaction(
-                            SymbolOrdinal::new(2),
-                            InterfaceTypeId::new(0),
-                            crate::InterfaceTraitApplicationId::new(0),
-                        ),
-                    ],
-                    crate::test_support::callable_phase_behavior(),
-                    Some(crate::InterfaceCallablePhaseBehavior::new(
-                        [],
-                        [],
-                        [],
-                        [function_reference.clone()],
-                        [bray_symbols::LifecycleObligationKind::Finalization],
-                        InterfaceDependencyContractId::new(0),
-                        bray_symbols::CurrentRunCancellation::MayEnter,
-                    )),
+                    CallableContractSet::new(
+                        [
+                            CallableContractClause::new(
+                                SymbolOrdinal::new(0),
+                                bray_symbols::CallableContractClauseKind::Requires,
+                                predicate,
+                            ),
+                            CallableContractClause::new(
+                                SymbolOrdinal::new(1),
+                                bray_symbols::CallableContractClauseKind::Ensures,
+                                predicate,
+                            ),
+                            CallableContractClause::trait_satisfaction(
+                                SymbolOrdinal::new(2),
+                                InterfaceTypeId::new(0),
+                                crate::InterfaceTraitApplicationId::new(0),
+                            ),
+                        ],
+                        crate::test_support::callable_phase_behavior(),
+                        Some(deferred),
+                    ),
                 )],
             )
             .with_target_dependencies(

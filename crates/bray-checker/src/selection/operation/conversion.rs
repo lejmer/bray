@@ -209,14 +209,14 @@ fn phase_contract_is_compatible(
         .clone()
         .with_may_unwind(true)
         .with_execution_properties([])
-        .with_execution_domains([])
+        .with_execution_promises([])
         .with_predicates([], [])
         .with_trusted_capabilities([])
         == target
             .clone()
             .with_may_unwind(true)
             .with_execution_properties([])
-            .with_execution_domains([])
+            .with_execution_promises([])
             .with_predicates([], [])
             .with_trusted_capabilities([])
         && (target.may_unwind() || !source.may_unwind())
@@ -270,9 +270,9 @@ fn phase_guarantees_are_compatible(
             decode(predicate).assume(true, &mut known);
         }
 
-        source.execution_domains().iter().any(|domain| {
-            domain.properties.contains(&property)
-                && domain.entry.iter().all(|predicate| {
+        source.execution_promises().iter().any(|promise| {
+            promise.properties().contains(&property)
+                && promise.entry().iter().all(|predicate| {
                     decode(predicate).prove(&known, &mut {
                         bray_symbols::EXECUTION_CONDITION_WORK_LIMIT
                     }) == Some(true)
@@ -321,11 +321,11 @@ fn phase_guarantees_are_compatible(
             .execution_properties()
             .iter()
             .all(|property| promised(&[], *property))
-        && target.execution_domains().iter().all(|domain| {
-            domain
-                .properties
+        && target.execution_promises().iter().all(|promise| {
+            promise
+                .properties()
                 .iter()
-                .all(|property| promised(&domain.entry, *property))
+                .all(|property| promised(promise.entry(), *property))
         })
 }
 

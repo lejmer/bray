@@ -8,7 +8,7 @@ use crate::{
 };
 
 use super::{
-    ConstantTermId, DependencyContractTemplateId, GenericSubstitutionId, TraitApplicationId, TypeId,
+    ConstantTermId, GenericSubstitutionId, TraitApplicationId, TypeId,
 };
 
 /// The capability represented by one semantic borrow type layer.
@@ -88,14 +88,14 @@ pub enum CallableExecution {
 
 /// Portable dependency templates for invocation and deferred async execution.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CallableDependencyContracts {
-    invocation: DependencyContractTemplateId,
-    deferred_execution: Option<DependencyContractTemplateId>,
+pub struct CallableDependencyContracts<I: crate::SemanticIds = crate::SymbolIds> {
+    invocation: I::DependencyContract,
+    deferred_execution: Option<I::DependencyContract>,
 }
 
-impl CallableDependencyContracts {
+impl<I: crate::SemanticIds> CallableDependencyContracts<I> {
     /// Creates dependencies for an immediately executing callable.
-    pub const fn synchronous(invocation: DependencyContractTemplateId) -> Self {
+    pub const fn synchronous(invocation: I::DependencyContract) -> Self {
         Self {
             invocation,
             deferred_execution: None,
@@ -107,8 +107,8 @@ impl CallableDependencyContracts {
     /// The deferred template is retained by `Future<T>` and transfers unchanged to `Task<T>`
     /// when the future is started.
     pub const fn asynchronous(
-        invocation: DependencyContractTemplateId,
-        deferred_execution: DependencyContractTemplateId,
+        invocation: I::DependencyContract,
+        deferred_execution: I::DependencyContract,
     ) -> Self {
         Self {
             invocation,
@@ -119,8 +119,8 @@ impl CallableDependencyContracts {
     /// Creates the phase shape required by the callable execution mode.
     pub const fn for_execution(
         execution: CallableExecution,
-        invocation: DependencyContractTemplateId,
-        deferred_execution: DependencyContractTemplateId,
+        invocation: I::DependencyContract,
+        deferred_execution: I::DependencyContract,
     ) -> Self {
         match execution {
             CallableExecution::Synchronous => Self::synchronous(invocation),
@@ -129,12 +129,12 @@ impl CallableDependencyContracts {
     }
 
     /// Returns dependencies incurred while invoking the callable.
-    pub const fn invocation(self) -> DependencyContractTemplateId {
+    pub const fn invocation(self) -> I::DependencyContract {
         self.invocation
     }
 
     /// Returns dependencies retained by deferred async execution.
-    pub const fn deferred_execution(self) -> Option<DependencyContractTemplateId> {
+    pub const fn deferred_execution(self) -> Option<I::DependencyContract> {
         self.deferred_execution
     }
 
@@ -183,6 +183,16 @@ pub enum SelfTypeContext {
     Trait(TraitSymbolId),
     /// A member or constraint declared by one implementation.
     Implementation(ImplementationSymbolId),
+}
+
+impl crate::SemanticSymbol for SelfTypeContext {
+    fn try_from_symbol(id: AnySymbolId) -> Option<Self> {
+        Self::try_new(id)
+    }
+
+    fn symbol(self) -> AnySymbolId {
+        self.symbol()
+    }
 }
 
 impl SelfTypeContext {
@@ -490,8 +500,8 @@ mod tests {
             panic!("empty dependency contract must be valid");
         };
 
-        let synchronous = CallableDependencyContracts::synchronous(dependencies);
-        let asynchronous = CallableDependencyContracts::asynchronous(dependencies, dependencies);
+        let synchronous = <CallableDependencyContracts>::synchronous(dependencies);
+        let asynchronous = <CallableDependencyContracts>::asynchronous(dependencies, dependencies);
 
         assert_eq!(synchronous.execution(), CallableExecution::Synchronous);
         assert_eq!(synchronous.deferred_execution(), None);

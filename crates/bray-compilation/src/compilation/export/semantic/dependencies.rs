@@ -3,17 +3,16 @@ use std::sync::Arc;
 use bray_base::sorted_unique_shared_slice;
 use bray_package_interface::{
     InterfaceCallableInstance, InterfaceCallableInstanceId, InterfaceConstantTermId,
-    InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceFailureOutcome, InterfaceGenericArgument,
-    InterfaceGenericBinding, InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceIds,
-    InterfaceImplementationInstance, InterfaceImplementationInstanceId, InterfaceNormalOutcome, InterfaceStaticReference,
-    InterfaceSymbolReference, InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceTypeId,
+    InterfaceDependencyContractId, InterfaceGenericArgument, InterfaceGenericBinding,
+    InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceIds,
+    InterfaceImplementationInstance, InterfaceImplementationInstanceId, InterfaceStaticReference,
+    InterfaceSymbolReference, InterfaceTraitApplication, InterfaceTraitApplicationId,
+    InterfaceTypeId,
 };
 use bray_symbols::{
-    CallableInstanceId, ConstantTermId, DefaultValueProvider,
-    GenericArgument, GenericSubstitutionId, IdMap,
-    ImplementationInstanceId, ImplementationRequirementKey, SelfTypeContext, SemanticValue,
-    StaticReferenceId, StaticReferenceSelection, StaticSymbolId, StructFieldSymbolId, SymbolIds, TraitApplicationId, TypeId,
-    UnionPayloadFieldSymbolId, UnionVariantSymbolId,
+    CallableInstanceId, ConstantTermId, GenericArgument, GenericSubstitutionId, IdMap,
+    ImplementationInstanceId, ImplementationRequirementKey, SemanticValue, StaticReferenceId,
+    StaticReferenceSelection, SymbolIds, TraitApplicationId, TypeId,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -31,17 +30,8 @@ impl<'a> SemanticExporter<'a> {
             return Ok(*id);
         }
 
-        let data = self.values.dependency_contract_template_data(id);
-        let mut map = ExportMap(self);
-        let failures = data.failure_outcomes().map(|rows| map.set(rows)).transpose()?;
-
         // Indices change order, so outcomes merge again as the interface defines them.
-        let contract = InterfaceDependencyContract::new(map.set(data.requirements())?.iter().cloned())
-            .with_failure_outcomes(failures.map(|rows| rows.iter().cloned().map(InterfaceFailureOutcome::canonical).collect::<Vec<_>>()))
-            .with_captured_values(map.set(data.captured_values())?.iter().cloned().map(InterfaceNormalOutcome::canonical))
-            .with_effects(map.set(data.effects())?.iter().cloned())
-            .with_synchronous_cleanup(map.set(data.synchronous_cleanup())?.iter().cloned())
-            .with_normal_completion(data.normal_completion());
+        let contract = self.value(self.values.dependency_contract_template_data(id))?.canonical();
 
         let exported = InterfaceDependencyContractId::new(index(self.dependency_contracts.len())?);
 
@@ -50,6 +40,14 @@ impl<'a> SemanticExporter<'a> {
         self.dependency_contract_ids.insert(id, exported);
 
         Ok(exported)
+    }
+
+    /// Exports a semantic value, assigning portable indices to the IDs it refers to.
+    pub(super) fn value<T: SemanticValue<SymbolIds>>(
+        &mut self,
+        value: &T,
+    ) -> Result<T::Mapped<InterfaceIds>, PackageInterfaceExportError> {
+        value.map_ids(&mut ExportMap(self))
     }
 
     fn captured_static_reference(&mut self, root: &bray_symbols::StaticReferenceSelection)
@@ -230,6 +228,14 @@ impl IdMap<SymbolIds, InterfaceIds> for ExportMap<'_, '_> {
         self.0.substitution_id(*id)
     }
 
+    fn trait_application(&mut self, id: &bray_symbols::TraitApplicationId) -> Result<bray_package_interface::InterfaceTraitApplicationId, Self::Error> {
+        self.0.trait_application_id(*id)
+    }
+
+    fn dependency_contract(&mut self, id: &bray_symbols::DependencyContractTemplateId) -> Result<bray_package_interface::InterfaceDependencyContractId, Self::Error> {
+        self.0.dependency_contract_id(*id)
+    }
+
     fn callable_instance(&mut self, id: &CallableInstanceId) -> Result<InterfaceCallableInstanceId, Self::Error> {
         self.0.callable_instance_id(*id)
     }
@@ -248,8 +254,8 @@ impl IdMap<SymbolIds, InterfaceIds> for ExportMap<'_, '_> {
         Ok((self.0.type_id(id.subject())?, self.0.trait_application_id(id.trait_application())?))
     }
 
-    fn static_declaration(&mut self, id: &StaticSymbolId) -> Result<InterfaceSymbolReference, Self::Error> {
-        self.0.symbol_reference((*id).into())
+    fn symbol<S: bray_symbols::SemanticSymbol>(&mut self, id: &S) -> Result<InterfaceSymbolReference, Self::Error> {
+        self.0.symbol_reference(id.symbol())
     }
 
     fn static_reference(&mut self, id: &StaticReferenceId) -> Result<InterfaceStaticReference, Self::Error> {
@@ -260,26 +266,6 @@ impl IdMap<SymbolIds, InterfaceIds> for ExportMap<'_, '_> {
 
     fn static_selection(&mut self, selection: &StaticReferenceSelection) -> Result<InterfaceStaticReference, Self::Error> {
         self.0.captured_static_reference(selection)
-    }
-
-    fn struct_field(&mut self, id: &StructFieldSymbolId) -> Result<InterfaceSymbolReference, Self::Error> {
-        self.0.symbol_reference((*id).into())
-    }
-
-    fn union_payload_field(&mut self, id: &UnionPayloadFieldSymbolId) -> Result<InterfaceSymbolReference, Self::Error> {
-        self.0.symbol_reference((*id).into())
-    }
-
-    fn union_variant(&mut self, id: &UnionVariantSymbolId) -> Result<InterfaceSymbolReference, Self::Error> {
-        self.0.symbol_reference((*id).into())
-    }
-
-    fn default_provider(&mut self, id: &DefaultValueProvider) -> Result<InterfaceSymbolReference, Self::Error> {
-        self.0.symbol_reference(id.symbol())
-    }
-
-    fn self_context(&mut self, id: &SelfTypeContext) -> Result<InterfaceSymbolReference, Self::Error> {
-        self.0.symbol_reference(id.symbol())
     }
 
     /// Assigns portable indices in structural order, so they do not depend on source allocation.
@@ -304,11 +290,10 @@ mod tests {
 
     use bray_package_interface::{InterfaceDependencyContract, InterfaceDependencyContractId};
     use bray_symbols::{
-        CallableAbi, CallableConstness, CallableDependencyContracts, CallableTrust,
-        CallableTypeData, ConstantTermData, DependencyBorrowRelation,
-        DependencyContractTemplateData, DependencyGuard, DependencyProjection,
-        DependencyReferenceKind, DependencyRequirement, DependencyRequirementKind,
-        DependencyStorageEffect, DependencySubject, DependencySubjectRoot,
+        CallableAbi, CallableConstness, CallableDependencyContracts, CallableTrust, CallableTypeData,
+        ConstantTermData, DependencyBorrowRelation, DependencyContractTemplateData, DependencyGuard,
+        DependencyProjection, DependencyReferenceKind, DependencyRequirement,
+        DependencyRequirementKind, DependencyStorageEffect, DependencySubject, DependencySubjectRoot,
         DependencyWitnessCarrier, SymbolOrdinal, TypeData,
     };
 
@@ -496,7 +481,7 @@ mod tests {
                 vec![
                     InterfaceDependencyContract::new([]),
                     InterfaceDependencyContract::new([])
-                        .with_effects([DependencyStorageEffect::UnboundedMutation { kind: bray_symbols::DependencyMutationKind::Dispose(callable_id), access_type: None, ambient: false }])
+                        .with_possible_effects([DependencyStorageEffect::UnboundedMutation { kind: bray_symbols::DependencyMutationKind::Dispose(callable_id), access_type: None, ambient: false }])
                         .with_normal_completion(false),
                 ],
             )
