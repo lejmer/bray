@@ -6,20 +6,18 @@ use crate::semantic::codec::common::{
     read_symbol_reference, read_u32,
 };
 use crate::semantic::codec::record::RecordTable;
+use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::model::{
-    InterfaceCallableInstance, InterfaceCallableInstanceId, InterfaceCallableParameter,
-    InterfaceConstantTerm, InterfaceConstantTermId,
+    InterfaceCallableInstanceId, InterfaceConstantTerm, InterfaceConstantTermId,
     InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind,
-    InterfaceGenericArgument, InterfaceGenericBinding, InterfaceGenericSubstitution,
-    InterfaceGenericSubstitutionId, InterfaceImplementationInstance,
-    InterfaceImplementationInstanceId, InterfaceSemantics, InterfaceTraitApplication,
-    InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId,
+    InterfaceGenericSubstitutionId, InterfaceImplementationInstanceId, InterfaceSemantics,
+    InterfaceTraitApplicationId, InterfaceTypeId,
 };
 use crate::wire::WireReader;
 use crate::{
-    InterfaceIds, InterfaceLimit, InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection,
+    InterfaceLimit, InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection,
 };
-use bray_symbols::{CallablePhaseBehavior, ConstantField, IntegerConstant, IntegerSign};
+use bray_symbols::{ConstantField, IntegerConstant, IntegerSign};
 
 pub(super) struct TypeRecordTables<'bytes> {
     pub(super) substitutions: RecordTable<'bytes>,
@@ -72,25 +70,23 @@ pub(super) fn decode_types(
 
     let substitutions = tables
         .substitutions
-        .decode_all(context, |reader, context| {
-            decode_substitution(reader, limits, context)
-        })?;
+        .decode_all(context, |reader, context| decode_value(reader, limits, context))?;
 
     let trait_applications = tables
         .trait_applications
-        .decode_all(context, decode_trait_application)?;
+        .decode_all(context, |reader, context| decode_value(reader, limits, context))?;
 
     let callable_instances = tables
         .callable_instances
-        .decode_all(context, decode_callable_instance)?;
+        .decode_all(context, |reader, context| decode_value(reader, limits, context))?;
 
     let implementation_instances = tables
         .implementation_instances
-        .decode_all(context, decode_implementation_instance)?;
+        .decode_all(context, |reader, context| decode_value(reader, limits, context))?;
 
-    let types = tables.types.decode_all(context, |reader, context| {
-        decode_type(reader, limits, context)
-    })?;
+    let types = tables
+        .types
+        .decode_all(context, |reader, context| decode_value(reader, limits, context))?;
 
     Ok(InterfaceSemantics::new()
         .with_applications(
@@ -100,176 +96,6 @@ pub(super) fn decode_types(
             implementation_instances,
         )
         .with_values([], types, [], []))
-}
-
-pub(super) fn decode_substitution(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceGenericSubstitution, InterfaceValidationError> {
-    let owner = read_symbol_reference(reader, context)?;
-    let binding_count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-
-    let mut bindings = context.allocate_items(reader, binding_count)?;
-
-    for _ in 0..binding_count {
-        let parameter = read_symbol_reference(reader, context)?;
-        let raw = read_u32(reader)?;
-
-        let argument = match raw {
-            1 => InterfaceGenericArgument::Type(InterfaceTypeId::new(read_u32(reader)?)),
-            2 => {
-                InterfaceGenericArgument::Constant(InterfaceConstantTermId::new(read_u32(reader)?))
-            }
-            _ => {
-                return Err(crate::semantic::codec::invalid_discriminant(
-                    crate::InterfaceValidationField::Argument,
-                    raw,
-                ));
-            }
-        };
-
-        bindings.push(InterfaceGenericBinding::new(parameter, argument));
-    }
-
-    Ok(InterfaceGenericSubstitution::new(owner, bindings))
-}
-
-pub(super) fn decode_trait_application(
-    reader: &mut WireReader<'_>,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceTraitApplication, InterfaceValidationError> {
-    Ok(InterfaceTraitApplication::new(
-        read_symbol_reference(reader, context)?,
-        InterfaceGenericSubstitutionId::new(read_u32(reader)?),
-    ))
-}
-
-pub(super) fn decode_callable_instance(
-    reader: &mut WireReader<'_>,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceCallableInstance, InterfaceValidationError> {
-    Ok(InterfaceCallableInstance::new(
-        read_symbol_reference(reader, context)?,
-        InterfaceGenericSubstitutionId::new(read_u32(reader)?),
-    ))
-}
-
-pub(super) fn decode_implementation_instance(
-    reader: &mut WireReader<'_>,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceImplementationInstance, InterfaceValidationError> {
-    Ok(InterfaceImplementationInstance::new(
-        read_symbol_reference(reader, context)?,
-        InterfaceGenericSubstitutionId::new(read_u32(reader)?),
-    ))
-}
-
-pub(super) fn decode_type(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceType, InterfaceValidationError> {
-    let raw = read_u32(reader)?;
-
-    match raw {
-        1 => Ok(InterfaceType::Named {
-            definition: read_symbol_reference(reader, context)?,
-            substitution: InterfaceGenericSubstitutionId::new(read_u32(reader)?),
-        }),
-        2 => Ok(InterfaceType::TypeParameter(read_symbol_reference(
-            reader, context,
-        )?)),
-        3 => Ok(InterfaceType::TypeValuedMemberProjection {
-            subject: InterfaceTypeId::new(read_u32(reader)?),
-            application: InterfaceTraitApplicationId::new(read_u32(reader)?),
-            member: read_symbol_reference(reader, context)?,
-        }),
-        4 => Ok(InterfaceType::Tuple(read_ids(
-            reader,
-            context,
-            InterfaceTypeId::new,
-        )?)),
-        5 => Ok(InterfaceType::Array {
-            element: InterfaceTypeId::new(read_u32(reader)?),
-            length: InterfaceConstantTermId::new(read_u32(reader)?),
-        }),
-        6 => Ok(InterfaceType::Slice(InterfaceTypeId::new(read_u32(
-            reader,
-        )?))),
-        13 => Ok(InterfaceType::Generator(InterfaceTypeId::new(read_u32(
-            reader,
-        )?))),
-        14 => Ok(InterfaceType::FlexibleArray(InterfaceTypeId::new(
-            read_u32(reader)?,
-        ))),
-        7 => Ok(InterfaceType::Nullable(InterfaceTypeId::new(read_u32(
-            reader,
-        )?))),
-        8 => Ok(InterfaceType::Borrow {
-            kind: super::super::traversal::decode_value(reader, limits, context)?,
-            target: InterfaceTypeId::new(read_u32(reader)?),
-        }),
-        9 => Ok(InterfaceType::TraitView(InterfaceTraitApplicationId::new(
-            read_u32(reader)?,
-        ))),
-        10 => Ok(InterfaceType::OwnedIndirection {
-            storage: InterfaceTypeId::new(read_u32(reader)?),
-            target: InterfaceTypeId::new(read_u32(reader)?),
-        }),
-        11 => decode_callable_type(reader, limits, context),
-        12 => Ok(InterfaceType::ContextualSelf(read_symbol_reference(
-            reader, context,
-        )?)),
-        _ => Err(crate::semantic::codec::invalid_discriminant(
-            crate::InterfaceValidationField::Type,
-            raw,
-        )),
-    }
-}
-
-pub(super) fn decode_callable_type(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceType, InterfaceValidationError> {
-    let parameter_count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-
-    let mut parameters = context.allocate_items(reader, parameter_count)?;
-
-    for _ in 0..parameter_count {
-        parameters.push(InterfaceCallableParameter::new(
-            read_string(reader, context)?,
-            decode_tag(read_u32(reader)?)?,
-            decode_tag(read_u32(reader)?)?,
-            InterfaceTypeId::new(read_u32(reader)?),
-        ));
-    }
-
-    context.charge_items::<CallablePhaseBehavior<InterfaceIds>>(2)?;
-
-    Ok(InterfaceType::Callable {
-        parameters: parameters.into(),
-        variadic: {
-            let raw = read_u32(reader)?;
-
-            match raw {
-                0 => false,
-                1 => true,
-                _ => {
-                    return Err(crate::semantic::codec::invalid_discriminant(
-                        crate::InterfaceValidationField::Type,
-                        raw,
-                    ));
-                }
-            }
-        },
-        result: InterfaceTypeId::new(read_u32(reader)?),
-        constness: decode_tag(read_u32(reader)?)?,
-        trust: decode_tag(read_u32(reader)?)?,
-        abi: decode_tag(read_u32(reader)?)?,
-        phase_behaviors: super::super::traversal::decode_value(reader, limits, context)?,
-    })
 }
 
 pub(super) struct ConstantRecordTables<'bytes> {
@@ -433,7 +259,7 @@ pub(super) fn decode_constant_term(
         }),
         8 => Ok(InterfaceConstantTerm::Projection {
             subject: InterfaceConstantTermId::new(read_u32(reader)?),
-            kind: super::super::traversal::decode_value(reader, context.limits(), context)?,
+            kind: decode_value(reader, context.limits(), context)?,
         }),
         9 => Ok(InterfaceConstantTerm::IntegerLiteral {
             ty: decode_tag(read_u32(reader)?)?,
@@ -552,8 +378,8 @@ mod tests {
     use bray_symbols::{DependencyMutationKind, DependencyStorageEffect};
     use bray_symbols::{CallableContractClause, CallableContractSet, CallableExecutionPromise, CallableExecutionRequirement, CallablePhaseBehavior, CallablePhaseBehaviors, CheckedConstraint, PredicateSemanticSummary};
     use bray_symbols::{
-        CallableAbi, CallableConstness, CallableExecution, CallableParameterMode, CallablePosition,
-        CallableTrust, ConstantField, ConstantSymbolId, ConstantTermData, ConstantValueKind,
+        CallableAbi, CallableExecution,
+        ConstantField, ConstantSymbolId, ConstantTermData, ConstantValueKind,
         ExternalSymbolKey, FunctionSymbolId, InherentImplementationSymbolId, IntegerConstant,
         IntegerSign, ModuleSymbolId, NamedTypeSymbolId, PackageIdentity, PackageSymbolId,
         SelfTypeContext, SemanticValueStore, StructFieldSymbolId, StructSymbolId, SymbolId,
@@ -567,10 +393,10 @@ mod tests {
         local_by_kind as symbol_reference, owned_section_views, owned_sections, record_range,
     };
     use crate::semantic::codec::encode_semantics;
-    use crate::test_support::{module_key as test_module_key, named_key};
+    use crate::test_support::{callable_type, module_key as test_module_key, named_key};
     use crate::{
         DependencyInterfaceId, InterfaceAbiDependency, InterfaceCallableContract,
-        InterfaceCallableParameter, InterfaceConstantTerm, InterfaceConstantValue,
+        InterfaceConstantTerm, InterfaceConstantValue,
         InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceConstraint,
         InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceGenericSubstitution,
         InterfaceGenericSubstitutionId, InterfaceImplementationRecord,
@@ -908,15 +734,15 @@ mod tests {
 
         let mut types = semantics.types.to_vec();
 
-        let InterfaceType::Callable {
-            phase_behaviors, ..
-        } = &mut types[3]
+        let InterfaceType::Callable(callable) = &mut types[3]
         else {
             panic!("fixture retains its callable type");
         };
 
-        *phase_behaviors = phase_behaviors.clone()
+        let phase_behaviors = callable.phase_behaviors().clone()
             .with_receiver_cleanup([InterfaceTypeId::new(0), InterfaceTypeId::new(2)]);
+
+        *callable = callable.clone().with_phase_behaviors(phase_behaviors);
 
         semantics.types = types.into();
 
@@ -1612,9 +1438,7 @@ mod tests {
 
             let mut ty = semantics.types[3].clone();
 
-            let InterfaceType::Callable {
-                phase_behaviors, ..
-            } = &mut ty
+            let InterfaceType::Callable(callable) = &mut ty
             else {
                 panic!("fixture type is callable")
             };
@@ -1622,11 +1446,13 @@ mod tests {
             let predicate = PredicateSemanticSummary::new(InterfaceDependencyContractId::new(0))
                 .with_condition(Some(term), bray_symbols::PredicateDomain::Value);
 
-            *phase_behaviors = CallablePhaseBehaviors::synchronous(phase_behaviors.invocation().clone())
+            let phase_behaviors = CallablePhaseBehaviors::synchronous(callable.phase_behaviors().invocation().clone())
                 .with_execution_promises([CallableExecutionPromise::new(
                     [predicate],
                     [bray_symbols::ExecutionProperty::Pure],
                 )]);
+
+            *callable = callable.clone().with_phase_behaviors(phase_behaviors);
 
             semantics.types = semantics.types.iter().cloned().chain([ty]).collect();
 
@@ -1720,24 +1546,14 @@ mod tests {
                     },
                     InterfaceType::ContextualSelf(struct_reference.clone()),
                     InterfaceType::Generator(InterfaceTypeId::new(0)),
-                    InterfaceType::Callable {
-                        parameters: [InterfaceCallableParameter::new(
-                            "arg",
-                            CallablePosition::PositionalOrNamed,
-                            CallableParameterMode::Immutable,
-                            InterfaceTypeId::new(0),
-                        )]
-                        .into(),
-                        variadic: false,
-                        result: InterfaceTypeId::new(0),
-                        constness: CallableConstness::Runtime,
-                        trust: CallableTrust::Safe,
-                        abi: CallableAbi::Bray,
-                        phase_behaviors: CallablePhaseBehaviors::asynchronous(
+                    callable_type(
+                        [("arg", InterfaceTypeId::new(0))],
+                        InterfaceTypeId::new(0),
+                        CallablePhaseBehaviors::asynchronous(
                             crate::test_support::callable_phase_behavior(),
                             deferred.clone(),
                         ),
-                    },
+                    ),
                 ],
                 [InterfaceConstantValue::new(
                     InterfaceTypeId::new(0),

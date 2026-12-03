@@ -3,10 +3,9 @@ use super::context::Substitution;
 use std::collections::BTreeMap;
 
 use super::super::{
-    CallableInstanceData, CallableParameterData, CallableTypeData, ConstantField, ConstantTermData,
-    ConstantTermId, ConstantValueData, ConstantValueId, ConstantValueKind, GenericArgument,
-    GenericSubstitutionData, GenericSubstitutionId, ImplementationInstanceData, SemanticValueStore,
-    SemanticValueStoreError, TraitApplicationData, TypeData, TypeId,
+    ConstantField, ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueId,
+    ConstantValueKind, GenericArgument, GenericSubstitutionId, SemanticValueStore,
+    SemanticValueStoreError, TypeData, TypeId,
 };
 use crate::{
     GenericOwnerId, GenericParameterSymbolId, SelfTypeContext, StaticInstanceKey,
@@ -104,12 +103,9 @@ impl SemanticValueStore {
         application: super::super::TraitApplicationId,
         substitution: &Substitution<'_>,
     ) -> Result<super::super::TraitApplicationId, SemanticValueStoreError> {
-        let application = self.trait_application_data(application);
+        let application = self.substitute_value_data(self.trait_application_data(application), substitution)?;
 
-        let nested =
-            self.substitute_generic_substitution_data(application.substitution(), substitution)?;
-
-        self.intern_trait_application(TraitApplicationData::new(application.definition(), nested))
+        self.intern_trait_application(application)
     }
 
     pub(in crate::value) fn substitute_type_data(
@@ -132,134 +128,22 @@ impl SemanticValueStore {
             return Ok(argument);
         }
 
-        let substituted = match data {
-            TypeData::ContextualSelf(SelfTypeContext::NamedType(definition)) => {
-                let Some(owner) = GenericOwnerId::try_new(definition.into_any()) else {
-                    return Ok(ty);
-                };
-
-                let Some(generic) = substitution.generic().filter(|generic| generic.owner() == owner) else {
-                    return Ok(ty);
-                };
-
-                TypeData::Named {
-                    definition: *definition,
-                    substitution: self.intern_generic_substitution(generic.clone())?,
-                }
-            }
-            TypeData::ExactInteger { .. }
-            | TypeData::Error
-            | TypeData::TypeParameter(_)
-            | TypeData::ContextualSelf(_) => {
-                return Ok(ty);
-            }
-            TypeData::Named {
-                definition,
-                substitution: nested,
-            } => TypeData::Named {
+        // A type's own members see its contextual `Self` as the substituted type.
+        if let TypeData::ContextualSelf(SelfTypeContext::NamedType(definition)) = data
+            && let Some(generic) = substitution.generic()
+            && Some(generic.owner()) == GenericOwnerId::try_new(definition.into_any())
+        {
+            return self.intern_type(TypeData::Named {
                 definition: *definition,
-                substitution: self.substitute_generic_substitution_data(*nested, substitution)?,
-            },
-            TypeData::TypeValuedMemberProjection {
-                subject,
-                application,
-                member,
-            } => {
-                let application = self.trait_application_data(*application);
+                substitution: self.intern_generic_substitution(generic.clone())?,
+            });
+        }
 
-                let nested = self.substitute_generic_substitution_data(
-                    application.substitution(),
-                    substitution,
-                )?;
+        let substituted = self.substitute_value_data(data, substitution)?;
 
-                let application = self.intern_trait_application(TraitApplicationData::new(
-                    application.definition(),
-                    nested,
-                ))?;
-
-                TypeData::TypeValuedMemberProjection {
-                    subject: self.substitute_type_data(*subject, substitution)?,
-                    application,
-                    member: *member,
-                }
-            }
-            TypeData::Tuple(elements) => TypeData::tuple(
-                elements
-                    .iter()
-                    .map(|element| self.substitute_type_data(*element, substitution))
-                    .collect::<Result<Vec<_>, _>>()?,
-            ),
-            TypeData::Array { element, length } => TypeData::Array {
-                element: self.substitute_type_data(*element, substitution)?,
-                length: self.substitute_constant_term_data(*length, substitution)?,
-            },
-            TypeData::FlexibleArray(element) => {
-                TypeData::FlexibleArray(self.substitute_type_data(*element, substitution)?)
-            }
-            TypeData::Slice(element) => {
-                TypeData::Slice(self.substitute_type_data(*element, substitution)?)
-            }
-            TypeData::Generator(element) => {
-                TypeData::Generator(self.substitute_type_data(*element, substitution)?)
-            }
-            TypeData::Nullable(target) => {
-                TypeData::Nullable(self.substitute_type_data(*target, substitution)?)
-            }
-            TypeData::Borrow { kind, target } => TypeData::Borrow {
-                kind: *kind,
-                target: self.substitute_type_data(*target, substitution)?,
-            },
-            TypeData::TraitView(application) => {
-                let application = self.trait_application_data(*application);
-
-                let nested = self.substitute_generic_substitution_data(
-                    application.substitution(),
-                    substitution,
-                )?;
-
-                let application = self.intern_trait_application(TraitApplicationData::new(
-                    application.definition(),
-                    nested,
-                ))?;
-
-                TypeData::TraitView(application)
-            }
-            TypeData::OwnedIndirection { storage, target } => TypeData::OwnedIndirection {
-                storage: self.substitute_type_data(*storage, substitution)?,
-                target: self.substitute_type_data(*target, substitution)?,
-            },
-            TypeData::Callable(callable) => {
-                let parameters = callable
-                    .parameters()
-                    .iter()
-                    .map(|parameter| {
-                        Ok(CallableParameterData::new(
-                            parameter.name().clone(),
-                            parameter.position(),
-                            parameter.mode(),
-                            self.substitute_type_data(parameter.ty(), substitution)?,
-                        ))
-                    })
-                    .collect::<Result<Vec<_>, SemanticValueStoreError>>()?;
-
-                let phase_behaviors = self.substitute_value_data(callable.phase_behaviors(), substitution)?;
-
-                let dependencies = phase_behaviors.dependency_contracts();
-
-                TypeData::Callable(
-                    CallableTypeData::new(
-                        parameters,
-                        self.substitute_type_data(callable.result(), substitution)?,
-                        callable.constness(),
-                        callable.trust(),
-                        callable.abi(),
-                        dependencies,
-                    )
-                    .with_variadic(callable.is_variadic())
-                    .with_phase_behaviors(phase_behaviors),
-                )
-            }
-        };
+        if substituted == *data {
+            return Ok(ty);
+        }
 
         let ty = self.intern_type(substituted)?;
 
@@ -271,29 +155,9 @@ impl SemanticValueStore {
         nested: GenericSubstitutionId,
         substitution: &Substitution<'_>,
     ) -> Result<GenericSubstitutionId, SemanticValueStoreError> {
-        let nested = self.generic_substitution_data(nested);
+        let nested = self.substitute_value_data(self.generic_substitution_data(nested), substitution)?;
 
-        let arguments = nested
-            .bindings()
-            .iter()
-            .map(|binding| match binding.argument() {
-                GenericArgument::Type(ty) => self
-                    .substitute_type_data(ty, substitution)
-                    .map(GenericArgument::Type),
-                GenericArgument::Constant(term) => self
-                    .substitute_constant_term_data(term, substitution)
-                    .map(GenericArgument::Constant),
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let substituted = GenericSubstitutionData::try_new(
-            nested.owner(),
-            nested.bindings().iter().map(|binding| binding.parameter()),
-            arguments,
-        )
-        .expect("substitution preserves parameter kinds and arity");
-
-        self.intern_generic_substitution(substituted)
+        self.intern_generic_substitution(nested)
     }
 
     pub(in crate::value) fn substitute_constant_term_data(
@@ -601,12 +465,9 @@ impl SemanticValueStore {
         callable: super::super::CallableInstanceId,
         substitution: &Substitution<'_>,
     ) -> Result<super::super::CallableInstanceId, SemanticValueStoreError> {
-        let callable = self.callable_instance_data(callable);
+        let callable = self.substitute_value_data(self.callable_instance_data(callable), substitution)?;
 
-        let nested =
-            self.substitute_generic_substitution_data(callable.substitution(), substitution)?;
-
-        self.intern_callable_instance(CallableInstanceData::new(callable.definition(), nested))
+        self.intern_callable_instance(callable)
     }
 
     pub(super) fn substitute_implementation_instance_data(
@@ -614,15 +475,10 @@ impl SemanticValueStore {
         implementation: super::super::ImplementationInstanceId,
         substitution: &Substitution<'_>,
     ) -> Result<super::super::ImplementationInstanceId, SemanticValueStoreError> {
-        let implementation = self.implementation_instance_data(implementation);
+        let implementation =
+            self.substitute_value_data(self.implementation_instance_data(implementation), substitution)?;
 
-        let nested =
-            self.substitute_generic_substitution_data(implementation.substitution(), substitution)?;
-
-        self.intern_implementation_instance(ImplementationInstanceData::new(
-            implementation.definition(),
-            nested,
-        ))
+        self.intern_implementation_instance(implementation)
     }
 }
 

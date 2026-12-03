@@ -1,13 +1,7 @@
-use std::sync::Arc;
+use bray_symbols::SemanticValueStore;
 
-use bray_symbols::{
-    CallableParameterData, CallableParameterName, GenericTypeParameterSymbolId, NamedTypeSymbolId,
-    SemanticValueStore, TraitTypeMemberSymbolId, TypeData,
-};
+use crate::InterfaceSemantics;
 
-use crate::{InterfaceSemantics, InterfaceType};
-
-use super::common::{collect_ids, resolve};
 use super::{InterfaceSemanticInternError, InterfaceSymbolResolver, InternState};
 
 impl InternState<'_> {
@@ -22,152 +16,11 @@ impl InternState<'_> {
                 continue;
             }
 
-            let Some(data) = self.convert_type(input, symbols)? else {
-                continue;
-            };
-
-            self.types[index] = Some(store.intern_type(data)?);
+            if let Some(data) = self.convert_value(input, symbols)? {
+                self.types[index] = Some(store.intern_type(data)?);
+            }
         }
 
         Ok(())
-    }
-
-    pub(super) fn convert_type(
-        &self,
-        input: &InterfaceType,
-        symbols: &impl InterfaceSymbolResolver,
-    ) -> Result<Option<TypeData>, InterfaceSemanticInternError> {
-        Ok(match input {
-            InterfaceType::Named {
-                definition,
-                substitution,
-            } => {
-                let Some(substitution) = self.substitution_id(*substitution) else {
-                    return Ok(None);
-                };
-
-                Some(TypeData::Named {
-                    definition: resolve::<NamedTypeSymbolId>(symbols, definition)?,
-                    substitution,
-                })
-            }
-            InterfaceType::TypeParameter(parameter) => {
-                Some(TypeData::TypeParameter(resolve::<
-                    GenericTypeParameterSymbolId,
-                >(
-                    symbols, parameter
-                )?))
-            }
-            InterfaceType::ContextualSelf(context) => {
-                Some(TypeData::ContextualSelf(resolve(symbols, context)?))
-            }
-            InterfaceType::TypeValuedMemberProjection {
-                subject,
-                application,
-                member,
-            } => {
-                let Some(subject) = self.type_id(*subject) else {
-                    return Ok(None);
-                };
-
-                let Some(application) = self.trait_application_id(*application) else {
-                    return Ok(None);
-                };
-
-                Some(TypeData::TypeValuedMemberProjection {
-                    subject,
-                    application,
-                    member: resolve::<TraitTypeMemberSymbolId>(symbols, member)?,
-                })
-            }
-            InterfaceType::Tuple(elements) => {
-                let Some(elements) = collect_ids(elements, |id| self.type_id(*id)) else {
-                    return Ok(None);
-                };
-
-                Some(TypeData::tuple(elements))
-            }
-            InterfaceType::Array { element, length } => {
-                let (Some(element), Some(length)) =
-                    (self.type_id(*element), self.constant_term_id(*length))
-                else {
-                    return Ok(None);
-                };
-
-                Some(TypeData::Array { element, length })
-            }
-            InterfaceType::FlexibleArray(id) => self.type_id(*id).map(TypeData::FlexibleArray),
-            InterfaceType::Slice(id) => self.type_id(*id).map(TypeData::Slice),
-            InterfaceType::Generator(id) => self.type_id(*id).map(TypeData::Generator),
-            InterfaceType::Nullable(id) => self.type_id(*id).map(TypeData::Nullable),
-            InterfaceType::Borrow { kind, target } => {
-                self.type_id(*target).map(|target| TypeData::Borrow {
-                    kind: *kind,
-                    target,
-                })
-            }
-            InterfaceType::TraitView(id) => self.trait_application_id(*id).map(TypeData::TraitView),
-            InterfaceType::OwnedIndirection { storage, target } => {
-                let (Some(storage), Some(target)) = (self.type_id(*storage), self.type_id(*target))
-                else {
-                    return Ok(None);
-                };
-
-                Some(TypeData::OwnedIndirection { storage, target })
-            }
-            InterfaceType::Callable {
-                parameters,
-                variadic,
-                result,
-                constness,
-                trust,
-                abi,
-                phase_behaviors,
-            } => {
-                let Some(result) = self.type_id(*result) else {
-                    return Ok(None);
-                };
-
-                // Predicate terms may depend on types resolved later in this graph pass.
-                let Some(phase_behaviors) = self.convert_value(phase_behaviors, symbols)? else {
-                    return Ok(None);
-                };
-
-                let mut converted = Vec::with_capacity(parameters.len());
-
-                for parameter in &**parameters {
-                    let Some(ty) = self.type_id(parameter.ty) else {
-                        return Ok(None);
-                    };
-
-                    let Some(name) = CallableParameterName::try_new(Arc::clone(&parameter.name))
-                    else {
-                        return Err(InterfaceSemanticInternError::UnresolvedValueGraph);
-                    };
-
-                    converted.push(CallableParameterData::new(
-                        name,
-                        parameter.position,
-                        parameter.mode,
-                        ty,
-                    ));
-                }
-
-                let dependencies = phase_behaviors.dependency_contracts();
-
-                Some(TypeData::Callable(
-                    bray_symbols::CallableTypeData::new(
-                        converted,
-                        result,
-                        *constness,
-                        *trust,
-                        *abi,
-                        dependencies,
-                    )
-                    .with_variadic(*variadic)
-                    .with_phase_behaviors(phase_behaviors),
-                ))
-            }
-        })
     }
 }

@@ -3,11 +3,11 @@ use std::sync::Arc;
 
 use super::mapping::RecordMaps;
 use super::model::{RecordSet, SelectedRecords};
-use crate::InterfaceValidationError;
+use crate::{InterfaceIds, InterfaceValidationError};
 use crate::semantic::model::{
     InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId,
-    InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceGenericArgument, InterfaceSemantics, InterfaceType,
-    InterfaceTypeId, Renumber, RenumberIds,
+    InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceSemantics,
+    Renumber, RenumberIds,
 };
 
 /// Remaps a template's selected values and keeps the slot maps its decoder reads through.
@@ -24,64 +24,11 @@ pub(super) fn remap_selected_records(
 ) -> Result<InterfaceSemantics, InterfaceValidationError> {
     let maps = RecordMaps::new(&records)?;
 
-    let substitutions = records
-        .substitutions
-        .into_values()
-        .map(|mut substitution| {
-            for binding in Arc::make_mut(&mut substitution.bindings) {
-                binding.argument = match binding.argument {
-                    InterfaceGenericArgument::Type(ty) => {
-                        InterfaceGenericArgument::Type(maps.type_id(ty)?)
-                    }
-                    InterfaceGenericArgument::Constant(term) => {
-                        InterfaceGenericArgument::Constant(maps.constant_term_id(term)?)
-                    }
-                };
-            }
-
-            Ok(substitution)
-        })
-        .collect::<Result<Vec<_>, InterfaceValidationError>>()?;
-
-    let trait_applications = records
-        .trait_applications
-        .into_values()
-        .map(|mut application| {
-            application.substitution = maps.substitution_id(application.substitution)?;
-
-            Ok(application)
-        })
-        .collect::<Result<Vec<_>, InterfaceValidationError>>()?;
-
-    let callable_instances = records
-        .callable_instances
-        .into_values()
-        .map(|mut instance| {
-            instance.substitution = maps.substitution_id(instance.substitution)?;
-
-            Ok(instance)
-        })
-        .collect::<Result<Vec<_>, InterfaceValidationError>>()?;
-
-    let implementation_instances = records
-        .implementation_instances
-        .into_values()
-        .map(|mut instance| {
-            instance.substitution = maps.substitution_id(instance.substitution)?;
-
-            Ok(instance)
-        })
-        .collect::<Result<Vec<_>, InterfaceValidationError>>()?;
-
-    let types = records
-        .types
-        .into_values()
-        .map(|mut ty| {
-            remap_type(&mut ty, &maps)?;
-
-            Ok(ty)
-        })
-        .collect::<Result<Vec<_>, InterfaceValidationError>>()?;
+    let substitutions = renumber(records.substitutions, &maps)?;
+    let trait_applications = renumber(records.trait_applications, &maps)?;
+    let callable_instances = renumber(records.callable_instances, &maps)?;
+    let implementation_instances = renumber(records.implementation_instances, &maps)?;
+    let types = renumber(records.types, &maps)?;
 
     let constant_values = records
         .constant_values
@@ -103,11 +50,7 @@ pub(super) fn remap_selected_records(
         })
         .collect::<Result<Vec<_>, InterfaceValidationError>>()?;
 
-    let dependency_contracts = records
-        .dependency_contracts
-        .into_values()
-        .map(|contract| contract.map_ids(&mut Renumber(&maps)))
-        .collect::<Result<Vec<_>, InterfaceValidationError>>()?;
+    let dependency_contracts = renumber(records.dependency_contracts, &maps)?;
 
     let constraints = records
         .constraints
@@ -284,58 +227,11 @@ fn remap_support_entity(
     })
 }
 
-fn remap_type(ty: &mut InterfaceType, maps: &RecordMaps) -> Result<(), InterfaceValidationError> {
-    match ty {
-        InterfaceType::Named { substitution, .. } => {
-            *substitution = maps.substitution_id(*substitution)?;
-        }
-        InterfaceType::TypeValuedMemberProjection {
-            subject,
-            application,
-            ..
-        } => {
-            *subject = maps.type_id(*subject)?;
-            *application = maps.trait_application_id(*application)?;
-        }
-        InterfaceType::Tuple(elements) => {
-            remap_type_ids(Arc::make_mut(elements), maps)?;
-        }
-        InterfaceType::Array { element, length } => {
-            *element = maps.type_id(*element)?;
-            *length = maps.constant_term_id(*length)?;
-        }
-        InterfaceType::FlexibleArray(target)
-        | InterfaceType::Slice(target)
-        | InterfaceType::Generator(target)
-        | InterfaceType::Nullable(target)
-        | InterfaceType::Borrow { target, .. } => {
-            *target = maps.type_id(*target)?;
-        }
-        InterfaceType::TraitView(application) => {
-            *application = maps.trait_application_id(*application)?;
-        }
-        InterfaceType::OwnedIndirection { storage, target } => {
-            *storage = maps.type_id(*storage)?;
-            *target = maps.type_id(*target)?;
-        }
-        InterfaceType::Callable {
-            parameters,
-            result,
-            phase_behaviors,
-            ..
-        } => {
-            for parameter in Arc::make_mut(parameters) {
-                parameter.ty = maps.type_id(parameter.ty)?;
-            }
-
-            *result = maps.type_id(*result)?;
-
-            *phase_behaviors = phase_behaviors.map_ids(&mut Renumber(maps))?;
-        }
-        InterfaceType::TypeParameter(_) | InterfaceType::ContextualSelf(_) => {}
-    }
-
-    Ok(())
+fn renumber<T: SemanticValue<InterfaceIds>>(
+    records: RecordSet<T>,
+    maps: &RecordMaps,
+) -> Result<Vec<T::Mapped<InterfaceIds>>, InterfaceValidationError> {
+    records.into_values().map(|value| value.map_ids(&mut Renumber(maps))).collect()
 }
 
 fn remap_constant_value(
@@ -472,17 +368,6 @@ fn remap_constant_term(
         | InterfaceConstantTerm::CallableArgument(_)
         | InterfaceConstantTerm::Parameter(_)
         | InterfaceConstantTerm::TargetProperty(_) => {}
-    }
-
-    Ok(())
-}
-
-fn remap_type_ids(
-    ids: &mut [InterfaceTypeId],
-    maps: &RecordMaps,
-) -> Result<(), InterfaceValidationError> {
-    for id in ids {
-        *id = maps.type_id(*id)?;
     }
 
     Ok(())

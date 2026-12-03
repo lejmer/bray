@@ -16,7 +16,7 @@ use crate::semantic::codec::decoding::selection::remap::{
 };
 use crate::semantic::codec::decoding::{bundle, contract, declaration, directory, surface, template, value};
 use crate::semantic::model::{
-    InterfaceConstantTerm, InterfaceConstantValueKind, InterfaceGenericArgument,
+    InterfaceConstantTerm, InterfaceConstantValueKind,
     InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSupportEntity,
     InterfaceType,
 };
@@ -441,13 +441,13 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             let owners = self.records.callable_signatures.values().values().filter_map(|signature| {
                 let InterfaceSymbolReference::Local(owner) = signature.owner else { return None; };
 
-                let Some(InterfaceType::Callable { phase_behaviors, .. }) =
+                let Some(InterfaceType::Callable(callable)) =
                     self.records.types.values().get(&signature.callable_type.raw())
                 else {
                     return None;
                 };
 
-                phase_behaviors.promises_execution().then_some(owner)
+                callable.phase_behaviors().promises_execution().then_some(owner)
             }).collect::<Vec<_>>();
 
             for owner in owners {
@@ -630,7 +630,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
     fn include_execution_target(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
         self.include_callable_instance(index)?;
 
-        let InterfaceSymbolReference::Local(target) = self.records.callable_instances.values()[&index].definition else {
+        let InterfaceSymbolReference::Local(target) = self.records.callable_instances.values()[&index].definition() else {
             // The consumer validates provider evidence against its exact loaded dependency.
             return Ok(());
         };
@@ -960,38 +960,23 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
     }
 
     fn include_substitution(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
-        let substitution = self.tables.types.substitutions.decode(
-            index,
-            &mut self.context,
-            |reader, context| value::decode_substitution(reader, context.limits(), context),
-        )?;
+        let value = self.tables.types.substitutions.decode(index, &mut self.context, |reader, context| {
+            decode_value(reader, context.limits(), context)
+        })?;
 
-        for binding in &*substitution.bindings {
-            match binding.argument {
-                InterfaceGenericArgument::Type(ty) => {
-                    self.enqueue(PendingRecord::Type(ty.raw()));
-                }
-                InterfaceGenericArgument::Constant(term) => {
-                    self.enqueue(PendingRecord::ConstantTerm(term.raw()));
-                }
-            }
-        }
-
-        self.records.substitutions.insert(index, substitution);
+        self.include_value(&value);
+        self.records.substitutions.insert(index, value);
 
         Ok(())
     }
 
     fn include_trait_application(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
-        let application = self.tables.types.trait_applications.decode(
-            index,
-            &mut self.context,
-            value::decode_trait_application,
-        )?;
+        let value = self.tables.types.trait_applications.decode(index, &mut self.context, |reader, context| {
+            decode_value(reader, context.limits(), context)
+        })?;
 
-        self.enqueue(PendingRecord::Substitution(application.substitution.raw()));
-
-        self.records.trait_applications.insert(index, application);
+        self.include_value(&value);
+        self.records.trait_applications.insert(index, value);
 
         Ok(())
     }
@@ -1001,100 +986,34 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             return Ok(());
         }
 
-        let instance = self.tables.types.callable_instances.decode(
-            index,
-            &mut self.context,
-            value::decode_callable_instance,
-        )?;
+        let value = self.tables.types.callable_instances.decode(index, &mut self.context, |reader, context| {
+            decode_value(reader, context.limits(), context)
+        })?;
 
-        self.enqueue(PendingRecord::Substitution(instance.substitution.raw()));
-
-        self.records.callable_instances.insert(index, instance);
+        self.include_value(&value);
+        self.records.callable_instances.insert(index, value);
 
         Ok(())
     }
 
-    fn include_implementation_instance(
-        &mut self,
-        index: u32,
-    ) -> Result<(), InterfaceValidationError> {
-        let instance = self.tables.types.implementation_instances.decode(
-            index,
-            &mut self.context,
-            value::decode_implementation_instance,
-        )?;
+    fn include_implementation_instance(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
+        let value = self.tables.types.implementation_instances.decode(index, &mut self.context, |reader, context| {
+            decode_value(reader, context.limits(), context)
+        })?;
 
-        self.enqueue(PendingRecord::Substitution(instance.substitution.raw()));
-
-        self.records
-            .implementation_instances
-            .insert(index, instance);
+        self.include_value(&value);
+        self.records.implementation_instances.insert(index, value);
 
         Ok(())
     }
 
     fn include_type(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
-        let ty = self
-            .tables
-            .types
-            .types
-            .decode(index, &mut self.context, |reader, context| {
-                value::decode_type(reader, context.limits(), context)
-            })?;
+        let value = self.tables.types.types.decode(index, &mut self.context, |reader, context| {
+            decode_value(reader, context.limits(), context)
+        })?;
 
-        match &ty {
-            InterfaceType::Named { substitution, .. } => {
-                self.enqueue(PendingRecord::Substitution(substitution.raw()));
-            }
-            InterfaceType::TypeValuedMemberProjection {
-                subject,
-                application,
-                ..
-            } => {
-                self.enqueue(PendingRecord::Type(subject.raw()));
-                self.enqueue(PendingRecord::TraitApplication(application.raw()));
-            }
-            InterfaceType::Tuple(elements) => {
-                for element in &**elements {
-                    self.enqueue(PendingRecord::Type(element.raw()));
-                }
-            }
-            InterfaceType::Array { element, length } => {
-                self.enqueue(PendingRecord::Type(element.raw()));
-                self.enqueue(PendingRecord::ConstantTerm(length.raw()));
-            }
-            InterfaceType::FlexibleArray(target)
-            | InterfaceType::Slice(target)
-            | InterfaceType::Generator(target)
-            | InterfaceType::Nullable(target)
-            | InterfaceType::Borrow { target, .. } => {
-                self.enqueue(PendingRecord::Type(target.raw()));
-            }
-            InterfaceType::TraitView(application) => {
-                self.enqueue(PendingRecord::TraitApplication(application.raw()));
-            }
-            InterfaceType::OwnedIndirection { storage, target } => {
-                self.enqueue(PendingRecord::Type(storage.raw()));
-                self.enqueue(PendingRecord::Type(target.raw()));
-            }
-            InterfaceType::Callable {
-                parameters,
-                result,
-                phase_behaviors,
-                ..
-            } => {
-                for parameter in &**parameters {
-                    self.enqueue(PendingRecord::Type(parameter.ty.raw()));
-                }
-
-                self.enqueue(PendingRecord::Type(result.raw()));
-
-                self.include_value(phase_behaviors);
-            }
-            InterfaceType::TypeParameter(_) | InterfaceType::ContextualSelf(_) => {}
-        }
-
-        self.records.types.insert(index, ty);
+        self.include_value(&value);
+        self.records.types.insert(index, value);
 
         Ok(())
     }

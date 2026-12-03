@@ -571,7 +571,13 @@ fn decode_expression(shape: &Shape) -> TokenStream {
             let inner = decode_expression(inner);
             let pointer = pointer_path(*pointer);
 
-            quote!(#pointer::new(#inner))
+            quote!({
+                let value = #inner;
+
+                decoder.allocate(::core::mem::size_of_val(&value))?;
+
+                #pointer::new(value)
+            })
         }
         Shape::Set => quote!(decoder.set()?),
         Shape::Value => quote!(decoder.value()?),

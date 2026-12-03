@@ -292,7 +292,7 @@ impl SemanticDecodeContext {
         self.budget.charge_external_reference(component_count)
     }
 
-    fn charge(&mut self, bytes: usize) -> Result<(), InterfaceValidationError> {
+    pub(super) fn charge(&mut self, bytes: usize) -> Result<(), InterfaceValidationError> {
         self.budget.charge(bytes)
     }
 

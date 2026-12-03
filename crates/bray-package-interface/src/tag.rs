@@ -1,8 +1,7 @@
 use bray_bound_tree::{CheckedTemplateKind, CheckedTemplateShortCircuitKind};
 use bray_runtime_interface::{ExecutionLaneRequirement, RuntimeCapability};
 use bray_symbols::{
-    CallableAbi, CallableConstness, CallableExecution, CallableParameterMode,
-    CallablePosition, CallableTrust, ConstantBinaryOperation, ConstantUnaryOperation,
+    CallablePosition, ConstantBinaryOperation, ConstantUnaryOperation,
     ReceiverMode,
     SymbolKind, SynthesizedSymbolRole, TargetSizedIntegerType,
 };
@@ -144,37 +143,11 @@ wire_tags!(CallablePosition {
     2 => CallablePosition::PositionalOrNamed,
 });
 
-wire_tags!(CallableParameterMode {
-    1 => CallableParameterMode::Immutable,
-    2 => CallableParameterMode::Mutable,
-});
-
 wire_tags!(ReceiverMode {
     1 => ReceiverMode::Shared,
     2 => ReceiverMode::Mutable,
     3 => ReceiverMode::Consuming,
     4 => ReceiverMode::ConsumingMutable,
-});
-
-wire_tags!(CallableConstness {
-    1 => CallableConstness::Runtime,
-    2 => CallableConstness::Constant,
-});
-
-wire_tags!(CallableExecution {
-    1 => CallableExecution::Synchronous,
-    2 => CallableExecution::Asynchronous,
-});
-
-wire_tags!(CallableTrust {
-    1 => CallableTrust::Safe,
-    2 => CallableTrust::Trusted,
-});
-
-wire_tags!(CallableAbi {
-    1 => CallableAbi::Bray,
-    2 => CallableAbi::C,
-    3 => CallableAbi::System,
 });
 
 wire_tags!(ConstantUnaryOperation {

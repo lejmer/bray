@@ -4,8 +4,8 @@ use bray_bound_tree::{CheckedTemplateConstantUsage, CheckedTemplateKind, Checked
 use bray_checker::resolve_type_expression_template;
 use bray_package_interface::{
     InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableInstanceId,
-    InterfaceCallableParameter, InterfaceCallableReceiver, InterfaceCallableSignature,
-    InterfaceCheckedTemplate, InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateExecution,
+    InterfaceCallableReceiver, InterfaceCallableSignature, InterfaceCheckedTemplate,
+    InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateExecution,
     InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation, InterfaceConstantTerm,
     InterfaceConstantTermId, InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstraint,
     InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceGenericDeclaration,
@@ -346,68 +346,16 @@ impl<'a> SemanticExporter<'a> {
             {
                 let data = self.values.type_data(id);
 
-                let ty = match data {
-                    TypeData::ExactInteger { .. } => panic!(
-                        "post-checking exact intermediate cannot enter a declaration interface: {id:?}"
-                    ),
-                    TypeData::Error => return Err(incomplete_type()),
-                    TypeData::Named {
-                        definition,
-                        substitution,
-                    } => InterfaceType::Named {
-                        definition: self.symbol_reference(definition.into_any())?,
-                        substitution: self.substitution_id(*substitution)?,
-                    },
-                    TypeData::TypeParameter(parameter) => {
-                        InterfaceType::TypeParameter(self.symbol_reference((*parameter).into())?)
-                    }
-                    TypeData::ContextualSelf(context) => {
-                        InterfaceType::ContextualSelf(self.symbol_reference(context.symbol())?)
-                    }
-                    TypeData::TypeValuedMemberProjection {
-                        subject,
-                        application,
-                        member,
-                    } => InterfaceType::TypeValuedMemberProjection {
-                        subject: self.type_id(*subject)?,
-                        application: self.trait_application_id(*application)?,
-                        member: self.symbol_reference((*member).into())?,
-                    },
-                    TypeData::Tuple(elements) => InterfaceType::Tuple(
-                        elements
-                            .iter()
-                            .copied()
-                            .map(|element| self.type_id(element))
-                            .collect::<Result<Vec<_>, _>>()?
-                            .into(),
-                    ),
-                    TypeData::Array { element, length } => InterfaceType::Array {
-                        element: self.type_id(*element)?,
-                        length: self.constant_term_id(*length)?,
-                    },
-                    TypeData::FlexibleArray(element) => {
-                        InterfaceType::FlexibleArray(self.type_id(*element)?)
-                    }
-                    TypeData::Slice(element) => InterfaceType::Slice(self.type_id(*element)?),
-                    TypeData::Generator(element) => {
-                        InterfaceType::Generator(self.type_id(*element)?)
-                    }
-                    TypeData::Nullable(target) => InterfaceType::Nullable(self.type_id(*target)?),
-                    TypeData::Borrow { kind, target } => InterfaceType::Borrow {
-                        kind: *kind,
-                        target: self.type_id(*target)?,
-                    },
-                    TypeData::TraitView(application) => {
-                        InterfaceType::TraitView(self.trait_application_id(*application)?)
-                    }
-                    TypeData::OwnedIndirection { storage, target } => {
-                        InterfaceType::OwnedIndirection {
-                            storage: self.type_id(*storage)?,
-                            target: self.type_id(*target)?,
-                        }
-                    }
-                    TypeData::Callable(callable) => self.callable_type(callable)?,
-                };
+                assert!(
+                    !matches!(data, TypeData::ExactInteger { .. }),
+                    "post-checking exact intermediate cannot enter a declaration interface: {id:?}"
+                );
+
+                if matches!(data, TypeData::Error) {
+                    return Err(incomplete_type());
+                }
+
+                let ty = self.value(data)?;
 
                 let exported = InterfaceTypeId::new(index(self.types.len())?);
                 self.types.push(ty);
@@ -416,34 +364,6 @@ impl<'a> SemanticExporter<'a> {
                 Ok(exported)
             }
         )
-    }
-
-    pub(super) fn callable_type(
-        &mut self,
-        callable: &bray_symbols::CallableTypeData,
-    ) -> Result<InterfaceType, PackageInterfaceExportError> {
-        let parameters = callable
-            .parameters()
-            .iter()
-            .map(|parameter| {
-                Ok(InterfaceCallableParameter::new(
-                    parameter.name().as_str(),
-                    parameter.position(),
-                    parameter.mode(),
-                    self.type_id(parameter.ty())?,
-                ))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-
-        Ok(InterfaceType::Callable {
-            parameters: parameters.into(),
-            variadic: callable.is_variadic(),
-            result: self.type_id(callable.result())?,
-            constness: callable.constness(),
-            trust: callable.trust(),
-            abi: callable.abi(),
-            phase_behaviors: self.value(callable.phase_behaviors())?,
-        })
     }
 }
 

@@ -21,9 +21,8 @@ use super::{
 
 #[cfg(test)]
 use super::validation::{
-    validate_callable_instance_data, validate_constant_term_data, validate_constant_value_data,
-    validate_dependency_template_data, validate_implementation_instance_data,
-    validate_substitution_data, validate_trait_application_data, validate_type_data,
+    validate_application, validate_constant_term_data, validate_constant_value_data,
+    validate_dependency_template_data, validate_value,
 };
 
 static NEXT_STORE_ID: AtomicU32 = AtomicU32::new(1);
@@ -161,7 +160,7 @@ impl SemanticValueStore {
     /// Interns one canonical semantic type.
     pub fn intern_type(&self, data: TypeData) -> Result<TypeId, SemanticValueStoreError> {
         #[cfg(test)]
-        validate_type_data(&self.tables, self.id, &data);
+        validate_value(&self.tables, self.id, &data);
 
         self.tables.types.intern(self.id, data)
     }
@@ -290,7 +289,7 @@ impl SemanticValueStore {
         data: GenericSubstitutionData,
     ) -> Result<GenericSubstitutionId, SemanticValueStoreError> {
         #[cfg(test)]
-        validate_substitution_data(&self.tables, self.id, &data);
+        validate_value(&self.tables, self.id, &data);
 
         self.tables.substitutions.intern(self.id, data)
     }
@@ -330,7 +329,7 @@ impl SemanticValueStore {
         data: TraitApplicationData,
     ) -> Result<TraitApplicationId, SemanticValueStoreError> {
         #[cfg(test)]
-        validate_trait_application_data(&self.tables, self.id, data);
+        validate_application(&self.tables, self.id, data.definition().into(), data.substitution());
 
         self.tables.trait_applications.intern(self.id, data)
     }
@@ -346,7 +345,7 @@ impl SemanticValueStore {
         data: CallableInstanceData,
     ) -> Result<CallableInstanceId, SemanticValueStoreError> {
         #[cfg(test)]
-        validate_callable_instance_data(&self.tables, self.id, data);
+        validate_application(&self.tables, self.id, data.definition().symbol(), data.substitution());
 
         self.tables.callable_instances.intern(self.id, data)
     }
@@ -362,7 +361,7 @@ impl SemanticValueStore {
         data: ImplementationInstanceData,
     ) -> Result<ImplementationInstanceId, SemanticValueStoreError> {
         #[cfg(test)]
-        validate_implementation_instance_data(&self.tables, self.id, data);
+        validate_application(&self.tables, self.id, data.definition().into_any(), data.substitution());
 
         self.tables.implementation_instances.intern(self.id, data)
     }

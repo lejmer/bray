@@ -56,6 +56,8 @@ fn family_field(family: Option<SemanticFamily>, fallback: InterfaceValidationFie
         Some(SemanticFamily::Dependency) => InterfaceValidationField::Dependency,
         Some(SemanticFamily::Constant) => InterfaceValidationField::Constant,
         Some(SemanticFamily::Declaration) => InterfaceValidationField::Declaration,
+        Some(SemanticFamily::Type) => InterfaceValidationField::Type,
+        Some(SemanticFamily::Argument) => InterfaceValidationField::Argument,
         None => fallback,
     }
 }
@@ -77,6 +79,12 @@ impl SemanticVisitor<Ids> for WireValueEncoder<'_> {
 
     fn count(&mut self, count: usize) -> Result<(), Infallible> {
         write_count(self.0, count);
+
+        Ok(())
+    }
+
+    fn text(&mut self, text: &str) -> Result<(), Infallible> {
+        write_string(self.0, text);
 
         Ok(())
     }
@@ -164,6 +172,10 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
         read_u32(self.reader)
     }
 
+    fn text(&mut self) -> Result<Arc<str>, InterfaceValidationError> {
+        read_string(self.reader, self.context)
+    }
+
     fn sequence<T>(
         &mut self,
         mut item: impl FnMut(&mut Self) -> Result<T, InterfaceValidationError>,
@@ -176,6 +188,10 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
         }
 
         Ok(items)
+    }
+
+    fn allocate(&mut self, bytes: usize) -> Result<(), InterfaceValidationError> {
+        self.context.charge(bytes)
     }
 
     fn invalid(&mut self) -> InterfaceValidationError {
@@ -549,6 +565,75 @@ mod tests {
         assert_eq!(words(&Requirement::SynchronousCleanup(ty)), [1, 1]);
     }
 
+    fn decode_words<T: bray_symbols::SemanticValue<InterfaceIds>>(words: &[u32]) -> Result<T, InterfaceValidationError> {
+        let bytes = words.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<_>>();
+        let limits = InterfaceValidationLimits::default();
+
+        super::decode_value(&mut WireReader::new(&bytes), limits, &mut SemanticDecodeContext::new(limits))
+    }
+
+    /// The type family's tags, pinned for the same reason.
+    #[test]
+    fn every_type_variant_keeps_its_wire_tag() {
+        use crate::InterfaceGenericArgument as Argument;
+        use crate::InterfaceType as Type;
+        use bray_symbols::{CallableAbi, CallableConstness, CallableParameterMode, CallablePhaseBehaviors, CallablePosition, CallableTrust};
+
+        let ty = InterfaceTypeId::new(1);
+        let application = InterfaceTraitApplicationId::new(2);
+        let substitution = InterfaceGenericSubstitutionId::new(3);
+        let term = InterfaceConstantTermId::new(4);
+        let behaviors = CallablePhaseBehaviors::synchronous(crate::test_support::callable_phase_behavior());
+        let tags = |values: Vec<Vec<u32>>| values.iter().map(|words| words[0]).collect::<Vec<_>>();
+
+        let types = [
+            Type::Named { definition: symbol(5), substitution },
+            Type::TypeParameter(symbol(6)),
+            Type::ContextualSelf(symbol(7)),
+            Type::TypeValuedMemberProjection { subject: ty, application, member: symbol(8) },
+            Type::tuple([ty, ty]),
+            Type::Array { element: ty, length: term },
+            Type::FlexibleArray(ty),
+            Type::Slice(ty),
+            Type::Generator(ty),
+            Type::Nullable(ty),
+            Type::Borrow { kind: BorrowKind::Mutable, target: ty },
+            Type::TraitView(application),
+            Type::OwnedIndirection { storage: ty, target: ty },
+            crate::test_support::callable_type([], ty, behaviors),
+        ];
+
+        assert_eq!(tags(types.iter().map(words).collect()), (3..=16).collect::<Vec<_>>());
+
+        for ty in types {
+            assert_eq!(decode_words(&words(&ty)), Ok(ty));
+        }
+
+        assert_eq!(tags([Argument::Type(ty), Argument::Constant(term)].iter().map(words).collect()), [1, 2]);
+        assert_eq!(tags([CallableAbi::Bray, CallableAbi::C, CallableAbi::System].iter().map(words).collect()), [1, 2, 3]);
+        assert_eq!(tags([CallableConstness::Runtime, CallableConstness::Constant].iter().map(words).collect()), [1, 2]);
+        assert_eq!(tags([CallableTrust::Safe, CallableTrust::Trusted].iter().map(words).collect()), [1, 2]);
+        assert_eq!(tags([CallablePosition::NamedOnly, CallablePosition::PositionalOrNamed].iter().map(words).collect()), [1, 2]);
+        assert_eq!(tags([CallableParameterMode::Immutable, CallableParameterMode::Mutable].iter().map(words).collect()), [1, 2]);
+    }
+
+    #[test]
+    fn types_that_no_interface_can_hold_are_rejected() {
+        use bray_symbols::CallableParameterName;
+
+        let malformed = Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type));
+
+        for ty in [
+            crate::InterfaceType::Error,
+            crate::InterfaceType::ExactInteger { bits: std::num::NonZeroU16::MIN, signed: true },
+        ] {
+            assert_eq!(decode_words::<crate::InterfaceType>(&words(&ty)), malformed);
+        }
+
+        // The length of an empty name.
+        assert!(decode_words::<CallableParameterName>(&[0]).is_err());
+    }
+
     /// The callable contract family's tags, pinned for the same reason.
     #[test]
     fn every_contract_variant_keeps_its_wire_tag() {
@@ -640,18 +725,7 @@ mod tests {
         let contract = CallableContractSet::new([clause], CallablePhaseBehavior::empty(dependency), None);
         let valid = words(&contract);
 
-        let decode = |words: &[u32]| {
-            let bytes = words.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<_>>();
-            let limits = InterfaceValidationLimits::default();
-
-            super::decode_value::<CallableContractSet<InterfaceIds>>(
-                &mut WireReader::new(&bytes),
-                limits,
-                &mut SemanticDecodeContext::new(limits),
-            )
-        };
-
-        assert_eq!(decode(&valid), Ok(contract));
+        assert_eq!(decode_words(&valid), Ok(contract));
 
         // No execution domains or evidence, then one clause of ordinal, kind, tag and predicate.
         assert_eq!(valid[..7], [0, 0, 1, 0, 1, 1, 4]);
@@ -668,7 +742,7 @@ mod tests {
 
             words[word] = value;
 
-            assert_eq!(decode(&words), malformed);
+            assert_eq!(decode_words::<CallableContractSet<InterfaceIds>>(&words), malformed);
         }
     }
 

@@ -2,17 +2,15 @@ use std::sync::Arc;
 
 use bray_base::sorted_unique_shared_slice;
 use bray_package_interface::{
-    InterfaceCallableInstance, InterfaceCallableInstanceId, InterfaceConstantTermId,
-    InterfaceDependencyContractId, InterfaceGenericArgument, InterfaceGenericBinding,
-    InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceIds,
-    InterfaceImplementationInstance, InterfaceImplementationInstanceId, InterfaceStaticReference,
-    InterfaceSymbolReference, InterfaceTraitApplication, InterfaceTraitApplicationId,
+    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceDependencyContractId,
+    InterfaceGenericSubstitutionId, InterfaceIds, InterfaceImplementationInstanceId,
+    InterfaceStaticReference, InterfaceSymbolReference, InterfaceTraitApplicationId,
     InterfaceTypeId,
 };
 use bray_symbols::{
-    CallableInstanceId, ConstantTermId, GenericArgument, GenericSubstitutionId, IdMap,
-    ImplementationInstanceId, ImplementationRequirementKey, SemanticValue, StaticReferenceId,
-    StaticReferenceSelection, SymbolIds, TraitApplicationId, TypeId,
+    CallableInstanceId, ConstantTermId, GenericSubstitutionId, IdMap, ImplementationInstanceId,
+    ImplementationRequirementKey, SemanticValue, StaticReferenceId, StaticReferenceSelection,
+    SymbolIds, TraitApplicationId, TypeId,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -102,36 +100,12 @@ impl<'a> SemanticExporter<'a> {
             id,
             bray_package_interface::InterfaceSemanticTableKind::GenericSubstitution,
             {
-                let data = self.values.generic_substitution_data(id);
-
-                let bindings = data
-                    .bindings()
-                    .iter()
-                    .map(|binding| {
-                        let argument = match binding.argument() {
-                            GenericArgument::Type(ty) => {
-                                InterfaceGenericArgument::Type(self.type_id(ty)?)
-                            }
-                            GenericArgument::Constant(term) => {
-                                InterfaceGenericArgument::Constant(self.constant_term_id(term)?)
-                            }
-                        };
-
-                        Ok(InterfaceGenericBinding::new(
-                            self.symbol_reference(binding.parameter().into_any())?,
-                            argument,
-                        ))
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
+                let substitution = self.value(self.values.generic_substitution_data(id))?;
 
                 let exported =
                     InterfaceGenericSubstitutionId::new(index(self.substitutions.len())?);
 
-                self.substitutions.push(InterfaceGenericSubstitution::new(
-                    self.symbol_reference(data.owner().symbol())?,
-                    bindings,
-                ));
-
+                self.substitutions.push(substitution);
                 self.substitution_ids.insert(id, exported);
 
                 Ok(exported)
@@ -147,13 +121,7 @@ impl<'a> SemanticExporter<'a> {
             return Ok(*id);
         }
 
-        let data = self.values.trait_application_data(id);
-
-        let application = InterfaceTraitApplication::new(
-            self.symbol_reference(data.definition().into())?,
-            self.substitution_id(data.substitution())?,
-        );
-
+        let application = self.value(self.values.trait_application_data(id))?;
         let exported = InterfaceTraitApplicationId::new(index(self.trait_applications.len())?);
 
         self.trait_applications.push(application);
@@ -170,13 +138,7 @@ impl<'a> SemanticExporter<'a> {
             return Ok(*id);
         }
 
-        let data = self.values.callable_instance_data(id);
-
-        let instance = InterfaceCallableInstance::new(
-            self.symbol_reference(data.definition().symbol())?,
-            self.substitution_id(data.substitution())?,
-        );
-
+        let instance = self.value(self.values.callable_instance_data(id))?;
         let exported = InterfaceCallableInstanceId::new(index(self.callable_instances.len())?);
 
         self.callable_instances.push(instance);
@@ -193,12 +155,7 @@ impl<'a> SemanticExporter<'a> {
             return Ok(*id);
         }
 
-        let data = self.values.implementation_instance_data(id);
-
-        let instance = InterfaceImplementationInstance::new(
-            self.symbol_reference(data.definition().into_any())?,
-            self.substitution_id(data.substitution())?,
-        );
+        let instance = self.value(self.values.implementation_instance_data(id))?;
 
         let exported =
             InterfaceImplementationInstanceId::new(index(self.implementation_instances.len())?);

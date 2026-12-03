@@ -67,11 +67,11 @@ impl InterfaceSemantics {
                             { return Err(invalid()); }
 
                             if let Some(call) = &alternative.call {
-                                let Some(crate::InterfaceType::Callable { parameters, variadic, .. }) = call.signature.to_index().and_then(|index| self.types.get(index)) else { return Err(invalid()); };
+                                let Some(crate::InterfaceType::Callable(callable)) = call.signature.to_index().and_then(|index| self.types.get(index)) else { return Err(invalid()); };
 
-                                let required = parameters.len() + usize::from(call.receiver.is_some());
+                                let required = callable.parameters().len() + usize::from(call.receiver.is_some());
 
-                                if alternative.captures.len() != required && (!variadic || alternative.captures.len() < required) { return Err(invalid()); }
+                                if alternative.captures.len() != required && (!callable.is_variadic() || alternative.captures.len() < required) { return Err(invalid()); }
                             }
 
                             pending.extend(alternative.captures.iter().map(|value| (value, depth + 1)));
@@ -196,9 +196,9 @@ impl InterfaceSemantics {
                             let Some(call) = &alternative.call else { continue; };
 
                             let instance = call.instance.to_index().and_then(|index| self.callable_instances.get(index)).ok_or_else(invalid)?;
-                            let substitution = instance.substitution.to_index().and_then(|index| self.substitutions.get(index)).ok_or_else(invalid)?;
+                            let substitution = instance.substitution().to_index().and_then(|index| self.substitutions.get(index)).ok_or_else(invalid)?;
 
-                            if !super::surface::validate_symbol_kind(&instance.definition, surface)?.is_callable() || substitution.owner != instance.definition {
+                            if !super::surface::validate_symbol_kind(&instance.definition(), surface)?.is_callable() || substitution.owner() != instance.definition() {
                                 return Err(invalid());
                             }
                         }

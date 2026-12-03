@@ -65,6 +65,10 @@ impl SemanticVisitor<SymbolIds> for OrderKeyBuilder<'_, '_, '_> {
         self.push(Ok(Self::word_key(u64::try_from(count).expect("sequence lengths fit u64"))))
     }
 
+    fn text(&mut self, text: &str) -> Result<(), CodegenPreparationError> {
+        self.push(Ok(text.as_bytes().to_vec().into()))
+    }
+
     fn ty(&mut self, id: &TypeId) -> Result<(), CodegenPreparationError> {
         self.push(self.encoder.ty(*id))
     }
@@ -88,12 +92,7 @@ impl SemanticVisitor<SymbolIds> for OrderKeyBuilder<'_, '_, '_> {
     }
 
     fn callable_instance(&mut self, id: &CallableInstanceId) -> Result<(), CodegenPreparationError> {
-        let callable = self.encoder.compilation.semantic_value_store()?.callable_instance_data(*id);
-
-        self.push(Ok(sequence([
-            self.encoder.symbol(callable.definition().symbol())?,
-            self.encoder.substitution(callable.substitution())?,
-        ])))
+        self.push(self.encoder.value(self.encoder.compilation.semantic_value_store()?.callable_instance_data(*id)))
     }
 
     fn implementation_instance(&mut self, id: &ImplementationInstanceId) -> Result<(), CodegenPreparationError> {

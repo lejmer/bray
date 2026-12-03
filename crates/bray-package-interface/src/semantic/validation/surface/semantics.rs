@@ -81,13 +81,13 @@ impl InterfaceSemantics {
             .and_then(|index| self.trait_applications.get(index))
             .expect("value-graph validation establishes trait application indices");
 
-        if validate_symbol_kind(&application.definition, surface)? != SymbolKind::Trait {
+        if validate_symbol_kind(&application.definition(), surface)? != SymbolKind::Trait {
             return Err(crate::semantic::codec::invalid_value(
                 crate::InterfaceValidationField::Reference,
             ));
         }
 
-        super::reference::validate_owned_parameter(&application.definition, member, kind, surface)
+        super::reference::validate_owned_parameter(&application.definition(), member, kind, surface)
     }
 
     fn validate_surface_ordering(&self) -> Result<(), InterfaceValidationError> {

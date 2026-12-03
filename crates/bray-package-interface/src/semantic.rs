@@ -26,8 +26,7 @@ pub use interning::{
     InterfaceSemanticInternError, InterfaceSymbolResolver,
 };
 pub use model::{
-    InterfaceAbiDependency, InterfaceCallableContract,         InterfaceCallableInstance, InterfaceCallableInstanceId, InterfaceCallableParameter,
-    InterfaceCallableParameterDefault, InterfaceCallableReceiver,
+    InterfaceAbiDependency, InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableInstanceId, InterfaceCallableParameterDefault, InterfaceCallableReceiver,
     InterfaceCallableSignature, InterfaceCheckedTemplate, InterfaceCheckedTemplateBehavior,
     InterfaceCheckedTemplateDispatch, InterfaceCheckedTemplateExecution,
     InterfaceCheckedTemplateId, InterfaceCheckedTemplateIndexCall, InterfaceCheckedTemplateInput,
@@ -37,8 +36,7 @@ pub use model::{
     InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind,
     InterfaceConstraint, InterfaceDeclarationTemplate,
     InterfaceDeclaredType, InterfaceDependencyContract,
-    InterfaceDependencyContractId, InterfaceFailureOutcome, InterfaceNormalOutcome, InterfaceStorageEffect, InterfaceGenericArgument, InterfaceGenericBinding,
-    InterfaceGenericDeclaration, InterfaceGenericSubstitution, InterfaceGenericSubstitutionId,
+    InterfaceDependencyContractId, InterfaceFailureOutcome, InterfaceNormalOutcome, InterfaceStorageEffect, InterfaceGenericArgument, InterfaceGenericDeclaration, InterfaceGenericSubstitution, InterfaceGenericSubstitutionId,
     InterfaceIds, InterfaceImplementationInstance, InterfaceStaticReference, InterfaceImplementationInstanceId,
     InterfaceImplementationRecord, InterfaceImplementationReference, InterfacePredicateDefinition,
     InterfacePredicateDefinitionState, InterfaceRuntimeRequirement,

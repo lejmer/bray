@@ -2,6 +2,7 @@
 
 use bray_symbols::DefaultValueProvider;
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use bray_bound_tree::{
     BoundCallResult, BoundFutureConstruction, CheckedMemoryOperationKind, ConstructionInputId,
@@ -643,6 +644,14 @@ impl<R: InterfaceSymbolResolver> SemanticDecoder<SymbolIds> for Decoder<'_, '_, 
         Ok(items)
     }
 
+    fn text(&mut self) -> Result<Arc<str>, Self::Error> {
+        Err(self.invalid())
+    }
+
+    fn allocate(&mut self, bytes: usize) -> Result<(), Self::Error> {
+        Ok(self.semantic.charge_items::<u8>(bytes)?)
+    }
+
     fn invalid(&mut self) -> Self::Error {
         ExecutableTemplateDecodeError::Malformed
     }
@@ -847,7 +856,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             }),
             18 => Ok(MirOperationKind::Async(self.async_operation()?)),
             19 => Ok(MirOperationKind::DeclaredCallable(
-                MirCallableReference::new(self.callable_instance()?, self.callable_abi()?),
+                MirCallableReference::new(self.callable_instance()?, self.value()?),
             )),
             20 => {
                 let identity = MirExecutableTemplateId::new(read_u32(&mut self.reader)?);
@@ -1156,18 +1165,18 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             },
             0 => MirCallTarget::Direct(MirCallableReference::new(
                 self.callable_instance()?,
-                self.callable_abi()?,
+                self.value()?,
             )),
             1 => MirCallTarget::Indirect {
                 callee: self.operand()?,
-                abi: self.callable_abi()?,
+                abi: self.value()?,
             },
             2 => MirCallTarget::Runtime(self.runtime_reference()?),
             4 => MirCallTarget::Predicate(match read_u32(&mut self.reader)? {
                 0 => bray_ir::MirPredicateReference::Clause {
                     callable: MirCallableReference::new(
                         self.callable_instance()?,
-                        self.callable_abi()?,
+                        self.value()?,
                     ),
                     ordinal: bray_symbols::SymbolOrdinal::new(read_u32(&mut self.reader)?),
                 },
@@ -1292,7 +1301,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn callable_selection(
         &mut self,
     ) -> Result<bray_ir::MirCallableSelection, ExecutableTemplateDecodeError> {
-        let reference = MirCallableReference::new(self.callable_instance()?, self.callable_abi()?);
+        let reference = MirCallableReference::new(self.callable_instance()?, self.value()?);
 
         let dispatch = match read_u32(&mut self.reader)? {
             0 => None,
@@ -1367,15 +1376,6 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     value: self.operand()?,
                 })
             }
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
-        }
-    }
-
-    fn callable_abi(&mut self) -> Result<bray_symbols::CallableAbi, ExecutableTemplateDecodeError> {
-        match read_u32(&mut self.reader)? {
-            0 => Ok(bray_symbols::CallableAbi::Bray),
-            1 => Ok(bray_symbols::CallableAbi::C),
-            2 => Ok(bray_symbols::CallableAbi::System),
             _ => Err(ExecutableTemplateDecodeError::Malformed),
         }
     }
@@ -1967,7 +1967,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         for _ in 0..count {
             references.push(MirCallableReference::new(
                 self.callable_instance()?,
-                self.callable_abi()?,
+                self.value()?,
             ));
         }
 
@@ -2104,7 +2104,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 report: self.place()?,
                 producer: MirCallableReference::new(
                     self.callable_instance()?,
-                    self.callable_abi()?,
+                    self.value()?,
                 ),
                 invocation: self.call_result()?,
                 runtime: self.runtime_reference()?,

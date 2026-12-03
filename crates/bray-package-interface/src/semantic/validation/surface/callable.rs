@@ -57,13 +57,8 @@ impl InterfaceSemantics {
         }
 
         for ty in &*self.types {
-            if let crate::InterfaceType::Callable {
-                parameters,
-                phase_behaviors,
-                ..
-            } = ty
-            {
-                self.validate_promise_terms(phase_behaviors, parameters.len(), surface)?;
+            if let crate::InterfaceType::Callable(callable) = ty {
+                self.validate_promise_terms(callable.phase_behaviors(), callable.parameters().len(), surface)?;
             }
         }
 
@@ -145,9 +140,7 @@ impl InterfaceSemantics {
             )?;
         }
 
-        let Some(crate::InterfaceType::Callable {
-            parameters, result, ..
-        }) = signature
+        let Some(crate::InterfaceType::Callable(callable)) = signature
             .callable_type
             .to_index()
             .and_then(|index| self.types.get(index))
@@ -157,14 +150,14 @@ impl InterfaceSemantics {
             ));
         };
 
-        if parameters.len() != signature.parameters.len() || *result != signature.result {
+        if callable.parameters().len() != signature.parameters.len() || callable.result() != signature.result {
             return Err(crate::semantic::codec::invalid_value(
                 crate::InterfaceValidationField::Reference,
             ));
         }
 
         let input_types = signature.receiver.iter().map(|receiver| receiver.ty)
-            .chain(parameters.iter().map(|parameter| parameter.ty)).collect::<Vec<_>>();
+            .chain(callable.parameters().iter().map(|parameter| parameter.ty())).collect::<Vec<_>>();
 
         for transfer in result_dependencies.captured_values().iter().flat_map(|row| row.ownership.transfers()) {
             self.validate_owned_preservation(transfer, &input_types, surface)?;

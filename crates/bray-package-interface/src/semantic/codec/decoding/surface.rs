@@ -5,6 +5,7 @@ use crate::semantic::codec::common::{
     read_symbol_reference, read_u32,
 };
 use crate::semantic::codec::record::RecordTable;
+use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::model::{
     InterfaceAbiDependency, InterfaceCoherenceRecord, InterfaceConstantValueId,
     InterfaceImplementationRecord, InterfaceRuntimeRequirement, InterfaceSemantics,
@@ -210,7 +211,7 @@ pub(super) fn decode_abi_record(
 ) -> Result<InterfaceAbiDependency, InterfaceValidationError> {
     Ok(InterfaceAbiDependency::new(
         read_symbol_reference(reader, context)?,
-        decode_tag(read_u32(reader)?)?,
+        decode_value(reader, context.limits(), context)?,
     ))
 }
 

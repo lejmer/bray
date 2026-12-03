@@ -4,15 +4,12 @@ use bray_base::shared_slice;
 
 use crate::{
     AnySymbolId, CallablePhaseBehaviors, GenericTypeParameterSymbolId, ImplementationSymbolId,
-    NamedTypeSymbolId, SymbolKind, TraitSymbolId, TraitTypeMemberSymbolId,
-};
-
-use super::{
-    ConstantTermId, GenericSubstitutionId, TraitApplicationId, TypeId,
+    NamedTypeSymbolId, SemanticIds, SemanticValue, SymbolIds, SymbolKind, TraitSymbolId,
+    TraitTypeMemberSymbolId,
 };
 
 /// The capability represented by one semantic borrow type layer.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum BorrowKind {
     /// Shared observation through the borrow.
     #[semantic(tag = 1)]
@@ -33,13 +30,16 @@ impl BorrowKind {
 }
 
 /// The callable ABI participating in callable type identity.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum CallableAbi {
     /// Bray's default compiler-defined ABI.
+    #[semantic(tag = 1)]
     Bray,
     /// The selected target's C ABI.
+    #[semantic(tag = 2)]
     C,
     /// The selected target's system ABI.
+    #[semantic(tag = 3)]
     System,
 }
 
@@ -55,11 +55,13 @@ impl CallableAbi {
 }
 
 /// Whether a callable can run during constant evaluation.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum CallableConstness {
     /// Ordinary runtime-only evaluation.
+    #[semantic(tag = 1)]
     Runtime,
     /// Constant-evaluation eligibility.
+    #[semantic(tag = 2)]
     Constant,
 }
 
@@ -148,29 +150,35 @@ impl<I: crate::SemanticIds> CallableDependencyContracts<I> {
 }
 
 /// A callable's trust boundary.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum CallableTrust {
     /// An ordinary safe callable.
+    #[semantic(tag = 1)]
     Safe,
     /// A callable with explicit trusted obligations.
+    #[semantic(tag = 2)]
     Trusted,
 }
 
 /// Whether a callable parameter can be supplied positionally.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum CallablePosition {
     /// The parameter must be supplied by name.
+    #[semantic(tag = 1)]
     NamedOnly,
     /// The parameter can be supplied positionally or by name.
+    #[semantic(tag = 2)]
     PositionalOrNamed,
 }
 
 /// Local mutation authority for an owned callable parameter.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum CallableParameterMode {
     /// The parameter binding is immutable.
+    #[semantic(tag = 1)]
     Immutable,
     /// The parameter binding has mutable local authority.
+    #[semantic(tag = 2)]
     Mutable,
 }
 
@@ -235,7 +243,7 @@ impl SelfTypeContext {
 }
 
 /// A validated semantic callable-parameter name.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct CallableParameterName(crate::SymbolName);
 
 impl CallableParameterName {
@@ -251,21 +259,21 @@ impl CallableParameterName {
 }
 
 /// One ordered callable parameter participating in callable type identity.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CallableParameterData {
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct CallableParameterData<I: SemanticIds = SymbolIds> {
     name: CallableParameterName,
     position: CallablePosition,
     mode: CallableParameterMode,
-    ty: TypeId,
+    ty: I::Ty,
 }
 
-impl CallableParameterData {
+impl<I: SemanticIds> CallableParameterData<I> {
     /// Creates one semantic callable parameter.
     pub const fn new(
         name: CallableParameterName,
         position: CallablePosition,
         mode: CallableParameterMode,
-        ty: TypeId,
+        ty: I::Ty,
     ) -> Self {
         Self {
             name,
@@ -291,32 +299,32 @@ impl CallableParameterData {
     }
 
     /// Returns the parameter type.
-    pub const fn ty(&self) -> TypeId {
+    pub const fn ty(&self) -> I::Ty {
         self.ty
     }
 }
 
 /// Canonical callable type identity owned by the semantic value store.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CallableTypeData {
-    parameters: Arc<[CallableParameterData]>,
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct CallableTypeData<I: SemanticIds = SymbolIds> {
+    parameters: Arc<[CallableParameterData<I>]>,
     variadic: bool,
-    result: TypeId,
+    result: I::Ty,
     constness: CallableConstness,
     trust: CallableTrust,
     abi: CallableAbi,
-    phase_behaviors: CallablePhaseBehaviors,
+    phase_behaviors: CallablePhaseBehaviors<I>,
 }
 
-impl CallableTypeData {
+impl<I: SemanticIds> CallableTypeData<I> {
     /// Creates a callable type from every currently canonical caller-visible component.
     pub fn new(
-        parameters: impl IntoIterator<Item = CallableParameterData>,
-        result: TypeId,
+        parameters: impl IntoIterator<Item = CallableParameterData<I>>,
+        result: I::Ty,
         constness: CallableConstness,
         trust: CallableTrust,
         abi: CallableAbi,
-        dependency_contracts: CallableDependencyContracts,
+        dependency_contracts: CallableDependencyContracts<I>,
     ) -> Self {
         Self {
             parameters: shared_slice(parameters),
@@ -337,14 +345,14 @@ impl CallableTypeData {
     }
 
     /// Returns this callable type with complete caller-visible phase behavior.
-    pub fn with_phase_behaviors(mut self, phase_behaviors: CallablePhaseBehaviors) -> Self {
+    pub fn with_phase_behaviors(mut self, phase_behaviors: CallablePhaseBehaviors<I>) -> Self {
         self.phase_behaviors = phase_behaviors;
 
         self
     }
 
     /// Returns the ordered parameter surface.
-    pub fn parameters(&self) -> &[CallableParameterData] {
+    pub fn parameters(&self) -> &[CallableParameterData<I>] {
         &self.parameters
     }
 
@@ -354,7 +362,7 @@ impl CallableTypeData {
     }
 
     /// Returns the callable result type.
-    pub const fn result(&self) -> TypeId {
+    pub const fn result(&self) -> I::Ty {
         self.result
     }
 
@@ -379,24 +387,27 @@ impl CallableTypeData {
     }
 
     /// Returns invocation and deferred-execution dependency templates.
-    pub fn dependency_contracts(&self) -> CallableDependencyContracts {
+    pub fn dependency_contracts(&self) -> CallableDependencyContracts<I> {
         self.phase_behaviors.dependency_contracts()
     }
 
     /// Returns behavior for every callable execution phase.
-    pub const fn phase_behaviors(&self) -> &CallablePhaseBehaviors {
+    pub const fn phase_behaviors(&self) -> &CallablePhaseBehaviors<I> {
         &self.phase_behaviors
     }
 }
 
 /// The closed durable representation of one canonical semantic type.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum TypeData {
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Type, check = is_portable)]
+pub enum TypeData<I: SemanticIds = SymbolIds> {
     /// The single canonical recovery type.
+    #[semantic(tag = 1)]
     Error,
     /// A compiler-only representation of exact integer intermediates.
     /// Checked predicate lowering chooses enough bits for every represented result.
     /// This type has no source spelling and cannot occur in a declaration contract.
+    #[semantic(tag = 2)]
     ExactInteger {
         /// Proven sufficient representation width.
         bits: std::num::NonZeroU16,
@@ -404,66 +415,86 @@ pub enum TypeData {
         signed: bool,
     },
     /// A named structural type with ordered generic arguments.
+    #[semantic(tag = 3)]
     Named {
         /// The exact type definition.
-        definition: NamedTypeSymbolId,
+        definition: I::Symbol<NamedTypeSymbolId>,
         /// The ordered generic substitution.
-        substitution: GenericSubstitutionId,
+        substitution: I::Substitution,
     },
     /// A generic type parameter.
-    TypeParameter(GenericTypeParameterSymbolId),
+    #[semantic(tag = 4)]
+    TypeParameter(I::Symbol<GenericTypeParameterSymbolId>),
     /// The contextual `Self` type tied to its declaration context.
-    ContextualSelf(SelfTypeContext),
+    #[semantic(tag = 5)]
+    ContextualSelf(I::Symbol<SelfTypeContext>),
     /// A trait type member whose selected value remains context-dependent.
+    #[semantic(tag = 6)]
     TypeValuedMemberProjection {
         /// The type whose implementation supplies the member.
-        subject: TypeId,
+        subject: I::Ty,
         /// The exact applied trait.
-        application: TraitApplicationId,
+        application: I::TraitApplication,
         /// The projected type-valued member.
-        member: TraitTypeMemberSymbolId,
+        member: I::Symbol<TraitTypeMemberSymbolId>,
     },
     /// An ordered structural tuple.
-    Tuple(Arc<[TypeId]>),
+    #[semantic(tag = 7)]
+    Tuple(Arc<[I::Ty]>),
     /// A fixed-size homogeneous array.
+    #[semantic(tag = 8)]
     Array {
         /// The element type.
-        element: TypeId,
+        element: I::Ty,
         /// The checked open or closed length term.
-        length: ConstantTermId,
+        length: I::ConstantTerm,
     },
     /// An incomplete-extent array used as a C product's final storage field.
-    FlexibleArray(TypeId),
+    #[semantic(tag = 9)]
+    FlexibleArray(I::Ty),
     /// A dynamically sized homogeneous slice.
-    Slice(TypeId),
+    #[semantic(tag = 10)]
+    Slice(I::Ty),
     /// A lazy homogeneous generator value.
-    Generator(TypeId),
+    #[semantic(tag = 11)]
+    Generator(I::Ty),
     /// A nullable value type.
-    Nullable(TypeId),
+    #[semantic(tag = 12)]
+    Nullable(I::Ty),
     /// One borrow layer.
+    #[semantic(tag = 13)]
     Borrow {
         /// Shared or mutable capability.
         kind: BorrowKind,
         /// The borrowed target type.
-        target: TypeId,
+        target: I::Ty,
     },
     /// A dynamically dispatched trait view.
-    TraitView(TraitApplicationId),
+    #[semantic(tag = 14)]
+    TraitView(I::TraitApplication),
     /// Owned indirection through an explicit storage-policy type.
+    #[semantic(tag = 15)]
     OwnedIndirection {
         /// The storage-policy type.
-        storage: TypeId,
+        storage: I::Ty,
         /// The owned target type.
-        target: TypeId,
+        target: I::Ty,
     },
     /// A complete semantic callable type.
-    Callable(CallableTypeData),
+    #[semantic(tag = 16)]
+    Callable(CallableTypeData<I>),
 }
 
-impl TypeData {
+impl<I: SemanticIds> TypeData<I> {
     /// Creates an ordered tuple type.
-    pub fn tuple(elements: impl IntoIterator<Item = TypeId>) -> Self {
+    pub fn tuple(elements: impl IntoIterator<Item = I::Ty>) -> Self {
         Self::Tuple(shared_slice(elements))
+    }
+
+    /// Whether a package interface can hold this type. Recovery types and exact integer
+    /// intermediates exist only inside one compilation.
+    const fn is_portable(&self) -> bool {
+        !matches!(self, Self::Error | Self::ExactInteger { .. })
     }
 }
 

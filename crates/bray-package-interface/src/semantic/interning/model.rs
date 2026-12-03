@@ -575,15 +575,15 @@ impl ImportedSemantics {
             .substitutions
             .get(substitution.to_index()?)?;
 
-        if &substitution.owner != definition {
+        if substitution.owner() != *definition {
             return None;
         }
 
-        let [binding] = substitution.bindings.as_ref() else {
+        let [binding] = substitution.bindings() else {
             return None;
         };
 
-        let crate::InterfaceGenericArgument::Type(argument) = binding.argument else {
+        let crate::InterfaceGenericArgument::Type(argument) = binding.argument() else {
             return None;
         };
 

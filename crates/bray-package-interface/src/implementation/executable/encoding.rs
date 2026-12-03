@@ -648,7 +648,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             MirOperationKind::DeclaredCallable(callable) => {
                 self.wire.write_u32(19);
                 self.callable_instance(callable.instance())?;
-                self.callable_abi(callable.abi());
+                callable.abi().visit(self)?;
             }
             MirOperationKind::Store {
                 kind,
@@ -1110,12 +1110,12 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             MirCallTarget::Direct(reference) => {
                 self.wire.write_u32(0);
                 self.callable_instance(reference.instance())?;
-                self.callable_abi(reference.abi());
+                reference.abi().visit(self)?;
             }
             MirCallTarget::Indirect { callee, abi } => {
                 self.wire.write_u32(1);
                 self.operand(callee)?;
-                self.callable_abi(*abi);
+                abi.visit(self)?;
             }
             MirCallTarget::Runtime(reference) => {
                 self.wire.write_u32(2);
@@ -1128,7 +1128,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                     bray_ir::MirPredicateReference::Clause { callable, ordinal } => {
                         self.wire.write_u32(0);
                         self.callable_instance(callable.instance())?;
-                        self.callable_abi(callable.abi());
+                        callable.abi().visit(self)?;
                         self.wire.write_u32(ordinal.raw());
                     }
                     bray_ir::MirPredicateReference::Predicate(predicate) => {
@@ -1242,7 +1242,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         selection: &bray_ir::MirCallableSelection,
     ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         self.callable_instance(selection.reference().instance())?;
-        self.callable_abi(selection.reference().abi());
+        selection.reference().abi().visit(self)?;
 
         match selection.trait_dispatch() {
             Some(dispatch) => {
@@ -1717,14 +1717,6 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         self.wire.write_u32(match phase {
             MirCleanupPhase::TaskCancellation => 0,
             MirCleanupPhase::LifecycleResolution => 1,
-        });
-    }
-
-    fn callable_abi(&mut self, abi: bray_symbols::CallableAbi) {
-        self.wire.write_u32(match abi {
-            bray_symbols::CallableAbi::Bray => 0,
-            bray_symbols::CallableAbi::C => 1,
-            bray_symbols::CallableAbi::System => 2,
         });
     }
 
@@ -2377,7 +2369,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
 
         for reference in references {
             self.callable_instance(reference.instance())?;
-            self.callable_abi(reference.abi());
+            reference.abi().visit(self)?;
         }
 
         Ok(())
@@ -2630,7 +2622,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.place(incident)?;
                 self.place(report)?;
                 self.callable_instance(producer.instance())?;
-                self.callable_abi(producer.abi());
+                producer.abi().visit(self)?;
                 self.call_result(*invocation)?;
                 self.runtime_reference(*runtime);
             }
