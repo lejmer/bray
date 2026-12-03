@@ -439,6 +439,14 @@ const PAYLOADS: &str = r#"
     struct Outer { holder: Holder; }
     func drop_outer(pos outer: Outer) {}
     func drop_eithers(pos eithers: (Either, Either)) {}
+    struct Two { first: Either; second: Either; }
+    func drop_two(pos two: Two) {}
+    func drop_either_array(pos values: [Either; 2]) {}
+    union Spot { Some(pos mut value: Future<unit>); Empty; }
+    func fill_spot(pos mut spot: Spot, pos other: Future<unit>) { if let Spot.Some(payload) = &mut spot { payload = other; } }
+    struct Cell { mut value: Future<unit>; }
+    union Pen { Some(pos mut cell: Cell); Empty; }
+    func fill_pen(pos mut pen: Pen, pos other: Future<unit>) { if let Pen.Some(cell) = &mut pen { cell.value = other; } }
 "#;
 
 /// Synchronous functions that replace a part of an owned input before ending it.
@@ -487,6 +495,12 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
         "drop_either(Either.Right(holds(pending.start())));",
         "drop_outer({ holder = Holder.Some(holds(pending.start())) });",
         "drop_eithers((Either.Left(pause()), Either.Right(holds(pending.start()))));",
+        "drop_two({ first = Either.Left(pause()), second = Either.Right(holds(pending.start())) });",
+        "drop_either_array([Either.Left(pause()), Either.Right(holds(pending.start()))]);",
+        "fill_spot(Spot.Some(pause()), holds(pending.start()));",
+        "fill_spot(Spot.Some(holds(pending.start())), pause());",
+        "fill_pen(Pen.Some({ value = pause() }), holds(pending.start()));",
+        "fill_pen(Pen.Some({ value = holds(pending.start()) }), pause());",
     ] {
         let source = format!(
             r#"
@@ -528,6 +542,27 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
             DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
         );
     }
+}
+
+/// A call through a function value that takes an array of generic length cannot name one element, so it
+/// checks any element. An array literal at the caller is not an input that can answer for any element,
+/// so its element type is checked and even plain futures are rejected.
+#[test]
+fn synchronous_function_values_over_generic_length_arrays_check_literal_elements_by_type() {
+    let application = compilation(&format!(
+        r#"
+        module app;
+        async func pause() {{}}
+        {APPLICATIONS}
+        {PAYLOADS}
+        async func main() {{ apply_n<2>(drop_array, [pause(), pause()]); }}
+        "#
+    ));
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        application.check_diagnostics(),
+        DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+    );
 }
 
 #[test]
@@ -649,6 +684,10 @@ fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
         "drop_either(Either.Right(pause()));",
         "drop_outer({ holder = Holder.Some(pause()) });",
         "drop_eithers((Either.Left(pause()), Either.Right(pause())));",
+        "drop_two({ first = Either.Left(pause()), second = Either.Right(pause()) });",
+        "drop_either_array([Either.Left(pause()), Either.Right(pause())]);",
+        "fill_spot(Spot.Some(pause()), pause());",
+        "fill_pen(Pen.Some({ value = pause() }), pause());",
     ] {
         let source = format!(
             r#"
