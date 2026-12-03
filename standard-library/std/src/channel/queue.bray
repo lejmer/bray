@@ -1,7 +1,6 @@
 trusted module std.channel;
 
 using std.collection;
-using std.memory;
 
 @copy
 internal union WaiterKind
@@ -192,11 +191,5 @@ internal struct WaitQueue
 
         trusted std.collection.truncate<WaiterEntry>(&mut self.entries, new_length = remaining);
         self.head = 0;
-    }
-
-    trusted mut func take_storage() -> std.memory.RawBuffer<WaiterEntry>
-    {
-        self.head = 0;
-        return trusted internal std.memory.take_buffer<WaiterEntry>(&mut self.entries.storage);
     }
 }

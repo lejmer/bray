@@ -1,0 +1,18 @@
+trusted module channel_release;
+
+using std.channel;
+
+// Product shutdown fails when the channel leaves part of its shared state unreleased.
+func main()
+{
+    match consume std.channel.bounded<i32>(capacity = 2)
+    {
+        case Ok((sender, receiver))
+        {
+            assert(sender.try_send(1) matches Ok(_));
+            assert(receiver.try_receive() matches Received(_));
+            assert(sender.try_send(2) matches Ok(_));
+        }
+        case Error(_) { panic("a small channel must fit in memory"); }
+    }
+}

@@ -21,7 +21,7 @@ use super::command::{CommandError, Package};
 use super::smoke::{command_output, standard_library};
 
 // Each fixture is built in development and release modes and must exit with its code.
-const EXECUTION_FIXTURES: [(&str, &str, i32); 15] = [
+const EXECUTION_FIXTURES: [(&str, &str, i32); 16] = [
     (
         "ownership-transitions",
         include_str!("../../../fixtures/native-execution/ownership-transitions.bray"),
@@ -55,6 +55,11 @@ const EXECUTION_FIXTURES: [(&str, &str, i32); 15] = [
     (
         "operation-cleanup",
         include_str!("../../../fixtures/native-execution/operation-cleanup.bray"),
+        0,
+    ),
+    (
+        "channel-release",
+        include_str!("../../../fixtures/native-execution/channel-release.bray"),
         0,
     ),
     (
