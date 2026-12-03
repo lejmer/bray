@@ -1445,6 +1445,66 @@ mod tests {
     }
 
     #[test]
+    fn joined_copies_keep_the_facts_that_hold_on_every_path() {
+        const JOIN: &str = "if flag { x = a; y = a; } else { x = b; y = b; }";
+
+        // This call needs a false requirement, so it must be unreachable.
+        const UNEQUAL: &str = "if x < 5 { if y >= 5 { small(40); } }";
+
+        for (body, valid) in [
+            ("if flag { x = a; } else { x = b; } small(x);".to_owned(), true),
+            ("if flag { x = a; } else { x = 11; } small(x);".to_owned(), false),
+            (format!("{JOIN} small(x); small(y);"), true),
+            (format!("{JOIN} x = 50; small(y);"), true),
+            (format!("{JOIN} x = 50; small(x);"), false),
+
+            // The copies differ after one of them changes in a loop.
+            (format!("{JOIN} while index < 3 {{ if index == 1 {{ x = 1; }} index += 1; }} small(x); small(y);"), true),
+            (format!("{JOIN} while index < 3 {{ if index == 1 {{ x = 1; }} index += 1; }} {UNEQUAL}"), false),
+
+            // The copies are equal only in the first iteration.
+            ("while index < 3 { if flag { x = a; y = other; } else { x = b; y = b; } small(x); small(y); other = 9; index += 1; }".to_owned(), true),
+            (format!("while index < 3 {{ if flag {{ x = a; y = other; }} else {{ x = b; y = b; }} {UNEQUAL} other = 9; index += 1; }}"), false),
+
+            // The third path gives the copies different values.
+            ("if flag { x = a; y = a; } else if a < 3 { x = b; y = b; } else { x = 3; y = 4; } small(x); small(y);".to_owned(), true),
+            (format!("if flag {{ x = a; y = a; }} else if a < 3 {{ x = b; y = b; }} else {{ x = 3; y = 7; }} {UNEQUAL}"), false),
+        ] {
+            let source = format!(r#"
+                module app;
+
+                func small(pos value: u32)
+                    requires(value < 10)
+                    executes(pure, total)
+                {{
+                }}
+
+                func run(flag: bool, a: u32, b: u32)
+                    requires(a < 10, b < 10)
+                    executes(pure, total)
+                {{
+                    let mut x: u32 = 0;
+                    let mut y: u32 = 0;
+                    let mut other: u32 = a;
+                    let mut index: u8 = 0;
+
+                    {body}
+                }}
+            "#);
+
+            let application = compilation(&source);
+            let diagnostics = application.check_diagnostics();
+
+            assert_eq!(!diagnostics.has_errors(), valid, "{source}: {diagnostics:#?}");
+
+            if !valid {
+                assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
+                    == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven), "{diagnostics:#?}");
+            }
+        }
+    }
+
+    #[test]
     fn produced_copyable_components_transfer_witnesses_without_permitting_stored_copies() {
         use bray_diagnostics::DiagnosticKind;
 

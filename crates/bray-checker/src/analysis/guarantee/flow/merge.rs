@@ -222,7 +222,6 @@ fn join_observations<'a>(
 
     let mut results = Vec::new();
     let mut joined_facts = Vec::new();
-    let mut needs_condition_proof = false;
 
     let mut availability = BTreeMap::new();
     let mut availability_guards = std::collections::BTreeSet::new();
@@ -278,10 +277,7 @@ fn join_observations<'a>(
 
         availability.insert(place.clone(), available);
 
-        needs_condition_proof |= join_current_truth(
-            (value, target), (other, incoming),
-            &joined, &mut joined_facts,
-        );
+        join_current_truth((value, target), (other, incoming), &joined, &mut joined_facts);
 
         joins |= left_value.as_ref() != Some(&joined) || right_value.as_ref() != Some(&joined);
 
@@ -322,14 +318,7 @@ fn join_observations<'a>(
             (&*target, &mut left, &mut left_identities),
             (incoming, &mut right, &mut right_identities),
         ] {
-            needs_condition_proof |= current_replacements(
-                state,
-                &joined_values,
-                &stable_values,
-                &stable_identities,
-                values,
-                identities,
-            );
+            current_replacements(state, &joined_values, &stable_values, &stable_identities, values, identities);
         }
     }
 
@@ -403,9 +392,7 @@ fn join_observations<'a>(
             }
         }
 
-        if needs_condition_proof && !matches!(join, ExecutionJoin::LoopHeader(_)) {
-            joined_facts.extend(common_join_conditions(target, incoming, &joined_values));
-        }
+        joined_facts.extend(common_join_conditions(target, incoming, &joined_values));
 
         let left_substitution = ExecutionSubstitution::new(&left, &left_identities);
         let right_substitution = ExecutionSubstitution::new(&right, &right_identities);
@@ -778,26 +765,20 @@ fn join_current_truth(
     right: (&ExecutionCondition, &ExecutionState),
     joined: &ExecutionCondition,
     facts: &mut Vec<(ExecutionCondition, bool)>,
-) -> bool {
+) {
     if left.0 == right.0 || *joined == ExecutionCondition::unknown() {
-        return false;
+        return;
     }
-
-    let needs_proof = [left.0, right.0].into_iter().any(|value| {
-        matches!(joined_proof_value(value).kind(), crate::ExecutionConditionKind::Literal(_) | crate::ExecutionConditionKind::Boolean(_))
-    });
 
     let [Some(left), Some(right)] = [left, right].map(|(value, state)| {
         value.prove_ordinary(&state.assumptions, Some(&state.proofs))
     }) else {
-        return needs_proof;
+        return;
     };
 
     if left == right {
         facts.push((joined.clone(), left));
     }
-
-    needs_proof
 }
 
 fn current_replacements(
@@ -807,9 +788,7 @@ fn current_replacements(
     stable_identities: &std::collections::BTreeSet<ExecutionCondition>,
     map: &mut BTreeMap<ExecutionCondition, ExecutionCondition>,
     identities: &mut BTreeMap<ExecutionCondition, ExecutionCondition>,
-) -> bool {
-    let mut needs_condition_proof = false;
-
+) {
     for (place, joined) in joined_values {
         // Terminal snapshots remain readable for postconditions. They cannot
         // rename data retained by live storage through another alias.
@@ -821,14 +800,8 @@ fn current_replacements(
             .value_in(&state.current)
             .unwrap_or_else(ExecutionCondition::unknown);
 
-        let value = &value;
-
-        needs_condition_proof |= value != joined && stable_values.contains(value);
-
-        result_replacements(value, joined, stable_values, stable_identities, map, identities);
+        result_replacements(&value, joined, stable_values, stable_identities, map, identities);
     }
-
-    needs_condition_proof
 }
 
 fn common_join_conditions(
@@ -838,8 +811,8 @@ fn common_join_conditions(
 ) -> Vec<(ExecutionCondition, bool)> {
     let mut left_inputs = BTreeMap::new();
     let mut right_inputs = BTreeMap::new();
-    let mut left_candidates = BTreeMap::new();
-    let mut right_candidates = BTreeMap::new();
+    let mut left_candidates = BTreeMap::<_, Vec<ExecutionCondition>>::new();
+    let mut right_candidates = BTreeMap::<_, Vec<ExecutionCondition>>::new();
 
     for (place, value) in joined {
         let value = joined_proof_value(value);
@@ -864,11 +837,7 @@ fn common_join_conditions(
 
             let input = joined_proof_value(&reached);
 
-            if input == value {
-                continue;
-            }
-
-            insert_replacement(inputs, value, input);
+            if input != value { insert_replacement(inputs, value, input); }
 
             if !matches!((
                 input).kind(),
@@ -876,7 +845,9 @@ fn common_join_conditions(
                     | crate::ExecutionConditionKind::Boolean(_)
                     | crate::ExecutionConditionKind::Unknown
             ) {
-                insert_replacement(candidates, input, value);
+                let joined = candidates.entry(input.clone()).or_default();
+
+                if !joined.contains(value) { joined.push(value.clone()); }
             }
         }
     }
@@ -885,19 +856,25 @@ fn common_join_conditions(
     // still exist elsewhere, and a literal may occur in unrelated slots. Prove each
     // proposal against both predecessors before exposing it on the joined value.
     let no_owners = BTreeMap::new();
-    let proposals = [left_candidates, right_candidates];
-    let substitutions = proposals.each_ref().map(|values| ExecutionSubstitution::new(values, &no_owners));
+    let mut candidates = std::collections::BTreeSet::new();
 
-    let candidates = [(left, &substitutions[0]), (right, &substitutions[1])]
-        .into_iter()
-        .flat_map(|(state, substitution)| {
-            state
-                .assumptions
-                .iter()
-                .map(move |(condition, holds)| (substitution.value(condition), *holds))
-        })
-        .take(ExecutionCondition::WORK_LIMIT)
-        .collect::<std::collections::BTreeSet<_>>();
+    for (state, proposals) in [(left, left_candidates), (right, right_candidates)] {
+        // Several joined values can have received one value. Its facts apply to each of them.
+        let alternatives = proposals.values().map(Vec::len).max().unwrap_or(1);
+        let limit = candidates.len() + ExecutionCondition::WORK_LIMIT;
+
+        for alternative in 0..alternatives {
+            let values = proposals.iter()
+                .map(|(input, joined)| (input.clone(), joined.get(alternative).unwrap_or(&joined[0]).clone()))
+                .collect();
+
+            let substitution = ExecutionSubstitution::new(&values, &no_owners);
+
+            for (condition, holds) in &state.assumptions {
+                if candidates.len() < limit { candidates.insert((substitution.value(condition), *holds)); }
+            }
+        }
+    }
 
     let snapshots = [left_inputs, right_inputs];
 
