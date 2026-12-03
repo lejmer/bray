@@ -151,7 +151,7 @@
       "production": ["plan_storage"],
       "diagnostic_source_tests": ["storage_plans_retain_recovery_without_panicking"],
       "valid_source_tests": ["storage_plans_retain_exact_branch_dependent_alternative_bindings"],
-      "boundary_tests": ["templates_reject_ambiguous_contextual_inputs"],
+      "boundary_tests": ["storage_plans_cover_receiver_predicate_and_anonymous_parameters"],
       "published": ["StoragePlan"]
     },
     {
@@ -275,7 +275,7 @@
       "production": ["WorkerBudget"],
       "tests": [
         "worker_budget_changes_reuse_semantics_with_forked_values",
-        "template_construction_is_deterministic_across_workers"
+        "lowering_is_deterministic_across_worker_widths"
       ]
     },
     {
