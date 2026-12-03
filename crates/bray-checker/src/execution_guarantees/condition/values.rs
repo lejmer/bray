@@ -967,7 +967,13 @@ impl ExecutionCondition {
                         )
                     });
 
-                    let Some(projection) = projection else { return ExecutionCondition::unknown(); };
+                    // Without its variant the payload cannot be framed. The value keeps only its owner.
+                    let Some(projection) = projection else {
+                        return match self.ownership_identity() {
+                            Some((ObservationKind::Owned, owner)) => Self::owned_value(owner.clone(), ExecutionCondition::unknown()),
+                            _ => ExecutionCondition::unknown(),
+                        };
+                    };
 
                     projection
                 }

@@ -444,6 +444,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             _ => Vec::new(),
         };
 
+        let mut shapes = crate::asynchronous::CleanupShapeResolver::new(request);
+        let mut checked = std::collections::BTreeMap::new();
+
         // A call through the value checks each future in its inputs that the call can see. A
         // value of a type parameter may later have any type, and the value cannot carry any other
         // input requirement, so only their types are checked here. A plain declaration checks
@@ -454,15 +457,24 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     let future = crate::representation::type_representation(request, *ty)
                         == Some(bray_compiler_known::RepresentationRole::Future);
 
-                    let visible = future && match subject.subject_root() {
-                        bray_symbols::DependencySubjectRoot::Parameter(ordinal) => match usize::try_from(ordinal.raw())
+                    let parameter = match subject.subject_root() {
+                        bray_symbols::DependencySubjectRoot::Parameter(ordinal) => usize::try_from(ordinal.raw())
                             .ok()
-                            .and_then(|ordinal| parameters.get(ordinal))
-                        {
-                            Some(parameter) => crate::dependency::call_checks_part(request, parameter.ty(), subject.projections())?,
-                            None => false,
-                        },
-                        _ => false,
+                            .and_then(|index| Some((index, parameters.get(index)?))),
+                        _ => None,
+                    };
+
+                    let visible = future && match parameter {
+                        Some((index, parameter)) => {
+                            if !checked.contains_key(&index) {
+                                let parts = shapes.input_parts(parameter.ty())?.into_iter().map(|(projections, _)| projections);
+
+                                checked.insert(index, parts.collect::<std::collections::BTreeSet<_>>());
+                            }
+
+                            checked[&index].contains(&subject.projections()[..])
+                        }
+                        None => false,
                     };
 
                     if !callee && !visible {
@@ -524,9 +536,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                             .then(|| receiver.clone())
                             .flatten();
 
-                        let cleanup = self.input_cleanup(execution, value, subject.projections(), *ty);
-
-                        self.synchronous_cleanup.extend(cleanup);
+                        match self.input_cleanup(execution, value, subject.projections(), *ty) {
+                            Ok(cleanup) => self.synchronous_cleanup.extend(cleanup),
+                            Err(error) => self.fail_query(error),
+                        }
                     }
                 }
 
@@ -619,16 +632,45 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         value: Option<crate::ExecutionCondition>,
         projections: &[bray_symbols::DependencyProjection],
         ty: bray_symbols::TypeId,
-    ) -> Vec<bray_symbols::DependencyRequirement> {
+    ) -> crate::CheckerQueryResult<Vec<bray_symbols::DependencyRequirement>, C::UpstreamError> {
         use bray_symbols::DependencyRequirement;
 
         if !crate::dependency::call_checks_input(self.request, ty) {
-            return Vec::new();
+            return Ok(Vec::new());
         }
 
-        let value = value.and_then(|value| {
-            projections.iter().try_fold(value, |value, projection| Some(value.project(storage_projection(*projection)?)))
-        });
+        let values = self.request.semantic_values();
+
+        let mut value = value;
+
+        for (index, projection) in projections.iter().enumerate() {
+            // A part that the value cannot select, such as any element of an array of generic
+            // length, stays with the input that supplied the value. Otherwise its type is checked.
+            let Some(component) = crate::storage::dependency_value_projection(values, *projection) else {
+                return Ok(match value.as_ref().and_then(|value| self.input_subject(value)) {
+                    Some(subject) => vec![DependencyRequirement::SynchronousInputCleanup {
+                        subject: bray_symbols::DependencySubject::new(
+                            subject.subject_root(),
+                            subject.projections().iter().chain(&projections[index..]).copied(),
+                        ),
+                        ty,
+                    }],
+                    None => vec![DependencyRequirement::SynchronousCleanup(ty)],
+                });
+            };
+
+            // A value that holds another variant has no such payload to end.
+            if let bray_symbols::DependencyProjection::UnionPayloadField(field) = *projection
+                && let Some(active) = value.as_ref().and_then(crate::ExecutionCondition::known_variant)
+                && active != self.request.union_payload_field(field)?
+                    .expect("checked field projection retains its declaration")
+                    .variant()
+            {
+                return Ok(Vec::new());
+            }
+
+            value = value.map(|value| value.component(component));
+        }
 
         let future = crate::representation::type_representation(self.request, ty)
             == Some(bray_compiler_known::RepresentationRole::Future);
@@ -638,14 +680,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 .filter(|frame| !frame.unknown_possible(&execution.ordinary_proof()))
             && let Some(captures) = self.execution.inactive_frame_capture_types(execution, frame)
         {
-            return captures.into_iter().map(DependencyRequirement::SynchronousCleanup).collect();
+            return Ok(captures.into_iter().map(DependencyRequirement::SynchronousCleanup).collect());
         }
 
         if let Some(subject) = value.as_ref().and_then(|value| self.input_subject(value)) {
-            return vec![DependencyRequirement::SynchronousInputCleanup { subject, ty }];
+            return Ok(vec![DependencyRequirement::SynchronousInputCleanup { subject, ty }]);
         }
 
-        vec![DependencyRequirement::SynchronousCleanup(ty)]
+        Ok(vec![DependencyRequirement::SynchronousCleanup(ty)])
     }
 
     /// The callable input that supplied this value at entry, when it is still that value.
@@ -657,7 +699,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let place = loop {
             value = match value.kind() {
                 crate::ExecutionConditionKind::Input(place) => break place.clone(),
-                crate::ExecutionConditionKind::Observation { owner, .. } => owner.without_captured_storage(),
+                // An observation without an owner, such as one after a failed cleanup, keeps its contents.
+                crate::ExecutionConditionKind::Observation { owner, contents, .. } =>
+                    if owner.is_unknown() { contents } else { owner }.without_captured_storage(),
                 crate::ExecutionConditionKind::DeferredValue { value, .. } => value.without_captured_storage(),
                 crate::ExecutionConditionKind::PostState(
                     bray_bound_tree::StorageMutation::Cleanup(_) | bray_bound_tree::StorageMutation::CleanupFailure { .. },
@@ -674,12 +718,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let root = crate::dependency::parameter_root(self.request, place.reference()?)?;
 
-        let projections = place.projections.iter().chain(components.iter().rev()).map(|projection| match projection {
-            bray_symbols::ConstantProjectionKind::ProductField(field) => Some(bray_symbols::DependencyProjection::ProductField(*field)),
-            bray_symbols::ConstantProjectionKind::TupleElement(index) => Some(bray_symbols::DependencyProjection::TupleElement(*index)),
-            bray_symbols::ConstantProjectionKind::NullableValue => Some(bray_symbols::DependencyProjection::NullableValue),
-            _ => None,
-        }).collect::<Option<Vec<_>>>()?;
+        let projections = place.projections.iter().chain(components.iter().rev())
+            .map(|projection| crate::storage::value_dependency_projection(self.request, *projection))
+            .collect::<Option<Vec<_>>>()?;
 
         Some(bray_symbols::DependencySubject::new(root, projections))
     }
@@ -714,8 +755,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let value = self.execution.storage_path_value(execution, path);
 
         // A part whose own value is no longer tracked, such as a nullable payload after its
-        // presence test, is still the matching part of an owned root that holds its entry value.
-        let subject = if value.is_unknown() && self.owned_input(path.root) {
+        // presence test or an enum payload after its variant test, is still the matching part of an
+        // owned root that holds its entry value. An observation of nothing is not tracked either.
+        let untracked = value.is_unknown() || matches!(value.kind(),
+            crate::ExecutionConditionKind::Observation { owner, contents, .. } if owner.is_unknown() && contents.is_unknown());
+
+        let subject = if untracked && self.owned_input(path.root) {
             let entry = bray_bound_tree::StoragePath { root: path.root, projections: std::sync::Arc::new([]) };
             let root = self.input_subject(&self.execution.storage_path_value(execution, &entry))?;
             let projections = crate::storage::dependency_projections(self.request, &path.projections)?;
@@ -741,18 +786,5 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         self.storage.identity_type(identity).is_some_and(|input| {
             !matches!(self.request.semantic_values().type_data(input), bray_symbols::TypeData::Borrow { .. })
         })
-    }
-}
-
-/// The storage step for one formal projection that an input value can follow.
-fn storage_projection(projection: bray_symbols::DependencyProjection) -> Option<bray_bound_tree::StorageProjection> {
-    use bray_bound_tree::StorageProjection;
-    use bray_symbols::DependencyProjection;
-
-    match projection {
-        DependencyProjection::ProductField(field) => Some(StorageProjection::ProductField(field)),
-        DependencyProjection::TupleElement(index) => Some(StorageProjection::TupleElement(index)),
-        DependencyProjection::NullableValue => Some(StorageProjection::NullableValue),
-        _ => None,
     }
 }

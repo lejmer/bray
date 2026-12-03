@@ -151,13 +151,14 @@ pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
         let mut template = DependencyContractTemplateData::new(requirements.iter().cloned())
             .with_possible_effects(bray_symbols::DependencyStorageEffect::capture_free_call());
 
-        // A synchronous callable value may end any future it takes, including one nested in a
-        // struct, tuple or nullable input, or a type parameter that a caller instantiates with a
-        // future. Its type cannot name the futures that need asynchronous cleanup, so each call
-        // checks the parts it passes that can be futures.
+        // A synchronous callable value may end any future it takes, including one stored inline
+        // in an input, or a type parameter that a caller instantiates with a future. Its type
+        // cannot name the futures that need asynchronous cleanup, so each call checks the parts
+        // it passes that can be futures.
         if call.phase_behaviors().deferred_execution().is_none()
             && let bray_symbols::TypeData::Callable(callable) = store.type_data(call.callable_type())
         {
+            let mut shapes = crate::asynchronous::CleanupShapeResolver::new(request);
             let mut cleanup = Vec::new();
 
             for (ordinal, parameter) in callable.parameters().iter().enumerate() {
@@ -165,12 +166,9 @@ pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
                     u32::try_from(ordinal).expect("callable parameter ordinals fit in u32"),
                 ));
 
-                checked_parts(request, parameter.ty(), &mut Vec::new(), &mut |projections, ty| {
-                    cleanup.push(DependencyRequirement::SynchronousInputCleanup {
-                        subject: DependencySubject::new(root, projections.iter().copied()),
-                        ty,
-                    });
-                })?;
+                cleanup.extend(shapes.input_parts(parameter.ty())?.into_iter().map(|(projections, ty)| {
+                    DependencyRequirement::SynchronousInputCleanup { subject: DependencySubject::new(root, projections), ty }
+                }));
             }
 
             template = template.with_synchronous_cleanup(cleanup);
@@ -236,104 +234,6 @@ pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
     }
 
     Ok(template)
-}
-
-/// Visits each part of an input that a call can check against its actual value: the input
-/// itself when it can be a future, or such a part nested inline in struct fields, tuple
-/// elements and nullable payloads.
-fn checked_parts<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    ty: bray_symbols::TypeId,
-    path: &mut Vec<(bray_symbols::DependencyProjection, bray_symbols::TypeId)>,
-    visit: &mut impl FnMut(&[bray_symbols::DependencyProjection], bray_symbols::TypeId),
-) -> Result<(), CheckerQueryError<C::UpstreamError>> {
-    if super::call_checks_input(request, ty) {
-        visit(&path.iter().map(|(projection, _)| *projection).collect::<Vec<_>>(), ty);
-
-        return Ok(());
-    }
-
-    for (projection, part) in inline_parts(request, ty)? {
-        // A part that repeats an enclosing type is not stored inline.
-        if part == ty || path.iter().any(|(_, enclosing)| *enclosing == part) {
-            continue;
-        }
-
-        path.push((projection, part));
-        checked_parts(request, part, path, visit)?;
-        path.pop();
-    }
-
-    Ok(())
-}
-
-/// Whether a call through a callable value checks this part of an input of the given type.
-pub(crate) fn call_checks_part<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    mut ty: bray_symbols::TypeId,
-    projections: &[bray_symbols::DependencyProjection],
-) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
-    let mut enclosing = vec![ty];
-
-    for projection in projections {
-        if super::call_checks_input(request, ty) {
-            return Ok(false);
-        }
-
-        let Some((_, part)) = inline_parts(request, ty)?.into_iter().find(|(candidate, _)| candidate == projection) else {
-            return Ok(false);
-        };
-
-        if enclosing.contains(&part) {
-            return Ok(false);
-        }
-
-        enclosing.push(part);
-        ty = part;
-    }
-
-    Ok(super::call_checks_input(request, ty))
-}
-
-/// The parts stored inline in a value of an ordinary struct, tuple or nullable type. A
-/// compiler-known type keeps its own storage and exposes no parts here.
-fn inline_parts<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    ty: bray_symbols::TypeId,
-) -> Result<Vec<(bray_symbols::DependencyProjection, bray_symbols::TypeId)>, CheckerQueryError<C::UpstreamError>> {
-    use bray_symbols::{DependencyProjection, TypeData};
-
-    if crate::representation::type_representation(request, ty).is_some() {
-        return Ok(Vec::new());
-    }
-
-    Ok(match request.semantic_values().type_data(ty) {
-        TypeData::Nullable(target) => vec![(DependencyProjection::NullableValue, *target)],
-        TypeData::Tuple(elements) => elements.iter().enumerate().map(|(index, element)| (
-            DependencyProjection::TupleElement(SymbolOrdinal::new(
-                u32::try_from(index).expect("tuple element ordinals fit in u32"),
-            )),
-            *element,
-        )).collect(),
-        TypeData::Named { definition: bray_symbols::NamedTypeSymbolId::Struct(structure), .. } => {
-            let Some(structure) = request.structure(*structure)? else {
-                return Ok(Vec::new());
-            };
-
-            let mut parts = Vec::new();
-
-            for field in structure.fields() {
-                let projection = DependencyProjection::ProductField(*field);
-
-                if let Some(field) = crate::storage::projected_value_type(request, ty, projection)?.into_parts().0 {
-                    parts.push((projection, field));
-                }
-            }
-
-            parts
-        }
-        _ => Vec::new(),
-    })
 }
 
 /// Projects normal body dependencies onto the immediate value produced by invocation.

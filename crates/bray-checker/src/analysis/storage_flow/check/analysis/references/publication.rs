@@ -232,7 +232,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
     fn witness_owner_subject(&self, place: &crate::ExecutionPlace) -> Option<DependencySubject> {
         use crate::execution_guarantees::ExecutionInput;
-        use bray_symbols::ConstantProjectionKind;
 
         let (root, base) = match &place.root {
             ExecutionInput::Reference(reference) => (crate::dependency::parameter_root(self.request, *reference)?, Vec::new()),
@@ -265,16 +264,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             _ => return None,
         };
 
-        let tail = place.projections.iter().copied().map(|projection| Some(match projection {
-            ConstantProjectionKind::ProductField(field) => DependencyProjection::ProductField(field),
-            ConstantProjectionKind::UnionPayloadField(field) => DependencyProjection::UnionPayloadField(field),
-            ConstantProjectionKind::TupleElement(index) => DependencyProjection::TupleElement(index),
-            ConstantProjectionKind::NullableValue => DependencyProjection::NullableValue,
-            ConstantProjectionKind::ArrayElement(index) => DependencyProjection::Element(index),
-            ConstantProjectionKind::ArrayElementOrdinal(index) =>
-                return dependency_projection(self.request, StorageProjection::ElementFromStart(index)),
-            ConstantProjectionKind::ArraySlice { .. } => return None,
-        })).collect::<Option<Vec<_>>>()?;
+        let tail = place.projections.iter()
+            .map(|projection| crate::storage::value_dependency_projection(self.request, *projection))
+            .collect::<Option<Vec<_>>>()?;
 
         Some(DependencySubject::new(root, base.into_iter().chain(tail)))
     }

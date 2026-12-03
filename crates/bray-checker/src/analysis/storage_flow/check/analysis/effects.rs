@@ -98,9 +98,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         if self.publish {
             for requirement in contracts.synchronous_cleanup() {
-                let cleanup = self.call_cleanup(execution, invocation, entry, requirement);
-
-                self.synchronous_cleanup.extend(cleanup);
+                match self.call_cleanup(execution, invocation, entry, requirement) {
+                    Ok(cleanup) => self.synchronous_cleanup.extend(cleanup),
+                    Err(error) => self.fail_query(error),
+                }
             }
         }
 
@@ -137,9 +138,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         invocation: bray_bound_tree::BoundExecutionSite,
         entry: Option<&crate::ExecutionCallEvidence>,
         requirement: &bray_symbols::DependencyRequirement,
-    ) -> Vec<bray_symbols::DependencyRequirement> {
+    ) -> crate::CheckerQueryResult<Vec<bray_symbols::DependencyRequirement>, C::UpstreamError> {
         let bray_symbols::DependencyRequirement::SynchronousInputCleanup { subject, ty } = requirement else {
-            return vec![requirement.clone()];
+            return Ok(vec![requirement.clone()]);
         };
 
         let value = (|| {
