@@ -249,5 +249,6 @@ to run.
 - [Compiler architecture](compiler-architecture.md)
 - [Binder and bound tree](binder.md)
 - [Symbols](symbols.md)
+- [Checker ownership facts](checker-ownership-facts.md)
 - [Lowering](lowering.md)
 - [Compiler diagnostics](compiler-diagnostics.md)
