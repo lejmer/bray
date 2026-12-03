@@ -313,19 +313,19 @@ impl InterfaceSemantics {
                 if let Some(substitution) = substitution {
                     let substitution = self.substitutions.get(substitution.to_index().ok_or_else(invalid)?).ok_or_else(invalid)?;
 
-                    for binding in &*substitution.bindings {
-                        let argument = match &binding.argument {
+                    for binding in substitution.bindings() {
+                        let argument = match binding.argument() {
                             InterfaceGenericArgument::Type(target) => match self.types.get(target.to_index().ok_or_else(invalid)?) {
-                                Some(InterfaceType::TypeParameter(parameter)) => bindings.get(parameter).cloned().unwrap_or(binding.argument.clone()),
-                                _ => binding.argument.clone(),
+                                Some(InterfaceType::TypeParameter(parameter)) => bindings.get(parameter).cloned().unwrap_or(binding.argument()),
+                                _ => binding.argument(),
                             },
                             InterfaceGenericArgument::Constant(term) => match self.constant_terms.get(term.to_index().ok_or_else(invalid)?) {
-                                Some(InterfaceConstantTerm::Parameter(parameter)) => bindings.get(parameter).cloned().unwrap_or(binding.argument.clone()),
-                                _ => binding.argument.clone(),
+                                Some(InterfaceConstantTerm::Parameter(parameter)) => bindings.get(parameter).cloned().unwrap_or(binding.argument()),
+                                _ => binding.argument(),
                             },
                         };
 
-                        bindings.insert(binding.parameter.clone(), argument);
+                        bindings.insert(binding.parameter(), argument);
                     }
                 }
 

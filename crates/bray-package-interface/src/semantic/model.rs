@@ -10,8 +10,7 @@ mod template;
 mod ty;
 
 pub use application::{
-    InterfaceCallableInstance, InterfaceGenericArgument, InterfaceGenericBinding,
-    InterfaceGenericSubstitution, InterfaceImplementationInstance, InterfaceStaticReference, InterfaceTraitApplication,
+    InterfaceCallableInstance, InterfaceGenericArgument, InterfaceGenericSubstitution, InterfaceImplementationInstance, InterfaceStaticReference, InterfaceTraitApplication,
 };
 pub use bundle::InterfaceSemantics;
 pub use constant::{
@@ -34,10 +33,10 @@ pub use id::{
     InterfaceIds, InterfaceImplementationInstanceId, InterfaceTraitApplicationId, InterfaceTypeId,
 };
 pub use record::{
-    InterfaceAbiDependency, InterfaceCallableContract,         InterfaceCoherenceRecord, InterfaceConstraint,
-    InterfaceImplementationRecord,     InterfaceRuntimeRequirement, InterfaceSemanticRecord, InterfaceSemanticRecordKind,
+    InterfaceAbiDependency, InterfaceCallableContract, InterfaceCoherenceRecord, InterfaceConstraint,
+    InterfaceImplementationRecord, InterfaceRuntimeRequirement, InterfaceSemanticRecord, InterfaceSemanticRecordKind,
     InterfaceSourceProvenance, InterfaceTargetPropertyDependency,
-    };
+};
 pub use support::{
     InterfaceImplementationReference, InterfaceSupportEntity, InterfaceSupportImplementation,
     InterfaceTemplateReference,
@@ -50,4 +49,4 @@ pub use template::{
     InterfaceDeclarationTemplate,
 };
 pub(crate) use template::InterfaceTemplateReferenceMap;
-pub use ty::{InterfaceCallableParameter, InterfaceType};
+pub use ty::InterfaceType;

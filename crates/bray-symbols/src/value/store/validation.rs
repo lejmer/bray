@@ -1,65 +1,15 @@
 use super::{
     super::{
-        CallableInstanceData, ConstantTermData, ConstantValueData, ConstantValueKind,
-        DependencyContractTemplateData,
-        DependencyRequirement, GenericArgument,
-        GenericSubstitutionData, GenericSubstitutionId, ImplementationInstanceData,
-        SemanticValueStoreId, TraitApplicationData, TypeData, TypeId,
+        ConstantTermData, ConstantValueData, ConstantValueKind, DependencyContractTemplateData,
+        DependencyRequirement, GenericSubstitutionId, SemanticValueStoreId, TypeData, TypeId,
     },
     table::SemanticTables,
 };
 use crate::{SemanticValue, SemanticVisitor, SymbolIds};
 
-pub(super) fn validate_type_data(
-    tables: &SemanticTables,
-    store: SemanticValueStoreId,
-    data: &TypeData,
-) {
-    match data {
-        TypeData::Error
-        | TypeData::ExactInteger { .. }
-        | TypeData::TypeParameter(_)
-        | TypeData::ContextualSelf(_) => {}
-        TypeData::Named { substitution, .. } => {
-            tables.substitutions.get(store, *substitution);
-        }
-        TypeData::TypeValuedMemberProjection {
-            subject,
-            application,
-            ..
-        } => {
-            tables.types.get(store, *subject);
-            tables.trait_applications.get(store, *application);
-        }
-        TypeData::TraitView(application) => {
-            tables.trait_applications.get(store, *application);
-        }
-        TypeData::Tuple(elements) => validate_types(tables, store, elements),
-        TypeData::Array { element, length } => {
-            tables.types.get(store, *element);
-            tables.constant_terms.get(store, *length);
-        }
-        TypeData::FlexibleArray(target)
-        | TypeData::Slice(target)
-        | TypeData::Generator(target)
-        | TypeData::Nullable(target)
-        | TypeData::Borrow { target, .. } => {
-            tables.types.get(store, *target);
-        }
-        TypeData::OwnedIndirection { storage, target } => {
-            tables.types.get(store, *storage);
-            tables.types.get(store, *target);
-        }
-        TypeData::Callable(callable) => {
-            for parameter in callable.parameters() {
-                tables.types.get(store, parameter.ty());
-            }
-
-            tables.types.get(store, callable.result());
-
-            let Ok(()) = callable.phase_behaviors().visit(&mut StoreReferences { tables, store });
-        }
-    }
+/// Checks that every ID in a semantic value was issued by `store`.
+pub(super) fn validate_value<T: SemanticValue<SymbolIds>>(tables: &SemanticTables, store: SemanticValueStoreId, value: &T) {
+    let Ok(()) = value.visit(&mut StoreReferences { tables, store });
 }
 
 pub(super) fn validate_constant_value_data(
@@ -164,10 +114,7 @@ pub(super) fn validate_constant_term_data(
             substitution,
             selected_implementation,
         } => {
-            let expected = super::super::GenericOwnerId::try_new(definition.into_any())
-                .expect("application definition must be a generic owner");
-
-            validate_application_owner(tables, store, expected, *substitution);
+            validate_application(tables, store, definition.into_any(), *substitution);
 
             if let Some(implementation) = selected_implementation {
                 tables.implementation_instances.get(store, *implementation);
@@ -197,10 +144,7 @@ pub(super) fn validate_constant_term_data(
             predicate,
             arguments,
         } => {
-            let expected = super::super::GenericOwnerId::try_new(predicate.definition().into_any())
-                .expect("application definition must be a generic owner");
-
-            validate_application_owner(tables, store, expected, predicate.substitution());
+            validate_application(tables, store, predicate.definition().into_any(), predicate.substitution());
 
             for argument in arguments.iter().copied() {
                 tables.constant_terms.get(store, argument);
@@ -236,68 +180,17 @@ fn validate_field_terms<I>(
     }
 }
 
-pub(super) fn validate_substitution_data(
+/// Checks that `substitution` binds the generic parameters of the applied `definition`.
+pub(super) fn validate_application(
     tables: &SemanticTables,
     store: SemanticValueStoreId,
-    data: &GenericSubstitutionData,
-) {
-    for binding in data.bindings() {
-        match binding.argument() {
-            GenericArgument::Type(ty) => {
-                tables.types.get(store, ty);
-            }
-            GenericArgument::Constant(term) => {
-                tables.constant_terms.get(store, term);
-            }
-        }
-    }
-}
-
-pub(super) fn validate_trait_application_data(
-    tables: &SemanticTables,
-    store: SemanticValueStoreId,
-    data: TraitApplicationData,
-) {
-    let symbol = crate::AnySymbolId::from(data.definition());
-
-    let expected = super::super::GenericOwnerId::try_new(symbol)
-        .expect("application definition must be a generic owner");
-
-    validate_application_owner(tables, store, expected, data.substitution())
-}
-
-pub(super) fn validate_callable_instance_data(
-    tables: &SemanticTables,
-    store: SemanticValueStoreId,
-    data: CallableInstanceData,
-) {
-    let expected = super::super::GenericOwnerId::try_new(data.definition().symbol())
-        .expect("application definition must be a generic owner");
-
-    validate_application_owner(tables, store, expected, data.substitution())
-}
-
-pub(super) fn validate_implementation_instance_data(
-    tables: &SemanticTables,
-    store: SemanticValueStoreId,
-    data: ImplementationInstanceData,
-) {
-    let expected_symbol = data.definition().into_any();
-
-    let expected = super::super::GenericOwnerId::try_new(expected_symbol)
-        .expect("application definition must be a generic owner");
-
-    validate_application_owner(tables, store, expected, data.substitution())
-}
-
-fn validate_application_owner(
-    tables: &SemanticTables,
-    store: SemanticValueStoreId,
-    expected: super::super::GenericOwnerId,
+    definition: crate::AnySymbolId,
     substitution: GenericSubstitutionId,
 ) {
-    let substitution = tables.substitutions.get(store, substitution);
-    let actual = substitution.owner();
+    let expected = super::super::GenericOwnerId::try_new(definition)
+        .expect("application definition must be a generic owner");
+
+    let actual = tables.substitutions.get(store, substitution).owner();
 
     assert_eq!(actual, expected, "application substitution owner mismatch");
 }
@@ -649,12 +542,6 @@ impl SemanticVisitor<SymbolIds> for StoreReferences<'_> {
         }
 
         Ok(())
-    }
-}
-
-fn validate_types(tables: &SemanticTables, store: SemanticValueStoreId, types: &[TypeId]) {
-    for ty in types.iter().copied() {
-        tables.types.get(store, ty);
     }
 }
 

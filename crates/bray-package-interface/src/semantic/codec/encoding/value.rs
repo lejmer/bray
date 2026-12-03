@@ -4,9 +4,9 @@ use crate::semantic::codec::common::{
     write_count, write_optional_u32, write_string, write_symbol_reference,
 };
 use crate::semantic::codec::record::encode_record_table;
+use crate::semantic::codec::traversal::encode_value;
 use crate::semantic::model::{
     InterfaceConstantTerm, InterfaceConstantValueKind,
-    InterfaceGenericArgument, InterfaceType,
 };
 use crate::tag::WireTag;
 use crate::wire::WireEncoder;
@@ -16,58 +16,11 @@ use bray_symbols::{IntegerConstant, IntegerSign, RealConstantBits};
 pub(super) fn encode_types(semantics: &InterfaceSemantics) -> EncodedSemanticSection {
     let mut encoder = WireEncoder::new();
 
-    encode_record_table(
-        &mut encoder,
-        &semantics.substitutions,
-        |encoder, substitution| {
-            write_symbol_reference(encoder, &substitution.owner);
-            write_count(encoder, substitution.bindings.len());
-
-            for binding in &*substitution.bindings {
-                write_symbol_reference(encoder, &binding.parameter);
-
-                match binding.argument {
-                    InterfaceGenericArgument::Type(id) => {
-                        encoder.write_u32(1);
-                        encoder.write_u32(id.raw());
-                    }
-                    InterfaceGenericArgument::Constant(id) => {
-                        encoder.write_u32(2);
-                        encoder.write_u32(id.raw());
-                    }
-                }
-            }
-        },
-    );
-
-    encode_record_table(
-        &mut encoder,
-        &semantics.trait_applications,
-        |encoder, application| {
-            write_symbol_reference(encoder, &application.definition);
-            encoder.write_u32(application.substitution.raw());
-        },
-    );
-
-    encode_record_table(
-        &mut encoder,
-        &semantics.callable_instances,
-        |encoder, instance| {
-            write_symbol_reference(encoder, &instance.definition);
-            encoder.write_u32(instance.substitution.raw());
-        },
-    );
-
-    encode_record_table(
-        &mut encoder,
-        &semantics.implementation_instances,
-        |encoder, instance| {
-            write_symbol_reference(encoder, &instance.definition);
-            encoder.write_u32(instance.substitution.raw());
-        },
-    );
-
-    encode_record_table(&mut encoder, &semantics.types, encode_type);
+    encode_record_table(&mut encoder, &semantics.substitutions, encode_value);
+    encode_record_table(&mut encoder, &semantics.trait_applications, encode_value);
+    encode_record_table(&mut encoder, &semantics.callable_instances, encode_value);
+    encode_record_table(&mut encoder, &semantics.implementation_instances, encode_value);
+    encode_record_table(&mut encoder, &semantics.types, encode_value);
 
     section(
         InterfaceSectionTag::SemanticTypes,
@@ -78,91 +31,6 @@ pub(super) fn encode_types(semantics: &InterfaceSemantics) -> EncodedSemanticSec
             + semantics.types.len(),
         encoder,
     )
-}
-
-pub(super) fn encode_type(encoder: &mut WireEncoder, ty: &InterfaceType) {
-    match ty {
-        InterfaceType::Named {
-            definition,
-            substitution,
-        } => {
-            encoder.write_u32(1);
-            write_symbol_reference(encoder, definition);
-            encoder.write_u32(substitution.raw());
-        }
-        InterfaceType::TypeParameter(parameter) => {
-            encoder.write_u32(2);
-            write_symbol_reference(encoder, parameter);
-        }
-        InterfaceType::ContextualSelf(context) => {
-            encoder.write_u32(12);
-            write_symbol_reference(encoder, context);
-        }
-        InterfaceType::TypeValuedMemberProjection {
-            subject,
-            application,
-            member,
-        } => {
-            encoder.write_u32(3);
-            encoder.write_u32(subject.raw());
-            encoder.write_u32(application.raw());
-
-            write_symbol_reference(encoder, member);
-        }
-        InterfaceType::Tuple(elements) => {
-            encoder.write_u32(4);
-            write_ids(encoder, elements, |id| id.raw());
-        }
-        InterfaceType::Array { element, length } => {
-            encoder.write_u32(5);
-            encoder.write_u32(element.raw());
-            encoder.write_u32(length.raw());
-        }
-        InterfaceType::FlexibleArray(element) => write_tagged_id(encoder, 14, element.raw()),
-        InterfaceType::Slice(element) => write_tagged_id(encoder, 6, element.raw()),
-        InterfaceType::Generator(element) => write_tagged_id(encoder, 13, element.raw()),
-        InterfaceType::Nullable(target) => write_tagged_id(encoder, 7, target.raw()),
-        InterfaceType::Borrow { kind, target } => {
-            encoder.write_u32(8);
-            super::super::traversal::encode_value(encoder, kind);
-
-            encoder.write_u32(target.raw());
-        }
-        InterfaceType::TraitView(application) => write_tagged_id(encoder, 9, application.raw()),
-        InterfaceType::OwnedIndirection { storage, target } => {
-            encoder.write_u32(10);
-            encoder.write_u32(storage.raw());
-            encoder.write_u32(target.raw());
-        }
-        InterfaceType::Callable {
-            parameters,
-            variadic,
-            result,
-            constness,
-            trust,
-            abi,
-            phase_behaviors,
-        } => {
-            encoder.write_u32(11);
-
-            write_count(encoder, parameters.len());
-
-            for parameter in &**parameters {
-                write_string(encoder, &parameter.name);
-
-                encoder.write_u32(parameter.position.to_wire());
-                encoder.write_u32(parameter.mode.to_wire());
-                encoder.write_u32(parameter.ty.raw());
-            }
-
-            encoder.write_u32(u32::from(*variadic));
-            encoder.write_u32(result.raw());
-            encoder.write_u32((*constness).to_wire());
-            encoder.write_u32((*trust).to_wire());
-            encoder.write_u32((*abi).to_wire());
-            super::super::traversal::encode_value(encoder, phase_behaviors);
-        }
-    }
 }
 
 pub(super) fn encode_constants(semantics: &InterfaceSemantics) -> EncodedSemanticSection {
@@ -373,7 +241,7 @@ pub(super) fn encode_constant_term(encoder: &mut WireEncoder, term: &InterfaceCo
             encoder.write_u32(8);
             encoder.write_u32(subject.raw());
 
-            super::super::traversal::encode_value(encoder, kind);
+            encode_value(encoder, kind);
         }
     }
 }

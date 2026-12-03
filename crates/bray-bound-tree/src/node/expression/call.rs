@@ -99,7 +99,7 @@ pub enum BoundCallableTarget {
 
 impl BoundCallableTarget {
     /// Returns the declaration identity when the target is statically declared.
-    pub const fn declaration(self) -> Option<CallableDefinitionId> {
+    pub fn declaration(self) -> Option<CallableDefinitionId> {
         match self {
             Self::Declaration(instance)
             | Self::TraitView {

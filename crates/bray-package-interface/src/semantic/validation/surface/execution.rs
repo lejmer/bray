@@ -155,21 +155,21 @@ impl InterfaceSemantics {
                             .and_then(|index| self.callable_instances.get(index))
                             .ok_or_else(invalid)?;
 
-                        if !validate_symbol_kind(&instance.definition, surface)?.is_callable() {
+                        if !validate_symbol_kind(&instance.definition(), surface)?.is_callable() {
                             return Err(invalid());
                         }
 
                         let substitution = instance
-                            .substitution
+                            .substitution()
                             .to_index()
                             .and_then(|index| self.substitutions.get(index))
                             .ok_or_else(invalid)?;
 
-                        if substitution.owner != instance.definition {
+                        if substitution.owner() != instance.definition() {
                             return Err(invalid());
                         }
 
-                        match &instance.definition {
+                        match instance.definition() {
                             InterfaceSymbolReference::Local(target) => {
                                 dependencies.insert((target.raw(), *required));
                             }
@@ -203,10 +203,10 @@ impl InterfaceSemantics {
                             .and_then(|index| self.trait_applications.get(index))
                             .ok_or_else(invalid)?;
 
-                        if !validate_symbol_kind(&instance.definition, surface)?.is_callable()
+                        if !validate_symbol_kind(&instance.definition(), surface)?.is_callable()
                             || !super::reference::reference_is_owned_by(
-                                &instance.definition,
-                                &application.definition,
+                                &instance.definition(),
+                                &application.definition(),
                                 surface,
                             )?
                         {
@@ -214,12 +214,12 @@ impl InterfaceSemantics {
                         }
 
                         let substitution = instance
-                            .substitution
+                            .substitution()
                             .to_index()
                             .and_then(|index| self.substitutions.get(index))
                             .ok_or_else(invalid)?;
 
-                        if substitution.owner != instance.definition {
+                        if substitution.owner() != instance.definition() {
                             return Err(invalid());
                         }
 
@@ -227,13 +227,13 @@ impl InterfaceSemantics {
                         // implementation is discharged when the checked provider is instantiated.
                     }
                     CallableExecutionTarget::Indirect(ty) => {
-                        let Some(InterfaceType::Callable { phase_behaviors, .. }) =
+                        let Some(InterfaceType::Callable(callable)) =
                             ty.to_index().and_then(|index| self.types.get(index))
                         else {
                             return Err(invalid());
                         };
 
-                        let invocation = phase_behaviors.invocation();
+                        let invocation = callable.phase_behaviors().invocation();
 
                         if *required != Obligation::Property(ExecutionProperty::Pure, None)
                             || !(invocation.execution_properties().contains(&ExecutionProperty::Pure)
@@ -283,12 +283,7 @@ impl InterfaceSemantics {
                         return Err(invalid());
                     }
 
-                    let Some(InterfaceType::Callable {
-                        trust: bray_symbols::CallableTrust::Trusted,
-                        abi,
-                        phase_behaviors,
-                        ..
-                    }) = signature
+                    let Some(InterfaceType::Callable(callable)) = signature
                         .callable_type
                         .to_index()
                         .and_then(|index| self.types.get(index))
@@ -296,8 +291,9 @@ impl InterfaceSemantics {
                         return Err(invalid());
                     };
 
-                    if phase_behaviors.deferred_execution().is_some()
-                        || *abi == bray_symbols::CallableAbi::Bray
+                    if callable.trust() != bray_symbols::CallableTrust::Trusted
+                        || callable.phase_behaviors().deferred_execution().is_some()
+                        || callable.abi() == bray_symbols::CallableAbi::Bray
                         || !contract.contract.invocation_behavior().trusted_capabilities().iter().any(|requirement| {
                             matches!(requirement.capability(), InterfaceSymbolReference::CompilerKnown(reference)
                                 if matches!(reference.key().data(), bray_symbols::SymbolKeyData::CompilerKnownDeclaration { key, .. }
@@ -351,13 +347,15 @@ impl InterfaceSemantics {
         &self,
         signature: &InterfaceCallableSignature,
     ) -> Result<(), InterfaceValidationError> {
-        let Some(InterfaceType::Callable { phase_behaviors, .. }) = signature
+        let Some(InterfaceType::Callable(callable)) = signature
             .callable_type
             .to_index()
             .and_then(|index| self.types.get(index))
         else {
             return Err(invalid());
         };
+
+        let phase_behaviors = callable.phase_behaviors();
 
         let Some(contract) = self
             .callable_contracts
@@ -507,13 +505,13 @@ impl InterfaceSemantics {
                         .ok_or_else(invalid)?;
 
                     let substitution = instance
-                        .substitution
+                        .substitution()
                         .to_index()
                         .and_then(|index| self.substitutions.get(index))
                         .ok_or_else(invalid)?;
 
-                    if !validate_symbol_kind(&instance.definition, surface)?.is_callable()
-                        || substitution.owner != instance.definition
+                    if !validate_symbol_kind(&instance.definition(), surface)?.is_callable()
+                        || substitution.owner() != instance.definition()
                     {
                         return Err(invalid());
                     }
@@ -539,7 +537,7 @@ impl InterfaceSemantics {
                         .and_then(|index| self.substitutions.get(index))
                         .ok_or_else(invalid)?;
 
-                    if substitution.owner != *definition {
+                    if substitution.owner() != *definition {
                         return Err(invalid());
                     }
 

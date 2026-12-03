@@ -57,13 +57,8 @@ impl InterfaceSemantics {
         }
 
         for ty in &*self.types {
-            if let crate::InterfaceType::Callable {
-                parameters,
-                phase_behaviors,
-                ..
-            } = ty
-            {
-                self.validate_promise_terms(phase_behaviors, parameters.len(), surface)?;
+            if let crate::InterfaceType::Callable(callable) = ty {
+                self.validate_promise_terms(callable.phase_behaviors(), callable.parameters().len(), surface)?;
             }
         }
 
@@ -145,9 +140,7 @@ impl InterfaceSemantics {
             )?;
         }
 
-        let Some(crate::InterfaceType::Callable {
-            parameters, result, ..
-        }) = signature
+        let Some(crate::InterfaceType::Callable(callable)) = signature
             .callable_type
             .to_index()
             .and_then(|index| self.types.get(index))
@@ -157,14 +150,14 @@ impl InterfaceSemantics {
             ));
         };
 
-        if parameters.len() != signature.parameters.len() || *result != signature.result {
+        if callable.parameters().len() != signature.parameters.len() || callable.result() != signature.result {
             return Err(crate::semantic::codec::invalid_value(
                 crate::InterfaceValidationField::Reference,
             ));
         }
 
         let input_types = signature.receiver.iter().map(|receiver| receiver.ty)
-            .chain(parameters.iter().map(|parameter| parameter.ty)).collect::<Vec<_>>();
+            .chain(callable.parameters().iter().map(|parameter| parameter.ty())).collect::<Vec<_>>();
 
         for transfer in result_dependencies.captured_values().iter().flat_map(|row| row.ownership.transfers()) {
             self.validate_owned_preservation(transfer, &input_types, surface)?;
@@ -315,7 +308,7 @@ impl InterfaceSemantics {
             }
         }
 
-        self.validate_phase_behaviors(contract.contract.phase_behaviors(), symbol_count, dependency_count)
+        self.validate_phase_behaviors(contract.contract.phase_behaviors())
     }
 
     pub(super) fn validate_predicate_summary(
@@ -415,15 +408,12 @@ impl InterfaceSemantics {
         Ok(execution)
     }
 
-    /// Checks the references and meaning of a callable's phases. Decoding already ordered their sets.
+    /// Checks the meaning of a callable's phases. The caller has checked their references, and
+    /// decoding already ordered their sets.
     pub(in crate::semantic::validation) fn validate_phase_behaviors(
         &self,
         behaviors: &CallablePhaseBehaviors<InterfaceIds>,
-        symbol_count: usize,
-        dependency_count: usize,
     ) -> Result<(), InterfaceValidationError> {
-        self.validate_references(behaviors, symbol_count, dependency_count)?;
-
         for behavior in behaviors.phases() {
             if behavior.execution_promises().iter().any(|promise| promise.properties().is_empty())
                 || !behavior.trusted_capabilities().windows(2).all(|pair| pair[0].ordinal() < pair[1].ordinal())

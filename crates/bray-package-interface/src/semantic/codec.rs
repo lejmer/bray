@@ -21,3 +21,4 @@ pub(crate) use decoding::{
 pub use encoding::{EncodedSemanticSection, encode_semantics};
 pub(crate) use encoding::{encode_template_payload, encode_validated_semantics};
 pub(crate) use index::SemanticRecordIndex;
+pub(crate) use traversal::{decode_variant, encode_value};

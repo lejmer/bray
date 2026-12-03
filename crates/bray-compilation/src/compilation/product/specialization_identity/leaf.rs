@@ -1,7 +1,6 @@
 use std::hash::Hasher;
 
 use bray_symbols::{
-    CallableAbi, CallableConstness, CallableParameterMode, CallablePosition, CallableTrust,
     ConstantBinaryOperation, ConstantUnaryOperation, IntegerConstant, IntegerSign, RealConstantBits, SymbolOrdinal, TargetSizedIntegerType,
 };
 
@@ -83,42 +82,6 @@ impl StructuralValueEncoder<'_, '_> {
         self.tag(match sign {
             IntegerSign::NonNegative => 0,
             IntegerSign::Negative => 1,
-        });
-    }
-
-    pub(super) fn callable_position(&mut self, position: CallablePosition) {
-        self.tag(match position {
-            CallablePosition::NamedOnly => 0,
-            CallablePosition::PositionalOrNamed => 1,
-        });
-    }
-
-    pub(super) fn callable_parameter_mode(&mut self, mode: CallableParameterMode) {
-        self.tag(match mode {
-            CallableParameterMode::Immutable => 0,
-            CallableParameterMode::Mutable => 1,
-        });
-    }
-
-    pub(super) fn callable_constness(&mut self, constness: CallableConstness) {
-        self.tag(match constness {
-            CallableConstness::Runtime => 0,
-            CallableConstness::Constant => 1,
-        });
-    }
-
-    pub(super) fn callable_trust(&mut self, trust: CallableTrust) {
-        self.tag(match trust {
-            CallableTrust::Safe => 0,
-            CallableTrust::Trusted => 1,
-        });
-    }
-
-    pub(super) fn callable_abi(&mut self, abi: CallableAbi) {
-        self.tag(match abi {
-            CallableAbi::Bray => 0,
-            CallableAbi::C => 1,
-            CallableAbi::System => 2,
         });
     }
 

@@ -10,7 +10,7 @@ use crate::{
 use super::saturating_u64;
 use super::surface::{validate_index, validate_symbol};
 use crate::semantic::model::{
-    InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantValueKind, InterfaceGenericArgument, InterfaceType,
+    InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantValueKind, InterfaceType,
 };
 
 impl InterfaceSemantics {
@@ -20,44 +20,20 @@ impl InterfaceSemantics {
         dependency_count: usize,
         limits: InterfaceValidationLimits,
     ) -> Result<(), InterfaceValidationError> {
-        for substitution in &*self.substitutions {
-            validate_symbol(&substitution.owner, symbol_count, dependency_count)?;
-
-            for binding in &*substitution.bindings {
-                validate_symbol(&binding.parameter, symbol_count, dependency_count)?;
-
-                match binding.argument {
-                    InterfaceGenericArgument::Type(id) => {
-                        validate_index(id.to_index(), self.types.len())?
-                    }
-                    InterfaceGenericArgument::Constant(id) => {
-                        validate_index(id.to_index(), self.constant_terms.len())?;
-                    }
-                }
-            }
-        }
-
-        for application in &*self.trait_applications {
-            validate_symbol(&application.definition, symbol_count, dependency_count)?;
-
-            validate_index(
-                application.substitution.to_index(),
-                self.substitutions.len(),
-            )?;
-        }
-
-        for instance in &*self.callable_instances {
-            validate_symbol(&instance.definition, symbol_count, dependency_count)?;
-            validate_index(instance.substitution.to_index(), self.substitutions.len())?;
-        }
-
-        for instance in &*self.implementation_instances {
-            validate_symbol(&instance.definition, symbol_count, dependency_count)?;
-            validate_index(instance.substitution.to_index(), self.substitutions.len())?;
-        }
+        self.validate_all_references(&self.substitutions, symbol_count, dependency_count)?;
+        self.validate_all_references(&self.trait_applications, symbol_count, dependency_count)?;
+        self.validate_all_references(&self.callable_instances, symbol_count, dependency_count)?;
+        self.validate_all_references(&self.implementation_instances, symbol_count, dependency_count)?;
+        self.validate_all_references(&self.types, symbol_count, dependency_count)?;
 
         for ty in &*self.types {
-            self.validate_type(ty, symbol_count, dependency_count, limits)?;
+            if let InterfaceType::Callable(callable) = ty {
+                for parameter in callable.parameters() {
+                    limits.check(InterfaceLimit::StringLength, saturating_u64(parameter.name().as_str().len()))?;
+                }
+
+                self.validate_phase_behaviors(callable.phase_behaviors())?;
+            }
         }
 
         validate_type_depth(self, limits)?;
@@ -141,91 +117,6 @@ impl InterfaceSemantics {
                 if !effect.is_valid_route() {
                     return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency));
                 }
-            }
-        }
-
-        Ok(())
-    }
-
-    fn validate_type(
-        &self,
-        ty: &InterfaceType,
-        symbol_count: usize,
-        dependency_count: usize,
-        limits: InterfaceValidationLimits,
-    ) -> Result<(), InterfaceValidationError> {
-        match ty {
-            InterfaceType::Named {
-                definition,
-                substitution,
-            } => {
-                validate_symbol(definition, symbol_count, dependency_count)?;
-                validate_index(substitution.to_index(), self.substitutions.len())?;
-            }
-            InterfaceType::TypeParameter(parameter) => {
-                validate_symbol(parameter, symbol_count, dependency_count)?;
-            }
-            InterfaceType::ContextualSelf(context) => {
-                validate_symbol(context, symbol_count, dependency_count)?;
-            }
-            InterfaceType::TypeValuedMemberProjection {
-                subject,
-                application,
-                member,
-            } => {
-                validate_index(subject.to_index(), self.types.len())?;
-                validate_index(application.to_index(), self.trait_applications.len())?;
-                validate_symbol(member, symbol_count, dependency_count)?;
-            }
-            InterfaceType::Tuple(elements) => {
-                for id in &**elements {
-                    validate_index(id.to_index(), self.types.len())?;
-                }
-            }
-            InterfaceType::Array { element, length } => {
-                validate_index(element.to_index(), self.types.len())?;
-                validate_index(length.to_index(), self.constant_terms.len())?;
-            }
-            InterfaceType::FlexibleArray(id)
-            | InterfaceType::Slice(id)
-            | InterfaceType::Generator(id)
-            | InterfaceType::Nullable(id) => {
-                validate_index(id.to_index(), self.types.len())?;
-            }
-            InterfaceType::Borrow { target, .. } => {
-                validate_index(target.to_index(), self.types.len())?;
-            }
-            InterfaceType::TraitView(application) => {
-                validate_index(application.to_index(), self.trait_applications.len())?;
-            }
-            InterfaceType::OwnedIndirection { storage, target } => {
-                validate_index(storage.to_index(), self.types.len())?;
-                validate_index(target.to_index(), self.types.len())?;
-            }
-            InterfaceType::Callable {
-                parameters,
-                result,
-                phase_behaviors,
-                ..
-            } => {
-                for parameter in &**parameters {
-                    limits.check(
-                        InterfaceLimit::StringLength,
-                        saturating_u64(parameter.name.len()),
-                    )?;
-
-                    if parameter.name.is_empty() {
-                        return Err(crate::semantic::codec::invalid_value(
-                            crate::InterfaceValidationField::Constant,
-                        ));
-                    }
-
-                    validate_index(parameter.ty.to_index(), self.types.len())?;
-                }
-
-                validate_index(result.to_index(), self.types.len())?;
-
-                self.validate_phase_behaviors(phase_behaviors, symbol_count, dependency_count)?;
             }
         }
 
@@ -442,6 +333,15 @@ impl InterfaceSemantics {
         dependency_count: usize,
     ) -> Result<(), InterfaceValidationError> {
         value.visit(&mut ReferenceValidator { semantics: self, symbol_count, dependency_count })
+    }
+
+    fn validate_all_references<T: SemanticValue<InterfaceIds>>(
+        &self,
+        values: &[T],
+        symbol_count: usize,
+        dependency_count: usize,
+    ) -> Result<(), InterfaceValidationError> {
+        values.iter().try_for_each(|value| self.validate_references(value, symbol_count, dependency_count))
     }
 
     fn validate_static_reference(
@@ -733,14 +633,15 @@ fn direct_type_children(ty: &InterfaceType) -> Vec<InterfaceTypeId> {
             target: element, ..
         } => vec![*element],
         InterfaceType::OwnedIndirection { storage, target } => vec![*storage, *target],
-        InterfaceType::Callable {
-            parameters, result, ..
-        } => parameters
+        InterfaceType::Callable(callable) => callable
+            .parameters()
             .iter()
-            .map(|parameter| parameter.ty)
-            .chain([*result])
+            .map(|parameter| parameter.ty())
+            .chain([callable.result()])
             .collect(),
-        InterfaceType::Named { .. }
+        InterfaceType::Error
+        | InterfaceType::ExactInteger { .. }
+        | InterfaceType::Named { .. }
         | InterfaceType::TypeParameter(_)
         | InterfaceType::ContextualSelf(_)
         | InterfaceType::TraitView(_) => Vec::new(),

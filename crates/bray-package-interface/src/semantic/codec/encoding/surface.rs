@@ -5,6 +5,7 @@ use crate::semantic::codec::common::{
     write_count, write_optional_u32, write_string, write_symbol_reference,
 };
 use crate::semantic::codec::record::encode_record_table;
+use crate::semantic::codec::traversal::encode_value;
 use crate::tag::WireTag;
 use crate::wire::WireEncoder;
 use crate::{InterfaceSectionTag, InterfaceSemantics};
@@ -79,7 +80,7 @@ pub(super) fn encode_target_dependencies(semantics: &InterfaceSemantics) -> Enco
         &semantics.abi_dependencies,
         |encoder, dependency| {
             write_symbol_reference(encoder, &dependency.symbol);
-            encoder.write_u32(dependency.abi.to_wire());
+            encode_value(encoder, &dependency.abi);
         },
     );
 

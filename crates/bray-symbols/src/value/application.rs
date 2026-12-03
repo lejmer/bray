@@ -1,6 +1,8 @@
+use bray_symbols_derive::SemanticValue;
+
 use crate::{
-    AnySymbolId, CallableSymbolId, ImplementationSymbolId, PredicateDefinitionSymbolId,
-    TraitSymbolId,
+    AnySymbolId, CallableSymbolId, ImplementationSymbolId, PredicateDefinitionSymbolId, SemanticIds,
+    SymbolIds, TraitSymbolId,
 };
 
 use super::GenericSubstitutionId;
@@ -26,16 +28,26 @@ impl CallableDefinitionId {
     }
 }
 
-/// The immutable structural key for one applied trait.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct TraitApplicationData {
-    definition: TraitSymbolId,
-    substitution: GenericSubstitutionId,
+impl crate::SemanticSymbol for CallableDefinitionId {
+    fn try_from_symbol(id: AnySymbolId) -> Option<Self> {
+        Self::try_new(id)
+    }
+
+    fn symbol(self) -> AnySymbolId {
+        self.symbol()
+    }
 }
 
-impl TraitApplicationData {
+/// The immutable structural key for one applied trait.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct TraitApplicationData<I: SemanticIds = SymbolIds> {
+    definition: I::Symbol<TraitSymbolId>,
+    substitution: I::Substitution,
+}
+
+impl<I: SemanticIds> TraitApplicationData<I> {
     /// Creates a trait application from its definition and ordered substitution.
-    pub const fn new(definition: TraitSymbolId, substitution: GenericSubstitutionId) -> Self {
+    pub const fn new(definition: I::Symbol<TraitSymbolId>, substitution: I::Substitution) -> Self {
         Self {
             definition,
             substitution,
@@ -43,29 +55,26 @@ impl TraitApplicationData {
     }
 
     /// Returns the applied trait definition.
-    pub const fn definition(self) -> TraitSymbolId {
-        self.definition
+    pub fn definition(&self) -> I::Symbol<TraitSymbolId> {
+        self.definition.clone()
     }
 
     /// Returns the ordered generic substitution.
-    pub const fn substitution(self) -> GenericSubstitutionId {
+    pub const fn substitution(&self) -> I::Substitution {
         self.substitution
     }
 }
 
 /// The immutable structural key for one substituted callable definition.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CallableInstanceData {
-    definition: CallableDefinitionId,
-    substitution: GenericSubstitutionId,
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct CallableInstanceData<I: SemanticIds = SymbolIds> {
+    definition: I::Symbol<CallableDefinitionId>,
+    substitution: I::Substitution,
 }
 
-impl CallableInstanceData {
+impl<I: SemanticIds> CallableInstanceData<I> {
     /// Creates a callable instance from its definition and ordered substitution.
-    pub const fn new(
-        definition: CallableDefinitionId,
-        substitution: GenericSubstitutionId,
-    ) -> Self {
+    pub const fn new(definition: I::Symbol<CallableDefinitionId>, substitution: I::Substitution) -> Self {
         Self {
             definition,
             substitution,
@@ -73,12 +82,12 @@ impl CallableInstanceData {
     }
 
     /// Returns the exact callable definition.
-    pub const fn definition(self) -> CallableDefinitionId {
-        self.definition
+    pub fn definition(&self) -> I::Symbol<CallableDefinitionId> {
+        self.definition.clone()
     }
 
     /// Returns the ordered generic substitution.
-    pub const fn substitution(self) -> GenericSubstitutionId {
+    pub const fn substitution(&self) -> I::Substitution {
         self.substitution
     }
 }
@@ -114,18 +123,15 @@ impl PredicateInstanceData {
 }
 
 /// The immutable structural key for one selected implementation witness.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ImplementationInstanceData {
-    definition: ImplementationSymbolId,
-    substitution: GenericSubstitutionId,
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct ImplementationInstanceData<I: SemanticIds = SymbolIds> {
+    definition: I::Symbol<ImplementationSymbolId>,
+    substitution: I::Substitution,
 }
 
-impl ImplementationInstanceData {
+impl<I: SemanticIds> ImplementationInstanceData<I> {
     /// Creates an implementation instance from its definition and ordered substitution.
-    pub const fn new(
-        definition: ImplementationSymbolId,
-        substitution: GenericSubstitutionId,
-    ) -> Self {
+    pub const fn new(definition: I::Symbol<ImplementationSymbolId>, substitution: I::Substitution) -> Self {
         Self {
             definition,
             substitution,
@@ -133,12 +139,12 @@ impl ImplementationInstanceData {
     }
 
     /// Returns the selected implementation definition.
-    pub const fn definition(self) -> ImplementationSymbolId {
-        self.definition
+    pub fn definition(&self) -> I::Symbol<ImplementationSymbolId> {
+        self.definition.clone()
     }
 
     /// Returns the ordered generic substitution.
-    pub const fn substitution(self) -> GenericSubstitutionId {
+    pub const fn substitution(&self) -> I::Substitution {
         self.substitution
     }
 }

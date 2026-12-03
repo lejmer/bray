@@ -13,7 +13,7 @@ use bray_symbols::{
 
 use crate::{
     ExportLookupInput, ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput,
-    ExportedLookupKind, InterfaceCallableParameter, InterfaceCallableParameterDefault,
+    ExportedLookupKind, InterfaceCallableParameterDefault,
     InterfaceCallableSignature, InterfaceCheckedTemplate,
     InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateId, InterfaceCheckedTemplateInput,
     InterfaceCheckedTemplateInputKind, InterfaceCheckedTemplateNode,
@@ -420,30 +420,8 @@ fn template_semantics(
                     element: InterfaceTypeId::new(0),
                     length: InterfaceConstantTermId::new(0),
                 },
-                InterfaceType::Callable {
-                    parameters: [InterfaceCallableParameter::new(
-                        "value",
-                        bray_symbols::CallablePosition::PositionalOrNamed,
-                        bray_symbols::CallableParameterMode::Immutable,
-                        InterfaceTypeId::new(2),
-                    )]
-                    .into(),
-                    result: InterfaceTypeId::new(0),
-                    constness: bray_symbols::CallableConstness::Runtime,
-                    trust: bray_symbols::CallableTrust::Safe,
-                    abi: bray_symbols::CallableAbi::Bray,
-                    variadic: false,
-                    phase_behaviors: CallablePhaseBehaviors::synchronous(invocation_behavior.clone()),
-                },
-                InterfaceType::Callable {
-                    parameters: [].into(),
-                    result: InterfaceTypeId::new(1),
-                    constness: bray_symbols::CallableConstness::Runtime,
-                    trust: bray_symbols::CallableTrust::Safe,
-                    abi: bray_symbols::CallableAbi::Bray,
-                    variadic: false,
-                    phase_behaviors: CallablePhaseBehaviors::synchronous(invocation_behavior.clone()),
-                },
+                callable_type([("value", InterfaceTypeId::new(2))], InterfaceTypeId::new(0), CallablePhaseBehaviors::synchronous(invocation_behavior.clone())),
+                callable_type([], InterfaceTypeId::new(1), CallablePhaseBehaviors::synchronous(invocation_behavior.clone())),
             ],
             [InterfaceConstantValue::new(
                 InterfaceTypeId::new(1),
@@ -631,6 +609,33 @@ fn type_representations(structure: InterfaceSymbolReference) -> [InterfaceTypeRe
             [InterfaceStorageMember::new(None, InterfaceTypeId::new(0))].into(),
         ))
         .with_properties(true, true)]
+}
+
+/// Creates a safe Bray callable type whose parameters are immutable and positional.
+pub(crate) fn callable_type<const N: usize>(
+    parameters: [(&str, InterfaceTypeId); N],
+    result: InterfaceTypeId,
+    phase_behaviors: CallablePhaseBehaviors<crate::InterfaceIds>,
+) -> InterfaceType {
+    let parameters = parameters.map(|(name, ty)| {
+        bray_symbols::CallableParameterData::new(
+            bray_symbols::CallableParameterName::try_new(name).expect("test parameters are named"),
+            bray_symbols::CallablePosition::PositionalOrNamed,
+            bray_symbols::CallableParameterMode::Immutable,
+            ty,
+        )
+    });
+
+    let callable = bray_symbols::CallableTypeData::new(
+        parameters,
+        result,
+        bray_symbols::CallableConstness::Runtime,
+        bray_symbols::CallableTrust::Safe,
+        bray_symbols::CallableAbi::Bray,
+        phase_behaviors.dependency_contracts(),
+    );
+
+    InterfaceType::Callable(callable.with_phase_behaviors(phase_behaviors))
 }
 
 pub(crate) fn callable_phase_behavior() -> CallablePhaseBehavior<crate::InterfaceIds> {

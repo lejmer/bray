@@ -2,8 +2,7 @@ use std::str;
 use std::sync::Arc;
 
 use bray_symbols::{
-    CallablePosition, ImportedSymbolIdentityInput, InterfaceSymbolId, PackageIdentity,
-    PackageVersion, SymbolName,
+    ImportedSymbolIdentityInput, InterfaceSymbolId, PackageIdentity, PackageVersion, SymbolName,
 };
 
 use super::{
@@ -12,6 +11,7 @@ use super::{
     PackageInterfaceSurface, SymbolRelationship,
 };
 use crate::decode::{DecodeBudget, read_optional_u32, read_u32, wire_error};
+use crate::semantic::decode_variant;
 use crate::tag::WireTag;
 use crate::validation::is_strictly_sorted;
 use crate::wire::WireReader;
@@ -387,7 +387,7 @@ pub(crate) fn decode_relationships(
         .with_position({
             let actual = read_u32(&mut reader, record_context, InterfaceValidationField::Role)?;
 
-            CallablePosition::from_wire(actual).ok_or_else(|| {
+            decode_variant(actual).ok_or_else(|| {
                 invalid_discriminant(record_context, InterfaceValidationField::Role, actual)
             })?
         });

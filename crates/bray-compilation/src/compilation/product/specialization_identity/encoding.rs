@@ -6,7 +6,7 @@ use bray_codegen::{CodegenGenericArgument, CodegenValueKey};
 use bray_symbols::{
     AnySymbolId, CallableInstanceId, ConstantTermData, ConstantTermId, ConstantValueId,
     ConstantValueKind, GenericArgument, GenericSubstitutionId, ImplementationInstanceId,
-    SemanticValueStore, TraitApplicationId, TypeData, TypeId,
+    SemanticValueStore, TraitApplicationId, TypeId,
 };
 
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
@@ -116,111 +116,7 @@ impl<'binding_context, 'compilation> StructuralValueEncoder<'binding_context, 'c
     }
 
     pub(super) fn ty(&mut self, id: TypeId) -> Result<(), FactQueryError> {
-        let data = self.values.type_data(id);
-
-        match data {
-            TypeData::ExactInteger { bits, signed } => {
-                self.tag(16);
-                bits.hash(&mut self.digest);
-                signed.hash(&mut self.digest);
-            }
-            TypeData::Error => self.tag(0),
-            TypeData::Named {
-                definition,
-                substitution,
-            } => {
-                self.tag(1);
-                self.symbol(definition.into_any())?;
-                self.substitution(*substitution)?;
-            }
-            TypeData::TypeParameter(parameter) => {
-                self.tag(2);
-                self.symbol((*parameter).into())?;
-            }
-            TypeData::ContextualSelf(context) => {
-                self.tag(3);
-                self.symbol(context.symbol())?;
-            }
-            TypeData::TypeValuedMemberProjection {
-                subject,
-                application,
-                member,
-            } => {
-                self.tag(4);
-                self.ty(*subject)?;
-                self.trait_application(*application)?;
-                self.symbol((*member).into())?;
-            }
-            TypeData::Tuple(elements) => {
-                self.tag(5);
-                self.length(elements.len());
-
-                for element in elements.iter().copied() {
-                    self.ty(element)?;
-                }
-            }
-            TypeData::Array { element, length } => {
-                self.tag(6);
-                self.ty(*element)?;
-                self.constant_term(*length)?;
-            }
-            TypeData::FlexibleArray(element) => {
-                self.tag(14);
-                self.ty(*element)?;
-            }
-            TypeData::Slice(element) => {
-                self.tag(7);
-                self.ty(*element)?;
-            }
-            TypeData::Generator(element) => {
-                self.tag(8);
-                self.ty(*element)?;
-            }
-            TypeData::Nullable(target) => {
-                self.tag(9);
-                self.ty(*target)?;
-            }
-            TypeData::Borrow { kind, target } => {
-                self.tag(10);
-
-                self.tag(match kind {
-                    bray_symbols::BorrowKind::Shared => 0,
-                    bray_symbols::BorrowKind::Mutable => 1,
-                });
-
-                self.ty(*target)?;
-            }
-            TypeData::TraitView(application) => {
-                self.tag(11);
-                self.trait_application(*application)?;
-            }
-            TypeData::OwnedIndirection { storage, target } => {
-                self.tag(12);
-                self.ty(*storage)?;
-                self.ty(*target)?;
-            }
-            TypeData::Callable(callable) => {
-                self.tag(13);
-                self.length(callable.parameters().len());
-
-                for parameter in callable.parameters() {
-                    self.bytes(parameter.name().as_str().as_bytes());
-                    self.callable_position(parameter.position());
-                    self.callable_parameter_mode(parameter.mode());
-                    self.ty(parameter.ty())?;
-                }
-
-                self.tag(u8::from(callable.is_variadic()));
-                self.ty(callable.result())?;
-                self.callable_constness(callable.constness());
-                self.callable_trust(callable.trust());
-                self.callable_abi(callable.abi());
-
-                self.value(callable.phase_behaviors())?;
-            }
-        }
-
-        Ok(())
+        self.value(self.values.type_data(id))
     }
 
     pub(super) fn constant_term(&mut self, id: ConstantTermId) -> Result<(), FactQueryError> {
@@ -454,49 +350,21 @@ impl<'binding_context, 'compilation> StructuralValueEncoder<'binding_context, 'c
     }
 
     pub(super) fn substitution(&mut self, id: GenericSubstitutionId) -> Result<(), FactQueryError> {
-        let data = self.values.generic_substitution_data(id);
-
-        self.symbol(data.owner().symbol())?;
-        self.length(data.bindings().len());
-
-        for binding in data.bindings() {
-            self.symbol(binding.parameter().into_any())?;
-
-            match binding.argument() {
-                GenericArgument::Type(ty) => {
-                    self.tag(0);
-                    self.ty(ty)?;
-                }
-                GenericArgument::Constant(term) => {
-                    self.tag(1);
-                    self.constant_term(term)?;
-                }
-            }
-        }
-
-        Ok(())
+        self.value(self.values.generic_substitution_data(id))
     }
 
     pub(super) fn trait_application(
         &mut self,
         id: TraitApplicationId,
     ) -> Result<(), FactQueryError> {
-        let data = self.values.trait_application_data(id);
-
-        self.symbol(data.definition().into())?;
-
-        self.substitution(data.substitution())
+        self.value(self.values.trait_application_data(id))
     }
 
     pub(super) fn callable_instance(
         &mut self,
         id: CallableInstanceId,
     ) -> Result<(), FactQueryError> {
-        let data = self.values.callable_instance_data(id);
-
-        self.symbol(data.definition().symbol())?;
-
-        self.substitution(data.substitution())
+        self.value(self.values.callable_instance_data(id))
     }
 
     fn optional_implementation(
@@ -521,11 +389,7 @@ impl<'binding_context, 'compilation> StructuralValueEncoder<'binding_context, 'c
         &mut self,
         id: ImplementationInstanceId,
     ) -> Result<(), FactQueryError> {
-        let data = self.values.implementation_instance_data(id);
-
-        self.symbol(data.definition().into_any())?;
-
-        self.substitution(data.substitution())
+        self.value(self.values.implementation_instance_data(id))
     }
 
     fn constant_terms(&mut self, terms: &[ConstantTermId]) -> Result<(), FactQueryError> {

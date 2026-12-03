@@ -1,4 +1,3 @@
-mod callable;
 mod dependency;
 mod encoding;
 mod graph;

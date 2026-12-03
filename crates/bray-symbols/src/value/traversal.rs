@@ -1,10 +1,11 @@
 use std::fmt::Debug;
 use std::hash::Hash;
+use std::num::NonZeroU16;
 use std::sync::Arc;
 
 use bray_base::sorted_unique_shared_slice;
 
-use crate::{SemanticSymbol, SymbolOrdinal};
+use crate::{SemanticSymbol, SymbolName, SymbolOrdinal};
 
 /// One identity of a semantic value inside an ID space.
 pub trait SemanticId: Clone + Debug + Eq + Hash + Ord + Send + Sync {}
@@ -40,6 +41,11 @@ pub trait SemanticIds: 'static + Copy + Debug + Eq + Hash + Ord + Send + Sync {
     type StaticSelection: SemanticId;
 }
 
+/// Identities of values that are checked only when they are converted to [`SymbolIds`].
+///
+/// Only these spaces may build a value without validating it.
+pub trait UncheckedIds: SemanticIds {}
+
 /// The compiler's own semantic identities.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum SymbolIds {}
@@ -67,6 +73,10 @@ pub enum SemanticFamily {
     Constant,
     /// What a predicate's declaration says about it.
     Declaration,
+    /// Types.
+    Type,
+    /// Generic arguments.
+    Argument,
 }
 
 /// A semantic value with one traversal over the IDs it refers to.
@@ -151,6 +161,12 @@ pub trait SemanticVisitor<I: SemanticIds> {
     fn word(&mut self, value: u32) -> Result<(), Self::Error>;
     /// Visits the length of a sequence before its items.
     fn count(&mut self, count: usize) -> Result<(), Self::Error>;
+    /// Visits text.
+    fn text(&mut self, text: &str) -> Result<(), Self::Error> {
+        self.count(text.len())?;
+
+        text.bytes().try_for_each(|byte| self.word(byte.into()))
+    }
 
     /// Visits a type.
     fn ty(&mut self, id: &I::Ty) -> Result<(), Self::Error>;
@@ -195,11 +211,15 @@ pub trait SemanticDecoder<I: SemanticIds> {
     fn unknown_variant(&mut self, tag: u32) -> Self::Error;
     /// Reads plain data or an optional value's presence.
     fn word(&mut self) -> Result<u32, Self::Error>;
+    /// Reads text.
+    fn text(&mut self) -> Result<Arc<str>, Self::Error>;
     /// Reads a sequence length, then each item. A bounded decoder limits the length here.
     fn sequence<T>(
         &mut self,
         item: impl FnMut(&mut Self) -> Result<T, Self::Error>,
     ) -> Result<Vec<T>, Self::Error>;
+    /// Accounts for a value about to be moved to the heap.
+    fn allocate(&mut self, bytes: usize) -> Result<(), Self::Error>;
     /// Reports plain data that is not a valid value.
     fn invalid(&mut self) -> Self::Error;
 
@@ -289,6 +309,39 @@ impl<I: SemanticIds> SemanticValue<I> for bool {
             1 => Ok(true),
             _ => Err(decoder.invalid()),
         }
+    }
+}
+
+impl<I: SemanticIds> SemanticValue<I> for NonZeroU16 {
+    type Mapped<J: SemanticIds> = Self;
+
+    fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(&self, _map: &mut M) -> Result<Self, M::Error> {
+        Ok(*self)
+    }
+
+    fn visit<V: SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error> {
+        visitor.word(self.get().into())
+    }
+
+    fn decode<D: SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error> {
+        u16::try_from(decoder.word()?).ok().and_then(Self::new).ok_or_else(|| decoder.invalid())
+    }
+}
+
+impl<I: SemanticIds> SemanticValue<I> for SymbolName {
+    type Mapped<J: SemanticIds> = Self;
+
+    fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(&self, _map: &mut M) -> Result<Self, M::Error> {
+        // Names share their text.
+        Ok(self.clone())
+    }
+
+    fn visit<V: SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error> {
+        visitor.text(self.as_str())
+    }
+
+    fn decode<D: SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error> {
+        Self::try_new(decoder.text()?).ok_or_else(|| decoder.invalid())
     }
 }
 

@@ -1028,7 +1028,7 @@ fn validate_template_dispatch(
             )?;
 
             if validate_symbol_kind(
-                &context.semantics.substitutions[index].owner,
+                &context.semantics.substitutions[index].owner(),
                 context.surface,
             )? != SymbolKind::Trait
             {
@@ -1284,11 +1284,11 @@ fn tuple_elements(
         {
             let substitution = semantics.substitutions.get(substitution.to_index()?)?;
 
-            let [binding] = substitution.bindings.as_ref() else {
+            let [binding] = substitution.bindings() else {
                 return None;
             };
 
-            let crate::InterfaceGenericArgument::Type(element) = binding.argument else {
+            let crate::InterfaceGenericArgument::Type(element) = binding.argument() else {
                 return None;
             };
 

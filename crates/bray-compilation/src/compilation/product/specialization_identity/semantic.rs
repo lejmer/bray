@@ -38,6 +38,12 @@ impl SemanticVisitor<SymbolIds> for Encoder<'_, '_> {
         Ok(())
     }
 
+    fn text(&mut self, text: &str) -> Result<(), FactQueryError> {
+        self.bytes(text.as_bytes());
+
+        Ok(())
+    }
+
     fn ty(&mut self, id: &TypeId) -> Result<(), FactQueryError> {
         Encoder::ty(self, *id)
     }

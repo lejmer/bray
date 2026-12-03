@@ -2,7 +2,7 @@ use super::encoding::OrderKey;
 use super::encoding::{integer, real, sequence, term};
 use crate::compilation::{CodegenPreparationError, Compilation, binder::CompilationBindingContext};
 use bray_symbols::{
-    ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, GenericArgument,
+    ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind,
     GenericSubstitutionId, ImplementationInstanceId, TraitApplicationId, TypeData, TypeId,
 };
 
@@ -22,10 +22,7 @@ impl OrderEncoder<'_, '_> {
         let arguments = substitution
             .bindings()
             .iter()
-            .map(|binding| match binding.argument() {
-                GenericArgument::Type(ty) => self.ty(ty),
-                GenericArgument::Constant(value) => self.constant(value),
-            })
+            .map(|binding| self.value(&binding.argument()))
             .collect::<Result<Vec<_>, _>>()?;
 
         Ok(sequence(arguments))
@@ -36,12 +33,8 @@ impl OrderEncoder<'_, '_> {
         id: ImplementationInstanceId,
     ) -> Result<OrderKey, CodegenPreparationError> {
         let values = self.compilation.semantic_value_store()?;
-        let implementation = values.implementation_instance_data(id);
 
-        Ok(sequence([
-            self.symbol(implementation.definition().into_any())?,
-            self.substitution(implementation.substitution())?,
-        ]))
+        self.value(values.implementation_instance_data(id))
     }
 
     pub(super) fn trait_application(
@@ -49,68 +42,26 @@ impl OrderEncoder<'_, '_> {
         id: TraitApplicationId,
     ) -> Result<OrderKey, CodegenPreparationError> {
         let values = self.compilation.semantic_value_store()?;
-        let application = values.trait_application_data(id);
 
-        Ok(sequence([
-            self.symbol(application.definition().into())?,
-            self.substitution(application.substitution())?,
-        ]))
+        self.value(values.trait_application_data(id))
     }
 
     pub(super) fn ty(&self, id: TypeId) -> Result<OrderKey, CodegenPreparationError> {
         let values = self.compilation.semantic_value_store()?;
         let data = values.type_data(id);
 
-        Ok(match data {
-            TypeData::ExactInteger { bits, signed } => term(
-                "exact_integer",
-                [
-                    bits.get().to_be_bytes().to_vec().into(),
-                    vec![u8::from(*signed)].into(),
-                ],
+        assert!(
+            !matches!(
+                data,
+                TypeData::Error
+                    | TypeData::TypeParameter(_)
+                    | TypeData::ContextualSelf(_)
+                    | TypeData::TypeValuedMemberProjection { .. }
             ),
-            TypeData::Named {
-                definition,
-                substitution,
-            } => term(
-                "named",
-                [
-                    self.symbol(definition.into_any())?,
-                    self.substitution(*substitution)?,
-                ],
-            ),
-            TypeData::Tuple(elements) => term(
-                "tuple",
-                elements
-                    .iter()
-                    .map(|ty| self.ty(*ty))
-                    .collect::<Result<Vec<_>, _>>()?,
-            ),
-            TypeData::Array { element, length } => {
-                term("array", [self.ty(*element)?, self.constant(*length)?])
-            }
-            TypeData::FlexibleArray(element) => term("flexible_array", [self.ty(*element)?]),
-            TypeData::Slice(element) => term("slice", [self.ty(*element)?]),
-            TypeData::Generator(element) => term("generator", [self.ty(*element)?]),
-            TypeData::Nullable(element) => term("nullable", [self.ty(*element)?]),
-            TypeData::Borrow { kind, target } => term(
-                "borrow",
-                [kind.as_str().as_bytes().to_vec().into(), self.ty(*target)?],
-            ),
-            TypeData::TraitView(application) => {
-                term("trait_view", [self.trait_application(*application)?])
-            }
-            TypeData::OwnedIndirection { storage, target } => {
-                term("owned_indirection", [self.ty(*storage)?, self.ty(*target)?])
-            }
-            TypeData::Callable(callable) => self.callable(callable)?,
-            TypeData::Error
-            | TypeData::TypeParameter(_)
-            | TypeData::ContextualSelf(_)
-            | TypeData::TypeValuedMemberProjection { .. } => {
-                panic!("closed static cleanup key contains unresolved type {data:?}")
-            }
-        })
+            "closed static cleanup key contains unresolved type {data:?}"
+        );
+
+        self.value(data)
     }
 
     pub(super) fn constant(&self, id: ConstantTermId) -> Result<OrderKey, CodegenPreparationError> {

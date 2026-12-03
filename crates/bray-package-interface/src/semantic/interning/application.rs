@@ -1,12 +1,7 @@
-use bray_symbols::{
-    CallableDefinitionId, CallableInstanceData, GenericArgument, GenericOwnerId,
-    GenericParameterSymbolId, GenericSubstitutionData, ImplementationInstanceData,
-    ImplementationSymbolId, SemanticValueStore, TraitApplicationData, TraitSymbolId,
-};
+use bray_symbols::SemanticValueStore;
 
-use crate::{InterfaceGenericArgument, InterfaceSemantics};
+use crate::InterfaceSemantics;
 
-use super::common::{invalid_symbol, resolve, resolve_symbol};
 use super::{InterfaceSemanticInternError, InterfaceSymbolResolver, InternState};
 
 impl InternState<'_> {
@@ -21,49 +16,11 @@ impl InternState<'_> {
                 continue;
             }
 
-            let owner_symbol = resolve_symbol(symbols, &input.owner)?;
+            if let Some(data) = self.convert_value(input, symbols)? {
+                let data = data.checked().map_err(|_| InterfaceSemanticInternError::UnresolvedValueGraph)?;
 
-            let Some(owner) = GenericOwnerId::try_new(owner_symbol) else {
-                return Err(invalid_symbol(&input.owner));
-            };
-
-            let mut parameters = Vec::with_capacity(input.bindings.len());
-            let mut arguments = Vec::with_capacity(input.bindings.len());
-            let mut ready = true;
-
-            for binding in &*input.bindings {
-                let symbol = resolve_symbol(symbols, &binding.parameter)?;
-
-                let Some(parameter) = GenericParameterSymbolId::try_from_any(symbol) else {
-                    return Err(invalid_symbol(&binding.parameter));
-                };
-
-                let argument = match binding.argument {
-                    InterfaceGenericArgument::Type(id) => {
-                        self.type_id(id).map(GenericArgument::Type)
-                    }
-                    InterfaceGenericArgument::Constant(id) => {
-                        self.constant_term_id(id).map(GenericArgument::Constant)
-                    }
-                };
-
-                let Some(argument) = argument else {
-                    ready = false;
-                    break;
-                };
-
-                parameters.push(parameter);
-                arguments.push(argument);
+                self.substitutions[index] = Some(store.intern_generic_substitution(data)?);
             }
-
-            if !ready {
-                continue;
-            }
-
-            let data = GenericSubstitutionData::try_new(owner, parameters, arguments)
-                .map_err(|_| InterfaceSemanticInternError::UnresolvedValueGraph)?;
-
-            self.substitutions[index] = Some(store.intern_generic_substitution(data)?);
         }
 
         Ok(())
@@ -80,17 +37,9 @@ impl InternState<'_> {
                 continue;
             }
 
-            let Some(substitution) = self.substitution_id(input.substitution) else {
-                continue;
-            };
-
-            let definition = resolve::<TraitSymbolId>(symbols, &input.definition)?;
-
-            self.trait_applications[index] =
-                Some(store.intern_trait_application(TraitApplicationData::new(
-                    definition,
-                    substitution,
-                ))?);
+            if let Some(data) = self.convert_value(input, symbols)? {
+                self.trait_applications[index] = Some(store.intern_trait_application(data)?);
+            }
         }
 
         Ok(())
@@ -107,21 +56,9 @@ impl InternState<'_> {
                 continue;
             }
 
-            let Some(substitution) = self.substitution_id(input.substitution) else {
-                continue;
-            };
-
-            let symbol = resolve_symbol(symbols, &input.definition)?;
-
-            let Some(definition) = CallableDefinitionId::try_new(symbol) else {
-                return Err(invalid_symbol(&input.definition));
-            };
-
-            self.callable_instances[index] =
-                Some(store.intern_callable_instance(CallableInstanceData::new(
-                    definition,
-                    substitution,
-                ))?);
+            if let Some(data) = self.convert_value(input, symbols)? {
+                self.callable_instances[index] = Some(store.intern_callable_instance(data)?);
+            }
         }
 
         Ok(())
@@ -138,19 +75,9 @@ impl InternState<'_> {
                 continue;
             }
 
-            let Some(substitution) = self.substitution_id(input.substitution) else {
-                continue;
-            };
-
-            let symbol = resolve_symbol(symbols, &input.definition)?;
-
-            let Some(definition) = ImplementationSymbolId::try_from_any(symbol) else {
-                return Err(invalid_symbol(&input.definition));
-            };
-
-            self.implementation_instances[index] = Some(store.intern_implementation_instance(
-                ImplementationInstanceData::new(definition, substitution),
-            )?);
+            if let Some(data) = self.convert_value(input, symbols)? {
+                self.implementation_instances[index] = Some(store.intern_implementation_instance(data)?);
+            }
         }
 
         Ok(())
