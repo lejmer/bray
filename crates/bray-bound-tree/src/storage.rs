@@ -2,6 +2,8 @@ mod builder;
 mod capture;
 mod cleanup;
 mod flow;
+mod initialization;
+pub use initialization::{StorageInitialization, StorageMoves};
 mod liveness;
 mod model;
 mod observation;
@@ -31,7 +33,7 @@ pub use transition::{StorageSnapshotRoot, StorageValueBoundary, StorageValueCapt
 pub use builder::{StoragePlanBuildError, StoragePlanBuilder};
 pub use flow::{
     StorageOutcomeRows,
-    AnalysisEdgeId, AnalysisOperationId, StorageAbsence, StorageCleanupEntry, StorageCleanupRemainder, StorageCleanupSchedule, StorageExitDecision, StorageExitPoint, StorageFlow, StorageFlowBuildError,
+    AnalysisEdgeId, AnalysisOperationId, StorageCleanupEntry, StorageCleanupRemainder, StorageCleanupSchedule, StorageExitDecision, StorageExitPoint, StorageFlow, StorageFlowBuildError,
     StorageOperationDecision, StorageOperationStatus, StorageStateTarget, StorageSuspensionState,
 };
 pub use liveness::{

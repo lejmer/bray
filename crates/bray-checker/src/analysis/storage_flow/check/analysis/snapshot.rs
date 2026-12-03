@@ -3,9 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    AsyncCleanupPhases, AsyncStorageExitDecision, BorrowCapabilityId, CheckedDependencyContracts, StorageAbsence, StorageAccessId,
+    AsyncCleanupPhases, AsyncStorageExitDecision, BorrowCapabilityId, CheckedDependencyContracts, StorageAccessId,
     StorageAccessPlan, StorageCleanupAction, StorageCleanupEntry, StorageCleanupSchedule, StorageExitDecision,
-    StorageExitPoint, StorageIdentityId, StoragePath, StoragePlan, StorageTarget,
+    StorageExitPoint, StorageInitialization, StoragePath, StoragePlan, StorageReplacementState, StorageTarget,
 };
 
 use crate::analysis::storage_flow::model::StorageFlowState;
@@ -160,7 +160,7 @@ impl CleanupSnapshots {
 
             if let Some(incoming) = reached.lifecycle {
                 match &mut snapshot.lifecycle {
-                    Some(known) => known.merge_snapshot(incoming),
+                    Some(known) => known.merge(incoming),
                     None => snapshot.lifecycle = Some(incoming),
                 }
             }
@@ -253,7 +253,7 @@ impl CleanupSnapshots {
         let snapshot = self.exits.entry(point).or_default();
 
         match &mut snapshot.lifecycle {
-            Some(previous) => previous.merge(state),
+            Some(previous) => previous.merge(ExitState::new(state)),
             None => snapshot.lifecycle = Some(ExitState::new(state)),
         }
     }
@@ -287,11 +287,8 @@ impl CleanupSnapshots {
             StorageExitDecision::new(
                 point.scope(),
                 point.exit(),
-                state.into_iter().flat_map(|state| state.live.iter().copied()),
-                state.into_iter().flat_map(|state| state.initialized.iter().copied()),
-                state.into_iter().flat_map(|state| state.moved.iter().cloned()),
-                state.into_iter().flat_map(|state| state.definitely_absent.iter().cloned()),
-                state.into_iter().flat_map(|state| state.fully_moved.iter().copied()),
+                // The published decision outlives these records.
+                state.map(|state| state.initialization.clone()).unwrap_or_default(),
                 state.into_iter().flat_map(|state| state.active_borrows.iter().copied()),
                 snapshot.phase_recovered || !snapshot.cleanup_recoveries.is_empty() || state.is_some_and(|state| state.recovered),
             ).with_scoped_exit(graph.scoped_uses().get(&point.scope()).copied()).with_cleanup_selection(
@@ -319,11 +316,7 @@ impl CleanupSnapshots {
 
 #[derive(Debug)]
 pub(super) struct ExitState {
-    pub(super) live: BTreeSet<StorageIdentityId>,
-    pub(super) initialized: BTreeSet<StorageIdentityId>,
-    pub(super) moved: BTreeSet<StoragePath>,
-    pub(super) definitely_absent: BTreeSet<StoragePath>,
-    pub(super) fully_moved: BTreeSet<StorageIdentityId>,
+    pub(super) initialization: StorageInitialization,
     pub(super) active_borrows: BTreeSet<BorrowCapabilityId>,
     pub(super) recovered: bool,
 }
@@ -332,60 +325,22 @@ impl ExitState {
     pub(super) fn new(state: &StorageFlowState) -> Self {
         // Publication owns only cleanup decision facts while forward analysis continues independently.
         Self {
-            live: state.live.clone(),
-            initialized: state.initialized.clone(),
-            moved: state.moved.keys().cloned().collect(),
-            definitely_absent: state.absent_paths(None).cloned().collect(),
-            fully_moved: state.fully_moved.clone(),
+            initialization: state.initialization.clone(),
             active_borrows: state.active_borrows.clone(),
             recovered: state.recovered,
         }
     }
 
-    pub(super) fn merge(&mut self, incoming: &StorageFlowState) {
-        self.merge_availability(&incoming.live, &incoming.initialized, &incoming.fully_moved,
-            &incoming.active_borrows, incoming.recovered);
-
-        self.moved.extend(incoming.moved.keys().cloned());
-        self.definitely_absent.retain(|access| incoming.has_absent_path(access));
-    }
-
-    fn merge_snapshot(&mut self, incoming: Self) {
-        self.merge_availability(&incoming.live, &incoming.initialized, &incoming.fully_moved,
-            &incoming.active_borrows, incoming.recovered);
-
-        self.moved.extend(incoming.moved);
-        self.definitely_absent.retain(|access| incoming.definitely_absent.contains(access));
-    }
-
-    fn merge_availability(
-        &mut self,
-        live: &BTreeSet<StorageIdentityId>,
-        initialized: &BTreeSet<StorageIdentityId>,
-        fully_moved: &BTreeSet<StorageIdentityId>,
-        active_borrows: &BTreeSet<BorrowCapabilityId>,
-        recovered: bool,
-    ) {
-        crate::analysis::storage_flow::model::merge_fully_moved(
-            &self.live,
-            &mut self.fully_moved,
-            live,
-            fully_moved,
-        );
-
-        self.live.extend(live.iter().copied());
-        self.initialized.retain(|identity| initialized.contains(identity));
-        self.active_borrows.extend(active_borrows.iter().copied());
-        self.recovered |= recovered;
+    pub(super) fn merge(&mut self, incoming: Self) {
+        self.initialization.join(&incoming.initialization);
+        self.active_borrows.extend(incoming.active_borrows);
+        self.recovered |= incoming.recovered;
     }
 }
 
 #[derive(Debug)]
 pub(in crate::analysis) struct ReplacementState {
-    pub(in crate::analysis) live: bool,
-    pub(in crate::analysis) initialized: bool,
-    pub(in crate::analysis) fully_moved: bool,
-    pub(in crate::analysis) overlapping_move: bool,
+    pub(in crate::analysis) state: StorageReplacementState,
     pub(in crate::analysis) moved: BTreeSet<StoragePath>,
     pub(in crate::analysis) definitely_absent: BTreeSet<bray_bound_tree::StoragePath>,
     pub(in crate::analysis) recovered: bool,
@@ -405,10 +360,7 @@ impl ReplacementState {
 
         let (Some(planned), Some(reached)) = (planned, reached.as_ref()) else {
             return Self {
-                live: true,
-                initialized: false,
-                fully_moved: false,
-                overlapping_move: false,
+                state: StorageReplacementState::Conditional,
                 moved: BTreeSet::new(),
                 definitely_absent: BTreeSet::new(),
                 recovered: state.recovered || planned.is_none(),
@@ -424,21 +376,27 @@ impl ReplacementState {
             }
         };
 
-        let fully_moved = state.fully_moved.contains(&reached.root)
-            || crate::storage::paths_at_root(&state.definitely_absent, Some(reached.root))
-                .any(|(path, absence)| *absence == StorageAbsence::Moved && path.contains_storage(reached));
+        let initialization = &state.initialization;
+
+        let availability = if !initialization.is_live(reached.root)
+            || initialization.is_fully_moved(reached.root)
+            || initialization.moved(Some(reached.root)).any(|path| path.contains_storage(reached))
+        {
+            StorageReplacementState::Absent
+        } else if initialization.is_initialized(reached.root)
+            && !initialization.moves(None).any(|(path, _)| aliases_move(path))
+        {
+            StorageReplacementState::Present
+        } else {
+            StorageReplacementState::Conditional
+        };
 
         Self {
-            live: state.live.contains(&reached.root),
-            initialized: state.initialized.contains(&reached.root)
-                && !state.moved.keys().any(|path| path.root != reached.root && aliases_move(path)),
-            fully_moved,
-            overlapping_move: state.moved.keys().any(aliases_move),
+            state: availability,
             // Lowering's part table is indexed in the destination's planned coordinates.
-            moved: state
-                .moved
-                .keys()
-                .filter_map(|path| path.rebase(reached, planned))
+            moved: initialization
+                .moves(None)
+                .filter_map(|(path, _)| path.rebase(reached, planned))
                 .collect(),
             definitely_absent: state
                 .absent_paths(Some(reached.root))
@@ -449,23 +407,11 @@ impl ReplacementState {
         }
     }
 
-    pub(in crate::analysis) fn state(&self) -> bray_bound_tree::StorageReplacementState {
-        if !self.live || self.fully_moved {
-            bray_bound_tree::StorageReplacementState::Absent
-        } else if self.initialized && !self.overlapping_move {
-            bray_bound_tree::StorageReplacementState::Present
-        } else {
-            bray_bound_tree::StorageReplacementState::Conditional
-        }
-    }
-
     pub(in crate::analysis) fn merge(&mut self, incoming: Self) {
-        let owned = (self.live && !self.fully_moved) || (incoming.live && !incoming.fully_moved);
+        if self.state != incoming.state {
+            self.state = StorageReplacementState::Conditional;
+        }
 
-        self.live |= incoming.live;
-        self.initialized &= incoming.initialized;
-        self.fully_moved = self.live && !owned;
-        self.overlapping_move |= incoming.overlapping_move;
         self.moved.extend(incoming.moved);
 
         self.definitely_absent
@@ -485,7 +431,7 @@ mod tests {
     };
     use bray_symbols::BorrowKind;
 
-    use super::{ExitState, ReachedLifecycle, ReplacementState};
+    use super::{ExitState, ReachedLifecycle, ReplacementState, StorageReplacementState};
     use crate::analysis::storage_flow::model::StorageFlowState;
     use crate::test_support::{error_type, expression_unit, push_expression};
 
@@ -610,10 +556,10 @@ mod tests {
 
         state.reachable = true;
 
-        state.live.extend([owner, alias]);
-        state.initialized.extend([owner, alias]);
+        state.initialization.create(owner);
+        state.initialization.create(alias);
 
-        state.record_move(
+        state.initialization.record_move(
             storage.logical_path(moved).cloned().expect("alias path"),
             expressions[1],
             error_type(),
@@ -630,27 +576,23 @@ mod tests {
         let target = bray_bound_tree::StorageTarget::storage(bray_bound_tree::StoragePath::root(owner));
         let projected = ReplacementState::new(&state, plan, &storage, Some(&target));
 
-        assert!(projected.live);
-        assert!(!projected.initialized);
-        assert!(projected.overlapping_move);
+        assert_eq!(projected.state, StorageReplacementState::Conditional);
         assert!(projected.moved.is_empty());
 
         let mut absent = ReplacementState::new(&StorageFlowState::default(), plan, &storage, Some(&target));
 
         absent.merge(projected);
 
-        assert!(absent.live);
-        assert!(!absent.initialized);
-        assert!(absent.overlapping_move);
+        assert_eq!(absent.state, StorageReplacementState::Conditional);
 
         let reached = bray_bound_tree::StorageTarget::storage(bray_bound_tree::StoragePath::root(alias));
 
-        state.record_move(reached.storage_path().expect("alias owns its slot").clone(), expressions[1], error_type(), true);
+        state.initialization.record_move(reached.storage_path().expect("alias owns its slot").clone(), expressions[1], error_type(), true);
 
         let replacement = ReplacementState::new(&state, plan, &storage, Some(&reached));
 
-        assert!(state.initialized.contains(&owner));
-        assert_eq!(replacement.state(), bray_bound_tree::StorageReplacementState::Absent);
+        assert!(state.initialization.is_initialized(owner));
+        assert_eq!(replacement.state, StorageReplacementState::Absent);
     }
 
     #[test]
@@ -680,9 +622,9 @@ mod tests {
 
         left.reachable = true;
 
-        left.live.extend([identity, moved_identity]);
-        left.initialized.insert(identity);
-        left.fully_moved.insert(moved_identity);
+        left.initialization.create(identity);
+        left.initialization.create(moved_identity);
+        left.initialization.move_whole(moved_identity);
 
         left.memory.fresh(
             crate::analysis::storage_flow::memory::Place::root(identity),
@@ -698,16 +640,14 @@ mod tests {
         right.reachable = true;
         right.recovered = true;
 
-        right.live.extend([identity, moved_identity]);
-        right.initialized.insert(moved_identity);
-        right.fully_moved.insert(identity);
+        right.initialization.create(identity);
+        right.initialization.create(moved_identity);
+        right.initialization.move_whole(identity);
 
-        snapshot.merge(&right);
+        snapshot.merge(ExitState::new(&right));
         left.merge(&right, None);
 
-        assert_eq!(snapshot.live, left.live);
-        assert_eq!(snapshot.initialized, left.initialized);
-        assert_eq!(snapshot.fully_moved, left.fully_moved);
+        assert_eq!(snapshot.initialization, left.initialization);
         assert_eq!(snapshot.recovered, left.recovered);
 
         let make = |status: Option<bool>| {
@@ -716,12 +656,10 @@ mod tests {
             state.reachable = true;
 
             if let Some(moved) = status {
-                state.live.insert(identity);
+                state.initialization.create(identity);
 
                 if moved {
-                    state.move_complete_storage(identity);
-                } else {
-                    state.initialized.insert(identity);
+                    state.initialization.move_whole(identity);
                 }
             }
 
@@ -729,10 +667,7 @@ mod tests {
         };
 
         let replacement = |status: Option<bool>| ReplacementState {
-            live: status.is_some(),
-            initialized: status == Some(false),
-            fully_moved: status == Some(true),
-            overlapping_move: false,
+            state: if status == Some(false) { StorageReplacementState::Present } else { StorageReplacementState::Absent },
             moved: Default::default(),
             definitely_absent: Default::default(),
             recovered: false,
@@ -745,25 +680,21 @@ mod tests {
                 let mut exit = ExitState::new(&forward);
                 let mut replaced = replacement(first);
 
-                exit.merge(&incoming);
+                exit.merge(ExitState::new(&incoming));
                 replaced.merge(replacement(second));
                 forward.merge(&incoming, None);
 
-                assert_eq!(
-                    (&exit.live, &exit.initialized, &exit.fully_moved),
-                    (&forward.live, &forward.initialized, &forward.fully_moved),
-                    "{first:?}, {second:?}"
-                );
+                assert_eq!(exit.initialization, forward.initialization, "{first:?}, {second:?}");
 
-                assert_eq!(
-                    (replaced.live, replaced.initialized, replaced.fully_moved),
-                    (
-                        forward.live.contains(&identity),
-                        forward.initialized.contains(&identity),
-                        forward.fully_moved.contains(&identity)
-                    ),
-                    "{first:?}, {second:?}"
-                );
+                let expected = if forward.initialization.is_initialized(identity) {
+                    StorageReplacementState::Present
+                } else if !forward.initialization.is_live(identity) || forward.initialization.is_fully_moved(identity) {
+                    StorageReplacementState::Absent
+                } else {
+                    StorageReplacementState::Conditional
+                };
+
+                assert_eq!(replaced.state, expected, "{first:?}, {second:?}");
             }
         }
     }

@@ -341,15 +341,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let requirements = &self.disposal.requirements;
 
-        for identity in requirements.scope_candidates(scope).rev().filter(|identity| state.live.contains(identity)) {
+        for identity in requirements.scope_candidates(scope).rev().filter(|identity| state.initialization.is_live(*identity)) {
             let requirement = requirements.get(identity).expect("scope candidate has a checked requirement");
-            let moved = crate::storage::paths_at_root(&state.moved, Some(identity)).map(|(path, _)| path);
 
             let disposition = requirement.exit_disposition(
                 self.storage,
                 scope,
-                state.fully_moved.contains(&identity),
-                moved,
+                state.initialization.is_fully_moved(identity),
+                state.initialization.moves(Some(identity)).map(|(path, _)| path),
                 state.absent_paths(Some(identity)),
             );
 

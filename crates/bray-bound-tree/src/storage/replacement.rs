@@ -25,7 +25,6 @@ pub struct StorageReplacementDecision {
     state: StorageReplacementState,
     moved: Arc<[crate::StoragePath]>,
     definitely_absent: Arc<[crate::StoragePath]>,
-    root_initialized: bool,
     is_recovered: bool,
     cleanup: AsyncStorageCleanupRequirement,
     parts: Option<(Arc<[StorageCleanupPart]>, Range<usize>)>,
@@ -39,7 +38,6 @@ impl StorageReplacementDecision {
         state: StorageReplacementState,
         moved: impl IntoIterator<Item = crate::StoragePath>,
         definitely_absent: impl IntoIterator<Item = crate::StoragePath>,
-        root_initialized: bool,
         is_recovered: bool,
     ) -> Self {
         Self {
@@ -48,7 +46,6 @@ impl StorageReplacementDecision {
             state,
             moved: sorted_unique_shared_slice(moved),
             definitely_absent: sorted_unique_shared_slice(definitely_absent),
-            root_initialized,
             is_recovered,
             cleanup: AsyncStorageCleanupRequirement::None,
             parts: None,
@@ -110,12 +107,6 @@ impl StorageReplacementDecision {
         &self.definitely_absent
     }
 
-    /// Returns whether the destination root was initialized on every incoming path.
-    /// Moved represented parts are described separately by `moved`.
-    pub const fn root_initialized(&self) -> bool {
-        self.root_initialized
-    }
-
     /// Returns whether recovery prevented a complete decision.
     pub const fn is_recovered(&self) -> bool {
         self.is_recovered
@@ -143,7 +134,6 @@ mod tests {
             StorageReplacementState::Conditional,
             [moved.clone(), moved.clone()],
             [moved.clone(), moved.clone()],
-            true,
             false,
         );
 
@@ -155,7 +145,6 @@ mod tests {
                 StorageReplacementState::Conditional,
                 [moved.clone()],
                 [moved.clone()],
-                true,
                 false,
             )
         );
@@ -166,7 +155,6 @@ mod tests {
                 .with_replacements([decision.clone()])
                 .expect("fixture `with_replacements` call must succeed");
 
-        assert!(decision.root_initialized());
         assert_eq!(decision.definitely_absent(), &[moved]);
         assert_eq!(flow.replacement(expression), Some(&decision));
         assert!(flow.replacement(BoundExpressionId::from_slot(BoundUnitId::new(8), 3)).is_none());
@@ -185,7 +173,6 @@ mod tests {
             StorageReplacementState::Present,
             [],
             [],
-            true,
             false,
         );
 
@@ -224,7 +211,6 @@ mod tests {
                 StorageReplacementState::Conditional,
                 moved,
                 [],
-                true,
                 false,
             );
 

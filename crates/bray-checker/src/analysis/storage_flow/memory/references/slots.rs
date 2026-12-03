@@ -572,7 +572,7 @@ impl State {
     pub(in crate::analysis::storage_flow) fn exit_references(
         &self,
         result: StorageIdentityId,
-        absent: &BTreeMap<Place, bray_bound_tree::StorageAbsence>,
+        initialization: &bray_bound_tree::StorageInitialization,
     ) -> ReferenceExit<'_> {
         let mut input_regions = BTreeSet::new();
 
@@ -644,11 +644,8 @@ impl State {
             })
             .collect();
 
-        let absent = absent
-            .iter()
-            .filter_map(|(slot, reason)| {
-                (*reason == bray_bound_tree::StorageAbsence::NoPayload).then_some(slot)
-            })
+        let absent = initialization
+            .no_payload(None)
             .chain(
                 slots
                     .iter()
@@ -894,14 +891,14 @@ impl State {
 
     pub(in crate::analysis::storage_flow) fn retain_live(
         &mut self,
-        live: &BTreeSet<StorageIdentityId>,
+        initialization: &bray_bound_tree::StorageInitialization,
     ) {
         let expired = self
             .values
             .keys()
             .filter_map(Target::storage_path)
             .map(|place| place.root)
-            .filter(|root| !live.contains(root))
+            .filter(|root| !initialization.is_live(*root))
             .collect::<BTreeSet<_>>();
 
         for identity in expired {

@@ -207,8 +207,8 @@ fn implicit_async_cleanup_retains_pending_owners_and_dependencies() {
 
             for access in point.cancellation_broadcast() {
                 assert!(
-                    state.live().contains(
-                        &storage
+                    state.initialization().is_live(
+                        storage
                             .value()
                             .root_identity(*access)
                             .expect("fixture storage access must retain its root identity")

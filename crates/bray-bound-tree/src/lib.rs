@@ -130,7 +130,7 @@ pub use storage::{
     StorageCleanupPart, StorageCleanupProjection, StorageCleanupProjectionKind, StorageCleanupType,
     StorageCompletion, StorageExitDecision, StorageExitPoint, StorageFailureWrites, StorageFlow, StorageFlowBuildError,
     ReportDependencies, StorageAddressValue, StorageDependencyCompleteness, StorageMutationTarget, StorageValueBinding, StorageValueRetirement,
-    AnalysisEdgeId, AnalysisOperationId, StorageAbsence, StorageCleanupAction, StorageCleanupActionKind, StorageCleanupEntry, StorageCleanupRemainder, StorageCleanupSchedule, StorageIdentity, StorageIdentityId, StorageMutation, StorageObservationKind, StorageObservationTransition, StorageObservedTarget, StorageOperationDecision, StorageTaskOutcome,
+    AnalysisEdgeId, AnalysisOperationId, StorageInitialization, StorageMoves, StorageCleanupAction, StorageCleanupActionKind, StorageCleanupEntry, StorageCleanupRemainder, StorageCleanupSchedule, StorageIdentity, StorageIdentityId, StorageMutation, StorageObservationKind, StorageObservationTransition, StorageObservedTarget, StorageOperationDecision, StorageTaskOutcome,
     StorageOperationStatus, StorageOrigin, StoragePath, StoragePlan, StoragePlanBuildError,
     StoragePlanBuilder, StorageProjection, StorageProtocolCall, StorageReferencePath, StorageReferenceStep, StorageValueConsumptionPhase,
     StorageRelationship, StorageReplacementDecision,

@@ -152,9 +152,9 @@ where
                     calls,
                     retained,
                     suspension_state
+                        .initialization()
                         .live()
-                        .iter()
-                        .filter_map(|identity| broadcast_owners.get(identity).copied()),
+                        .filter_map(|identity| broadcast_owners.get(&identity).copied()),
                     syntax_recovered,
                 );
 
@@ -256,9 +256,9 @@ fn cleanup_suspensions<'a>(
             calls,
             retained,
             state
+                .initialization()
                 .live()
-                .iter()
-                .filter_map(|identity| broadcast_owners.get(identity).copied()),
+                .filter_map(|identity| broadcast_owners.get(&identity).copied()),
             false,
         ))
     })
@@ -821,7 +821,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("empty test liveness must validate: {error:?}"));
 
         let suspension = include_suspension_state.then(|| {
-            StorageSuspensionState::new(expressions[1], [], [], [], [], [])
+            StorageSuspensionState::new(expressions[1], Default::default(), [], [])
                 .with_execution_dependencies(unavailable.iter().map(|(subject, _)| *subject), unavailable.iter().copied())
         });
 

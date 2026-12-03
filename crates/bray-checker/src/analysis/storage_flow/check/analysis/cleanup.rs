@@ -109,7 +109,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                         let mut inactive = state.clone();
 
                         for payload in payloads {
-                            inactive.mark_path_absent(payload, bray_bound_tree::StorageAbsence::NoPayload);
+                            inactive.initialization.mark_no_payload(payload);
                         }
 
                         assert!(skipped.replace(inactive).is_none(), "cleanup parts cannot nest a selection");
@@ -209,7 +209,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
 
         let reached = ReplacementState::new(state, plan, self.storage, destination);
-        let selected = required && !reached.recovered && reached.state() != StorageReplacementState::Absent;
+        let selected = required && !reached.recovered && reached.state != StorageReplacementState::Absent;
 
         if self.publish {
             self.record_replacement(plan, reached);

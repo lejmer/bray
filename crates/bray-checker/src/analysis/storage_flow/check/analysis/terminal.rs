@@ -201,7 +201,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let (protected, unknown) =
             memory.transitive_regions([Target::storage(receiver.clone())], |_, slot| {
                 self.input.terminal_dependencies
-                    && !state.fully_moved.contains(&receiver.root)
+                    && !state.initialization.is_fully_moved(receiver.root)
                     && slot.observation_path().is_none_or(|path| {
                         !self.input.opaque_values.get(&path).is_some_and(|kind| kind.is_immutable_inline())
                             && !state.is_path_absent(&path)

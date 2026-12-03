@@ -101,8 +101,7 @@ fn guard_observations_do_not_create_ownership_and_join_by_intersection() {
 
     observed.observed_pattern_bindings.insert(identity);
 
-    assert!(observed.live.is_empty());
-    assert!(observed.initialized.is_empty());
+    assert!(!observed.initialization.is_live(identity));
 
     let mut merged = observed.clone();
 
@@ -164,21 +163,20 @@ fn fully_moved_storage_survives_only_when_every_incoming_path_moves_it() {
     let mut left = reachable_state();
     let mut moved = reachable_state();
 
-    left.live.insert(identity);
-    moved.live.insert(identity);
-    left.fully_moved.insert(identity);
-    moved.fully_moved.insert(identity);
+    for state in [&mut left, &mut moved] {
+        state.initialization.create(identity);
+        state.initialization.move_whole(identity);
+    }
 
     assert!(!left.merge(&moved, None));
-    assert_eq!(left.fully_moved, [identity].into_iter().collect());
+    assert!(left.initialization.is_fully_moved(identity));
 
     let mut owned = reachable_state();
 
-    owned.live.insert(identity);
-    owned.initialized.insert(identity);
+    owned.initialization.create(identity);
 
     assert!(left.merge(&owned, None));
-    assert!(left.fully_moved.is_empty());
+    assert!(!left.initialization.is_fully_moved(identity));
 }
 
 #[test]
@@ -187,11 +185,27 @@ fn complete_moves_end_definite_initialization() {
 
     let mut state = reachable_state();
 
-    state.initialized.insert(identity);
-    state.move_complete_storage(identity);
+    state.initialization.create(identity);
+    state.initialization.move_whole(identity);
 
-    assert_eq!(state.fully_moved, [identity].into_iter().collect());
-    assert!(state.initialized.is_empty());
+    assert!(state.initialization.is_fully_moved(identity));
+    assert!(!state.initialization.is_initialized(identity));
+}
+
+#[test]
+fn storage_without_a_lifetime_stays_absent_after_a_move() {
+    let (identity, expressions) = storage_and_expressions(82);
+
+    let place = bray_bound_tree::StoragePath::root(identity);
+
+    let mut state = reachable_state();
+
+    state.initialization.move_whole(identity);
+    state.initialization.record_move(place.clone(), expressions[0], error_type(), true);
+    state.initialization.mark_no_payload(place);
+
+    assert!(!state.initialization.is_live(identity));
+    assert!(!state.initialization.is_fully_moved(identity));
 }
 
 #[test]
@@ -200,17 +214,15 @@ fn control_flow_joins_retain_maybe_live_storage_and_intersect_initialization() {
 
     let mut initialized = reachable_state();
 
-    initialized.live.insert(identity);
-    initialized.initialized.insert(identity);
+    initialized.initialization.create(identity);
 
     assert!(initialized.merge(&reachable_state(), None));
-    assert_eq!(initialized.live, [identity].into_iter().collect());
-    assert!(initialized.initialized.is_empty());
+    assert!(initialized.initialization.is_live(identity));
+    assert!(!initialized.initialization.is_initialized(identity));
 }
 
 #[test]
 fn absence_provenance_survives_mutation_and_joins_conservatively() {
-    use bray_bound_tree::StorageAbsence;
     use bray_bound_tree::{StorageAccess, StorageAccessRoot, StorageInvalidation};
 
     let (unit, expressions) = expression_unit(BoundUnitId::new(82), |tree, origin| {
@@ -272,10 +284,10 @@ fn absence_provenance_survives_mutation_and_joins_conservatively() {
 
     let mut state = reachable_state();
 
-    std::sync::Arc::make_mut(&mut state.definitely_absent).extend([
-        (moved.clone(), StorageAbsence::Moved),
-        (observed, StorageAbsence::NoPayload),
-    ]);
+    state.initialization.create(moved.root);
+    state.initialization.create(observed.root);
+    state.initialization.record_move(moved.clone(), expressions[0], error_type(), true);
+    state.initialization.mark_no_payload(observed);
 
     state.invalidate_observed_absence(
         &StorageInvalidation::unknown(),
@@ -283,13 +295,14 @@ fn absence_provenance_survives_mutation_and_joins_conservatively() {
     );
 
     assert_eq!(
-        state.definitely_absent.keys().cloned().collect::<Vec<_>>(),
-        std::slice::from_ref(&moved)
+        state.initialization.absent(None).collect::<Vec<_>>(),
+        [&moved]
     );
 
     let mut incoming = reachable_state();
 
-    std::sync::Arc::make_mut(&mut incoming.definitely_absent).insert(moved, StorageAbsence::NoPayload);
+    incoming.initialization.create(moved.root);
+    incoming.initialization.mark_no_payload(moved);
 
     assert!(state.merge(&incoming, None));
     assert!(!state.merge(&incoming, None));
@@ -299,7 +312,7 @@ fn absence_provenance_survives_mutation_and_joins_conservatively() {
         &Default::default(),
     );
 
-    assert!(state.definitely_absent.is_empty());
+    assert_eq!(state.initialization.absent(None).count(), 0);
 }
 
 #[test]
@@ -321,21 +334,20 @@ fn uncertain_writes_do_not_reconstruct_a_definitely_moved_component() {
 
     let mut state = reachable_state();
 
-    state.live.insert(root);
-    state.initialized.insert(root);
+    state.initialization.create(root);
 
-    state.record_move(
+    state.initialization.record_move(
         exact.clone(),
         expressions[0],
         crate::test_support::error_type(),
         true,
     );
 
-    state.initialize_path(&dynamic);
-    assert!(state.moved.contains_key(&exact));
-    assert!(state.definitely_absent.is_empty());
-    state.initialize_path(&exact);
-    assert!(state.moved.is_empty());
+    state.initialization.initialize(&dynamic);
+    assert!(state.initialization.moves(None).any(|(path, _)| path == &exact));
+    assert_eq!(state.initialization.absent(None).count(), 0);
+    state.initialization.initialize(&exact);
+    assert_eq!(state.initialization.moves(None).count(), 0);
 }
 
 fn reachable_state() -> StorageFlowState {
@@ -370,7 +382,7 @@ fn completed_call_payload_absence_reaches_cleanup_and_is_replaced_by_a_later_out
     assert!(state.absent_paths(Some(identity)).any(|path| path == &payload));
     assert!(!state.has_absent_path(&StoragePath::root(identity)));
     assert!(state.no_payload_paths(identity).any(|path| path == &payload));
-    assert!(state.definitely_absent.is_empty());
+    assert_eq!(state.initialization.absent(None).count(), 0);
 
     let field = StoragePath {
         root: identity,
@@ -425,8 +437,6 @@ fn storage_and_expressions(
 
 #[test]
 fn payload_absence_survives_contents_changes_but_not_discriminant_replacement() {
-    use bray_bound_tree::StorageAbsence;
-
     use bray_bound_tree::{
         StorageAccess, StorageAccessRoot, StorageInvalidation, StoragePath, StorageProjection,
     };
@@ -509,7 +519,8 @@ fn payload_absence_survives_contents_changes_but_not_discriminant_replacement() 
     ] {
         let mut state = reachable_state();
 
-        std::sync::Arc::make_mut(&mut state.definitely_absent).insert(payload.clone(), StorageAbsence::NoPayload);
+        state.initialization.create(payload.root);
+        state.initialization.mark_no_payload(payload.clone());
 
         let no_discriminants = BTreeMap::new();
 
@@ -522,7 +533,7 @@ fn payload_absence_survives_contents_changes_but_not_discriminant_replacement() 
             },
         );
 
-        assert_eq!(state.definitely_absent.contains_key(&payload), retained);
+        assert_eq!(state.initialization.is_absent(&payload), retained);
     }
 }
 
@@ -602,11 +613,10 @@ fn ownership_join_preserves_moves_when_other_paths_never_create_the_storage() {
         let mut state = reachable_state();
 
         if let Some(moved) = status {
-            state.live.insert(identity);
-            state.initialized.insert(identity);
+            state.initialization.create(identity);
 
             if moved {
-                state.move_complete_storage(identity);
+                state.initialization.move_whole(identity);
             }
         }
 
@@ -623,13 +633,13 @@ fn ownership_join_preserves_moves_when_other_paths_never_create_the_storage() {
             let owned = first == Some(false) || second == Some(false);
 
             assert_eq!(
-                joined.live.contains(&identity),
+                joined.initialization.is_live(identity),
                 live,
                 "{first:?}, {second:?}"
             );
 
             assert_eq!(
-                joined.fully_moved.contains(&identity),
+                joined.initialization.is_fully_moved(identity),
                 live && !owned,
                 "{first:?}, {second:?}"
             );
@@ -653,8 +663,7 @@ fn ownership_join_preserves_moves_when_other_paths_never_create_the_storage() {
                 right.merge(&tail, None);
 
                 assert_eq!(
-                    (&left.live, &left.fully_moved, &left.initialized),
-                    (&right.live, &right.fully_moved, &right.initialized),
+                    left.initialization, right.initialization,
                     "{first:?}, {second:?}, {third:?}"
                 );
             }

@@ -130,7 +130,7 @@ fn singleton_member_moves_preserve_containing_lifecycle_obligations() {
                     flow.value()
                         .exits()
                         .iter()
-                        .all(|exit| !exit.live().contains(&root)),
+                        .all(|exit| !exit.initialization().is_live(root)),
                     "{source}"
                 );
             } else {
@@ -138,7 +138,7 @@ fn singleton_member_moves_preserve_containing_lifecycle_obligations() {
                     flow.value()
                         .exits()
                         .iter()
-                        .any(|exit| exit.moved().iter().any(|access| access.root == root)),
+                        .any(|exit| exit.initialization().moves(Some(root)).next().is_some()),
                     "{source}"
                 );
 
@@ -147,7 +147,7 @@ fn singleton_member_moves_preserve_containing_lifecycle_obligations() {
                         .value()
                         .exits()
                         .iter()
-                        .any(|exit| exit.fully_moved().contains(&root)),
+                        .any(|exit| exit.initialization().is_fully_moved(root)),
                     "{source}"
                 );
 

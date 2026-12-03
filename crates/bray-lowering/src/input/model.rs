@@ -854,11 +854,7 @@ mod tests {
             [StorageExitDecision::new(
                 scope.into(),
                 exit,
-                [],
-                [],
-                [],
-                [],
-                [],
+                Default::default(),
                 [],
                 false,
             )],

@@ -11,4 +11,4 @@ pub(crate) use input::StorageFlowInput;
 pub(super) use outcomes::StorageFlowOutcomes;
 pub(in crate::analysis) use state::{ReachedInputWrites, StorageFlowState};
 
-pub(super) use state::{AdmittedFailure, EffectPrefix, merge_fully_moved};
+pub(super) use state::{AdmittedFailure, EffectPrefix};

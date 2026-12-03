@@ -25,7 +25,6 @@ use crate::{
     CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider,
     CheckerUnitView,
 };
-use bray_bound_tree::StorageAbsence;
 
 use super::super::availability::storage_is_recovered;
 use crate::analysis::fixed_point::{FixedPointOutcome, FixedPointResult, solve_fixed_point_with};
@@ -453,17 +452,15 @@ fn merge_suspension(previous: &mut StorageSuspensionState, snapshot: StorageSusp
         return;
     }
 
-    // An implicit exit has multiple incoming transfers. Retain every possible owner,
-    // but promise initialization and active loans only when every path establishes them.
+    let mut initialization = previous.initialization().clone();
+
+    initialization.join(snapshot.initialization());
+
+    // An implicit exit has multiple incoming transfers.
+    // Promise an active loan only when every path establishes it.
     *previous = StorageSuspensionState::new(
         previous.occurrence(),
-        previous.live().iter().chain(snapshot.live()).copied(),
-        previous
-            .initialized()
-            .iter()
-            .copied()
-            .filter(|identity| snapshot.initialized().binary_search(identity).is_ok()),
-        previous.moved().iter().chain(snapshot.moved()).cloned(),
+        initialization,
         previous
             .active_borrows()
             .iter()
@@ -1987,7 +1984,7 @@ where
 
             // Destination transfer has captured the payload. Retire only this output handle.
             // The reached allocation belongs to the destination and remains initialized.
-            state.record_move(path.clone(), origin, ty, true);
+            state.initialization.record_move(path.clone(), origin, ty, true);
             state.memory.clear(path);
         }
     }
@@ -2361,7 +2358,7 @@ where
                         && (*variant == active) != value
                     {
                         // The absent variant is an ownership fact even when its payload has no source binding.
-                        state.mark_path_absent(payload.clone(), StorageAbsence::NoPayload);
+                        state.initialization.mark_no_payload(payload.clone());
                     }
                 }
             }
@@ -2393,8 +2390,8 @@ where
             if let Some(payload) = access.and_then(|access| {
                 self.storage
                     .projected_access(access, &[StorageProjection::NullableValue])
-            }) {
-                state.mark_absent(payload, StorageAbsence::NoPayload, self.storage);
+            }).and_then(|payload| self.storage.logical_path(payload)) {
+                state.initialization.mark_no_payload(payload.clone());
             }
         }
     }
@@ -2497,7 +2494,7 @@ where
                         }
                     } else {
                         if let Some(result) = self.invocation_result(invocation) {
-                            state.initialize_path(&result);
+                            state.initialization.initialize(&result);
                         }
 
                         state.memory.complete_transition(invocation);
@@ -2705,7 +2702,7 @@ where
                     self.storage
                         .root_identity(plan.access())
                         .and_then(|identity| self.storage.identity(identity)),
-                    state.initialized,
+                    state.initialization,
                     self.storage.root_identity(plan.access()),
                     self.storage.resolved_projections(plan.access()),
                     self.borrow_chain(plan.access()).map(|chain| chain
@@ -2819,7 +2816,7 @@ where
         if requires_value
             && !pattern_establishes_projection
             && self.retained_borrow_value(state, plan.access()).is_none()
-            && !state.initialized.contains(&root)
+            && !state.initialization.is_initialized(root)
             && !state.observed_pattern_bindings.contains(&root)
         {
             return StorageOperationOutcome::status(StorageOperationStatus::Uninitialized);
@@ -2899,9 +2896,9 @@ where
                 if let Some(place) = logical {
                     if purpose == StorageAccessPurpose::Move {
                         // Ownership tracking retains the selected path independently of the memory transition.
-                        state.record_move(place.clone(), plan.expression(), ty, true);
+                        state.initialization.record_move(place.clone(), plan.expression(), ty, true);
                     } else {
-                        state.initialize_path(place);
+                        state.initialization.initialize(place);
                     }
                 }
 
@@ -3070,41 +3067,25 @@ where
 
         if !begins {
             if completes {
-                state.live.extend(definitions.iter().copied());
-                state.initialized.extend(definitions.iter().copied());
+                for identity in definitions {
+                    state.initialization.complete(*identity);
+                }
             }
 
             return;
         }
 
-        let defines =
-            |identity: &bray_bound_tree::StorageIdentityId| definitions.contains(identity);
-
         for identity in definitions {
             state.memory.begin(*identity);
-        }
+            state.observed_pattern_bindings.remove(identity);
 
-        state
-            .observed_pattern_bindings
-            .retain(|identity| !defines(identity));
-
-        state.moved.retain(|path, _| !defines(&path.root));
-
-        if !state.definitely_absent.is_empty() {
-            std::sync::Arc::make_mut(&mut state.definitely_absent)
-                .retain(|path, _| !defines(&path.root));
-        }
-
-        state.fully_moved.retain(|storage| !defines(storage));
-
-        // Reserving result storage does not create an owner. A successful commit,
-        // including an earlier result yield, establishes its cleanup obligations.
-        if completes {
-            state.live.extend(definitions.iter().copied());
-            state.initialized.extend(definitions.iter().copied());
-        } else {
-            state.live.retain(|identity| !defines(identity));
-            state.initialized.retain(|identity| !defines(identity));
+            // Reserving result storage does not create an owner. A successful commit,
+            // including an earlier result yield, establishes its cleanup obligations.
+            if completes {
+                state.initialization.create(*identity);
+            } else {
+                state.initialization.remove(*identity);
+            }
         }
     }
 
@@ -3120,8 +3101,8 @@ where
             .and_then(|borrow| state.memory.borrow_regions(borrow));
 
         let mut origins = state
-            .moved
-            .iter()
+            .initialization
+            .moves(None)
             .flat_map(|(moved, origins)| {
                 origins.iter().filter_map(|(origin, ty)| {
                     // Moving a borrow transfers its slot, not the storage it reaches.
@@ -3183,9 +3164,9 @@ where
         }
 
         let moved_borrows = state
-            .moved
-            .keys()
-            .filter_map(|access| {
+            .initialization
+            .moves(None)
+            .filter_map(|(access, _)| {
                 self.storage
                     .access(access.access_id(self.storage)?)?
                     .root()
@@ -3247,7 +3228,7 @@ where
         state.memory.end_storage(retiring);
 
         for identity in retiring {
-            state.live.remove(identity);
+            state.initialization.remove(*identity);
         }
 
         state.retain_live_storage();
@@ -3346,10 +3327,9 @@ where
                 bray_bound_tree::StorageReplacementDecision::new(
                     plan.expression(),
                     plan.access(),
-                    state.state(),
+                    state.state,
                     state.moved.iter().cloned(),
                     state.definitely_absent.iter().cloned(),
-                    state.initialized,
                     state.recovered,
                 )
             })
@@ -3373,9 +3353,8 @@ where
 
         let snapshot = StorageSuspensionState::new(
             occurrence,
-            state.live.iter().copied(),
-            state.initialized.iter().copied(),
-            state.moved.keys().cloned(),
+            // Publication keeps this snapshot while analysis continues.
+            state.initialization.clone(),
             state.definitely_active_borrows.iter().copied(),
             state.retained_dependencies(self.input),
         )

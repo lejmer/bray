@@ -5,7 +5,7 @@ use bray_base::{shared_slice, sorted_unique_shared_slice};
 use crate::{
     AnyBoundNodeId, BorrowCapabilityId, BoundBlockId, BoundExpressionId, BoundUnitId,
     BoundUnitKind, CheckedMemoryOperation, CheckedMemoryOperations, MemoryOperationDecision,
-    StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageIdentityId, StoragePlan, StorageScope,
+    StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StoragePlan, StorageScope,
 };
 
 crate::identity::define_unit_scoped_id!(
@@ -157,13 +157,11 @@ impl StorageOperationDecision {
 }
 
 /// Reachability, storage and borrow state immediately before a suspension.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct StorageSuspensionState {
     reachable: bool,
     occurrence: crate::BoundExecutionSite,
-    live: Arc<[StorageIdentityId]>,
-    initialized: Arc<[StorageIdentityId]>,
-    moved: Arc<[crate::StoragePath]>,
+    initialization: crate::StorageInitialization,
     active_borrows: Arc<[BorrowCapabilityId]>,
     cleanup_retention: Arc<[crate::BoundDependencySubject]>,
     execution_retention: Arc<[crate::BoundDependencySubject]>,
@@ -174,18 +172,14 @@ impl StorageSuspensionState {
     /// Creates one normalized suspension-state snapshot.
     pub fn new(
         occurrence: impl Into<crate::BoundExecutionSite>,
-        live: impl IntoIterator<Item = StorageIdentityId>,
-        initialized: impl IntoIterator<Item = StorageIdentityId>,
-        moved: impl IntoIterator<Item = crate::StoragePath>,
+        initialization: crate::StorageInitialization,
         active_borrows: impl IntoIterator<Item = BorrowCapabilityId>,
         cleanup_retention: impl IntoIterator<Item = crate::BoundDependencySubject>,
     ) -> Self {
         Self {
             reachable: true,
             occurrence: occurrence.into(),
-            live: sorted_unique_shared_slice(live),
-            initialized: sorted_unique_shared_slice(initialized),
-            moved: sorted_unique_shared_slice(moved),
+            initialization,
             active_borrows: sorted_unique_shared_slice(active_borrows),
             cleanup_retention: sorted_unique_shared_slice(cleanup_retention),
             execution_retention: Arc::default(),
@@ -197,7 +191,7 @@ impl StorageSuspensionState {
     pub fn unreachable(occurrence: impl Into<crate::BoundExecutionSite>) -> Self {
         Self {
             reachable: false,
-            ..Self::new(occurrence, [], [], [], [], [])
+            ..Self::new(occurrence, Default::default(), [], [])
         }
     }
 
@@ -211,19 +205,9 @@ impl StorageSuspensionState {
         self.occurrence
     }
 
-    /// Returns storage that may be live before suspension.
-    pub fn live(&self) -> &[StorageIdentityId] {
-        &self.live
-    }
-
-    /// Returns storage known to be initialized before suspension.
-    pub fn initialized(&self) -> &[StorageIdentityId] {
-        &self.initialized
-    }
-
-    /// Returns storage accesses moved before suspension.
-    pub fn moved(&self) -> &[crate::StoragePath] {
-        &self.moved
+    /// Returns which storage can hold a value before suspension.
+    pub const fn initialization(&self) -> &crate::StorageInitialization {
+        &self.initialization
     }
 
     /// Returns borrow capabilities active before suspension.
@@ -282,50 +266,34 @@ impl StorageExitPoint {
 }
 
 /// Storage and borrow state that remains relevant at one lexical scope exit.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct StorageExitDecision {
     point: StorageExitPoint,
     scoped_exit: Option<BoundExpressionId>,
     cancellation_broadcast: Arc<[crate::StorageAccessId]>,
     lifecycle: crate::StorageCleanupSchedule,
     cleanup_recoveries: Arc<[crate::AsyncStorageExitDecision]>,
-    live: Arc<[StorageIdentityId]>,
-    initialized: Arc<[StorageIdentityId]>,
-    moved: Arc<[crate::StoragePath]>,
-    fully_moved: Arc<[StorageIdentityId]>,
-    definitely_absent: Arc<[crate::StoragePath]>,
+    initialization: crate::StorageInitialization,
     active_borrows: Arc<[BorrowCapabilityId]>,
     is_recovered: bool,
 }
 
 impl StorageExitDecision {
     /// Creates one normalized scope-exit decision.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "scope exits retain each independent storage fact without combining their meanings"
-    )]
     pub fn new(
         scope: StorageScope,
         exit: AnyBoundNodeId,
-        live: impl IntoIterator<Item = StorageIdentityId>,
-        initialized: impl IntoIterator<Item = StorageIdentityId>,
-        moved: impl IntoIterator<Item = crate::StoragePath>,
-        definitely_absent: impl IntoIterator<Item = crate::StoragePath>,
-        fully_moved: impl IntoIterator<Item = StorageIdentityId>,
+        initialization: crate::StorageInitialization,
         active_borrows: impl IntoIterator<Item = BorrowCapabilityId>,
         is_recovered: bool,
     ) -> Self {
         Self {
             point: StorageExitPoint::new(scope, exit),
             scoped_exit: None,
-            live: sorted_unique_shared_slice(live),
             cancellation_broadcast: Arc::from([]),
             lifecycle: crate::StorageCleanupSchedule::Fixed(Arc::from([])),
             cleanup_recoveries: Arc::from([]),
-            initialized: sorted_unique_shared_slice(initialized),
-            moved: sorted_unique_shared_slice(moved),
-            definitely_absent: sorted_unique_shared_slice(definitely_absent),
-            fully_moved: sorted_unique_shared_slice(fully_moved),
+            initialization,
             active_borrows: sorted_unique_shared_slice(active_borrows),
             is_recovered,
         }
@@ -401,29 +369,9 @@ impl StorageExitDecision {
         &self.cleanup_recoveries
     }
 
-    /// Returns storage live on at least one path into lifecycle resolution.
-    pub fn live(&self) -> &[StorageIdentityId] {
-        &self.live
-    }
-
-    /// Returns storage known to remain initialized.
-    pub fn initialized(&self) -> &[StorageIdentityId] {
-        &self.initialized
-    }
-
-    /// Returns storage accesses whose reached values were moved before this exit.
-    pub fn moved(&self) -> &[crate::StoragePath] {
-        &self.moved
-    }
-
-    /// Returns storage paths with no live value on every incoming path, after moves or absence refinements.
-    pub fn definitely_absent(&self) -> &[crate::StoragePath] {
-        &self.definitely_absent
-    }
-
-    /// Returns storage identities known to be fully moved on every incoming path.
-    pub fn fully_moved(&self) -> &[StorageIdentityId] {
-        &self.fully_moved
+    /// Returns which storage can hold a value when lifecycle resolution starts.
+    pub const fn initialization(&self) -> &crate::StorageInitialization {
+        &self.initialization
     }
 
     /// Returns borrows still active at the exit.
@@ -530,18 +478,7 @@ impl StorageFlow {
                     .is_some_and(|borrow| borrow.unit() != unit)
         }) || suspensions.iter().any(|suspension| {
             suspension.occurrence().node().unit() != unit
-                || suspension
-                    .live()
-                    .iter()
-                    .any(|storage| storage.unit() != unit)
-                || suspension
-                    .initialized()
-                    .iter()
-                    .any(|storage| storage.unit() != unit)
-                || suspension
-                    .moved()
-                    .iter()
-                    .any(|access| !access.is_valid_for(unit))
+                || !suspension.initialization().is_valid_for(unit)
                 || suspension
                     .cleanup_retention()
                     .iter()
@@ -559,20 +496,7 @@ impl StorageFlow {
                     || exit.cancellation_broadcast().iter().any(|access| access.unit() != unit)
                     || exit.lifecycle_resolution().iter().any(|access| access.unit() != unit)
                     || exit.cleanup_recoveries().iter().any(|recovery| recovery.identity().unit() != unit)
-                    || exit.live().iter().any(|storage| storage.unit() != unit)
-                    || exit
-                        .initialized()
-                        .iter()
-                        .any(|storage| storage.unit() != unit)
-                    || exit
-                        .moved()
-                        .iter()
-                        .chain(exit.definitely_absent())
-                        .any(|access| !access.is_valid_for(unit))
-                    || exit
-                        .fully_moved()
-                        .iter()
-                        .any(|storage| storage.unit() != unit)
+                    || !exit.initialization().is_valid_for(unit)
                     || exit
                         .active_borrows()
                         .iter()
@@ -1171,26 +1095,21 @@ mod tests {
             StorageOperationStatus::Valid,
         );
 
+        let mut initialization = crate::StorageInitialization::created([storage, moved]);
+
+        initialization.move_whole(moved);
+
         let exit = StorageExitDecision::new(
             scope.into(),
             scope.into(),
-            [storage, storage],
-            [storage, storage],
-            [
-                crate::StoragePath::root(moved),
-                crate::StoragePath::root(moved),
-            ],
-            [],
-            [moved, moved],
+            initialization,
             [],
             false,
         );
 
         let suspension = StorageSuspensionState::new(
             expression,
-            [storage],
-            [storage],
-            [crate::StoragePath::root(storage)],
+            crate::StorageInitialization::created([storage]),
             [],
             [],
         );
@@ -1208,24 +1127,14 @@ mod tests {
 
         assert_eq!(storage_flow.operations(), &[operation]);
 
-        assert_eq!(
-            storage_flow
-                .suspension(expression)
-                .map(StorageSuspensionState::initialized),
-            Some(&[storage][..])
-        );
+        assert!(storage_flow.suspension(expression)
+            .is_some_and(|suspension| suspension.initialization().is_initialized(storage)));
 
         let exit = storage_flow.exit(StorageExitPoint::new(scope.into(), scope.into()))
             .expect("reached exit retains its storage decision");
 
-        assert_eq!(exit.initialized(), &[storage]);
-
-        assert_eq!(
-            exit.moved(),
-            &[crate::StoragePath::root(moved)]
-        );
-
-        assert_eq!(exit.fully_moved(), &[moved]);
+        assert!(exit.initialization().is_initialized(storage));
+        assert!(exit.initialization().is_fully_moved(moved));
         assert!(!storage_flow.is_recovered());
     }
 

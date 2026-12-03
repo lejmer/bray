@@ -580,6 +580,14 @@ impl<K: Ord, V: PartialEq> PartialEq for PersistentMap<K, V> {
 
 impl<K: Ord, V: Eq> Eq for PersistentMap<K, V> {}
 
+impl<K: Hash, V: Hash> Hash for PersistentMap<K, V> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.len().hash(state);
+
+        for entry in self { entry.hash(state); }
+    }
+}
+
 impl<K: std::fmt::Debug, V: std::fmt::Debug> std::fmt::Debug for PersistentMap<K, V> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.debug_map().entries(self.iter()).finish()

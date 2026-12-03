@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_bound_tree::StorageAbsence;
+use bray_bound_tree::StorageInitialization;
 use bray_bound_tree::{BorrowCapabilityId, BoundExecutionSite};
 use bray_symbols::TypeId;
 use super::effect::Effect;
@@ -116,8 +116,8 @@ impl State {
     pub(in crate::analysis::storage_flow) fn merge(
         &mut self,
         incoming: &Self,
-        absent: &BTreeMap<Place, StorageAbsence>,
-        incoming_absent: &BTreeMap<Place, StorageAbsence>,
+        initialization: &StorageInitialization,
+        incoming_initialization: &StorageInitialization,
     ) -> bool {
         assert!(
             self.evaluated.is_empty() && incoming.evaluated.is_empty(),
@@ -126,16 +126,14 @@ impl State {
 
         assert!(self.retirements.is_empty() && incoming.retirements.is_empty(), "captured descriptor retirements must publish before joining control flow");
 
-        let no_payload = |absence: &BTreeMap<Place, StorageAbsence>, slot: &Target| {
+        let no_payload = |initialization: &StorageInitialization, slot: &Target| {
             slot.storage_path().is_some_and(|slot| {
-                crate::storage::paths_at_root(absence, Some(slot.root)).any(|(path, reason)| {
-                    *reason == StorageAbsence::NoPayload && path.contains_storage(slot)
-                })
+                initialization.no_payload(Some(slot.root)).any(|path| path.contains_storage(slot))
             })
         };
 
-        let left_absent = |slot: &Target| no_payload(absent, slot);
-        let right_absent = |slot: &Target| no_payload(incoming_absent, slot);
+        let left_absent = |slot: &Target| no_payload(initialization, slot);
+        let right_absent = |slot: &Target| no_payload(incoming_initialization, slot);
 
         let mut changed = !Arc::ptr_eq(&self.values, &incoming.values)
             && merge_stored(
@@ -264,7 +262,7 @@ impl ReferenceExit<'_> {
 
     pub(in crate::analysis::storage_flow) fn report_payloads(&self, result: bray_bound_tree::StorageIdentityId)
         -> impl Iterator<Item = (&Place, &bray_bound_tree::ReportDependencies, bool)> {
-        crate::storage::paths_at_root(&self.slots, Some(result)).filter_map(|(slot, value)| {
+        self.slots.range(Place::root(result)..).take_while(move |(slot, _)| slot.root == result).filter_map(|(slot, value)| {
             let (report, complete) = value.report_dependencies()?;
 
             (!self.absent.iter().any(|absent| absent.contains_storage(slot)))

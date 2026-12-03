@@ -1,12 +1,12 @@
 use super::StorageFlowInput;
 use bray_bound_tree::{
-    BorrowCapabilityId, BoundExpressionId, StorageAccessId, StorageIdentityId, StoragePlan,
+    BorrowCapabilityId, BoundExpressionId, StorageIdentityId, StoragePlan,
 };
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 use std::sync::Arc;
 
-use bray_bound_tree::{ReportDependencies, StorageAbsence};
+use bray_bound_tree::{ReportDependencies, StorageInitialization};
 use crate::analysis::outcomes::{CleanupProgress, OutcomeState};
 
 pub(in crate::analysis::storage_flow) type EffectPrefix = Arc<BTreeSet<bray_symbols::DependencyStorageEffect>>;
@@ -20,15 +20,8 @@ pub(in crate::analysis) struct StorageFlowState {
     pub(in crate::analysis::storage_flow) execution:
         Option<crate::analysis::guarantee::ExecutionState>,
     pub(in crate::analysis::storage_flow) refinements: crate::analysis::refinement::RefinementSet,
-    pub(in crate::analysis) live: BTreeSet<StorageIdentityId>,
-    pub(in crate::analysis) initialized: BTreeSet<StorageIdentityId>,
+    pub(in crate::analysis) initialization: StorageInitialization,
     pub(in crate::analysis::storage_flow) observed_pattern_bindings: BTreeSet<StorageIdentityId>,
-    pub(in crate::analysis) moved:
-        BTreeMap<bray_bound_tree::StoragePath, BTreeMap<BoundExpressionId, bray_symbols::TypeId>>,
-    pub(in crate::analysis) definitely_absent:
-        Arc<BTreeMap<bray_bound_tree::StoragePath, StorageAbsence>>,
-    // Every path that created this storage has transferred its whole value.
-    pub(in crate::analysis) fully_moved: BTreeSet<StorageIdentityId>,
     pub(in crate::analysis::storage_flow) active_borrows: BTreeSet<BorrowCapabilityId>,
     pub(in crate::analysis::storage_flow) definitely_active_borrows: BTreeSet<BorrowCapabilityId>,
     // Committed writes into entry referents along every path to this state.
@@ -109,15 +102,14 @@ impl StorageFlowState {
         &self,
         root: Option<StorageIdentityId>,
     ) -> impl Iterator<Item = &bray_bound_tree::StoragePath> + Clone {
-        crate::storage::paths_at_root(&self.definitely_absent, root).map(|(path, _)| path)
-            .chain(self.memory.no_payload_paths(root))
+        self.initialization.absent(root).chain(self.memory.no_payload_paths(root))
     }
 
     pub(in crate::analysis::storage_flow) fn has_absent_path(
         &self,
         path: &bray_bound_tree::StoragePath,
     ) -> bool {
-        self.definitely_absent.contains_key(path) || self.memory.has_no_payload(path)
+        self.initialization.is_absent(path) || self.memory.has_no_payload(path)
     }
 
     /// Whether this slot or one of its enclosing slots is currently absent.
@@ -134,9 +126,7 @@ impl StorageFlowState {
     }
 
     pub(in crate::analysis::storage_flow) fn no_payload_paths(&self, root: StorageIdentityId) -> impl Iterator<Item = &bray_bound_tree::StoragePath> + Clone {
-        crate::storage::paths_at_root(&self.definitely_absent, Some(root))
-            .filter_map(|(path, reason)| (*reason == StorageAbsence::NoPayload).then_some(path))
-            .chain(self.memory.no_payload_paths(Some(root)))
+        self.initialization.no_payload(Some(root)).chain(self.memory.no_payload_paths(Some(root)))
     }
 
     pub(in crate::analysis::storage_flow) fn failure_at(&self, occurrence: bray_bound_tree::BoundExecutionSite) -> Option<&AdmittedFailure> {
@@ -177,53 +167,6 @@ impl StorageFlowState {
         self.reports
             .iter()
             .filter_map(|(boundary, reports)| reports.pending.then_some(*boundary))
-    }
-
-    pub(in crate::analysis::storage_flow) fn record_move(
-        &mut self,
-        path: bray_bound_tree::StoragePath,
-        origin: BoundExpressionId,
-        ty: bray_symbols::TypeId,
-        definite: bool,
-    ) {
-        if definite && path.is_exact() {
-            if path.projections.is_empty() {
-                self.move_complete_storage(path.root);
-            }
-
-            // Both indexes own their physical path, sharing its immutable projections.
-            Arc::make_mut(&mut self.definitely_absent)
-                .insert(path.clone(), StorageAbsence::Moved);
-        }
-
-        self.moved.entry(path).or_default().insert(origin, ty);
-    }
-
-    pub(in crate::analysis::storage_flow) fn initialize_path(
-        &mut self,
-        path: &bray_bound_tree::StoragePath,
-    ) {
-        if path.is_exact() {
-            self.fully_moved.remove(&path.root);
-
-            if path.projections.is_empty() {
-                self.live.insert(path.root);
-                self.initialized.insert(path.root);
-            }
-
-            self.moved.retain(|moved, _| !path.contains(moved));
-        }
-
-        // An uncertain write cannot prove initialization, but can make prior absence uncertain.
-        if !self.definitely_absent.is_empty() {
-            Arc::make_mut(&mut self.definitely_absent).retain(|absent, _| {
-                path.root != absent.root
-                    || bray_bound_tree::StorageProjection::relationship(
-                        &path.projections,
-                        &absent.projections,
-                    ) == bray_bound_tree::StorageRelationship::Disjoint
-            });
-        }
     }
 
     pub(in crate::analysis::storage_flow) fn end_storage_lifetime(
@@ -312,7 +255,7 @@ impl StorageFlowState {
         &'a self,
         input: &'a StorageFlowInput,
     ) -> impl Iterator<Item = bray_bound_tree::BoundDependencySubject> + 'a {
-        self.live.iter().copied().filter(|owner| self.live_cleanup_owner(input, *owner))
+        self.initialization.live().filter(|owner| !self.initialization.is_fully_moved(*owner) && Self::owns_cleanup(input, *owner))
             .map(bray_bound_tree::BoundDependencySubject::Storage)
             .chain(self.carried_cleanup_subjects(input))
             .chain(self.reachable_reports(|_| true).flat_map(|report| report.subjects.iter().copied()))
@@ -325,7 +268,7 @@ impl StorageFlowState {
     }
 
     fn value_is_live(&self, path: &bray_bound_tree::StoragePath) -> bool {
-        self.live.contains(&path.root) && !self.fully_moved.contains(&path.root)
+        self.initialization.is_live(path.root) && !self.initialization.is_fully_moved(path.root)
             && !self.is_path_absent(path)
     }
 
@@ -358,10 +301,6 @@ impl StorageFlowState {
 
             None
         }
-    }
-
-    fn live_cleanup_owner(&self, input: &StorageFlowInput, owner: StorageIdentityId) -> bool {
-        self.live.contains(&owner) && !self.fully_moved.contains(&owner) && Self::owns_cleanup(input, owner)
     }
 
     fn owns_cleanup(input: &StorageFlowInput, owner: StorageIdentityId) -> bool {
@@ -402,52 +341,6 @@ impl StorageFlowState {
 
         self.definitely_active_borrows
             .retain(|borrow| !ended.contains(borrow));
-
-        self.moved.retain(|access, _| {
-            access
-                .access_id(storage)
-                .and_then(|access| storage.access(access))
-                .is_none_or(|access| {
-                    access
-                        .root()
-                        .borrow_capability()
-                        .is_none_or(|borrow| !ended.contains(&borrow))
-                })
-        });
-
-        self.retain_absent_storage();
-    }
-
-    pub(in crate::analysis::storage_flow) fn retain_absent_storage(&mut self) {
-        if !self.definitely_absent.is_empty() {
-            Arc::make_mut(&mut self.definitely_absent).retain(|path, _| self.live.contains(&path.root));
-        }
-    }
-
-    pub(in crate::analysis::storage_flow) fn mark_absent(
-        &mut self,
-        access: StorageAccessId,
-        reason: StorageAbsence,
-        storage: &StoragePlan,
-    ) {
-        if let Some(path) = storage.logical_path(access).cloned() {
-            self.mark_path_absent(path, reason);
-        }
-    }
-
-    pub(in crate::analysis::storage_flow) fn mark_path_absent(
-        &mut self,
-        path: bray_bound_tree::StoragePath,
-        reason: StorageAbsence,
-    ) {
-        Arc::make_mut(&mut self.definitely_absent)
-            .entry(path)
-            .and_modify(|current| {
-                if reason == StorageAbsence::Moved {
-                    *current = reason;
-                }
-            })
-            .or_insert(reason);
     }
 
     pub(in crate::analysis::storage_flow) fn invalidate_observed_absence(
@@ -455,27 +348,15 @@ impl StorageFlowState {
         invalidation: &bray_bound_tree::StorageInvalidation,
         discriminants: &BTreeMap<StorageIdentityId, BTreeSet<bray_bound_tree::StoragePath>>,
     ) {
-        if self.definitely_absent.is_empty() {
-            return;
-        }
-
-        Arc::make_mut(&mut self.definitely_absent).retain(|access, reason| {
-            if *reason == StorageAbsence::Moved {
-                return true;
-            }
-
-            let Some((_, parent)) = access.projections.split_last() else {
-                return !invalidation.invalidates_path(access);
+        self.initialization.invalidate_payloads(|payload| {
+            let Some((_, parent)) = payload.projections.split_last() else {
+                return invalidation.invalidates_path(payload);
             };
 
-            let descriptor = bray_bound_tree::StoragePath {
-                root: access.root,
-                projections: parent.into(),
-            };
-
+            let descriptor = bray_bound_tree::StoragePath { root: payload.root, projections: parent.into() };
             let observed = discriminants.get(&descriptor.root).is_some_and(|paths| paths.contains(&descriptor));
 
-            !invalidation.invalidates_discriminant(&descriptor, observed)
+            invalidation.invalidates_discriminant(&descriptor, observed)
         });
     }
 
@@ -524,12 +405,8 @@ impl StorageFlowState {
             reachable: true,
             execution: None,
             refinements: Default::default(),
-            live: initialized.clone(),
-            initialized,
+            initialization: StorageInitialization::created(initialized),
             observed_pattern_bindings: BTreeSet::new(),
-            moved: BTreeMap::new(),
-            definitely_absent: Default::default(),
-            fully_moved: BTreeSet::new(),
             definitely_active_borrows: active_borrows.clone(),
             active_borrows,
             memory,
@@ -627,63 +504,21 @@ impl StorageFlowState {
         }
 
         let refinements_changed = self.refinements.intersect(&incoming.refinements);
-        let live_count = self.live.len();
-        let initialized_count = self.initialized.len();
         let observed_count = self.observed_pattern_bindings.len();
-        let moved_count = self.moved.len();
-        let mut absence_changed = false;
         let borrow_count = self.active_borrows.len();
         let definite_borrow_count = self.definitely_active_borrows.len();
         let was_recovered = self.recovered;
 
-        let fully_moved_changed = merge_fully_moved(
-            &self.live,
-            &mut self.fully_moved,
-            &incoming.live,
-            &incoming.fully_moved,
-        );
-
-        self.live.extend(incoming.live.iter().copied());
-
-        self.initialized
-            .retain(|storage| incoming.initialized.contains(storage));
-
         self.observed_pattern_bindings
             .retain(|storage| incoming.observed_pattern_bindings.contains(storage));
 
-        let mut moved_changed = false;
-
-        for (path, origins) in &incoming.moved {
-            // Each joined state owns its cause set and shares the immutable path.
-            let current = self.moved.entry(path.clone()).or_default();
-            let count = current.len();
-
-            current.extend(origins.iter().map(|(origin, ty)| (*origin, *ty)));
-            moved_changed |= current.len() != count;
-        }
-
         let memory_changed = self.memory.merge(
             &incoming.memory,
-            &self.definitely_absent,
-            &incoming.definitely_absent,
+            &self.initialization,
+            &incoming.initialization,
         );
 
-        if !self.definitely_absent.is_empty() && !Arc::ptr_eq(&self.definitely_absent, &incoming.definitely_absent) {
-            Arc::make_mut(&mut self.definitely_absent).retain(|access, reason| {
-                let Some(incoming) = incoming.definitely_absent.get(access) else {
-                    absence_changed = true;
-
-                    return false;
-                };
-
-                if *reason == StorageAbsence::Moved && *incoming == StorageAbsence::NoPayload {
-                    *reason = StorageAbsence::NoPayload;
-                    absence_changed = true;
-                }
-
-                true
-            });
-        }
+        let initialization_changed = self.initialization.join(&incoming.initialization);
 
         self.active_borrows
             .extend(incoming.active_borrows.iter().copied());
@@ -700,13 +535,8 @@ impl StorageFlowState {
             || reports_changed
             || execution_changed
             || refinements_changed
-            || self.live.len() != live_count
-            || self.initialized.len() != initialized_count
+            || initialization_changed
             || self.observed_pattern_bindings.len() != observed_count
-            || self.moved.len() != moved_count
-            || moved_changed
-            || absence_changed
-            || fully_moved_changed
             || self.active_borrows.len() != borrow_count
             || self.definitely_active_borrows.len() != definite_borrow_count
             || memory_changed
@@ -736,63 +566,15 @@ impl StorageFlowState {
             self.held_value_loans(&slot).collect()
         };
 
-        self.live.remove(&identity);
-        self.initialized.remove(&identity);
-        self.fully_moved.remove(&identity);
+        self.initialization.remove(identity);
         self.observed_pattern_bindings.remove(&identity);
         self.memory.forget(identity);
-
-        self.moved.retain(|access, _| access.root != identity);
-
-        self.retain_absent_storage();
         self.release_displaced_loans(displaced, storage, input);
     }
 
     pub(in crate::analysis::storage_flow) fn retain_live_storage(&mut self) {
-        self.initialized
-            .retain(|identity| self.live.contains(identity));
-
-        self.observed_pattern_bindings
-            .retain(|identity| self.live.contains(identity));
-
-        self.fully_moved
-            .retain(|identity| self.live.contains(identity));
-
-        self.memory.retain_live(&self.live);
-
-        self.moved.retain(|path, _| self.live.contains(&path.root));
-
-        self.retain_absent_storage();
+        self.initialization.retain_live();
+        self.observed_pattern_bindings.retain(|identity| self.initialization.is_live(*identity));
+        self.memory.retain_live(&self.initialization);
     }
-
-    pub(in crate::analysis::storage_flow) fn move_complete_storage(
-        &mut self,
-        storage: StorageIdentityId,
-    ) {
-        self.fully_moved.insert(storage);
-        self.initialized.remove(&storage);
-    }
-}
-
-// Join move evidence only over paths that created the storage. Read both original
-// live sets before their union, without copying either set.
-pub(in crate::analysis::storage_flow) fn merge_fully_moved(
-    live: &BTreeSet<StorageIdentityId>,
-    moved: &mut BTreeSet<StorageIdentityId>,
-    incoming_live: &BTreeSet<StorageIdentityId>,
-    incoming_moved: &BTreeSet<StorageIdentityId>,
-) -> bool {
-    let count = moved.len();
-
-    moved.retain(|storage| incoming_moved.contains(storage) || !incoming_live.contains(storage));
-
-    let mut changed = moved.len() != count;
-
-    for storage in incoming_moved {
-        if !live.contains(storage) {
-            changed |= moved.insert(*storage);
-        }
-    }
-
-    changed
 }
