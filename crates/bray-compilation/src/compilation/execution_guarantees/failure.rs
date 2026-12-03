@@ -327,6 +327,7 @@ mod diagnostic_tests {
 
         for (result, steps, expected) in [
             ("0", "", None),
+            ("0", "count();", None),
             ("42", "", Some(DiagnosticKind::CheckingPostconditionNotProven)),
             ("0", "loop { }", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven)),
             ("0", "loop_after_failure();", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven)),
@@ -343,7 +344,43 @@ mod diagnostic_tests {
                     loop {{ }}
                 }}
 
-                func stop(pos code: u32) {{ if code == 1 {{ panic("stopped"); }} }}
+                func stop(pos code: u32, pos at: u32) {{ if code == at {{ panic("stopped"); }} }}
+
+                func pick(pos code: u32) -> u32
+                {{
+                    if code == 3 {{ return 1; }}
+
+                    return 40;
+                }}
+
+                func count()
+                {{
+                    let mut index: u32 = 0;
+
+                    while index < 10
+                    {{
+                        _ = catch stop(index, 3);
+                        index += 1;
+                    }}
+                }}
+
+                func first(pos code: u32, pos other: u32) -> u32
+                    ensures(result < 10)
+                {{
+                    let found = pick(code);
+
+                    _ = catch
+                    {{
+                        if other == 0 {{ panic("failed"); }}
+                        if other == 1 {{ panic("failed"); }}
+                        if other == 2 {{ panic("failed"); }}
+                        if other == 3 {{ panic("failed"); }}
+                    }};
+
+                    if code == 3 {{ return found; }}
+
+                    return 0;
+                }}
 
                 func last_digit(pos value: u32) -> u32
                     ensures(result < 10)
@@ -362,8 +399,8 @@ mod diagnostic_tests {
                 {{
                     let caught = catch
                     {{
-                        stop(code); stop(code); stop(code); stop(code); stop(code);
-                        stop(code); stop(code); stop(code); stop(code); stop(code);
+                        stop(code, 1); stop(code, 2); stop(code, 3); stop(code, 4); stop(code, 5);
+                        stop(code, 6); stop(code, 7); stop(code, 8); stop(code, 9); stop(code, 10);
                         yield code * 0;
                     }};
 

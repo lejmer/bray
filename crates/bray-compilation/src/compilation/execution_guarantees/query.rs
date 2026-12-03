@@ -256,7 +256,17 @@ impl Compilation {
 
                 let mut candidates = bray_checker::ExecutionCandidates::new();
 
-                for property in [ExecutionProperty::Pure, ExecutionProperty::Total] {
+                let catches = prepared.result().value().catches_panics();
+
+                // The other checks can reuse the flow of the last property. A body that catches panics
+                // shares its flow with purity, and any other body shares it with totality.
+                let properties = if catches {
+                    [ExecutionProperty::Total, ExecutionProperty::Pure]
+                } else {
+                    [ExecutionProperty::Pure, ExecutionProperty::Total]
+                };
+
+                for property in properties {
                     let candidate = evaluate(
                         Some(bray_checker::ExecutionObligation::Property(property, None)),
                         &requirements,
@@ -276,7 +286,7 @@ impl Compilation {
 
                     let candidate = if total_covers_termination(
                         predicate,
-                        prepared.result().value().catches_panics(),
+                        catches,
                         total,
                         trusted.value(),
                         expressions.result().value().types(),

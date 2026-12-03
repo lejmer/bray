@@ -6,7 +6,7 @@ use bray_bound_tree::{AnalysisOperationId, AnyBoundNodeId, BoundExecutionSite, B
 use bray_symbols::DependencyFailureKind;
 
 use super::id::AnalysisEdgeId;
-use super::model::{AnalysisEdge, AnalysisEdgeKind, AnalysisOperationKind, AnalysisRefinement, AnalysisResultPhase, ControlFlowGraph};
+use super::model::{AnalysisCaughtResult, AnalysisEdge, AnalysisEdgeKind, AnalysisOperationKind, AnalysisRefinement, AnalysisResultPhase, ControlFlowGraph};
 use bray_bound_tree::StorageDeferredProducer;
 
 /// Distinguishes a reached fault from a continuation admitted to perform its suffix.
@@ -248,6 +248,7 @@ pub(super) enum OutcomeStep {
     Production(AnalysisEdgeId),
     NormalCall(BoundExecutionSite, usize),
     InvocationFailure(AnalysisEdgeId, usize),
+    CaughtPanic(BoundExpressionId),
     Frame(BoundExecutionSite, Option<StorageDeferredProducer>),
     TaskCompletion(BoundExecutionSite, bray_bound_tree::StorageTaskOutcome),
 }
@@ -274,12 +275,13 @@ pub(super) fn edge_path(
         return None;
     }
 
-    // Code after a caught panic does not depend on which call failed.
-    let caught = path.filter(|_| matches!(edge.refinement(), Some(AnalysisRefinement::CaughtResult { .. })))
-        .and_then(|steps| steps.iter().position(|step| matches!(step, OutcomeStep::InvocationFailure(..)))
-            .map(|failure| Arc::from(&steps[..failure])));
+    if let Some(AnalysisRefinement::CaughtResult { expression, outcome: AnalysisCaughtResult::Panicked }) = edge.refinement() {
+        // Code after a caught panic does not depend on which operation failed.
+        let steps = path.map(|path| path.as_ref()).unwrap_or_default();
+        let failure = steps.iter().position(|step| matches!(step, OutcomeStep::InvocationFailure(..))).unwrap_or(steps.len());
 
-    let path = caught.as_ref().or(path);
+        return Some(extend_path(Some(&Arc::from(&steps[..failure])), OutcomeStep::CaughtPanic(expression)));
+    }
 
     if produces_result || matches!(edge.refinement(), Some(AnalysisRefinement::InvocationVariant(..))) {
         return Some(extend_path(path, OutcomeStep::Production(edge.id())));
@@ -305,8 +307,7 @@ pub(super) fn result_production_edges(graph: &ControlFlowGraph, storage: &bray_b
                     if storage.value_slot(expression).is_some())
             })
     }).flat_map(|block| block.predecessors().iter().copied()).filter(|id| {
-        graph.edge(*id).is_some_and(|edge| matches!(edge.kind(), AnalysisEdgeKind::Yield | AnalysisEdgeKind::LoopBreak)
-            || matches!(edge.refinement(), Some(AnalysisRefinement::CaughtResult { .. })))
+        graph.edge(*id).is_some_and(|edge| matches!(edge.kind(), AnalysisEdgeKind::Yield | AnalysisEdgeKind::LoopBreak))
     }).collect()
 }
 

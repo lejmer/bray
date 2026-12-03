@@ -155,7 +155,7 @@ fn check_execution_candidate<C: CheckerRequestContext + ?Sized>(
                     AnalysisEdgeKind::LoopBack | AnalysisEdgeKind::LoopContinue
                 )
             })
-            .filter_map(|edge| reachable.edge_output(edge.id()).map(|state| (edge, state)))
+            .flat_map(|edge| reachable.edge_outputs(edge).into_iter().map(move |state| (edge, state)))
             .collect::<Vec<_>>()
     } else {
         Vec::new()

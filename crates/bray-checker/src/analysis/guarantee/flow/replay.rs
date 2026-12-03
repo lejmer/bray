@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use bray_bound_tree::{StorageOutcomeRows, StorageValueBoundary};
 
 use super::super::super::fixed_point::{FixedPointDomain, FlowDirection};
-use super::super::super::id::{AnalysisBlockId, AnalysisEdgeId};
+use super::super::super::id::AnalysisBlockId;
 use super::super::super::model::{AnalysisBlock, AnalysisCallPhase, AnalysisEdge, AnalysisOperation, AnalysisOperationKind, ControlFlowGraph};
 use super::super::super::outcomes::{FlowOutcomes, OutcomePath, OutcomeStep, apply_call_rows, continue_cleanup, edge_path, extend_path};
 use super::super::state::ExecutionState;
@@ -34,21 +34,15 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlow<'_, '_, C> {
         self.states.output(block)?.joined(|state, next| { join_states(state, next, ExecutionJoin::Block(block)); })
     }
 
-    pub(in crate::analysis::guarantee) fn edge_output(&self, edge: AnalysisEdgeId) -> Option<ExecutionState> {
-        let edge = self.domain.graph.edge(edge)?;
-        let mut merged = None;
+    /// Returns the state of every outcome that crosses `edge`.
+    pub(in crate::analysis::guarantee) fn edge_outputs(&self, edge: &AnalysisEdge) -> Vec<ExecutionState> {
+        let mut outputs = Vec::new();
 
         for state in self.output_states(edge.source()) {
-            self.domain.replay_edge(state, edge, |_, reached| {
-                if let Some(merged) = &mut merged {
-                    join_states(merged, &reached, ExecutionJoin::incoming_block(self.domain.graph, edge.target()));
-                } else {
-                    merged = Some(reached);
-                }
-            });
+            self.domain.replay_edge(state, edge, |_, reached| outputs.push(reached));
         }
 
-        merged
+        outputs
     }
 }
 

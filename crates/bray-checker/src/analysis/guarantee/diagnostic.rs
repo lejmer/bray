@@ -29,7 +29,7 @@ pub(super) fn panic_requirement<C: CheckerRequestContext + ?Sized>(
             continue;
         };
 
-        if invocation.node() != node || flow.edge_output(edge.id()).is_none() {
+        if invocation.node() != node || flow.edge_outputs(edge).is_empty() {
             continue;
         }
 
