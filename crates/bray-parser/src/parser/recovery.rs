@@ -147,12 +147,10 @@ impl Parser {
     ) -> bool {
         let mut skipped_tokens = Vec::new();
 
-        if !self.at(SyntaxKind::EndOfFileToken) {
-            skipped_tokens.push(self.consume());
-        }
+        skipped_tokens.extend(self.skip_one());
 
         while !self.at(SyntaxKind::EndOfFileToken) && !at_stop(self) {
-            skipped_tokens.push(self.consume());
+            skipped_tokens.extend(self.skip_one());
         }
 
         let skipped_any = !skipped_tokens.is_empty();
@@ -183,7 +181,7 @@ impl Parser {
         let mut skipped_tokens = Vec::new();
 
         while !self.at(SyntaxKind::EndOfFileToken) && !at_stop(self) {
-            skipped_tokens.push(self.consume());
+            skipped_tokens.extend(self.skip_one());
         }
 
         let skipped_any = !skipped_tokens.is_empty();
@@ -897,6 +895,9 @@ mod tests {
         assert_eq!(skipped.full_text(), "main");
         assert_eq!(source_unit.full_text(), "main;");
 
-        assert_eq!(diagnostic_kinds(&diagnostics), []);
+        assert_eq!(
+            diagnostic_kinds(&diagnostics),
+            [DiagnosticKind::SyntaxUnexpectedToken]
+        );
     }
 }

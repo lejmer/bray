@@ -428,7 +428,11 @@ mod tests {
 
         assert!(invalid.is_recovered());
 
-        assert!(extra.diagnostics().is_empty());
+        assert_eq!(
+            diagnostic_kinds(extra.diagnostics()),
+            [DiagnosticKind::SyntaxUnexpectedToken]
+        );
+
         assert!(extra.is_recovered());
     }
 }

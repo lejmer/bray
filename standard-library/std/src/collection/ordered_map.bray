@@ -8,7 +8,7 @@ internal struct OrderedMapItem<Key, Value>
     mut value: Value;
 }
 
-internal impl OrderedMapTreeItem = OrderedMapItem<Key, Value>(OrderedTreeItem<Key>)
+impl OrderedMapTreeItem = OrderedMapItem<Key, Value>(OrderedTreeItem<Key>)
     with(Key: Comparable<Key>)
 {
     func compare_key(pos key: &Key) -> Ordering
@@ -64,10 +64,7 @@ struct OrderedMap<Key, Value>
     func get(pos key: &Key) -> (&Value)?
         with(Key: Comparable<Key>)
     {
-        let search: OrderedTreeSearch = ordered_tree_search<OrderedMapItem<Key, Value>, Key>(
-            &self.tree,
-            key,
-        );
+        let search: OrderedTreeSearch = ordered_tree_search<OrderedMapItem<Key, Value>, Key>(&self.tree, key);
 
         let index: usize = search.found?;
 
@@ -88,10 +85,7 @@ struct OrderedMap<Key, Value>
     mut func get_mut(pos key: &Key) -> (&mut Value)?
         with(Key: Comparable<Key>)
     {
-        let search: OrderedTreeSearch = ordered_tree_search<OrderedMapItem<Key, Value>, Key>(
-            &self.tree,
-            key,
-        );
+        let search: OrderedTreeSearch = ordered_tree_search<OrderedMapItem<Key, Value>, Key>(&self.tree, key);
 
         let index: usize = search.found?;
 
@@ -112,10 +106,7 @@ struct OrderedMap<Key, Value>
     func contains_key(pos key: &Key) -> bool
         with(Key: Comparable<Key>)
     {
-        let search: OrderedTreeSearch = ordered_tree_search<OrderedMapItem<Key, Value>, Key>(
-            &self.tree,
-            key,
-        );
+        let search: OrderedTreeSearch = ordered_tree_search<OrderedMapItem<Key, Value>, Key>(&self.tree, key);
 
         return search.found.is_present();
     }
@@ -124,10 +115,7 @@ struct OrderedMap<Key, Value>
     trusted mut func insert(pos key: Key, pos value: Value) -> Result<Value?, std.memory.MemoryLayoutError>
         with(Key: Comparable<Key>)
     {
-        let search: OrderedTreeSearch = ordered_tree_search<OrderedMapItem<Key, Value>, Key>(
-            &self.tree,
-            &key,
-        );
+        let search: OrderedTreeSearch = ordered_tree_search<OrderedMapItem<Key, Value>, Key>(&self.tree, &key);
 
         match search.found
         {
@@ -157,11 +145,7 @@ struct OrderedMap<Key, Value>
             value = value,
         };
 
-        _ = trusted ordered_tree_insert_at<OrderedMapItem<Key, Value>>(
-            &mut self.tree,
-            item,
-            search = search,
-        );
+        _ = trusted ordered_tree_insert_at<OrderedMapItem<Key, Value>>(&mut self.tree, item, search = search);
 
         return Ok(none);
     }
@@ -183,10 +167,7 @@ struct OrderedMap<Key, Value>
     trusted mut func remove_entry(pos key: &Key) -> (Key, Value)?
         with(Key: Comparable<Key>)
     {
-        let search: OrderedTreeSearch = ordered_tree_search<OrderedMapItem<Key, Value>, Key>(
-            &self.tree,
-            key,
-        );
+        let search: OrderedTreeSearch = ordered_tree_search<OrderedMapItem<Key, Value>, Key>(&self.tree, key);
 
         let index: usize = search.found?;
 
@@ -206,11 +187,7 @@ struct OrderedMap<Key, Value>
     func lower_bound(pos key: &Key) -> OrderedMapReference<Key, Value>?
         with(Key: Comparable<Key>)
     {
-        let index: usize = ordered_tree_bound<OrderedMapItem<Key, Value>, Key>(
-            &self.tree,
-            key,
-            inclusive = true,
-        )?;
+        let index: usize = ordered_tree_bound<OrderedMapItem<Key, Value>, Key>(&self.tree, key, inclusive = true)?;
 
         return ordered_map_reference_at<Key, Value>(&self, index = index);
     }
@@ -219,11 +196,7 @@ struct OrderedMap<Key, Value>
     func upper_bound(pos key: &Key) -> OrderedMapReference<Key, Value>?
         with(Key: Comparable<Key>)
     {
-        let index: usize = ordered_tree_bound<OrderedMapItem<Key, Value>, Key>(
-            &self.tree,
-            key,
-            inclusive = false,
-        )?;
+        let index: usize = ordered_tree_bound<OrderedMapItem<Key, Value>, Key>(&self.tree, key, inclusive = false)?;
 
         return ordered_map_reference_at<Key, Value>(&self, index = index);
     }
@@ -248,10 +221,7 @@ struct OrderedMap<Key, Value>
     func range(pos start: Bound<Key>, pos end: Bound<Key>) -> OrderedMapRangeCursor<Key, Value>
         with(Key: Comparable<Key>)
     {
-        let first: usize? = ordered_bound_start<OrderedMapItem<Key, Value>, Key>(
-            &self.tree,
-            start,
-        );
+        let first: usize? = ordered_bound_start<OrderedMapItem<Key, Value>, Key>(&self.tree, start);
 
         let (upper, inclusive) = ordered_bound_end<Key>(end);
 

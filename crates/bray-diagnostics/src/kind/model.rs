@@ -177,6 +177,8 @@ define_diagnostic_kinds! {
     SyntaxExpectedToken,
     /// The parser expected an expression at this source position.
     SyntaxExpectedExpression,
+    /// Source text does not fit the syntax at this position.
+    SyntaxUnexpectedToken,
     /// The parser reached the end of input before the current syntax construct was complete.
     SyntaxUnexpectedEof,
     /// Source syntax nesting exceeds the parser's deterministic depth limit.
@@ -794,6 +796,7 @@ impl DiagnosticKind {
             Self::LexicalUnterminatedBlockComment => 2014,
             Self::SyntaxExpectedToken => 3001,
             Self::SyntaxExpectedExpression => 3005,
+            Self::SyntaxUnexpectedToken => 3002,
             Self::SyntaxUnexpectedEof => 3003,
             Self::SyntaxNestingLimitExceeded => 3006,
             Self::SyntaxInvalidDirectiveTarget => 3007,
@@ -1174,6 +1177,7 @@ impl DiagnosticKind {
             Self::LexicalUnterminatedBlockComment => "lexical_unterminated_block_comment",
             Self::SyntaxExpectedToken => "syntax_expected_token",
             Self::SyntaxExpectedExpression => "syntax_expected_expression",
+            Self::SyntaxUnexpectedToken => "syntax_unexpected_token",
             Self::SyntaxUnexpectedEof => "syntax_unexpected_eof",
             Self::SyntaxNestingLimitExceeded => "syntax_nesting_limit_exceeded",
             Self::SyntaxInvalidDirectiveTarget => "syntax_invalid_directive_target",

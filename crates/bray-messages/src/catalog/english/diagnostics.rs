@@ -1516,6 +1516,11 @@ const SYNTAX_EXPECTED_EXPRESSION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ExpectedSyntaxKind),
 ];
 
+const SYNTAX_UNEXPECTED_TOKEN: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("unexpected "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualSyntaxKind),
+];
+
 const SYNTAX_UNEXPECTED_EOF: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("unexpected end of file while expecting "),
     MessageTemplatePart::Arg(DiagnosticArgName::ExpectedSyntaxKind),
@@ -2349,6 +2354,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::SyntaxExpectedExpression => {
             MessageTemplate::new(SYNTAX_EXPECTED_EXPRESSION)
         }
+        DiagnosticKind::SyntaxUnexpectedToken => MessageTemplate::new(SYNTAX_UNEXPECTED_TOKEN),
         DiagnosticKind::SyntaxUnexpectedEof => MessageTemplate::new(SYNTAX_UNEXPECTED_EOF),
         DiagnosticKind::SyntaxNestingLimitExceeded => {
             MessageTemplate::new(SYNTAX_NESTING_LIMIT_EXCEEDED)

@@ -65,6 +65,11 @@ const NESTING_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Te
     "syntax nesting exceeds the limit here",
 )];
 
+const UNEXPECTED_TOKEN: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("unexpected "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualSyntaxKind),
+];
+
 const UNEXPECTED_EOF: &[MessageTemplatePart] = &[MessageTemplatePart::Text("source ends here")];
 
 const NAME_REFERENCE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("name reference")];
@@ -252,6 +257,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         }
         DiagnosticLabelKind::ExpectedExpression => MessageTemplate::new(EXPECTED_EXPRESSION),
         DiagnosticLabelKind::NestingLimitExceeded => MessageTemplate::new(NESTING_LIMIT_EXCEEDED),
+        DiagnosticLabelKind::UnexpectedToken => MessageTemplate::new(UNEXPECTED_TOKEN),
         DiagnosticLabelKind::UnexpectedEof => MessageTemplate::new(UNEXPECTED_EOF),
         DiagnosticLabelKind::NameReference => MessageTemplate::new(NAME_REFERENCE),
         DiagnosticLabelKind::NameDefinition => MessageTemplate::new(NAME_DEFINITION),

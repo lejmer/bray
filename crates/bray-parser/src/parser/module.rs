@@ -1093,7 +1093,10 @@ mod tests {
 
         assert_eq!(directives.test_directives().count(), 1);
 
-        assert_eq!(parse_diagnostic_kinds(&result), []);
+        assert_eq!(
+            parse_diagnostic_kinds(&result),
+            [DiagnosticKind::SyntaxUnexpectedToken]
+        );
     }
 
     #[test]
@@ -1285,6 +1288,9 @@ func main() {}"#;
 
         assert_eq!(skipped.full_text(), "123 ");
 
-        assert_eq!(parse_diagnostic_kinds(&result), []);
+        assert_eq!(
+            parse_diagnostic_kinds(&result),
+            [DiagnosticKind::SyntaxUnexpectedToken]
+        );
     }
 }

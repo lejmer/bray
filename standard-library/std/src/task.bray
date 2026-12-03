@@ -21,7 +21,7 @@ async func yield_now()
     return unit;
 }
 
-trusted internal struct TaskEvent
+internal struct TaskEvent
 {
     value: usize;
 
