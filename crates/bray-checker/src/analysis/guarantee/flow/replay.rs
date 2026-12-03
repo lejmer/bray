@@ -5,7 +5,7 @@ use bray_bound_tree::{StorageOutcomeRows, StorageValueBoundary};
 use super::super::super::fixed_point::{FixedPointDomain, FlowDirection};
 use super::super::super::id::AnalysisBlockId;
 use super::super::super::model::{AnalysisBlock, AnalysisCallPhase, AnalysisEdge, AnalysisOperation, AnalysisOperationKind, ControlFlowGraph};
-use super::super::super::outcomes::{FlowOutcomes, OutcomePath, OutcomeStep, apply_call_rows, continue_cleanup, edge_path, extend_path};
+use super::super::super::outcomes::{FlowOutcomes, OutcomePath, OutcomeStep, apply_call_rows, catch_path, continue_cleanup, edge_path, extend_path};
 use super::super::state::ExecutionState;
 use super::merge::{ExecutionJoin, join_states};
 use super::model::{BlockExecutionEvidence, ExecutionFlow, ExecutionFlowDomain, OperationDomainEvidence};
@@ -83,7 +83,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         row: Option<usize>,
         state: ExecutionState,
     ) -> bool {
-        let path = edge_path(self.graph, edge, path, self.result_edges.contains(&edge.id()), row);
+        let path = catch_path(edge, path)
+            .or_else(|| edge_path(self.graph, edge, path, self.result_edges.contains(&edge.id()), row));
 
         target.merge(path, Cow::Owned(state), |current, incoming| join_states(current, incoming, join))
     }

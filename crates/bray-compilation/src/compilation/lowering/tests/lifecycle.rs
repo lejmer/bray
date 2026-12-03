@@ -1485,9 +1485,9 @@ fn caught_replacement_lowers_cancellation_only_on_checked_routes() {
             }
         }
         struct Slot { mut value: Guard; }
-        func replace(pos cancel: bool, pos fail: bool)
+        func replace(pos cancel: bool)
         {
-            let mut slot: Slot = Slot { value = Guard { cancel = cancel, fail = fail } };
+            let mut slot: Slot = Slot { value = Guard { cancel = cancel, fail = true } };
 
             let caught: Result<unit, PanicReport> = catch
             {

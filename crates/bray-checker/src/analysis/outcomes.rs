@@ -276,15 +276,6 @@ pub(super) fn edge_path(
         return None;
     }
 
-    if let Some(AnalysisRefinement::CaughtResult { expression, outcome }) = edge.refinement() {
-        // Both results of a catch need a step, because a loop leaves no path to tell them apart.
-        // Code after a caught panic does not depend on which operation failed.
-        let steps = path.map(|path| path.as_ref()).unwrap_or_default();
-        let failure = steps.iter().position(|step| matches!(step, OutcomeStep::InvocationFailure(..))).unwrap_or(steps.len());
-
-        return Some(extend_path(Some(&Arc::from(&steps[..failure])), OutcomeStep::Catch(expression, outcome == AnalysisCaughtResult::Panicked)));
-    }
-
     if produces_result || matches!(edge.refinement(), Some(AnalysisRefinement::InvocationVariant(..))) {
         return Some(extend_path(path, OutcomeStep::Production(edge.id())));
     }
@@ -299,6 +290,17 @@ pub(super) fn edge_path(
     }
 
     path.cloned()
+}
+
+/// Returns the path that keeps the result of a catch apart from the panic it caught.
+pub(super) fn catch_path(edge: &AnalysisEdge, path: Option<&OutcomePath>) -> Option<OutcomePath> {
+    let Some(AnalysisRefinement::CaughtResult { expression, outcome }) = edge.refinement() else { return None; };
+
+    // Code after a caught panic does not depend on which operation failed.
+    let steps = path.map(|path| path.as_ref()).unwrap_or_default();
+    let failure = steps.iter().position(|step| matches!(step, OutcomeStep::InvocationFailure(..))).unwrap_or(steps.len());
+
+    Some(extend_path(Some(&Arc::from(&steps[..failure])), OutcomeStep::Catch(expression, outcome == AnalysisCaughtResult::Panicked)))
 }
 
 pub(super) fn result_production_edges(graph: &ControlFlowGraph, storage: &bray_bound_tree::StoragePlan) -> std::collections::BTreeSet<AnalysisEdgeId> {
