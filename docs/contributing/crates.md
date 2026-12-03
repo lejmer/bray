@@ -35,6 +35,10 @@ Compiler libraries and installed Bray tools.
 - `bray-symbols`
     - Program-wide semantic identities, symbol relationships, semantic values, and generic lazy symbol-query contracts.
 
+- `bray-symbols-derive`
+    - The derive macro that gives each `bray-symbols` semantic value one traversal over its IDs, shared by every
+      conversion, encoding, and structural identity of that value.
+
 - `bray-package-interface`
     - Deterministic encoding, bounded decoding, validation, and semantic access for compiled package interfaces.
 

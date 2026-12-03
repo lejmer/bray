@@ -25,15 +25,12 @@ pub use declaration::{
     InterfaceTypeRepresentation, InterfaceUnionStorageVariant, InterfaceUnionTag,
 };
 pub use dependency::{
-    InterfaceDependencyCallInput, InterfaceDependencyContract, InterfaceDependencyGuard,
-    InterfaceDependencyProjection, InterfaceDependencyRequirement,
-    InterfaceDependencyRequirementKind, InterfaceDependencyRequirementValue,
-    InterfaceCapturedBinding, InterfaceCapturedCallable, InterfaceFailureOutcome, InterfaceNormalOutcome, InterfaceStorageEffect, InterfaceDependencySubject, InterfaceDependencySubjectRoot,
+    InterfaceDependencyContract, InterfaceCapturedBinding, InterfaceCapturedCallable, InterfaceFailureOutcome, InterfaceNormalOutcome, InterfaceStorageEffect,
 };
 pub use id::{
     InterfaceCallableInstanceId, InterfaceCheckedTemplateId, InterfaceConstantTermId,
     InterfaceConstantValueId, InterfaceDependencyContractId, InterfaceGenericSubstitutionId,
-    InterfaceImplementationInstanceId, InterfaceTraitApplicationId, InterfaceTypeId,
+    InterfaceIds, InterfaceImplementationInstanceId, InterfaceTraitApplicationId, InterfaceTypeId,
 };
 pub use record::{
     InterfaceAbiDependency, InterfaceCallableContract, InterfaceCallableContractClause,

@@ -7,6 +7,7 @@ mod encoding;
 mod index;
 mod ownership;
 mod record;
+mod traversal;
 
 pub(super) use common::{
     DECLARATION_SEMANTICS_FORMAT_VERSION, DECLARATION_TEMPLATE_FORMAT_VERSION,

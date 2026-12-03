@@ -1,6 +1,9 @@
 // rust-style: allow(module-too-large, reason = "selective decoding shares one recursive dependency traversal and remapping state")
 
 use std::collections::BTreeSet;
+use std::convert::Infallible;
+
+use bray_symbols::{SemanticValue, SemanticVisitor};
 
 use bray_symbols::InterfaceSymbolId;
 
@@ -12,15 +15,12 @@ use crate::semantic::codec::decoding::selection::remap::{
 };
 use crate::semantic::codec::decoding::{bundle, contract, declaration, directory, surface, template, value};
 use crate::semantic::model::{
-    InterfaceCallablePhaseBehavior, InterfaceConstantTerm, InterfaceConstantValueKind,
-    InterfaceDependencyGuard, InterfaceDependencyProjection, InterfaceDependencyRequirement,
-    InterfaceDependencyRequirementValue, InterfaceDependencySubject,
-    InterfaceDependencySubjectRoot, InterfaceGenericArgument, InterfacePredicateSummary,
+    InterfaceCallablePhaseBehavior, InterfaceConstantTerm, InterfaceConstantValueKind, InterfaceGenericArgument, InterfacePredicateSummary,
     InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSupportEntity,
     InterfaceType,
 };
 use crate::{
-    InterfaceSectionTag, InterfaceSymbolReference, InterfaceValidationError,
+    InterfaceIds, InterfaceSectionTag, InterfaceSymbolReference, InterfaceValidationError,
     PackageInterfaceSurface, ValidatedInterfaceSection,
 };
 
@@ -103,6 +103,97 @@ impl crate::semantic::model::InterfaceTemplateReferenceMap for ReferenceCollecto
         self.0.enqueue(PendingRecord::SupportEntity(entity.raw()));
 
         Ok(entity)
+    }
+}
+
+/// Schedules every record that a selected semantic value references.
+impl SemanticVisitor<InterfaceIds> for ReferenceCollector<'_, '_, '_> {
+    type Error = Infallible;
+
+    fn variant(&mut self, _index: u32) -> Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn word(&mut self, _value: u32) -> Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn count(&mut self, _count: usize) -> Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn ty(&mut self, id: &crate::InterfaceTypeId) -> Result<(), Infallible> {
+        self.0.enqueue(PendingRecord::Type(id.raw()));
+
+        Ok(())
+    }
+
+    fn constant_term(&mut self, id: &crate::InterfaceConstantTermId) -> Result<(), Infallible> {
+        self.0.enqueue(PendingRecord::ConstantTerm(id.raw()));
+
+        Ok(())
+    }
+
+    fn substitution(&mut self, id: &crate::InterfaceGenericSubstitutionId) -> Result<(), Infallible> {
+        self.0.enqueue(PendingRecord::Substitution(id.raw()));
+
+        Ok(())
+    }
+
+    fn callable_instance(&mut self, id: &crate::InterfaceCallableInstanceId) -> Result<(), Infallible> {
+        self.0.enqueue(PendingRecord::CallableInstance(id.raw()));
+
+        Ok(())
+    }
+
+    fn implementation_instance(&mut self, id: &crate::InterfaceImplementationInstanceId) -> Result<(), Infallible> {
+        self.0.enqueue(PendingRecord::ImplementationInstance(id.raw()));
+
+        Ok(())
+    }
+
+    fn implementation_requirement(
+        &mut self,
+        (subject, application): &(crate::InterfaceTypeId, crate::InterfaceTraitApplicationId),
+    ) -> Result<(), Infallible> {
+        self.0.enqueue(PendingRecord::Type(subject.raw()));
+        self.0.enqueue(PendingRecord::TraitApplication(application.raw()));
+
+        Ok(())
+    }
+
+    fn static_declaration(&mut self, _id: &InterfaceSymbolReference) -> Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn static_reference(&mut self, reference: &crate::InterfaceStaticReference) -> Result<(), Infallible> {
+        self.0.enqueue(PendingRecord::Substitution(reference.substitution.raw()));
+
+        for witness in reference.selected_witnesses.iter() {
+            self.0.enqueue(PendingRecord::ImplementationInstance(witness.raw()));
+        }
+
+        Ok(())
+    }
+
+    fn struct_field(&mut self, _id: &InterfaceSymbolReference) -> Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn union_payload_field(&mut self, _id: &InterfaceSymbolReference) -> Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn union_variant(&mut self, _id: &InterfaceSymbolReference) -> Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn default_provider(&mut self, _id: &InterfaceSymbolReference) -> Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn self_context(&mut self, _id: &InterfaceSymbolReference) -> Result<(), Infallible> {
+        Ok(())
     }
 }
 
@@ -1302,7 +1393,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
         )?;
 
         for requirement in contract.all_requirements() {
-            self.include_dependency_requirement(requirement);
+            self.include_value(requirement);
         }
 
         for guard in contract.failure_outcomes.as_deref().into_iter().flatten().filter_map(|row| row.guard) {
@@ -1316,29 +1407,29 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
         }));
 
         for stored in storage_rows.clone().flat_map(|(_, stored)| stored) {
-            self.include_dependency_subject(stored.destination().subject());
+            self.include_value(stored.destination().subject());
 
             for source in stored.sources() {
-                self.include_dependency_subject(source.subject());
+                self.include_value(source.subject());
             }
         }
 
         for relation in storage_rows.flat_map(|(references, _)| references) {
             if let Some(entry) = relation.source_subject() {
-                self.include_dependency_subject(entry);
+                self.include_value(entry);
             }
 
-            self.include_dependency_subject(relation.exit());
-            self.include_dependency_projections(relation.target_projections());
+            self.include_value(relation.exit());
+            self.include_values(relation.target_projections());
         }
 
         for binding in &*contract.captured_values {
             for payload in &*binding.report_payloads {
-                self.include_dependency_subject(&payload.destination);
+                self.include_value(&payload.destination);
             }
 
             for payload in binding.inactive_payloads.iter() {
-                self.include_dependency_subject(payload);
+                self.include_value(payload);
             }
 
             if let Some(guard) = binding.guard { self.enqueue(PendingRecord::ConstantTerm(guard.raw())); }
@@ -1348,7 +1439,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             .chain(contract.failure_outcomes.as_deref().into_iter().flatten().flat_map(|row| row.writes.iter()));
 
         for (destination, value) in values {
-            self.include_dependency_subject(destination);
+            self.include_value(destination);
 
             for input in value.terms() { self.enqueue(PendingRecord::ConstantTerm(input.raw())); }
 
@@ -1367,10 +1458,12 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             }
 
             for root in value.static_roots() {
-                self.include_static_reference(root);
+                let Ok(()) = ReferenceCollector(self).static_reference(root);
             }
 
-            self.include_dependency_projections(&value.projections().cloned().collect::<Vec<_>>());
+            for projection in value.projections() {
+                self.include_value(projection);
+            }
         }
 
         for condition in contract.captured_values.iter().flat_map(|row| row.ownership.conditions()) {
@@ -1383,15 +1476,15 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
 
         for carrier in contract.captured_values.iter().flat_map(|row| row.carriers.iter()) {
             self.enqueue(PendingRecord::ConstantTerm(carrier.guarantee().raw()));
-            self.include_dependency_projections(carrier.path());
+            self.include_values(carrier.path());
 
             if let Some(support) = carrier.support() {
-                for owner in support.owners() { self.include_dependency_subject(owner); }
+                for owner in support.owners() { self.include_value(owner); }
 
                 for (address, owners) in support.addresses() {
                     self.enqueue(PendingRecord::ConstantTerm(address.raw()));
 
-                    for owner in owners { self.include_dependency_subject(owner); }
+                    for owner in owners { self.include_value(owner); }
                 }
             }
         }
@@ -1403,11 +1496,11 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             }
 
             for subject in effect.subjects() {
-                self.include_dependency_subject(subject);
+                self.include_value(subject);
             }
 
             for projections in effect.projection_paths() {
-                self.include_dependency_projections(projections);
+                self.include_values(projections);
             }
 
             if let bray_symbols::DependencyStorageEffect::Invocation(invocation) = effect {
@@ -1416,7 +1509,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
                 self.enqueue(PendingRecord::TraitApplication(invocation.requirement.1.raw()));
 
                 for (root, _) in invocation.inputs.iter() {
-                    self.include_dependency_subject(root);
+                    self.include_value(root);
                 }
             }
         }
@@ -1426,114 +1519,14 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
         Ok(())
     }
 
-    fn include_dependency_requirement(&mut self, requirement: &InterfaceDependencyRequirement) {
-        let mut pending = vec![requirement];
+    fn include_value<T: SemanticValue<InterfaceIds>>(&mut self, value: &T) {
+        let Ok(()) = value.visit(&mut ReferenceCollector(self));
+    }
 
-        while let Some(requirement) = pending.pop() {
-            match &requirement.value {
-                InterfaceDependencyRequirementValue::CleanupDependencies { ty, requirements } => {
-                    self.enqueue(PendingRecord::Type(ty.raw()));
-                    pending.extend(requirements.iter());
-                }
-                InterfaceDependencyRequirementValue::SynchronousCleanup(ty)
-                | InterfaceDependencyRequirementValue::FinalizerBodyCleanup(ty) => {
-                    self.enqueue(PendingRecord::Type(ty.raw()));
-                }
-                InterfaceDependencyRequirementValue::SynchronousInputCleanup { subject, ty } => {
-                    self.include_dependency_subject(subject);
-                    self.enqueue(PendingRecord::Type(ty.raw()));
-                }
-                InterfaceDependencyRequirementValue::DefaultCleanup {
-                    substitution,
-                    contextual_self,
-                    ..
-                } => {
-                    self.enqueue(PendingRecord::Substitution(substitution.raw()));
-
-                    if let Some((_, subject)) = contextual_self {
-                        self.enqueue(PendingRecord::Type(subject.raw()));
-                    }
-                }
-                InterfaceDependencyRequirementValue::Variable { .. } => {}
-                InterfaceDependencyRequirementValue::FixedPoint {
-                    definitions,
-                    result,
-                } => pending.extend(
-                    definitions
-                        .iter()
-                        .flat_map(|definition| definition.iter())
-                        .chain(result.iter()),
-                ),
-                InterfaceDependencyRequirementValue::ResultCall {
-                    output: _,
-                    callable,
-                    requirement,
-                    inputs,
-                } => {
-                    self.enqueue(PendingRecord::CallableInstance(callable.raw()));
-
-                    if let Some((subject, application)) = requirement {
-                        self.enqueue(PendingRecord::Type(subject.raw()));
-                        self.enqueue(PendingRecord::TraitApplication(application.raw()));
-                    }
-
-                    for input in inputs.iter() {
-                        pending.extend(input.values.iter().chain(input.storage.iter()));
-                    }
-                }
-                InterfaceDependencyRequirementValue::Direct { subject, .. } => {
-                    self.include_dependency_subject(subject);
-                }
-                InterfaceDependencyRequirementValue::Guarded {
-                    guard,
-                    requirements,
-                } => {
-                    match guard {
-                        InterfaceDependencyGuard::NullablePresent(subject)
-                        | InterfaceDependencyGuard::ActiveUnionVariant { subject, .. } => {
-                            self.include_dependency_subject(subject);
-                        }
-                    }
-
-                    pending.extend(requirements.iter().rev());
-                }
-            }
+    fn include_values<T: SemanticValue<InterfaceIds>>(&mut self, values: &[T]) {
+        for value in values {
+            self.include_value(value);
         }
     }
 
-    fn include_dependency_subject(&mut self, subject: &InterfaceDependencySubject) {
-        if let InterfaceDependencySubjectRoot::ImplementationWitness(implementation) = subject.root
-        {
-            self.enqueue(PendingRecord::ImplementationInstance(implementation.raw()));
-        }
-
-        if let InterfaceDependencySubjectRoot::ImplementationRequirement(ty, application) =
-            subject.root
-        {
-            self.enqueue(PendingRecord::Type(ty.raw()));
-            self.enqueue(PendingRecord::TraitApplication(application.raw()));
-        }
-
-        if let InterfaceDependencySubjectRoot::StaticInstance(reference, _) = &subject.root {
-            self.include_static_reference(reference);
-        }
-
-        self.include_dependency_projections(&subject.projections);
-    }
-
-    fn include_static_reference(&mut self, reference: &crate::InterfaceStaticReference) {
-        self.enqueue(PendingRecord::Substitution(reference.substitution.raw()));
-
-        for witness in reference.selected_witnesses.iter() {
-            self.enqueue(PendingRecord::ImplementationInstance(witness.raw()));
-        }
-    }
-
-    fn include_dependency_projections(&mut self, projections: &[InterfaceDependencyProjection]) {
-        for projection in projections {
-            if let InterfaceDependencyProjection::Element(term) = projection {
-                self.enqueue(PendingRecord::ConstantTerm(term.raw()));
-            }
-        }
-    }
 }

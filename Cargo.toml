@@ -37,6 +37,7 @@ members = [
     "crates/bray-source",
     "crates/bray-standard-library",
     "crates/bray-symbols",
+    "crates/bray-symbols-derive",
     "crates/bray-syntax",
     "crates/bray-target",
     "crates/bray-test-protocol",

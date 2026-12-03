@@ -1,28 +1,29 @@
+use bray_symbols::{DependencyProjection, DependencySubject};
 use std::sync::Arc;
 
 use bray_symbols::{ CapturedValueOperation as Op, CapturedValueTemplate as Value};
 
 use super::common::{SemanticDecodeContext, read_count, read_u32, write_count, read_optional_u32, write_optional_u32,
     read_string, write_string, read_symbol_reference, write_symbol_reference};
-use crate::{InterfaceConstantTermId, InterfaceDependencyProjection,
+use crate::{InterfaceConstantTermId,
     InterfaceLimit, InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
     InterfaceStaticReference, InterfaceGenericSubstitutionId, InterfaceImplementationInstanceId};
 use crate::wire::{WireEncoder, WireReader};
 
 type Binding = crate::InterfaceNormalOutcome;
-type Template = Value<InterfaceConstantTermId, InterfaceDependencyProjection, InterfaceStaticReference, crate::InterfaceCapturedCallable, crate::InterfaceSymbolReference>;
+type Template = Value<InterfaceConstantTermId, DependencyProjection<crate::InterfaceIds>, InterfaceStaticReference, crate::InterfaceCapturedCallable, crate::InterfaceSymbolReference>;
 
 pub(super) fn encode_values(encoder: &mut WireEncoder, bindings: &[Binding]) {
     write_count(encoder, bindings.len());
 
     for binding in bindings {
-        super::encoding::contract::encode_optional_requirements(encoder, binding.report.as_deref());
+        super::traversal::encode_optional_values(encoder, binding.report.as_deref());
         write_count(encoder, binding.report_payloads.len());
 
         for payload in &*binding.report_payloads {
-            super::encoding::contract::encode_dependency_subject(encoder, &payload.destination);
+            super::traversal::encode_value(encoder, &payload.destination);
             encoder.write_u32(u32::from(payload.complete));
-            super::encoding::contract::encode_dependency_requirements(encoder, &payload.requirements);
+            super::traversal::encode_values(encoder, &payload.requirements);
         }
 
         super::encoding::contract::encode_dependency_effects(encoder, &binding.effects);
@@ -44,14 +45,14 @@ pub(super) fn encode_values(encoder: &mut WireEncoder, bindings: &[Binding]) {
                 }
             }
 
-            super::encoding::contract::encode_dependency_projections(encoder, carrier.path());
+            super::traversal::encode_values(encoder, carrier.path());
         }
 
         super::encoding::contract::encode_dependency_storage(encoder, &binding.references, &binding.stored_values);
         write_count(encoder, binding.inactive_payloads.len());
 
         for payload in binding.inactive_payloads.iter() {
-            super::encoding::contract::encode_dependency_subject(encoder, payload);
+            super::traversal::encode_value(encoder, payload);
         }
 
         write_optional_u32(encoder, binding.guard.map(|term| term.raw()));
@@ -63,19 +64,19 @@ pub(super) fn encode_bindings(encoder: &mut WireEncoder, bindings: &[crate::Inte
     write_count(encoder, bindings.len());
 
     for (destination, value) in bindings {
-        super::encoding::contract::encode_dependency_subject(encoder, destination);
+        super::traversal::encode_value(encoder, destination);
         encode_value(encoder, value);
     }
 }
 
 fn encode_support_owners(
     encoder: &mut WireEncoder,
-    owners: &std::collections::BTreeSet<crate::InterfaceDependencySubject>,
+    owners: &std::collections::BTreeSet<DependencySubject<crate::InterfaceIds>>,
 ) {
     write_count(encoder, owners.len());
 
     for owner in owners {
-        super::encoding::contract::encode_dependency_subject(encoder, owner);
+        super::traversal::encode_value(encoder, owner);
     }
 }
 
@@ -137,7 +138,7 @@ fn encode_value(encoder: &mut WireEncoder, value: &Template) {
                 });
 
                 if let Op::Select(field) | Op::OwningStorage(field) = operation {
-                    super::encoding::contract::encode_dependency_projections(encoder, std::slice::from_ref(field));
+                    super::traversal::encode_values(encoder, std::slice::from_ref(field));
                 }
 
                 pending.extend(values.iter().rev());
@@ -147,7 +148,7 @@ fn encode_value(encoder: &mut WireEncoder, value: &Template) {
                 write_count(encoder, fields.len());
 
                 for (field, _) in fields.iter() {
-                    super::encoding::contract::encode_dependency_projections(encoder, std::slice::from_ref(field));
+                    super::traversal::encode_values(encoder, std::slice::from_ref(field));
                 }
 
                 pending.extend(fields.iter().rev().map(|(_, value)| value));
@@ -198,15 +199,15 @@ pub(super) fn decode_values(reader: &mut WireReader<'_>, limits: InterfaceValida
     let mut values = context.allocate_items(reader, count)?;
 
     for _ in 0..count {
-        let report = super::decoding::contract::decode_optional_requirements(reader, limits, context)?.map(Arc::from);
+        let report = super::traversal::decode_optional_values(reader, limits, context)?.map(Arc::from);
         let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
         let mut report_payloads = context.allocate_items(reader, count)?;
 
         for _ in 0..count {
             report_payloads.push(bray_symbols::CapturedReportPayload {
-                destination: super::decoding::contract::decode_dependency_subject(reader, limits, context)?,
+                destination: super::traversal::decode_value(reader, limits, context)?,
                 complete: super::decoding::common::decode_bool(reader, InterfaceValidationField::Dependency)?,
-                requirements: super::decoding::contract::decode_dependency_requirements(reader, limits, context, 0)?.into(),
+                requirements: super::traversal::decode_values(reader, limits, context)?.into(),
             });
         }
 
@@ -242,7 +243,7 @@ pub(super) fn decode_values(reader: &mut WireReader<'_>, limits: InterfaceValida
             };
 
             carriers.push(bray_symbols::DependencyWitnessCarrier::new(guarantee,
-                super::decoding::contract::decode_dependency_projections(reader, limits, context)?)
+                super::traversal::decode_values(reader, limits, context)?)
                 .with_support(support));
 
         }
@@ -253,7 +254,7 @@ pub(super) fn decode_values(reader: &mut WireReader<'_>, limits: InterfaceValida
         let mut inactive_payloads = context.allocate_items(reader, count)?;
 
         for _ in 0..count {
-            inactive_payloads.push(super::decoding::contract::decode_dependency_subject(reader, limits, context)?);
+            inactive_payloads.push(super::traversal::decode_value(reader, limits, context)?);
         }
 
         let guard = read_optional_u32(reader)?.map(InterfaceConstantTermId::new);
@@ -276,7 +277,7 @@ pub(super) fn decode_bindings(reader: &mut WireReader<'_>, limits: InterfaceVali
     let mut bindings = context.allocate_items(reader, count)?;
 
     for _ in 0..count {
-        bindings.push((super::decoding::contract::decode_dependency_subject(reader, limits, context)?,
+        bindings.push((super::traversal::decode_value(reader, limits, context)?,
             decode_value(reader, limits, context, 1)?));
     }
 
@@ -287,12 +288,12 @@ fn decode_support_owners(
     reader: &mut WireReader<'_>,
     limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
-) -> Result<std::collections::BTreeSet<crate::InterfaceDependencySubject>, InterfaceValidationError> {
+) -> Result<std::collections::BTreeSet<DependencySubject<crate::InterfaceIds>>, InterfaceValidationError> {
     let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
     let mut owners = context.allocate_items(reader, count)?;
 
     for _ in 0..count {
-        let owner = super::decoding::contract::decode_dependency_subject(reader, limits, context)?;
+        let owner = super::traversal::decode_value(reader, limits, context)?;
 
         if owners.last().is_some_and(|last| last >= &owner) {
             return Err(super::invalid_value(InterfaceValidationField::Dependency));
@@ -406,8 +407,8 @@ fn decode_value(reader: &mut WireReader<'_>, limits: InterfaceValidationLimits,
 
 fn decode_projection(reader: &mut WireReader<'_>, limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
-) -> Result<InterfaceDependencyProjection, InterfaceValidationError> {
-    let fields = super::decoding::contract::decode_dependency_projections(reader, limits, context)?;
+) -> Result<DependencyProjection<crate::InterfaceIds>, InterfaceValidationError> {
+    let fields = super::traversal::decode_values(reader, limits, context)?;
 
     if fields.len() != 1 { return Err(super::invalid_value(InterfaceValidationField::Dependency)); }
 

@@ -11,7 +11,7 @@ use crate::semantic::model::{
 use crate::tag::WireTag;
 use crate::wire::WireEncoder;
 use crate::{InterfaceSectionTag, InterfaceSemantics};
-use bray_symbols::{BorrowKind, IntegerConstant, IntegerSign, RealConstantBits};
+use bray_symbols::{IntegerConstant, IntegerSign, RealConstantBits};
 
 pub(super) fn encode_types(semantics: &InterfaceSemantics) -> EncodedSemanticSection {
     let mut encoder = WireEncoder::new();
@@ -124,11 +124,7 @@ pub(super) fn encode_type(encoder: &mut WireEncoder, ty: &InterfaceType) {
         InterfaceType::Nullable(target) => write_tagged_id(encoder, 7, target.raw()),
         InterfaceType::Borrow { kind, target } => {
             encoder.write_u32(8);
-
-            encoder.write_u32(match kind {
-                BorrowKind::Shared => 1,
-                BorrowKind::Mutable => 2,
-            });
+            super::super::traversal::encode_value(encoder, kind);
 
             encoder.write_u32(target.raw());
         }

@@ -1,9 +1,10 @@
 use super::super::DependencyStorageEffect;
-use super::context::Substitution;
+use super::context::{Substitution, SubstitutionMap};
+use crate::{IdMap, SemanticValue};
 
 use super::super::{
-    CallableDependencyContracts, ConstantTermData, DependencyGuard, DependencyProjection,
-    DependencyRequirement, DependencySubject, DependencySubjectRoot, GenericArgument,
+    CallableDependencyContracts, ConstantTermData, DependencyProjection,
+    DependencySubject, GenericArgument,
     GenericSubstitutionData, GenericSubstitutionId, SemanticValueStore, SemanticValueStoreError,
     TypeData,
 };
@@ -188,9 +189,7 @@ impl SemanticValueStore {
         let substituted = template.try_map_requirements(|_, requirements| {
             requirements
                 .iter()
-                .map(|requirement| {
-                    self.substitute_dependency_requirement(requirement, substitution)
-                })
+                .map(|requirement| requirement.map_ids(&mut SubstitutionMap { store: self, substitution }))
                 .collect::<Result<Vec<_>, _>>()
         })?;
 
@@ -201,7 +200,7 @@ impl SemanticValueStore {
                 .map(|projection| self.substitute_dependency_projection(projection, substitution)).collect(),
             |_, ty| self.substitute_type_data(ty, substitution),
             |_, callable| self.substitute_callable_instance_data(*callable, substitution),
-            |_, requirement| self.substitute_requirement_key(*requirement, substitution),
+            |_, requirement| SubstitutionMap { store: self, substitution }.implementation_requirement(requirement),
         );
 
         let effects = template.effects().iter().map(effect).collect::<Result<Vec<_>, _>>()?;
@@ -214,7 +213,7 @@ impl SemanticValueStore {
                                 instance: self.substitute_callable_instance_data(callee.instance, substitution)?,
                                 signature: self.substitute_type_data(callee.signature, substitution)?,
                                 receiver: callee.receiver.map(|ty| self.substitute_type_data(ty, substitution)).transpose()?,
-                                requirement: callee.requirement.map(|r| self.substitute_requirement_key(r, substitution)).transpose()?,
+                                requirement: callee.requirement.map(|r| SubstitutionMap { store: self, substitution }.implementation_requirement(&r)).transpose()?,
                                 dispatch: callee.dispatch.map(|w| self.substitute_implementation_instance_data(w, substitution)).transpose()?,
                                 witnesses: callee.witnesses.iter().map(|w| self.substitute_implementation_instance_data(*w, substitution)).collect::<Result<_, _>>()?,
                             }), &mut |variant| Ok(*variant))?))
@@ -323,169 +322,6 @@ impl SemanticValueStore {
         )
     }
 
-    fn substitute_dependency_call_inputs(
-        &self,
-        inputs: &[super::super::DependencyCallInput],
-        substitution: &Substitution<'_>,
-    ) -> Result<Vec<super::super::DependencyCallInput>, SemanticValueStoreError> {
-        inputs
-            .iter()
-            .map(|input| {
-                Ok(super::super::DependencyCallInput::new(
-                    input.root(),
-                    input
-                        .values()
-                        .iter()
-                        .map(|value| self.substitute_dependency_requirement(value, substitution))
-                        .collect::<Result<Vec<_>, SemanticValueStoreError>>()?,
-                    input
-                        .storage()
-                        .iter()
-                        .map(|value| self.substitute_dependency_requirement(value, substitution))
-                        .collect::<Result<Vec<_>, SemanticValueStoreError>>()?,
-                ))
-            })
-            .collect::<Result<Vec<_>, SemanticValueStoreError>>()
-    }
-
-    fn substitute_requirement_key(
-        &self,
-        requirement: crate::ImplementationRequirementKey,
-        substitution: &Substitution<'_>,
-    ) -> Result<crate::ImplementationRequirementKey, SemanticValueStoreError> {
-        Ok(crate::ImplementationRequirementKey::new(
-            self.substitute_type_data(requirement.subject(), substitution)?,
-            self.substitute_trait_application_data(requirement.trait_application(), substitution)?,
-        ))
-    }
-
-    fn substitute_dependency_requirement(
-        &self,
-        requirement: &DependencyRequirement,
-        substitution: &Substitution<'_>,
-    ) -> Result<DependencyRequirement, SemanticValueStoreError> {
-        match requirement {
-            DependencyRequirement::CleanupDependencies { ty, requirements } => {
-                Ok(DependencyRequirement::cleanup_dependencies(
-                    self.substitute_type_data(*ty, substitution)?,
-                    requirements
-                        .iter()
-                        .map(|nested| self.substitute_dependency_requirement(nested, substitution))
-                        .collect::<Result<Vec<_>, _>>()?,
-                ))
-            }
-            DependencyRequirement::SynchronousCleanup(ty) => {
-                Ok(DependencyRequirement::SynchronousCleanup(
-                    self.substitute_type_data(*ty, substitution)?,
-                ))
-            }
-            DependencyRequirement::SynchronousInputCleanup { subject, ty } => {
-                Ok(DependencyRequirement::SynchronousInputCleanup {
-                    subject: self.substitute_dependency_subject(subject, substitution)?,
-                    ty: self.substitute_type_data(*ty, substitution)?,
-                })
-            }
-            DependencyRequirement::FinalizerBodyCleanup(ty) => {
-                Ok(DependencyRequirement::FinalizerBodyCleanup(
-                    self.substitute_type_data(*ty, substitution)?,
-                ))
-            }
-            DependencyRequirement::DefaultCleanup {
-                provider,
-                substitution: selected,
-                contextual_self,
-            } => Ok(DependencyRequirement::DefaultCleanup {
-                provider: *provider,
-                substitution: self.substitute_generic_substitution_data(*selected, substitution)?,
-                contextual_self: contextual_self
-                    .map(|(context, subject)| {
-                        self.substitute_type_data(subject, substitution)
-                            .map(|subject| (context, subject))
-                    })
-                    .transpose()?,
-            }),
-            DependencyRequirement::FixedPoint {
-                definitions,
-                result,
-            } => {
-                let definitions = definitions
-                    .iter()
-                    .map(|definition| {
-                        definition
-                            .iter()
-                            .map(|value| {
-                                self.substitute_dependency_requirement(value, substitution)
-                            })
-                            .collect::<Result<Vec<_>, _>>()
-                    })
-                    .collect::<Result<Vec<_>, SemanticValueStoreError>>()?;
-
-                let result = result
-                    .iter()
-                    .map(|value| self.substitute_dependency_requirement(value, substitution))
-                    .collect::<Result<Vec<_>, _>>()?;
-
-                Ok(DependencyRequirement::fixed_point(definitions, result))
-            }
-            DependencyRequirement::Variable { depth, ordinal } => {
-                Ok(DependencyRequirement::variable(*depth, *ordinal))
-            }
-            DependencyRequirement::ResultCall {
-                output,
-                callable,
-                requirement,
-                inputs,
-            } => {
-                let callable = self.substitute_callable_instance_data(*callable, substitution)?;
-
-                let requirement = requirement
-                    .map(|requirement| self.substitute_requirement_key(requirement, substitution))
-                    .transpose()?;
-
-                let inputs = self.substitute_dependency_call_inputs(inputs, substitution)?;
-
-                Ok(DependencyRequirement::result_call(
-                    callable,
-                    requirement,
-                    inputs,
-                    *output,
-                ))
-            }
-            DependencyRequirement::Direct { subject, kind } => Ok(DependencyRequirement::direct(
-                self.substitute_dependency_subject(subject, substitution)?,
-                *kind,
-            )),
-            DependencyRequirement::Guarded(guarded) => Ok(DependencyRequirement::guarded(
-                self.substitute_dependency_guard(guarded.guard(), substitution)?,
-                guarded
-                    .requirements()
-                    .iter()
-                    .map(|requirement| {
-                        self.substitute_dependency_requirement(requirement, substitution)
-                    })
-                    .collect::<Result<Vec<_>, _>>()?,
-            )),
-        }
-    }
-
-    fn substitute_dependency_guard(
-        &self,
-        guard: &DependencyGuard,
-        substitution: &Substitution<'_>,
-    ) -> Result<DependencyGuard, SemanticValueStoreError> {
-        match guard {
-            DependencyGuard::NullablePresent(subject) => Ok(DependencyGuard::NullablePresent(
-                self.substitute_dependency_subject(subject, substitution)?,
-            )),
-            DependencyGuard::ActiveUnionVariant { subject, variant } => {
-                Ok(DependencyGuard::ActiveUnionVariant {
-                    subject: self.substitute_dependency_subject(subject, substitution)?,
-                    variant: *variant,
-                })
-            }
-        }
-    }
-
     fn substitute_dependency_borrows(
         &self,
         references: &[super::super::DependencyBorrowRelation],
@@ -531,39 +367,7 @@ impl SemanticValueStore {
         subject: &DependencySubject,
         substitution: &Substitution<'_>,
     ) -> Result<DependencySubject, SemanticValueStoreError> {
-        let root = match subject.subject_root() {
-            DependencySubjectRoot::ImplementationWitness(instance) => {
-                DependencySubjectRoot::ImplementationWitness(
-                    self.substitute_implementation_instance_data(instance, substitution)?,
-                )
-            }
-            DependencySubjectRoot::ImplementationRequirement(requirement) => {
-                DependencySubjectRoot::ImplementationRequirement(
-                    crate::ImplementationRequirementKey::new(
-                        self.substitute_type_data(requirement.subject(), substitution)?,
-                        self.substitute_trait_application_data(
-                            requirement.trait_application(),
-                            substitution,
-                        )?,
-                    ),
-                )
-            }
-            DependencySubjectRoot::StaticInstance(reference, duration) => {
-                let selection = self.static_reference(reference);
-                let selected = self.substitute_static_reference(&selection, substitution)?;
-
-                DependencySubjectRoot::StaticInstance(self.intern_static_reference(selected)?, duration)
-            }
-            root => root,
-        };
-
-        let projections = subject
-            .projections()
-            .iter()
-            .map(|projection| self.substitute_dependency_projection(projection, substitution))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        Ok(DependencySubject::new(root, projections))
+        subject.map_ids(&mut SubstitutionMap { store: self, substitution })
     }
 
     fn substitute_dependency_projection(
@@ -571,12 +375,7 @@ impl SemanticValueStore {
         projection: &DependencyProjection,
         substitution: &Substitution<'_>,
     ) -> Result<DependencyProjection, SemanticValueStoreError> {
-        match projection {
-            DependencyProjection::Element(index) => self
-                .substitute_constant_term_data(*index, substitution)
-                .map(DependencyProjection::Element),
-            projection => Ok(*projection),
-        }
+        projection.map_ids(&mut SubstitutionMap { store: self, substitution })
     }
 }
 

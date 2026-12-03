@@ -35,3 +35,23 @@ define_interface_value_ids! {
     InterfaceDependencyContractId,
     InterfaceCheckedTemplateId,
 }
+
+/// Artifact-local identities of one package interface.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum InterfaceIds {}
+
+impl bray_symbols::SemanticIds for InterfaceIds {
+    type Ty = InterfaceTypeId;
+    type ConstantTerm = InterfaceConstantTermId;
+    type Substitution = InterfaceGenericSubstitutionId;
+    type CallableInstance = InterfaceCallableInstanceId;
+    type ImplementationInstance = InterfaceImplementationInstanceId;
+    type ImplementationRequirement = (InterfaceTypeId, InterfaceTraitApplicationId);
+    type StaticDeclaration = crate::InterfaceSymbolReference;
+    type StaticReference = super::InterfaceStaticReference;
+    type StructField = crate::InterfaceSymbolReference;
+    type UnionPayloadField = crate::InterfaceSymbolReference;
+    type UnionVariant = crate::InterfaceSymbolReference;
+    type DefaultProvider = crate::InterfaceSymbolReference;
+    type SelfContext = crate::InterfaceSymbolReference;
+}

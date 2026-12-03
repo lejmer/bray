@@ -1,22 +1,25 @@
 use bray_symbols::{DependencyStorageEffect, DependencyOwnedResult, DependencyOwnedTransfer};
+use std::sync::Arc;
+
+use bray_base::sorted_unique_shared_slice;
 use bray_package_interface::{
-    InterfaceCallableInstance, InterfaceCallableInstanceId, InterfaceDependencyContract,
-    InterfaceDependencyContractId, InterfaceDependencyGuard, InterfaceDependencyProjection,
-    InterfaceDependencyRequirement, InterfaceDependencySubject, InterfaceDependencySubjectRoot,
-    InterfaceGenericArgument, InterfaceGenericBinding, InterfaceGenericSubstitution,
-    InterfaceGenericSubstitutionId, InterfaceImplementationInstance,
-    InterfaceImplementationInstanceId, InterfaceTraitApplication, InterfaceTraitApplicationId,
+    InterfaceCallableInstance, InterfaceCallableInstanceId, InterfaceConstantTermId,
+    InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceGenericArgument,
+    InterfaceGenericBinding, InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceIds,
+    InterfaceImplementationInstance, InterfaceImplementationInstanceId, InterfaceStaticReference,
+    InterfaceSymbolReference, InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceTypeId,
 };
 use bray_symbols::{
-    CallableInstanceId, DependencyGuard, DependencyProjection, DependencyRequirement,
-    DependencySubject, DependencySubjectRoot, GenericArgument, GenericSubstitutionId,
-    ImplementationInstanceId, TraitApplicationId,
+    CallableInstanceId, ConstantTermId, DefaultValueProvider, DependencyProjection,
+    DependencyRequirement, DependencySubject, GenericArgument, GenericSubstitutionId, IdMap,
+    ImplementationInstanceId, ImplementationRequirementKey, SelfTypeContext, SemanticValue,
+    StaticReferenceId, StaticSymbolId, StructFieldSymbolId, SymbolIds, TraitApplicationId, TypeId,
+    UnionPayloadFieldSymbolId, UnionVariantSymbolId,
 };
 
 use super::super::PackageInterfaceExportError;
 
 use super::context::{SemanticExporter, export_acyclic_semantic_value};
-use super::implementation::dependency_requirement_kind;
 use super::templates::index;
 use crate::compilation::product::StructuralValueEncoder;
 
@@ -37,11 +40,11 @@ impl<'a> SemanticExporter<'a> {
 
         let failures = data.failure_outcomes().map(|rows| self.dependency_failure_outcomes(rows)).transpose()?;
 
-        let contract = InterfaceDependencyContract::new(requirements)
+        let contract = InterfaceDependencyContract::new(requirements.iter().cloned())
             .with_failure_outcomes(failures)
             .with_captured_values(self.dependency_captured_bindings(data.captured_values())?)
             .with_effects(effects)
-            .with_synchronous_cleanup(self.dependency_requirements(data.synchronous_cleanup())?)
+            .with_synchronous_cleanup(self.dependency_requirements(data.synchronous_cleanup())?.iter().cloned())
             .with_normal_completion(data.normal_completion());
 
         let exported = InterfaceDependencyContractId::new(index(self.dependency_contracts.len())?);
@@ -59,10 +62,10 @@ impl<'a> SemanticExporter<'a> {
             .into_iter().map(|row| Ok(bray_package_interface::InterfaceFailureOutcome {
                 kind: row.kind,
                 guard: row.guard.map(|term| self.constant_term_id(term)).transpose()?,
-                report: row.report.as_deref().map(|report| self.dependency_requirements(report).map(bray_base::sorted_unique_shared_slice)).transpose()?,
-                effects: row.effects.as_deref().map(|effects| self.dependency_effects(effects).map(bray_base::sorted_unique_shared_slice)).transpose()?,
-                cell_changes: row.cell_changes.as_deref().map(|cells| self.dependency_effects(cells).map(bray_base::sorted_unique_shared_slice)).transpose()?,
-                writes: bray_base::sorted_unique_shared_slice(self.dependency_bindings(&row.writes)?),
+                report: row.report.as_deref().map(|report| self.dependency_requirements(report)).transpose()?,
+                effects: row.effects.as_deref().map(|effects| self.dependency_effects(effects).map(sorted_unique_shared_slice)).transpose()?,
+                cell_changes: row.cell_changes.as_deref().map(|cells| self.dependency_effects(cells).map(sorted_unique_shared_slice)).transpose()?,
+                writes: sorted_unique_shared_slice(self.dependency_bindings(&row.writes)?),
                 references: self.dependency_borrow_relations(&row.references)?.into(),
                 stored_values: bray_symbols::DependencyStoredValue::normalize(
                     self.dependency_stored_values(&row.stored_values)?,
@@ -73,7 +76,7 @@ impl<'a> SemanticExporter<'a> {
     fn dependency_borrow_relations(
         &mut self,
         borrows: &[bray_symbols::DependencyBorrowRelation],
-    ) -> Result<Vec<bray_symbols::DependencyBorrowRelation<InterfaceDependencySubject, InterfaceDependencyProjection>>, PackageInterfaceExportError> {
+    ) -> Result<Vec<bray_symbols::DependencyBorrowRelation<DependencySubject<InterfaceIds>, DependencyProjection<InterfaceIds>>>, PackageInterfaceExportError> {
         self
             .dependency_order(borrows, |encoder, item| {
                 encoder.dependency_borrow(item)
@@ -99,7 +102,7 @@ impl<'a> SemanticExporter<'a> {
     fn dependency_stored_values(
         &mut self,
         values: &[bray_symbols::DependencyStoredValue],
-    ) -> Result<Vec<bray_symbols::DependencyStoredValue<InterfaceDependencySubject>>, PackageInterfaceExportError> {
+    ) -> Result<Vec<bray_symbols::DependencyStoredValue<DependencySubject<InterfaceIds>>>, PackageInterfaceExportError> {
         self.dependency_order(values, |encoder, stored| encoder.dependency_stored_value(stored))?
                 .into_iter().map(|stored| {
                     let sources = self.dependency_order(stored.sources(), |encoder, source| encoder.dependency_stored_value_path(source))?
@@ -136,14 +139,14 @@ impl<'a> SemanticExporter<'a> {
                 let guard = outcome.guard.map(|term| self.constant_term_id(term)).transpose()?;
 
                 let report = outcome.report.as_ref().map(|requirements|
-                    self.dependency_requirements(requirements).map(bray_base::sorted_unique_shared_slice)).transpose()?;
+                    self.dependency_requirements(requirements)).transpose()?;
 
                 let report_payloads = self.dependency_order(&outcome.report_payloads, |encoder, payload| {
-                    encoder.dependency_subject(&payload.destination)
+                    encoder.value(&payload.destination)
                 })?.into_iter().map(|payload| payload.try_map(
                     self,
                     Self::dependency_subject,
-                    |exporter, requirements| exporter.dependency_requirements(requirements).map(bray_base::sorted_unique_shared_slice),
+                    |exporter, requirements| exporter.dependency_requirements(requirements),
                 )).collect::<Result<Vec<_>, _>>()?;
 
                 let bindings = self.dependency_bindings(&outcome.bindings)?;
@@ -173,7 +176,7 @@ impl<'a> SemanticExporter<'a> {
                 let effects = self.dependency_effects(&outcome.effects)?;
 
                 let cell_changes = outcome.cell_changes.as_deref().map(|cells| {
-                    self.dependency_effects(cells).map(bray_base::sorted_unique_shared_slice)
+                    self.dependency_effects(cells).map(sorted_unique_shared_slice)
                 }).transpose()?;
 
                 Ok(bray_symbols::CapturedValueOutcome::new(guard, bindings).with_effects(effects).with_cell_changes(cell_changes).with_carriers(carriers).with_report(report)
@@ -181,7 +184,7 @@ impl<'a> SemanticExporter<'a> {
                     .with_ownership(self.dependency_owned_result(&outcome.ownership)?)
                     .with_storage(self.dependency_borrow_relations(&outcome.references)?,
                         self.dependency_stored_values(&outcome.stored_values)?)
-                    .with_inactive_payloads(self.dependency_order(&outcome.inactive_payloads, |encoder, subject| encoder.dependency_subject(subject))?
+                    .with_inactive_payloads(self.dependency_order(&outcome.inactive_payloads, |encoder, subject| encoder.value(subject))?
                         .into_iter().map(|subject| self.dependency_subject(subject))
                         .collect::<Result<Vec<_>, _>>()?))
             }).collect()
@@ -326,227 +329,22 @@ impl<'a> SemanticExporter<'a> {
     fn dependency_requirements(
         &mut self,
         requirements: &[DependencyRequirement],
-    ) -> Result<Vec<InterfaceDependencyRequirement>, PackageInterfaceExportError> {
-        // Assign portable references in semantic order, before interning their children.
-        self.dependency_order(requirements, |encoder, item| {
-            encoder.dependency_requirement(item)
-        })?
-        .into_iter()
-        .map(|requirement| self.dependency_requirement(requirement))
-        .collect()
+    ) -> Result<Arc<[DependencyRequirement<InterfaceIds>]>, PackageInterfaceExportError> {
+        ExportMap(self).set(requirements)
     }
 
-    fn dependency_call_inputs(
-        &mut self,
-        inputs: &[bray_symbols::DependencyCallInput],
-    ) -> Result<
-        Vec<bray_package_interface::InterfaceDependencyCallInput>,
-        PackageInterfaceExportError,
-    > {
-        inputs
-            .iter()
-            .map(|input| {
-                let subject = self.dependency_subject(&DependencySubject::root(input.root()))?;
-
-                let root = subject.subject_root().clone();
-
-                Ok(bray_package_interface::InterfaceDependencyCallInput::new(
-                    root,
-                    self.dependency_requirements(input.values())?,
-                    self.dependency_requirements(input.storage())?,
-                ))
-            })
-            .collect::<Result<Vec<_>, PackageInterfaceExportError>>()
-    }
-
-    pub(super) fn dependency_requirement(
-        &mut self,
-        requirement: &DependencyRequirement,
-    ) -> Result<InterfaceDependencyRequirement, PackageInterfaceExportError> {
-        match requirement {
-            DependencyRequirement::CleanupDependencies { ty, requirements } => {
-                Ok(InterfaceDependencyRequirement::cleanup_dependencies(
-                    self.type_id(*ty)?,
-                    self.dependency_requirements(requirements)?,
-                ))
-            }
-            DependencyRequirement::SynchronousCleanup(ty) => Ok(
-                InterfaceDependencyRequirement::synchronous_cleanup(self.type_id(*ty)?),
-            ),
-            DependencyRequirement::SynchronousInputCleanup { subject, ty } => {
-                Ok(InterfaceDependencyRequirement::synchronous_input_cleanup(
-                    self.dependency_subject(subject)?,
-                    self.type_id(*ty)?,
-                ))
-            }
-            DependencyRequirement::FinalizerBodyCleanup(ty) => Ok(
-                InterfaceDependencyRequirement::finalizer_body_cleanup(self.type_id(*ty)?),
-            ),
-            DependencyRequirement::DefaultCleanup {
-                provider,
-                substitution,
-                contextual_self,
-            } => Ok(InterfaceDependencyRequirement::default_cleanup(
-                self.symbol_reference(provider.symbol())?,
-                self.substitution_id(*substitution)?,
-                contextual_self
-                    .map(|(context, subject)| {
-                        Ok((
-                            self.symbol_reference(context.symbol())?,
-                            self.type_id(subject)?,
-                        ))
-                    })
-                    .transpose()?,
-            )),
-            DependencyRequirement::Variable { depth, ordinal } => {
-                Ok(InterfaceDependencyRequirement::variable(*depth, *ordinal))
-            }
-            DependencyRequirement::FixedPoint {
-                definitions,
-                result,
-            } => {
-                let definitions = definitions
-                    .iter()
-                    .map(|definition| self.dependency_requirements(definition))
-                    .collect::<Result<Vec<_>, _>>()?;
-
-                let result = self.dependency_requirements(result)?;
-
-                Ok(InterfaceDependencyRequirement::fixed_point(
-                    definitions,
-                    result,
-                ))
-            }
-            DependencyRequirement::ResultCall {
-                output,
-                callable,
-                requirement,
-                inputs,
-            } => {
-                let callable = self.callable_instance_id(*callable)?;
-
-                let requirement = match requirement {
-                    Some(requirement) => Some((
-                        self.type_id(requirement.subject())?,
-                        self.trait_application_id(requirement.trait_application())?,
-                    )),
-                    None => None,
-                };
-
-                let inputs = self.dependency_call_inputs(inputs)?;
-
-                Ok(InterfaceDependencyRequirement::result_call(
-                    callable,
-                    requirement,
-                    inputs,
-                    *output,
-                ))
-            }
-            DependencyRequirement::Direct { subject, kind } => {
-                Ok(InterfaceDependencyRequirement::new(
-                    self.dependency_subject(subject)?,
-                    dependency_requirement_kind(*kind),
-                ))
-            }
-            DependencyRequirement::Guarded(guarded) => {
-                let guard = self.dependency_guard(guarded.guard())?;
-
-                let requirements = self.dependency_requirements(guarded.requirements())?;
-
-                Ok(InterfaceDependencyRequirement::guarded(guard, requirements))
-            }
-        }
-    }
-
-    pub(super) fn dependency_guard(
-        &mut self,
-        guard: &DependencyGuard,
-    ) -> Result<InterfaceDependencyGuard, PackageInterfaceExportError> {
-        match guard {
-            DependencyGuard::NullablePresent(subject) => Ok(
-                InterfaceDependencyGuard::NullablePresent(self.dependency_subject(subject)?),
-            ),
-            DependencyGuard::ActiveUnionVariant { subject, variant } => {
-                Ok(InterfaceDependencyGuard::ActiveUnionVariant {
-                    subject: self.dependency_subject(subject)?,
-                    variant: self.symbol_reference((*variant).into())?,
-                })
-            }
-        }
-    }
-
-    pub(super) fn dependency_subject(
+    fn dependency_subject(
         &mut self,
         subject: &DependencySubject,
-    ) -> Result<InterfaceDependencySubject, PackageInterfaceExportError> {
-        let root = match subject.subject_root() {
-            DependencySubjectRoot::Receiver => InterfaceDependencySubjectRoot::Receiver,
-            DependencySubjectRoot::Parameter(ordinal) => {
-                InterfaceDependencySubjectRoot::Parameter(ordinal)
-            }
-            DependencySubjectRoot::Result => InterfaceDependencySubjectRoot::Result,
-            DependencySubjectRoot::EvaluationStorage => {
-                InterfaceDependencySubjectRoot::EvaluationStorage
-            }
-            DependencySubjectRoot::ScopedCapability(ordinal) => {
-                InterfaceDependencySubjectRoot::ScopedCapability(ordinal)
-            }
-            DependencySubjectRoot::ImplementationWitness(instance) => {
-                InterfaceDependencySubjectRoot::ImplementationWitness(
-                    self.implementation_instance_id(instance)?,
-                )
-            }
-            DependencySubjectRoot::ImplementationRequirement(requirement) => {
-                InterfaceDependencySubjectRoot::ImplementationRequirement(
-                    self.type_id(requirement.subject())?,
-                    self.trait_application_id(requirement.trait_application())?,
-                )
-            }
-            DependencySubjectRoot::ProductStatic(id) => {
-                InterfaceDependencySubjectRoot::ProductStatic(self.symbol_reference(id.into())?)
-            }
-            DependencySubjectRoot::ExactThreadStatic(id) => {
-                InterfaceDependencySubjectRoot::ExactThreadStatic(self.symbol_reference(id.into())?)
-            }
-            DependencySubjectRoot::StaticInstance(reference, duration) => {
-                let reference = self.values.static_reference(reference);
-
-                InterfaceDependencySubjectRoot::StaticInstance(self.captured_static_reference(&reference)?, duration)
-            }
-        };
-
-        let projections = subject
-            .projections()
-            .iter()
-            .map(|projection| self.dependency_projection(projection))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        Ok(InterfaceDependencySubject::new(root, projections))
+    ) -> Result<DependencySubject<InterfaceIds>, PackageInterfaceExportError> {
+        subject.map_ids(&mut ExportMap(self))
     }
 
     fn dependency_projection(
         &mut self,
         projection: &DependencyProjection,
-    ) -> Result<InterfaceDependencyProjection, PackageInterfaceExportError> {
-        match projection {
-            DependencyProjection::ProductField(field) => self
-                .symbol_reference((*field).into())
-                .map(InterfaceDependencyProjection::ProductField),
-            DependencyProjection::TupleElement(ordinal) => {
-                Ok(InterfaceDependencyProjection::TupleElement(*ordinal))
-            }
-            DependencyProjection::Element(term) => self
-                .constant_term_id(*term)
-                .map(InterfaceDependencyProjection::Element),
-            DependencyProjection::NullableValue => Ok(InterfaceDependencyProjection::NullableValue),
-            DependencyProjection::AnyElement => Ok(InterfaceDependencyProjection::AnyElement),
-            DependencyProjection::AddressTarget => Ok(InterfaceDependencyProjection::AddressTarget),
-            DependencyProjection::UnionPayloadField(field) => self
-                .symbol_reference((*field).into())
-                .map(InterfaceDependencyProjection::UnionPayloadField),
-            DependencyProjection::OwnedTarget => Ok(InterfaceDependencyProjection::OwnedTarget),
-            DependencyProjection::UninitPayload => Ok(InterfaceDependencyProjection::UninitPayload),
-        }
+    ) -> Result<DependencyProjection<InterfaceIds>, PackageInterfaceExportError> {
+        projection.map_ids(&mut ExportMap(self))
     }
 
     pub(in crate::compilation::export) fn substitution_id(
@@ -668,6 +466,88 @@ impl<'a> SemanticExporter<'a> {
         self.implementation_instance_ids.insert(id, exported);
 
         Ok(exported)
+    }
+}
+
+/// Exports the IDs a semantic value refers to, assigning portable indices on first use.
+struct ExportMap<'e, 'a>(&'e mut SemanticExporter<'a>);
+
+impl IdMap<SymbolIds, InterfaceIds> for ExportMap<'_, '_> {
+    type Error = PackageInterfaceExportError;
+
+    fn ty(&mut self, id: &TypeId) -> Result<InterfaceTypeId, Self::Error> {
+        self.0.type_id(*id)
+    }
+
+    fn constant_term(&mut self, id: &ConstantTermId) -> Result<InterfaceConstantTermId, Self::Error> {
+        self.0.constant_term_id(*id)
+    }
+
+    fn substitution(&mut self, id: &GenericSubstitutionId) -> Result<InterfaceGenericSubstitutionId, Self::Error> {
+        self.0.substitution_id(*id)
+    }
+
+    fn callable_instance(&mut self, id: &CallableInstanceId) -> Result<InterfaceCallableInstanceId, Self::Error> {
+        self.0.callable_instance_id(*id)
+    }
+
+    fn implementation_instance(
+        &mut self,
+        id: &ImplementationInstanceId,
+    ) -> Result<InterfaceImplementationInstanceId, Self::Error> {
+        self.0.implementation_instance_id(*id)
+    }
+
+    fn implementation_requirement(
+        &mut self,
+        id: &ImplementationRequirementKey,
+    ) -> Result<(InterfaceTypeId, InterfaceTraitApplicationId), Self::Error> {
+        Ok((self.0.type_id(id.subject())?, self.0.trait_application_id(id.trait_application())?))
+    }
+
+    fn static_declaration(&mut self, id: &StaticSymbolId) -> Result<InterfaceSymbolReference, Self::Error> {
+        self.0.symbol_reference((*id).into())
+    }
+
+    fn static_reference(&mut self, id: &StaticReferenceId) -> Result<InterfaceStaticReference, Self::Error> {
+        let reference = self.0.values.static_reference(*id);
+
+        self.0.captured_static_reference(&reference)
+    }
+
+    fn struct_field(&mut self, id: &StructFieldSymbolId) -> Result<InterfaceSymbolReference, Self::Error> {
+        self.0.symbol_reference((*id).into())
+    }
+
+    fn union_payload_field(&mut self, id: &UnionPayloadFieldSymbolId) -> Result<InterfaceSymbolReference, Self::Error> {
+        self.0.symbol_reference((*id).into())
+    }
+
+    fn union_variant(&mut self, id: &UnionVariantSymbolId) -> Result<InterfaceSymbolReference, Self::Error> {
+        self.0.symbol_reference((*id).into())
+    }
+
+    fn default_provider(&mut self, id: &DefaultValueProvider) -> Result<InterfaceSymbolReference, Self::Error> {
+        self.0.symbol_reference(id.symbol())
+    }
+
+    fn self_context(&mut self, id: &SelfTypeContext) -> Result<InterfaceSymbolReference, Self::Error> {
+        self.0.symbol_reference(id.symbol())
+    }
+
+    /// Assigns portable indices in structural order, so they do not depend on source allocation.
+    fn set<T: SemanticValue<SymbolIds>>(
+        &mut self,
+        items: &[T],
+    ) -> Result<Arc<[T::Mapped<InterfaceIds>]>, Self::Error> {
+        let mapped = self
+            .0
+            .dependency_order(items, |encoder, item| encoder.value(item))?
+            .into_iter()
+            .map(|item| item.map_ids(self))
+            .collect::<Result<Vec<_>, _>>()?;
+
+        Ok(sorted_unique_shared_slice(mapped))
     }
 }
 

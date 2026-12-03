@@ -219,8 +219,11 @@ pub use value::{
     GenericSubstitutionId, GenericSubstitutionShapeError, GuardedDependencyRequirement,
     ImplementationInstanceData, ImplementationInstanceId, IntegerConstant, IntegerSign,
     LifecycleObligationKind, NumericTruncation, PredicateInstanceData, RealConstantBits,
-    SelfTypeContext, SemanticValueKind, SemanticValueStore, SemanticValueStoreCreateError,
+    IdMap, SelfTypeContext, SemanticDecoder, SemanticFamily, SemanticId, SemanticIds, SemanticValue, SemanticValueKind,
+    SemanticValueStore, SemanticValueStoreCreateError, SemanticVisitor, SymbolIds,
     SemanticValueStoreError, SemanticValueStoreId, TargetSizedIntegerType, TraitApplicationData,
     StaticReferenceId, TraitApplicationId, TypeData, TypeId,
 };
 pub use version::PackageVersion;
+
+pub use bray_symbols_derive::SemanticValue;

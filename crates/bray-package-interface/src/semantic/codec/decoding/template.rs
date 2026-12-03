@@ -181,13 +181,7 @@ pub(super) fn decode_template(
     let capabilities = read_symbol_references(reader, limits, context)?;
     let trusted_obligations = read_symbol_references(reader, limits, context)?;
     let execution_requirements = read_symbol_references(reader, limits, context)?;
-    let lifecycle_count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-
-    let mut lifecycle_obligations = context.allocate_items(reader, lifecycle_count)?;
-
-    for _ in 0..lifecycle_count {
-        lifecycle_obligations.push(decode_tag(read_u32(reader)?)?);
-    }
+    let lifecycle_obligations = super::super::traversal::decode_values(reader, limits, context)?;
 
     let dependency_contract = InterfaceDependencyContractId::new(read_u32(reader)?);
     let result_dependencies = InterfaceDependencyContractId::new(read_u32(reader)?);
@@ -433,16 +427,16 @@ fn decode_operation(
             right: CheckedTemplateNodeId::new(read_u32(reader)?),
         }),
         14 => Ok(InterfaceCheckedTemplateOperation::Borrow {
-            kind: decode_tag(read_u32(reader)?)?,
+            kind: super::super::traversal::decode_value(reader, limits, context)?,
             operand: CheckedTemplateNodeId::new(read_u32(reader)?),
         }),
         15 => Ok(InterfaceCheckedTemplateOperation::Index {
-            call: decode_index_call(reader, context)?,
+            call: decode_index_call(reader, limits, context)?,
             subject: CheckedTemplateNodeId::new(read_u32(reader)?),
             index: CheckedTemplateNodeId::new(read_u32(reader)?),
         }),
         16 => Ok(InterfaceCheckedTemplateOperation::Slice {
-            call: decode_index_call(reader, context)?,
+            call: decode_index_call(reader, limits, context)?,
             subject: CheckedTemplateNodeId::new(read_u32(reader)?),
             lower: read_optional_u32(reader)?.map(CheckedTemplateNodeId::new),
             upper: read_optional_u32(reader)?.map(CheckedTemplateNodeId::new),
@@ -650,6 +644,7 @@ fn decode_template_dispatch(
 
 fn decode_index_call(
     reader: &mut WireReader<'_>,
+    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<
     Option<std::sync::Arc<crate::InterfaceCheckedTemplateIndexCall>>,
@@ -662,7 +657,7 @@ fn decode_index_call(
         1 => {
             let callable = decode_template_reference(reader, context)?;
             let substitution = crate::InterfaceGenericSubstitutionId::new(read_u32(reader)?);
-            let borrow_kind = decode_tag(read_u32(reader)?)?;
+            let borrow_kind = super::super::traversal::decode_value(reader, limits, context)?;
             let present = read_u32(reader)?;
 
             let dispatch = decode_template_dispatch(reader, context, present)?;
@@ -685,6 +680,7 @@ fn decode_index_call(
 
 #[cfg(test)]
 mod tests {
+    use bray_symbols::{DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot};
     use bray_bound_tree::{
         CheckedTemplateInputId, CheckedTemplateKind, CheckedTemplateNodeId,
         CheckedTemplateOperation, CheckedTemplateShortCircuitKind, CheckedTemplateTemporaryId,
@@ -1816,12 +1812,12 @@ mod tests {
             .with_values(
                 [
                     InterfaceDependencyContract::new([]),
-                    InterfaceDependencyContract::new([crate::InterfaceDependencyRequirement::new(
-                        crate::InterfaceDependencySubject::new(
-                            crate::InterfaceDependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
+                    InterfaceDependencyContract::new([DependencyRequirement::direct(
+                        DependencySubject::new(
+                            DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
                             [],
                         ),
-                        crate::InterfaceDependencyRequirementKind::StorageAlive,
+                        DependencyRequirementKind::StorageAlive,
                     )]),
                 ],
                 [InterfaceType::TypeParameter(generic_type.clone())],

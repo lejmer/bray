@@ -280,6 +280,7 @@ fn optional_section<'bytes>(
 
 #[cfg(test)]
 mod tests {
+    use bray_symbols::{DependencyProjection, DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot};
     use bray_symbols::{DependencyMutationKind, DependencyStorageEffect};
     use bray_bound_tree::CheckedTemplateKind;
     use bray_runtime_interface::{
@@ -299,9 +300,7 @@ mod tests {
     use crate::test_support::{local_by_kind, package_interface_export_bundle};
     use crate::{
         InterfaceCallableParameterDefault, InterfaceCallableSignature,
-        InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceDependencyContract,
-        InterfaceDependencyRequirement, InterfaceDependencyRequirementKind,
-        InterfaceDependencySubject, InterfaceDependencySubjectRoot, InterfaceGenericDeclaration,
+        InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceDependencyContract, InterfaceGenericDeclaration,
         InterfaceGenericSubstitutionId, InterfaceMalformedCause, InterfacePredicateDefinitionState,
         InterfacePredicateDefinition, InterfaceRuntimeRequirement, InterfaceSectionTag,
         InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceStorageMember,
@@ -926,8 +925,8 @@ mod tests {
 
         types.push(InterfaceType::Tuple([InterfaceTypeId::new(0); 3].into()));
 
-        let subject = InterfaceDependencySubject::new(
-            InterfaceDependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
+        let subject = DependencySubject::new(
+            DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
             [],
         );
 
@@ -939,19 +938,19 @@ mod tests {
 
         terms.push(crate::InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(143)));
 
-        let result_element = InterfaceDependencySubject::new(
-            InterfaceDependencySubjectRoot::Result,
-            [crate::InterfaceDependencyProjection::Element(selected_term)],
+        let result_element = DependencySubject::new(
+            DependencySubjectRoot::Result,
+            [DependencyProjection::Element(selected_term)],
         );
 
-        let source = |ordinal| InterfaceDependencySubject::new(
-            InterfaceDependencySubjectRoot::Parameter(SymbolOrdinal::new(ordinal)), [],
+        let source = |ordinal| DependencySubject::new(
+            DependencySubjectRoot::Parameter(SymbolOrdinal::new(ordinal)), [],
         );
 
-        let empty = InterfaceDependencySubject::new(InterfaceDependencySubjectRoot::Receiver, []);
+        let empty = DependencySubject::new(DependencySubjectRoot::Receiver, []);
 
-        let incomplete = InterfaceDependencySubject::new(
-            InterfaceDependencySubjectRoot::Parameter(SymbolOrdinal::new(2)), [],
+        let incomplete = DependencySubject::new(
+            DependencySubjectRoot::Parameter(SymbolOrdinal::new(2)), [],
         );
 
         let path = bray_symbols::DependencyStoredValuePath::new;
@@ -1022,7 +1021,7 @@ mod tests {
         assert_eq!(value.sources(), &[path(source(0), 0), path(source(0), 1)]);
         assert_eq!(value.destination().dereferences(), 1);
 
-        let [crate::InterfaceDependencyProjection::Element(remapped)] = value.destination().subject().projections.as_ref() else {
+        let [DependencyProjection::Element(remapped)] = value.destination().subject().projections() else {
             panic!("stored destination keeps its element projection");
         };
 
@@ -1060,12 +1059,12 @@ mod tests {
         let base = bundle.semantics();
 
         let dependency_contract =
-            InterfaceDependencyContract::new([InterfaceDependencyRequirement::new(
-                InterfaceDependencySubject::new(
-                    InterfaceDependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
+            InterfaceDependencyContract::new([DependencyRequirement::direct(
+                DependencySubject::new(
+                    DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
                     [],
                 ),
-                InterfaceDependencyRequirementKind::StorageInitialized,
+                DependencyRequirementKind::StorageInitialized,
             )]);
 
         let semantics = base.clone().with_values(

@@ -14,6 +14,7 @@ bray-compiler-known = { path = "../bray-compiler-known" }
 bray-declarations = { path = "../bray-declarations" }
 bray-diagnostics = { path = "../bray-diagnostics" }
 bray-source = { path = "../bray-source" }
+bray-symbols-derive = { path = "../bray-symbols-derive" }
 bray-syntax = { path = "../bray-syntax" }
 bray-target = { path = "../bray-target" }
 # The interning index hashes by the content digest each value ID already carries.

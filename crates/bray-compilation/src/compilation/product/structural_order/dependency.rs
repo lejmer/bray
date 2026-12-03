@@ -1,22 +1,22 @@
-use super::encoding::OrderKey;
-use super::{
-    encoding::{sequence, term},
-    values::OrderEncoder,
-};
+use super::encoding::{OrderKey, sequence};
+use super::values::OrderEncoder;
 use crate::compilation::CodegenPreparationError;
 use bray_symbols::{
-    DependencyGuard, DependencyProjection, DependencyRequirement, DependencyRequirementKind,
-    DependencySubject, DependencySubjectRoot,
+    CallableInstanceId, ConstantTermId, DefaultValueProvider, GenericSubstitutionId,
+    ImplementationInstanceId, ImplementationRequirementKey, SelfTypeContext, SemanticValue,
+    SemanticVisitor, StaticReferenceId, StaticSymbolId, StructFieldSymbolId, SymbolIds, TypeId,
+    UnionPayloadFieldSymbolId, UnionVariantSymbolId,
 };
 
 impl OrderEncoder<'_, '_> {
-    pub(super) fn dependencies(
+    /// Orders a set of semantic values by structure, independent of ID allocation.
+    pub(super) fn value_set<T: SemanticValue<SymbolIds>>(
         &self,
-        requirements: &[DependencyRequirement],
+        values: &[T],
     ) -> Result<OrderKey, CodegenPreparationError> {
-        let mut keys = requirements
+        let mut keys = values
             .iter()
-            .map(|requirement| self.dependency(requirement))
+            .map(|value| self.value(value))
             .collect::<Result<Vec<_>, _>>()?;
 
         keys.sort_unstable();
@@ -24,237 +24,122 @@ impl OrderEncoder<'_, '_> {
         Ok(sequence(keys))
     }
 
-    fn dependency(
-        &self,
-        requirement: &DependencyRequirement,
-    ) -> Result<OrderKey, CodegenPreparationError> {
-        Ok(match requirement {
-            DependencyRequirement::CleanupDependencies { ty, requirements } => term(
-                "cleanup_dependencies",
-                [self.ty(*ty)?, self.dependencies(requirements)?],
-            ),
-            DependencyRequirement::SynchronousCleanup(ty) => {
-                term("synchronous_cleanup", [self.ty(*ty)?])
-            }
-            DependencyRequirement::SynchronousInputCleanup { subject, ty } => {
-                term("synchronous_input_cleanup", [self.subject(subject)?, self.ty(*ty)?])
-            }
-            DependencyRequirement::FinalizerBodyCleanup(ty) => {
-                term("finalizer_body_cleanup", [self.ty(*ty)?])
-            }
-            DependencyRequirement::DefaultCleanup {
-                provider,
-                substitution,
-                contextual_self,
-            } => term(
-                "default_cleanup",
-                [
-                    self.symbol(provider.symbol())?,
-                    self.substitution(*substitution)?,
-                    sequence(
-                        contextual_self
-                            .map(|(context, subject)| {
-                                Ok::<_, CodegenPreparationError>(term(
-                                    "contextual_self",
-                                    [self.symbol(context.symbol())?, self.ty(subject)?],
-                                ))
-                            })
-                            .transpose()?,
-                    ),
-                ],
-            ),
-            DependencyRequirement::Variable { depth, ordinal } => term(
-                "variable",
-                [
-                    depth.to_be_bytes().to_vec().into(),
-                    ordinal.raw().to_be_bytes().to_vec().into(),
-                ],
-            ),
-            DependencyRequirement::FixedPoint {
-                definitions,
-                result,
-            } => term(
-                "fixed_point",
-                [
-                    sequence(
-                        definitions
-                            .iter()
-                            .map(|set| self.dependencies(set))
-                            .collect::<Result<Vec<_>, _>>()?,
-                    ),
-                    self.dependencies(result)?,
-                ],
-            ),
-            DependencyRequirement::ResultCall {
-                output,
-                callable,
-                requirement,
-                inputs,
-            } => {
-                let values = self.compilation.semantic_value_store()?;
-                let callable = values.callable_instance_data(*callable);
+    fn value<T: SemanticValue<SymbolIds>>(&self, value: &T) -> Result<OrderKey, CodegenPreparationError> {
+        let mut key = OrderKeyBuilder { encoder: self, parts: Vec::new() };
 
-                let requirement = requirement
-                    .as_ref()
-                    .map(|requirement| {
-                        Ok::<_, CodegenPreparationError>(sequence([
-                            self.ty(requirement.subject())?,
-                            self.trait_application(requirement.trait_application())?,
-                        ]))
-                    })
-                    .transpose()?;
+        value.visit(&mut key)?;
 
-                let inputs = inputs
-                    .iter()
-                    .map(|input| {
-                        Ok(sequence([
-                            self.subject(&DependencySubject::root(input.root()))?,
-                            self.dependencies(input.values())?,
-                            self.dependencies(input.storage())?,
-                        ]))
-                    })
-                    .collect::<Result<Vec<_>, CodegenPreparationError>>()?;
-
-                term(
-                    "result_call",
-                    [
-                        term(
-                            match output {
-                                bray_symbols::DependencyCallOutput::Value => "value",
-                                bray_symbols::DependencyCallOutput::CompletionReport => {
-                                    "completion_report"
-                                }
-                                bray_symbols::DependencyCallOutput::AbnormalReport => {
-                                    "abnormal_report"
-                                }
-                                bray_symbols::DependencyCallOutput::SynchronousCleanup => {
-                                    "synchronous_cleanup"
-                                }
-                            },
-                            [],
-                        ),
-                        self.symbol(callable.definition().symbol())?,
-                        self.substitution(callable.substitution())?,
-                        sequence(requirement),
-                        sequence(inputs),
-                    ],
-                )
-            }
-            DependencyRequirement::Direct { subject, kind } => {
-                term("direct", [self.subject(subject)?, requirement_kind(*kind)])
-            }
-            DependencyRequirement::Guarded(guarded) => {
-                let guard = match guarded.guard() {
-                    DependencyGuard::NullablePresent(subject) => {
-                        term("nullable_present", [self.subject(subject)?])
-                    }
-                    DependencyGuard::ActiveUnionVariant { subject, variant } => term(
-                        "active_union_variant",
-                        [self.subject(subject)?, self.symbol((*variant).into())?],
-                    ),
-                };
-
-                term(
-                    "guarded",
-                    [guard, self.dependencies(guarded.requirements())?],
-                )
-            }
-        })
-    }
-
-    fn subject(&self, subject: &DependencySubject) -> Result<OrderKey, CodegenPreparationError> {
-        let root = match subject.subject_root() {
-            DependencySubjectRoot::Receiver => term("receiver", []),
-            DependencySubjectRoot::Result => term("result", []),
-            DependencySubjectRoot::EvaluationStorage => term("evaluation_storage", []),
-            DependencySubjectRoot::Parameter(ordinal) => {
-                term("parameter", [ordinal.raw().to_be_bytes().to_vec().into()])
-            }
-            DependencySubjectRoot::ScopedCapability(ordinal) => term(
-                "scoped_capability",
-                [ordinal.raw().to_be_bytes().to_vec().into()],
-            ),
-            DependencySubjectRoot::ImplementationWitness(id) => {
-                term("implementation_witness", [self.implementation(id)?])
-            }
-            DependencySubjectRoot::ImplementationRequirement(requirement) => term(
-                "implementation_requirement",
-                [
-                    self.ty(requirement.subject())?,
-                    self.trait_application(requirement.trait_application())?,
-                ],
-            ),
-            DependencySubjectRoot::ProductStatic(id) => {
-                term("product_static", [self.symbol(id.into())?])
-            }
-            DependencySubjectRoot::ExactThreadStatic(id) => {
-                term("exact_thread_static", [self.symbol(id.into())?])
-            }
-            DependencySubjectRoot::StaticInstance(reference, duration) => {
-                let reference = self.compilation.semantic_value_store()?.static_reference(reference);
-
-                let witnesses = reference.selected_witnesses().iter().map(|witness| self.implementation(*witness))
-                    .collect::<Result<Vec<_>, _>>()?;
-
-                term(match duration {
-                    bray_symbols::StaticStorageDuration::Product => "selected_product_static",
-                    bray_symbols::StaticStorageDuration::ExactThread => "selected_thread_static",
-                }, [
-                    self.symbol(reference.template().declaration().into())?,
-                    self.substitution(reference.substitution())?,
-                    reference.target().as_str().as_bytes().to_vec().into(),
-                    vec![u8::from(reference.closed_instance().is_some())].into(),
-                    super::encoding::sequence(witnesses),
-                ])
-            }
-        };
-
-        let projections = subject
-            .projections()
-            .iter()
-            .map(|projection| {
-                Ok(match projection {
-                    DependencyProjection::ProductField(id) => {
-                        term("product_field", [self.symbol((*id).into())?])
-                    }
-                    DependencyProjection::TupleElement(ordinal) => term(
-                        "tuple_element",
-                        [ordinal.raw().to_be_bytes().to_vec().into()],
-                    ),
-                    DependencyProjection::Element(index) => {
-                        term("element", [self.constant(*index)?])
-                    }
-                    DependencyProjection::NullableValue => term("nullable_value", []),
-                    DependencyProjection::AnyElement => term("any_element", []),
-                    DependencyProjection::AddressTarget => term("address_target", []),
-                    DependencyProjection::UnionPayloadField(id) => {
-                        term("union_payload_field", [self.symbol((*id).into())?])
-                    }
-                    DependencyProjection::OwnedTarget => term("owned_target", []),
-                    DependencyProjection::UninitPayload => term("uninit_payload", []),
-                })
-            })
-            .collect::<Result<Vec<_>, CodegenPreparationError>>()?;
-
-        Ok(sequence([root, sequence(projections)]))
+        Ok(sequence(key.parts))
     }
 }
 
-fn requirement_kind(kind: DependencyRequirementKind) -> OrderKey {
-    match kind {
-        DependencyRequirementKind::StorageAlive => term("storage_alive", []),
-        DependencyRequirementKind::ValueDependencies => term("value_dependencies", []),
-        DependencyRequirementKind::StorageInitialized => term("storage_initialized", []),
-        DependencyRequirementKind::BorrowCapabilityActive(kind) => term(
-            "borrow_capability_active",
-            [kind.as_str().as_bytes().to_vec().into()],
-        ),
-        DependencyRequirementKind::ExclusiveMutationAuthority => {
-            term("exclusive_mutation_authority", [])
-        }
-        DependencyRequirementKind::ScopedCapabilityLive => term("scoped_capability_live", []),
-        DependencyRequirementKind::LifecycleObligation(kind) => {
-            term("lifecycle_obligation", [super::callable::lifecycle(kind)])
-        }
+/// Collects the self-delimiting keys of one value's traversal.
+struct OrderKeyBuilder<'a, 'context, 'compilation> {
+    encoder: &'a OrderEncoder<'context, 'compilation>,
+    parts: Vec<OrderKey>,
+}
+
+impl OrderKeyBuilder<'_, '_, '_> {
+    fn push(&mut self, key: Result<OrderKey, CodegenPreparationError>) -> Result<(), CodegenPreparationError> {
+        self.parts.push(key?);
+
+        Ok(())
+    }
+
+    fn word_key(value: u64) -> OrderKey {
+        value.to_be_bytes().to_vec().into()
+    }
+}
+
+impl SemanticVisitor<SymbolIds> for OrderKeyBuilder<'_, '_, '_> {
+    type Error = CodegenPreparationError;
+
+    fn variant(&mut self, index: u32) -> Result<(), CodegenPreparationError> {
+        self.word(index)
+    }
+
+    fn word(&mut self, value: u32) -> Result<(), CodegenPreparationError> {
+        self.push(Ok(Self::word_key(value.into())))
+    }
+
+    fn count(&mut self, count: usize) -> Result<(), CodegenPreparationError> {
+        self.push(Ok(Self::word_key(u64::try_from(count).expect("sequence lengths fit u64"))))
+    }
+
+    fn ty(&mut self, id: &TypeId) -> Result<(), CodegenPreparationError> {
+        self.push(self.encoder.ty(*id))
+    }
+
+    fn constant_term(&mut self, id: &ConstantTermId) -> Result<(), CodegenPreparationError> {
+        self.push(self.encoder.constant(*id))
+    }
+
+    fn substitution(&mut self, id: &GenericSubstitutionId) -> Result<(), CodegenPreparationError> {
+        self.push(self.encoder.substitution(*id))
+    }
+
+    fn callable_instance(&mut self, id: &CallableInstanceId) -> Result<(), CodegenPreparationError> {
+        let callable = self.encoder.compilation.semantic_value_store()?.callable_instance_data(*id);
+
+        self.push(Ok(sequence([
+            self.encoder.symbol(callable.definition().symbol())?,
+            self.encoder.substitution(callable.substitution())?,
+        ])))
+    }
+
+    fn implementation_instance(&mut self, id: &ImplementationInstanceId) -> Result<(), CodegenPreparationError> {
+        self.push(self.encoder.implementation(*id))
+    }
+
+    fn implementation_requirement(&mut self, id: &ImplementationRequirementKey) -> Result<(), CodegenPreparationError> {
+        self.push(self.encoder.ty(id.subject()))?;
+
+        self.push(self.encoder.trait_application(id.trait_application()))
+    }
+
+    fn static_declaration(&mut self, id: &StaticSymbolId) -> Result<(), CodegenPreparationError> {
+        self.push(self.encoder.symbol((*id).into()))
+    }
+
+    fn static_reference(&mut self, id: &StaticReferenceId) -> Result<(), CodegenPreparationError> {
+        let reference = self.encoder.compilation.semantic_value_store()?.static_reference(*id);
+
+        let witnesses = reference
+            .selected_witnesses()
+            .iter()
+            .map(|witness| self.encoder.implementation(*witness))
+            .collect::<Result<Vec<_>, _>>()?;
+
+        self.push(Ok(sequence([
+            self.encoder.symbol(reference.template().declaration().into())?,
+            self.encoder.substitution(reference.substitution())?,
+            reference.target().as_str().as_bytes().to_vec().into(),
+            vec![u8::from(reference.closed_instance().is_some())].into(),
+            sequence(witnesses),
+        ])))
+    }
+
+    fn struct_field(&mut self, id: &StructFieldSymbolId) -> Result<(), CodegenPreparationError> {
+        self.push(self.encoder.symbol((*id).into()))
+    }
+
+    fn union_payload_field(&mut self, id: &UnionPayloadFieldSymbolId) -> Result<(), CodegenPreparationError> {
+        self.push(self.encoder.symbol((*id).into()))
+    }
+
+    fn union_variant(&mut self, id: &UnionVariantSymbolId) -> Result<(), CodegenPreparationError> {
+        self.push(self.encoder.symbol((*id).into()))
+    }
+
+    fn default_provider(&mut self, id: &DefaultValueProvider) -> Result<(), CodegenPreparationError> {
+        self.push(self.encoder.symbol(id.symbol()))
+    }
+
+    fn self_context(&mut self, id: &SelfTypeContext) -> Result<(), CodegenPreparationError> {
+        self.push(self.encoder.symbol(id.symbol()))
+    }
+
+    fn set<T: SemanticValue<SymbolIds>>(&mut self, items: &[T]) -> Result<(), CodegenPreparationError> {
+        self.push(self.encoder.value_set(items))
     }
 }

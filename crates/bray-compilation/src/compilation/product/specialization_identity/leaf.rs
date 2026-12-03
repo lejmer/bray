@@ -3,7 +3,7 @@ use std::hash::Hasher;
 use bray_symbols::{
     CallableAbi, CallableConstness, CallableParameterMode, CallablePosition, CallableTrust,
     ConstantBinaryOperation, ConstantUnaryOperation, CurrentRunCancellation,
-    DependencyRequirementKind, IntegerConstant, IntegerSign, LifecycleObligationKind,
+    IntegerConstant, IntegerSign, LifecycleObligationKind,
     RealConstantBits, SymbolOrdinal, TargetSizedIntegerType,
 };
 
@@ -32,30 +32,6 @@ impl StructuralValueEncoder<'_, '_> {
             RealConstantBits::Binary128(bits) => {
                 self.tag(3);
                 self.digest.write(&bits);
-            }
-        }
-    }
-
-    pub(super) fn dependency_requirement_kind(&mut self, kind: DependencyRequirementKind) {
-        match kind {
-            DependencyRequirementKind::StorageAlive => self.tag(0),
-            DependencyRequirementKind::ValueDependencies => self.tag(6),
-            DependencyRequirementKind::StorageInitialized => self.tag(1),
-            DependencyRequirementKind::BorrowCapabilityActive(kind) => {
-                self.tag(2);
-
-                self.tag(match kind {
-                    bray_symbols::BorrowKind::Shared => 0,
-                    bray_symbols::BorrowKind::Mutable => 1,
-                });
-            }
-            DependencyRequirementKind::ExclusiveMutationAuthority => {
-                self.tag(3);
-            }
-            DependencyRequirementKind::ScopedCapabilityLive => self.tag(4),
-            DependencyRequirementKind::LifecycleObligation(obligation) => {
-                self.tag(5);
-                self.lifecycle_obligation(obligation);
             }
         }
     }

@@ -153,7 +153,7 @@ impl OrderEncoder<'_, '_> {
                 )?,
                 sequence(lifecycle),
                 sequence(cleanup),
-                self.dependencies(dependencies.requirements())?,
+                self.value_set(dependencies.requirements())?,
                 vec![u8::from(
                     phase.current_run_cancellation() == CurrentRunCancellation::MayEnter,
                 )]
