@@ -188,8 +188,10 @@ impl StorageInitialization {
         });
     }
 
-    /// Records a transfer out of this place.
+    /// Records a transfer out of this place. Storage that no path created has no value to transfer.
     pub fn record_move(&mut self, path: StoragePath, origin: BoundExpressionId, ty: TypeId, definite: bool) {
+        if !self.is_live(path.root) { return; }
+
         let exact = definite && path.is_exact();
 
         self.update(path, |states| {
@@ -203,6 +205,8 @@ impl StorageInitialization {
 
     /// Records that a checked transfer took the whole value.
     pub fn move_whole(&mut self, root: StorageIdentityId) {
+        if !self.is_live(root) { return; }
+
         self.update(StoragePath::root(root), |states| {
             *states = PlaceStates { moved: Some(StorageMoves::new()), ..Default::default() };
         });
@@ -210,6 +214,8 @@ impl StorageInitialization {
 
     /// Records that this payload is inactive. An earlier move still explains the missing value.
     pub fn mark_no_payload(&mut self, path: StoragePath) {
+        if !self.is_live(path.root) { return; }
+
         self.update(path, |states| {
             if !states.is_absent() {
                 *states = PlaceStates { no_payload: true, moved: states.moved.take(), ..Default::default() };
@@ -223,19 +229,6 @@ impl StorageInitialization {
 
         for path in invalidated {
             self.update(path, PlaceStates::may_hold);
-        }
-    }
-
-    /// Forgets the recorded moves that the predicate rejects.
-    pub fn retain_moves(&mut self, retain: impl Fn(&StoragePath) -> bool) {
-        let ended = self.moves(None).filter(|(path, _)| !retain(path)).map(|(path, _)| path.clone()).collect::<Vec<_>>();
-
-        for path in ended {
-            if path.projections.is_empty() {
-                self.remove(path.root);
-            } else {
-                self.update(path, |states| *states = PlaceStates::HELD);
-            }
         }
     }
 

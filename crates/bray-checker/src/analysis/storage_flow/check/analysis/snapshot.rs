@@ -623,6 +623,7 @@ mod tests {
         left.reachable = true;
 
         left.initialization.create(identity);
+        left.initialization.create(moved_identity);
         left.initialization.move_whole(moved_identity);
 
         left.memory.fresh(
@@ -639,6 +640,7 @@ mod tests {
         right.reachable = true;
         right.recovered = true;
 
+        right.initialization.create(identity);
         right.initialization.create(moved_identity);
         right.initialization.move_whole(identity);
 

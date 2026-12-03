@@ -721,6 +721,49 @@ fn storage_flow_rejects_use_after_move() {
 }
 
 #[test]
+fn a_value_moved_out_through_a_loan_stays_moved_after_the_loan_ends() {
+    let compilation = compilation(
+        r#"
+            module app;
+
+            struct Cell
+            {
+                mut value: u32;
+            }
+
+            struct Holder
+            {
+                mut cell: &mut Cell;
+            }
+
+            func store(pos cell: &mut Cell)
+            {
+                cell.value = 3;
+            }
+
+            func main()
+            {
+                let mut value: Cell = { value = 1 };
+                let mut holder: Holder = { cell = &mut value };
+
+                let access = &mut holder;
+                let taken = access.cell;
+
+                store(taken);
+                store(holder.cell);
+            }
+        "#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(
+        diagnostics.iter().any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingUseOfMovedStorage),
+        "{diagnostics:#?}"
+    );
+}
+
+#[test]
 fn storage_flow_rejects_moving_a_value_through_a_shared_borrow() {
     let compilation = custom_index_storage_compilation(
         r#"func exercise(pos values: Values)

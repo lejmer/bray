@@ -341,11 +341,6 @@ impl StorageFlowState {
 
         self.definitely_active_borrows
             .retain(|borrow| !ended.contains(borrow));
-
-        self.initialization.retain_moves(|path| {
-            path.access_id(storage).and_then(|access| storage.access(access))
-                .is_none_or(|access| access.root().borrow_capability().is_none_or(|borrow| !ended.contains(&borrow)))
-        });
     }
 
     pub(in crate::analysis::storage_flow) fn invalidate_observed_absence(

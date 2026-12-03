@@ -163,8 +163,10 @@ fn fully_moved_storage_survives_only_when_every_incoming_path_moves_it() {
     let mut left = reachable_state();
     let mut moved = reachable_state();
 
-    left.initialization.move_whole(identity);
-    moved.initialization.move_whole(identity);
+    for state in [&mut left, &mut moved] {
+        state.initialization.create(identity);
+        state.initialization.move_whole(identity);
+    }
 
     assert!(!left.merge(&moved, None));
     assert!(left.initialization.is_fully_moved(identity));
@@ -188,6 +190,22 @@ fn complete_moves_end_definite_initialization() {
 
     assert!(state.initialization.is_fully_moved(identity));
     assert!(!state.initialization.is_initialized(identity));
+}
+
+#[test]
+fn storage_without_a_lifetime_stays_absent_after_a_move() {
+    let (identity, expressions) = storage_and_expressions(82);
+
+    let place = bray_bound_tree::StoragePath::root(identity);
+
+    let mut state = reachable_state();
+
+    state.initialization.move_whole(identity);
+    state.initialization.record_move(place.clone(), expressions[0], error_type(), true);
+    state.initialization.mark_no_payload(place);
+
+    assert!(!state.initialization.is_live(identity));
+    assert!(!state.initialization.is_fully_moved(identity));
 }
 
 #[test]
@@ -266,6 +284,8 @@ fn absence_provenance_survives_mutation_and_joins_conservatively() {
 
     let mut state = reachable_state();
 
+    state.initialization.create(moved.root);
+    state.initialization.create(observed.root);
     state.initialization.record_move(moved.clone(), expressions[0], error_type(), true);
     state.initialization.mark_no_payload(observed);
 
@@ -281,6 +301,7 @@ fn absence_provenance_survives_mutation_and_joins_conservatively() {
 
     let mut incoming = reachable_state();
 
+    incoming.initialization.create(moved.root);
     incoming.initialization.mark_no_payload(moved);
 
     assert!(state.merge(&incoming, None));
@@ -498,6 +519,7 @@ fn payload_absence_survives_contents_changes_but_not_discriminant_replacement() 
     ] {
         let mut state = reachable_state();
 
+        state.initialization.create(payload.root);
         state.initialization.mark_no_payload(payload.clone());
 
         let no_discriminants = BTreeMap::new();

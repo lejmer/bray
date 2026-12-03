@@ -1788,8 +1788,8 @@ fn original_entry_references_survive_slot_reassignment_without_proving_disjointn
 fn absent_payload_is_ignored_but_unknown_or_moved_payload_blocks_exact_identity() {
     let ([source, payload, _, _], _) = places();
 
-    let mut no_payload = bray_bound_tree::StorageInitialization::default();
-    let mut moved = bray_bound_tree::StorageInitialization::default();
+    let mut no_payload = bray_bound_tree::StorageInitialization::created([payload.root]);
+    let mut moved = no_payload.clone();
 
     no_payload.mark_no_payload(payload.clone());
     moved.move_whole(payload.root);
