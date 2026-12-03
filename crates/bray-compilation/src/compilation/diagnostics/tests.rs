@@ -547,7 +547,10 @@ func main()
 "#,
     );
 
-    assert!(compilation.check_diagnostics().has_errors());
+    bray_testing::assert_goal_state_diagnostic_kind(
+        compilation.check_diagnostics(),
+        DiagnosticKind::CheckingIncompatibleExpressionType,
+    );
 }
 
 #[test]
