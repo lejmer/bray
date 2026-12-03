@@ -425,6 +425,7 @@ const APPLICATIONS: &str = r#"
     func apply_any<T>(pos f: func(pos value: T), pos value: T) { f(value); }
     func apply_holder(pos f: func(pos holder: Holder), pos holder: Holder) { f(holder); }
     func apply_array(pos f: func(pos values: [Future<unit>; 2]), pos values: [Future<unit>; 2]) { f(values); }
+    func apply_n<const N: usize>(pos f: func(pos values: [Future<unit>; N]), pos values: [Future<unit>; N]) { f(values); }
 "#;
 
 /// Synchronous functions that end a future held in an enum payload or an array element.
@@ -433,6 +434,10 @@ const PAYLOADS: &str = r#"
     func drop_holder(pos holder: Holder) {}
     func drop_array(pos values: [Future<unit>; 2]) {}
     func swap_holder(pos mut holder: Holder, pos other: Future<unit>) { holder = Holder.Some(other); }
+    union Either { Left(pos value: Future<unit>); Right(pos value: Future<unit>); }
+    func drop_either(pos either: Either) {}
+    struct Outer { holder: Holder; }
+    func drop_outer(pos outer: Outer) {}
 "#;
 
 /// Synchronous functions that replace a part of an owned input before ending it.
@@ -477,6 +482,9 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
         "apply_array(drop_array, [holds(pending.start()), pause()]);",
         "swap_holder(Holder.Some(pause()), holds(pending.start()));",
         "swap_holder(Holder.Some(holds(pending.start())), pause());",
+        "apply_n<2>(drop_array, [holds(pending.start()), pause()]);",
+        "drop_either(Either.Right(holds(pending.start())));",
+        "drop_outer({ holder = Holder.Some(holds(pending.start())) });",
     ] {
         let source = format!(
             r#"
@@ -535,6 +543,12 @@ fn synchronous_input_future_cleanup_rejects_parts_that_may_hold_another_input() 
         func replace_holder(pos mut holder: Holder, pos other: Future<unit>, pos replace: bool)
         {
             if replace { holder = Holder.Some(other); }
+        }
+        "#,
+        r#"
+        func replace_at(pos mut values: [Future<unit>; 2], pos other: Future<unit>, pos index: usize)
+        {
+            values[index] = other;
         }
         "#,
     ] {
@@ -623,6 +637,9 @@ fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
         "apply_holder(drop_holder, Holder.Some(pause()));",
         "apply_array(drop_array, [pause(), pause()]);",
         "swap_holder(Holder.Some(pause()), pause());",
+        "drop_holder(Holder.Empty);",
+        "drop_either(Either.Right(pause()));",
+        "drop_outer({ holder = Holder.Some(pause()) });",
     ] {
         let source = format!(
             r#"

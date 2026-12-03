@@ -12,7 +12,7 @@ pub(super) enum CleanupExpansion {
     MovedPaths,
     DestructorReceiver,
     FullDisposal,
-    /// Every part stored inline, including the parts a destructor ends.
+    /// Every part stored inline, including the parts a destructor ends. A box is a leaf.
     Inputs,
 }
 
@@ -90,6 +90,8 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
         let mut destructor_owns_parts = false;
 
         let children = match data {
+            // A box's target is not stored inline, and a call cannot check it.
+            TypeData::OwnedIndirection { .. } if expansion == CleanupExpansion::Inputs => return Ok(true),
             TypeData::OwnedIndirection { storage, target } => {
                 let Some(borrow) = self.storage_call(*storage, *target, "StorageBorrowMut")? else {
                     return Ok(false);
@@ -474,20 +476,20 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
         let mut inputs = Vec::new();
 
         visit_cleanup_parts(request.semantic_values(), &parts, |reached, part, indices, _| {
-            if part.is_some_and(|part| part.release().is_some())
-                || !crate::dependency::call_checks_input(request, reached)
-            {
+            if !crate::dependency::call_checks_input(request, reached) {
                 return Ok::<_, std::convert::Infallible>(());
             }
 
             let mut indices = indices.iter().copied();
 
+            // An array that stays unexpanded, such as one of generic length, names any element.
             let path = part.into_iter().flat_map(|part| part.projections()).map(|projection| {
                 let component = match projection.projection() {
                     StorageCleanupProjectionKind::Component(component) => component,
-                    StorageCleanupProjectionKind::ArrayElements(_) => StorageProjection::ElementFromStart(indices.next()?),
-                    StorageCleanupProjectionKind::UnionPayloadElement { .. }
-                    | StorageCleanupProjectionKind::OwnedTarget(_) => return None,
+                    StorageCleanupProjectionKind::ArrayElements(_) => indices.next()
+                        .map_or(StorageProjection::AnyElement, StorageProjection::ElementFromStart),
+                    StorageCleanupProjectionKind::UnionPayloadElement { .. } => return None,
+                    StorageCleanupProjectionKind::OwnedTarget(_) => unreachable!("input parts stop at boxes"),
                 };
 
                 crate::storage::dependency_projection(request, component)
