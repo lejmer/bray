@@ -176,6 +176,10 @@ impl SemanticVisitor<InterfaceIds> for ReferenceCollector<'_, '_, '_> {
         Ok(())
     }
 
+    fn static_selection(&mut self, reference: &crate::InterfaceStaticReference) -> Result<(), Infallible> {
+        self.static_reference(reference)
+    }
+
     fn struct_field(&mut self, _id: &InterfaceSymbolReference) -> Result<(), Infallible> {
         Ok(())
     }
@@ -1392,126 +1396,13 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             },
         )?;
 
-        for requirement in contract.all_requirements() {
-            self.include_value(requirement);
-        }
+        self.include_values(&contract.requirements);
+        self.include_values(&contract.synchronous_cleanup);
+        self.include_values(&contract.captured_values);
+        self.include_values(&contract.effects);
 
-        for guard in contract.failure_outcomes.as_deref().into_iter().flatten().filter_map(|row| row.guard) {
-            self.enqueue(PendingRecord::ConstantTerm(guard.raw()));
-        }
-
-        let storage_rows = contract.captured_values.iter().map(|outcome| {
-            (outcome.references.as_ref(), outcome.stored_values.as_ref())
-        }).chain(contract.failure_outcomes.as_deref().into_iter().flatten().map(|outcome| {
-            (outcome.references.as_ref(), outcome.stored_values.as_ref())
-        }));
-
-        for stored in storage_rows.clone().flat_map(|(_, stored)| stored) {
-            self.include_value(stored.destination().subject());
-
-            for source in stored.sources() {
-                self.include_value(source.subject());
-            }
-        }
-
-        for relation in storage_rows.flat_map(|(references, _)| references) {
-            if let Some(entry) = relation.source_subject() {
-                self.include_value(entry);
-            }
-
-            self.include_value(relation.exit());
-            self.include_values(relation.target_projections());
-        }
-
-        for binding in &*contract.captured_values {
-            for payload in &*binding.report_payloads {
-                self.include_value(&payload.destination);
-            }
-
-            for payload in binding.inactive_payloads.iter() {
-                self.include_value(payload);
-            }
-
-            if let Some(guard) = binding.guard { self.enqueue(PendingRecord::ConstantTerm(guard.raw())); }
-        }
-
-        let values = contract.captured_values.iter().flat_map(|row| row.bindings.iter())
-            .chain(contract.failure_outcomes.as_deref().into_iter().flatten().flat_map(|row| row.writes.iter()));
-
-        for (destination, value) in values {
-            self.include_value(destination);
-
-            for input in value.terms() { self.enqueue(PendingRecord::ConstantTerm(input.raw())); }
-
-            for call in value.callees() {
-                self.enqueue(PendingRecord::CallableInstance(call.instance.raw()));
-                self.enqueue(PendingRecord::Type(call.signature.raw()));
-
-                if let Some(receiver) = call.receiver { self.enqueue(PendingRecord::Type(receiver.raw())); }
-
-                if let Some((ty, application)) = call.requirement {
-                    self.enqueue(PendingRecord::Type(ty.raw()));
-                    self.enqueue(PendingRecord::TraitApplication(application.raw()));
-                }
-
-                for w in call.dispatch.iter().chain(&*call.witnesses) { self.enqueue(PendingRecord::ImplementationInstance(w.raw())); }
-            }
-
-            for root in value.static_roots() {
-                let Ok(()) = ReferenceCollector(self).static_reference(root);
-            }
-
-            for projection in value.projections() {
-                self.include_value(projection);
-            }
-        }
-
-        for condition in contract.captured_values.iter().flat_map(|row| row.ownership.conditions()) {
-            self.enqueue(PendingRecord::ConstantTerm(condition.raw()));
-        }
-
-        for transfer in contract.captured_values.iter().flat_map(|row| row.ownership.transfers()) {
-            self.enqueue(PendingRecord::ConstantTerm(transfer.input().raw()));
-        }
-
-        for carrier in contract.captured_values.iter().flat_map(|row| row.carriers.iter()) {
-            self.enqueue(PendingRecord::ConstantTerm(carrier.guarantee().raw()));
-            self.include_values(carrier.path());
-
-            if let Some(support) = carrier.support() {
-                for owner in support.owners() { self.include_value(owner); }
-
-                for (address, owners) in support.addresses() {
-                    self.enqueue(PendingRecord::ConstantTerm(address.raw()));
-
-                    for owner in owners { self.include_value(owner); }
-                }
-            }
-        }
-
-        for effect in contract.effects.iter().chain(contract.cell_changes()) {
-
-            for ty in effect.referenced_types() {
-                self.enqueue(PendingRecord::Type(ty.raw()));
-            }
-
-            for subject in effect.subjects() {
-                self.include_value(subject);
-            }
-
-            for projections in effect.projection_paths() {
-                self.include_values(projections);
-            }
-
-            if let bray_symbols::DependencyStorageEffect::Invocation(invocation) = effect {
-                self.enqueue(PendingRecord::CallableInstance(invocation.callable.raw()));
-                self.enqueue(PendingRecord::Type(invocation.requirement.0.raw()));
-                self.enqueue(PendingRecord::TraitApplication(invocation.requirement.1.raw()));
-
-                for (root, _) in invocation.inputs.iter() {
-                    self.include_value(root);
-                }
-            }
+        if let Some(rows) = &contract.failure_outcomes {
+            self.include_values(rows);
         }
 
         self.records.dependency_contracts.insert(index, contract);
@@ -1528,5 +1419,4 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             self.include_value(value);
         }
     }
-
 }

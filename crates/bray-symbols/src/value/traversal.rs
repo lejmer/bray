@@ -32,6 +32,8 @@ pub trait SemanticIds: 'static + Copy + Debug + Eq + Hash + Ord + Send + Sync {
     type StaticDeclaration: SemanticId;
     /// One selected static specialization.
     type StaticReference: SemanticId;
+    /// A static specialization selected inside a captured value, open or closed.
+    type StaticSelection: SemanticId;
     /// A struct field declaration.
     type StructField: SemanticId;
     /// A union payload field declaration.
@@ -57,6 +59,7 @@ impl SemanticIds for SymbolIds {
     type ImplementationRequirement = crate::ImplementationRequirementKey;
     type StaticDeclaration = crate::StaticSymbolId;
     type StaticReference = crate::StaticReferenceId;
+    type StaticSelection = crate::StaticReferenceSelection;
     type StructField = crate::StructFieldSymbolId;
     type UnionPayloadField = crate::UnionPayloadFieldSymbolId;
     type UnionVariant = crate::UnionVariantSymbolId;
@@ -127,6 +130,8 @@ pub trait IdMap<I: SemanticIds, J: SemanticIds> {
     fn static_declaration(&mut self, id: &I::StaticDeclaration) -> Result<J::StaticDeclaration, Self::Error>;
     /// Maps a selected static reference.
     fn static_reference(&mut self, id: &I::StaticReference) -> Result<J::StaticReference, Self::Error>;
+    /// Maps a static selection inside a captured value.
+    fn static_selection(&mut self, id: &I::StaticSelection) -> Result<J::StaticSelection, Self::Error>;
     /// Maps a struct field.
     fn struct_field(&mut self, id: &I::StructField) -> Result<J::StructField, Self::Error>;
     /// Maps a union payload field.
@@ -174,6 +179,8 @@ pub trait SemanticVisitor<I: SemanticIds> {
     fn static_declaration(&mut self, id: &I::StaticDeclaration) -> Result<(), Self::Error>;
     /// Visits a selected static reference.
     fn static_reference(&mut self, id: &I::StaticReference) -> Result<(), Self::Error>;
+    /// Visits a static selection inside a captured value.
+    fn static_selection(&mut self, id: &I::StaticSelection) -> Result<(), Self::Error>;
     /// Visits a struct field.
     fn struct_field(&mut self, id: &I::StructField) -> Result<(), Self::Error>;
     /// Visits a union payload field.
@@ -229,6 +236,8 @@ pub trait SemanticDecoder<I: SemanticIds> {
     fn static_declaration(&mut self) -> Result<I::StaticDeclaration, Self::Error>;
     /// Reads a selected static reference.
     fn static_reference(&mut self) -> Result<I::StaticReference, Self::Error>;
+    /// Reads a static selection inside a captured value.
+    fn static_selection(&mut self) -> Result<I::StaticSelection, Self::Error>;
     /// Reads a struct field.
     fn struct_field(&mut self) -> Result<I::StructField, Self::Error>;
     /// Reads a union payload field.
@@ -259,6 +268,44 @@ impl<I: SemanticIds> SemanticValue<I> for u32 {
 
     fn decode<D: SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error> {
         decoder.word()
+    }
+}
+
+impl<I: SemanticIds, A: SemanticValue<I>, B: SemanticValue<I>> SemanticValue<I> for (A, B) {
+    type Mapped<J: SemanticIds> = (A::Mapped<J>, B::Mapped<J>);
+
+    fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(&self, map: &mut M) -> Result<Self::Mapped<J>, M::Error> {
+        Ok((self.0.map_ids(map)?, self.1.map_ids(map)?))
+    }
+
+    fn visit<V: SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error> {
+        self.0.visit(visitor)?;
+
+        self.1.visit(visitor)
+    }
+
+    fn decode<D: SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error> {
+        Ok((decoder.value()?, decoder.value()?))
+    }
+}
+
+impl<I: SemanticIds> SemanticValue<I> for bool {
+    type Mapped<J: SemanticIds> = Self;
+
+    fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(&self, _map: &mut M) -> Result<Self, M::Error> {
+        Ok(*self)
+    }
+
+    fn visit<V: SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error> {
+        visitor.word(u32::from(*self))
+    }
+
+    fn decode<D: SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error> {
+        match decoder.word()? {
+            0 => Ok(false),
+            1 => Ok(true),
+            _ => Err(decoder.invalid()),
+        }
     }
 }
 

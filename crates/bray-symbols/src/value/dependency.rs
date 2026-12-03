@@ -164,7 +164,9 @@ impl<I: SemanticIds> DependencySubject<I> {
 }
 
 /// A formal stored-value subtree and terminal borrow layers after its projections.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(instance(Subject = crate::DependencySubject<I>))]
+#[semantic(family = Dependency)]
 pub struct DependencyStoredValuePath<Subject = DependencySubject> {
     subject: Subject,
     dereferences: u32,
@@ -183,9 +185,12 @@ impl<Subject> DependencyStoredValuePath<Subject> {
 
 /// Possible input-derived values retained within one normal-output subtree.
 /// This describes physical dependencies, not equality or authority.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(instance(Subject = crate::DependencySubject<I>))]
+#[semantic(family = Dependency)]
 pub struct DependencyStoredValue<Subject = DependencySubject> {
     destination: DependencyStoredValuePath<Subject>,
+    #[semantic(set)]
     sources: Arc<[DependencyStoredValuePath<Subject>]>,
     complete: bool,
 }
@@ -543,32 +548,47 @@ impl<I: SemanticIds> DependencyRequirement<I> {
 }
 
 /// The representation of a checked reference at normal completion.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(family = Dependency)]
 pub enum DependencyReferenceKind {
     /// A language borrow that observes its referent.
+    #[semantic(tag = 1)]
     Borrow,
     /// A raw address whose value does not itself observe its referent.
+    #[semantic(tag = 2)]
     Address,
 }
 
 /// What a checked reference relation establishes about its input.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(family = Dependency)]
 pub enum DependencyReferenceProvenance {
     /// The output has the same address as the selected input.
+    #[semantic(tag = 1)]
     Exact,
     /// The output forwards one of the established input origins.
+    #[semantic(tag = 2)]
     Alternatives,
     /// The output may reach these input or allocation regions without forwarding address authority.
+    #[semantic(tag = 3)]
     InputRegions,
 }
 
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(instance(Subject = crate::DependencySubject<I>))]
+#[semantic(family = Dependency)]
 enum ReferenceSource<Subject> {
+    #[semantic(tag = 1)]
     Input(Subject),
+    #[semantic(tag = 2)]
     Independent,
+    #[semantic(tag = 3)]
     BackingRegion,
+    #[semantic(tag = 4)]
     Allocation(Subject),
+    #[semantic(tag = 5)]
     Empty,
+    #[semantic(tag = 6)]
     NoPayload,
 }
 
@@ -576,7 +596,9 @@ enum ReferenceSource<Subject> {
 /// An input can identify an address or bound its possible regions. Allocations
 /// retain producer identity and independence from pre-existing storage. Other
 /// independent origins establish no freshness. None grants access authority.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(instance(Subject = crate::DependencySubject<I>, Projection = crate::DependencyProjection<I>))]
+#[semantic(family = Dependency)]
 pub struct DependencyBorrowRelation<Subject = DependencySubject, Projection = DependencyProjection>
 {
     source: ReferenceSource<Subject>,
@@ -730,6 +752,29 @@ impl<Subject, Projection> DependencyBorrowRelation<Subject, Projection> {
         self.kind
     }
 
+    /// Whether the relation satisfies the invariants its constructors assert.
+    /// Decoded relations are checked here because decoding builds them field by field.
+    pub fn is_well_formed(&self) -> bool {
+        match &self.source {
+            ReferenceSource::Input(_) => true,
+            ReferenceSource::Allocation(_) => {
+                self.provenance != DependencyReferenceProvenance::Exact
+                    && self.kind == DependencyReferenceKind::Address
+                    && self.dereferences == 0
+            }
+            ReferenceSource::Independent | ReferenceSource::BackingRegion => {
+                self.provenance != DependencyReferenceProvenance::Exact
+                    && self.dereferences == 0
+                    && self.target_projections.is_empty()
+            }
+            ReferenceSource::Empty | ReferenceSource::NoPayload => {
+                self.provenance == DependencyReferenceProvenance::Alternatives
+                    && self.dereferences == 0
+                    && self.target_projections.is_empty()
+            }
+        }
+    }
+
     /// Returns the input origin. Allocations and other independent origins have no input.
     pub const fn entry(&self) -> Option<&Subject> {
         match &self.source {
@@ -751,40 +796,6 @@ impl<Subject, Projection> DependencyBorrowRelation<Subject, Projection> {
         match &self.source {
             ReferenceSource::Allocation(subject) | ReferenceSource::Input(subject) => Some(subject),
             ReferenceSource::Independent | ReferenceSource::BackingRegion | ReferenceSource::Empty | ReferenceSource::NoPayload => None,
-        }
-    }
-
-    /// Maps portable subjects and projections while retaining the complete origin contract.
-    pub fn remap<S, P>(&self, source: Option<S>, exit: S, projections: impl IntoIterator<Item = P>) -> DependencyBorrowRelation<S, P> {
-        let source = match &self.source {
-            ReferenceSource::Input(_) => ReferenceSource::Input(source.expect("mapped input origin retains its subject")),
-            ReferenceSource::Allocation(_) => ReferenceSource::Allocation(source.expect("mapped allocation origin retains its subject")),
-            ReferenceSource::Independent => {
-                assert!(source.is_none(), "independent origin has no source subject");
-
-                ReferenceSource::Independent
-            }
-            ReferenceSource::BackingRegion => {
-                assert!(source.is_none(), "an unresolved backing region has no source subject");
-
-                ReferenceSource::BackingRegion
-            }
-            ReferenceSource::Empty => {
-                assert!(source.is_none(), "empty reference has no source subject");
-
-                ReferenceSource::Empty
-            }
-            ReferenceSource::NoPayload => {
-                assert!(source.is_none(), "inactive slot has no source subject");
-
-                ReferenceSource::NoPayload
-            }
-        };
-
-        DependencyBorrowRelation {
-            source, exit, kind: self.kind,
-            target_projections: shared_slice(projections),
-            dereferences: self.dereferences, provenance: self.provenance,
         }
     }
 
@@ -1204,6 +1215,41 @@ mod tests {
         DependencyContractTemplateData, DependencyRequirement, DependencyRequirementKind,
         DependencySubject, DependencySubjectRoot,
     };
+
+    #[test]
+    fn borrow_relations_accept_only_constructible_origin_flags() {
+        use super::{DependencyBorrowRelation, DependencyReferenceKind as Kind, DependencyReferenceProvenance as Provenance, ReferenceSource};
+
+        let subject = || DependencySubject::root(DependencySubjectRoot::Result);
+
+        let relation = |source, kind, provenance, dereferences, projected: bool| DependencyBorrowRelation::<DependencySubject, super::DependencyProjection> {
+            source,
+            exit: subject(),
+            kind,
+            target_projections: if projected { [super::DependencyProjection::AnyElement].into() } else { [].into() },
+            dereferences,
+            provenance,
+        };
+
+        assert!(relation(ReferenceSource::Input(subject()), Kind::Borrow, Provenance::Exact, 2, true).is_well_formed());
+        assert!(relation(ReferenceSource::Allocation(subject()), Kind::Address, Provenance::InputRegions, 0, true).is_well_formed());
+        assert!(relation(ReferenceSource::Independent, Kind::Borrow, Provenance::InputRegions, 0, false).is_well_formed());
+        assert!(relation(ReferenceSource::Empty, Kind::Address, Provenance::Alternatives, 0, false).is_well_formed());
+
+        for invalid in [
+            relation(ReferenceSource::Allocation(subject()), Kind::Borrow, Provenance::Alternatives, 0, false),
+            relation(ReferenceSource::Allocation(subject()), Kind::Address, Provenance::Exact, 0, false),
+            relation(ReferenceSource::Allocation(subject()), Kind::Address, Provenance::Alternatives, 1, false),
+            relation(ReferenceSource::Independent, Kind::Borrow, Provenance::Exact, 0, false),
+            relation(ReferenceSource::BackingRegion, Kind::Borrow, Provenance::Alternatives, 1, false),
+            relation(ReferenceSource::BackingRegion, Kind::Borrow, Provenance::Alternatives, 0, true),
+            relation(ReferenceSource::Empty, Kind::Address, Provenance::InputRegions, 0, false),
+            relation(ReferenceSource::NoPayload, Kind::Borrow, Provenance::Exact, 0, false),
+            relation(ReferenceSource::NoPayload, Kind::Borrow, Provenance::Alternatives, 0, true),
+        ] {
+            assert!(!invalid.is_well_formed(), "{invalid:?}");
+        }
+    }
 
     #[test]
     fn output_mapping_preserves_absence_and_normalizes_every_owned_output() {

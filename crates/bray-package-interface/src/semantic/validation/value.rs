@@ -1,5 +1,5 @@
 use bray_symbols::{
-    DependencyCallOutput, DependencyProjection, DependencyRequirement, DependencySubject,
+    DependencyCallOutput, DependencyRequirement, DependencySubject,
     DependencySubjectRoot, SemanticValue, SemanticVisitor,
 };
 
@@ -74,31 +74,33 @@ impl InterfaceSemantics {
         }
 
         for contract in &*self.dependency_contracts {
-            self.validate_captured_value_graph(contract, symbol_count, dependency_count, limits)?;
+            for outcome in &*contract.captured_values {
+                self.validate_references(outcome, symbol_count, dependency_count)?;
+            }
+
+            for row in contract.failure_outcomes.as_deref().into_iter().flatten() {
+                self.validate_references(row, symbol_count, dependency_count)?;
+            }
+
+            for effect in &*contract.effects {
+                self.validate_references(effect, symbol_count, dependency_count)?;
+            }
+
+            self.validate_captured_value_graph(contract, limits)?;
             self.validate_failure_outcomes(contract)?;
 
-            if !is_strictly_sorted(&contract.requirements)
-                || !is_strictly_sorted(&contract.synchronous_cleanup)
-                || contract.captured_values.iter().flat_map(|row| row.report.iter())
-                    .any(|report| !is_strictly_sorted(report))
-            {
+            if !is_strictly_sorted(&contract.requirements) || !is_strictly_sorted(&contract.synchronous_cleanup) {
                 return Err(crate::semantic::codec::invalid_value(
                     crate::InterfaceValidationField::Constant,
                 ));
             }
 
             for outcome in &*contract.captured_values {
-                if !outcome.effects.windows(2).all(|pair| pair[0] < pair[1])
-                    || outcome.effects.iter().any(|effect| contract.effects.binary_search(effect).is_err())
-                {
+                if outcome.effects.iter().any(|effect| contract.effects.binary_search(effect).is_err()) {
                     return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency));
                 }
 
-                for payload in outcome.inactive_payloads.iter() {
-                    self.validate_dependency_subject(payload, symbol_count, dependency_count)?;
-                }
-
-                self.validate_owned_result_graph(&outcome.ownership, symbol_count, dependency_count, limits)?;
+                validate_owned_result(&outcome.ownership, limits)?;
             }
 
             let storage_rows = contract.captured_values.iter().map(|outcome| {
@@ -119,7 +121,6 @@ impl InterfaceSemantics {
                         return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency));
                     }
 
-                    self.validate_dependency_subject(endpoint.subject(), symbol_count, dependency_count)?;
                     limits.check(InterfaceLimit::SemanticTypeDepth, u64::from(endpoint.dereferences()))?;
 
                     if u64::from(endpoint.dereferences()) > bray_symbols::EXECUTION_CONDITION_WORK_LIMIT as u64 {
@@ -129,17 +130,11 @@ impl InterfaceSemantics {
             }
 
             for relation in storage_rows.flat_map(|(references, _)| references) {
-                if let Some(entry) = relation.source_subject() {
-                    self.validate_dependency_subject(entry, symbol_count, dependency_count)?;
+                if !relation.is_well_formed() {
+                    return Err(invalid_dependency());
                 }
 
-                self.validate_dependency_subject(relation.exit(), symbol_count, dependency_count)?;
-
-                self.validate_dependency_projections(
-                    relation.target_projections(),
-                    symbol_count,
-                    dependency_count,
-                )?;
+                relation.source_subject().into_iter().chain([relation.exit()]).try_for_each(validate_subject_shape)?;
             }
 
             if !contract.cell_changes().all(bray_symbols::DependencyStorageEffect::is_cell_change)
@@ -153,23 +148,11 @@ impl InterfaceSemantics {
                     return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency));
                 }
 
-                for ty in effect.referenced_types() {
-                    validate_index(ty.to_index(), self.types.len())?;
-                }
-
-                for subject in effect.subjects() {
-                    self.validate_dependency_subject(subject, symbol_count, dependency_count)?;
-                }
-
-                for projections in effect.projection_paths() {
-                    self.validate_dependency_projections(projections, symbol_count, dependency_count)?;
-                }
+                effect.subjects().try_for_each(validate_subject_shape)?;
 
                 if let bray_symbols::DependencyStorageEffect::Invocation(invocation) = effect {
-                    self.validate_dependency_callee(invocation.callable, Some(invocation.requirement))?;
-
                     for (root, _) in invocation.inputs.iter() {
-                        self.validate_dependency_subject(root, symbol_count, dependency_count)?;
+                        validate_subject_shape(root)?;
                     }
                 }
             }
@@ -184,71 +167,6 @@ impl InterfaceSemantics {
                 self.validate_references(requirement, symbol_count, dependency_count)?;
             }
         }
-
-        Ok(())
-    }
-
-    fn validate_owned_result_graph(
-        &self,
-        result: &bray_symbols::DependencyOwnedResult<InterfaceConstantProjection, crate::InterfaceConstantTermId>,
-        symbol_count: usize,
-        dependency_count: usize,
-        limits: InterfaceValidationLimits,
-    ) -> Result<(), InterfaceValidationError> {
-    let mut pending = vec![(result, 1_u64)];
-
-    while let Some((result, depth)) = pending.pop() {
-        limits.check(InterfaceLimit::SemanticTypeDepth, depth)?;
-
-        match result {
-            bray_symbols::DependencyOwnedResult::Transfer(transfer) => {
-                let mut masks = vec![(transfer.preservation(), depth)];
-
-                while let Some((mask, depth)) = masks.pop() {
-                    limits.check(InterfaceLimit::SemanticTypeDepth, depth)?;
-                    limits.check(InterfaceLimit::RecordCount, saturating_u64(mask.children().len()))?;
-
-                    for (projection, child) in mask.children() {
-                        if matches!(projection, InterfaceConstantProjection::ArrayElement(_) | InterfaceConstantProjection::ArraySlice { .. }) {
-                            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
-                        }
-
-                        self.validate_constant_projection(projection, symbol_count, dependency_count)?;
-                        masks.push((child, depth.saturating_add(1)));
-                    }
-                }
-            }
-            bray_symbols::DependencyOwnedResult::Case { result, .. } => {
-                pending.push((result, depth.saturating_add(1)))
-            }
-            bray_symbols::DependencyOwnedResult::All(values)
-            | bray_symbols::DependencyOwnedResult::Choice(values) => {
-                pending.extend(values.iter().map(|value| (value, depth.saturating_add(1))))
-            }
-        }
-    }
-
-    for condition in result.conditions() {
-        validate_index(condition.to_index(), self.constant_terms.len())?;
-    }
-
-    for transfer in result.transfers() {
-        validate_index(transfer.input().to_index(), self.constant_terms.len())?;
-
-        for projection in transfer.output() {
-            if matches!(
-                projection,
-                InterfaceConstantProjection::ArrayElement(_)
-                    | InterfaceConstantProjection::ArraySlice { .. }
-            ) {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ));
-            }
-
-            self.validate_constant_projection(projection, symbol_count, dependency_count)?;
-        }
-    }
 
         Ok(())
     }
@@ -549,21 +467,6 @@ impl InterfaceSemantics {
         Ok(())
     }
 
-    fn validate_dependency_callee(
-        &self,
-        callable: crate::InterfaceCallableInstanceId,
-        requirement: Option<(InterfaceTypeId, crate::InterfaceTraitApplicationId)>,
-    ) -> Result<(), InterfaceValidationError> {
-        validate_index(callable.to_index(), self.callable_instances.len())?;
-
-        if let Some((subject, application)) = requirement {
-            validate_index(subject.to_index(), self.types.len())?;
-            validate_index(application.to_index(), self.trait_applications.len())?;
-        }
-
-        Ok(())
-    }
-
     /// Checks that every ID in a semantic value names a record or symbol of this interface.
     pub(in crate::semantic::validation) fn validate_references<T: SemanticValue<InterfaceIds>>(
         &self,
@@ -574,27 +477,7 @@ impl InterfaceSemantics {
         value.visit(&mut ReferenceValidator { semantics: self, symbol_count, dependency_count })
     }
 
-    pub(in crate::semantic::validation) fn validate_dependency_subject(
-        &self,
-        subject: &DependencySubject<InterfaceIds>,
-        symbol_count: usize,
-        dependency_count: usize,
-    ) -> Result<(), InterfaceValidationError> {
-        validate_subject_shape(subject)?;
-
-        self.validate_references(subject, symbol_count, dependency_count)
-    }
-
-    pub(in crate::semantic::validation) fn validate_dependency_projections(
-        &self,
-        projections: &[DependencyProjection<InterfaceIds>],
-        symbol_count: usize,
-        dependency_count: usize,
-    ) -> Result<(), InterfaceValidationError> {
-        projections.iter().try_for_each(|projection| self.validate_references(projection, symbol_count, dependency_count))
-    }
-
-    pub(in crate::semantic::validation) fn validate_static_reference(
+    fn validate_static_reference(
         &self,
         reference: &crate::InterfaceStaticReference,
         symbol_count: usize,
@@ -677,6 +560,10 @@ impl SemanticVisitor<InterfaceIds> for ReferenceValidator<'_> {
 
     fn static_reference(&mut self, id: &crate::InterfaceStaticReference) -> Result<(), InterfaceValidationError> {
         self.semantics.validate_static_reference(id, self.symbol_count, self.dependency_count)
+    }
+
+    fn static_selection(&mut self, id: &crate::InterfaceStaticReference) -> Result<(), InterfaceValidationError> {
+        self.static_reference(id)
     }
 
     fn struct_field(&mut self, id: &InterfaceSymbolReference) -> Result<(), InterfaceValidationError> {
@@ -791,7 +678,7 @@ fn validate_dependency_requirement(
 }
 
 /// An implementation requirement root names a selected witness, which has no projections.
-fn validate_subject_shape(subject: &DependencySubject<InterfaceIds>) -> Result<(), InterfaceValidationError> {
+pub(super) fn validate_subject_shape(subject: &DependencySubject<InterfaceIds>) -> Result<(), InterfaceValidationError> {
     if matches!(subject.subject_root(), DependencySubjectRoot::ImplementationRequirement(_))
         && !subject.projections().is_empty()
     {
@@ -1012,25 +899,6 @@ mod tests {
     }
 
     #[test]
-    fn outcome_witness_carriers_require_canonical_wire_order() {
-        let term = InterfaceConstantTermId::new;
-
-        for (ids, accepted) in [([0, 1], true), ([1, 0], false), ([0, 0], false)] {
-            let mut row = crate::InterfaceNormalOutcome::new(None, []);
-
-            row.carriers = ids.map(|id| DependencyWitnessCarrier::new(term(id), [])).into();
-
-            let semantics = InterfaceSemantics {
-                constant_terms: [0, 1].map(|index| InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(index))).into(),
-                dependency_contracts: [InterfaceDependencyContract::new([]).with_captured_values([row])].into(),
-                ..Default::default()
-            };
-
-            assert_eq!(semantics.validate_value_graph(0, 0, InterfaceValidationLimits::default()).is_ok(), accepted);
-        }
-    }
-
-    #[test]
     fn carrier_array_paths_require_fixed_unsigned_ordinals() {
 
         for (kind, dynamic, valid) in [
@@ -1135,4 +1003,52 @@ mod tests {
                 .is_err()
         );
     }
+}
+
+/// Checks an ownership layout's nesting and that its paths select owned storage, not elements.
+fn validate_owned_result(
+    result: &bray_symbols::DependencyOwnedResult<InterfaceConstantProjection, crate::InterfaceConstantTermId>,
+    limits: InterfaceValidationLimits,
+) -> Result<(), InterfaceValidationError> {
+    let mut pending = vec![(result, 1_u64)];
+
+    while let Some((result, depth)) = pending.pop() {
+        limits.check(InterfaceLimit::SemanticTypeDepth, depth)?;
+
+        match result {
+            bray_symbols::DependencyOwnedResult::Transfer(transfer) => {
+                if transfer.output().iter().any(selects_element) {
+                    return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+                }
+
+                let mut masks = vec![(transfer.preservation(), depth.saturating_add(1))];
+
+                while let Some((mask, depth)) = masks.pop() {
+                    limits.check(InterfaceLimit::SemanticTypeDepth, depth)?;
+                    limits.check(InterfaceLimit::RecordCount, saturating_u64(mask.children().len()))?;
+
+                    for (projection, child) in mask.children() {
+                        if selects_element(projection) {
+                            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+                        }
+
+                        masks.push((child, depth.saturating_add(1)));
+                    }
+                }
+            }
+            bray_symbols::DependencyOwnedResult::Case { result, .. } => {
+                pending.push((result, depth.saturating_add(1)))
+            }
+            bray_symbols::DependencyOwnedResult::All(values)
+            | bray_symbols::DependencyOwnedResult::Choice(values) => {
+                pending.extend(values.iter().map(|value| (value, depth.saturating_add(1))))
+            }
+        }
+    }
+
+    Ok(())
+}
+
+const fn selects_element(projection: &InterfaceConstantProjection) -> bool {
+    matches!(projection, InterfaceConstantProjection::ArrayElement(_) | InterfaceConstantProjection::ArraySlice { .. })
 }

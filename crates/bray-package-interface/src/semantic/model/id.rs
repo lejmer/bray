@@ -49,6 +49,7 @@ impl bray_symbols::SemanticIds for InterfaceIds {
     type ImplementationRequirement = (InterfaceTypeId, InterfaceTraitApplicationId);
     type StaticDeclaration = crate::InterfaceSymbolReference;
     type StaticReference = super::InterfaceStaticReference;
+    type StaticSelection = super::InterfaceStaticReference;
     type StructField = crate::InterfaceSymbolReference;
     type UnionPayloadField = crate::InterfaceSymbolReference;
     type UnionVariant = crate::InterfaceSymbolReference;

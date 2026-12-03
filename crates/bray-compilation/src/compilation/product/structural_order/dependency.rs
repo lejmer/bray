@@ -4,7 +4,7 @@ use crate::compilation::CodegenPreparationError;
 use bray_symbols::{
     CallableInstanceId, ConstantTermId, DefaultValueProvider, GenericSubstitutionId,
     ImplementationInstanceId, ImplementationRequirementKey, SelfTypeContext, SemanticValue,
-    SemanticVisitor, StaticReferenceId, StaticSymbolId, StructFieldSymbolId, SymbolIds, TypeId,
+    SemanticVisitor, StaticReferenceId, StaticReferenceSelection, StaticSymbolId, StructFieldSymbolId, SymbolIds, TypeId,
     UnionPayloadFieldSymbolId, UnionVariantSymbolId,
 };
 
@@ -104,6 +104,10 @@ impl SemanticVisitor<SymbolIds> for OrderKeyBuilder<'_, '_, '_> {
     fn static_reference(&mut self, id: &StaticReferenceId) -> Result<(), CodegenPreparationError> {
         let reference = self.encoder.compilation.semantic_value_store()?.static_reference(*id);
 
+        self.static_selection(&reference)
+    }
+
+    fn static_selection(&mut self, reference: &StaticReferenceSelection) -> Result<(), CodegenPreparationError> {
         let witnesses = reference
             .selected_witnesses()
             .iter()

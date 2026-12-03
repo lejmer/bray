@@ -102,10 +102,6 @@ impl InterfaceDependencyContract {
         self
     }
 
-    pub(crate) fn all_requirements(&self) -> impl Iterator<Item = &DependencyRequirement<InterfaceIds>> {
-        self.output_requirements().chain(self.synchronous_cleanup.iter())
-    }
-
     pub(crate) fn output_requirements(&self) -> impl Iterator<Item = &DependencyRequirement<InterfaceIds>> {
         self.requirements
             .iter()

@@ -2,10 +2,9 @@ use std::convert::Infallible;
 
 use bray_symbols::{SemanticDecoder, SemanticFamily, SemanticValue, SemanticVisitor};
 
-use super::captured::{decode_static_reference, encode_static_reference};
 use super::common::{
-    SemanticDecodeContext, invalid_discriminant, invalid_value, read_count, read_symbol_reference,
-    read_u32, write_count, write_symbol_reference,
+    SemanticDecodeContext, invalid_discriminant, invalid_value, read_count, read_string,
+    read_symbol_reference, read_u32, write_count, write_string, write_symbol_reference,
 };
 use crate::wire::{WireEncoder, WireReader};
 use crate::{
@@ -142,6 +141,10 @@ impl SemanticVisitor<Ids> for WireValueEncoder<'_> {
         Ok(())
     }
 
+    fn static_selection(&mut self, id: &InterfaceStaticReference) -> Result<(), Infallible> {
+        self.static_reference(id)
+    }
+
     fn struct_field(&mut self, id: &InterfaceSymbolReference) -> Result<(), Infallible> {
         self.symbol(id)
     }
@@ -251,6 +254,10 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
         decode_static_reference(self.reader, self.limits, self.context)
     }
 
+    fn static_selection(&mut self) -> Result<InterfaceStaticReference, InterfaceValidationError> {
+        self.static_reference()
+    }
+
     fn struct_field(&mut self) -> Result<InterfaceSymbolReference, InterfaceValidationError> {
         self.symbol()
     }
@@ -293,6 +300,40 @@ impl WireValueDecoder<'_, '_> {
     fn symbol(&mut self) -> Result<InterfaceSymbolReference, InterfaceValidationError> {
         read_symbol_reference(self.reader, self.context)
     }
+}
+
+fn encode_static_reference(encoder: &mut WireEncoder, root: &InterfaceStaticReference) {
+    write_symbol_reference(encoder, &root.declaration);
+    encoder.write_u32(root.substitution.raw());
+    write_count(encoder, root.selected_witnesses.len());
+
+    for witness in root.selected_witnesses.iter() { encoder.write_u32(witness.raw()); }
+
+    write_string(encoder, root.target.as_str());
+    encoder.write_u32(u32::from(root.closed));
+}
+
+fn decode_static_reference(
+    reader: &mut WireReader<'_>,
+    limits: InterfaceValidationLimits,
+    context: &mut SemanticDecodeContext,
+) -> Result<InterfaceStaticReference, InterfaceValidationError> {
+    let declaration = read_symbol_reference(reader, context)?;
+    let substitution = InterfaceGenericSubstitutionId::new(read_u32(reader)?);
+    let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
+    let mut witnesses = context.allocate_items(reader, count)?;
+
+    for _ in 0..count { witnesses.push(InterfaceImplementationInstanceId::new(read_u32(reader)?)); }
+
+    let target = bray_target::TargetIdentity::try_new(read_string(reader, context)?).ok_or_else(||
+        invalid_value(InterfaceValidationField::Identity))?;
+
+    let closed = match read_u32(reader)? {
+        0 => false, 1 => true,
+        raw => return Err(invalid_discriminant(InterfaceValidationField::Dependency, raw)),
+    };
+
+    Ok(InterfaceStaticReference::new(declaration, substitution, witnesses, target, closed))
 }
 
 #[cfg(test)]
@@ -550,5 +591,150 @@ mod tests {
         assert_eq!(tags([StaticStorageDuration::Product, StaticStorageDuration::ExactThread].iter().map(words).collect()), [1, 2]);
 
         assert_eq!(words(&Requirement::SynchronousCleanup(ty)), [1, 1]);
+    }
+
+    /// The contract outcome family's tags, pinned for the same reason.
+    #[test]
+    fn every_outcome_variant_keeps_its_wire_tag() {
+        use bray_symbols::{
+            CapturedValueOperation, CapturedValueTemplate, DependencyBorrowRelation, DependencyFailureKind,
+            DependencyMutationKind, DependencyOwnedResult, DependencyOwnedTransfer, DependencyReferenceKind,
+            DependencyReferenceProvenance,
+        };
+
+        type Projection = DependencyProjection<InterfaceIds>;
+
+        type Template = CapturedValueTemplate<InterfaceConstantTermId, Projection, InterfaceStaticReference,
+            crate::InterfaceCapturedCallable, InterfaceSymbolReference>;
+
+        type Effect = crate::InterfaceStorageEffect;
+        type Mutation = DependencyMutationKind<InterfaceTypeId>;
+        type Owned = DependencyOwnedResult<crate::InterfaceConstantProjection, InterfaceConstantTermId>;
+        type Constant = crate::InterfaceConstantProjection;
+
+        let ty = InterfaceTypeId::new(1);
+        let term = InterfaceConstantTermId::new(2);
+        let receiver = subject(DependencySubjectRoot::Receiver);
+        let field = DependencyProjection::NullableValue;
+
+        let tags = |values: Vec<Vec<u32>>| values.iter().map(|words| words[0]).collect::<Vec<_>>();
+
+        assert_eq!(tags([
+            CapturedValueOperation::Select(field.clone()),
+            CapturedValueOperation::OwningStorage(field.clone()),
+            CapturedValueOperation::Read,
+            CapturedValueOperation::Reference,
+            CapturedValueOperation::Owned,
+            CapturedValueOperation::Scalar,
+            CapturedValueOperation::Inline,
+            CapturedValueOperation::Present,
+            CapturedValueOperation::Add,
+            CapturedValueOperation::Subtract,
+            CapturedValueOperation::EmptyPrefix,
+            CapturedValueOperation::Append,
+            CapturedValueOperation::Last,
+            CapturedValueOperation::Remainder,
+        ].iter().map(words).collect()), (1..=14).collect::<Vec<_>>());
+
+        let static_reference = InterfaceStaticReference::new(
+            symbol(4),
+            InterfaceGenericSubstitutionId::new(3),
+            [],
+            bray_target::TargetIdentity::try_new("x86_64-unknown-linux-gnu").expect("the fixture names a known target"),
+            true,
+        );
+
+        assert_eq!(tags([
+            Template::Input(term),
+            Template::Data(term),
+            Template::Static(static_reference),
+            Template::Deferred { alternatives: [].into(), unknown: true },
+            Template::Unknown,
+            Template::Operation(CapturedValueOperation::Read, [Template::Unknown].into()),
+            Template::Tagged(symbol(5), Template::Unknown.into()),
+            Template::Aggregate { base: Template::Unknown.into(), fields: [].into() },
+        ].iter().map(words).collect()), [1, 2, 3, 4, 5, 6, 7, 8]);
+
+        assert_eq!(tags([DependencyFailureKind::Panic, DependencyFailureKind::Cancellation].iter().map(words).collect()), [1, 2]);
+
+        assert_eq!(tags([
+            Mutation::Atomic,
+            Mutation::Escape,
+            Mutation::Write,
+            Mutation::Replace(ty),
+            Mutation::Clear,
+            Mutation::Dispose(ty),
+            Mutation::Cleanup(ty),
+            Mutation::DisposeCaptured { ty, include_inline: false },
+            Mutation::Consume,
+            Mutation::Discharge(ty),
+            Mutation::Retire,
+        ].iter().map(words).collect()), (1..=11).collect::<Vec<_>>());
+
+        let direct = Effect::Direct { addressed: true, subject: receiver.clone(), access_type: None, kind: Mutation::Retire };
+
+        let invocation = bray_symbols::DependencyEffectInvocation {
+            callable: InterfaceCallableInstanceId::new(6),
+            requirement: (ty, InterfaceTraitApplicationId::new(7)),
+            inputs: [].into(),
+        };
+
+        assert_eq!(tags([
+            Effect::Invocation(invocation.into()),
+            Effect::OrderedRetirement { retirement: direct.clone().into(), discharged: [].into() },
+            Effect::Atomic,
+            Effect::Ambient,
+            Effect::Unknown,
+            Effect::Escape,
+            Effect::UnboundedMutation { kind: Mutation::Write, access_type: None, ambient: false },
+            direct,
+            Effect::Indirect {
+                addressed: false,
+                reference: receiver.clone(),
+                reads: [].into(),
+                projections: [].into(),
+                access_type: None,
+                kind: Mutation::Write,
+            },
+        ].iter().map(words).collect()), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+
+        let transfer = Owned::Transfer(DependencyOwnedTransfer::new(term, []));
+
+        assert_eq!(tags([
+            transfer.clone(),
+            Owned::All([].into()),
+            Owned::Choice([].into()),
+            Owned::case(term, transfer),
+        ].iter().map(words).collect()), [1, 2, 3, 4]);
+
+        assert_eq!(tags([
+            Constant::TupleElement(SymbolOrdinal::new(0)),
+            Constant::ArrayElement(term),
+            Constant::ArrayElementOrdinal(SymbolOrdinal::new(0)),
+            Constant::ArraySlice { lower: None, upper: None },
+            Constant::ProductField(symbol(8)),
+            Constant::UnionPayloadField(symbol(9)),
+            Constant::NullableValue,
+        ].iter().map(words).collect()), [1, 2, 3, 4, 5, 6, 7]);
+
+        let kind = DependencyReferenceKind::Borrow;
+
+        assert_eq!(tags([DependencyReferenceKind::Borrow, DependencyReferenceKind::Address].iter().map(words).collect()), [1, 2]);
+
+        assert_eq!(tags([
+            DependencyReferenceProvenance::Exact,
+            DependencyReferenceProvenance::Alternatives,
+            DependencyReferenceProvenance::InputRegions,
+        ].iter().map(words).collect()), [1, 2, 3]);
+
+        // The reference source leads each relation's encoding.
+        assert_eq!(tags([
+            DependencyBorrowRelation::new(Some(receiver.clone()), receiver.clone(), kind),
+            DependencyBorrowRelation::new(None, receiver.clone(), kind),
+            DependencyBorrowRelation::new_backing_region(receiver.clone(), kind),
+            DependencyBorrowRelation::new_allocation(receiver.clone(), receiver.clone(), DependencyReferenceKind::Address),
+            DependencyBorrowRelation::new_empty(receiver.clone(), kind),
+            DependencyBorrowRelation::new_no_payload(receiver, kind),
+        ].iter().map(words).collect()), [1, 2, 3, 4, 5, 6]);
     }
 }

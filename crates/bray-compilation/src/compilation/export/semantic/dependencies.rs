@@ -1,19 +1,18 @@
-use bray_symbols::{DependencyStorageEffect, DependencyOwnedResult, DependencyOwnedTransfer};
 use std::sync::Arc;
 
 use bray_base::sorted_unique_shared_slice;
 use bray_package_interface::{
     InterfaceCallableInstance, InterfaceCallableInstanceId, InterfaceConstantTermId,
-    InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceGenericArgument,
+    InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceFailureOutcome, InterfaceGenericArgument,
     InterfaceGenericBinding, InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceIds,
-    InterfaceImplementationInstance, InterfaceImplementationInstanceId, InterfaceStaticReference,
+    InterfaceImplementationInstance, InterfaceImplementationInstanceId, InterfaceNormalOutcome, InterfaceStaticReference,
     InterfaceSymbolReference, InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceTypeId,
 };
 use bray_symbols::{
-    CallableInstanceId, ConstantTermId, DefaultValueProvider, DependencyProjection,
-    DependencyRequirement, DependencySubject, GenericArgument, GenericSubstitutionId, IdMap,
+    CallableInstanceId, ConstantTermId, DefaultValueProvider,
+    GenericArgument, GenericSubstitutionId, IdMap,
     ImplementationInstanceId, ImplementationRequirementKey, SelfTypeContext, SemanticValue,
-    StaticReferenceId, StaticSymbolId, StructFieldSymbolId, SymbolIds, TraitApplicationId, TypeId,
+    StaticReferenceId, StaticReferenceSelection, StaticSymbolId, StructFieldSymbolId, SymbolIds, TraitApplicationId, TypeId,
     UnionPayloadFieldSymbolId, UnionVariantSymbolId,
 };
 
@@ -33,18 +32,15 @@ impl<'a> SemanticExporter<'a> {
         }
 
         let data = self.values.dependency_contract_template_data(id);
+        let mut map = ExportMap(self);
+        let failures = data.failure_outcomes().map(|rows| map.set(rows)).transpose()?;
 
-        let requirements = self.dependency_requirements(data.requirements())?;
-
-        let effects = self.dependency_effects(data.effects())?;
-
-        let failures = data.failure_outcomes().map(|rows| self.dependency_failure_outcomes(rows)).transpose()?;
-
-        let contract = InterfaceDependencyContract::new(requirements.iter().cloned())
-            .with_failure_outcomes(failures)
-            .with_captured_values(self.dependency_captured_bindings(data.captured_values())?)
-            .with_effects(effects)
-            .with_synchronous_cleanup(self.dependency_requirements(data.synchronous_cleanup())?.iter().cloned())
+        // Indices change order, so outcomes merge again as the interface defines them.
+        let contract = InterfaceDependencyContract::new(map.set(data.requirements())?.iter().cloned())
+            .with_failure_outcomes(failures.map(|rows| rows.iter().cloned().map(InterfaceFailureOutcome::canonical).collect::<Vec<_>>()))
+            .with_captured_values(map.set(data.captured_values())?.iter().cloned().map(InterfaceNormalOutcome::canonical))
+            .with_effects(map.set(data.effects())?.iter().cloned())
+            .with_synchronous_cleanup(map.set(data.synchronous_cleanup())?.iter().cloned())
             .with_normal_completion(data.normal_completion());
 
         let exported = InterfaceDependencyContractId::new(index(self.dependency_contracts.len())?);
@@ -54,184 +50,6 @@ impl<'a> SemanticExporter<'a> {
         self.dependency_contract_ids.insert(id, exported);
 
         Ok(exported)
-    }
-
-    fn dependency_failure_outcomes(&mut self, rows: &[bray_symbols::CapturedFailureOutcome])
-        -> Result<Vec<bray_package_interface::InterfaceFailureOutcome>, PackageInterfaceExportError> {
-        self.dependency_order(rows, |encoder, row| encoder.dependency_failure_outcome(row))?
-            .into_iter().map(|row| Ok(bray_package_interface::InterfaceFailureOutcome {
-                kind: row.kind,
-                guard: row.guard.map(|term| self.constant_term_id(term)).transpose()?,
-                report: row.report.as_deref().map(|report| self.dependency_requirements(report)).transpose()?,
-                effects: row.effects.as_deref().map(|effects| self.dependency_effects(effects).map(sorted_unique_shared_slice)).transpose()?,
-                cell_changes: row.cell_changes.as_deref().map(|cells| self.dependency_effects(cells).map(sorted_unique_shared_slice)).transpose()?,
-                writes: sorted_unique_shared_slice(self.dependency_bindings(&row.writes)?),
-                references: self.dependency_borrow_relations(&row.references)?.into(),
-                stored_values: bray_symbols::DependencyStoredValue::normalize(
-                    self.dependency_stored_values(&row.stored_values)?,
-                ),
-            })).collect()
-    }
-
-    fn dependency_borrow_relations(
-        &mut self,
-        borrows: &[bray_symbols::DependencyBorrowRelation],
-    ) -> Result<Vec<bray_symbols::DependencyBorrowRelation<DependencySubject<InterfaceIds>, DependencyProjection<InterfaceIds>>>, PackageInterfaceExportError> {
-        self
-            .dependency_order(borrows, |encoder, item| {
-                encoder.dependency_borrow(item)
-            })?
-            .into_iter()
-            .map(|relation| {
-                Ok(relation.remap(
-                    relation
-                        .source_subject()
-                        .map(|entry| self.dependency_subject(entry))
-                        .transpose()?,
-                    self.dependency_subject(relation.exit())?,
-                    relation
-                        .target_projections()
-                        .iter()
-                        .map(|projection| self.dependency_projection(projection))
-                        .collect::<Result<Vec<_>, _>>()?,
-                ))
-            })
-            .collect::<Result<Vec<_>, PackageInterfaceExportError>>()
-    }
-
-    fn dependency_stored_values(
-        &mut self,
-        values: &[bray_symbols::DependencyStoredValue],
-    ) -> Result<Vec<bray_symbols::DependencyStoredValue<DependencySubject<InterfaceIds>>>, PackageInterfaceExportError> {
-        self.dependency_order(values, |encoder, stored| encoder.dependency_stored_value(stored))?
-                .into_iter().map(|stored| {
-                    let sources = self.dependency_order(stored.sources(), |encoder, source| encoder.dependency_stored_value_path(source))?
-                        .into_iter().map(|source| Ok(bray_symbols::DependencyStoredValuePath::new(self.dependency_subject(source.subject())?, source.dereferences()))).collect::<Result<Vec<_>, PackageInterfaceExportError>>()?;
-
-                    Ok(bray_symbols::DependencyStoredValue::new(
-                        bray_symbols::DependencyStoredValuePath::new(self.dependency_subject(stored.destination().subject())?, stored.destination().dereferences()), sources, stored.is_complete(),
-                    ))
-                }).collect::<Result<Vec<_>, PackageInterfaceExportError>>()
-    }
-
-    fn dependency_effects(
-        &mut self,
-        effects: &[DependencyStorageEffect],
-    ) -> Result<Vec<bray_package_interface::InterfaceStorageEffect>, PackageInterfaceExportError> {
-        self.dependency_order(effects, |encoder, effect| encoder.dependency_effect(effect))?
-            .into_iter().map(|effect| effect.try_map(
-                self,
-                Self::dependency_subject,
-                |exporter, projections| projections.iter()
-                    .map(|projection| exporter.dependency_projection(projection)).collect(),
-                Self::type_id,
-                |exporter, callable| exporter.callable_instance_id(*callable),
-                |exporter, requirement| Ok((
-                    exporter.type_id(requirement.subject())?,
-                    exporter.trait_application_id(requirement.trait_application())?,
-                )),
-            )).collect()
-    }
-
-    fn dependency_captured_bindings(&mut self, bindings: &[bray_symbols::CapturedValueOutcome]) -> Result<Vec<bray_package_interface::InterfaceNormalOutcome>, PackageInterfaceExportError> {
-        self.dependency_order(bindings, |encoder, binding| encoder.dependency_captured_binding(binding))?
-            .into_iter().map(|outcome| {
-                let guard = outcome.guard.map(|term| self.constant_term_id(term)).transpose()?;
-
-                let report = outcome.report.as_ref().map(|requirements|
-                    self.dependency_requirements(requirements)).transpose()?;
-
-                let report_payloads = self.dependency_order(&outcome.report_payloads, |encoder, payload| {
-                    encoder.value(&payload.destination)
-                })?.into_iter().map(|payload| payload.try_map(
-                    self,
-                    Self::dependency_subject,
-                    |exporter, requirements| exporter.dependency_requirements(requirements),
-                )).collect::<Result<Vec<_>, _>>()?;
-
-                let bindings = self.dependency_bindings(&outcome.bindings)?;
-
-        let carriers = self
-            .dependency_order(&outcome.carriers, |encoder, item| {
-                encoder.dependency_carrier(item)
-            })?
-            .into_iter()
-            .map(|carrier| {
-                let support = carrier.support().map(|support| support.try_map(
-                    self, Self::dependency_subject,
-                    |exporter, address| exporter.constant_term_id(*address),
-                )).transpose()?;
-
-                Ok(bray_symbols::DependencyWitnessCarrier::new(
-                    self.constant_term_id(carrier.guarantee())?,
-                    carrier
-                        .path()
-                        .iter()
-                        .map(|projection| self.dependency_projection(projection))
-                        .collect::<Result<Vec<_>, _>>()?,
-                ).with_support(support))
-            })
-            .collect::<Result<Vec<_>, PackageInterfaceExportError>>()?;
-
-                let effects = self.dependency_effects(&outcome.effects)?;
-
-                let cell_changes = outcome.cell_changes.as_deref().map(|cells| {
-                    self.dependency_effects(cells).map(sorted_unique_shared_slice)
-                }).transpose()?;
-
-                Ok(bray_symbols::CapturedValueOutcome::new(guard, bindings).with_effects(effects).with_cell_changes(cell_changes).with_carriers(carriers).with_report(report)
-                    .with_report_payloads(report_payloads)
-                    .with_ownership(self.dependency_owned_result(&outcome.ownership)?)
-                    .with_storage(self.dependency_borrow_relations(&outcome.references)?,
-                        self.dependency_stored_values(&outcome.stored_values)?)
-                    .with_inactive_payloads(self.dependency_order(&outcome.inactive_payloads, |encoder, subject| encoder.value(subject))?
-                        .into_iter().map(|subject| self.dependency_subject(subject))
-                        .collect::<Result<Vec<_>, _>>()?))
-            }).collect()
-    }
-
-    fn dependency_bindings(
-        &mut self,
-        bindings: &[(DependencySubject, bray_symbols::CapturedValueTemplate)],
-    ) -> Result<Vec<bray_package_interface::InterfaceCapturedBinding>, PackageInterfaceExportError> {
-        self.dependency_order(bindings, |encoder, write| encoder.dependency_captured_write(write))?
-                    .into_iter().map(|(destination, value)| {
-                let mut inputs = std::collections::BTreeMap::new();
-                let mut projections = std::collections::BTreeMap::new();
-
-                for input in value.terms() {
-                    if !inputs.contains_key(input) { inputs.insert(*input, self.constant_term_id(*input)?); }
-                }
-
-                for projection in value.projections() {
-                    if !projections.contains_key(projection) { projections.insert(*projection, self.dependency_projection(projection)?); }
-                }
-
-                let mut variants = std::collections::BTreeMap::new();
-
-                for variant in value.variants() {
-                    if !variants.contains_key(variant) { variants.insert(*variant, self.symbol_reference((*variant).into())?); }
-                }
-
-                let mut callees = std::collections::BTreeMap::new();
-
-                for call in value.callees() {
-                    if callees.contains_key(call) { continue; }
-
-                    callees.insert(call, bray_package_interface::InterfaceCapturedCallable {
-                        instance: self.callable_instance_id(call.instance)?, signature: self.type_id(call.signature)?,
-                        receiver: call.receiver.map(|ty| self.type_id(ty)).transpose()?,
-                        requirement: call.requirement.map(|r| Ok((self.type_id(r.subject())?, self.trait_application_id(r.trait_application())?))).transpose()?,
-                        dispatch: call.dispatch.map(|w| self.implementation_instance_id(w)).transpose()?,
-                        witnesses: call.witnesses.iter().map(|w| self.implementation_instance_id(*w)).collect::<Result<_, _>>()?,
-                    });
-                }
-
-                Ok((self.dependency_subject(destination)?, value.try_map(&mut |input| Ok::<_, PackageInterfaceExportError>(inputs[input]),
-                        &mut |projection| Ok(projections[projection].clone()),
-                        &mut |root| self.captured_static_reference(root), &mut |callee| Ok(callees[callee].clone()),
-                        &mut |variant| Ok(variants[variant].clone()))?))
-                }).collect()
     }
 
     fn captured_static_reference(&mut self, root: &bray_symbols::StaticReferenceSelection)
@@ -244,60 +62,6 @@ impl<'a> SemanticExporter<'a> {
             self.symbol_reference(root.template().declaration().into())?, self.substitution_id(root.substitution())?,
             witnesses, root.target().clone(), root.closed_instance().is_some(),
         ))
-    }
-
-    fn dependency_owned_result(
-        &mut self,
-        result: &bray_symbols::DependencyOwnedResult,
-    ) -> Result<
-        bray_symbols::DependencyOwnedResult<
-            bray_package_interface::InterfaceConstantProjection,
-            bray_package_interface::InterfaceConstantTermId,
-        >,
-        PackageInterfaceExportError,
-    > {
-
-        match result {
-            DependencyOwnedResult::Case { condition, result } => Ok(DependencyOwnedResult::case(
-                self.constant_term_id(*condition)?,
-                self.dependency_owned_result(result)?,
-            )),
-            DependencyOwnedResult::Transfer(transfer) => Ok(DependencyOwnedResult::Transfer(
-                DependencyOwnedTransfer::new(
-                    self.constant_term_id(transfer.input())?,
-                    transfer
-                        .output()
-                        .iter()
-                        .copied()
-                        .map(|kind| self.constant_projection_kind(kind))
-                        .collect::<Result<Vec<_>, _>>()?,
-                )
-                .with_condition(
-                    transfer
-                        .condition()
-                        .map(|condition| self.constant_term_id(condition))
-                        .transpose()?,
-                )
-                .with_preservation(transfer.preservation().try_map_projections(
-                    &mut |projection| self.constant_projection_kind(*projection),
-                )?),
-            )),
-            DependencyOwnedResult::All(values) | DependencyOwnedResult::Choice(values) => {
-                let values = self
-                    .dependency_order(values, |encoder, result| {
-                        encoder.dependency_owned_result(result)
-                    })?
-                    .into_iter()
-                    .map(|result| self.dependency_owned_result(result))
-                    .collect::<Result<Vec<_>, _>>()?;
-
-                Ok(if matches!(result, DependencyOwnedResult::All(_)) {
-                    DependencyOwnedResult::all(values)
-                } else {
-                    DependencyOwnedResult::choice(values)
-                })
-            }
-        }
     }
 
     fn dependency_order<'item, T>(
@@ -324,27 +88,6 @@ impl<'a> SemanticExporter<'a> {
             encode,
         )
         .map_err(super::super::fact_query_export_error)
-    }
-
-    fn dependency_requirements(
-        &mut self,
-        requirements: &[DependencyRequirement],
-    ) -> Result<Arc<[DependencyRequirement<InterfaceIds>]>, PackageInterfaceExportError> {
-        ExportMap(self).set(requirements)
-    }
-
-    fn dependency_subject(
-        &mut self,
-        subject: &DependencySubject,
-    ) -> Result<DependencySubject<InterfaceIds>, PackageInterfaceExportError> {
-        subject.map_ids(&mut ExportMap(self))
-    }
-
-    fn dependency_projection(
-        &mut self,
-        projection: &DependencyProjection,
-    ) -> Result<DependencyProjection<InterfaceIds>, PackageInterfaceExportError> {
-        projection.map_ids(&mut ExportMap(self))
     }
 
     pub(in crate::compilation::export) fn substitution_id(
@@ -513,6 +256,10 @@ impl IdMap<SymbolIds, InterfaceIds> for ExportMap<'_, '_> {
         let reference = self.0.values.static_reference(*id);
 
         self.0.captured_static_reference(&reference)
+    }
+
+    fn static_selection(&mut self, selection: &StaticReferenceSelection) -> Result<InterfaceStaticReference, Self::Error> {
+        self.0.captured_static_reference(selection)
     }
 
     fn struct_field(&mut self, id: &StructFieldSymbolId) -> Result<InterfaceSymbolReference, Self::Error> {

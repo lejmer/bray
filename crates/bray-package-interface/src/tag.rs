@@ -3,7 +3,7 @@ use bray_runtime_interface::{ExecutionLaneRequirement, RuntimeCapability};
 use bray_symbols::{
     CallableAbi, CallableConstness, CallableExecution, CallableParameterMode,
     CallablePosition, CallableTrust, ConstantBinaryOperation, ConstantUnaryOperation,
-    CurrentRunCancellation, DependencyReferenceKind, ReceiverMode,
+    CurrentRunCancellation, ReceiverMode,
     SymbolKind, SynthesizedSymbolRole, TargetSizedIntegerType,
 };
 
@@ -137,11 +137,6 @@ wire_tags!(SymbolKind {
     52 => SymbolKind::PostconditionResult,
     53 => SymbolKind::TrustedCapability,
     54 => SymbolKind::Static,
-});
-
-wire_tags!(DependencyReferenceKind {
-    1 => DependencyReferenceKind::Borrow,
-    2 => DependencyReferenceKind::Address,
 });
 
 wire_tags!(CallablePosition {
@@ -285,25 +280,11 @@ wire_tags!(CurrentRunCancellation {
 mod tests {
     use bray_bound_tree::{CheckedTemplateKind, CheckedTemplateShortCircuitKind};
     use bray_symbols::{
-        CurrentRunCancellation, DependencyReferenceKind, SymbolKind,
+        CurrentRunCancellation, SymbolKind,
     };
 
     use super::WireTag;
     use crate::{InterfacePredicateDefinitionState, SymbolRelationshipKind};
-
-    #[test]
-    fn dependency_reference_tags_are_exact_and_closed() {
-        for (raw, kind) in [
-            (1, DependencyReferenceKind::Borrow),
-            (2, DependencyReferenceKind::Address),
-        ] {
-            assert_eq!(kind.to_wire(), raw);
-            assert_eq!(DependencyReferenceKind::from_wire(raw), Some(kind));
-        }
-
-        assert_eq!(DependencyReferenceKind::from_wire(0), None);
-        assert_eq!(DependencyReferenceKind::from_wire(3), None);
-    }
 
     #[test]
     fn symbol_kind_tags_are_exact_and_closed() {

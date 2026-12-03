@@ -8,7 +8,9 @@ use super::{ConstantTermId, DependencyValuePreservation};
 /// This records identity rather than equality, borrowing, or a new trusted guarantee.
 /// Contents preservation is separate. The owner's identity alone does not retain
 /// its previous descendants.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(instance(Projection = crate::ConstantProjectionKind<I::ConstantTerm, I::StructField, I::UnionPayloadField>, Input = I::ConstantTerm))]
+#[semantic(family = Dependency)]
 pub struct DependencyOwnedTransfer<
     Projection = super::ConstantProjectionKind,
     Input = ConstantTermId,
@@ -73,15 +75,21 @@ impl<Projection, Input: Clone> DependencyOwnedTransfer<Projection, Input> {
 
 /// The complete owning layouts possible at a callable's normal return.
 /// Alternatives preserve complete-carrier boundaries and simultaneous field mappings.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(instance(Projection = crate::ConstantProjectionKind<I::ConstantTerm, I::StructField, I::UnionPayloadField>, Input = I::ConstantTerm))]
+#[semantic(family = Dependency, recursive)]
 pub enum DependencyOwnedResult<Projection = super::ConstantProjectionKind, Input = ConstantTermId> {
     /// One complete input moves into a result subvalue.
+    #[semantic(tag = 1)]
     Transfer(DependencyOwnedTransfer<Projection, Input>),
     /// All mappings occur together. An empty collection transports no caller input.
-    All(Arc<[Self]>),
+    #[semantic(tag = 2)]
+    All(#[semantic(set)] Arc<[Self]>),
     /// One of these complete owning layouts occurs.
-    Choice(Arc<[Self]>),
+    #[semantic(tag = 3)]
+    Choice(#[semantic(set)] Arc<[Self]>),
     /// This layout occurs only under the ordinary normal-result condition.
+    #[semantic(tag = 4)]
     Case { condition: Input, result: Arc<Self> },
 }
 
@@ -139,6 +147,16 @@ impl<Projection: Clone + Ord, Input: Clone + Ord> DependencyOwnedResult<Projecti
                 condition,
                 result: Arc::new(result),
             },
+        }
+    }
+
+    /// Rebuilds the layout through its canonicalizing constructors.
+    pub fn canonical(&self) -> Self {
+        match self {
+            Self::Transfer(_) => self.clone(),
+            Self::All(values) => Self::all(values.iter().map(Self::canonical)),
+            Self::Choice(values) => Self::choice(values.iter().map(Self::canonical)),
+            Self::Case { condition, result } => Self::case(condition.clone(), result.canonical()),
         }
     }
 
