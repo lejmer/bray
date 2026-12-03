@@ -360,7 +360,7 @@ mod tests {
                 flow.value()
                     .exits()
                     .iter()
-                    .all(|exit| exit.live().len() <= 8),
+                    .all(|exit| exit.initialization().live().count() <= 8),
                 "expired scalar temporaries must not accumulate in exit state"
             );
         }
@@ -456,7 +456,7 @@ mod tests {
                     flow.value()
                         .exits()
                         .iter()
-                        .all(|exit| exit.live().len() <= 8),
+                        .all(|exit| exit.initialization().live().count() <= 8),
                     "expired move-only storage must not accumulate at exits"
                 );
 
@@ -464,7 +464,7 @@ mod tests {
                     flow.value()
                         .exits()
                         .iter()
-                        .all(|exit| exit.moved().len() <= 8),
+                        .all(|exit| exit.initialization().moves(None).count() <= 8),
                     "expired move history must not accumulate at exits"
                 );
             }
@@ -547,7 +547,7 @@ mod tests {
             flow.value()
                 .exits()
                 .iter()
-                .all(|exit| exit.live().len() <= 8),
+                .all(|exit| exit.initialization().live().count() <= 8),
             "expired branch and loop temporaries must not accumulate"
         );
     }
@@ -612,8 +612,8 @@ mod tests {
             flow.value()
                 .exits()
                 .iter()
-                .any(|exit| exit.live().contains(&identity)
-                    && exit.initialized().contains(&identity)),
+                .any(|exit| exit.initialization().is_live(identity)
+                    && exit.initialization().is_initialized(identity)),
             "unused cleanup-bearing temporary must survive to scope exit"
         );
     }
@@ -655,7 +655,7 @@ mod tests {
                 flow.value()
                     .exits()
                     .iter()
-                    .all(|exit| exit.live().len() <= 8),
+                    .all(|exit| exit.initialization().live().count() <= 8),
                 "unused scalar locals must not accumulate in later flow states"
             );
         }
@@ -706,7 +706,7 @@ mod tests {
                 flow.value()
                     .exits()
                     .iter()
-                    .all(|exit| parameters.iter().all(|id| !exit.live().contains(id))),
+                    .all(|exit| parameters.iter().all(|id| !exit.initialization().is_live(*id))),
                 "unused cleanup-free parameters must not multiply flow availability"
             );
         }
@@ -814,7 +814,7 @@ mod tests {
         assert!(
             flow.value().exits().iter().any(|exit| obligations
                 .iter()
-                .all(|id| exit.live().contains(id) && exit.initialized().contains(id))),
+                .all(|id| exit.initialization().is_initialized(*id))),
             "unused owned parameters and locals must survive until cleanup"
         );
     }
@@ -868,7 +868,7 @@ mod tests {
                     flow.value()
                         .exits()
                         .iter()
-                        .all(|exit| exit.live().len() <= 8),
+                        .all(|exit| exit.initialization().live().count() <= 8),
                     "skipped branches and short-circuit operands must not retain dead locals"
                 );
             }
@@ -934,8 +934,8 @@ mod tests {
 
             assert!(
                 flow.value().exits().iter().all(|exit| exit
+                    .initialization()
                     .live()
-                    .iter()
                     .filter(|id| inputs.contains(id))
                     .count()
                     <= 1),
@@ -984,7 +984,7 @@ mod tests {
                 flow.value()
                     .exits()
                     .iter()
-                    .all(|exit| exit.live().len() <= 8),
+                    .all(|exit| exit.initialization().live().count() <= 8),
                 "an expired borrow result must not retain a dead scalar owner"
             );
         }

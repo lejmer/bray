@@ -31,7 +31,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         state.result_dependencies.abandon_transfer(self.storage, place.root);
 
         if allocated {
-            state.initialize_path(&place);
+            state.initialization.initialize(&place);
             state.memory.acquire_owned_backing(place, expression);
         }
     }
@@ -48,7 +48,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let Some(operand) = transfer.operand() else { return; };
 
-        state.live.insert(place.root);
+        state.initialization.may_hold(place.root);
 
         if let Some(source) = self.expression_reference(state, operand) {
             let owner = Target::storage(place);
@@ -78,7 +78,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 let destination = Place::root(identity);
 
                 state.memory.begin(identity);
-                state.initialize_path(&destination);
+                state.initialization.initialize(&destination);
                 state.memory.transfer_value(payload.as_ref().expect("capability is a selected entry result"), destination);
             }
             ScopedResultDestination::Region { slot, displaced } => {
@@ -88,11 +88,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     let previous = Place::root(displaced);
 
                     state.memory.begin(displaced);
-                    state.initialize_path(&previous);
+                    state.initialization.initialize(&previous);
                     state.memory.transfer_value(&Target::storage(destination.clone()), previous);
                 }
 
-                state.initialize_path(&destination);
+                state.initialization.initialize(&destination);
                 state.memory.clear(&destination);
 
                 if let Some(payload) = &payload {
@@ -104,7 +104,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         if let Some(source) = source {
             state.memory.clear(&source);
-            state.move_complete_storage(source.root);
+            state.initialization.move_whole(source.root);
         }
 
         self.execution.transfer_scoped_result(state.execution.as_mut().expect("reached scoped result retains execution facts"), transfer);
@@ -244,7 +244,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             let result = Place::root(result);
 
-            state.initialize_path(&result);
+            state.initialization.initialize(&result);
             self.transfer_reference_value(state, expression, result, ty);
         }
     }
@@ -290,7 +290,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             self.patterns, self.values, self.storage, &mut state.result_dependencies,
         ).propagate_failure(expression, region);
 
-        state.initialize_path(&destination);
+        state.initialization.initialize(&destination);
         state.memory.clear(&destination);
 
         let absent = Target::storage(destination.clone())
@@ -425,10 +425,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     }
 
     fn mark_absent_references(&self, state: &mut StorageFlowState, absent: &Place) {
-        std::sync::Arc::make_mut(&mut state.definitely_absent).insert(
-            absent.clone(),
-            bray_bound_tree::StorageAbsence::NoPayload,
-        );
+        state.initialization.mark_no_payload(absent.clone());
 
         // The captured absence moves with the containing inactive payload.
         for path in self.input.reference_slots(absent) {

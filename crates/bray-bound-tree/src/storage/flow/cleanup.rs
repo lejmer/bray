@@ -7,15 +7,6 @@ use crate::{
     StorageTarget,
 };
 
-/// Why an evaluated place has no usable value.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum StorageAbsence {
-    /// A previous operation transferred its value.
-    Moved,
-    /// Its nullable or union payload is inactive.
-    NoPayload,
-}
-
 /// Storage admitted to a cleanup phase or a resumed suffix.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct StorageCleanupEntry {

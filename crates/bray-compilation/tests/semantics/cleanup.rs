@@ -636,8 +636,8 @@ fn assert_moved_storage_cleanup(compilation: &Compilation, expected: usize) {
                 if transfer.kind() == bray_bound_tree::BoundControlTransferKind::Return)
     }).expect("both value paths reach the same callable return");
 
-    assert!(exit.moved().iter().any(|path| path.root == pair && !path.projections.is_empty()));
-    assert!(!exit.fully_moved().contains(&pair));
+    assert!(exit.initialization().moves(Some(pair)).any(|(path, _)| !path.projections.is_empty()));
+    assert!(!exit.initialization().is_fully_moved(pair));
 
     let scheduled = exit.lifecycle_resolution().iter()
         .map(|access| storage.value().root_identity(*access).expect("scheduled cleanup owns storage"))
@@ -757,9 +757,9 @@ fn failing_calls_transfer_owned_inputs_without_initializing_results() {
         .expect("fixture selection must find its expected value");
 
     for failure in failures {
-        assert!(failure.fully_moved().contains(&argument), "{failure:?}");
-        assert!(!failure.initialized().contains(&argument), "{failure:?}");
-        assert!(!failure.live().contains(&result), "{failure:?}");
+        assert!(failure.initialization().is_fully_moved(argument), "{failure:?}");
+        assert!(!failure.initialization().is_initialized(argument), "{failure:?}");
+        assert!(!failure.initialization().is_live(result), "{failure:?}");
     }
 
     assert!(

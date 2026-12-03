@@ -763,7 +763,7 @@ fn retiring_a_pointer_slot_keeps_the_contents_reached_by_surviving_aliases() {
         vec![origins[0]]
     );
 
-    state.retain_live(&BTreeSet::new());
+    state.retain_live(&Default::default());
     assert!(!state.has_stored_value(&alias));
 }
 
@@ -1788,11 +1788,13 @@ fn original_entry_references_survive_slot_reassignment_without_proving_disjointn
 fn absent_payload_is_ignored_but_unknown_or_moved_payload_blocks_exact_identity() {
     let ([source, payload, _, _], _) = places();
 
-    for absence in [
-        None,
-        Some(bray_bound_tree::StorageAbsence::NoPayload),
-        Some(bray_bound_tree::StorageAbsence::Moved),
-    ] {
+    let mut no_payload = bray_bound_tree::StorageInitialization::default();
+    let mut moved = bray_bound_tree::StorageInitialization::default();
+
+    no_payload.mark_no_payload(payload.clone());
+    moved.move_whole(payload.root);
+
+    for (absence, exact) in [(Default::default(), 0), (no_payload, 1), (moved, 0)] {
         for present_first in [false, true] {
             let mut present = State::default();
 
@@ -1800,11 +1802,6 @@ fn absent_payload_is_ignored_but_unknown_or_moved_payload_blocks_exact_identity(
             present.transfer_value(&Target::storage(source.clone()), payload.clone());
 
             let absent = State::default();
-
-            let absent_places = absence
-                .map(|reason| (payload.clone(), reason))
-                .into_iter()
-                .collect();
 
             let empty = Default::default();
 
@@ -1815,18 +1812,12 @@ fn absent_payload_is_ignored_but_unknown_or_moved_payload_blocks_exact_identity(
             };
 
             if present_first {
-                joined.merge(&absent, &empty, &absent_places);
+                joined.merge(&absent, &empty, &absence);
             } else {
-                joined.merge(&present, &absent_places, &empty);
+                joined.merge(&present, &absence, &empty);
             }
 
-            assert_eq!(
-                joined.exact_references(&payload).count(),
-                usize::from(
-                    absence
-                        == Some(bray_bound_tree::StorageAbsence::NoPayload)
-                )
-            );
+            assert_eq!(joined.exact_references(&payload).count(), exact);
         }
     }
 }
@@ -2961,7 +2952,7 @@ fn ending_inline_storage_lifetime_expires_its_exposed_payload_address() {
     );
 
     state.forget(owner.root);
-    state.retain_live(&BTreeSet::from([pointer.root, sibling.root]));
+    state.retain_live(&bray_bound_tree::StorageInitialization::created([pointer.root, sibling.root]));
 
     let sibling_address = AddressValue::one(sibling_payload);
 
@@ -3540,7 +3531,7 @@ fn nested_backing_survives_descriptor_moves_and_pruning() {
     Arc::make_mut(&mut state.values).insert(Target::storage(alias.clone()), AddressValue::one(inner.clone()).into());
     state.transfer_value(&descriptor, moved.clone());
     state.forget(owner.root);
-    state.retain_live(&BTreeSet::from([moved.root, alias.root]));
+    state.retain_live(&bray_bound_tree::StorageInitialization::created([moved.root, alias.root]));
     state.end_storage(&[owner.root]);
 
     assert!(!state.values.contains_key(&descriptor.project(&[buffer_pointer])), "backing records alone do not retain their descriptor");

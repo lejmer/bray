@@ -28,7 +28,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 panic!("a completed body has planned result storage");
             };
 
-            (state, result, state.memory.exit_references(result, &state.definitely_absent))
+            (state, result, state.memory.exit_references(result, &state.initialization))
         }).collect::<Vec<_>>();
 
         let result_slots = exits.iter().flat_map(|(_, _, storage)| storage.observed_slots())
@@ -216,7 +216,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 panic!("a completed body has planned result storage");
             };
 
-            let physical = state.memory.exit_references(result, &state.definitely_absent);
+            let physical = state.memory.exit_references(result, &state.initialization);
 
             let (stored_values, references) = self.written_storage(&physical, &state.written_inputs)?;
 

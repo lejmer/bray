@@ -101,12 +101,12 @@ pub(super) fn reached_dependency_is_satisfied(
         StorageOrigin::Entry { kind: bray_symbols::DependencyReferenceKind::Borrow, .. })
         && let Some(path) = target.inline_state_path()
     {
-        let moved = state.moved.keys().any(|moved| {
+        let moved = state.initialization.moves(None).any(|(moved, _)| {
             !moved.access_id(storage).is_some_and(|source| access_is_borrow_value(values, storage, source))
                 && storage.path_relationship(&path, moved) != StorageRelationship::Disjoint
         });
 
-        (state.live.contains(&path.root), state.initialized.contains(&path.root) && !moved)
+        (state.initialization.is_live(path.root), state.initialization.is_initialized(path.root) && !moved)
     } else {
         physical
     };
@@ -140,10 +140,10 @@ pub(super) fn dependency_subject_is_satisfied(
 ) -> bool {
     match kind {
         BoundDependencyRequirementKind::StorageAlive => match subject {
-            BoundDependencySubject::Storage(identity) => state.live.contains(&identity),
+            BoundDependencySubject::Storage(identity) => state.initialization.is_live(identity),
             BoundDependencySubject::StorageAccess(access) => storage
                 .root_identity(access)
-                .is_some_and(|identity| state.live.contains(&identity)),
+                .is_some_and(|identity| state.initialization.is_live(identity)),
             BoundDependencySubject::BorrowCapability(capability) => {
                 state.definitely_active_borrows.contains(&capability)
             }
@@ -184,18 +184,18 @@ fn dependency_subject_is_initialized(
 ) -> bool {
     match subject {
         BoundDependencySubject::Storage(identity) => {
-            state.initialized.contains(&identity) && !state.moved.keys().any(|moved| moved.root == identity)
+            state.initialization.is_initialized(identity) && state.initialization.moves(Some(identity)).next().is_none()
         }
         BoundDependencySubject::StorageAccess(access) => {
             let Some(root) = storage.root_identity(access) else {
                 return false;
             };
 
-            if !state.initialized.contains(&root) {
+            if !state.initialization.is_initialized(root) {
                 return false;
             }
 
-            for moved in state.moved.keys() {
+            for (moved, _) in state.initialization.moves(None) {
                 if !moved
                     .access_id(storage)
                     .is_some_and(|source| access_is_borrow_value(values, storage, source))
@@ -411,7 +411,7 @@ mod tests {
         let access = builder
             .push_access(StorageAccess::new(
                 StorageAccessRoot::Storage(identity),
-                [],
+                [bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0))],
                 borrow_type,
                 source,
                 false,
@@ -456,15 +456,14 @@ mod tests {
         let state = |active: &[bray_bound_tree::BorrowCapabilityId], moved| {
             let mut state = StorageFlowState::default();
 
-            state.live.insert(identity);
-            state.initialized.insert(identity);
+            state.initialization.create(identity);
             state.active_borrows.extend(active.iter().copied());
             state.definitely_active_borrows.extend(active.iter().copied());
 
             if moved {
                 let path = storage.logical_path(access).expect("fixture retains its source path");
 
-                state.moved.insert(path.clone(), Default::default());
+                state.initialization.record_move(path.clone(), expression, error_type(), false);
             }
 
             state

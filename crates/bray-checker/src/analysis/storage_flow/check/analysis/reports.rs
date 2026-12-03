@@ -401,7 +401,7 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
         let success = ActiveUnionPayloadField { variant: representation.success_variant(), field: representation.success_field() };
         let error = ActiveUnionPayloadField { variant: representation.error_variant(), field: representation.error_field() };
 
-        state.initialize_path(&place);
+        state.initialization.initialize(&place);
         state.memory.clear(&place);
 
         let root = Target::storage(place);

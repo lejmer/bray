@@ -550,7 +550,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             let value = self.execution.complete_captured_references(execution, mutation, value);
 
             if let Some(path) = target.storage_path() {
-                state.initialize_path(path);
+                state.initialization.initialize(path);
             }
 
             self.record_current_write(state, target, *ty);

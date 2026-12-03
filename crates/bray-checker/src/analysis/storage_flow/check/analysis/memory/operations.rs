@@ -230,14 +230,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     let same_type = storage_type == Some(element);
 
                     if purpose == StorageAccessPurpose::Move || !same_type {
-                        state.record_move(
+                        state.initialization.record_move(
                             place,
                             operation.expression(),
                             storage_type.unwrap_or(element),
                             definite && same_type,
                         );
                     } else if definite {
-                        state.initialize_path(&place);
+                        state.initialization.initialize(&place);
                     }
                 }
             }

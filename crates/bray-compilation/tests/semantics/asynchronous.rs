@@ -267,17 +267,16 @@ fn await_result_owns_cleanup_until_the_local_binding_commits() {
     let mut completed = false;
 
     for exit in flow.value().exits().iter().filter(|exit| exit.exit() == awaits[0].into()) {
-        assert!(!exit.live().contains(&local), "uncommitted local cannot own cleanup: {exit:?}");
-        completed |= exit.live().contains(&result);
+        assert!(!exit.initialization().is_live(local), "uncommitted local cannot own cleanup: {exit:?}");
+        completed |= exit.initialization().is_live(result);
     }
 
     assert!(completed, "completed await owns its result before cancellation");
 
     let continued = flow.value().suspension(awaits[1]).expect("second await suspends");
 
-    assert!(continued.initialized().contains(&local));
-    assert!(!continued.initialized().contains(&result));
-    assert!(continued.moved().contains(&bray_bound_tree::StoragePath::root(result)));
+    assert!(continued.initialization().is_initialized(local));
+    assert!(continued.initialization().is_fully_moved(result));
 }
 
 #[test]
@@ -336,7 +335,7 @@ fn suspension_retains_unused_cleanup_owners_and_their_dependencies() {
                 matches!(
                     requirement.cleanup(),
                     bray_bound_tree::AsyncStorageCleanupRequirement::Cleanup(_)
-                ) && snapshot.initialized().contains(&requirement.identity())
+                ) && snapshot.initialization().is_initialized(requirement.identity())
                     && matches!(
                         storage.value().identity(requirement.identity()),
                         Some(bray_bound_tree::StorageIdentity::LocalOwned(_))
@@ -645,8 +644,8 @@ fn replacement_cleanup_retains_the_old_and_incoming_dependencies() {
         .expect("fixture `suspension` call must succeed");
 
     assert!(
-        state.initialized().contains(
-            &storage
+        state.initialization().is_initialized(
+            storage
                 .value()
                 .root_identity(replacement.access())
                 .expect("fixture storage access must retain its root identity")

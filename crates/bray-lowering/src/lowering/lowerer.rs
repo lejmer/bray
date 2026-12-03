@@ -2032,7 +2032,7 @@ mod tests {
             [],
             unit.tree().blocks().map(|(block, _)| block),
             scope_exits.iter().map(|(scope, exit)| {
-                StorageExitDecision::new((*scope).into(), *exit, [], [], [], [], [], [], false)
+                StorageExitDecision::new((*scope).into(), *exit, Default::default(), [], false)
             }),
             false,
         )
