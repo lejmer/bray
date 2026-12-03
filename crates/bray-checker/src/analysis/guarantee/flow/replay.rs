@@ -140,7 +140,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let operation = point.kind();
 
         let expression = operation.explicit_attempt_expression()
-            .filter(|_| self.certify_predicate || self.has_bounds_checks);
+            .filter(|_| self.certify_predicate || self.has_restricted_operations);
 
         let mut captured = Vec::new();
 
@@ -182,15 +182,18 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &ExecutionState,
         expression: bray_bound_tree::BoundExpressionId,
     ) -> Option<OperationDomainEvidence> {
+        if !self.certify_predicate
+            && !matches!(self.semantics.selections().expression(expression),
+                Some(bray_bound_tree::SemanticSelection::Operation(operation)) if operation.has_restricted_domain())
+        {
+            return None;
+        }
+
         let mut integer_maximum = None;
 
-        let proven = if self.certify_predicate {
-            self.predicate_operation_is_valid(
-                state, expression, &mut super::super::integer::IntegerRanges::new(), &mut integer_maximum,
-            )
-        } else {
-            self.index_in_bounds(state, expression)?
-        };
+        let proven = self.operation_is_valid(
+            state, expression, &mut super::super::integer::IntegerRanges::new(), &mut integer_maximum,
+        );
 
         Some(OperationDomainEvidence { proven, integer_maximum })
     }

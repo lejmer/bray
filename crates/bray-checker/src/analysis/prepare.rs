@@ -22,7 +22,7 @@ pub struct PreparedBodyAnalysis {
     pub(crate) generator_observations: bray_bound_tree::GeneratorObservations,
     pub(crate) values: super::liveness::ValueRetention,
     pub(crate) cleanup: super::guarantee::CleanupPlan,
-    pub(crate) has_bounds_checks: bool,
+    pub(crate) has_restricted_operations: bool,
     pub(crate) observed_types: Arc<BTreeMap<crate::ExecutionPlace, Option<TypeId>>>,
     pub(crate) value_types: BTreeMap<crate::ValueName, TypeId>,
     pub(in crate::analysis) absent_at_entry: Arc<BTreeSet<crate::ExecutionPlace>>,
@@ -222,7 +222,7 @@ pub fn prepare_body_analysis<C: CheckerRequestContext + ?Sized>(
         graph,
         cleanup,
         kind: request.unit().key().kind(),
-        has_bounds_checks: false,
+        has_restricted_operations: false,
         observed_types: Arc::default(),
         value_types: BTreeMap::new(),
         absent_at_entry: Arc::new(storage.identity_entries()
@@ -276,17 +276,10 @@ impl PreparedBodyAnalysis {
         let mut yields = Vec::new();
 
         for (expression, node) in request.unit().tree().expressions() {
-            self.has_bounds_checks |= matches!(
+            self.has_restricted_operations |= matches!(
                 semantics.selections().expression(expression),
-                Some(bray_bound_tree::SemanticSelection::Operation(
-                    bray_bound_tree::SelectedOperation::Index {
-                        target: bray_bound_tree::IndexTarget::ArrayElement
-                            | bray_bound_tree::IndexTarget::SliceElement
-                            | bray_bound_tree::IndexTarget::ArraySlice
-                            | bray_bound_tree::IndexTarget::Slice,
-                        ..
-                    }
-                ))
+                Some(bray_bound_tree::SemanticSelection::Operation(operation))
+                    if operation.has_restricted_domain()
             );
 
             if let BoundExpression::ControlTransfer(transfer) = node

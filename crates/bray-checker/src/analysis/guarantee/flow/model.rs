@@ -70,7 +70,7 @@ pub(crate) struct ExecutionFlowDomain<'a, 'view, C: CheckerRequestContext + ?Siz
     pub(in crate::analysis) retained_storage: BTreeSet<bray_bound_tree::StorageAccessId>,
     pub(in crate::analysis::guarantee) dependencies:
         &'a bray_bound_tree::CheckedDependencyContracts,
-    pub(in crate::analysis::guarantee) has_bounds_checks: bool,
+    pub(in crate::analysis::guarantee) has_restricted_operations: bool,
     pub(in crate::analysis::guarantee) certify_predicate: bool,
     pub(in crate::analysis::guarantee) sequence_length: Option<bray_symbols::CallableInstanceData>,
     pub(super) observed_types: &'a Arc<BTreeMap<crate::ExecutionPlace, Option<bray_symbols::TypeId>>>,

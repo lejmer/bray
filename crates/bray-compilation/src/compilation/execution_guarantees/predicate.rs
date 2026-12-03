@@ -956,6 +956,52 @@ mod tests {
     }
 
     #[test]
+    fn total_functions_allow_operators_whose_operands_are_in_range() {
+        for (ty, body, valid) in [
+            ("u32", "return left / 7;", true),
+            ("u32", "return left % 7;", true),
+            ("i32", "return left % 7;", true),
+            ("u32", "return left << 3;", true),
+            ("r64", "return left / right;", true),
+            ("u32", "let mut value = left; value /= 7; return value;", true),
+            ("u32", "if right == 0 { return 0; } return left / right;", true),
+            ("u32", "return left / right;", false),
+            ("u32", "return left % 0;", false),
+            ("i32", "return left / -1;", false),
+            ("u32", "return left << 32;", false),
+            ("u32", "let mut value = left; value /= right; return value;", false),
+        ] {
+            let source = format!(
+                r"
+                module app;
+
+                func selected(pos left: {ty}, pos right: {ty}) -> {ty}
+                    executes(pure, total)
+                {{
+                    {body}
+                }}
+            "
+            );
+
+            let checked = compilation(&source);
+
+            assert_eq!(
+                !checked.check_diagnostics().has_errors(),
+                valid,
+                "{source}: {:#?}",
+                checked.check_diagnostics()
+            );
+
+            if !valid {
+                bray_testing::assert_goal_state_diagnostic_kind(
+                    checked.check_diagnostics(),
+                    DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+                );
+            }
+        }
+    }
+
+    #[test]
     fn slice_bounds_keep_their_captured_values_across_later_argument_evaluation() {
         let checked = compilation(
             r#"

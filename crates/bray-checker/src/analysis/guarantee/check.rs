@@ -222,7 +222,7 @@ fn check_operations<C: CheckerRequestContext + ?Sized>(
     let storage = reachable.domain.storage;
 
     let static_initializer = property == ExecutionProperty::Total
-        && (predicate || internal || reachable.domain.has_bounds_checks)
+        && (predicate || internal || reachable.domain.has_restricted_operations)
         && request.unit().key().is_static_initializer();
 
     let evidence = reachable.domain.candidate_evidence.lock().expect("candidate evidence lock is not poisoned");
