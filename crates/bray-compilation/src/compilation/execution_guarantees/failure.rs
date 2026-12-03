@@ -320,6 +320,75 @@ mod diagnostic_tests {
                     && matches!(obligation.actual, bray_diagnostics::DiagnosticCondition::Operation { .. }))), "{failure:#?}");
     }
 
+    /// Code after a caught panic runs, so it must meet the same guarantees as other paths.
+    #[test]
+    fn code_after_a_caught_panic_keeps_its_guarantees() {
+        use bray_diagnostics::DiagnosticKind;
+
+        for (result, steps, expected) in [
+            ("0", "", None),
+            ("42", "", Some(DiagnosticKind::CheckingPostconditionNotProven)),
+            ("0", "loop { }", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven)),
+        ] {
+            let source = format!(r#"
+                module app;
+
+                func fail() {{ panic("failed"); }}
+
+                func small() -> u32
+                    ensures(result < 1)
+                {{
+                    _ = catch fail();
+
+                    return {result};
+                }}
+
+                struct Countdown {{ mut left: u32; }}
+
+                impl CountdownIterator = Countdown(Iterator)
+                {{
+                    type Element = u32;
+
+                    mut func next() -> u32?
+                    {{
+                        if self.left == 0 {{ return none; }}
+
+                        self.left = self.left - 1;
+
+                        _ = catch fail();
+                        {steps}
+
+                        return self.left;
+                    }}
+                }}
+
+                struct Countdowns {{ left: u32; }}
+
+                impl CountdownsIterable = Countdowns(Iterable)
+                {{
+                    type Element = u32;
+                    type Cursor = Countdown;
+
+                    consume func iterate() -> Countdown {{ return {{ left = self.left }}; }}
+                }}
+
+                func drain(pos values: Countdowns)
+                    executes(total)
+                {{
+                    for value in move values {{ _ = value; }}
+                }}
+            "#);
+
+            let application = crate::test_support::compilation(&source);
+            let diagnostics = application.check_diagnostics();
+
+            let kinds = diagnostics.iter().filter(|diagnostic| diagnostic.severity() == bray_diagnostics::SeverityKind::Error)
+                .map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>();
+
+            assert_eq!(kinds, Vec::from_iter(expected), "{source}: {diagnostics:#?}");
+        }
+    }
+
     #[test]
     fn execution_failures_identify_the_operation_and_preserve_its_cause() {
         for (body, expected) in [
