@@ -196,6 +196,68 @@ proof facts without replacing captured inputs. Joins can lose component knowledg
 carrier or loan. Resolved storage effects keep their access type and reached region through preservation decisions,
 using the same classifications for active loans and stored views.
 
+## Ownership facts
+
+Storage flow checks moves, loans and cleanup. Execution-guarantee checks prove contracts. Both need to know what each
+piece of storage holds, so they share one store of ownership facts. At every point in a body, the store says what is
+known there.
+
+A place is a storage root and a path to one of its components, such as `request.headers`. The root can be a local, a
+parameter or the storage that a reference reaches. Different places can overlap, because two references can reach the
+same storage. A write therefore updates every place that it can reach.
+
+### Facts about one place
+
+Most facts about a place are sets of possibilities:
+
+| Fact | What the set contains |
+| -- | -- |
+| Initialization | States the place can be in, such as holding a value or moved |
+| Tag | Union variants, or presence states of a nullable value |
+| Loans | States of the loans that reach the place |
+| Owner | Owners that the value can have |
+| Address | Storage that a reference or pointer can reach |
+| Cleanup | Cleanup that the place can still need |
+| Dependencies | Storage and capabilities that the value can depend on |
+
+The checker relies on a property only when every possibility has it. For example, a place is initialized when "holding
+a value" is its only possible state.
+
+Each place also has a value identity. It names the value that the place holds, without describing the contents. Two
+places with the same identity hold the same value.
+
+Components have their own facts, and the containing place does not repeat them. Changing a union's payload leaves its
+tag alone, and changing one field leaves the facts about its siblings alone.
+
+### Facts that relate values
+
+Some facts involve several values, such as `index < count` or trusted evidence about a pointer and its length. These
+facts name value identities instead of places. They stay valid when a value moves to another place, and they stop
+applying to a place when it receives a new value.
+
+### Joining paths
+
+Where control-flow paths meet, the store joins their facts:
+
+- A set of possibilities becomes the union of the sets from each path.
+- Places that share a value on every path still share an identity afterwards. Places that differ on any path get
+  separate identities.
+- A fact that relates values stays only if it holds on every path, after both sides use the joined identities.
+- An obligation, such as a postcondition that still needs a check, stays if any path has it.
+
+A new kind of fact chooses one of these forms. It does not add its own join rule.
+
+The join is sound because its result covers every path. It never removes a possibility that some path allows, and it
+never keeps a certain fact that some path lacks. Connections between facts can get lost, such as "the payload is present
+when the flag is set". To keep them, the checker tracks a limited number of path outcomes separately before it joins
+them.
+
+Loops need one more rule. The identity of a value at a loop header belongs to the current iteration. Facts about the
+previous iteration's value follow the places that still hold it, and otherwise end.
+
+The analysis reaches a fixed point because the sets only grow within finite bounds. At a loop header, groups of places
+that share an identity only split, and a fact that the join dropped does not return.
+
 ## Dependencies, behavior and async plans
 
 Dependency analysis infers the requirements carried by values and accesses from established storage, capability,
@@ -249,6 +311,5 @@ to run.
 - [Compiler architecture](compiler-architecture.md)
 - [Binder and bound tree](binder.md)
 - [Symbols](symbols.md)
-- [Checker ownership facts](checker-ownership-facts.md)
 - [Lowering](lowering.md)
 - [Compiler diagnostics](compiler-diagnostics.md)
