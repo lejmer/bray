@@ -534,6 +534,26 @@ fn malformed_calls_to_known_functions_publish_diagnostics_without_panicking() {
 }
 
 #[test]
+fn compound_assignments_without_a_matching_operator_publish_diagnostics_without_panicking() {
+    let compilation = compilation(
+        r#"
+module app;
+
+func main()
+{
+    let mut total: usize = 0;
+    total += "text";
+}
+"#,
+    );
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        compilation.check_diagnostics(),
+        DiagnosticKind::CheckingIncompatibleExpressionType,
+    );
+}
+
+#[test]
 fn package_diagnostics_include_nested_unit_diagnostics() {
     let compilation = compilation(concat!(
         "module app;\n",

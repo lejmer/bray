@@ -141,13 +141,16 @@ pub fn load_runtime_artifact(
             .map(|reference| scope.spawn(|| load(reference)))
             .collect::<Vec<_>>();
 
-        loading
+        // Join every thread before reporting a failure. On Windows, a process with LLVM loaded can hang if it exits
+        // while another thread is still exiting.
+        let results = loading
             .into_iter()
-            .map(|loading| {
-                loading
-                    .join()
-                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-            })
+            .map(|loading| loading.join())
+            .collect::<Vec<_>>();
+
+        results
+            .into_iter()
+            .map(|result| result.unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
             .collect::<Result<Vec<_>, RuntimeArtifactLoadError>>()
     })?;
 

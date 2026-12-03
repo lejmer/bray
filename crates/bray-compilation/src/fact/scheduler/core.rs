@@ -3,6 +3,7 @@ use std::error::Error as _;
 use std::io;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::thread::JoinHandle;
 
 use rayon::{Scope, ThreadPool, ThreadPoolBuilder};
 
@@ -31,8 +32,8 @@ struct IndexedWork<'operation> {
 #[derive(Debug)]
 pub(crate) struct FactScheduler {
     worker_count: usize,
-    ordinary_pool: OnceLock<Result<ThreadPool, FactRuntimeError>>,
-    interactive_pool: OnceLock<Result<ThreadPool, FactRuntimeError>>,
+    ordinary_pool: OnceLock<Result<WorkerPool, FactRuntimeError>>,
+    interactive_pool: OnceLock<Result<WorkerPool, FactRuntimeError>>,
     slots: ExecutionSlots,
     profile: Option<Arc<ProfileSession>>,
 }
@@ -467,18 +468,56 @@ fn take_scheduler_error(
     Ok(current.take().map(|(_, error)| error))
 }
 
+/// A thread pool whose worker threads have exited once it is dropped.
+///
+/// Rayon only tells its workers to stop. LLVM cleans up its allocator as each worker exits. If the process ends first,
+/// Windows can kill a worker that holds an allocator lock, and LLVM then waits for that lock forever.
+#[derive(Debug)]
+struct WorkerPool {
+    // Fields drop in order, so the workers are told to stop before they are joined.
+    pool: ThreadPool,
+    _workers: Workers,
+}
+
+#[derive(Debug, Default)]
+struct Workers(Vec<JoinHandle<()>>);
+
+impl Drop for Workers {
+    fn drop(&mut self) {
+        for worker in self.0.drain(..) {
+            worker
+                .join()
+                .expect("Rayon aborts the process when a worker panics");
+        }
+    }
+}
+
 fn build_pool<'a>(
-    storage: &'a OnceLock<Result<ThreadPool, FactRuntimeError>>,
+    storage: &'a OnceLock<Result<WorkerPool, FactRuntimeError>>,
     pool: WorkerPoolKind,
     worker_count: usize,
     thread_name: &'static str,
 ) -> Result<&'a ThreadPool, FactQueryError> {
     storage
         .get_or_init(|| {
+            let mut workers = Workers::default();
+
             ThreadPoolBuilder::new()
                 .num_threads(worker_count)
-                .thread_name(move |index| format!("{thread_name}-{index}"))
+                .spawn_handler(|worker| {
+                    let thread = std::thread::Builder::new()
+                        .name(format!("{thread_name}-{}", worker.index()))
+                        .spawn(|| worker.run())?;
+
+                    workers.0.push(thread);
+
+                    Ok(())
+                })
                 .build()
+                .map(|pool| WorkerPool {
+                    pool,
+                    _workers: workers,
+                })
                 .map_err(|error| {
                     FactRuntimeError::from(FactRuntimeFailure::WorkerPoolCreation {
                         pool,
@@ -491,6 +530,7 @@ fn build_pool<'a>(
                 })
         })
         .as_ref()
+        .map(|workers| &workers.pool)
         .map_err(|error| FactQueryError::Runtime(error.clone()))
 }
 
@@ -557,6 +597,7 @@ struct ActiveScheduler {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
     use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Barrier, Mutex, mpsc};
@@ -591,6 +632,37 @@ mod tests {
         assert_eq!(results, (0..8).collect::<Vec<_>>());
         assert_eq!(scheduler.worker_count(), 2);
         assert_eq!(maximum.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn dropping_the_scheduler_waits_for_its_workers_to_exit() {
+        struct SlowExit(Arc<AtomicUsize>);
+
+        impl Drop for SlowExit {
+            fn drop(&mut self) {
+                std::thread::sleep(Duration::from_millis(50));
+                self.0.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+
+        thread_local! {
+            static EXIT: RefCell<Option<SlowExit>> = const { RefCell::new(None) };
+        }
+
+        let exited = Arc::new(AtomicUsize::new(0));
+        let scheduler = FactScheduler::new(worker_budget(2));
+
+        for priority in [QueryPriority::Normal, QueryPriority::Interactive] {
+            scheduler
+                .run(priority, || {
+                    EXIT.set(Some(SlowExit(Arc::clone(&exited))));
+                })
+                .unwrap_or_else(|error| panic!("scheduled work must complete: {error:?}"));
+        }
+
+        drop(scheduler);
+
+        assert_eq!(exited.load(Ordering::SeqCst), 2);
     }
 
     #[test]

@@ -334,21 +334,26 @@ where
         return Some(representation_type(request, RepresentationRole::ScalarBool));
     }
 
-    let first = types
-        .expression(operands[0])
-        .filter(|result| !result.is_recovered())?;
+    let mut operand_type = None;
 
-    if let Some(second) = operands.get(1) {
-        let second = types
-            .expression(*second)
+    for operand in &operands {
+        let result = types
+            .expression(*operand)
             .filter(|result| !result.is_recovered())?;
 
-        if observed_type(request, first.ty()) != observed_type(request, second.ty()) {
+        let ty = observed_type(request, result.ty());
+
+        // An operand that never returns fits the type of the other operand.
+        if type_representation(request, ty) == Some(RepresentationRole::Never) {
+            continue;
+        }
+
+        if *operand_type.get_or_insert(ty) != ty {
             return None;
         }
     }
 
-    let operand = observed_type(request, first.ty());
+    let operand = operand_type?;
 
     let role = type_representation(request, operand)?;
 

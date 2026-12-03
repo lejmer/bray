@@ -359,12 +359,23 @@ impl ValidatedNativeArtifact {
         }
 
         std::thread::scope(|scope| {
-            for chunk in identities.chunks(identities.len().div_ceil(workers)) {
-                scope.spawn(move || {
-                    for identity in chunk {
-                        self.payload(*identity);
-                    }
-                });
+            let workers = identities
+                .chunks(identities.len().div_ceil(workers))
+                .map(|chunk| {
+                    scope.spawn(move || {
+                        for identity in chunk {
+                            self.payload(*identity);
+                        }
+                    })
+                })
+                .collect::<Vec<_>>();
+
+            // The scope alone does not wait for its threads to exit. On Windows, a process with LLVM loaded can hang if
+            // it exits while another thread is still exiting.
+            for worker in workers {
+                worker
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
             }
         });
     }
