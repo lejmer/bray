@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use bray_symbols_derive::SemanticValue;
 
-use crate::{AnySymbolId, GenericParameterSymbolId, SemanticIds, SymbolIds};
+use crate::{AnySymbolId, GenericParameterSymbolId, SemanticIds, SymbolIds, UncheckedIds};
 
 /// A validated symbol that owns an ordered generic parameter list.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -125,6 +125,18 @@ pub struct GenericSubstitutionData<I: SemanticIds = SymbolIds> {
 }
 
 impl<I: SemanticIds> GenericSubstitutionData<I> {
+    /// Returns the exact symbol that owns this substitution.
+    pub fn owner(&self) -> I::Symbol<GenericOwnerId> {
+        self.owner.clone()
+    }
+
+    /// Returns the ordered parameter-to-argument bindings.
+    pub fn bindings(&self) -> &[GenericBinding<I>] {
+        &self.bindings
+    }
+}
+
+impl<I: UncheckedIds> GenericSubstitutionData<I> {
     /// Creates a substitution from bindings in parameter order, without checking their categories.
     pub fn new(
         owner: I::Symbol<GenericOwnerId>,
@@ -134,16 +146,6 @@ impl<I: SemanticIds> GenericSubstitutionData<I> {
             owner,
             bindings: bindings.into_iter().map(|(parameter, argument)| GenericBinding { parameter, argument }).collect(),
         }
-    }
-
-    /// Returns the exact symbol that owns this substitution.
-    pub fn owner(&self) -> I::Symbol<GenericOwnerId> {
-        self.owner.clone()
-    }
-
-    /// Returns the ordered parameter-to-argument bindings.
-    pub fn bindings(&self) -> &[GenericBinding<I>] {
-        &self.bindings
     }
 }
 
@@ -174,7 +176,16 @@ impl GenericSubstitutionData {
             });
         }
 
-        Self::new(owner, parameters.into_iter().zip(arguments)).checked()
+        let bindings = parameters
+            .into_iter()
+            .zip(arguments)
+            .map(|(parameter, argument)| GenericBinding {
+                parameter,
+                argument,
+            })
+            .collect();
+
+        Self { owner, bindings }.checked()
     }
 
     /// Rejects an argument whose category differs from its parameter's.

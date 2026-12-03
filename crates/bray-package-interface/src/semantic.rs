@@ -7,10 +7,9 @@ mod validation;
 pub(crate) use codec::{
     COMPLETE_SEMANTIC_SECTIONS, SemanticDecodeContext, SemanticRecordIndex,
     decode_inspection_records, decode_selected_semantic_graph, decode_selected_template_values,
-    decode_semantics_with_context,
-    decode_template_payload, encode_template_payload, encode_validated_semantics,
-    read_symbol_reference, selected_semantic_sections, validate_decode_allocation,
-    write_symbol_reference,
+    decode_semantics_with_context, decode_template_payload, decode_variant,
+    encode_template_payload, encode_validated_semantics, encode_value, read_symbol_reference,
+    selected_semantic_sections, validate_decode_allocation, write_symbol_reference,
 };
 pub use codec::{EncodedSemanticSection, decode_semantics, encode_semantics};
 pub use construction::{
@@ -26,7 +25,8 @@ pub use interning::{
     InterfaceSemanticInternError, InterfaceSymbolResolver,
 };
 pub use model::{
-    InterfaceAbiDependency, InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableInstanceId, InterfaceCallableParameterDefault, InterfaceCallableReceiver,
+    InterfaceAbiDependency, InterfaceCallableContract, InterfaceCallableInstance,
+    InterfaceCallableInstanceId, InterfaceCallableParameterDefault, InterfaceCallableReceiver,
     InterfaceCallableSignature, InterfaceCheckedTemplate, InterfaceCheckedTemplateBehavior,
     InterfaceCheckedTemplateDispatch, InterfaceCheckedTemplateExecution,
     InterfaceCheckedTemplateId, InterfaceCheckedTemplateIndexCall, InterfaceCheckedTemplateInput,
@@ -34,17 +34,18 @@ pub use model::{
     InterfaceCheckedTemplateOperation, InterfaceCheckedTemplateTemporary, InterfaceCoherenceRecord,
     InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId,
     InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind,
-    InterfaceConstraint, InterfaceDeclarationTemplate,
-    InterfaceDeclaredType, InterfaceDependencyContract,
-    InterfaceDependencyContractId, InterfaceFailureOutcome, InterfaceNormalOutcome, InterfaceStorageEffect, InterfaceGenericArgument, InterfaceGenericDeclaration, InterfaceGenericSubstitution, InterfaceGenericSubstitutionId,
-    InterfaceIds, InterfaceImplementationInstance, InterfaceStaticReference, InterfaceImplementationInstanceId,
-    InterfaceImplementationRecord, InterfaceImplementationReference, InterfacePredicateDefinition,
-    InterfacePredicateDefinitionState, InterfaceRuntimeRequirement,
-    InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSemantics,
-    InterfaceSourceProvenance, InterfaceStorageMember, InterfaceStorageShape,
-    InterfaceSupportEntity, InterfaceSupportImplementation, InterfaceTargetPropertyDependency,
-    InterfaceTemplateReference, InterfaceTraitApplication, InterfaceTraitApplicationId,
-    InterfaceType, InterfaceTypeId,
+    InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType,
+    InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceFailureOutcome,
+    InterfaceNormalOutcome, InterfaceStorageEffect, InterfaceGenericArgument,
+    InterfaceGenericDeclaration, InterfaceGenericSubstitution, InterfaceGenericSubstitutionId,
+    InterfaceIds, InterfaceImplementationInstance, InterfaceStaticReference,
+    InterfaceImplementationInstanceId, InterfaceImplementationRecord,
+    InterfaceImplementationReference, InterfacePredicateDefinition,
+    InterfacePredicateDefinitionState, InterfaceRuntimeRequirement, InterfaceSemanticRecord,
+    InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSourceProvenance,
+    InterfaceStorageMember, InterfaceStorageShape, InterfaceSupportEntity,
+    InterfaceSupportImplementation, InterfaceTargetPropertyDependency, InterfaceTemplateReference,
+    InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId,
     InterfaceTypeRepresentation, InterfaceUnionStorageVariant, InterfaceUnionTag,
 };
 pub(crate) use validation::validate_constraint_templates;

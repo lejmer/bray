@@ -41,6 +41,11 @@ pub trait SemanticIds: 'static + Copy + Debug + Eq + Hash + Ord + Send + Sync {
     type StaticSelection: SemanticId;
 }
 
+/// Identities of values that are checked only when they are converted to [`SymbolIds`].
+///
+/// Only these spaces may build a value without validating it.
+pub trait UncheckedIds: SemanticIds {}
+
 /// The compiler's own semantic identities.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum SymbolIds {}

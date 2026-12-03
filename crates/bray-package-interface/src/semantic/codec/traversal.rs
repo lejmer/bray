@@ -19,7 +19,7 @@ use crate::{
 type Ids = InterfaceIds;
 
 /// Writes one semantic value in its traversal order.
-pub(in crate::semantic::codec) fn encode_value<T: SemanticValue<Ids>>(encoder: &mut WireEncoder, value: &T) {
+pub(crate) fn encode_value<T: SemanticValue<Ids>>(encoder: &mut WireEncoder, value: &T) {
     let Ok(()) = value.visit(&mut WireValueEncoder(encoder));
 }
 
@@ -39,6 +39,18 @@ pub(super) fn decode_value<T: SemanticValue<Ids>>(
     context: &mut SemanticDecodeContext,
 ) -> Result<T, InterfaceValidationError> {
     WireValueDecoder { reader, limits, context, depth: 0, family: None }.value()
+}
+
+/// Reads a value without fields from its wire tag.
+pub(crate) fn decode_variant<T: SemanticValue<Ids>>(tag: u32) -> Option<T> {
+    let limits = InterfaceValidationLimits::default();
+
+    decode_value(
+        &mut WireReader::new(&tag.to_le_bytes()),
+        limits,
+        &mut SemanticDecodeContext::new(limits),
+    )
+    .ok()
 }
 
 /// Reads a counted sequence written by [`encode_values`].

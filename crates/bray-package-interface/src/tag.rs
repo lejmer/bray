@@ -1,9 +1,8 @@
 use bray_bound_tree::{CheckedTemplateKind, CheckedTemplateShortCircuitKind};
 use bray_runtime_interface::{ExecutionLaneRequirement, RuntimeCapability};
 use bray_symbols::{
-    CallablePosition, ConstantBinaryOperation, ConstantUnaryOperation,
-    ReceiverMode,
-    SymbolKind, SynthesizedSymbolRole, TargetSizedIntegerType,
+    ConstantBinaryOperation, ConstantUnaryOperation, ReceiverMode, SymbolKind,
+    SynthesizedSymbolRole, TargetSizedIntegerType,
 };
 
 use super::{
@@ -136,11 +135,6 @@ wire_tags!(SymbolKind {
     52 => SymbolKind::PostconditionResult,
     53 => SymbolKind::TrustedCapability,
     54 => SymbolKind::Static,
-});
-
-wire_tags!(CallablePosition {
-    1 => CallablePosition::NamedOnly,
-    2 => CallablePosition::PositionalOrNamed,
 });
 
 wire_tags!(ReceiverMode {

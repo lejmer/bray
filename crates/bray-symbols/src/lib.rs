@@ -219,7 +219,7 @@ pub use value::{
     ImplementationInstanceData, ImplementationInstanceId, IntegerConstant, IntegerSign,
     LifecycleObligationKind, NumericTruncation, PredicateInstanceData, RealConstantBits,
     IdMap, SelfTypeContext, SemanticDecoder, SemanticFamily, SemanticId, SemanticIds, SemanticValue, SemanticValueKind,
-    SemanticValueStore, SemanticValueStoreCreateError, SemanticVisitor, SymbolIds,
+    SemanticValueStore, SemanticValueStoreCreateError, SemanticVisitor, SymbolIds, UncheckedIds,
     SemanticValueStoreError, SemanticValueStoreId, TargetSizedIntegerType, TraitApplicationData,
     StaticReferenceId, TraitApplicationId, TypeData, TypeId,
 };

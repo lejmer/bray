@@ -32,7 +32,7 @@ impl InterfaceSemantics {
                     limits.check(InterfaceLimit::StringLength, saturating_u64(parameter.name().as_str().len()))?;
                 }
 
-                self.validate_phase_behaviors(callable.phase_behaviors(), symbol_count, dependency_count)?;
+                self.validate_phase_behaviors(callable.phase_behaviors())?;
             }
         }
 

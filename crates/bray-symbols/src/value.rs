@@ -1,5 +1,8 @@
 mod effect;
-pub use effect::{DependencyEffectInvocation, DependencyEffectOutcomes, DependencyMutationKind, DependencyStorageEffect};
+pub use effect::{
+    DependencyEffectInvocation, DependencyEffectOutcomes, DependencyMutationKind,
+    DependencyStorageEffect,
+};
 mod application;
 mod captured;
 mod constant;
@@ -21,7 +24,11 @@ pub use application::{
     CallableDefinitionId, CallableInstanceData, ImplementationInstanceData, PredicateInstanceData,
     TraitApplicationData,
 };
-pub use captured::{common_cell_changes, CapturedCallable, CapturedDeferredInvocation, CapturedFailureOutcome, CapturedReportPayload, CapturedValueOutcome, CapturedValueOperation, CapturedValueTemplate, DependencyFailureKind, FailureOutcome, NormalOutcome, StorageEffect};
+pub use captured::{
+    common_cell_changes, CapturedCallable, CapturedDeferredInvocation, CapturedFailureOutcome,
+    CapturedReportPayload, CapturedValueOutcome, CapturedValueOperation, CapturedValueTemplate,
+    DependencyFailureKind, FailureOutcome, NormalOutcome, StorageEffect,
+};
 pub use constant::{
     AnyConstantDefinitionId, ConstantBinaryOperation, ConstantField, ConstantProjection,
     ConstantProjectionKind, ConstantTermData, ConstantUnaryOperation, ConstantValueData,
@@ -42,7 +49,10 @@ pub use id::{
     StaticReferenceId, TraitApplicationId, TypeId,
 };
 pub use store::SemanticValueStore;
-pub use traversal::{IdMap, SemanticDecoder, SemanticFamily, SemanticId, SemanticIds, SemanticValue, SemanticVisitor, SymbolIds};
+pub use traversal::{
+    IdMap, SemanticDecoder, SemanticFamily, SemanticId, SemanticIds, SemanticValue,
+    SemanticVisitor, SymbolIds, UncheckedIds,
+};
 pub use substitution::{
     GenericArgument, GenericArgumentKind, GenericBinding, GenericOwnerId, GenericSubstitutionData,
     GenericSubstitutionShapeError,

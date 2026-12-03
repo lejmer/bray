@@ -40,6 +40,8 @@ define_interface_value_ids! {
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum InterfaceIds {}
 
+impl bray_symbols::UncheckedIds for InterfaceIds {}
+
 impl bray_symbols::SemanticIds for InterfaceIds {
     type Ty = InterfaceTypeId;
     type ConstantTerm = InterfaceConstantTermId;

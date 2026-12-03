@@ -308,7 +308,7 @@ impl InterfaceSemantics {
             }
         }
 
-        self.validate_phase_behaviors(contract.contract.phase_behaviors(), symbol_count, dependency_count)
+        self.validate_phase_behaviors(contract.contract.phase_behaviors())
     }
 
     pub(super) fn validate_predicate_summary(
@@ -408,15 +408,12 @@ impl InterfaceSemantics {
         Ok(execution)
     }
 
-    /// Checks the references and meaning of a callable's phases. Decoding already ordered their sets.
+    /// Checks the meaning of a callable's phases. The caller has checked their references, and
+    /// decoding already ordered their sets.
     pub(in crate::semantic::validation) fn validate_phase_behaviors(
         &self,
         behaviors: &CallablePhaseBehaviors<InterfaceIds>,
-        symbol_count: usize,
-        dependency_count: usize,
     ) -> Result<(), InterfaceValidationError> {
-        self.validate_references(behaviors, symbol_count, dependency_count)?;
-
         for behavior in behaviors.phases() {
             if behavior.execution_promises().iter().any(|promise| promise.properties().is_empty())
                 || !behavior.trusted_capabilities().windows(2).all(|pair| pair[0].ordinal() < pair[1].ordinal())
