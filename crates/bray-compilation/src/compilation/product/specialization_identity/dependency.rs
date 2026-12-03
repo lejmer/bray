@@ -2,10 +2,7 @@ use bray_symbols::{DependencyOwnedResult, DependencyMutationKind, DependencyStor
 use super::encoding::StructuralValueEncoder;
 use crate::fact::FactQueryError;
 use bray_base::StableDigestHasher;
-use bray_symbols::{
-    CallablePhaseBehavior, DependencyContractTemplateId, DependencyGuard, DependencyProjection,
-    DependencyRequirement, DependencySubject, DependencySubjectRoot,
-};
+use bray_symbols::{CallablePhaseBehavior, DependencyContractTemplateId};
 use std::hash::Hasher;
 
 impl StructuralValueEncoder<'_, '_> {
@@ -143,7 +140,7 @@ impl StructuralValueEncoder<'_, '_> {
 
         self.digest.write_u8(u8::from(data.normal_completion()));
 
-        self.dependency_requirements(data.requirements())?;
+        self.value_set(data.requirements())?;
 
         let failures = data.failure_outcomes();
 
@@ -155,7 +152,7 @@ impl StructuralValueEncoder<'_, '_> {
 
         self.dependency_set(data.captured_values(), Self::dependency_captured_binding)?;
 
-        self.dependency_set(data.synchronous_cleanup(), Self::dependency_requirement)?;
+        self.dependency_set(data.synchronous_cleanup(), Self::value)?;
 
         self.dependency_set(data.effects(), Self::dependency_effect)
     }
@@ -192,7 +189,7 @@ impl StructuralValueEncoder<'_, '_> {
     fn dependency_optional_report(&mut self, requirements: Option<&[bray_symbols::DependencyRequirement]>)
         -> Result<(), FactQueryError> {
         self.digest.write_u8(u8::from(requirements.is_some()));
-        if let Some(requirements) = requirements { self.dependency_requirements(requirements)?; }
+        if let Some(requirements) = requirements { self.value_set(requirements)?; }
 
         Ok(())
     }
@@ -215,10 +212,10 @@ impl StructuralValueEncoder<'_, '_> {
         self.dependency_optional_report(binding.report.as_deref())?;
 
         self.dependency_set(&binding.report_payloads, |encoder, payload| {
-            encoder.dependency_subject(&payload.destination)?;
+            encoder.value(&payload.destination)?;
             encoder.tag(u8::from(payload.complete));
 
-            encoder.dependency_requirements(&payload.requirements)
+            encoder.value_set(&payload.requirements)
         })?;
 
         self.dependency_set(&binding.effects, Self::dependency_effect)?;
@@ -227,7 +224,7 @@ impl StructuralValueEncoder<'_, '_> {
         self.dependency_set(&binding.carriers, Self::dependency_carrier)?;
         self.dependency_set(&binding.references, Self::dependency_borrow)?;
         self.dependency_set(&binding.stored_values, Self::dependency_stored_value)?;
-        self.dependency_set(&binding.inactive_payloads, Self::dependency_subject)?;
+        self.dependency_set(&binding.inactive_payloads, Self::value)?;
 
         match binding.guard {
             Some(guard) => { self.tag(1); self.constant_term(guard)?; }
@@ -240,7 +237,7 @@ impl StructuralValueEncoder<'_, '_> {
     pub(in crate::compilation) fn dependency_captured_write(&mut self,
         (destination, value): &(bray_symbols::DependencySubject, bray_symbols::CapturedValueTemplate),
     ) -> Result<(), FactQueryError> {
-        self.dependency_subject(destination)?;
+        self.value(destination)?;
 
         self.dependency_captured_value(value)
     }
@@ -312,7 +309,7 @@ impl StructuralValueEncoder<'_, '_> {
                 self.tag(match operation { Op::Select(_) => 0, Op::EmptyPrefix => 1, Op::Append => 2,
                     Op::Last => 3, Op::Remainder => 4, Op::Read => 5, Op::Reference => 6, Op::Owned => 7, Op::Scalar => 8, Op::OwningStorage(_) => 9, Op::Add => 10, Op::Subtract => 11, Op::Inline => 12, Op::Present => 13 });
 
-                if let Op::Select(field) | Op::OwningStorage(field) = operation { self.dependency_projections(&[*field])?; }
+                if let Op::Select(field) | Op::OwningStorage(field) = operation { self.values(&[*field])?; }
 
                 self.length(values.len());
 
@@ -323,7 +320,7 @@ impl StructuralValueEncoder<'_, '_> {
                 self.dependency_captured_value(base)?;
 
                 self.dependency_set(fields, |encoder, (field, value)| {
-                    encoder.dependency_projections(&[*field])?;
+                    encoder.values(&[*field])?;
 
                     encoder.dependency_captured_value(value)
                 })?;
@@ -345,7 +342,7 @@ impl StructuralValueEncoder<'_, '_> {
     pub(in crate::compilation) fn dependency_stored_value_path(
         &mut self, path: &bray_symbols::DependencyStoredValuePath,
     ) -> Result<(), FactQueryError> {
-        self.dependency_subject(path.subject())?;
+        self.value(path.subject())?;
         self.digest.write_u32(path.dereferences());
 
         Ok(())
@@ -362,10 +359,10 @@ impl StructuralValueEncoder<'_, '_> {
         self.boolean(relation.is_no_payload());
 
         if let Some(entry) = relation.source_subject() {
-            self.dependency_subject(entry)?;
+            self.value(entry)?;
         }
 
-        self.dependency_subject(relation.exit())?;
+        self.value(relation.exit())?;
         self.digest.write_u32(relation.dereferences());
 
         self.tag(match relation.provenance() {
@@ -374,7 +371,7 @@ impl StructuralValueEncoder<'_, '_> {
             bray_symbols::DependencyReferenceProvenance::InputRegions => 3,
         });
 
-        self.dependency_projections(relation.target_projections())?;
+        self.values(relation.target_projections())?;
 
         self.tag(match relation.kind() {
             bray_symbols::DependencyReferenceKind::Borrow => 1,
@@ -431,18 +428,18 @@ impl StructuralValueEncoder<'_, '_> {
             let owners = support.owners().iter().collect::<Vec<_>>();
             let addresses = support.addresses().iter().collect::<Vec<_>>();
 
-            self.dependency_set(&owners, |encoder, owner| encoder.dependency_subject(owner))?;
+            self.dependency_set(&owners, |encoder, owner| encoder.value(*owner))?;
 
             self.dependency_set(&addresses, |encoder, (descriptor, owners)| {
                 encoder.constant_term(**descriptor)?;
 
                 let owners = owners.iter().collect::<Vec<_>>();
 
-                encoder.dependency_set(&owners, |encoder, owner| encoder.dependency_subject(owner))
+                encoder.dependency_set(&owners, |encoder, owner| encoder.value(*owner))
             })?;
         }
 
-        self.dependency_projections(carrier.path())
+        self.values(carrier.path())
     }
 
     pub(in crate::compilation) fn dependency_effect(
@@ -464,7 +461,7 @@ impl StructuralValueEncoder<'_, '_> {
                 self.trait_application(invocation.requirement.trait_application())?;
 
                 return self.dependency_set(&invocation.inputs, |encoder, (root, routes)| {
-                    encoder.dependency_subject(root)?;
+                    encoder.value(root)?;
 
                     encoder.dependency_set(routes, Self::dependency_effect)
                 });
@@ -497,7 +494,7 @@ impl StructuralValueEncoder<'_, '_> {
             }
             DependencyStorageEffect::Direct { addressed, subject, kind, access_type } => {
                 self.tag(if *addressed { 1 } else { 8 });
-                self.dependency_subject(subject)?;
+                self.value(subject)?;
 
                 (kind, access_type)
             }
@@ -508,10 +505,10 @@ impl StructuralValueEncoder<'_, '_> {
                 access_type,
             } => {
                 self.tag(if *addressed { 2 } else { 9 });
-                self.dependency_subject(reference)?;
+                self.value(reference)?;
                 self.length(reads.len());
                 for index in reads.iter() { self.ordinal(bray_symbols::SymbolOrdinal::new(*index)); }
-                self.dependency_projections(projections)?;
+                self.values(projections)?;
 
                 (kind, access_type)
             }
@@ -555,13 +552,6 @@ impl StructuralValueEncoder<'_, '_> {
         }
     }
 
-    fn dependency_requirements(
-        &mut self,
-        requirements: &[DependencyRequirement],
-    ) -> Result<(), FactQueryError> {
-        self.dependency_set(requirements, Self::dependency_requirement)
-    }
-
     fn dependency_set<T>(
         &mut self,
         items: &[T],
@@ -594,217 +584,4 @@ impl StructuralValueEncoder<'_, '_> {
         Ok(encoder.digest.finalize())
     }
 
-    pub(in crate::compilation) fn dependency_requirement(
-        &mut self,
-        requirement: &DependencyRequirement,
-    ) -> Result<(), FactQueryError> {
-        match requirement {
-            DependencyRequirement::CleanupDependencies { ty, requirements } => {
-                self.tag(9);
-                self.ty(*ty)?;
-                self.length(requirements.len());
-
-                for nested in requirements.iter() {
-                    self.dependency_requirement(nested)?;
-                }
-            }
-            DependencyRequirement::SynchronousCleanup(ty) => {
-                self.tag(6);
-                self.ty(*ty)?;
-            }
-            DependencyRequirement::SynchronousInputCleanup { subject, ty } => {
-                self.tag(10);
-                self.dependency_subject(subject)?;
-                self.ty(*ty)?;
-            }
-            DependencyRequirement::FinalizerBodyCleanup(ty) => {
-                self.tag(7);
-                self.ty(*ty)?;
-            }
-            DependencyRequirement::DefaultCleanup {
-                provider,
-                substitution,
-                contextual_self,
-            } => {
-                self.tag(8);
-                self.symbol(provider.symbol())?;
-                self.substitution(*substitution)?;
-                self.tag(u8::from(contextual_self.is_some()));
-
-                if let Some((context, subject)) = contextual_self {
-                    self.symbol(context.symbol())?;
-                    self.ty(*subject)?;
-                }
-            }
-            DependencyRequirement::Variable { depth, ordinal } => {
-                self.tag(4);
-                self.length(*depth as usize);
-                self.length(ordinal.raw() as usize);
-            }
-            DependencyRequirement::FixedPoint {
-                definitions,
-                result,
-            } => {
-                self.tag(5);
-                self.length(definitions.len());
-
-                for requirements in definitions
-                    .iter()
-                    .map(|definition| definition.as_ref())
-                    .chain([result.as_ref()])
-                {
-                    self.dependency_requirements(requirements)?;
-                }
-            }
-            DependencyRequirement::ResultCall {
-                output,
-                callable,
-                requirement,
-                inputs,
-            } => {
-                self.tag(if requirement.is_some() { 2 } else { 3 });
-
-                self.tag(match output {
-                    bray_symbols::DependencyCallOutput::Value => 0,
-                    bray_symbols::DependencyCallOutput::CompletionReport => 1,
-                    bray_symbols::DependencyCallOutput::AbnormalReport => 2,
-                    bray_symbols::DependencyCallOutput::SynchronousCleanup => 3,
-                });
-
-                self.callable_instance(*callable)?;
-
-                if let Some(requirement) = requirement {
-                    self.ty(requirement.subject())?;
-                    self.trait_application(requirement.trait_application())?;
-                }
-
-                self.dependency_call_inputs(inputs)?;
-            }
-            DependencyRequirement::Direct { subject, kind } => {
-                self.tag(0);
-                self.dependency_subject(subject)?;
-                self.dependency_requirement_kind(*kind);
-            }
-            DependencyRequirement::Guarded(guarded) => {
-                self.tag(1);
-                self.dependency_guard(guarded.guard())?;
-                self.dependency_requirements(guarded.requirements())?;
-            }
-        }
-
-        Ok(())
-    }
-
-    fn dependency_call_inputs(
-        &mut self,
-        inputs: &[bray_symbols::DependencyCallInput],
-    ) -> Result<(), FactQueryError> {
-        self.length(inputs.len());
-
-        for input in inputs {
-            self.dependency_subject(&DependencySubject::root(input.root()))?;
-
-            for requirements in [input.values(), input.storage()] {
-                self.dependency_requirements(requirements)?;
-            }
-        }
-
-        Ok(())
-    }
-
-    fn dependency_guard(&mut self, guard: &DependencyGuard) -> Result<(), FactQueryError> {
-        match guard {
-            DependencyGuard::NullablePresent(subject) => {
-                self.tag(0);
-                self.dependency_subject(subject)?;
-            }
-            DependencyGuard::ActiveUnionVariant { subject, variant } => {
-                self.tag(1);
-                self.dependency_subject(subject)?;
-                self.symbol((*variant).into())?;
-            }
-        }
-
-        Ok(())
-    }
-
-    pub(in crate::compilation) fn dependency_subject(&mut self, subject: &DependencySubject) -> Result<(), FactQueryError> {
-        match subject.subject_root() {
-            DependencySubjectRoot::Receiver => self.tag(0),
-            DependencySubjectRoot::Parameter(ordinal) => {
-                self.tag(1);
-                self.ordinal(ordinal);
-            }
-            DependencySubjectRoot::Result => self.tag(2),
-            DependencySubjectRoot::EvaluationStorage => self.tag(7),
-            DependencySubjectRoot::ScopedCapability(ordinal) => {
-                self.tag(3);
-                self.ordinal(ordinal);
-            }
-            DependencySubjectRoot::ImplementationWitness(instance) => {
-                self.tag(4);
-                self.implementation_instance(instance)?;
-            }
-            DependencySubjectRoot::ImplementationRequirement(requirement) => {
-                self.tag(8);
-                self.ty(requirement.subject())?;
-                self.trait_application(requirement.trait_application())?;
-            }
-            DependencySubjectRoot::ProductStatic(id) => {
-                self.tag(5);
-                self.symbol(id.into())?;
-            }
-            DependencySubjectRoot::ExactThreadStatic(id) => {
-                self.tag(6);
-                self.symbol(id.into())?;
-            }
-            DependencySubjectRoot::StaticInstance(reference, duration) => {
-                self.tag(match duration {
-                    bray_symbols::StaticStorageDuration::Product => 9,
-                    bray_symbols::StaticStorageDuration::ExactThread => 10,
-                });
-
-                let reference = self.values.static_reference(reference);
-
-                super::content::static_reference(self, &reference)?;
-            }
-        }
-
-        self.dependency_projections(subject.projections())
-    }
-
-    fn dependency_projections(
-        &mut self,
-        projections: &[DependencyProjection],
-    ) -> Result<(), FactQueryError> {
-        self.length(projections.len());
-
-        for projection in projections {
-            match projection {
-                DependencyProjection::ProductField(field) => {
-                    self.tag(0);
-                    self.symbol((*field).into())?;
-                }
-                DependencyProjection::TupleElement(ordinal) => {
-                    self.tag(1);
-                    self.ordinal(*ordinal);
-                }
-                DependencyProjection::Element(index) => {
-                    self.tag(2);
-                    self.constant_term(*index)?;
-                }
-                DependencyProjection::NullableValue => self.tag(3),
-                DependencyProjection::UnionPayloadField(field) => {
-                    self.tag(4);
-                    self.symbol((*field).into())?;
-                }
-                DependencyProjection::OwnedTarget => self.tag(5),
-                DependencyProjection::UninitPayload => self.tag(6),
-                DependencyProjection::AnyElement => self.tag(7),
-                DependencyProjection::AddressTarget => self.tag(8),
-            }
-        }
-
-        Ok(())
-    }
 }

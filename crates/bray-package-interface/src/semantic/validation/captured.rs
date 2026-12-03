@@ -1,7 +1,7 @@
+use bray_symbols::{DependencyProjection, DependencySubject, DependencySubjectRoot};
 use bray_symbols::{CapturedValueOperation as Op, CapturedValueTemplate as Value};
 
-use crate::{InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValueKind, InterfaceDependencyContract,
-    InterfaceDependencyProjection, InterfaceDependencySubject, InterfaceDependencySubjectRoot, InterfaceLimit, InterfaceSemantics,
+use crate::{InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValueKind, InterfaceDependencyContract, InterfaceLimit, InterfaceSemantics,
     InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits, PackageInterfaceSurface};
 
 use super::surface::validate_index;
@@ -50,7 +50,7 @@ impl InterfaceSemantics {
             for payload in &*outcome.report_payloads {
                 self.validate_dependency_subject(&payload.destination, symbol_count, dependency_count)?;
 
-                if *payload.destination.subject_root() != InterfaceDependencySubjectRoot::Result
+                if payload.destination.subject_root() != DependencySubjectRoot::Result
                     || !crate::validation::is_strictly_sorted(&payload.requirements)
                 {
                     return Err(invalid());
@@ -68,7 +68,7 @@ impl InterfaceSemantics {
         for row in failures.clone() {
             if !row.writes.windows(2).all(|pair| pair[0].0 < pair[1].0)
                 || row.writes.iter().any(|(destination, _)| {
-                    !matches!(destination.subject_root(), InterfaceDependencySubjectRoot::Receiver | InterfaceDependencySubjectRoot::Parameter(_))
+                    !matches!(destination.subject_root(), DependencySubjectRoot::Receiver | DependencySubjectRoot::Parameter(_))
                 })
             {
                 return Err(invalid());
@@ -161,7 +161,7 @@ impl InterfaceSemantics {
 
     fn validate_returned_carrier(
         &self,
-        carrier: &bray_symbols::DependencyWitnessCarrier<InterfaceDependencyProjection, InterfaceConstantTermId, InterfaceDependencySubject>,
+        carrier: &bray_symbols::DependencyWitnessCarrier<DependencyProjection<crate::InterfaceIds>, InterfaceConstantTermId, DependencySubject<crate::InterfaceIds>>,
         symbol_count: usize,
         dependency_count: usize,
     ) -> Result<(), InterfaceValidationError> {
@@ -170,8 +170,8 @@ impl InterfaceSemantics {
         if let Some(support) = carrier.support() {
             for owner in support.owner_subjects() {
                 if !matches!(owner.subject_root(),
-                    InterfaceDependencySubjectRoot::Receiver | InterfaceDependencySubjectRoot::Parameter(_)
-                    | InterfaceDependencySubjectRoot::Result | InterfaceDependencySubjectRoot::StaticInstance(..))
+                    DependencySubjectRoot::Receiver | DependencySubjectRoot::Parameter(_)
+                    | DependencySubjectRoot::Result | DependencySubjectRoot::StaticInstance(..))
                 {
                     return Err(invalid());
                 }
@@ -185,7 +185,7 @@ impl InterfaceSemantics {
         }
 
         for projection in carrier.path() {
-            if let InterfaceDependencyProjection::Element(term) = projection {
+            if let DependencyProjection::Element(term) = projection {
                 let ordinal = term
                     .to_index()
                     .and_then(|index| self.constant_terms.get(index))
@@ -217,10 +217,10 @@ impl InterfaceSemantics {
         )
     }
 
-    fn validate_captured_projection(&self, projection: &InterfaceDependencyProjection,
+    fn validate_captured_projection(&self, projection: &DependencyProjection<crate::InterfaceIds>,
         symbol_count: usize, dependency_count: usize,
     ) -> Result<(), InterfaceValidationError> {
-        if matches!(projection, InterfaceDependencyProjection::AnyElement | InterfaceDependencyProjection::AddressTarget) {
+        if matches!(projection, DependencyProjection::AnyElement | DependencyProjection::AddressTarget) {
             return Err(invalid());
         }
 
@@ -239,7 +239,7 @@ impl InterfaceSemantics {
 
             for support in outcome.carriers.iter().filter_map(bray_symbols::DependencyWitnessCarrier::support) {
                 for owner in support.owner_subjects() {
-                    if matches!(owner.subject_root(), crate::InterfaceDependencySubjectRoot::Parameter(ordinal)
+                    if matches!(owner.subject_root(), DependencySubjectRoot::Parameter(ordinal)
                         if ordinal.to_index().is_none_or(|index| index >= inputs))
                     {
                         return Err(invalid());
@@ -257,7 +257,7 @@ impl InterfaceSemantics {
             .chain(contract.failure_outcomes.as_deref().into_iter().flatten().flat_map(|row| row.writes.iter()));
 
         for (destination, value) in bindings {
-            if matches!(destination.subject_root(), InterfaceDependencySubjectRoot::Parameter(ordinal)
+            if matches!(destination.subject_root(), DependencySubjectRoot::Parameter(ordinal)
                 if ordinal.to_index().is_none_or(|index| index >= inputs))
             {
                 return Err(invalid());

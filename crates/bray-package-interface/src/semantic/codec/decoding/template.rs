@@ -685,6 +685,7 @@ fn decode_index_call(
 
 #[cfg(test)]
 mod tests {
+    use bray_symbols::{DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot};
     use bray_bound_tree::{
         CheckedTemplateInputId, CheckedTemplateKind, CheckedTemplateNodeId,
         CheckedTemplateOperation, CheckedTemplateShortCircuitKind, CheckedTemplateTemporaryId,
@@ -1816,12 +1817,12 @@ mod tests {
             .with_values(
                 [
                     InterfaceDependencyContract::new([]),
-                    InterfaceDependencyContract::new([crate::InterfaceDependencyRequirement::new(
-                        crate::InterfaceDependencySubject::new(
-                            crate::InterfaceDependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
+                    InterfaceDependencyContract::new([DependencyRequirement::direct(
+                        DependencySubject::new(
+                            DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
                             [],
                         ),
-                        crate::InterfaceDependencyRequirementKind::StorageAlive,
+                        DependencyRequirementKind::StorageAlive,
                     )]),
                 ],
                 [InterfaceType::TypeParameter(generic_type.clone())],

@@ -9,7 +9,7 @@ use crate::{
 };
 
 /// The owner domain of one static declaration instance.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
 pub enum StaticStorageDuration {
     /// One instance belongs to each exact product instance.
     Product,

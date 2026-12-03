@@ -6,16 +6,13 @@ use super::DependencyWitnessCarrier;
 
 use bray_base::{shared_slice, sorted_unique_shared_slice};
 
-use crate::{
-    StaticSymbolId, StructFieldSymbolId, SymbolOrdinal, UnionPayloadFieldSymbolId,
-    UnionVariantSymbolId,
-};
+use crate::{SemanticIds, SemanticValue, StaticStorageDuration, SymbolIds, SymbolOrdinal};
 
-use super::{BorrowKind, ConstantTermId, ImplementationInstanceId};
+use super::BorrowKind;
 
 /// A formal source-independent root referenced by a dependency contract.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum DependencySubjectRoot {
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum DependencySubjectRoot<I: SemanticIds = SymbolIds> {
     /// The callable receiver.
     Receiver,
     /// A callable parameter by stable declaration ordinal.
@@ -27,44 +24,37 @@ pub enum DependencySubjectRoot {
     /// A scoped declaration capability by stable ordinal.
     ScopedCapability(SymbolOrdinal),
     /// A required selected implementation witness.
-    ImplementationWitness(ImplementationInstanceId),
+    ImplementationWitness(I::ImplementationInstance),
     /// An implementation witness selected when its generic subject becomes concrete.
-    ImplementationRequirement(crate::ImplementationRequirementKey),
+    ImplementationRequirement(I::ImplementationRequirement),
     /// Declaration-wide region for a product static.
-    ProductStatic(StaticSymbolId),
+    ProductStatic(I::StaticDeclaration),
     /// Declaration-wide region for a native-thread static.
-    ExactThreadStatic(StaticSymbolId),
+    ExactThreadStatic(I::StaticDeclaration),
     /// Exact selected storage in the product or thread domain.
-    StaticInstance(crate::StaticReferenceId, crate::StaticStorageDuration),
+    StaticInstance(I::StaticReference, StaticStorageDuration),
 }
 
-impl DependencySubjectRoot {
+impl Copy for DependencySubjectRoot {}
+
+impl<I: SemanticIds> DependencySubjectRoot<I> {
     /// Whether this root names a static declaration region or an exact selection.
-    pub const fn is_static(self) -> bool {
+    pub const fn is_static(&self) -> bool {
         self.static_duration().is_some()
     }
 
     /// Returns the ownership domain of a static region or selection.
-    pub const fn static_duration(self) -> Option<crate::StaticStorageDuration> {
+    pub const fn static_duration(&self) -> Option<StaticStorageDuration> {
         match self {
-            Self::ProductStatic(_) => Some(crate::StaticStorageDuration::Product),
-            Self::ExactThreadStatic(_) => Some(crate::StaticStorageDuration::ExactThread),
-            Self::StaticInstance(_, duration) => Some(duration),
-            _ => None,
-        }
-    }
-
-    /// Returns the declaration that can bound this static region.
-    pub fn static_declaration(self, values: &crate::SemanticValueStore) -> Option<StaticSymbolId> {
-        match self {
-            Self::ProductStatic(declaration) | Self::ExactThreadStatic(declaration) => Some(declaration),
-            Self::StaticInstance(reference, _) => Some(values.static_reference(reference).template().declaration()),
+            Self::ProductStatic(_) => Some(StaticStorageDuration::Product),
+            Self::ExactThreadStatic(_) => Some(StaticStorageDuration::ExactThread),
+            Self::StaticInstance(_, duration) => Some(*duration),
             _ => None,
         }
     }
 
     /// Position of this formal among the evaluated receiver and arguments.
-    pub fn input_ordinal(self, has_receiver: bool) -> Option<SymbolOrdinal> {
+    pub fn input_ordinal(&self, has_receiver: bool) -> Option<SymbolOrdinal> {
         match self {
             Self::Receiver if has_receiver => Some(SymbolOrdinal::new(0)),
             Self::Parameter(ordinal) => Some(SymbolOrdinal::new(ordinal.raw().checked_add(u32::from(has_receiver))
@@ -74,15 +64,26 @@ impl DependencySubjectRoot {
     }
 }
 
+impl DependencySubjectRoot {
+    /// Returns the declaration that can bound this static region.
+    pub fn static_declaration(self, values: &crate::SemanticValueStore) -> Option<crate::StaticSymbolId> {
+        match self {
+            Self::ProductStatic(declaration) | Self::ExactThreadStatic(declaration) => Some(declaration),
+            Self::StaticInstance(reference, _) => Some(values.static_reference(reference).template().declaration()),
+            _ => None,
+        }
+    }
+}
+
 /// One source-independent projection from a formal dependency subject.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum DependencyProjection {
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum DependencyProjection<I: SemanticIds = SymbolIds> {
     /// A named product field.
-    ProductField(StructFieldSymbolId),
+    ProductField(I::StructField),
     /// A tuple element by stable ordinal.
     TupleElement(SymbolOrdinal),
     /// An array or slice element selected by a checked constant term.
-    Element(ConstantTermId),
+    Element(I::ConstantTerm),
     /// A region in an unspecified array or slice element, without an exact address.
     AnyElement,
     /// The value reached through a raw data address. Establishes no access or ownership.
@@ -90,25 +91,27 @@ pub enum DependencyProjection {
     /// The present value of a nullable subject.
     NullableValue,
     /// A named union payload field.
-    UnionPayloadField(UnionPayloadFieldSymbolId),
+    UnionPayloadField(I::UnionPayloadField),
     /// The target owned through an indirection layer.
     OwnedTarget,
     /// Inline protected storage. This projection establishes neither initialization nor access authority.
     UninitPayload,
 }
 
+impl Copy for DependencyProjection {}
+
 /// A formal root plus its ordered source-independent projection path.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct DependencySubject {
-    root: DependencySubjectRoot,
-    projections: Arc<[DependencyProjection]>,
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct DependencySubject<I: SemanticIds = SymbolIds> {
+    root: DependencySubjectRoot<I>,
+    projections: Arc<[DependencyProjection<I>]>,
 }
 
-impl DependencySubject {
+impl<I: SemanticIds> DependencySubject<I> {
     /// Creates a formal dependency subject.
     pub fn new(
-        root: DependencySubjectRoot,
-        projections: impl IntoIterator<Item = DependencyProjection>,
+        root: DependencySubjectRoot<I>,
+        projections: impl IntoIterator<Item = DependencyProjection<I>>,
     ) -> Self {
         Self {
             root,
@@ -117,17 +120,18 @@ impl DependencySubject {
     }
 
     /// Creates a formal subject without projections.
-    pub fn root(root: DependencySubjectRoot) -> Self {
+    pub fn root(root: DependencySubjectRoot<I>) -> Self {
         Self::new(root, [])
     }
 
     /// Returns the formal root.
-    pub const fn subject_root(&self) -> DependencySubjectRoot {
-        self.root
+    pub fn subject_root(&self) -> DependencySubjectRoot<I> {
+        // Compiler roots are `Copy`. Only artifact-local roots own a static reference record.
+        self.root.clone()
     }
 
     /// Returns the ordered projection path.
-    pub fn projections(&self) -> &[DependencyProjection] {
+    pub fn projections(&self) -> &[DependencyProjection<I>] {
         &self.projections
     }
 
@@ -206,7 +210,7 @@ impl<Subject> DependencyStoredValue<Subject> {
 }
 
 /// A portable lifecycle obligation retained by a dependency contract.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum LifecycleObligationKind {
     /// Destruction must remain attached.
     Destruction,
@@ -219,7 +223,7 @@ pub enum LifecycleObligationKind {
 }
 
 /// The exact requirement attached to one formal dependency subject.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum DependencyRequirementKind {
     /// The dependencies carried by the value must remain valid after it transfers.
     ValueDependencies,
@@ -238,31 +242,41 @@ pub enum DependencyRequirementKind {
 }
 
 /// A semantic condition guarding nested dependency requirements.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum DependencyGuard {
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum DependencyGuard<I: SemanticIds = SymbolIds> {
     /// The nullable subject is present.
-    NullablePresent(DependencySubject),
+    NullablePresent(DependencySubject<I>),
     /// The union subject has the exact active variant.
     ActiveUnionVariant {
         /// The guarded union subject.
-        subject: DependencySubject,
+        subject: DependencySubject<I>,
         /// The required active variant.
-        variant: UnionVariantSymbolId,
+        variant: I::UnionVariant,
     },
 }
 
-/// A normalized guarded set of dependency requirements.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct GuardedDependencyRequirement {
-    guard: DependencyGuard,
-    requirements: Arc<[DependencyRequirement]>,
+impl<I: SemanticIds> DependencyGuard<I> {
+    /// Returns the subject whose state controls this guard.
+    pub const fn subject(&self) -> &DependencySubject<I> {
+        match self {
+            Self::NullablePresent(subject) | Self::ActiveUnionVariant { subject, .. } => subject,
+        }
+    }
 }
 
-impl GuardedDependencyRequirement {
+/// A normalized guarded set of dependency requirements.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct GuardedDependencyRequirement<I: SemanticIds = SymbolIds> {
+    guard: DependencyGuard<I>,
+    #[semantic(set)]
+    requirements: Arc<[DependencyRequirement<I>]>,
+}
+
+impl<I: SemanticIds> GuardedDependencyRequirement<I> {
     /// Creates a guarded requirement after deterministic sorting and deduplication.
     pub fn new(
-        guard: DependencyGuard,
-        requirements: impl IntoIterator<Item = DependencyRequirement>,
+        guard: DependencyGuard<I>,
+        requirements: impl IntoIterator<Item = DependencyRequirement<I>>,
     ) -> Self {
         Self {
             guard,
@@ -271,53 +285,56 @@ impl GuardedDependencyRequirement {
     }
 
     /// Returns the semantic guard.
-    pub const fn guard(&self) -> &DependencyGuard {
+    pub const fn guard(&self) -> &DependencyGuard<I> {
         &self.guard
     }
 
     /// Returns the normalized nested requirements.
-    pub fn requirements(&self) -> &[DependencyRequirement] {
+    pub fn requirements(&self) -> &[DependencyRequirement<I>] {
         &self.requirements
     }
 }
 
 /// One portable value, report, or cleanup requirement.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum DependencyRequirement {
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum DependencyRequirement<I: SemanticIds = SymbolIds> {
     /// The type's remaining cleanup must execute synchronously.
-    SynchronousCleanup(super::TypeId),
+    SynchronousCleanup(I::Ty),
     /// The value supplied at one formal input must end synchronously. A call checks its actual
     /// value, such as an inactive future's captures. Without one, it requires `SynchronousCleanup(ty)`.
     SynchronousInputCleanup {
         /// Formal input carrying the value.
-        subject: DependencySubject,
+        subject: DependencySubject<I>,
         /// The value's type.
-        ty: super::TypeId,
+        ty: I::Ty,
     },
     /// A pending finalizer body must satisfy its synchronous callee obligations.
-    FinalizerBodyCleanup(super::TypeId),
+    FinalizerBodyCleanup(I::Ty),
     /// Report dependencies retained only for capture types with cleanup work.
     CleanupDependencies {
         /// The capture type selected by generic specialization.
-        ty: super::TypeId,
+        ty: I::Ty,
         /// Dependencies carried by a report from that capture's cleanup.
-        requirements: Arc<[DependencyRequirement]>,
+        #[semantic(set)]
+        requirements: Arc<[DependencyRequirement<I>]>,
     },
     /// Cleanup performed while evaluating one exact declaration-owned default.
     DefaultCleanup {
         /// The selected parameter or field provider.
-        provider: crate::DefaultValueProvider,
+        provider: I::DefaultProvider,
         /// The enclosing declaration's selected generic arguments.
-        substitution: super::GenericSubstitutionId,
+        substitution: I::Substitution,
         /// The provider's lexical Self context and selected subject, when present.
-        contextual_self: Option<(super::SelfTypeContext, super::TypeId)>,
+        contextual_self: Option<(I::SelfContext, I::Ty)>,
     },
     /// Finite equations for dependencies carried around a local control-flow cycle.
     FixedPoint {
         /// Equation values, addressed by variable ordinal.
-        definitions: Arc<[Arc<[DependencyRequirement]>]>,
+        #[semantic(set)]
+        definitions: Arc<[Arc<[DependencyRequirement<I>]>]>,
         /// Dependencies selected from the equation group.
-        result: Arc<[DependencyRequirement]>,
+        #[semantic(set)]
+        result: Arc<[DependencyRequirement<I>]>,
     },
     /// A reference to an enclosing finite equation group.
     Variable {
@@ -329,27 +346,28 @@ pub enum DependencyRequirement {
     /// An unconditional requirement on one formal subject.
     Direct {
         /// Formal subject carrying the dependency.
-        subject: DependencySubject,
+        subject: DependencySubject<I>,
         /// Exact required semantic state.
         kind: DependencyRequirementKind,
     },
     /// Requirements active only while a semantic guard holds.
-    Guarded(GuardedDependencyRequirement),
+    Guarded(GuardedDependencyRequirement<I>),
     /// A deferred callable result, optionally awaiting implementation selection.
     ResultCall {
         /// The selected value or owned report output.
         output: DependencyCallOutput,
         /// The declaration and its generic arguments.
-        callable: super::CallableInstanceId,
+        callable: I::CallableInstance,
         /// The subject and trait application selecting an implementation, when needed.
-        requirement: Option<crate::ImplementationRequirementKey>,
+        requirement: Option<I::ImplementationRequirement>,
         /// Dependencies of each actual input in the enclosing contract.
-        inputs: Arc<[DependencyCallInput]>,
+        #[semantic(set)]
+        inputs: Arc<[DependencyCallInput<I>]>,
     },
 }
 
 /// The output selected from one checked callable summary.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum DependencyCallOutput {
     /// The ordinary returned value.
     Value,
@@ -362,19 +380,21 @@ pub enum DependencyCallOutput {
 }
 
 /// The storage and value dependencies supplied to one symbolic result call.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct DependencyCallInput {
-    root: DependencySubjectRoot,
-    values: Arc<[DependencyRequirement]>,
-    storage: Arc<[DependencyRequirement]>,
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct DependencyCallInput<I: SemanticIds = SymbolIds> {
+    root: DependencySubjectRoot<I>,
+    #[semantic(set)]
+    values: Arc<[DependencyRequirement<I>]>,
+    #[semantic(set)]
+    storage: Arc<[DependencyRequirement<I>]>,
 }
 
-impl DependencyCallInput {
+impl<I: SemanticIds> DependencyCallInput<I> {
     /// Creates an input with independently normalized value and storage requirements.
     pub fn new(
-        root: DependencySubjectRoot,
-        values: impl IntoIterator<Item = DependencyRequirement>,
-        storage: impl IntoIterator<Item = DependencyRequirement>,
+        root: DependencySubjectRoot<I>,
+        values: impl IntoIterator<Item = DependencyRequirement<I>>,
+        storage: impl IntoIterator<Item = DependencyRequirement<I>>,
     ) -> Self {
         Self {
             root,
@@ -384,22 +404,23 @@ impl DependencyCallInput {
     }
 
     /// Returns the receiver or parameter being supplied.
-    pub const fn root(&self) -> DependencySubjectRoot {
-        self.root
+    pub fn root(&self) -> DependencySubjectRoot<I> {
+        // Compiler roots are `Copy`. Only artifact-local roots own a static reference record.
+        self.root.clone()
     }
 
     /// Returns dependencies carried by the supplied value.
-    pub fn values(&self) -> &[DependencyRequirement] {
+    pub fn values(&self) -> &[DependencyRequirement<I>] {
         &self.values
     }
 
     /// Returns dependencies keeping the supplied storage alive.
-    pub fn storage(&self) -> &[DependencyRequirement] {
+    pub fn storage(&self) -> &[DependencyRequirement<I>] {
         &self.storage
     }
 }
 
-impl DependencyRequirement {
+impl<I: SemanticIds> DependencyRequirement<I> {
     /// Drops an input subject where no actual value is available, keeping its type obligation.
     pub fn without_input(self) -> Self {
         match self {
@@ -410,8 +431,8 @@ impl DependencyRequirement {
 
     /// Retains report dependencies until specialization can discharge trivial captures.
     pub fn cleanup_dependencies(
-        ty: super::TypeId,
-        requirements: impl IntoIterator<Item = DependencyRequirement>,
+        ty: I::Ty,
+        requirements: impl IntoIterator<Item = Self>,
     ) -> Self {
         Self::CleanupDependencies {
             ty,
@@ -421,8 +442,8 @@ impl DependencyRequirement {
 
     /// Creates a finite group of dependency equations.
     pub fn fixed_point(
-        definitions: impl IntoIterator<Item = impl IntoIterator<Item = DependencyRequirement>>,
-        result: impl IntoIterator<Item = DependencyRequirement>,
+        definitions: impl IntoIterator<Item = impl IntoIterator<Item = Self>>,
+        result: impl IntoIterator<Item = Self>,
     ) -> Self {
         Self::FixedPoint {
             definitions: shared_slice(
@@ -439,9 +460,9 @@ impl DependencyRequirement {
 
     /// Creates a deferred result relation with normalized inputs.
     pub fn result_call(
-        callable: super::CallableInstanceId,
-        requirement: Option<crate::ImplementationRequirementKey>,
-        inputs: impl IntoIterator<Item = DependencyCallInput>,
+        callable: I::CallableInstance,
+        requirement: Option<I::ImplementationRequirement>,
+        inputs: impl IntoIterator<Item = DependencyCallInput<I>>,
         output: DependencyCallOutput,
     ) -> Self {
         Self::ResultCall {
@@ -453,14 +474,14 @@ impl DependencyRequirement {
     }
 
     /// Creates an unconditional requirement.
-    pub fn direct(subject: DependencySubject, kind: DependencyRequirementKind) -> Self {
+    pub fn direct(subject: DependencySubject<I>, kind: DependencyRequirementKind) -> Self {
         Self::Direct { subject, kind }
     }
 
     /// Creates normalized guarded requirements.
     pub fn guarded(
-        guard: DependencyGuard,
-        requirements: impl IntoIterator<Item = DependencyRequirement>,
+        guard: DependencyGuard<I>,
+        requirements: impl IntoIterator<Item = Self>,
     ) -> Self {
         Self::Guarded(GuardedDependencyRequirement::new(guard, requirements))
     }
@@ -980,9 +1001,7 @@ impl DependencyContractTemplateData {
                 DependencyRequirement::Guarded(guarded) => {
                     pending.extend(guarded.requirements().iter().rev());
 
-                    return Some(match guarded.guard() {
-                        DependencyGuard::NullablePresent(subject) | DependencyGuard::ActiveUnionVariant { subject, .. } => subject,
-                    });
+                    return Some(guarded.guard().subject());
                 }
                 _ => {}
             }

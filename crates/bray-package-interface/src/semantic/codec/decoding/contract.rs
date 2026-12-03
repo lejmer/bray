@@ -1,3 +1,4 @@
+use bray_symbols::{DependencyProjection, DependencySubject};
 use bray_symbols::DependencyMutationKind;
 use bray_symbols::DependencyStorageEffect;
 use super::common::{decode_tag, validate_record_count};
@@ -7,12 +8,11 @@ use crate::semantic::codec::common::{
     read_symbol_references, read_u32,
 };
 use crate::semantic::codec::record::RecordTable;
+use crate::semantic::codec::traversal::{decode_optional_values, decode_value, decode_values};
 use crate::semantic::model::{
     InterfaceCallableContract, InterfaceCallableContractClause, InterfaceCallablePhaseBehavior,
     InterfaceConstantTermId, InterfaceConstraint, InterfaceDependencyContract,
-    InterfaceDependencyContractId, InterfaceDependencyGuard, InterfaceDependencyProjection,
-    InterfaceDependencyRequirement, InterfaceDependencyRequirementKind, InterfaceDependencySubject,
-    InterfaceDependencySubjectRoot, InterfaceImplementationInstanceId, InterfacePredicateSummary,
+    InterfaceDependencyContractId, InterfacePredicateSummary,
     InterfaceSemantics, InterfaceTrustedCapabilityRequirement,
 };
 use crate::wire::WireReader;
@@ -85,13 +85,13 @@ pub(super) fn decode_dependency_contract(
     let mut synchronous_cleanup = context.allocate_items(reader, count)?;
 
     for _ in 0..count {
-        synchronous_cleanup.push(decode_dependency_requirement(reader, limits, context, 0)?);
+        synchronous_cleanup.push(decode_value(reader, limits, context)?);
     }
 
     let normal_completion =
         super::common::decode_bool(reader, crate::InterfaceValidationField::Dependency)?;
 
-    let requirements = decode_dependency_requirements(reader, limits, context, 0)?;
+    let requirements = decode_values(reader, limits, context)?;
     let failure_outcomes = decode_failure_outcomes(reader, limits, context)?;
 
     let captured_values = super::super::captured::decode_values(reader, limits, context)?;
@@ -127,7 +127,7 @@ fn decode_failure_outcomes(
         };
 
         let guard = read_optional_u32(reader)?.map(InterfaceConstantTermId::new);
-        let report = decode_optional_requirements(reader, limits, context)?.map(std::sync::Arc::from);
+        let report = decode_optional_values(reader, limits, context)?.map(std::sync::Arc::from);
 
         let effects = decode_optional_effects(reader, limits, context)?;
         let cell_changes = decode_optional_effects(reader, limits, context)?;
@@ -216,7 +216,7 @@ fn decode_dependency_effect(
             let mut inputs = context.allocate_items(reader, count)?;
 
             for _ in 0..count {
-                let root = decode_dependency_subject(reader, limits, context)?;
+                let root = decode_value(reader, limits, context)?;
                 let route_count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
                 let mut routes = context.allocate_items(reader, route_count)?;
 
@@ -254,12 +254,12 @@ fn decode_dependency_effect(
         5 => DependencyStorageEffect::Escape,
         4 => DependencyStorageEffect::Atomic,
         1 | 8 => DependencyStorageEffect::Direct { addressed: raw == 1,
-            subject: decode_dependency_subject(reader, limits, context)?,
+            subject: decode_value(reader, limits, context)?,
             kind: decode_mutation(reader)?,
             access_type: read_optional_u32(reader)?.map(crate::InterfaceTypeId::new),
         },
         2 | 9 => DependencyStorageEffect::Indirect { addressed: raw == 2,
-            reference: decode_dependency_subject(reader, limits, context)?,
+            reference: decode_value(reader, limits, context)?,
             reads: {
                 let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
                 let mut reads = context.allocate_items(reader, count)?;
@@ -268,7 +268,7 @@ fn decode_dependency_effect(
 
                 reads.into()
             },
-            projections: decode_dependency_projections(reader, limits, context)?.into(),
+            projections: decode_values(reader, limits, context)?.into(),
             kind: decode_mutation(reader)?,
             access_type: read_optional_u32(reader)?.map(crate::InterfaceTypeId::new),
         },
@@ -286,8 +286,8 @@ pub(in crate::semantic::codec) fn decode_dependency_storage(
     limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<(
-    Vec<bray_symbols::DependencyBorrowRelation<InterfaceDependencySubject, InterfaceDependencyProjection>>,
-    Vec<bray_symbols::DependencyStoredValue<InterfaceDependencySubject>>,
+    Vec<bray_symbols::DependencyBorrowRelation<DependencySubject<crate::InterfaceIds>, DependencyProjection<crate::InterfaceIds>>>,
+    Vec<bray_symbols::DependencyStoredValue<DependencySubject<crate::InterfaceIds>>>,
 ), InterfaceValidationError> {
     let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
     let mut borrows = context.allocate_items(reader, count)?;
@@ -318,10 +318,10 @@ pub(in crate::semantic::codec) fn decode_dependency_storage(
         let entry = if independent {
             None
         } else {
-            Some(decode_dependency_subject(reader, limits, context)?)
+            Some(decode_value(reader, limits, context)?)
         };
 
-        let exit = decode_dependency_subject(reader, limits, context)?;
+        let exit = decode_value(reader, limits, context)?;
 
         let mut relation = if no_payload {
             bray_symbols::DependencyBorrowRelation::new_no_payload(exit, kind)
@@ -353,7 +353,7 @@ pub(in crate::semantic::codec) fn decode_dependency_storage(
 
             relation = relation
                 .with_dereferences(dereferences)
-                .with_target_projections(decode_dependency_projections(reader, limits, context)?);
+                .with_target_projections(decode_values(reader, limits, context)?);
         }
 
         borrows.push(relation);
@@ -373,7 +373,7 @@ pub(in crate::semantic::codec) fn decode_dependency_storage(
         }
 
         if sources.windows(2).any(|pair| pair[0] >= pair[1])
-            || stored_values.last().is_some_and(|previous: &bray_symbols::DependencyStoredValue<InterfaceDependencySubject>| previous.destination() >= &destination)
+            || stored_values.last().is_some_and(|previous: &bray_symbols::DependencyStoredValue<DependencySubject<crate::InterfaceIds>>| previous.destination() >= &destination)
         {
             return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency));
         }
@@ -386,8 +386,8 @@ pub(in crate::semantic::codec) fn decode_dependency_storage(
 
 fn decode_stored_value_path(
     reader: &mut WireReader<'_>, limits: InterfaceValidationLimits, context: &mut SemanticDecodeContext,
-) -> Result<bray_symbols::DependencyStoredValuePath<InterfaceDependencySubject>, InterfaceValidationError> {
-    let subject = decode_dependency_subject(reader, limits, context)?;
+) -> Result<bray_symbols::DependencyStoredValuePath<DependencySubject<crate::InterfaceIds>>, InterfaceValidationError> {
+    let subject = decode_value(reader, limits, context)?;
     let dereferences = read_u32(reader)?;
 
     limits.check(InterfaceLimit::SemanticTypeDepth, u64::from(dereferences))?;
@@ -620,317 +620,6 @@ pub(super) fn decode_callable_behavior(
     Ok(behavior)
 }
 
-pub(super) fn decode_dependency_requirement(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-    depth: u64,
-) -> Result<InterfaceDependencyRequirement, InterfaceValidationError> {
-    limits.check(InterfaceLimit::SemanticTypeDepth, depth)?;
-
-    let raw = read_u32(reader)?;
-
-    match raw {
-        10 => {
-            let ty = crate::InterfaceTypeId::new(read_u32(reader)?);
-
-            let requirements =
-                decode_dependency_requirements(reader, limits, context, depth.saturating_add(1))?;
-
-            Ok(InterfaceDependencyRequirement::cleanup_dependencies(
-                ty,
-                requirements,
-            ))
-        }
-        7 => Ok(InterfaceDependencyRequirement::synchronous_cleanup(
-            crate::InterfaceTypeId::new(read_u32(reader)?),
-        )),
-        11 => {
-            let subject = decode_dependency_subject(reader, limits, context)?;
-
-            Ok(InterfaceDependencyRequirement::synchronous_input_cleanup(
-                subject,
-                crate::InterfaceTypeId::new(read_u32(reader)?),
-            ))
-        }
-        8 => Ok(InterfaceDependencyRequirement::finalizer_body_cleanup(
-            crate::InterfaceTypeId::new(read_u32(reader)?),
-        )),
-        9 => {
-            let provider = read_symbol_reference(reader, context)?;
-            let substitution = crate::InterfaceGenericSubstitutionId::new(read_u32(reader)?);
-
-            let contextual_self = read_optional_u32(reader)?
-                .map(|subject| {
-                    read_symbol_reference(reader, context)
-                        .map(|context| (context, crate::InterfaceTypeId::new(subject)))
-                })
-                .transpose()?;
-
-            Ok(InterfaceDependencyRequirement::default_cleanup(
-                provider,
-                substitution,
-                contextual_self,
-            ))
-        }
-        1 => Ok(InterfaceDependencyRequirement::new(
-            decode_dependency_subject(reader, limits, context)?,
-            decode_dependency_requirement_kind(reader)?,
-        )),
-        2 => {
-            let guard = decode_dependency_guard(reader, limits, context)?;
-
-            let requirements =
-                decode_dependency_requirements(reader, limits, context, depth.saturating_add(1))?;
-
-            Ok(InterfaceDependencyRequirement::guarded(guard, requirements))
-        }
-        5 => Ok(InterfaceDependencyRequirement::variable(
-            read_u32(reader)?,
-            SymbolOrdinal::new(read_u32(reader)?),
-        )),
-        6 => {
-            let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-            let mut definitions = context.allocate_items(reader, count)?;
-
-            for _ in 0..count {
-                definitions.push(decode_dependency_requirements(
-                    reader,
-                    limits,
-                    context,
-                    depth.saturating_add(1),
-                )?);
-            }
-
-            let result =
-                decode_dependency_requirements(reader, limits, context, depth.saturating_add(1))?;
-
-            Ok(InterfaceDependencyRequirement::fixed_point(
-                definitions,
-                result,
-            ))
-        }
-        3 | 4 => {
-            let output = decode_tag(read_u32(reader)?)?;
-            let callable = crate::InterfaceCallableInstanceId::new(read_u32(reader)?);
-
-            let requirement = if raw == 3 {
-                Some((
-                    crate::InterfaceTypeId::new(read_u32(reader)?),
-                    crate::InterfaceTraitApplicationId::new(read_u32(reader)?),
-                ))
-            } else {
-                None
-            };
-
-            let inputs = decode_dependency_call_inputs(reader, limits, context, depth)?;
-
-            Ok(InterfaceDependencyRequirement::result_call(
-                callable,
-                requirement,
-                inputs,
-                output,
-            ))
-        }
-        _ => Err(crate::semantic::codec::invalid_discriminant(
-            crate::InterfaceValidationField::Dependency,
-            raw,
-        )),
-    }
-}
-
-fn decode_dependency_call_inputs(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-    depth: u64,
-) -> Result<Vec<crate::InterfaceDependencyCallInput>, InterfaceValidationError> {
-    let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-    let mut inputs = context.allocate_items(reader, count)?;
-
-    for _ in 0..count {
-        let input = decode_dependency_subject(reader, limits, context)?;
-
-        if !input.projections.is_empty() {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Dependency,
-            ));
-        }
-
-        let values =
-            decode_dependency_requirements(reader, limits, context, depth.saturating_add(1))?;
-
-        let storage =
-            decode_dependency_requirements(reader, limits, context, depth.saturating_add(1))?;
-
-        inputs.push(crate::InterfaceDependencyCallInput::new(
-            input.root, values, storage,
-        ));
-    }
-
-    Ok(inputs)
-}
-
-pub(in crate::semantic::codec) fn decode_optional_requirements(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<Option<Vec<InterfaceDependencyRequirement>>, InterfaceValidationError> {
-    if super::common::decode_bool(reader, crate::InterfaceValidationField::Dependency)? {
-        Ok(Some(decode_dependency_requirements(reader, limits, context, 0)?))
-    } else {
-        Ok(None)
-    }
-}
-
-pub(in crate::semantic::codec) fn decode_dependency_requirements(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-    depth: u64,
-) -> Result<Vec<InterfaceDependencyRequirement>, InterfaceValidationError> {
-    let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-    let mut requirements = context.allocate_items(reader, count)?;
-
-    for _ in 0..count {
-        requirements.push(decode_dependency_requirement(
-            reader, limits, context, depth,
-        )?);
-    }
-
-    Ok(requirements)
-}
-
-pub(in crate::semantic::codec) fn decode_dependency_subject(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceDependencySubject, InterfaceValidationError> {
-    let root_raw = read_u32(reader)?;
-
-    let root = match root_raw {
-        1 => InterfaceDependencySubjectRoot::Receiver,
-        2 => InterfaceDependencySubjectRoot::Parameter(SymbolOrdinal::new(read_u32(reader)?)),
-        3 => InterfaceDependencySubjectRoot::Result,
-        8 => InterfaceDependencySubjectRoot::EvaluationStorage,
-        4 => {
-            InterfaceDependencySubjectRoot::ScopedCapability(SymbolOrdinal::new(read_u32(reader)?))
-        }
-        5 => InterfaceDependencySubjectRoot::ImplementationWitness(
-            InterfaceImplementationInstanceId::new(read_u32(reader)?),
-        ),
-        9 => InterfaceDependencySubjectRoot::ImplementationRequirement(
-            crate::InterfaceTypeId::new(read_u32(reader)?),
-            crate::InterfaceTraitApplicationId::new(read_u32(reader)?),
-        ),
-        6 => InterfaceDependencySubjectRoot::ProductStatic(read_symbol_reference(reader, context)?),
-        7 => InterfaceDependencySubjectRoot::ExactThreadStatic(read_symbol_reference(
-            reader, context,
-        )?),
-        10 | 11 => InterfaceDependencySubjectRoot::StaticInstance(
-            super::super::captured::decode_static_reference(reader, limits, context)?,
-            if root_raw == 10 { bray_symbols::StaticStorageDuration::Product }
-            else { bray_symbols::StaticStorageDuration::ExactThread },
-        ),
-        _ => {
-            return Err(crate::semantic::codec::invalid_discriminant(
-                crate::InterfaceValidationField::Dependency,
-                root_raw,
-            ));
-        }
-    };
-
-    let projections = decode_dependency_projections(reader, limits, context)?;
-
-    Ok(InterfaceDependencySubject::new(root, projections))
-}
-
-pub(in crate::semantic::codec) fn decode_dependency_projections(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<Vec<InterfaceDependencyProjection>, InterfaceValidationError> {
-    let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-
-    let mut projections = context.allocate_items(reader, count)?;
-
-    for _ in 0..count {
-        let raw = read_u32(reader)?;
-
-        projections.push(match raw {
-            1 => {
-                InterfaceDependencyProjection::ProductField(read_symbol_reference(reader, context)?)
-            }
-            2 => InterfaceDependencyProjection::TupleElement(SymbolOrdinal::new(read_u32(reader)?)),
-            3 => InterfaceDependencyProjection::Element(InterfaceConstantTermId::new(read_u32(
-                reader,
-            )?)),
-            4 => InterfaceDependencyProjection::NullableValue,
-            5 => InterfaceDependencyProjection::UnionPayloadField(read_symbol_reference(
-                reader, context,
-            )?),
-            6 => InterfaceDependencyProjection::OwnedTarget,
-            7 => InterfaceDependencyProjection::UninitPayload,
-            8 => InterfaceDependencyProjection::AnyElement,
-            9 => InterfaceDependencyProjection::AddressTarget,
-            _ => {
-                return Err(crate::semantic::codec::invalid_discriminant(
-                    crate::InterfaceValidationField::Dependency,
-                    raw,
-                ));
-            }
-        });
-    }
-
-    Ok(projections)
-}
-
-pub(super) fn decode_dependency_guard(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceDependencyGuard, InterfaceValidationError> {
-    let raw = read_u32(reader)?;
-
-    match raw {
-        1 => Ok(InterfaceDependencyGuard::NullablePresent(
-            decode_dependency_subject(reader, limits, context)?,
-        )),
-        2 => Ok(InterfaceDependencyGuard::ActiveUnionVariant {
-            subject: decode_dependency_subject(reader, limits, context)?,
-            variant: read_symbol_reference(reader, context)?,
-        }),
-        _ => Err(crate::semantic::codec::invalid_discriminant(
-            crate::InterfaceValidationField::Dependency,
-            raw,
-        )),
-    }
-}
-
-pub(super) fn decode_dependency_requirement_kind(
-    reader: &mut WireReader<'_>,
-) -> Result<InterfaceDependencyRequirementKind, InterfaceValidationError> {
-    let raw = read_u32(reader)?;
-
-    match raw {
-        1 => Ok(InterfaceDependencyRequirementKind::StorageAlive),
-        7 => Ok(InterfaceDependencyRequirementKind::ValueDependencies),
-        2 => Ok(InterfaceDependencyRequirementKind::StorageInitialized),
-        3 => Ok(InterfaceDependencyRequirementKind::ExclusiveMutationAuthority),
-        4 => Ok(InterfaceDependencyRequirementKind::BorrowCapabilityActive(
-            decode_tag(read_u32(reader)?)?,
-        )),
-        5 => Ok(InterfaceDependencyRequirementKind::ScopedCapabilityLive),
-        6 => Ok(InterfaceDependencyRequirementKind::LifecycleObligation(
-            decode_tag(read_u32(reader)?)?,
-        )),
-        _ => Err(crate::semantic::codec::invalid_discriminant(
-            crate::InterfaceValidationField::Dependency,
-            raw,
-        )),
-    }
-}
-
 fn decode_predicate_summary(
     reader: &mut WireReader<'_>,
 ) -> Result<InterfacePredicateSummary, InterfaceValidationError> {
@@ -975,12 +664,11 @@ fn decode_mutation(
 
 #[cfg(test)]
 mod tests {
+    use bray_symbols::{DependencyCallInput, DependencyProjection, DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot};
     use crate::semantic::codec::common::{REFERENCE_EXACT, REFERENCE_INPUT_ABSENT, REFERENCE_INPUT_REGIONS, REFERENCE_KIND_SHIFT};
     use super::{SemanticDecodeContext, WireReader, decode_dependency_contract, map_wire_error};
     use crate::{
-        InterfaceDependencyContract, InterfaceDependencyRequirement,
-        InterfaceDependencyRequirementKind, InterfaceDependencySubject,
-        InterfaceDependencySubjectRoot, InterfaceLimit, InterfaceValidationError,
+        InterfaceDependencyContract, InterfaceLimit, InterfaceValidationError,
         InterfaceValidationLimits,
     };
     use bray_symbols::SymbolOrdinal;
@@ -1060,7 +748,7 @@ mod tests {
         use bray_symbols::{DependencyBorrowRelation, DependencyReferenceKind};
 
         let relation = DependencyBorrowRelation::new_backing_region(
-            InterfaceDependencySubject::new(InterfaceDependencySubjectRoot::Result, []),
+            DependencySubject::new(DependencySubjectRoot::Result, []),
             DependencyReferenceKind::Borrow,
         );
 
@@ -1098,7 +786,7 @@ mod tests {
         use crate::semantic::codec::common::{REFERENCE_ALLOCATION, REFERENCE_INPUT_REGIONS};
         use bray_symbols::{DependencyBorrowRelation, DependencyReferenceKind, DependencyReferenceProvenance};
 
-        let subject = InterfaceDependencySubject::new(InterfaceDependencySubjectRoot::Result, []);
+        let subject = DependencySubject::new(DependencySubjectRoot::Result, []);
 
         let relation = DependencyBorrowRelation::new_allocation(
             subject.clone(), subject, DependencyReferenceKind::Address,
@@ -1166,9 +854,9 @@ mod tests {
     fn pending_invocation_effects_round_trip_with_their_input_routes() {
         let route = bray_symbols::DependencyStorageEffect::Indirect {
             addressed: false,
-            reference: InterfaceDependencySubject::new(InterfaceDependencySubjectRoot::Parameter(SymbolOrdinal::new(1)), []),
+            reference: DependencySubject::new(DependencySubjectRoot::Parameter(SymbolOrdinal::new(1)), []),
             reads: [].into(),
-            projections: [crate::InterfaceDependencyProjection::AnyElement].into(),
+            projections: [DependencyProjection::AnyElement].into(),
             kind: bray_symbols::DependencyMutationKind::Write,
             access_type: None,
         };
@@ -1176,7 +864,7 @@ mod tests {
         let effect = crate::InterfaceStorageEffect::Invocation(std::sync::Arc::new(bray_symbols::DependencyEffectInvocation {
             callable: crate::InterfaceCallableInstanceId::new(2),
             requirement: (crate::InterfaceTypeId::new(3), crate::InterfaceTraitApplicationId::new(4)),
-            inputs: [(InterfaceDependencySubject::new(InterfaceDependencySubjectRoot::Receiver, []), [route].into())].into(),
+            inputs: [(DependencySubject::new(DependencySubjectRoot::Receiver, []), [route].into())].into(),
         }));
 
         let mut encoder = crate::wire::WireEncoder::new();
@@ -1196,8 +884,8 @@ mod tests {
         words: &[u32],
         limits: InterfaceValidationLimits,
     ) -> Result<(
-        Vec<bray_symbols::DependencyBorrowRelation<InterfaceDependencySubject, crate::InterfaceDependencyProjection>>,
-        Vec<bray_symbols::DependencyStoredValue<InterfaceDependencySubject>>,
+        Vec<bray_symbols::DependencyBorrowRelation<DependencySubject<crate::InterfaceIds>, DependencyProjection<crate::InterfaceIds>>>,
+        Vec<bray_symbols::DependencyStoredValue<DependencySubject<crate::InterfaceIds>>>,
     ), InterfaceValidationError> {
         let bytes = words.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<_>>();
         let mut reader = WireReader::new(&bytes);
@@ -1231,13 +919,13 @@ mod tests {
     fn synchronous_cleanup_types_decode_with_bounded_counts() {
         let limits = InterfaceValidationLimits::default();
 
-        let decoded = decode_words(&[1, 7, 3, 1, 0, 0, 0, 2, 0, 5], limits)
+        let decoded = decode_words(&[1, 0, 3, 1, 0, 0, 0, 2, 0, 5], limits)
             .expect("fixture encoded words must decode");
 
         assert_eq!(
             decoded,
             InterfaceDependencyContract::new([]).with_synchronous_cleanup([
-                crate::InterfaceDependencyRequirement::synchronous_cleanup(
+                DependencyRequirement::SynchronousCleanup(
                     crate::InterfaceTypeId::new(3)
                 )
             ])
@@ -1259,15 +947,15 @@ mod tests {
                 0, 1, 0, // No synchronous cleanup or explicit result dependencies.
                 1, 1, // Known failure outcomes with one row.
                 0, 0, // Unspecified failure kind and guard.
-                1, 1, 1, 2, 3, 0, 7, // An abnormal report borrowing parameter three.
+                1, 1, 7, 1, 3, 0, 0, // An abnormal report borrowing parameter three.
                 0, // Opaque failure effects.
                 1, 0, // An explicit empty set of typed cell updates.
-                1, 65, 2, 3, 0, 2, 3, 0, 0, 0, // One exact borrowed reference written to parameter three.
-                1, 2, 3, 0, 0, 1, 1, 2, 3, 0, 0, // Its complete stored-value dependency.
-                1, 2, 3, 0, 0, 7, // One write to parameter three from captured term seven.
+                1, 65, 1, 3, 0, 1, 3, 0, 0, 0, // One exact borrowed reference written to parameter three.
+                1, 1, 3, 0, 0, 1, 1, 1, 3, 0, 0, // Its complete stored-value dependency.
+                1, 1, 3, 0, 0, 7, // One write to parameter three from captured term seven.
                 1, // One normal outcome.
                 1, 0, // An independent normal report.
-                1, 3, 0, 1, 1, 1, 2, 4, 0, 7, // Complete result payload borrowing parameter four.
+                1, 2, 0, 1, 1, 7, 1, 4, 0, 0, // Complete result payload borrowing parameter four.
                 2, 0, 5, // Normal effects.
                 0, // No normal typed cell updates.
                 1, 0, // Empty ownership layout.
@@ -1284,12 +972,12 @@ mod tests {
                 .with_captured_values([crate::InterfaceNormalOutcome::new(None, [])
                     .with_effects(crate::InterfaceStorageEffect::opaque_call())
                     .with_report_payloads([bray_symbols::CapturedReportPayload {
-                        destination: InterfaceDependencySubject::new(InterfaceDependencySubjectRoot::Result, []),
-                        requirements: [InterfaceDependencyRequirement::new(
-                            InterfaceDependencySubject::new(
-                                InterfaceDependencySubjectRoot::Parameter(SymbolOrdinal::new(4)), [],
+                        destination: DependencySubject::new(DependencySubjectRoot::Result, []),
+                        requirements: [DependencyRequirement::direct(
+                            DependencySubject::new(
+                                DependencySubjectRoot::Parameter(SymbolOrdinal::new(4)), [],
                             ),
-                            InterfaceDependencyRequirementKind::ValueDependencies,
+                            DependencyRequirementKind::ValueDependencies,
                         )].into(),
                         complete: true,
                     }])])
@@ -1299,36 +987,36 @@ mod tests {
                     guard: None,
                     effects: None,
                     cell_changes: Some([].into()),
-                    report: Some([InterfaceDependencyRequirement::new(
-                        InterfaceDependencySubject::new(InterfaceDependencySubjectRoot::Parameter(SymbolOrdinal::new(3)), []),
-                        InterfaceDependencyRequirementKind::ValueDependencies,
+                    report: Some([DependencyRequirement::direct(
+                        DependencySubject::new(DependencySubjectRoot::Parameter(SymbolOrdinal::new(3)), []),
+                        DependencyRequirementKind::ValueDependencies,
                     )].into()),
                     writes: [(
-                        InterfaceDependencySubject::new(InterfaceDependencySubjectRoot::Parameter(SymbolOrdinal::new(3)), []),
+                        DependencySubject::new(DependencySubjectRoot::Parameter(SymbolOrdinal::new(3)), []),
                         bray_symbols::CapturedValueTemplate::Input(crate::InterfaceConstantTermId::new(7)),
                     )].into(),
                     references: [bray_symbols::DependencyBorrowRelation::new(
-                        Some(InterfaceDependencySubject::new(
-                            InterfaceDependencySubjectRoot::Parameter(SymbolOrdinal::new(3)),
+                        Some(DependencySubject::new(
+                            DependencySubjectRoot::Parameter(SymbolOrdinal::new(3)),
                             [],
                         )),
-                        InterfaceDependencySubject::new(
-                            InterfaceDependencySubjectRoot::Parameter(SymbolOrdinal::new(3)),
+                        DependencySubject::new(
+                            DependencySubjectRoot::Parameter(SymbolOrdinal::new(3)),
                             [],
                         ),
                         bray_symbols::DependencyReferenceKind::Borrow,
                     )].into(),
                     stored_values: [bray_symbols::DependencyStoredValue::new(
                         bray_symbols::DependencyStoredValuePath::new(
-                            InterfaceDependencySubject::new(
-                                InterfaceDependencySubjectRoot::Parameter(SymbolOrdinal::new(3)),
+                            DependencySubject::new(
+                                DependencySubjectRoot::Parameter(SymbolOrdinal::new(3)),
                                 [],
                             ),
                             0,
                         ),
                         [bray_symbols::DependencyStoredValuePath::new(
-                            InterfaceDependencySubject::new(
-                                InterfaceDependencySubjectRoot::Parameter(SymbolOrdinal::new(3)),
+                            DependencySubject::new(
+                                DependencySubjectRoot::Parameter(SymbolOrdinal::new(3)),
                                 [],
                             ),
                             0,
@@ -1345,10 +1033,10 @@ mod tests {
             0, // No synchronous cleanup obligations.
             1, // Normal completion is possible.
             1, // One result requirement.
-            3, 1, 2, 3, 4, 1, // Value-output witness call and one input.
-            1, 0, // Receiver input with no projection.
-            1, 1, 2, 5, 0, 7, // Values carried by parameter five.
-            1, 1, 8, 0, 1, // Evaluation-owned storage.
+            9, 0, 2, 1, 3, 4, 1, // Value-output witness call and one input.
+            0, // Receiver input.
+            1, 7, 1, 5, 0, 0, // Values carried by parameter five.
+            1, 7, 3, 0, 1, // Evaluation-owned storage.
             0, // No abnormal report output.
             0, // No normal outcome rows.
             2, 0, 5, // Unknown effects and input escapes.
@@ -1358,27 +1046,27 @@ mod tests {
             .expect("fixture encoded words must decode");
 
         let expected =
-            InterfaceDependencyContract::new([InterfaceDependencyRequirement::result_call(
+            InterfaceDependencyContract::new([DependencyRequirement::result_call(
                 crate::InterfaceCallableInstanceId::new(2),
                 Some((
                     crate::InterfaceTypeId::new(3),
                     crate::InterfaceTraitApplicationId::new(4),
                 )),
-                [crate::InterfaceDependencyCallInput::new(
-                    InterfaceDependencySubjectRoot::Receiver,
-                    [InterfaceDependencyRequirement::new(
-                        InterfaceDependencySubject::new(
-                            InterfaceDependencySubjectRoot::Parameter(SymbolOrdinal::new(5)),
+                [DependencyCallInput::new(
+                    DependencySubjectRoot::Receiver,
+                    [DependencyRequirement::direct(
+                        DependencySubject::new(
+                            DependencySubjectRoot::Parameter(SymbolOrdinal::new(5)),
                             [],
                         ),
-                        InterfaceDependencyRequirementKind::ValueDependencies,
+                        DependencyRequirementKind::ValueDependencies,
                     )],
-                    [InterfaceDependencyRequirement::new(
-                        InterfaceDependencySubject::new(
-                            InterfaceDependencySubjectRoot::EvaluationStorage,
+                    [DependencyRequirement::direct(
+                        DependencySubject::new(
+                            DependencySubjectRoot::EvaluationStorage,
                             [],
                         ),
-                        InterfaceDependencyRequirementKind::StorageAlive,
+                        DependencyRequirementKind::StorageAlive,
                     )],
                 )],
                 bray_symbols::DependencyCallOutput::Value,
@@ -1399,10 +1087,10 @@ mod tests {
     }
 
     #[test]
-    fn witness_dependencies_reject_projected_inputs_and_unbounded_counts() {
+    fn witness_dependencies_reject_unbounded_counts() {
         assert!(matches!(
             decode_storage_words(
-                &[0, 1, 3, 0, u32::MAX],
+                &[0, 1, 2, 0, u32::MAX],
                 InterfaceValidationLimits::default(),
             ),
             Err(InterfaceValidationError::ResourceLimitExceeded { limit: InterfaceLimit::SemanticTypeDepth, .. }),
@@ -1411,25 +1099,15 @@ mod tests {
         // Two stored-value records may not name the same destination on the wire.
         assert_eq!(
             decode_storage_words(
-                &[0, 2, 3, 0, 0, 1, 0, 3, 0, 0, 1, 0],
+                &[0, 2, 2, 0, 0, 1, 0, 2, 0, 0, 1, 0],
                 InterfaceValidationLimits::default(),
             ),
             Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency)),
         );
 
-        assert_eq!(
-            decode_words(
-                &[0, 1, 1, 3, 1, 2, 3, 4, 1, 1, 1, 4, 0, 0],
-                InterfaceValidationLimits::default()
-            ),
-            Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Dependency
-            )),
-        );
-
         assert!(matches!(
             decode_words(
-                &[0, 1, 1, 3, 1, 2, 3, 4, u32::MAX],
+                &[0, 1, 1, 9, 0, 2, 1, 3, 4, u32::MAX],
                 InterfaceValidationLimits::default()
             ),
             Err(InterfaceValidationError::ResourceLimitExceeded {
@@ -1441,13 +1119,13 @@ mod tests {
     #[test]
     fn dependency_equations_decode_with_bounded_nesting() {
         let words = [
-            0, 1, 1, 6, 1, 1, 5, 0, 0, 1, 5, 0, 0, 0, 0, 2, 0, 5,
+            0, 1, 1, 5, 1, 1, 6, 0, 0, 1, 6, 0, 0, 0, 0, 2, 0, 5,
         ];
 
-        let variable = InterfaceDependencyRequirement::variable(0, SymbolOrdinal::new(0));
+        let variable = DependencyRequirement::variable(0, SymbolOrdinal::new(0));
 
         let expected =
-            InterfaceDependencyContract::new([InterfaceDependencyRequirement::fixed_point(
+            InterfaceDependencyContract::new([DependencyRequirement::fixed_point(
                 [vec![variable.clone()]],
                 [variable],
             )]);
@@ -1470,7 +1148,7 @@ mod tests {
 
         assert!(matches!(
             decode_words(
-                &[0, 1, 1, 6, u32::MAX],
+                &[0, 1, 1, 5, u32::MAX],
                 InterfaceValidationLimits::default()
             ),
             Err(InterfaceValidationError::ResourceLimitExceeded {

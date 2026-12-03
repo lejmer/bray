@@ -4,11 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::CheckedTemplateKind;
 use bray_package_interface::{
-    InterfaceCoherenceRecord, InterfaceDependencyRequirementKind, InterfaceImplementationRecord,
+    InterfaceCoherenceRecord, InterfaceImplementationRecord,
     InterfaceSymbolReference, InterfaceTraitApplicationId, InterfaceTypeId,
 };
 use bray_symbols::{
-    AnySymbolId, ConstantDefinitionState, DependencyRequirementKind, ImplementationCoherenceQuery,
+    AnySymbolId, ConstantDefinitionState, ImplementationCoherenceQuery,
     ImplementationSymbolId, PredicateDefinition, PredicateDefinitionState,
     StaticInstanceTemplateQuery, StaticStorageDuration, SymbolKind, SymbolQueryRequest,
 };
@@ -239,30 +239,4 @@ pub(super) fn predicate_definition(
 
     // The exported summary shares its immutable semantic arrays with the query.
     Ok(Some(semantics.value().clone()))
-}
-
-pub(super) const fn dependency_requirement_kind(
-    kind: DependencyRequirementKind,
-) -> InterfaceDependencyRequirementKind {
-    match kind {
-        DependencyRequirementKind::StorageAlive => InterfaceDependencyRequirementKind::StorageAlive,
-        DependencyRequirementKind::ValueDependencies => {
-            InterfaceDependencyRequirementKind::ValueDependencies
-        }
-        DependencyRequirementKind::StorageInitialized => {
-            InterfaceDependencyRequirementKind::StorageInitialized
-        }
-        DependencyRequirementKind::BorrowCapabilityActive(kind) => {
-            InterfaceDependencyRequirementKind::BorrowCapabilityActive(kind)
-        }
-        DependencyRequirementKind::ExclusiveMutationAuthority => {
-            InterfaceDependencyRequirementKind::ExclusiveMutationAuthority
-        }
-        DependencyRequirementKind::ScopedCapabilityLive => {
-            InterfaceDependencyRequirementKind::ScopedCapabilityLive
-        }
-        DependencyRequirementKind::LifecycleObligation(kind) => {
-            InterfaceDependencyRequirementKind::LifecycleObligation(kind)
-        }
-    }
 }

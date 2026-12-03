@@ -1,0 +1,18 @@
+[package]
+name = "bray-symbols-derive"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2 = "1"
+quote = "1"
+# Matches the features serde_derive already selects, so the compiler build compiles syn once.
+syn = { version = "2", default-features = false, features = ["clone-impls", "derive", "parsing", "printing", "proc-macro"] }
+
+[lints]
+workspace = true

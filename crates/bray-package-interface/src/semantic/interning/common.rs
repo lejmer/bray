@@ -1,12 +1,11 @@
 use std::sync::Arc;
 
 use bray_symbols::{
-    AnyConstantDefinitionId, AnySymbolId, CallableSymbolId, DependencyRequirementKind,
+    AnyConstantDefinitionId, AnySymbolId, CallableSymbolId,
     ExactSymbolId, GenericParameterSymbolId, ImplementationSymbolId, NamedTypeSymbolId, SymbolKey,
 };
 
-use crate::{
-    InterfaceDependencyRequirementKind, InterfaceSemanticInternError, InterfaceSymbolReference,
+use crate::{ InterfaceSemanticInternError, InterfaceSymbolReference,
     InterfaceSymbolResolver,
 };
 
@@ -105,32 +104,6 @@ pub(super) fn resolve_constant_definition(
 pub(super) fn invalid_symbol(reference: &InterfaceSymbolReference) -> InterfaceSemanticInternError {
     // The error owns this Arc-backed reference independently of the decoded table.
     InterfaceSemanticInternError::InvalidSymbolKind(reference.clone())
-}
-
-pub(super) fn convert_requirement_kind(
-    input: InterfaceDependencyRequirementKind,
-) -> DependencyRequirementKind {
-    match input {
-        InterfaceDependencyRequirementKind::StorageAlive => DependencyRequirementKind::StorageAlive,
-        InterfaceDependencyRequirementKind::ValueDependencies => {
-            DependencyRequirementKind::ValueDependencies
-        }
-        InterfaceDependencyRequirementKind::StorageInitialized => {
-            DependencyRequirementKind::StorageInitialized
-        }
-        InterfaceDependencyRequirementKind::ExclusiveMutationAuthority => {
-            DependencyRequirementKind::ExclusiveMutationAuthority
-        }
-        InterfaceDependencyRequirementKind::BorrowCapabilityActive(kind) => {
-            DependencyRequirementKind::BorrowCapabilityActive(kind)
-        }
-        InterfaceDependencyRequirementKind::ScopedCapabilityLive => {
-            DependencyRequirementKind::ScopedCapabilityLive
-        }
-        InterfaceDependencyRequirementKind::LifecycleObligation(kind) => {
-            DependencyRequirementKind::LifecycleObligation(kind)
-        }
-    }
 }
 
 pub(super) fn collect_ids<I: Copy, O>(

@@ -1,14 +1,12 @@
+use bray_symbols::{DependencyProjection, DependencySubject, IdMap, SemanticValue};
 use std::sync::Arc;
 
 use super::mapping::RecordMaps;
 use super::model::{RecordSet, SelectedRecords};
-use crate::InterfaceValidationError;
+use crate::{InterfaceIds, InterfaceValidationError};
 use crate::semantic::model::{
     InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId,
-    InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind,
-    InterfaceDependencyGuard, InterfaceDependencyProjection, InterfaceDependencyRequirement,
-    InterfaceDependencyRequirementValue, InterfaceDependencySubject,
-    InterfaceDependencySubjectRoot, InterfaceGenericArgument, InterfaceSemantics, InterfaceType,
+    InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceGenericArgument, InterfaceSemantics, InterfaceType,
     InterfaceTypeId,
 };
 
@@ -308,24 +306,24 @@ fn remap_support_entity(
 }
 
 fn remap_dependency_storage(
-    borrows: &[bray_symbols::DependencyBorrowRelation<crate::InterfaceDependencySubject, crate::InterfaceDependencyProjection>],
-    stored_values: &[bray_symbols::DependencyStoredValue<crate::InterfaceDependencySubject>],
+    borrows: &[bray_symbols::DependencyBorrowRelation<DependencySubject<crate::InterfaceIds>, DependencyProjection<crate::InterfaceIds>>],
+    stored_values: &[bray_symbols::DependencyStoredValue<DependencySubject<crate::InterfaceIds>>],
     maps: &RecordMaps,
 ) -> Result<(
-    Vec<bray_symbols::DependencyBorrowRelation<crate::InterfaceDependencySubject, crate::InterfaceDependencyProjection>>,
-    Vec<bray_symbols::DependencyStoredValue<crate::InterfaceDependencySubject>>,
+    Vec<bray_symbols::DependencyBorrowRelation<DependencySubject<crate::InterfaceIds>, DependencyProjection<crate::InterfaceIds>>>,
+    Vec<bray_symbols::DependencyStoredValue<DependencySubject<crate::InterfaceIds>>>,
 ), InterfaceValidationError> {
     let stored_values = stored_values.iter().map(|stored| {
         let mut subject = stored.destination().subject().clone();
 
-        remap_dependency_subject(&mut subject, maps)?;
+        remap_value(&mut subject, maps)?;
 
         let destination = bray_symbols::DependencyStoredValuePath::new(subject, stored.destination().dereferences());
 
         let sources = stored.sources().iter().map(|source| {
             let mut subject = source.subject().clone();
 
-            remap_dependency_subject(&mut subject, maps)?;
+            remap_value(&mut subject, maps)?;
 
             Ok(bray_symbols::DependencyStoredValuePath::new(subject, source.dereferences()))
         }).collect::<Result<Vec<_>, InterfaceValidationError>>()?;
@@ -341,14 +339,14 @@ fn remap_dependency_storage(
             let mut exit = relation.exit().clone();
 
             if let Some(entry) = &mut entry {
-                remap_dependency_subject(entry, maps)?;
+                remap_value(entry, maps)?;
             }
 
-            remap_dependency_subject(&mut exit, maps)?;
+            remap_value(&mut exit, maps)?;
 
             let mut projections = relation.target_projections().to_vec();
 
-            remap_dependency_projections(&mut projections, maps)?;
+            remap_each(&mut projections, maps)?;
 
             Ok(
                 relation.remap(entry, exit, projections),
@@ -366,7 +364,7 @@ fn remap_dependency_contract(
     for requirements in std::iter::once(&mut contract.requirements)
         .chain(std::iter::once(&mut contract.synchronous_cleanup))
     {
-        remap_dependency_requirements(requirements, maps)?;
+        remap_set(requirements, maps)?;
     }
 
     let remap_effect = |effect: &crate::InterfaceStorageEffect| effect.try_map(
@@ -375,14 +373,14 @@ fn remap_dependency_contract(
             // The selected artifact owns its remapped subject.
             let mut subject = subject.clone();
 
-            remap_dependency_subject(&mut subject, maps)?;
+            remap_value(&mut subject, maps)?;
 
             Ok(subject)
         },
         |_, projections| {
             let mut projections = projections.to_vec();
 
-            remap_dependency_projections(&mut projections, maps)?;
+            remap_each(&mut projections, maps)?;
 
             Ok(projections.into())
         },
@@ -394,20 +392,18 @@ fn remap_dependency_contract(
     let remap_binding = |(destination, value): &crate::InterfaceCapturedBinding| {
         let mut destination = destination.clone();
 
-        remap_dependency_subject(&mut destination, maps)?;
+        remap_value(&mut destination, maps)?;
 
         Ok((destination, value.try_map(&mut |input| maps.constant_term_id(*input), &mut |projection| {
                 let mut projection = projection.clone();
 
-                remap_dependency_projections(std::slice::from_mut(&mut projection), maps)?;
+                remap_value(&mut projection, maps)?;
 
                 Ok::<_, InterfaceValidationError>(projection)
             }, &mut |root| {
-                let mut root = root.clone();
+                let mut maps = maps;
 
-                remap_static_reference(&mut root, maps)?;
-
-                Ok(root)
+                maps.static_reference(root)
             }, &mut |call| Ok(crate::InterfaceCapturedCallable {
                 instance: maps.callable_instance_id(call.instance)?, signature: maps.type_id(call.signature)?,
                 receiver: call.receiver.map(|ty| maps.type_id(ty)).transpose()?,
@@ -436,7 +432,7 @@ fn remap_dependency_contract(
                 .collect::<Result<Vec<_>, _>>()?);
 
             if let Some(report) = &mut row.report {
-                remap_dependency_requirements(report, maps)?;
+                remap_set(report, maps)?;
             }
 
             Ok(row)
@@ -450,12 +446,12 @@ fn remap_dependency_contract(
         let mut report = outcome.report.clone();
 
         if let Some(requirements) = &mut report {
-            remap_dependency_requirements(requirements, maps)?;
+            remap_set(requirements, maps)?;
         }
 
         let report_payloads = outcome.report_payloads.iter().cloned().map(|mut payload| {
-            remap_dependency_subject(&mut payload.destination, maps)?;
-            remap_dependency_requirements(&mut payload.requirements, maps)?;
+            remap_value(&mut payload.destination, maps)?;
+            remap_set(&mut payload.requirements, maps)?;
 
             Ok(payload)
         }).collect::<Result<Vec<_>, InterfaceValidationError>>()?;
@@ -487,7 +483,7 @@ fn remap_dependency_contract(
             // Selected records own their remapped paths independently of the decoded table.
             let mut path = carrier.path().to_vec();
 
-            remap_dependency_projections(&mut path, maps)?;
+            remap_each(&mut path, maps)?;
 
             let support = carrier.support().map(|support| support.try_map(
                 &mut (),
@@ -495,7 +491,7 @@ fn remap_dependency_contract(
                     // A selected artifact owns its remapped support routes.
                     let mut owner = owner.clone();
 
-                    remap_dependency_subject(&mut owner, maps)?;
+                    remap_value(&mut owner, maps)?;
 
                     Ok(owner)
                 },
@@ -511,7 +507,7 @@ fn remap_dependency_contract(
         let mut inactive_payloads = outcome.inactive_payloads.to_vec();
 
         for payload in &mut inactive_payloads {
-            remap_dependency_subject(payload, maps)?;
+            remap_value(payload, maps)?;
         }
 
         let effects = outcome.effects.iter().map(remap_effect).collect::<Result<Vec<_>, _>>()?;
@@ -842,163 +838,31 @@ fn remap_constant_term(
     Ok(())
 }
 
-fn remap_dependency_requirements(
-    requirements: &mut Arc<[InterfaceDependencyRequirement]>,
-    maps: &RecordMaps,
+/// Renumbers one selected semantic value in place.
+fn remap_value<T: SemanticValue<InterfaceIds, Mapped<InterfaceIds> = T>>(
+    value: &mut T,
+    mut maps: &RecordMaps,
 ) -> Result<(), InterfaceValidationError> {
-    let requirements = Arc::make_mut(requirements);
-
-    for requirement in &mut *requirements {
-        remap_dependency_requirement(requirement, maps)?;
-    }
-
-    requirements.sort_unstable();
+    *value = value.map_ids(&mut maps)?;
 
     Ok(())
 }
 
-fn remap_dependency_requirement(
-    requirement: &mut InterfaceDependencyRequirement,
-    maps: &RecordMaps,
+/// Renumbers a selected set and restores its order in the selected graph.
+fn remap_set<T: SemanticValue<InterfaceIds, Mapped<InterfaceIds> = T>>(
+    values: &mut Arc<[T]>,
+    mut maps: &RecordMaps,
 ) -> Result<(), InterfaceValidationError> {
-    match &mut requirement.value {
-        InterfaceDependencyRequirementValue::CleanupDependencies { ty, requirements } => {
-            *ty = maps.type_id(*ty)?;
-
-            remap_dependency_requirements(requirements, maps)?;
-        }
-        InterfaceDependencyRequirementValue::SynchronousCleanup(ty)
-        | InterfaceDependencyRequirementValue::FinalizerBodyCleanup(ty) => {
-            *ty = maps.type_id(*ty)?;
-        }
-        InterfaceDependencyRequirementValue::SynchronousInputCleanup { subject, ty } => {
-            remap_dependency_subject(subject, maps)?;
-            *ty = maps.type_id(*ty)?;
-        }
-        InterfaceDependencyRequirementValue::DefaultCleanup {
-            substitution,
-            contextual_self,
-            ..
-        } => {
-            *substitution = maps.substitution_id(*substitution)?;
-
-            if let Some((_, subject)) = contextual_self {
-                *subject = maps.type_id(*subject)?;
-            }
-        }
-        InterfaceDependencyRequirementValue::Variable { .. } => {}
-        InterfaceDependencyRequirementValue::FixedPoint {
-            definitions,
-            result,
-        } => {
-            for definition in Arc::make_mut(definitions)
-                .iter_mut()
-                .chain(std::iter::once(result))
-            {
-                for nested in Arc::make_mut(definition) {
-                    remap_dependency_requirement(nested, maps)?;
-                }
-            }
-        }
-        InterfaceDependencyRequirementValue::ResultCall {
-            output: _,
-            callable,
-            requirement,
-            inputs,
-        } => {
-            *callable = maps.callable_instance_id(*callable)?;
-
-            if let Some((subject, application)) = requirement {
-                *subject = maps.type_id(*subject)?;
-                *application = maps.trait_application_id(*application)?;
-            }
-
-            remap_dependency_call_inputs(inputs, maps)?;
-        }
-        InterfaceDependencyRequirementValue::Direct { subject, .. } => {
-            remap_dependency_subject(subject, maps)?;
-        }
-        InterfaceDependencyRequirementValue::Guarded {
-            guard,
-            requirements,
-        } => {
-            match guard {
-                InterfaceDependencyGuard::NullablePresent(subject)
-                | InterfaceDependencyGuard::ActiveUnionVariant { subject, .. } => {
-                    remap_dependency_subject(subject, maps)?;
-                }
-            }
-
-            for requirement in Arc::make_mut(requirements) {
-                remap_dependency_requirement(requirement, maps)?;
-            }
-        }
-    }
+    *values = maps.set(values)?;
 
     Ok(())
 }
 
-fn remap_dependency_call_inputs(
-    inputs: &mut Arc<[crate::InterfaceDependencyCallInput]>,
+fn remap_each<T: SemanticValue<InterfaceIds, Mapped<InterfaceIds> = T>>(
+    values: &mut [T],
     maps: &RecordMaps,
 ) -> Result<(), InterfaceValidationError> {
-    for input in Arc::make_mut(inputs) {
-        for nested in Arc::make_mut(&mut input.values)
-            .iter_mut()
-            .chain(Arc::make_mut(&mut input.storage))
-        {
-            remap_dependency_requirement(nested, maps)?;
-        }
-    }
-
-    Ok(())
-}
-
-fn remap_dependency_subject(
-    subject: &mut InterfaceDependencySubject,
-    maps: &RecordMaps,
-) -> Result<(), InterfaceValidationError> {
-    if let InterfaceDependencySubjectRoot::ImplementationWitness(implementation) = &mut subject.root
-    {
-        *implementation = maps.implementation_instance_id(*implementation)?;
-    }
-
-    if let InterfaceDependencySubjectRoot::ImplementationRequirement(ty, application) =
-        &mut subject.root
-    {
-        *ty = maps.type_id(*ty)?;
-        *application = maps.trait_application_id(*application)?;
-    }
-
-    if let InterfaceDependencySubjectRoot::StaticInstance(reference, _) = &mut subject.root {
-        remap_static_reference(reference, maps)?;
-    }
-
-    remap_dependency_projections(Arc::make_mut(&mut subject.projections), maps)
-}
-
-fn remap_static_reference(
-    reference: &mut crate::InterfaceStaticReference, maps: &RecordMaps,
-) -> Result<(), InterfaceValidationError> {
-    reference.substitution = maps.substitution_id(reference.substitution)?;
-
-    reference.selected_witnesses = reference.selected_witnesses.iter().map(|witness|
-        maps.implementation_instance_id(*witness)).collect::<Result<_, _>>()?;
-
-    Ok(())
-}
-
-fn remap_dependency_projections(
-    projections: &mut [InterfaceDependencyProjection],
-    maps: &RecordMaps,
-) -> Result<(), InterfaceValidationError> {
-    for projection in projections {
-        if let InterfaceDependencyProjection::Element(term) = projection {
-            *term = maps.constant_term_id(*term)?;
-        }
-    }
-
-    Ok(())
+    values.iter_mut().try_for_each(|value| remap_value(value, maps))
 }
 
 fn remap_type_ids(

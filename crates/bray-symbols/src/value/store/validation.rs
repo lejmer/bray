@@ -1,13 +1,14 @@
 use super::{
     super::{
         CallableInstanceData, ConstantTermData, ConstantValueData, ConstantValueKind,
-        DependencyContractTemplateData, DependencyGuard, DependencyProjection,
-        DependencyRequirement, DependencySubject, DependencySubjectRoot, GenericArgument,
+        DependencyContractTemplateData, DependencyProjection,
+        DependencyRequirement, DependencySubject, GenericArgument,
         GenericSubstitutionData, GenericSubstitutionId, ImplementationInstanceData,
         SemanticValueStoreId, TraitApplicationData, TypeData, TypeId,
     },
     table::SemanticTables,
 };
+use crate::{SemanticValue, SemanticVisitor, SymbolIds};
 
 pub(super) fn validate_type_data(
     tables: &SemanticTables,
@@ -525,6 +526,10 @@ pub(super) fn validate_dependency_template_data(
         .chain(data.synchronous_cleanup().iter().map(|item| (Output::SynchronousCleanup, item)))
         .collect::<Vec<_>>();
 
+    for (_, requirement) in &pending {
+        requirement.visit(&mut StoreReferences { tables, store }).unwrap_or_else(|never| match never {});
+    }
+
     while let Some((output, requirement)) = pending.pop() {
         let cleanup = match requirement {
             DependencyRequirement::SynchronousCleanup(_)
@@ -553,28 +558,8 @@ pub(super) fn validate_dependency_template_data(
         );
 
         match requirement {
-            DependencyRequirement::CleanupDependencies { ty, requirements } => {
-                tables.types.get(store, *ty);
+            DependencyRequirement::CleanupDependencies { requirements, .. } => {
                 pending.extend(requirements.iter().map(|item| (output, item)));
-            }
-            DependencyRequirement::SynchronousCleanup(ty)
-            | DependencyRequirement::FinalizerBodyCleanup(ty) => {
-                tables.types.get(store, *ty);
-            }
-            DependencyRequirement::SynchronousInputCleanup { subject, ty } => {
-                validate_dependency_subject(tables, store, subject);
-                tables.types.get(store, *ty);
-            }
-            DependencyRequirement::DefaultCleanup {
-                substitution,
-                contextual_self,
-                ..
-            } => {
-                tables.substitutions.get(store, *substitution);
-
-                if let Some((_, subject)) = contextual_self {
-                    tables.types.get(store, *subject);
-                }
             }
             DependencyRequirement::FixedPoint {
                 definitions,
@@ -588,23 +573,7 @@ pub(super) fn validate_dependency_template_data(
                         .map(|item| (output, item)),
                 );
             }
-            DependencyRequirement::Variable { .. } => {}
-            DependencyRequirement::ResultCall {
-                callable,
-                requirement,
-                inputs,
-                ..
-            } => {
-                tables.callable_instances.get(store, *callable);
-
-                if let Some(requirement) = requirement {
-                    tables.types.get(store, requirement.subject());
-
-                    tables
-                        .trait_applications
-                        .get(store, requirement.trait_application());
-                }
-
+            DependencyRequirement::ResultCall { inputs, .. } => {
                 for input in inputs.iter() {
                     pending.extend(
                         input
@@ -615,13 +584,15 @@ pub(super) fn validate_dependency_template_data(
                     );
                 }
             }
-            DependencyRequirement::Direct { subject, .. } => {
-                validate_dependency_subject(tables, store, subject);
-            }
             DependencyRequirement::Guarded(guarded) => {
-                validate_dependency_guard(tables, store, guarded.guard());
                 pending.extend(guarded.requirements().iter().map(|item| (output, item)));
             }
+            DependencyRequirement::SynchronousCleanup(_)
+            | DependencyRequirement::SynchronousInputCleanup { .. }
+            | DependencyRequirement::FinalizerBodyCleanup(_)
+            | DependencyRequirement::DefaultCleanup { .. }
+            | DependencyRequirement::Variable { .. }
+            | DependencyRequirement::Direct { .. } => {}
         }
     }
 }
@@ -675,41 +646,12 @@ fn validate_dependency_variables(requirements: &[DependencyRequirement], scopes:
     }
 }
 
-fn validate_dependency_guard(
-    tables: &SemanticTables,
-    store: SemanticValueStoreId,
-    guard: &DependencyGuard,
-) {
-    match guard {
-        DependencyGuard::NullablePresent(subject)
-        | DependencyGuard::ActiveUnionVariant { subject, .. } => {
-            validate_dependency_subject(tables, store, subject)
-        }
-    }
-}
-
 fn validate_dependency_subject(
     tables: &SemanticTables,
     store: SemanticValueStoreId,
     subject: &DependencySubject,
 ) {
-    if let DependencySubjectRoot::ImplementationWitness(instance) = subject.subject_root() {
-        tables.implementation_instances.get(store, instance);
-    }
-
-    if let DependencySubjectRoot::ImplementationRequirement(requirement) = subject.subject_root() {
-        tables.types.get(store, requirement.subject());
-
-        tables
-            .trait_applications
-            .get(store, requirement.trait_application());
-    }
-
-    if let DependencySubjectRoot::StaticInstance(reference, _) = subject.subject_root() {
-        tables.statics.get(store, reference);
-    }
-
-    validate_dependency_projections(tables, store, subject.projections());
+    subject.visit(&mut StoreReferences { tables, store }).unwrap_or_else(|never| match never {});
 }
 
 fn validate_dependency_projections(
@@ -718,10 +660,79 @@ fn validate_dependency_projections(
     projections: &[DependencyProjection],
 ) {
     for projection in projections {
-        if let DependencyProjection::Element(index) = projection {
-            tables.constant_terms.get(store, *index);
-        }
+        projection.visit(&mut StoreReferences { tables, store }).unwrap_or_else(|never| match never {});
     }
+}
+
+/// Asserts that every ID of a semantic value belongs to this store.
+struct StoreReferences<'a> {
+    tables: &'a SemanticTables,
+    store: SemanticValueStoreId,
+}
+
+impl SemanticVisitor<SymbolIds> for StoreReferences<'_> {
+    type Error = std::convert::Infallible;
+
+    fn variant(&mut self, _index: u32) -> Result<(), Self::Error> { Ok(()) }
+
+    fn word(&mut self, _value: u32) -> Result<(), Self::Error> { Ok(()) }
+
+    fn count(&mut self, _count: usize) -> Result<(), Self::Error> { Ok(()) }
+
+    fn ty(&mut self, id: &TypeId) -> Result<(), Self::Error> {
+        self.tables.types.get(self.store, *id);
+
+        Ok(())
+    }
+
+    fn constant_term(&mut self, id: &crate::ConstantTermId) -> Result<(), Self::Error> {
+        self.tables.constant_terms.get(self.store, *id);
+
+        Ok(())
+    }
+
+    fn substitution(&mut self, id: &GenericSubstitutionId) -> Result<(), Self::Error> {
+        self.tables.substitutions.get(self.store, *id);
+
+        Ok(())
+    }
+
+    fn callable_instance(&mut self, id: &crate::CallableInstanceId) -> Result<(), Self::Error> {
+        self.tables.callable_instances.get(self.store, *id);
+
+        Ok(())
+    }
+
+    fn implementation_instance(&mut self, id: &crate::ImplementationInstanceId) -> Result<(), Self::Error> {
+        self.tables.implementation_instances.get(self.store, *id);
+
+        Ok(())
+    }
+
+    fn implementation_requirement(&mut self, id: &crate::ImplementationRequirementKey) -> Result<(), Self::Error> {
+        self.tables.types.get(self.store, id.subject());
+        self.tables.trait_applications.get(self.store, id.trait_application());
+
+        Ok(())
+    }
+
+    fn static_declaration(&mut self, _id: &crate::StaticSymbolId) -> Result<(), Self::Error> { Ok(()) }
+
+    fn static_reference(&mut self, id: &crate::StaticReferenceId) -> Result<(), Self::Error> {
+        self.tables.statics.get(self.store, *id);
+
+        Ok(())
+    }
+
+    fn struct_field(&mut self, _id: &crate::StructFieldSymbolId) -> Result<(), Self::Error> { Ok(()) }
+
+    fn union_payload_field(&mut self, _id: &crate::UnionPayloadFieldSymbolId) -> Result<(), Self::Error> { Ok(()) }
+
+    fn union_variant(&mut self, _id: &crate::UnionVariantSymbolId) -> Result<(), Self::Error> { Ok(()) }
+
+    fn default_provider(&mut self, _id: &crate::DefaultValueProvider) -> Result<(), Self::Error> { Ok(()) }
+
+    fn self_context(&mut self, _id: &crate::SelfTypeContext) -> Result<(), Self::Error> { Ok(()) }
 }
 
 fn validate_types(tables: &SemanticTables, store: SemanticValueStoreId, types: &[TypeId]) {

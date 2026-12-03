@@ -1,0 +1,263 @@
+use std::fmt::Debug;
+use std::hash::Hash;
+use std::sync::Arc;
+
+use bray_base::sorted_unique_shared_slice;
+
+use crate::SymbolOrdinal;
+
+/// One identity of a semantic value inside an ID space.
+pub trait SemanticId: Clone + Debug + Eq + Hash + Ord + Send + Sync {}
+
+impl<T: Clone + Debug + Eq + Hash + Ord + Send + Sync> SemanticId for T {}
+
+/// The identities a semantic value refers to.
+///
+/// A semantic value type is defined once, generic over its ID space. The compiler uses
+/// [`SymbolIds`]. A package interface uses artifact-local identities.
+pub trait SemanticIds: 'static + Copy + Debug + Eq + Hash + Ord + Send + Sync {
+    /// A type.
+    type Ty: SemanticId;
+    /// A constant term.
+    type ConstantTerm: SemanticId;
+    /// A generic substitution.
+    type Substitution: SemanticId;
+    /// A callable declaration and its generic arguments.
+    type CallableInstance: SemanticId;
+    /// A selected implementation and its generic arguments.
+    type ImplementationInstance: SemanticId;
+    /// A subject and trait application that select an implementation.
+    type ImplementationRequirement: SemanticId;
+    /// A static declaration.
+    type StaticDeclaration: SemanticId;
+    /// One selected static specialization.
+    type StaticReference: SemanticId;
+    /// A struct field declaration.
+    type StructField: SemanticId;
+    /// A union payload field declaration.
+    type UnionPayloadField: SemanticId;
+    /// A union variant declaration.
+    type UnionVariant: SemanticId;
+    /// A declaration-owned runtime default.
+    type DefaultProvider: SemanticId;
+    /// The declaration context of a contextual `Self` type.
+    type SelfContext: SemanticId;
+}
+
+/// The compiler's own semantic identities.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum SymbolIds {}
+
+impl SemanticIds for SymbolIds {
+    type Ty = crate::TypeId;
+    type ConstantTerm = crate::ConstantTermId;
+    type Substitution = crate::GenericSubstitutionId;
+    type CallableInstance = crate::CallableInstanceId;
+    type ImplementationInstance = crate::ImplementationInstanceId;
+    type ImplementationRequirement = crate::ImplementationRequirementKey;
+    type StaticDeclaration = crate::StaticSymbolId;
+    type StaticReference = crate::StaticReferenceId;
+    type StructField = crate::StructFieldSymbolId;
+    type UnionPayloadField = crate::UnionPayloadFieldSymbolId;
+    type UnionVariant = crate::UnionVariantSymbolId;
+    type DefaultProvider = crate::DefaultValueProvider;
+    type SelfContext = crate::SelfTypeContext;
+}
+
+/// A semantic value with one traversal over the IDs it refers to.
+///
+/// Derive it with `#[derive(SemanticValue)]`. Every conversion between ID spaces, every
+/// encoding and every structural identity goes through this one traversal, so a new
+/// variant needs no hand-written arm in any of them.
+pub trait SemanticValue<I: SemanticIds>: Clone + Debug + Eq + Hash + Ord {
+    /// The same value in another ID space.
+    type Mapped<J: SemanticIds>: SemanticValue<J>;
+
+    /// Rebuilds the value with every ID mapped into another space.
+    fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(
+        &self,
+        map: &mut M,
+    ) -> Result<Self::Mapped<J>, M::Error>;
+
+    /// Visits the value's structure and IDs in encoding order.
+    fn visit<V: SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error>;
+
+    /// Reads a value in the order [`SemanticValue::visit`] produces.
+    fn decode<D: SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error>;
+}
+
+/// Maps IDs from one space into another.
+pub trait IdMap<I: SemanticIds, J: SemanticIds> {
+    /// The failure that stops the mapping.
+    type Error;
+
+    /// Maps a type.
+    fn ty(&mut self, id: &I::Ty) -> Result<J::Ty, Self::Error>;
+    /// Maps a constant term.
+    fn constant_term(&mut self, id: &I::ConstantTerm) -> Result<J::ConstantTerm, Self::Error>;
+    /// Maps a generic substitution.
+    fn substitution(&mut self, id: &I::Substitution) -> Result<J::Substitution, Self::Error>;
+    /// Maps a callable instance.
+    fn callable_instance(&mut self, id: &I::CallableInstance) -> Result<J::CallableInstance, Self::Error>;
+    /// Maps an implementation instance.
+    fn implementation_instance(
+        &mut self,
+        id: &I::ImplementationInstance,
+    ) -> Result<J::ImplementationInstance, Self::Error>;
+    /// Maps an implementation requirement.
+    fn implementation_requirement(
+        &mut self,
+        id: &I::ImplementationRequirement,
+    ) -> Result<J::ImplementationRequirement, Self::Error>;
+    /// Maps a static declaration.
+    fn static_declaration(&mut self, id: &I::StaticDeclaration) -> Result<J::StaticDeclaration, Self::Error>;
+    /// Maps a selected static reference.
+    fn static_reference(&mut self, id: &I::StaticReference) -> Result<J::StaticReference, Self::Error>;
+    /// Maps a struct field.
+    fn struct_field(&mut self, id: &I::StructField) -> Result<J::StructField, Self::Error>;
+    /// Maps a union payload field.
+    fn union_payload_field(&mut self, id: &I::UnionPayloadField) -> Result<J::UnionPayloadField, Self::Error>;
+    /// Maps a union variant.
+    fn union_variant(&mut self, id: &I::UnionVariant) -> Result<J::UnionVariant, Self::Error>;
+    /// Maps a runtime default provider.
+    fn default_provider(&mut self, id: &I::DefaultProvider) -> Result<J::DefaultProvider, Self::Error>;
+    /// Maps a contextual `Self` declaration context.
+    fn self_context(&mut self, id: &I::SelfContext) -> Result<J::SelfContext, Self::Error>;
+
+    /// Maps a sorted deduplicated set. The result is sorted again in the target space.
+    fn set<T: SemanticValue<I>>(&mut self, items: &[T]) -> Result<Arc<[T::Mapped<J>]>, Self::Error> {
+        let mapped = items.iter().map(|item| item.map_ids(self)).collect::<Result<Vec<_>, _>>()?;
+
+        Ok(sorted_unique_shared_slice(mapped))
+    }
+}
+
+/// Visits the structure and IDs of semantic values.
+pub trait SemanticVisitor<I: SemanticIds> {
+    /// The failure that stops the visit.
+    type Error;
+
+    /// Visits an enum discriminant, in declaration order.
+    fn variant(&mut self, index: u32) -> Result<(), Self::Error>;
+    /// Visits plain data or an optional value's presence.
+    fn word(&mut self, value: u32) -> Result<(), Self::Error>;
+    /// Visits the length of a sequence before its items.
+    fn count(&mut self, count: usize) -> Result<(), Self::Error>;
+
+    /// Visits a type.
+    fn ty(&mut self, id: &I::Ty) -> Result<(), Self::Error>;
+    /// Visits a constant term.
+    fn constant_term(&mut self, id: &I::ConstantTerm) -> Result<(), Self::Error>;
+    /// Visits a generic substitution.
+    fn substitution(&mut self, id: &I::Substitution) -> Result<(), Self::Error>;
+    /// Visits a callable instance.
+    fn callable_instance(&mut self, id: &I::CallableInstance) -> Result<(), Self::Error>;
+    /// Visits an implementation instance.
+    fn implementation_instance(&mut self, id: &I::ImplementationInstance) -> Result<(), Self::Error>;
+    /// Visits an implementation requirement.
+    fn implementation_requirement(&mut self, id: &I::ImplementationRequirement) -> Result<(), Self::Error>;
+    /// Visits a static declaration.
+    fn static_declaration(&mut self, id: &I::StaticDeclaration) -> Result<(), Self::Error>;
+    /// Visits a selected static reference.
+    fn static_reference(&mut self, id: &I::StaticReference) -> Result<(), Self::Error>;
+    /// Visits a struct field.
+    fn struct_field(&mut self, id: &I::StructField) -> Result<(), Self::Error>;
+    /// Visits a union payload field.
+    fn union_payload_field(&mut self, id: &I::UnionPayloadField) -> Result<(), Self::Error>;
+    /// Visits a union variant.
+    fn union_variant(&mut self, id: &I::UnionVariant) -> Result<(), Self::Error>;
+    /// Visits a runtime default provider.
+    fn default_provider(&mut self, id: &I::DefaultProvider) -> Result<(), Self::Error>;
+    /// Visits a contextual `Self` declaration context.
+    fn self_context(&mut self, id: &I::SelfContext) -> Result<(), Self::Error>;
+
+    /// Visits a sorted deduplicated set. Its order follows this space's IDs, so a structural
+    /// visitor whose result must not depend on ID allocation orders the items itself.
+    fn set<T: SemanticValue<I>>(&mut self, items: &[T]) -> Result<(), Self::Error> {
+        self.count(items.len())?;
+
+        items.iter().try_for_each(|item| item.visit(self))
+    }
+}
+
+/// Reads semantic values in the order [`SemanticVisitor`] visits them.
+pub trait SemanticDecoder<I: SemanticIds> {
+    /// The failure that stops decoding.
+    type Error;
+
+    /// Reads an enum discriminant. It must be below `variants`.
+    fn variant(&mut self, variants: u32) -> Result<u32, Self::Error>;
+    /// Reads plain data or an optional value's presence.
+    fn word(&mut self) -> Result<u32, Self::Error>;
+    /// Reads a sequence length, then each item. A bounded decoder limits the length here.
+    fn sequence<T>(
+        &mut self,
+        item: impl FnMut(&mut Self) -> Result<T, Self::Error>,
+    ) -> Result<Vec<T>, Self::Error>;
+    /// Reports plain data that is not a valid value.
+    fn invalid(&mut self) -> Self::Error;
+
+    /// Reads a type.
+    fn ty(&mut self) -> Result<I::Ty, Self::Error>;
+    /// Reads a constant term.
+    fn constant_term(&mut self) -> Result<I::ConstantTerm, Self::Error>;
+    /// Reads a generic substitution.
+    fn substitution(&mut self) -> Result<I::Substitution, Self::Error>;
+    /// Reads a callable instance.
+    fn callable_instance(&mut self) -> Result<I::CallableInstance, Self::Error>;
+    /// Reads an implementation instance.
+    fn implementation_instance(&mut self) -> Result<I::ImplementationInstance, Self::Error>;
+    /// Reads an implementation requirement.
+    fn implementation_requirement(&mut self) -> Result<I::ImplementationRequirement, Self::Error>;
+    /// Reads a static declaration.
+    fn static_declaration(&mut self) -> Result<I::StaticDeclaration, Self::Error>;
+    /// Reads a selected static reference.
+    fn static_reference(&mut self) -> Result<I::StaticReference, Self::Error>;
+    /// Reads a struct field.
+    fn struct_field(&mut self) -> Result<I::StructField, Self::Error>;
+    /// Reads a union payload field.
+    fn union_payload_field(&mut self) -> Result<I::UnionPayloadField, Self::Error>;
+    /// Reads a union variant.
+    fn union_variant(&mut self) -> Result<I::UnionVariant, Self::Error>;
+    /// Reads a runtime default provider.
+    fn default_provider(&mut self) -> Result<I::DefaultProvider, Self::Error>;
+    /// Reads a contextual `Self` declaration context.
+    fn self_context(&mut self) -> Result<I::SelfContext, Self::Error>;
+
+    /// Reads one nested semantic value. A bounded decoder limits nesting here.
+    fn value<T: SemanticValue<I>>(&mut self) -> Result<T, Self::Error> {
+        T::decode(self)
+    }
+}
+
+impl<I: SemanticIds> SemanticValue<I> for u32 {
+    type Mapped<J: SemanticIds> = Self;
+
+    fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(&self, _map: &mut M) -> Result<Self, M::Error> {
+        Ok(*self)
+    }
+
+    fn visit<V: SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error> {
+        visitor.word(*self)
+    }
+
+    fn decode<D: SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error> {
+        decoder.word()
+    }
+}
+
+impl<I: SemanticIds> SemanticValue<I> for SymbolOrdinal {
+    type Mapped<J: SemanticIds> = Self;
+
+    fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(&self, _map: &mut M) -> Result<Self, M::Error> {
+        Ok(*self)
+    }
+
+    fn visit<V: SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error> {
+        visitor.word(self.raw())
+    }
+
+    fn decode<D: SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error> {
+        decoder.word().map(Self::new)
+    }
+}

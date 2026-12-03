@@ -679,11 +679,21 @@ dependencies = [
  "bray-diagnostics",
  "bray-parser",
  "bray-source",
+ "bray-symbols-derive",
  "bray-syntax",
  "bray-target",
  "bray-testing",
  "hashbrown 0.17.1",
  "semver",
+]
+
+[[package]]
+name = "bray-symbols-derive"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.118",
 ]
 
 [[package]]

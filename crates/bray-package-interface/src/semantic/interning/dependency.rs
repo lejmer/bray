@@ -1,16 +1,18 @@
-use bray_symbols::DependencyStorageEffect;
 use bray_symbols::{
-    DependencyContractTemplateData, DependencyGuard, DependencyProjection, DependencyRequirement,
-    DependencySubject, DependencySubjectRoot, SemanticValueStore,
+    CallableInstanceId, ConstantTermId, DefaultValueProvider, DependencyContractTemplateData,
+    DependencyProjection, DependencyStorageEffect, DependencySubject, GenericSubstitutionId, IdMap,
+    ImplementationInstanceId, ImplementationRequirementKey, SelfTypeContext, SemanticValue,
+    SemanticValueStore, StaticReferenceId, StaticSymbolId, StructFieldSymbolId, SymbolIds, TypeId,
+    UnionPayloadFieldSymbolId, UnionVariantSymbolId,
 };
 
 use crate::{
-    InterfaceDependencyGuard, InterfaceDependencyProjection, InterfaceDependencyRequirement,
-    InterfaceDependencyRequirementValue, InterfaceDependencySubject,
-    InterfaceDependencySubjectRoot, InterfaceSemantics,
+    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceGenericSubstitutionId, InterfaceIds,
+    InterfaceImplementationInstanceId, InterfaceSemantics, InterfaceStaticReference,
+    InterfaceSymbolReference, InterfaceTraitApplicationId, InterfaceTypeId,
 };
 
-use super::common::{convert_requirement_kind, resolve_exact, resolve_family};
+use super::common::{resolve_exact, resolve_family};
 use super::{InterfaceSemanticInternError, InterfaceSymbolResolver, InternState};
 
 impl InternState<'_> {
@@ -44,7 +46,7 @@ impl InternState<'_> {
             }
 
             let Some(requirements) =
-                self.convert_dependency_requirements(&input.requirements, symbols)?
+                self.convert_values(&input.requirements, symbols)?
             else {
                 continue;
             };
@@ -60,7 +62,7 @@ impl InternState<'_> {
             };
 
             let Some(synchronous_cleanup) =
-                self.convert_dependency_requirements(&input.synchronous_cleanup, symbols)?
+                self.convert_values(&input.synchronous_cleanup, symbols)?
             else {
                 continue;
             };
@@ -69,13 +71,13 @@ impl InternState<'_> {
                 let guard = outcome.guard.map(|term| self.constant_term_id(term).ok_or(None)).transpose()?;
 
                 let report = outcome.report.as_ref().map(|requirements|
-                    self.convert_dependency_requirements(requirements, symbols).map_err(Some)?.map(bray_base::sorted_unique_shared_slice).ok_or(None))
+                    self.convert_values(requirements, symbols).map_err(Some)?.map(bray_base::sorted_unique_shared_slice).ok_or(None))
                     .transpose()?;
 
                 let report_payloads = outcome.report_payloads.iter().map(|payload| payload.try_map(
                     &mut (),
-                    |_, destination| self.convert_dependency_subject(destination, symbols).map_err(Some)?.ok_or(None),
-                    |_, requirements| self.convert_dependency_requirements(requirements, symbols).map_err(Some)?
+                    |_, destination| self.convert_value(destination, symbols).map_err(Some)?.ok_or(None),
+                    |_, requirements| self.convert_values(requirements, symbols).map_err(Some)?
                         .map(bray_base::sorted_unique_shared_slice).ok_or(None),
                 )).collect::<Result<Vec<_>, _>>()?;
 
@@ -112,11 +114,11 @@ impl InternState<'_> {
             )?;
 
                 let carriers = outcome.carriers.iter().map(|carrier| {
-                    let path = self.convert_dependency_projections(carrier.path(), symbols).map_err(Some)?.ok_or(None)?;
+                    let path = self.convert_values(carrier.path(), symbols).map_err(Some)?.ok_or(None)?;
 
                     let support = carrier.support().map(|support| support.try_map(
                         &mut (),
-                        |_, owner| self.convert_dependency_subject(owner, symbols).map_err(Some)?.ok_or(None),
+                        |_, owner| self.convert_value(owner, symbols).map_err(Some)?.ok_or(None),
                         |_, address| self.constant_term_id(*address).ok_or(None),
                     )).transpose()?;
 
@@ -128,7 +130,7 @@ impl InternState<'_> {
                     .map_err(Some)?.ok_or(None)?;
 
                 let inactive_payloads = outcome.inactive_payloads.iter().map(|payload|
-                    self.convert_dependency_subject(payload, symbols).map_err(Some)?.ok_or(None))
+                    self.convert_value(payload, symbols).map_err(Some)?.ok_or(None))
                     .collect::<Result<Vec<_>, _>>()?;
 
                 let effects = self.convert_dependency_effects(&outcome.effects, symbols).map_err(Some)?.ok_or(None)?;
@@ -179,7 +181,7 @@ impl InternState<'_> {
                 kind: row.kind,
                 guard: row.guard.map(|term| self.constant_term_id(term).ok_or(None)).transpose()?,
                 report: row.report.as_deref().map(|report|
-                    self.convert_dependency_requirements(report, symbols).map_err(Some)?.map(bray_base::sorted_unique_shared_slice).ok_or(None)).transpose()?,
+                    self.convert_values(report, symbols).map_err(Some)?.map(bray_base::sorted_unique_shared_slice).ok_or(None)).transpose()?,
                 effects: row.effects.as_deref().map(|effects|
                     self.convert_dependency_effects(effects, symbols).map_err(Some)?.map(bray_base::sorted_unique_shared_slice).ok_or(None)).transpose()?,
                 cell_changes: row.cell_changes.as_deref().map(|cells|
@@ -197,11 +199,10 @@ impl InternState<'_> {
         symbols: &impl InterfaceSymbolResolver,
     ) -> Result<Vec<(DependencySubject, bray_symbols::CapturedValueTemplate)>, Option<InterfaceSemanticInternError>> {
         bindings.iter().map(|(destination, value)| {
-                let destination = self.convert_dependency_subject(destination, symbols).map_err(Some)?.ok_or(None)?;
+                let destination = self.convert_value(destination, symbols).map_err(Some)?.ok_or(None)?;
 
                 let value = value.try_map(&mut |input| self.constant_term_id(*input).ok_or(None), &mut |projection| {
-                    self.convert_dependency_projections(std::slice::from_ref(projection), symbols).map_err(Some)?
-                        .and_then(|projections| projections.into_iter().next()).ok_or(None)
+                    self.convert_value(projection, symbols).map_err(Some)?.ok_or(None)
                 }, &mut |root| self.convert_captured_static(root, symbols), &mut |call| Ok(bray_symbols::CapturedCallable {
                     instance: self.callable_instance_id(call.instance).ok_or(None)?, signature: self.type_id(call.signature).ok_or(None)?,
                     receiver: call.receiver.map(|ty| self.type_id(ty).ok_or(None)).transpose()?,
@@ -217,8 +218,8 @@ impl InternState<'_> {
 
     fn convert_dependency_storage(
         &self,
-        references: &[bray_symbols::DependencyBorrowRelation<InterfaceDependencySubject, InterfaceDependencyProjection>],
-        stored_values: &[bray_symbols::DependencyStoredValue<InterfaceDependencySubject>],
+        references: &[bray_symbols::DependencyBorrowRelation<DependencySubject<crate::InterfaceIds>, DependencyProjection<crate::InterfaceIds>>],
+        stored_values: &[bray_symbols::DependencyStoredValue<DependencySubject<crate::InterfaceIds>>],
         symbols: &impl InterfaceSymbolResolver,
     ) -> Result<Option<(Vec<bray_symbols::DependencyBorrowRelation>, Vec<bray_symbols::DependencyStoredValue>)>, InterfaceSemanticInternError> {
         let mut origins = Vec::with_capacity(references.len());
@@ -226,16 +227,16 @@ impl InternState<'_> {
         for relation in references {
             let entry = match relation.source_subject() {
                 Some(entry) => {
-                    let Some(entry) = self.convert_dependency_subject(entry, symbols)? else { return Ok(None); };
+                    let Some(entry) = self.convert_value(entry, symbols)? else { return Ok(None); };
 
                     Some(entry)
                 }
                 None => None,
             };
 
-            let Some(exit) = self.convert_dependency_subject(relation.exit(), symbols)? else { return Ok(None); };
+            let Some(exit) = self.convert_value(relation.exit(), symbols)? else { return Ok(None); };
 
-            let Some(projections) = self.convert_dependency_projections(relation.target_projections(), symbols)? else { return Ok(None); };
+            let Some(projections) = self.convert_values(relation.target_projections(), symbols)? else { return Ok(None); };
 
             origins.push(relation.remap(entry, exit, projections));
         }
@@ -243,13 +244,13 @@ impl InternState<'_> {
         let mut values = Vec::with_capacity(stored_values.len());
 
         for stored in stored_values {
-            let Some(destination) = self.convert_dependency_subject(stored.destination().subject(), symbols)? else { return Ok(None); };
+            let Some(destination) = self.convert_value(stored.destination().subject(), symbols)? else { return Ok(None); };
 
             let destination = bray_symbols::DependencyStoredValuePath::new(destination, stored.destination().dereferences());
             let mut sources = Vec::with_capacity(stored.sources().len());
 
             for source in stored.sources() {
-                let Some(subject) = self.convert_dependency_subject(source.subject(), symbols)? else { return Ok(None); };
+                let Some(subject) = self.convert_value(source.subject(), symbols)? else { return Ok(None); };
 
                 sources.push(bray_symbols::DependencyStoredValuePath::new(subject, source.dereferences()));
             }
@@ -260,301 +261,23 @@ impl InternState<'_> {
         Ok(Some((origins, values)))
     }
 
-    pub(super) fn convert_dependency_requirements(
+    /// Interns one semantic value. `Ok(None)` means a record it references is not interned yet.
+    pub(super) fn convert_value<T: SemanticValue<InterfaceIds>>(
         &self,
-        inputs: &[InterfaceDependencyRequirement],
+        value: &T,
         symbols: &impl InterfaceSymbolResolver,
-    ) -> Result<Option<Vec<DependencyRequirement>>, InterfaceSemanticInternError> {
-        let mut values = Vec::with_capacity(inputs.len());
-
-        for input in inputs {
-            let value = match &input.value {
-                InterfaceDependencyRequirementValue::CleanupDependencies { ty, requirements } => {
-                    let Some(ty) = self.type_id(*ty) else {
-                        return Ok(None);
-                    };
-
-                    let Some(requirements) =
-                        self.convert_dependency_requirements(requirements, symbols)?
-                    else {
-                        return Ok(None);
-                    };
-
-                    DependencyRequirement::cleanup_dependencies(ty, requirements)
-                }
-                InterfaceDependencyRequirementValue::SynchronousCleanup(ty) => {
-                    let Some(ty) = self.type_id(*ty) else {
-                        return Ok(None);
-                    };
-
-                    DependencyRequirement::SynchronousCleanup(ty)
-                }
-                InterfaceDependencyRequirementValue::SynchronousInputCleanup { subject, ty } => {
-                    let (Some(subject), Some(ty)) =
-                        (self.convert_dependency_subject(subject, symbols)?, self.type_id(*ty))
-                    else {
-                        return Ok(None);
-                    };
-
-                    DependencyRequirement::SynchronousInputCleanup { subject, ty }
-                }
-                InterfaceDependencyRequirementValue::FinalizerBodyCleanup(ty) => {
-                    let Some(ty) = self.type_id(*ty) else {
-                        return Ok(None);
-                    };
-
-                    DependencyRequirement::FinalizerBodyCleanup(ty)
-                }
-                InterfaceDependencyRequirementValue::DefaultCleanup {
-                    provider,
-                    substitution,
-                    contextual_self,
-                } => {
-                    let provider = resolve_family(symbols, provider)?;
-
-                    let Some(substitution) = self.substitution_id(*substitution) else {
-                        return Ok(None);
-                    };
-
-                    let contextual_self = match contextual_self {
-                        Some((context, subject)) => {
-                            let Some(subject) = self.type_id(*subject) else {
-                                return Ok(None);
-                            };
-
-                            Some((resolve_family(symbols, context)?, subject))
-                        }
-                        None => None,
-                    };
-
-                    DependencyRequirement::DefaultCleanup {
-                        provider,
-                        substitution,
-                        contextual_self,
-                    }
-                }
-                InterfaceDependencyRequirementValue::Variable { depth, ordinal } => {
-                    DependencyRequirement::variable(*depth, *ordinal)
-                }
-                InterfaceDependencyRequirementValue::FixedPoint {
-                    definitions,
-                    result,
-                } => {
-                    let mut converted = Vec::with_capacity(definitions.len());
-
-                    for definition in definitions.iter() {
-                        let Some(value) =
-                            self.convert_dependency_requirements(definition, symbols)?
-                        else {
-                            return Ok(None);
-                        };
-
-                        converted.push(value);
-                    }
-
-                    let Some(result) = self.convert_dependency_requirements(result, symbols)?
-                    else {
-                        return Ok(None);
-                    };
-
-                    DependencyRequirement::fixed_point(converted, result)
-                }
-                InterfaceDependencyRequirementValue::ResultCall {
-                    output,
-                    callable,
-                    requirement,
-                    inputs,
-                } => {
-                    let Some(callable) = self.callable_instance_id(*callable) else {
-                        return Ok(None);
-                    };
-
-                    let requirement = match requirement {
-                        Some((subject, application)) => {
-                            let (Some(subject), Some(application)) = (
-                                self.type_id(*subject),
-                                self.trait_application_id(*application),
-                            ) else {
-                                return Ok(None);
-                            };
-
-                            Some(bray_symbols::ImplementationRequirementKey::new(
-                                subject,
-                                application,
-                            ))
-                        }
-                        None => None,
-                    };
-
-                    let Some(converted) = self.convert_dependency_call_inputs(inputs, symbols)?
-                    else {
-                        return Ok(None);
-                    };
-
-                    DependencyRequirement::result_call(callable, requirement, converted, *output)
-                }
-                InterfaceDependencyRequirementValue::Direct { subject, kind } => {
-                    let Some(subject) = self.convert_dependency_subject(subject, symbols)? else {
-                        return Ok(None);
-                    };
-
-                    DependencyRequirement::direct(subject, convert_requirement_kind(*kind))
-                }
-                InterfaceDependencyRequirementValue::Guarded {
-                    guard,
-                    requirements,
-                } => {
-                    let Some(guard) = self.convert_dependency_guard(guard, symbols)? else {
-                        return Ok(None);
-                    };
-
-                    let Some(requirements) =
-                        self.convert_dependency_requirements(requirements, symbols)?
-                    else {
-                        return Ok(None);
-                    };
-
-                    DependencyRequirement::guarded(guard, requirements)
-                }
-            };
-
-            values.push(value);
-        }
-
-        Ok(Some(values))
+    ) -> Result<Option<T::Mapped<SymbolIds>>, InterfaceSemanticInternError> {
+        ready(value.map_ids(&mut InternMap { state: self, symbols }))
     }
 
-    fn convert_dependency_call_inputs(
+    pub(super) fn convert_values<T: SemanticValue<InterfaceIds>>(
         &self,
-        inputs: &[crate::InterfaceDependencyCallInput],
+        values: &[T],
         symbols: &impl InterfaceSymbolResolver,
-    ) -> Result<Option<Vec<bray_symbols::DependencyCallInput>>, InterfaceSemanticInternError> {
-        let mut converted = Vec::new();
+    ) -> Result<Option<Vec<T::Mapped<SymbolIds>>>, InterfaceSemanticInternError> {
+        let mut map = InternMap { state: self, symbols };
 
-        for input in inputs.iter() {
-            let Some(root) = self.convert_dependency_subject(
-                &InterfaceDependencySubject::new(input.root.clone(), []),
-                symbols,
-            )?
-            else {
-                return Ok(None);
-            };
-
-            let Some(values) = self.convert_dependency_requirements(&input.values, symbols)? else {
-                return Ok(None);
-            };
-
-            let Some(storage) = self.convert_dependency_requirements(&input.storage, symbols)?
-            else {
-                return Ok(None);
-            };
-
-            converted.push(bray_symbols::DependencyCallInput::new(
-                root.subject_root(),
-                values,
-                storage,
-            ));
-        }
-
-        Ok(Some(converted))
-    }
-
-    pub(super) fn convert_dependency_subject(
-        &self,
-        input: &InterfaceDependencySubject,
-        symbols: &impl InterfaceSymbolResolver,
-    ) -> Result<Option<DependencySubject>, InterfaceSemanticInternError> {
-        let root = match &input.root {
-            InterfaceDependencySubjectRoot::Receiver => DependencySubjectRoot::Receiver,
-            InterfaceDependencySubjectRoot::Parameter(ordinal) => {
-                DependencySubjectRoot::Parameter(*ordinal)
-            }
-            InterfaceDependencySubjectRoot::Result => DependencySubjectRoot::Result,
-            InterfaceDependencySubjectRoot::EvaluationStorage => {
-                DependencySubjectRoot::EvaluationStorage
-            }
-            InterfaceDependencySubjectRoot::ScopedCapability(ordinal) => {
-                DependencySubjectRoot::ScopedCapability(*ordinal)
-            }
-            InterfaceDependencySubjectRoot::ImplementationWitness(id) => {
-                let Some(id) = self.implementation_instance_id(*id) else {
-                    return Ok(None);
-                };
-
-                DependencySubjectRoot::ImplementationWitness(id)
-            }
-            InterfaceDependencySubjectRoot::ImplementationRequirement(ty, application) => {
-                let (Some(ty), Some(application)) =
-                    (self.type_id(*ty), self.trait_application_id(*application))
-                else {
-                    return Ok(None);
-                };
-
-                DependencySubjectRoot::ImplementationRequirement(
-                    bray_symbols::ImplementationRequirementKey::new(ty, application),
-                )
-            }
-            InterfaceDependencySubjectRoot::ProductStatic(reference) => {
-                DependencySubjectRoot::ProductStatic(resolve_exact(symbols, reference)?)
-            }
-            InterfaceDependencySubjectRoot::ExactThreadStatic(reference) => {
-                DependencySubjectRoot::ExactThreadStatic(resolve_exact(symbols, reference)?)
-            }
-            InterfaceDependencySubjectRoot::StaticInstance(reference, duration) => {
-                let reference = match self.convert_captured_static(reference, symbols) {
-                    Ok(reference) => reference,
-                    Err(None) => return Ok(None),
-                    Err(Some(error)) => return Err(error),
-                };
-
-                DependencySubjectRoot::StaticInstance(self.store.intern_static_reference(reference)?, *duration)
-            }
-        };
-
-        let Some(projections) = self.convert_dependency_projections(&input.projections, symbols)?
-        else {
-            return Ok(None);
-        };
-
-        Ok(Some(DependencySubject::new(root, projections)))
-    }
-
-    fn convert_dependency_projections(
-        &self,
-        input: &[InterfaceDependencyProjection],
-        symbols: &impl InterfaceSymbolResolver,
-    ) -> Result<Option<Vec<DependencyProjection>>, InterfaceSemanticInternError> {
-        let mut projections = Vec::with_capacity(input.len());
-
-        for projection in input {
-            let projection = match projection {
-                InterfaceDependencyProjection::ProductField(field) => {
-                    DependencyProjection::ProductField(resolve_exact(symbols, field)?)
-                }
-                InterfaceDependencyProjection::TupleElement(ordinal) => {
-                    DependencyProjection::TupleElement(*ordinal)
-                }
-                InterfaceDependencyProjection::Element(id) => {
-                    let Some(id) = self.constant_term_id(*id) else {
-                        return Ok(None);
-                    };
-
-                    DependencyProjection::Element(id)
-                }
-                InterfaceDependencyProjection::NullableValue => DependencyProjection::NullableValue,
-                InterfaceDependencyProjection::UnionPayloadField(field) => {
-                    DependencyProjection::UnionPayloadField(resolve_exact(symbols, field)?)
-                }
-                InterfaceDependencyProjection::OwnedTarget => DependencyProjection::OwnedTarget,
-                InterfaceDependencyProjection::UninitPayload => DependencyProjection::UninitPayload,
-                InterfaceDependencyProjection::AnyElement => DependencyProjection::AnyElement,
-                InterfaceDependencyProjection::AddressTarget => DependencyProjection::AddressTarget,
-            };
-
-            projections.push(projection);
-        }
-
-        Ok(Some(projections))
+        ready(values.iter().map(|value| value.map_ids(&mut map)).collect())
     }
 
     fn convert_dependency_effects(
@@ -564,8 +287,8 @@ impl InternState<'_> {
     ) -> Result<Option<Vec<DependencyStorageEffect>>, InterfaceSemanticInternError> {
         input.iter().map(|effect| effect.try_map(
             &mut (),
-            |_, subject| self.convert_dependency_subject(subject, symbols).map_err(Some)?.ok_or(None),
-            |_, projections| self.convert_dependency_projections(projections, symbols)
+            |_, subject| self.convert_value(subject, symbols).map_err(Some)?.ok_or(None),
+            |_, projections| self.convert_values(projections, symbols)
                 .map_err(Some)?.map(std::sync::Arc::from).ok_or(None),
             |_, ty| self.type_id(ty).ok_or(None),
             |_, callable| self.callable_instance_id(*callable).ok_or(None),
@@ -578,30 +301,90 @@ impl InternState<'_> {
             None => Ok(None),
         })
     }
+}
 
-    pub(super) fn convert_dependency_guard(
-        &self,
-        input: &InterfaceDependencyGuard,
-        symbols: &impl InterfaceSymbolResolver,
-    ) -> Result<Option<DependencyGuard>, InterfaceSemanticInternError> {
-        Ok(match input {
-            InterfaceDependencyGuard::NullablePresent(subject) => {
-                let Some(subject) = self.convert_dependency_subject(subject, symbols)? else {
-                    return Ok(None);
-                };
+/// Maps artifact-local IDs to the compiler IDs this load has interned.
+///
+/// The error `None` means a referenced record is not interned yet, so the caller retries it.
+struct InternMap<'a, 'store, R> {
+    state: &'a InternState<'store>,
+    symbols: &'a R,
+}
 
-                Some(DependencyGuard::NullablePresent(subject))
-            }
-            InterfaceDependencyGuard::ActiveUnionVariant { subject, variant } => {
-                let Some(subject) = self.convert_dependency_subject(subject, symbols)? else {
-                    return Ok(None);
-                };
+type InternResult<T> = Result<T, Option<InterfaceSemanticInternError>>;
 
-                Some(DependencyGuard::ActiveUnionVariant {
-                    subject,
-                    variant: resolve_exact(symbols, variant)?,
-                })
-            }
-        })
+impl<R: InterfaceSymbolResolver> IdMap<InterfaceIds, SymbolIds> for InternMap<'_, '_, R> {
+    type Error = Option<InterfaceSemanticInternError>;
+
+    fn ty(&mut self, id: &InterfaceTypeId) -> InternResult<TypeId> {
+        self.state.type_id(*id).ok_or(None)
+    }
+
+    fn constant_term(&mut self, id: &InterfaceConstantTermId) -> InternResult<ConstantTermId> {
+        self.state.constant_term_id(*id).ok_or(None)
+    }
+
+    fn substitution(&mut self, id: &InterfaceGenericSubstitutionId) -> InternResult<GenericSubstitutionId> {
+        self.state.substitution_id(*id).ok_or(None)
+    }
+
+    fn callable_instance(&mut self, id: &InterfaceCallableInstanceId) -> InternResult<CallableInstanceId> {
+        self.state.callable_instance_id(*id).ok_or(None)
+    }
+
+    fn implementation_instance(
+        &mut self,
+        id: &InterfaceImplementationInstanceId,
+    ) -> InternResult<ImplementationInstanceId> {
+        self.state.implementation_instance_id(*id).ok_or(None)
+    }
+
+    fn implementation_requirement(
+        &mut self,
+        (subject, application): &(InterfaceTypeId, InterfaceTraitApplicationId),
+    ) -> InternResult<ImplementationRequirementKey> {
+        Ok(ImplementationRequirementKey::new(
+            self.ty(subject)?,
+            self.state.trait_application_id(*application).ok_or(None)?,
+        ))
+    }
+
+    fn static_declaration(&mut self, id: &InterfaceSymbolReference) -> InternResult<StaticSymbolId> {
+        resolve_exact(self.symbols, id).map_err(Some)
+    }
+
+    fn static_reference(&mut self, id: &InterfaceStaticReference) -> InternResult<StaticReferenceId> {
+        let reference = self.state.convert_captured_static(id, self.symbols)?;
+
+        self.state.store.intern_static_reference(reference).map_err(|error| Some(error.into()))
+    }
+
+    fn struct_field(&mut self, id: &InterfaceSymbolReference) -> InternResult<StructFieldSymbolId> {
+        resolve_exact(self.symbols, id).map_err(Some)
+    }
+
+    fn union_payload_field(&mut self, id: &InterfaceSymbolReference) -> InternResult<UnionPayloadFieldSymbolId> {
+        resolve_exact(self.symbols, id).map_err(Some)
+    }
+
+    fn union_variant(&mut self, id: &InterfaceSymbolReference) -> InternResult<UnionVariantSymbolId> {
+        resolve_exact(self.symbols, id).map_err(Some)
+    }
+
+    fn default_provider(&mut self, id: &InterfaceSymbolReference) -> InternResult<DefaultValueProvider> {
+        resolve_family(self.symbols, id).map_err(Some)
+    }
+
+    fn self_context(&mut self, id: &InterfaceSymbolReference) -> InternResult<SelfTypeContext> {
+        resolve_family(self.symbols, id).map_err(Some)
+    }
+}
+
+/// Separates a record that is not interned yet from a failure.
+fn ready<T>(result: InternResult<T>) -> Result<Option<T>, InterfaceSemanticInternError> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(None) => Ok(None),
+        Err(Some(error)) => Err(error),
     }
 }

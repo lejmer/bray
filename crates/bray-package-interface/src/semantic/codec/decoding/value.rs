@@ -602,7 +602,7 @@ pub(in crate::semantic::codec) fn decode_constant_projection(
 
 #[cfg(test)]
 mod tests {
-    use crate::{InterfaceDependencyProjection, InterfaceDependencySubject, InterfaceDependencySubjectRoot};
+    use bray_symbols::{DependencyProjection, DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot};
     use bray_symbols::{DependencyMutationKind, DependencyStorageEffect};
     use bray_symbols::{
         CallableAbi, CallableConstness, CallableExecution, CallableParameterMode, CallablePosition,
@@ -636,17 +636,17 @@ mod tests {
     #[test]
     fn cleanup_and_value_outputs_reject_mixed_requirement_categories() {
         let cleanup =
-            crate::InterfaceDependencyRequirement::synchronous_cleanup(InterfaceTypeId::new(0));
+            DependencyRequirement::SynchronousCleanup(InterfaceTypeId::new(0));
 
-        let value = crate::InterfaceDependencyRequirement::new(
-            crate::InterfaceDependencySubject::new(
-                crate::InterfaceDependencySubjectRoot::Receiver,
+        let value = DependencyRequirement::direct(
+            DependencySubject::new(
+                DependencySubjectRoot::Receiver,
                 [],
             ),
-            crate::InterfaceDependencyRequirementKind::StorageAlive,
+            DependencyRequirementKind::StorageAlive,
         );
 
-        let value_call = crate::InterfaceDependencyRequirement::result_call(
+        let value_call = DependencyRequirement::result_call(
             crate::InterfaceCallableInstanceId::new(0),
             None,
             [],
@@ -656,16 +656,16 @@ mod tests {
         for contract in [
             InterfaceDependencyContract::new([cleanup]),
             InterfaceDependencyContract::new([
-                crate::InterfaceDependencyRequirement::finalizer_body_cleanup(
+                DependencyRequirement::FinalizerBodyCleanup(
                     InterfaceTypeId::new(0),
                 ),
             ]),
             InterfaceDependencyContract::new([
-                crate::InterfaceDependencyRequirement::default_cleanup(
-                    crate::InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(0)),
-                    crate::InterfaceGenericSubstitutionId::new(0),
-                    None,
-                ),
+                DependencyRequirement::DefaultCleanup {
+                    provider: crate::InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(0)),
+                    substitution: crate::InterfaceGenericSubstitutionId::new(0),
+                    contextual_self: None,
+                },
             ]),
             InterfaceDependencyContract::new([]).with_synchronous_cleanup([value]),
             InterfaceDependencyContract::new([]).with_synchronous_cleanup([value_call]),
@@ -693,11 +693,11 @@ mod tests {
 
         semantics.dependency_contracts = vec![
             crate::InterfaceDependencyContract::new([]).with_synchronous_cleanup([
-                crate::InterfaceDependencyRequirement::default_cleanup(
-                    provider.clone(),
-                    substitution,
-                    None,
-                ),
+                DependencyRequirement::DefaultCleanup {
+                    provider: provider.clone(),
+                    substitution: substitution,
+                    contextual_self: None,
+                },
             ]),
         ]
         .into();
@@ -724,8 +724,8 @@ mod tests {
 
         let (surface, mut semantics) = fixture();
 
-        let subject = InterfaceDependencySubject::new(
-            InterfaceDependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0)),
+        let subject = DependencySubject::new(
+            DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0)),
             [],
         );
 
@@ -766,7 +766,7 @@ mod tests {
             },
             DependencyStorageEffect::Indirect { addressed: true, reads: [].into(),
                 reference: subject.clone(),
-                projections: [InterfaceDependencyProjection::OwnedTarget].into(),
+                projections: [DependencyProjection::OwnedTarget].into(),
                 kind: DependencyMutationKind::Dispose(crate::InterfaceTypeId::new(0)),
                 access_type: None,
             },
@@ -808,7 +808,7 @@ mod tests {
             },
             DependencyStorageEffect::Indirect { addressed: true, reads: [0, 1, 1].into(),
                 reference: subject.clone(),
-                projections: [InterfaceDependencyProjection::Element(
+                projections: [DependencyProjection::Element(
                     crate::InterfaceConstantTermId::new(0),
                 )]
                 .into(),
@@ -816,7 +816,7 @@ mod tests {
                 access_type: None,
             }.with_retirement_discharges([DependencyStorageEffect::Direct {
                 addressed: true,
-                subject: InterfaceDependencySubject::new(subject.subject_root().clone(), [InterfaceDependencyProjection::OwnedTarget]),
+                subject: DependencySubject::new(subject.subject_root().clone(), [DependencyProjection::OwnedTarget]),
                 kind: DependencyMutationKind::Discharge(crate::InterfaceTypeId::new(0)),
                 access_type: None,
             }].into()),
@@ -828,19 +828,19 @@ mod tests {
             InterfaceDependencyContract::new([])
                 .with_effects(effects)
                 .with_abnormal_reports([
-                    crate::InterfaceDependencyRequirement::cleanup_dependencies(
+                    DependencyRequirement::cleanup_dependencies(
                         crate::InterfaceTypeId::new(0),
-                        [crate::InterfaceDependencyRequirement::new(
+                        [DependencyRequirement::direct(
                             subject.clone(),
-                            crate::InterfaceDependencyRequirementKind::ValueDependencies,
+                            DependencyRequirementKind::ValueDependencies,
                         )],
                     ),
                 ])
                 .with_synchronous_cleanup([
-                    crate::InterfaceDependencyRequirement::synchronous_cleanup(
+                    DependencyRequirement::SynchronousCleanup(
                         crate::InterfaceTypeId::new(0),
                     ),
-                    crate::InterfaceDependencyRequirement::finalizer_body_cleanup(
+                    DependencyRequirement::FinalizerBodyCleanup(
                         crate::InterfaceTypeId::new(0),
                     ),
                 ])
@@ -1515,8 +1515,8 @@ mod tests {
     fn reference_origins_round_trip_with_input_alternatives_and_allocations() {
         let surface = interface_surface(package_identity(), [], []);
 
-        let result = crate::InterfaceDependencySubject::new(
-            crate::InterfaceDependencySubjectRoot::Result,
+        let result = DependencySubject::new(
+            DependencySubjectRoot::Result,
             [],
         );
 
@@ -1527,8 +1527,8 @@ mod tests {
                 bray_symbols::DependencyReferenceKind::Address,
             ),
             bray_symbols::DependencyBorrowRelation::new(
-                Some(crate::InterfaceDependencySubject::new(
-                    crate::InterfaceDependencySubjectRoot::Parameter(
+                Some(DependencySubject::new(
+                    DependencySubjectRoot::Parameter(
                         bray_symbols::SymbolOrdinal::new(0),
                     ),
                     [],
@@ -1544,30 +1544,30 @@ mod tests {
             bray_symbols::DependencyBorrowRelation::new_allocation(
                 result.clone(), result.clone(), bray_symbols::DependencyReferenceKind::Address),
             bray_symbols::DependencyBorrowRelation::new(
-                Some(crate::InterfaceDependencySubject::new(
-                    crate::InterfaceDependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0)), [])),
+                Some(DependencySubject::new(
+                    DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0)), [])),
                 result.clone(), bray_symbols::DependencyReferenceKind::Borrow)
                 .with_target_projections([
-                    crate::InterfaceDependencyProjection::OwnedTarget,
-                    crate::InterfaceDependencyProjection::AnyElement,
-                    crate::InterfaceDependencyProjection::OwnedTarget,
+                    DependencyProjection::OwnedTarget,
+                    DependencyProjection::AnyElement,
+                    DependencyProjection::OwnedTarget,
                 ])
                 .with_provenance(bray_symbols::DependencyReferenceProvenance::InputRegions),
             bray_symbols::DependencyBorrowRelation::new(
-                Some(crate::InterfaceDependencySubject::new(
-                    crate::InterfaceDependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0)),
-                    [crate::InterfaceDependencyProjection::AddressTarget])),
+                Some(DependencySubject::new(
+                    DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0)),
+                    [DependencyProjection::AddressTarget])),
                 result.clone(), bray_symbols::DependencyReferenceKind::Borrow),
         ], [bray_symbols::DependencyStoredValue::new(
             bray_symbols::DependencyStoredValuePath::new(result, 1),
-            [0, 1].map(|depth| bray_symbols::DependencyStoredValuePath::new(crate::InterfaceDependencySubject::new(
-                crate::InterfaceDependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0)), [],
+            [0, 1].map(|depth| bray_symbols::DependencyStoredValuePath::new(DependencySubject::new(
+                DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0)), [],
             ), depth)),
             true,
         )]);
 
-        let owner = crate::InterfaceDependencySubject::new(
-            crate::InterfaceDependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0)), [],
+        let owner = DependencySubject::new(
+            DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0)), [],
         );
 
         let support = bray_symbols::DependencyWitnessSupport::new(
