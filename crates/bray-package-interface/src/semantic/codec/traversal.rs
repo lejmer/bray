@@ -787,6 +787,23 @@ mod tests {
     }
 
     #[test]
+    fn malformed_union_tags_report_the_constant_field() {
+        let field = crate::InterfaceValidationField::Constant;
+
+        // The sign is neither positive nor negative.
+        assert_eq!(
+            decode_words::<bray_symbols::IntegerConstant>(&[2, 0]),
+            Err(crate::semantic::codec::invalid_discriminant(field, 2)),
+        );
+
+        // A negative zero.
+        assert_eq!(
+            decode_words::<bray_symbols::IntegerConstant>(&[1, 0]),
+            Err(crate::semantic::codec::invalid_value(field)),
+        );
+    }
+
+    #[test]
     fn constants_that_no_interface_can_hold_are_rejected() {
         type Value = crate::InterfaceConstantValueKind;
 

@@ -299,9 +299,11 @@ impl<I: SemanticIds, A: SemanticValue<I>, B: SemanticValue<I>> SemanticValue<I> 
 
 /// Implements the traversal of values that hold no IDs.
 macro_rules! plain_values {
-    ($($ty:ty: |$value:ident, $visitor:ident| $visit:expr, |$decoder:ident| $decode:expr;)+) => {
+    ($($ty:ty $(as $family:ident)?: |$value:ident, $visitor:ident| $visit:expr, |$decoder:ident| $decode:expr;)+) => {
         $(
             impl<I: SemanticIds> SemanticValue<I> for $ty {
+                $(const FAMILY: Option<SemanticFamily> = Some(SemanticFamily::$family);)?
+
                 type Mapped<J: SemanticIds> = Self;
 
                 fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(&self, _map: &mut M) -> Result<Self, M::Error> {
@@ -328,7 +330,7 @@ plain_values! {
     bool: |value, visitor| visitor.word(u32::from(*value)), |decoder| match decoder.word()? {
         0 => Ok(false),
         1 => Ok(true),
-        _ => Err(decoder.invalid()),
+        value => Err(decoder.unknown_variant(value)),
     };
 
     char: |value, visitor| visitor.word(u32::from(*value)), |decoder| {
@@ -341,13 +343,13 @@ plain_values! {
 
     Arc<str>: |value, visitor| visitor.bytes(value.as_bytes()), |decoder| decoder.text();
 
-    IntegerConstant: |value, visitor| visitor.integer(value), |decoder| {
+    IntegerConstant as Constant: |value, visitor| visitor.integer(value), |decoder| {
         let negative = decoder.value::<bool>()?;
 
         Self::from_canonical(negative, decoder.bytes()?).ok_or_else(|| decoder.invalid())
     };
 
-    RealConstantBits: |value, visitor| visitor.real(*value), |decoder| {
+    RealConstantBits as Constant: |value, visitor| visitor.real(*value), |decoder| {
         Self::from_be_bytes(&decoder.bytes()?).ok_or_else(|| decoder.invalid())
     };
 
