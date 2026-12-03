@@ -5,7 +5,6 @@ using core.atomic;
 using core.memory;
 using std.memory;
 using internal std.sync.spin_lock;
-using internal std.sync.tickets;
 
 struct SpinLock<T>
 {
@@ -31,7 +30,7 @@ struct SpinLock<T>
             },
             storage = std.memory.uninit_from<std.sync.spin_lock.State<T>>(
                 {
-                    tickets = core.atomic.initialize<u32>(0),
+                    locked = core.atomic.initialize<u32>(0),
                     value = std.memory.uninit_from<T>(value),
                 }
             ),
@@ -91,41 +90,21 @@ struct SpinLock<T>
         authorize(pointer);
 
         let state = trusted std.memory.borrow_from<std.sync.spin_lock.State<T>, Self>(&self, pointer);
-        let mut observed = core.atomic.load<u32, 1>(&state.tickets);
-        let mut ticket: u32 = 0;
 
+        // A fixed order would make the lock wait for threads that have no processor.
         while true
         {
-            let next = observed & std.sync.tickets.MASK;
-            let serving = observed >> std.sync.tickets.SHIFT;
+            let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(&state.locked, expected = 0, desired = 1);
 
-            if next + std.sync.tickets.CAPACITY - serving & std.sync.tickets.MASK == std.sync.tickets.MASK
+            if acquired
             {
-                trusted internal spin_loop();
-                observed = core.atomic.load<u32, 1>(&state.tickets);
-                continue;
-            }
-
-            let desired = observed & std.sync.tickets.SERVING_MASK | next + 1 & std.sync.tickets.MASK;
-
-            let (current, admitted) = core.atomic.compare_exchange<u32, 3, 1>(
-                &state.tickets,
-                expected = observed,
-                desired = desired,
-            );
-
-            if admitted
-            {
-                ticket = next;
                 break;
             }
 
-            observed = current;
-        }
-
-        while core.atomic.load<u32, 1>(&state.tickets) >> std.sync.tickets.SHIFT != ticket
-        {
-            trusted internal spin_loop();
+            while core.atomic.load<u32, 0>(&state.locked) != 0
+            {
+                trusted internal spin_loop();
+            }
         }
 
         return
@@ -163,20 +142,7 @@ struct SpinLock<T>
         authorize(pointer);
 
         let state = trusted std.memory.borrow_from<std.sync.spin_lock.State<T>, Self>(&self, pointer);
-        let observed = core.atomic.load<u32, 1>(&state.tickets);
-        let serving = observed >> std.sync.tickets.SHIFT;
-        let next = observed & std.sync.tickets.MASK;
-
-        if next != serving
-        {
-            return none;
-        }
-
-        let (_, acquired) = core.atomic.compare_exchange<u32, 3, 1>(
-            &state.tickets,
-            expected = observed,
-            desired = observed & std.sync.tickets.SERVING_MASK | next + 1 & std.sync.tickets.MASK,
-        );
+        let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(&state.locked, expected = 0, desired = 1);
 
         if !acquired
         {

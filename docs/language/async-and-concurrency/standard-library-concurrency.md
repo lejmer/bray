@@ -209,12 +209,11 @@ impl RwLockWriteGuard<T>
 }
 ```
 
-`SpinLock<T>` and `Mutex<T>` admit contending callers in ticket order. A spin lock keeps the native thread active while
-waiting and is intended for short critical sections. A mutex blocks the native thread and therefore requires
-`blocking_execution()` for its waiting operation. A guard exclusively owns access authority until explicit `unlock()`
-or lifecycle resolution, including scope exit during panic.
-Panic cleanup releases the guard, and the next acquisition proceeds with the value state left by the completed
-mutations.
+`Mutex<T>` admits contending callers in ticket order. `SpinLock<T>` admits them in no specified order. A spin lock keeps
+the native thread active while waiting and is intended for short critical sections. A mutex blocks the native thread and
+therefore requires `blocking_execution()` for its waiting operation. A guard exclusively owns access authority until
+explicit `unlock()` or lifecycle resolution, including scope exit during panic. Panic cleanup releases the guard, and
+the next acquisition proceeds with the value state left by the completed mutations.
 
 `ConditionVariable.wait` releases its supplied mutex guard, waits for a notification or a spurious wake, then reacquires
 and returns a guard for the same mutex. Callers recheck their predicate after every return. Notification changes the
