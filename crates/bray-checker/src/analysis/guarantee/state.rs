@@ -136,7 +136,7 @@ impl ExecutionState {
         self.entries
             .get(&invocation)
             .and_then(|entry| {
-                crate::ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0))
+                crate::ValueName::argument(bray_symbols::SymbolOrdinal::new(0))
                     .value_in(&entry.arguments)
             })
             .unwrap_or_else(ExecutionCondition::unknown)
@@ -181,7 +181,7 @@ impl ExecutionState {
         let entry = if let Some(producer) = producer {
             let frame = entry
                 .arguments
-                .get(&crate::ExecutionPlace::argument(
+                .get(&crate::ValueName::argument(
                     bray_symbols::SymbolOrdinal::new(0),
                 ))?
                 .deferred_value()?;
@@ -501,7 +501,7 @@ impl ExecutionState {
                         }
                     }
 
-                    (!bounds.is_empty()).then(|| (crate::ExecutionPlace::argument(ordinal), bounds))
+                    (!bounds.is_empty()).then(|| (crate::ValueName::argument(ordinal), bounds))
                 })
                 .collect();
         }
@@ -1369,7 +1369,7 @@ mod tests {
     use bray_symbols::{ConstantProjectionKind, SymbolOrdinal};
 
     use super::ExecutionState;
-    use crate::{ExecutionCondition, ExecutionPlace};
+    use crate::{ExecutionCondition, ExecutionPlace, ValueName};
 
     #[test]
     fn rewriting_shared_frames_retains_all_holders_and_distinct_equal_frames() {
@@ -1407,7 +1407,7 @@ mod tests {
         Arc::make_mut(state.entries.entry(site).or_default())
             .arguments
             .insert(
-                ExecutionPlace::argument(SymbolOrdinal::new(0)),
+                ValueName::argument(SymbolOrdinal::new(0)),
                 input(1).with_deferred_value(Arc::clone(&frame)),
             );
 
@@ -1496,8 +1496,8 @@ mod tests {
 
             entry.witness_inputs.insert(owner.clone(), witness);
 
-            let slot = ExecutionPlace::argument(SymbolOrdinal::new(0));
-            let bounds = [ExecutionPlace::argument(SymbolOrdinal::new(4))].into();
+            let slot = ValueName::argument(SymbolOrdinal::new(0));
+            let bounds = [ExecutionPlace::slot(4)].into();
 
             entry
                 .addresses
@@ -1611,7 +1611,7 @@ mod tests {
             }
 
             state.invalidate_contents(
-                &[ExecutionPlace::argument(SymbolOrdinal::new(0))].into(),
+                &[ExecutionPlace::slot(0)].into(),
                 [ExecutionCondition::boolean(true)],
                 &BTreeSet::new(),
                 &crate::execution_guarantees::ObservationSet::default(),
@@ -1804,7 +1804,7 @@ mod tests {
 
     fn input(ordinal: u32) -> ExecutionCondition {
         ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            ExecutionPlace::argument(SymbolOrdinal::new(ordinal)),
+            ValueName::slot(ordinal),
         ))
     }
 
@@ -1889,7 +1889,7 @@ mod tests {
             if dependent {
                 witness
                     .dependencies
-                    .insert(ExecutionPlace::argument(SymbolOrdinal::new(1)));
+                    .insert(ExecutionPlace::slot(1));
             }
 
             access.clone().assume(true, &mut state.trusted_assumptions);
@@ -2253,7 +2253,7 @@ mod tests {
                 crate::ExecutionCallEvidence {
                     outputs: Default::default(),
                     arguments: [(
-                        ExecutionPlace::argument(SymbolOrdinal::new(0)),
+                        ValueName::argument(SymbolOrdinal::new(0)),
                         owner.clone(),
                     )]
                     .into(),
@@ -2394,7 +2394,7 @@ mod tests {
 
     #[test]
     fn call_join_retains_possible_address_bounds_without_preserving_unproven_facts() {
-        let argument = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let argument = ValueName::argument(SymbolOrdinal::new(0));
         let address = input(2);
         let condition = permission(2);
         let mut left = crate::ExecutionCallEvidence::default();
@@ -2403,7 +2403,7 @@ mod tests {
         for (entry, owner) in [(&mut left, 30), (&mut right, 31)] {
             entry.addresses.entry(argument.clone()).or_default().insert(
                 address.clone(),
-                BTreeSet::from([ExecutionPlace::argument(SymbolOrdinal::new(owner))]),
+                BTreeSet::from([ExecutionPlace::slot(owner)]),
             );
         }
 
@@ -2419,7 +2419,7 @@ mod tests {
 
     #[test]
     fn address_bounds_lookup_uses_only_live_facts_on_the_complete_carrier() {
-        let owner = ExecutionPlace::argument(SymbolOrdinal::new(30));
+        let owner = ExecutionPlace::slot(30);
         let carrier = input(2);
 
         let address = ExecutionCondition::new(crate::ExecutionConditionKind::Projection(
@@ -2481,7 +2481,7 @@ mod tests {
     fn copyable_access_facts_expire_without_creating_ownership_witnesses() {
         let pointer = input(2);
         let access = permission(2);
-        let owner = ExecutionPlace::argument(SymbolOrdinal::new(30));
+        let owner = ExecutionPlace::slot(30);
         let mut state = ExecutionState::default();
 
         state.current.insert(owner.clone(), input(30));
@@ -2507,7 +2507,7 @@ mod tests {
             let carrier = input(20);
             let marker = permission(1);
             let access = permission(2);
-            let owner = ExecutionPlace::argument(SymbolOrdinal::new(30));
+            let owner = ExecutionPlace::slot(30);
             let mut state = ExecutionState::default();
 
             state.current.insert(owner.clone(), input(30));
@@ -2563,7 +2563,7 @@ mod tests {
         let mut state = ExecutionState::default();
 
         for ordinal in [30, 31] {
-            let owner = ExecutionPlace::argument(SymbolOrdinal::new(ordinal));
+            let owner = ExecutionPlace::slot(ordinal);
             let access = permission(ordinal);
 
             state
@@ -2586,10 +2586,7 @@ mod tests {
             .insert(input(ordinal), BTreeSet::from([owner]));
         }
 
-        state.invalidate_trusted_roots(&BTreeSet::from([ExecutionPlace::argument(
-            SymbolOrdinal::new(30),
-        )
-        .root]));
+        state.invalidate_trusted_roots(&BTreeSet::from([ExecutionPlace::slot(30).root]));
 
         state.invalidate_trusted(&ExecutionCondition::boolean(false));
         assert!(!state.trusted_assumptions.contains(&(permission(30), true)));
@@ -2638,7 +2635,7 @@ mod tests {
             vec![marker.clone(), access.clone()],
         );
 
-        let owners = BTreeSet::from([ExecutionPlace::argument(SymbolOrdinal::new(30))]);
+        let owners = BTreeSet::from([ExecutionPlace::slot(30)]);
 
         let mut witness = Arc::new(crate::execution_guarantees::ExecutionWitness::default());
 
@@ -2764,7 +2761,7 @@ mod tests {
             let marker = permission(1);
             let access = permission(2);
             let flag = input(10);
-            let owner = ExecutionPlace::argument(SymbolOrdinal::new(30));
+            let owner = ExecutionPlace::slot(30);
 
             let guarded = ExecutionCondition::operation(
                 bray_bound_tree::BoundOperator::LogicalOr,
@@ -2973,16 +2970,16 @@ mod tests {
             })
         };
 
-        let place = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let place = ExecutionPlace::slot(0);
 
         let old = ExecutionCondition::post_state(
             mutation(0),
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone())),
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place))),
         );
 
         let sibling = ExecutionCondition::post_state(
             mutation(1),
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone())),
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place))),
         );
 
         let mut state = ExecutionState::default();
@@ -3035,7 +3032,7 @@ mod tests {
                 pending_execution: true,
                 storage_unchanged: false,
                 memory_access: None,
-                arguments: [(place.clone(), old.clone())].into(),
+                arguments: [(ValueName::initial(&place), old.clone())].into(),
                 assumptions: [(old.clone(), true)].into(),
                 trusted_assumptions: [(old.clone(), true)].into(),
             }
@@ -3059,7 +3056,7 @@ mod tests {
         assert!(state.trusted_assumptions.contains(&(sibling, true)));
 
         assert_eq!(
-            state.entries[&occurrence].arguments[&place],
+            state.entries[&occurrence].arguments[&ValueName::initial(&place)],
             ExecutionCondition::unknown()
         );
 
@@ -3068,7 +3065,7 @@ mod tests {
 
     #[test]
     fn content_changes_keep_unchanged_component_guarantees_until_the_owner_ends() {
-        let owner = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let owner = ExecutionPlace::slot(0);
         let carrier = input(0);
 
         let marker = carrier
@@ -3126,7 +3123,7 @@ mod tests {
         );
 
         let substitution = crate::test_support::empty_substitution(symbol.into());
-        let owner = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let owner = ExecutionPlace::slot(0);
         let carrier = input(1);
 
         let spatial = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(
@@ -3228,8 +3225,8 @@ mod tests {
         );
 
         let substitution = crate::test_support::empty_substitution(symbol.into());
-        let owner = ExecutionPlace::argument(SymbolOrdinal::new(0));
-        let intermediate = ExecutionPlace::argument(SymbolOrdinal::new(1));
+        let owner = ExecutionPlace::slot(0);
+        let intermediate = ExecutionPlace::slot(1);
         let carrier = input(2);
 
         let spatial = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(
@@ -3357,7 +3354,7 @@ mod tests {
         let mut state = ExecutionState::default();
 
         for ordinal in 1..=512 {
-            let dependency = ExecutionPlace::argument(SymbolOrdinal::new(ordinal));
+            let dependency = ExecutionPlace::slot(ordinal);
             let carrier = input(ordinal + 1);
 
             state.current.insert(dependency.clone(), input(ordinal));
@@ -3369,7 +3366,7 @@ mod tests {
             state.trusted_assumptions.insert((carrier, true));
         }
 
-        let cycle = ExecutionPlace::argument(SymbolOrdinal::new(514));
+        let cycle = ExecutionPlace::slot(514);
         let independent = input(1000);
 
         state.current.insert(cycle.clone(), input(513));
@@ -3388,14 +3385,14 @@ mod tests {
 
             if batch == 1 {
                 state.invalidate_trusted_roots(&BTreeSet::from([
-                    ExecutionPlace::argument(SymbolOrdinal::new(1)).root,
-                    ExecutionPlace::argument(SymbolOrdinal::new(256)).root,
+                    ExecutionPlace::slot(1).root,
+                    ExecutionPlace::slot(256).root,
                 ]));
             } else if batch == 2 {
                 state.invalidate_contents(
                     &BTreeSet::from([
-                        ExecutionPlace::argument(SymbolOrdinal::new(1)),
-                        ExecutionPlace::argument(SymbolOrdinal::new(256)),
+                        ExecutionPlace::slot(1),
+                        ExecutionPlace::slot(256),
                     ]),
                     [input(1), input(256)],
                     &BTreeSet::new(),
@@ -3415,10 +3412,7 @@ mod tests {
                     513
                 );
 
-                state.invalidate_trusted_roots(&BTreeSet::from([ExecutionPlace::argument(
-                    SymbolOrdinal::new(1),
-                )
-                .root]));
+                state.invalidate_trusted_roots(&BTreeSet::from([ExecutionPlace::slot(1).root]));
             } else {
                 state.invalidate_trusted(&input(1));
             }
@@ -3450,7 +3444,7 @@ mod tests {
 
     #[test]
     fn invalidation_overlaps_parent_and_child_paths_but_preserves_siblings_and_snapshots() {
-        let root = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let root = ValueName::argument(SymbolOrdinal::new(0));
 
         let left = root
             .clone()
@@ -3479,7 +3473,7 @@ mod tests {
         let mut state = ExecutionState::default();
 
         for (place, ordinal) in [root, child, right].into_iter().zip(0u32..) {
-            let dependency = ExecutionPlace::argument(SymbolOrdinal::new(ordinal + 10));
+            let dependency = ExecutionPlace::slot(ordinal + 10);
             let carrier = input(ordinal + 20);
 
             state.current.insert(
@@ -3533,7 +3527,7 @@ mod tests {
 
     #[test]
     fn witness_lookup_preserves_component_overlap_and_entry_snapshots() {
-        let root = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let root = ValueName::argument(SymbolOrdinal::new(0));
 
         let child = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
             root.clone()

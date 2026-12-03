@@ -4,8 +4,9 @@ use bray_symbols::{AnyLocalSymbolId, AnySymbolId, ConstantProjectionKind, Consta
 use bray_syntax::SyntaxKind;
 
 use crate::analysis::guarantee::flow::ExecutionFlowDomain;
-use crate::execution_guarantees::ExecutionInput;
-use crate::{CheckerQueryResult, CheckerRequestContext, ExecutionCondition, ExecutionPlace};
+use crate::{
+    CheckerQueryResult, CheckerRequestContext, ExecutionCondition, ExecutionPlace, PlaceRoot, ValueName, ValueOrigin,
+};
 
 type Outcome<C> = CheckerQueryResult<Condition, <C as CheckerRequestContext>::UpstreamError>;
 
@@ -204,11 +205,11 @@ fn expression<C: CheckerRequestContext + ?Sized>(
 }
 
 fn place<C: CheckerRequestContext + ?Sized>(
-    domain: &ExecutionFlowDomain<'_, '_, C>, value: &ExecutionPlace, budget: &mut usize,
+    domain: &ExecutionFlowDomain<'_, '_, C>, value: &ValueName, budget: &mut usize,
 ) -> Outcome<C> {
     let mut result = match &value.root {
-        ExecutionInput::Reference(BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(_))) => Condition::Source("self".to_owned()),
-        ExecutionInput::Reference(BoundReferenceTarget::Surface(symbol)) => {
+        PlaceRoot::Binding(BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(_))) => Condition::Source("self".to_owned()),
+        PlaceRoot::Binding(BoundReferenceTarget::Surface(symbol)) => {
             let context = domain.request.context();
             let name = context.member_name(*symbol)?;
 
@@ -227,7 +228,7 @@ fn place<C: CheckerRequestContext + ?Sized>(
                 },
             }
         }
-        ExecutionInput::Reference(BoundReferenceTarget::Local(local)) => {
+        PlaceRoot::Binding(BoundReferenceTarget::Local(local)) => {
             let locals = domain.request.unit().local_symbols();
 
             match local {
@@ -242,15 +243,15 @@ fn place<C: CheckerRequestContext + ?Sized>(
                 }
             }
         }
-        ExecutionInput::Argument(ordinal) => Condition::Argument(ordinal.raw()),
-        ExecutionInput::FrameInput { source, .. } => condition(domain, source, budget)?,
-        ExecutionInput::Constant(term) => term_value(domain, *term, budget)?,
-        ExecutionInput::Static(selection) => Condition::Source(symbol_path(domain, selection.template().declaration().into())?.join(".")),
-        ExecutionInput::Pointee { producer, .. } => match producer {
+        ValueOrigin::Argument(ordinal) => Condition::Argument(ordinal.raw()),
+        ValueOrigin::FrameInput { source, .. } => condition(domain, source, budget)?,
+        PlaceRoot::Constant(term) => term_value(domain, *term, budget)?,
+        PlaceRoot::Static(selection) => Condition::Source(symbol_path(domain, selection.template().declaration().into())?.join(".")),
+        PlaceRoot::Pointee { producer, .. } => match producer {
             Some(producer) => occurrence(domain, *producer, budget)?,
             None => Condition::Unknown,
         },
-        ExecutionInput::Storage(storage) => {
+        PlaceRoot::Storage(storage) => {
             let identity = domain.storage.identity(*storage).expect("condition storage is planned");
 
             if let Some(rebound) = ExecutionPlace::storage_identity(domain.storage, *storage).filter(|other| other.root != value.root) {

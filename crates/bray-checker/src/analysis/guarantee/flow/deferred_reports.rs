@@ -13,7 +13,7 @@ use bray_symbols::{
 use super::ExecutionFlowDomain;
 use bray_bound_tree::StorageDeferredProducer;
 use crate::execution_guarantees::{ExecutionDeferredInvocation, FrameReportOwner};
-use crate::{CheckerRequestContext, ExecutionCallEvidence, ExecutionCondition, ExecutionPlace};
+use crate::{CheckerRequestContext, ExecutionCallEvidence, ExecutionCondition, ValueName};
 
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     pub(in crate::analysis) fn frame_storage_outcomes(
@@ -100,7 +100,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let selected = |subject: &DependencySubject| {
             let ordinal = subject.subject_root().input_ordinal(candidate.has_receiver())?;
-            let argument = ExecutionPlace::argument(ordinal).value_in(&candidate.entry.arguments)?;
+            let argument = ValueName::argument(ordinal).value_in(&candidate.entry.arguments)?;
 
             frame_support_value(storage, subject, &argument)
         };
@@ -187,7 +187,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 return Ok(vec![DependencyRequirement::direct(subject.clone(), kind)]);
             };
 
-            let argument = ExecutionPlace::argument(ordinal).value_in(&entry.arguments);
+            let argument = ValueName::argument(ordinal).value_in(&entry.arguments);
 
             let Some(argument) = argument else {
                 return Ok(vec![evaluation_requirement(kind)]);

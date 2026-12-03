@@ -152,7 +152,7 @@ mod tests {
     use crate::analysis::id::AnalysisBlockId;
     use crate::execution_guarantees::ExecutionObservationKind;
     use bray_symbols::{SymbolId, UnionPayloadFieldSymbolId, UnionVariantSymbolId};
-    use crate::{ExecutionCondition, ExecutionPlace};
+    use crate::{ExecutionCondition, ExecutionPlace, ValueName};
     use bray_bound_tree::{BoundUnitId, StorageProjection};
     use bray_symbols::{ConstantProjectionKind, SymbolOrdinal};
     use std::sync::Arc;
@@ -177,7 +177,7 @@ mod tests {
 
     #[test]
     fn moving_scalar_storage_preserves_its_data_without_keeping_the_old_place() {
-        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)));
         let data = ExecutionCondition::new(crate::ExecutionConditionKind::ScalarValue(Arc::new(input(2))));
         let source = ExecutionCondition::scalar_observation(input(0), data.clone());
         let destination = input(1);
@@ -193,7 +193,7 @@ mod tests {
 
     #[test]
     fn nullable_joins_preserve_payloads_and_normalization_makes_progress() {
-        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)));
         let payload = StorageProjection::NullableValue;
         let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
 
@@ -308,7 +308,7 @@ mod tests {
 
     #[test]
     fn joined_variants_of_one_produced_value_keep_its_variant_tests() {
-        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)));
         let variant = |id| UnionVariantSymbolId::from_symbol_id(SymbolId::new(id));
 
         let (success, failure) = (variant(930), variant(931));
@@ -370,7 +370,7 @@ mod tests {
             bray_symbols::ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(value)),
         ))));
 
-        let place = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let place = ExecutionPlace::slot(0);
 
         let identity = |version| {
             let join = crate::ExecutionJoinSite::Block(BoundUnitId::new(0), version);
@@ -419,17 +419,17 @@ mod tests {
             (bray_bound_tree::BoundOperator::LogicalAnd, false, true),
             (bray_bound_tree::BoundOperator::LogicalOr, true, true),
         ] {
-            let data = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+            let data = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
 
             let data = if compound {
                 ExecutionCondition::operation(operator, vec![data,
-                    ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(2))))])
+                    ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2)))])
             } else { data };
 
-            let left = ExecutionCondition::scalar_observation(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(9)))),
+            let left = ExecutionCondition::scalar_observation(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(9))),
                 data);
 
-            let right = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+            let right = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
             let formula = ExecutionCondition::operation(operator, vec![left.clone(), right]);
             let produced = ExecutionCondition::scalar_observation(ExecutionCondition::result(), formula);
             let mut skipped = Default::default();
@@ -468,7 +468,7 @@ mod tests {
 
     #[test]
     fn repeated_loan_join_stabilizes_without_acquiring_ownership() {
-        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
         let field = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
         let before = owner.with_component(&[field], ExecutionCondition::boolean(true), None).borrowed();
         let after = before.with_referent(owner.with_component(&[field], ExecutionCondition::boolean(false), None));
@@ -481,7 +481,7 @@ mod tests {
 
     #[test]
     fn refreshing_and_joining_a_loan_preserves_its_context_without_owning_contents() {
-        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
         let field = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
         let original = owner.with_component(&[field], ExecutionCondition::boolean(true), None);
         let loan = original.clone().borrowed();
@@ -520,8 +520,8 @@ mod tests {
     fn joins_keep_matching_nested_observations_without_inventing_identity() {
         let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let component = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
-        let place = ExecutionPlace::argument(SymbolOrdinal::new(0));
-        let identity = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone()));
+        let place = ExecutionPlace::slot(0);
+        let identity = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place)));
         let marker = ExecutionCondition::boolean(true);
 
         let nested = |version| {
@@ -566,8 +566,8 @@ mod tests {
 
     #[test]
     fn joined_contents_keep_the_descriptor_and_a_distinct_current_identity() {
-        let place = ExecutionPlace::argument(SymbolOrdinal::new(0));
-        let descriptor = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone()));
+        let place = ExecutionPlace::slot(0);
+        let descriptor = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place)));
         let field = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
         let join = crate::ExecutionJoinSite::Block(BoundUnitId::new(0), 2);
         let current = ExecutionCondition::new(crate::ExecutionConditionKind::Joined(join, place.clone()));
@@ -642,10 +642,10 @@ mod tests {
                 let condition = guarantee(value.clone());
 
                 state.current.insert(place.clone(), value.clone());
-                state.current.insert(ExecutionPlace::argument(SymbolOrdinal::new(99)), value.clone().borrowed());
-                state.current.insert(ExecutionPlace::argument(SymbolOrdinal::new(98)), value.clone().borrowed().component(field));
+                state.current.insert(ExecutionPlace::slot(99), value.clone().borrowed());
+                state.current.insert(ExecutionPlace::slot(98), value.clone().borrowed().component(field));
 
-                let retired = ExecutionPlace::argument(SymbolOrdinal::new(97));
+                let retired = ExecutionPlace::slot(97);
 
                 state.current.insert(retired.clone(), previous);
                 state.current.retire(&retired);
@@ -667,7 +667,7 @@ mod tests {
 
             let previous = ExecutionCondition::constructed(descriptor.clone(),
                 [(StorageProjection::TupleElement(SymbolOrdinal::new(0)),
-                    ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(96)))))].into()).borrowed();
+                    ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(96))))].into()).borrowed();
 
             let left_state = state(left.clone(), previous);
             let right_state = state(right.clone(), descriptor.clone().borrowed());
@@ -681,7 +681,7 @@ mod tests {
                 super::super::merge::result_replacements(source, &joined, &Default::default(), &Default::default(), values, owners);
             }
 
-            let retired = ExecutionPlace::argument(SymbolOrdinal::new(97));
+            let retired = ExecutionPlace::slot(97);
 
             let snapshots = [(place.clone(), joined.clone()),
                 (retired.clone(), right_state.current.get(&retired).expect("retained terminal data").clone())].into();
@@ -718,12 +718,12 @@ mod tests {
 
             let merged = merged.expect("both current observations remain reachable");
 
-            assert_eq!(merged.current.get(&ExecutionPlace::argument(SymbolOrdinal::new(99)))
+            assert_eq!(merged.current.get(&ExecutionPlace::slot(99))
                 .expect("retained readonly alias").clone().into_referent(),
                 merged.current.get(&place).expect("joined owner").clone().into_referent(),
                 "an alias and its owner must observe the same joined contents");
 
-            assert_eq!(merged.current.get(&ExecutionPlace::argument(SymbolOrdinal::new(98)))
+            assert_eq!(merged.current.get(&ExecutionPlace::slot(98))
                 .expect("retained readonly field alias").clone().into_referent(),
                 merged.current.get(&place).expect("joined owner").clone().component(field).into_referent(),
                 "a field alias must observe its containing owner's joined component");
@@ -744,9 +744,9 @@ mod tests {
 
     #[test]
     fn disappearing_alias_does_not_rename_a_surviving_observation() {
-        let original = ExecutionPlace::argument(SymbolOrdinal::new(0));
-        let alias = ExecutionPlace::argument(SymbolOrdinal::new(1));
-        let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(original.clone()));
+        let original = ExecutionPlace::slot(0);
+        let alias = ExecutionPlace::slot(1);
+        let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&original)));
         let mut left = ExecutionState::default();
 
         left.current.insert(original.clone(), value.clone());
@@ -774,16 +774,16 @@ mod tests {
     }
     #[test]
     fn returned_branches_keep_shared_fields_in_the_whole_snapshot() {
-        let owner = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let owner = ExecutionPlace::slot(0);
         let marker = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
         let marker_place = owner.clone().component(marker);
-        let shared = ExecutionCondition::new(crate::ExecutionConditionKind::Input(marker_place.clone()));
+        let shared = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&marker_place)));
         let mut left = ExecutionState::default();
         let mut right = ExecutionState::default();
 
         left.assign(
             owner.clone(),
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1)))),
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1))),
             None,
         );
 
@@ -791,7 +791,7 @@ mod tests {
 
         right.assign(
             owner.clone(),
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(2)))),
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2))),
             None,
         );
 
@@ -827,9 +827,9 @@ mod tests {
             StorageTarget::storage(StoragePath::root(slot)), Default::default(),
         ));
 
-        let stable = ExecutionPlace::argument(SymbolOrdinal::new(0));
-        let changed = ExecutionPlace::argument(SymbolOrdinal::new(1));
-        let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(2))));
+        let stable = ExecutionPlace::slot(0);
+        let changed = ExecutionPlace::slot(1);
+        let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2)));
         let layout = DependencyOwnedResult::Transfer(DependencyOwnedTransfer::new(input, []));
         let mut entry = ExecutionState::default();
 
@@ -921,7 +921,7 @@ mod tests {
 mod nested_guard_tests {
     use super::merge_returned;
     use crate::analysis::guarantee::state::ExecutionState;
-    use crate::{ExecutionCondition, ExecutionPlace};
+    use crate::{ExecutionCondition, ExecutionPlace, ValueName};
     use bray_bound_tree::{BoundErrorExpression, BoundExpression, BoundUnitId, StorageProjection};
     use crate::test_support::{error_type, expression_unit, push_expression};
     use bray_symbols::{SymbolId, SymbolOrdinal, UnionPayloadFieldSymbolId, UnionVariantSymbolId};
@@ -929,7 +929,7 @@ mod nested_guard_tests {
 
     #[test]
     fn nullable_payload_witnesses_follow_the_selected_owner_only() {
-        let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(id))));
+        let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(id)));
         let marker = StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let predicate = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidWrite");
         let substitution = crate::test_support::empty_substitution(predicate.into());
@@ -985,16 +985,16 @@ mod nested_guard_tests {
 
         let mut left = ExecutionState::default();
 
-        left.assign(ExecutionPlace::argument(SymbolOrdinal::new(2)),
+        left.assign(ExecutionPlace::slot(2),
             ExecutionCondition::constructed(parent.clone(), [(marker, ExecutionCondition::unknown())].into()), None);
 
-        left.assign(ExecutionPlace::argument(SymbolOrdinal::new(5)), support.clone(), None);
+        left.assign(ExecutionPlace::slot(5), support.clone(), None);
 
         if let Some(alias) = detailed {
             let field = StorageProjection::TupleElement(SymbolOrdinal::new(1));
             let data = ExecutionCondition::constructed(support.clone(), [(field, support.clone().project(field))].into());
 
-            left.assign(ExecutionPlace::argument(SymbolOrdinal::new(alias)),
+            left.assign(ExecutionPlace::slot(alias),
                 ExecutionCondition::reference_value(support.clone().borrowed(), data), None);
         }
 
@@ -1004,7 +1004,7 @@ mod nested_guard_tests {
         left.carry_guarantee(input(0), guarantee.clone());
         guarantee.assume(true, &mut left.trusted_assumptions);
 
-        let place = ExecutionPlace::argument(SymbolOrdinal::new(7));
+        let place = ExecutionPlace::slot(7);
 
         left.assign(place.clone(), input(0).present(), None);
         right.assign(place.clone(), absent.clone(), None);
@@ -1030,7 +1030,7 @@ mod nested_guard_tests {
 
     #[test]
     fn conditional_returns_keep_scalar_data_and_retire_its_authority() {
-        let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(id))));
+        let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(id)));
         let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let predicate = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidWrite");
         let substitution = crate::test_support::empty_substitution(predicate.into());
@@ -1059,7 +1059,7 @@ mod nested_guard_tests {
                 let mut missing = ExecutionState::default();
 
                 for state in [&mut present, &mut missing] {
-                    state.current.insert(ExecutionPlace::argument(SymbolOrdinal::new(4)), copied.clone());
+                    state.current.insert(ExecutionPlace::slot(4), copied.clone());
                 }
 
                 choice.clone().assume(true, &mut present.assumptions);
@@ -1106,7 +1106,7 @@ mod nested_guard_tests {
 
     #[test]
     fn nullable_whole_carrier_claims_survive_only_the_present_branch() {
-        let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(id))));
+        let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(id)));
         let predicate = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidWrite");
         let substitution = crate::test_support::empty_substitution(predicate.into());
 
@@ -1152,7 +1152,7 @@ mod nested_guard_tests {
 
     #[test]
     fn nested_variant_witness_joins_are_independent_of_predecessor_order() {
-        let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(id))));
+        let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(id)));
         let variant = |id| UnionVariantSymbolId::from_symbol_id(SymbolId::new(id));
         let active = variant(920);
         let inactive = variant(921);
@@ -1288,7 +1288,7 @@ mod nested_guard_tests {
 
         let result = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expressions[2]));
 
-        for published in [None, Some(ExecutionPlace::argument(SymbolOrdinal::new(0)))] {
+        for published in [None, Some(ExecutionPlace::slot(0))] {
             let mut left = left.clone();
             let mut right = right.clone();
 
@@ -1310,8 +1310,8 @@ mod nested_guard_tests {
 
     #[test]
     fn mixed_copy_and_owned_predecessors_keep_only_guarded_join_authority() {
-        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-        let guard = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
+        let guard = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
         let copied = ExecutionCondition::scalar_observation(owner.clone(), owner.clone());
         let predicate = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidWrite");
         let substitution = crate::test_support::empty_substitution(predicate.into());
@@ -1354,7 +1354,7 @@ mod nested_guard_tests {
     fn nested_payload_authority_includes_the_outer_active_case() {
         let variant = |id| UnionVariantSymbolId::from_symbol_id(SymbolId::new(id));
         let field = |id| UnionPayloadFieldSymbolId::from_symbol_id(SymbolId::new(id));
-        let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(id))));
+        let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(id)));
         let outer = variant(900);
         let rejected = variant(901);
         let inner = variant(902);
@@ -1419,7 +1419,7 @@ mod nested_guard_tests {
             field: UnionPayloadFieldSymbolId::from_symbol_id(SymbolId::new(912)),
         };
 
-        let source_place = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let source_place = ExecutionPlace::slot(0);
 
         let (unit, expressions) = crate::test_support::integer_expression_unit(BoundUnitId::new(0), 2);
 
@@ -1463,13 +1463,13 @@ mod nested_guard_tests {
 
         let accepted = ExecutionCondition::constructed(
             ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(active, Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-                ExecutionPlace::argument(SymbolOrdinal::new(1)),
+                ValueName::slot(1),
             ))))),
             [(field, source)].into(),
         );
 
         let rejected = ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(empty, Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            ExecutionPlace::argument(SymbolOrdinal::new(2)),
+            ValueName::slot(2),
         )))));
 
         let joined = merge_returned(&mut left, &right, &accepted, &rejected,
@@ -1487,8 +1487,8 @@ mod nested_guard_tests {
 
     #[test]
     fn unchanged_owned_components_shield_ancestor_renaming() {
-        let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-        let changed = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+        let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
+        let changed = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
         let component = root.clone().project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
         let mut values = [(root.clone(), changed.clone())].into_iter().collect();
         let mut identities = [(root, changed)].into_iter().collect();
@@ -1502,7 +1502,7 @@ mod nested_guard_tests {
         let nested = component.clone().project(field);
 
         for unchanged in [true, false] {
-            let changed = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(2))));
+            let changed = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2)));
             let current = if unchanged { nested.clone() } else { changed.clone().project(field) };
 
             let joined = ExecutionCondition::owned_value(component.clone(), ExecutionCondition::constructed(

@@ -155,7 +155,7 @@ mod tests {
 
     #[test]
     fn indexed_edges_preserve_scan_results_and_each_budget() {
-        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(super::super::ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(super::super::ValueName::argument(SymbolOrdinal::new(ordinal))));
 
         let integer = |value| ExecutionCondition::new(crate::ExecutionConditionKind::Literal(Arc::new(ConstantValueData::new(crate::test_support::error_type(),
             ConstantValueKind::Integer(IntegerConstant::from_u64(value))))));

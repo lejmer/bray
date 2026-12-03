@@ -163,7 +163,7 @@ impl super::ExecutionConditionKind {
         let mut hash = std::hash::DefaultHasher::new();
 
         match self {
-            K::Input(place) => (0_u8, &place.root).hash(&mut hash),
+            K::Input(name) => (0_u8, &name.root).hash(&mut hash),
             K::Joined(site, place) => (1_u8, site, &place.root).hash(&mut hash),
             K::InitializedSnapshot(place, _, _) => (0_u8, &place.root).hash(&mut hash),
             K::Expression(expression) => (2_u8, expression).hash(&mut hash),
@@ -179,7 +179,7 @@ impl super::ExecutionConditionKind {
     /// The bits of every mutation that `depends_on` can match at this node.
     pub(super) fn mutation_bits(&self) -> u64 {
         let pointee = |place: &crate::ExecutionPlace| match &place.root {
-            crate::execution_guarantees::ExecutionInput::Pointee { producer: Some(producer), .. } => mutation_bit(*producer),
+            crate::PlaceRoot::Pointee { producer: Some(producer), .. } => mutation_bit(*producer),
             _ => 0,
         };
 

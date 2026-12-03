@@ -436,8 +436,7 @@ impl PreparedBodyAnalysis {
 
             let field = |field| {
                 crate::ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-                    place
-                        .clone()
+                    crate::ValueName::initial(place)
                         .component(bray_symbols::ConstantProjectionKind::ProductField(field)),
                 ))
             };
@@ -560,7 +559,7 @@ impl PreparedBodyAnalysis {
 fn input_invariant_subject(place: &crate::ExecutionPlace) -> Option<crate::ExecutionCondition> {
     if place.is_callable_input() {
         // Each invariant shares its immutable formal input and projection path.
-        return Some(crate::ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone())));
+        return Some(crate::ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(place))));
     }
 
     if matches!(place.reference(), Some(bray_bound_tree::BoundReferenceTarget::Local(

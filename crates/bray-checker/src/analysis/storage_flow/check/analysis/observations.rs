@@ -85,7 +85,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                     let Some(argument) = entry
                         .arguments
-                        .get(&crate::ExecutionPlace::argument(ordinal))
+                        .get(&crate::ValueName::argument(ordinal))
                     else {
                         continue;
                     };

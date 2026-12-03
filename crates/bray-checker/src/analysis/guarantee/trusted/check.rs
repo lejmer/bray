@@ -96,7 +96,7 @@ impl TrustedChecks {
             .collect::<Vec<_>>();
 
         Self {
-            owned_entry_conditions: boundary.into_iter().flat_map(|state| state.assumptions.iter()).filter(|(condition, _)| matches!(condition.kind(), crate::ExecutionConditionKind::Input(place) if place.is_callable_input())).cloned().collect(),
+            owned_entry_conditions: boundary.into_iter().flat_map(|state| state.assumptions.iter()).filter(|(condition, _)| matches!(condition.kind(), crate::ExecutionConditionKind::Input(name) if name.is_callable_input())).cloned().collect(),
             guarantee_failures: vec![None; guarantees.len()],
             guarantees,
             ..Self::default()
@@ -179,7 +179,7 @@ impl TrustedChecks {
             let active = condition.is_none_or(|condition| {
                 let condition = condition
                     .substitute(
-                        &|place| ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone())),
+                        &|name| ExecutionCondition::new(crate::ExecutionConditionKind::Input(name.clone())),
                         &domain.invocation_value(state, invocation),
                         &mut { ExecutionCondition::WORK_LIMIT },
                     );

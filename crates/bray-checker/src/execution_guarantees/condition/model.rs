@@ -54,7 +54,7 @@ pub enum ExecutionConditionKind {
     /// A checked literal value.
     Literal(Arc<ConstantValueData>),
     /// The value of a supplied input before execution begins.
-    Input(crate::execution_guarantees::ExecutionPlace),
+    Input(crate::execution_guarantees::ValueName),
     /// The value produced by normal completion.
     Result,
     /// The value produced by one runtime expression, without inventing its contents.

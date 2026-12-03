@@ -753,7 +753,7 @@ fn refine_integer_range_with(
 #[cfg(test)]
 mod tests {
     use super::refine_integer_range;
-    use crate::{ExecutionCondition, ExecutionPlace};
+    use crate::{ExecutionCondition, ValueName};
     use bray_bound_tree::BoundOperator;
     use bray_symbols::SymbolOrdinal;
     use num_bigint::BigInt;
@@ -761,7 +761,7 @@ mod tests {
 
     #[test]
     fn bounded_sums_use_captured_scalar_data() {
-        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
         let capacity = input(0);
         let initialized = input(1);
         let count = input(2);
@@ -790,7 +790,7 @@ mod tests {
 
     #[test]
     fn scalar_range_constraints_follow_captured_data() {
-        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
         let original = input(0);
         let captured = ExecutionCondition::scalar_observation(input(1), original.clone());
         let limit = input(2);
@@ -811,13 +811,13 @@ mod tests {
 
     #[test]
     fn excluded_endpoints_refine_the_completed_interval() {
-        let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-        let zero = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
-        let one = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(2))));
-        let two = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(3))));
-        let eight = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(4))));
-        let nine = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(5))));
-        let ten = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(6))));
+        let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
+        let zero = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
+        let one = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(2))));
+        let two = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(3))));
+        let eight = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(4))));
+        let nine = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(5))));
+        let ten = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(6))));
 
         let assumptions = BTreeSet::from([
             (
@@ -887,9 +887,9 @@ mod tests {
 
     #[test]
     fn relational_bounds_follow_live_intervals_without_assuming_unsigned_values() {
-        let length = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-        let count = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
-        let zero = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(2))));
+        let length = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
+        let count = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
+        let zero = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(2))));
 
         for (positive, expected) in [(true, 1), (false, 0)] {
             let assumptions = BTreeSet::from([
@@ -932,8 +932,8 @@ mod tests {
 
     #[test]
     fn completed_integer_bounds_require_both_endpoints() {
-        let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-        let other = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+        let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
+        let other = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
 
         let lower = ExecutionCondition::operation(
             BoundOperator::GreaterEqual,
@@ -982,8 +982,8 @@ mod tests {
 
     #[test]
     fn typed_relational_bounds_cover_every_admitted_integer_pair() {
-        let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-        let other = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+        let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
+        let other = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
 
         for operator in [
             BoundOperator::Equal,

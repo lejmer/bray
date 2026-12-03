@@ -18,13 +18,13 @@ impl ExecutionCondition {
             K::Projection(projection, owner) => {
                 Self::post_state(mutation, owner.as_ref().clone()).component(*projection)
             }
-            K::Input(place) if !place.projections.is_empty() => {
-                let root = ExecutionCondition::new(K::Input(crate::ExecutionPlace {
-                    root: place.root.clone(),
+            K::Input(name) if !name.projections.is_empty() => {
+                let root = ExecutionCondition::new(K::Input(crate::ValueName {
+                    root: name.root.clone(),
                     projections: Arc::new([]),
                 }));
 
-                place.projections.iter().fold(Self::post_state(mutation, root), |owner, projection| {
+                name.projections.iter().fold(Self::post_state(mutation, root), |owner, projection| {
                     owner.component(*projection)
                 })
             }
@@ -88,12 +88,12 @@ impl ExecutionCondition {
         }
 
         match subject.kind() {
-            K::Input(place) if place.projections.last().is_some_and(|projection| matches!(
+            K::Input(name) if name.projections.last().is_some_and(|projection| matches!(
                 projection,
                 bray_symbols::ConstantProjectionKind::ProductField(_)
                     | bray_symbols::ConstantProjectionKind::UnionPayloadField(_)
             )) => {
-                let mut owner = place.clone();
+                let mut owner = name.clone();
 
                 owner.projections = owner.projections[..owner.projections.len() - 1].into();
 
@@ -249,19 +249,19 @@ impl ExecutionCondition {
             K::Projection(bray_symbols::ConstantProjectionKind::NullableValue, value) => {
                 if let Some(snapshot) = self.nullable_payload_snapshot()
                     && (matches!(snapshot.kind(), K::Projection(bray_symbols::ConstantProjectionKind::NullableValue, _))
-                        || matches!(snapshot.kind(), K::Input(place) if place.projections.last() == Some(&bray_symbols::ConstantProjectionKind::NullableValue)))
+                        || matches!(snapshot.kind(), K::Input(name) if name.projections.last() == Some(&bray_symbols::ConstantProjectionKind::NullableValue)))
                 {
                     return snapshot.clone().present();
                 }
 
                 value.as_ref().clone()
             }
-            K::Input(place) if place.projections.last() == Some(&bray_symbols::ConstantProjectionKind::NullableValue) => {
-                let mut place = place.clone();
+            K::Input(name) if name.projections.last() == Some(&bray_symbols::ConstantProjectionKind::NullableValue) => {
+                let mut name = name.clone();
 
-                place.projections = place.projections[..place.projections.len() - 1].into();
+                name.projections = name.projections[..name.projections.len() - 1].into();
 
-                ExecutionCondition::new(K::Input(place))
+                ExecutionCondition::new(K::Input(name))
             }
             _ => ExecutionCondition::new(K::Present(Arc::new(self))),
         }
@@ -863,7 +863,7 @@ impl ExecutionCondition {
             K::Present(value) if projection == ConstantProjectionKind::NullableValue => {
                 value.as_ref().clone()
             }
-            K::Input(place) => ExecutionCondition::new(K::Input(place.clone().component(projection))),
+            K::Input(name) => ExecutionCondition::new(K::Input(name.clone().component(projection))),
             // A field access through a borrow observes the referent's field,
             // rather than projecting a field from the borrow value itself.
             K::Observation { owner, contents, kind } => {
@@ -1254,7 +1254,7 @@ impl ExecutionCondition {
 #[cfg(test)]
 mod tests {
     use super::{ExecutionCondition, ObservationKind, K};
-    use crate::ExecutionPlace;
+    use crate::ValueName;
     use bray_bound_tree::StorageProjection;
     use bray_symbols::{ConstantProjectionKind, SymbolId, SymbolOrdinal, UnionVariantSymbolId};
     use std::sync::Arc;
@@ -1263,11 +1263,11 @@ mod tests {
     fn raw_descriptor_reads_follow_current_field_data_after_substitution() {
         use crate::execution_guarantees::ExecutionDescriptorKind as Kind;
 
-        let root = ExecutionPlace::argument(SymbolOrdinal::new(0));
-        let owner = ExecutionCondition::new(K::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+        let root = ValueName::argument(SymbolOrdinal::new(0));
+        let owner = ExecutionCondition::new(K::Input(ValueName::argument(SymbolOrdinal::new(1))));
         let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let original = owner.clone().project(field);
-        let replacement = ExecutionCondition::new(K::Input(ExecutionPlace::argument(SymbolOrdinal::new(2))));
+        let replacement = ExecutionCondition::new(K::Input(ValueName::argument(SymbolOrdinal::new(2))));
         let template = ExecutionCondition::new(K::Input(root.clone())).project(field).descriptor(Kind::Value);
 
         for current in [original.clone(), replacement.clone()] {
@@ -1285,7 +1285,7 @@ mod tests {
 
     #[test]
     fn descriptor_selection_survives_substitution_without_observing_reached_contents() {
-        let input = |ordinal| ExecutionCondition::new(K::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+        let input = |ordinal| ExecutionCondition::new(K::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
         let template = input(0).descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference);
         let owner = input(1);
 
@@ -1332,7 +1332,7 @@ mod tests {
         use bray_bound_tree::BoundOperator;
         use std::collections::BTreeSet;
 
-        let input = |ordinal| ExecutionCondition::new(K::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+        let input = |ordinal| ExecutionCondition::new(K::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
         let predicate = ExecutionCondition::new(K::Trusted(Arc::new(input(2))));
 
         for (operator, opposite) in [(BoundOperator::Equal, BoundOperator::NotEqual),
@@ -1361,8 +1361,8 @@ mod tests {
         use bray_bound_tree::BoundOperator;
         use std::collections::BTreeSet;
 
-        let guard = ExecutionCondition::new(K::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-        let predicate = ExecutionCondition::new(K::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+        let guard = ExecutionCondition::new(K::Input(ValueName::argument(SymbolOrdinal::new(0))));
+        let predicate = ExecutionCondition::new(K::Input(ValueName::argument(SymbolOrdinal::new(1))));
 
         let qualify = |clause| ExecutionCondition::operation(BoundOperator::LogicalOr, vec![
             ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard.clone()]), clause,
@@ -1391,9 +1391,9 @@ mod tests {
         use bray_bound_tree::BoundOperator;
         use std::collections::BTreeSet;
 
-        let first = ExecutionCondition::new(K::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-        let second = ExecutionCondition::new(K::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
-        let third = ExecutionCondition::new(K::Input(ExecutionPlace::argument(SymbolOrdinal::new(2))));
+        let first = ExecutionCondition::new(K::Input(ValueName::argument(SymbolOrdinal::new(0))));
+        let second = ExecutionCondition::new(K::Input(ValueName::argument(SymbolOrdinal::new(1))));
+        let third = ExecutionCondition::new(K::Input(ValueName::argument(SymbolOrdinal::new(2))));
 
         for operator in [BoundOperator::LogicalAnd, BoundOperator::LogicalOr] {
             let combine = |left, right| ExecutionCondition::operation(operator, vec![left, right]);
@@ -1415,7 +1415,7 @@ mod tests {
     fn ordinary_complements_fold_without_manufacturing_qualified_truth() {
         use bray_bound_tree::BoundOperator;
 
-        let input = |ordinal| ExecutionCondition::new(K::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+        let input = |ordinal| ExecutionCondition::new(K::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
         let negate = |value| ExecutionCondition::operation(BoundOperator::LogicalNot, vec![value]);
         let compare = |operator| ExecutionCondition::operation(operator, vec![input(0), input(1)]);
         let trusted = ExecutionCondition::new(K::Trusted(Arc::new(input(2))));
@@ -1459,8 +1459,8 @@ mod tests {
 
     #[test]
     fn scalar_and_reference_projections_keep_their_roles() {
-        let owner = ExecutionCondition::new(K::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-        let child = ExecutionCondition::new(K::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+        let owner = ExecutionCondition::new(K::Input(ValueName::argument(SymbolOrdinal::new(0))));
+        let child = ExecutionCondition::new(K::Input(ValueName::argument(SymbolOrdinal::new(1))));
         let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let data = ExecutionCondition::constructed(owner.clone(), [(field, child.clone())].into());
         let copied = ExecutionCondition::scalar_observation(owner.clone(), data.clone()).project(field);
@@ -1487,7 +1487,7 @@ mod tests {
 
     #[test]
     fn shape_decorations_keep_data_out_of_stable_loan_identity() {
-        let owner = ExecutionCondition::new(K::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+        let owner = ExecutionCondition::new(K::Input(ValueName::argument(SymbolOrdinal::new(0))));
         let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let variant = UnionVariantSymbolId::from_symbol_id(SymbolId::new(900));
 
@@ -1510,7 +1510,7 @@ mod tests {
         use bray_bound_tree::BoundOperator::LogicalAnd;
 
         let terms = (0..ExecutionCondition::WORK_LIMIT / 2)
-            .map(|ordinal| ExecutionCondition::new(K::Input(ExecutionPlace::argument(
+            .map(|ordinal| ExecutionCondition::new(K::Input(ValueName::argument(
                 SymbolOrdinal::new(u32::try_from(ordinal).expect("test ordinal fits")),
             ))))
             .collect::<Vec<_>>();

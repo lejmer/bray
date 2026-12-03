@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use super::{ExecutionCondition, ExecutionConditionKind as K, ExecutionPlace};
+use super::{ExecutionCondition, ExecutionConditionKind as K, ValueName};
 use bray_bound_tree::CheckedDependencyContracts;
 use bray_symbols::{DependencyReferenceKind, DependencyReferenceProvenance, DependencySubjectRoot, SemanticValueStore};
 
@@ -13,7 +13,7 @@ impl ExecutionCondition {
 
         let result = super::map_execution_condition_references(self,
             &Ok::<_, std::convert::Infallible>,
-            &|place| Ok(Self::new(K::Input(place.clone()))), &|value| Ok(Arc::clone(value)),
+            &|name| Ok(Self::new(K::Input(name.clone()))), &|value| Ok(Arc::clone(value)),
             &mut |callable, dispatch, witnesses, operands, reference_type| {
                 let call = Self::new(K::Call(callable, dispatch, witnesses.into(), operands.into(), reference_type));
 
@@ -29,7 +29,7 @@ impl ExecutionCondition {
 
     /// Retain actual carrier paths and defer marker containment until origins are known.
     pub(crate) fn carrier_inputs(&self, values: &SemanticValueStore,
-        dependencies: &CheckedDependencyContracts, containing_value: bool) -> Vec<ExecutionPlace> {
+        dependencies: &CheckedDependencyContracts, containing_value: bool) -> Vec<ValueName> {
         let mut pending = vec![(self.clone(), Vec::new())];
         let mut carriers = BTreeSet::new();
         let mut remaining = Self::WORK_LIMIT;

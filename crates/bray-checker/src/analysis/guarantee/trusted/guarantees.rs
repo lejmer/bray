@@ -6,7 +6,7 @@ use super::super::flow::ExecutionFlowDomain;
 use super::super::state::ExecutionState;
 use super::observations::GuaranteeSource;
 use crate::{
-    CheckerRequestContext, ExecutionCallEvidence, ExecutionCondition, ExecutionPlace,
+    CheckerRequestContext, ExecutionCallEvidence, ExecutionCondition, ValueName,
     TrustedAddressSubject, TrustedCallContract,
 };
 
@@ -94,10 +94,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         guarantees: &CompletionGuarantees<'_>,
         result: &ExecutionCondition,
         (arguments, owners): (
-            &BTreeMap<ExecutionPlace, ExecutionCondition>,
+            &BTreeMap<ValueName, ExecutionCondition>,
             &BTreeMap<BoundExecutionSite, GuaranteeSource>,
         ),
-        direct_owners: Option<&BTreeMap<ExecutionPlace, ExecutionCondition>>,
+        direct_owners: Option<&BTreeMap<ValueName, ExecutionCondition>>,
         supported: &BTreeSet<ExecutionCondition>,
         instantiate: &impl Fn(&ExecutionCondition) -> ExecutionCondition,
     ) {
@@ -211,10 +211,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         (template, subject): (&ExecutionCondition, &ExecutionCondition),
         (guarantee, condition): (&ExecutionCondition, &ExecutionCondition),
         (arguments, address_subjects): (
-            &BTreeMap<ExecutionPlace, ExecutionCondition>,
+            &BTreeMap<ValueName, ExecutionCondition>,
             &[TrustedAddressSubject],
         ),
-        direct_owners: Option<&BTreeMap<ExecutionPlace, ExecutionCondition>>,
+        direct_owners: Option<&BTreeMap<ValueName, ExecutionCondition>>,
         addresses: impl FnOnce(&ExecutionState) -> crate::execution_guarantees::AddressDependencies,
     ) {
         let carriers = self.input_witness_owners(

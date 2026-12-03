@@ -263,7 +263,7 @@ impl Footprint {
                         == Some(bray_symbols::DependencyReferenceKind::Address)
                 })
                 && crate::ExecutionPlace::storage_identity(storage, root)
-                    .is_some_and(|owner| entry_owners.contains(&owner))
+                    .is_some_and(|owner| entry_owners.contains(&crate::ValueName::initial(&owner)))
             {
                 // This owned slot is a protocol witness for the current entry.
                 // Keeping its address value grants no unowned pointee permission.

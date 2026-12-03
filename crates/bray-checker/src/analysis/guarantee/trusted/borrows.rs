@@ -7,7 +7,7 @@ use bray_symbols::{
 };
 
 use super::super::flow::ExecutionFlowDomain;
-use crate::{CheckerRequestContext, ExecutionCondition, ExecutionPlace};
+use crate::{CheckerRequestContext, ExecutionCondition, ExecutionPlace, ValueName};
 
 /// The produced component and its admitted ownership lineage for one possible transfer.
 struct ReturnedValue {
@@ -276,7 +276,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     }
 
     fn is_invocation_input_place(&self, invocation: BoundExecutionSite, place: &ExecutionPlace) -> bool {
-        let crate::execution_guarantees::ExecutionInput::Storage(identity) = place.root else {
+        let crate::execution_guarantees::PlaceRoot::Storage(identity) = place.root else {
             return false;
         };
 
@@ -340,7 +340,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     pub(in crate::analysis::guarantee) fn preserved_borrowed_inputs<'s>(
         &'s self,
         references: &'s [bray_bound_tree::BoundCallReference],
-        arguments: &'s BTreeMap<ExecutionPlace, ExecutionCondition>,
+        arguments: &'s BTreeMap<ValueName, ExecutionCondition>,
         ordinal: impl Fn(bray_symbols::DependencySubjectRoot) -> Option<bray_symbols::SymbolOrdinal> + 's,
     ) -> impl Iterator<Item = ExecutionCondition> + 's {
         references.iter()

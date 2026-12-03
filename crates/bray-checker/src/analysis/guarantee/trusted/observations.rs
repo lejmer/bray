@@ -5,7 +5,7 @@ use bray_bound_tree::{BoundDependencySubject, BoundExecutionSite, BoundExpressio
 use bray_symbols::SymbolOrdinal;
 
 use super::super::{flow::ExecutionFlowDomain, state::ExecutionState};
-use crate::{CheckerRequestContext, ExecutionCallEvidence, ExecutionCondition, ExecutionPlace};
+use crate::{CheckerRequestContext, ExecutionCallEvidence, ExecutionCondition, ExecutionPlace, ValueName};
 
 /// An input can provide borrowed storage and independently bounded raw-address fields.
 #[derive(Default)]
@@ -93,7 +93,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     pub(super) fn completed_call_observations<'entry>(
         &self, state: &mut ExecutionState, invocation: BoundExecutionSite, mutation: bray_bound_tree::StorageMutation,
         entry: &'entry ExecutionCallEvidence, retain_authority: bool,
-    ) -> (Cow<'entry, BTreeMap<ExecutionPlace, ExecutionCondition>>, BTreeMap<BoundExecutionSite, GuaranteeSource>) {
+    ) -> (Cow<'entry, BTreeMap<ValueName, ExecutionCondition>>, BTreeMap<BoundExecutionSite, GuaranteeSource>) {
         let mut arguments = Cow::Borrowed(&entry.arguments);
 
         for (place, value) in &entry.arguments {
@@ -119,7 +119,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         &self,
         invocation: bray_bound_tree::BoundExecutionSite,
         call: &bray_bound_tree::SelectedCall,
-        arguments: &mut Cow<'_, BTreeMap<crate::ExecutionPlace, ExecutionCondition>>,
+        arguments: &mut Cow<'_, BTreeMap<ValueName, ExecutionCondition>>,
         entry: &ExecutionCallEvidence,
         retain_authority: bool,
     ) -> BTreeMap<bray_bound_tree::BoundExecutionSite, GuaranteeSource> {
@@ -160,7 +160,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     .expect("selected argument order fits"),
             );
 
-            let ordinal = ExecutionPlace::argument(position);
+            let ordinal = ValueName::argument(position);
 
             // A parameter default sees only the earlier evaluated inputs.
             if !arguments.contains_key(&ordinal) {
@@ -195,7 +195,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             }
         }
 
-        if retain_authority && let Some(addresses) = entry.addresses.get(&crate::ExecutionPlace::argument(
+        if retain_authority && let Some(addresses) = entry.addresses.get(&ValueName::argument(
             bray_symbols::SymbolOrdinal::new(0),
         )) && let Some(input) =
             call.input_site(expression, bray_symbols::DependencySubjectRoot::Receiver)
@@ -215,7 +215,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 bray_bound_tree::BoundReferenceTarget::Surface(receiver.parameter().into());
 
             let value = arguments
-                .get(&crate::ExecutionPlace::argument(
+                .get(&ValueName::argument(
                     bray_symbols::SymbolOrdinal::new(0),
                 ))
                 .expect("prepared receiver retains its refreshed argument")

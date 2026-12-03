@@ -20,7 +20,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return false;
         };
 
-        let Some(count) = crate::ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(2)).value_in(&entry.arguments) else {
+        let Some(count) = crate::ValueName::argument(bray_symbols::SymbolOrdinal::new(2)).value_in(&entry.arguments) else {
             return false;
         };
 
@@ -34,7 +34,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     pub(in crate::analysis::guarantee) fn allocation_subjects(
         &self,
         conditions: &[ExecutionCondition],
-    ) -> Vec<(ExecutionCondition, crate::ExecutionPlace)> {
+    ) -> Vec<(ExecutionCondition, crate::ValueName)> {
         let mut pending = conditions.iter().collect::<Vec<_>>();
         let mut subjects = Vec::new();
 
@@ -65,8 +65,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         &self,
         state: &ExecutionState,
         invocation: bray_bound_tree::BoundExecutionSite,
-        arguments: &std::collections::BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
-        transferred: &BTreeSet<crate::ExecutionPlace>,
+        arguments: &std::collections::BTreeMap<crate::ValueName, ExecutionCondition>,
+        transferred: &BTreeSet<crate::ValueName>,
     ) -> ExecutionAssumptions {
         if state.allocation_owners.is_empty() {
             return state.trusted_assumptions.clone();
@@ -272,14 +272,14 @@ fn prove_requirement<'a>(
 #[cfg(test)]
 mod tests {
     use super::prove_requirement;
-    use crate::{ExecutionCondition, ExecutionPlace};
+    use crate::{ExecutionCondition, ValueName};
     use bray_bound_tree::BoundOperator;
     use bray_symbols::SymbolOrdinal;
     use std::collections::BTreeSet;
 
     #[test]
     fn disjunction_requirements_use_whole_clause_proof_before_selecting_alternatives() {
-        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
         let promised = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(input(2))));
         let extra = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(input(1))));
         let established = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![input(0), promised]);
@@ -295,8 +295,8 @@ mod tests {
 
     #[test]
     fn failed_conjunction_reports_the_unproven_leaf() {
-        let first = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-        let second = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+        let first = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
+        let second = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
         let known = BTreeSet::from([(first.clone(), true)]);
 
         let condition = ExecutionCondition::operation(BoundOperator::LogicalAnd,
@@ -308,8 +308,8 @@ mod tests {
 
     #[test]
     fn failed_disjunction_retains_all_alternatives() {
-        let first = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-        let second = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+        let first = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
+        let second = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
         let condition = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![first, second]);
 
         assert_eq!(prove_requirement(&condition, &BTreeSet::new(), &mut |_| false,

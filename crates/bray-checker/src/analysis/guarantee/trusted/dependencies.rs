@@ -11,7 +11,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     pub(super) fn result_guarantee_owners(
         &self,
         (invocation, references): (BoundExecutionSite, &[BoundCallReference]),
-        entry: &BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
+        entry: &BTreeMap<crate::ValueName, ExecutionCondition>,
         guarantee: &ExecutionCondition,
         owning: bool,
         owners: &BTreeMap<bray_bound_tree::BoundExecutionSite, GuaranteeSource>,
@@ -221,7 +221,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         expression: bray_bound_tree::BoundExpressionId,
         call: &bray_bound_tree::SelectedCall,
         references: &[BoundCallReference],
-        arguments: &BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
+        arguments: &BTreeMap<crate::ValueName, ExecutionCondition>,
     ) {
         let mut known = false;
         let mut unknown = false;
@@ -280,7 +280,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     pub(super) fn input_guarantee_addresses(
         &self,
         origins: (BoundExecutionSite, &[BoundCallReference]),
-        entry: &BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
+        entry: &BTreeMap<crate::ValueName, ExecutionCondition>,
         guarantee: &ExecutionCondition,
         sources: &BTreeMap<bray_bound_tree::BoundExecutionSite, GuaranteeSource>,
         subjects: &[TrustedAddressSubject],
@@ -294,7 +294,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 && address.subject.inputs().iter().any(|input| {
                     matches!(
                         input.root,
-                        crate::execution_guarantees::ExecutionInput::Argument(_)
+                        crate::execution_guarantees::ValueOrigin::Argument(_)
                     )
                 })
         }) {
@@ -357,7 +357,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         &self,
         origins: (BoundExecutionSite, &[BoundCallReference]),
         state: &mut super::super::state::ExecutionState,
-        arguments: &BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
+        arguments: &BTreeMap<crate::ValueName, ExecutionCondition>,
         subjects: &[TrustedAddressSubject],
         sources: &BTreeMap<bray_bound_tree::BoundExecutionSite, GuaranteeSource>,
         instantiate: &impl Fn(&ExecutionCondition) -> ExecutionCondition,
@@ -368,7 +368,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 && address.subject.inputs().iter().any(|input| {
                     matches!(
                         input.root,
-                        crate::execution_guarantees::ExecutionInput::Argument(_)
+                        crate::execution_guarantees::ValueOrigin::Argument(_)
                     )
                 })
         }) {
@@ -454,7 +454,7 @@ fn reference_subject(
     let root = if subject.subject_root() == bray_symbols::DependencySubjectRoot::Result {
         ExecutionCondition::result()
     } else {
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ExecutionPlace::argument(
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::argument(
             call.input_ordinal(subject.subject_root())
                 .expect("checked reference has its formal input"),
         )))
@@ -469,7 +469,7 @@ fn reference_subject(
 
 /// Checked entry paths observe the original input, independently of final mutable contents.
 fn entry_subject(
-    arguments: &BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
+    arguments: &BTreeMap<crate::ValueName, ExecutionCondition>,
     subject: &ExecutionCondition,
 ) -> ExecutionCondition {
     subject.substitute(

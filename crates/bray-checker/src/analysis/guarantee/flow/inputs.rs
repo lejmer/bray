@@ -5,7 +5,7 @@ use bray_symbols::SymbolOrdinal;
 
 use super::super::state::ExecutionState;
 use super::model::ExecutionFlowDomain;
-use crate::{CheckerRequestContext, ExecutionCallEvidence, ExecutionCondition, ExecutionPlace};
+use crate::{CheckerRequestContext, ExecutionCallEvidence, ExecutionCondition, ExecutionPlace, ValueName};
 
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     /// The checked protected read selects the reached payload of its evaluated wrapper.
@@ -28,7 +28,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             )
         })?;
 
-        let wrapper = ExecutionPlace::argument(SymbolOrdinal::new(0))
+        let wrapper = ValueName::argument(SymbolOrdinal::new(0))
             .value_in(&entry.arguments)
             .expect("protected extraction retains its evaluated storage");
 
@@ -89,7 +89,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 |place| {
                     ExecutionCondition::post_state(
                         bray_bound_tree::StorageMutation::Operation(invocation),
-                        ExecutionCondition::new(crate::ExecutionConditionKind::Input(place)),
+                        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place))),
                     )
                 },
             ),
@@ -216,7 +216,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             memory,
             Some(bray_bound_tree::CheckedMemoryOperationKind::UninitFrom { .. })
         ) {
-            let payload = ExecutionPlace::argument(SymbolOrdinal::new(0))
+            let payload = ValueName::argument(SymbolOrdinal::new(0))
                 .value_in(&entry.arguments)
                 .expect("initialized storage retains its evaluated payload");
 
@@ -241,7 +241,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             && crate::representation::type_representation(self.request, *value)
                 .is_some_and(|role| role.integer_representation().is_some())
         {
-            let expected = ExecutionPlace::argument(SymbolOrdinal::new(1))
+            let expected = ValueName::argument(SymbolOrdinal::new(1))
                 .value_in(&entry.arguments)
                 .expect("checked compare-exchange retains its evaluated expected value");
 
@@ -286,7 +286,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .is_some()
             && let Some((minimum, maximum)) = self.integer_type_range(target)
         {
-            let argument = ExecutionPlace::argument(SymbolOrdinal::new(0))
+            let argument = ValueName::argument(SymbolOrdinal::new(0))
                 .value_in(&entry.arguments)
                 .expect("integer truncation retains its evaluated source");
 
@@ -312,7 +312,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             |_| {
                 (0..count)
                     .map(|ordinal| {
-                        ExecutionPlace::argument(SymbolOrdinal::new(
+                        ValueName::argument(SymbolOrdinal::new(
                             u32::try_from(ordinal).expect("input ordinal fits"),
                         ))
                         .value_in(&entry.arguments)
@@ -415,7 +415,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         expression: BoundExpressionId,
         selection: &SemanticSelection,
         before: Option<SymbolOrdinal>,
-    ) -> BTreeMap<ExecutionPlace, ExecutionCondition> {
+    ) -> BTreeMap<ValueName, ExecutionCondition> {
         let mut arguments = BTreeMap::new();
 
         for input in selection.inputs() {
@@ -439,7 +439,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 arguments.insert(reference.into(), value.clone());
             }
 
-            arguments.insert(ExecutionPlace::argument(ordinal), value);
+            arguments.insert(ValueName::argument(ordinal), value);
         }
 
         arguments
@@ -502,17 +502,17 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     pub(in crate::analysis::guarantee) fn input_ordinals(
         &self,
         selection: &SemanticSelection,
-    ) -> BTreeMap<ExecutionPlace, SymbolOrdinal> {
+    ) -> BTreeMap<ValueName, SymbolOrdinal> {
         selection
             .inputs()
             .filter_map(|input| {
-                let place = ExecutionPlace::from(input.reference()?);
+                let name = ValueName::from(input.reference()?);
 
                 let ordinal = selection
                     .input_ordinal(input.root())
                     .expect("checked input retains its ordinal");
 
-                Some((place, ordinal))
+                Some((name, ordinal))
             })
             .collect()
     }
@@ -552,7 +552,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let identity = ExecutionCondition::post_state(
                 bray_bound_tree::StorageMutation::Operation(invocation),
-                ExecutionCondition::new(crate::ExecutionConditionKind::Input(place)),
+                ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place))),
             );
 
             let value = self
@@ -562,7 +562,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     self.copied_access_value(identity.clone(), value, plan)
                 });
 
-            BTreeMap::from([(ExecutionPlace::argument(SymbolOrdinal::new(0)), value)])
+            BTreeMap::from([(ValueName::argument(SymbolOrdinal::new(0)), value)])
         } else {
             BTreeMap::new()
         };
@@ -630,7 +630,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             // The guarded call completion supplies the default's produced value.
             ExecutionCondition::unknown()
         } else {
-            let value = ExecutionPlace::argument(SymbolOrdinal::new(0))
+            let value = ValueName::argument(SymbolOrdinal::new(0))
                 .value_in(&entry.arguments)
                 .expect("source input entry retains its captured value");
 
@@ -657,7 +657,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let value = if value == ExecutionCondition::unknown() {
             ExecutionCondition::post_state(
                 bray_bound_tree::StorageMutation::Operation(invocation),
-                ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone())),
+                ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place))),
             )
         } else {
             value

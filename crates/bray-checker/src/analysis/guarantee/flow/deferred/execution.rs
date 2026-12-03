@@ -7,7 +7,7 @@ use crate::analysis::guarantee::{deferred, state::ExecutionState};
 use crate::execution_guarantees::{
     ExecutionDeferredInvocation, ExecutionFailureRow, ExecutionOutput,
 };
-use crate::{CheckerRequestContext, ExecutionCondition, ExecutionPlace};
+use crate::{CheckerRequestContext, ExecutionCondition, ExecutionPlace, ValueName};
 
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     pub(in crate::analysis) fn deferred_behavior(
@@ -94,7 +94,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             trusted_assumptions: state.call_trusted_assumptions([value.clone()]),
             assumptions: state.assumptions.clone(),
             arguments: [(
-                ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0)),
+                ValueName::argument(bray_symbols::SymbolOrdinal::new(0)),
                 value,
             )]
             .into(),
@@ -259,7 +259,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let frame = entry
             .arguments
-            .get(&ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(
+            .get(&ValueName::argument(bray_symbols::SymbolOrdinal::new(
                 0,
             )))?
             .deferred_value()?;
@@ -549,7 +549,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     let value = producer
                         .entry
                         .arguments
-                        .get(&ExecutionPlace::argument(capture.input))?;
+                        .get(&ValueName::argument(capture.input))?;
 
                     let target = value.inline_captured_storage()?.known_address()?;
 

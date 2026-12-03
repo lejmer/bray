@@ -239,14 +239,14 @@ impl ExecutionCondition {
                     path.push(*component);
                     value = parent;
                 }
-                crate::ExecutionConditionKind::Input(place) => {
+                crate::ExecutionConditionKind::Input(name) => {
                     path.reverse();
 
-                    let mut full_path = place.projections.to_vec();
+                    let mut full_path = name.projections.to_vec();
 
                     full_path.extend(path);
 
-                    let mut root = place.clone();
+                    let mut root = name.clone();
 
                     root.projections = std::sync::Arc::new([]);
 
@@ -309,13 +309,13 @@ impl ExecutionCondition {
     }
 
     /// Returns the exact input places observed by this checked condition.
-    pub fn inputs(&self) -> Vec<&crate::execution_guarantees::ExecutionPlace> {
+    pub fn inputs(&self) -> Vec<&crate::ValueName> {
         let mut pending = vec![self];
         let mut inputs = Vec::new();
 
         while let Some(condition) = pending.pop() {
             match condition.kind() {
-                crate::ExecutionConditionKind::Input(place) => inputs.push(place),
+                crate::ExecutionConditionKind::Input(name) => inputs.push(name),
                 crate::ExecutionConditionKind::Operation(_, operands)
                 | crate::ExecutionConditionKind::StorageValue(_, operands)
                 | crate::ExecutionConditionKind::Predicate(_, _, operands)
@@ -394,7 +394,7 @@ impl ExecutionCondition {
         let captures = match self.kind() {
             crate::ExecutionConditionKind::DeferredValue { frame, .. } => Some(frame.producers.values()
                 .flat_map(|producer| producer.entry.owned_inputs.iter().filter_map(|ordinal|
-                    producer.entry.arguments.get(&crate::ExecutionPlace::argument(*ordinal))))),
+                    producer.entry.arguments.get(&crate::ValueName::argument(*ordinal))))),
             _ => None,
         };
 

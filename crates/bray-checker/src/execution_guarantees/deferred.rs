@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use super::{ExecutionCallEvidence, ExecutionCondition, ExecutionInput, ExecutionObservationKind, ExecutionProof};
-use crate::{ExecutionConditionKind as Kind, ExecutionPlace};
+use super::{ExecutionCallEvidence, ExecutionCondition, ExecutionObservationKind, ExecutionProof};
+use crate::{ExecutionConditionKind as Kind, ValueName, ValueOrigin};
 use bray_bound_tree::StorageDeferredProducer;
 
 type Selection = BTreeSet<(ExecutionCondition, bool)>;
@@ -42,7 +42,7 @@ pub struct ExecutionDeferredValue {
 
 impl ExecutionDeferredValue {
     /// Retains captured inputs and their evidence under the reached frame owner.
-    pub(crate) fn rebase_inputs(self: &Arc<Self>, holder: ExecutionPlace, proof: Option<&ExecutionProof<'_>>) -> Arc<Self> {
+    pub(crate) fn rebase_inputs(self: &Arc<Self>, holder: ValueName, proof: Option<&ExecutionProof<'_>>) -> Arc<Self> {
         let holder = Arc::new(holder);
         let mut updated = Arc::clone(self);
 
@@ -126,7 +126,7 @@ impl ExecutionDeferredValue {
 }
 
 fn rebased_frame_entry(
-    entry: &ExecutionCallEvidence, holder: &Arc<ExecutionPlace>, proof: Option<&ExecutionProof<'_>>,
+    entry: &ExecutionCallEvidence, holder: &Arc<ValueName>, proof: Option<&ExecutionProof<'_>>,
 ) -> Option<ExecutionCallEvidence> {
     let mut nested_copies = BTreeMap::new();
     let owners = frame_input_identities(entry, holder, &mut nested_copies, proof.is_some());
@@ -156,7 +156,7 @@ fn rebased_frame_entry(
 }
 
 fn frame_input_identities(
-    entry: &ExecutionCallEvidence, holder: &Arc<ExecutionPlace>,
+    entry: &ExecutionCallEvidence, holder: &Arc<ValueName>,
     copies: &mut BTreeMap<ExecutionCondition, ExecutionCondition>, reached: bool,
 ) -> BTreeMap<ExecutionCondition, ExecutionCondition> {
     let mut owners = BTreeMap::new();
@@ -177,9 +177,9 @@ fn frame_input_identities(
 }
 
 fn bind_frame_input_scope<'a>(
-    entry: &'a ExecutionCallEvidence, holder: &Arc<ExecutionPlace>,
+    entry: &'a ExecutionCallEvidence, holder: &Arc<ValueName>,
     owners: &mut BTreeMap<ExecutionCondition, ExecutionCondition>,
-    scopes: &mut Vec<(&'a ExecutionCallEvidence, Arc<ExecutionPlace>)>,
+    scopes: &mut Vec<(&'a ExecutionCallEvidence, Arc<ValueName>)>,
 ) {
     let mut bind_owner = |source, reached| {
         owners.entry(source).and_modify(|prior| {
@@ -202,7 +202,7 @@ fn bind_frame_input_scope<'a>(
     }
 
     for argument in entry.owned_inputs.iter().copied() {
-        let Some(value) = entry.arguments.get(&ExecutionPlace::argument(argument)) else { continue; };
+        let Some(value) = entry.arguments.get(&ValueName::argument(argument)) else { continue; };
 
         let mut pending = vec![value];
         let mut visited = std::collections::HashSet::new();
@@ -231,7 +231,7 @@ fn bind_frame_input_scope<'a>(
                 let nested = frame_input_place(holder, argument,
                     source.clone().unwrap_or_else(|| Arc::new(owner.clone())));
 
-                let nested = Arc::new(path.into_iter().fold(nested, ExecutionPlace::component));
+                let nested = Arc::new(path.into_iter().fold(nested, ValueName::component));
 
                 scopes.extend(frame.producers.values().map(|producer| (producer.entry.as_ref(), Arc::clone(&nested))));
             }
@@ -243,7 +243,7 @@ fn bind_frame_input_scope<'a>(
     }
 }
 
-fn frame_input_copies(entry: &ExecutionCallEvidence, holder: &Arc<ExecutionPlace>, reached: bool) -> BTreeMap<ExecutionCondition, ExecutionCondition> {
+fn frame_input_copies(entry: &ExecutionCallEvidence, holder: &Arc<ValueName>, reached: bool) -> BTreeMap<ExecutionCondition, ExecutionCondition> {
     let mut copies = BTreeMap::new();
 
     for (argument, value) in entry.positional_arguments().filter(|(_, value)| !value.is_reference()) {
@@ -265,20 +265,20 @@ fn frame_input_copies(entry: &ExecutionCallEvidence, holder: &Arc<ExecutionPlace
     copies
 }
 
-fn frame_input(holder: &Arc<ExecutionPlace>, argument: bray_symbols::SymbolOrdinal, source: Arc<ExecutionCondition>) -> ExecutionCondition {
+fn frame_input(holder: &Arc<ValueName>, argument: bray_symbols::SymbolOrdinal, source: Arc<ExecutionCondition>) -> ExecutionCondition {
     ExecutionCondition::new(Kind::Input(frame_input_place(holder, argument, source)))
 }
 
-fn frame_input_place(holder: &Arc<ExecutionPlace>, argument: bray_symbols::SymbolOrdinal, source: Arc<ExecutionCondition>) -> ExecutionPlace {
-    ExecutionPlace {
-        root: ExecutionInput::FrameInput { holder: Arc::clone(holder), argument, source },
+fn frame_input_place(holder: &Arc<ValueName>, argument: bray_symbols::SymbolOrdinal, source: Arc<ExecutionCondition>) -> ValueName {
+    ValueName {
+        root: ValueOrigin::FrameInput { holder: Arc::clone(holder), argument, source },
         projections: Arc::new([]),
     }
 }
 
 fn frame_input_source(value: &ExecutionCondition) -> Option<&Arc<ExecutionCondition>> {
     match value.kind() {
-        Kind::Input(ExecutionPlace { root: ExecutionInput::FrameInput { source, .. }, .. }) => Some(source),
+        Kind::Input(ValueName { root: ValueOrigin::FrameInput { source, .. }, .. }) => Some(source),
         _ => None,
     }
 }

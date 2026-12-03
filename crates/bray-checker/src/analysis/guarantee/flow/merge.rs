@@ -480,7 +480,7 @@ fn predecessor_slots<'a>(
     }).collect()
 }
 
-type JoinedRoots = Option<std::collections::BTreeSet<crate::execution_guarantees::ExecutionInput>>;
+type JoinedRoots = Option<std::collections::BTreeSet<crate::PlaceRoot>>;
 
 /// The storage roots whose places a join assembles and whose observations it
 /// collects for conditional facts. None selects every root.
@@ -1159,14 +1159,14 @@ mod tests {
 
     #[test]
     fn joined_ordinary_facts_read_each_predecessor_snapshot_once() {
-        use bray_symbols::SymbolOrdinal;
+        
         use crate::ExecutionPlace;
         use crate::ExecutionConditionKind::Input;
 
-        let place = |ordinal| ExecutionPlace::argument(SymbolOrdinal::new(ordinal));
+        let place = |ordinal| ExecutionPlace::slot(ordinal);
 
         let [joined, left_value, left_other, right_value, right_other] =
-            [2, 3, 4, 5, 6].map(|ordinal| ExecutionCondition::new(Input(place(ordinal))));
+            [2, 3, 4, 5, 6].map(|ordinal| ExecutionCondition::new(Input(crate::ValueName::initial(&place(ordinal)))));
 
         let predecessor = |first: &ExecutionCondition, second: &ExecutionCondition, holds| {
             let mut state = ExecutionState::default();
@@ -1201,11 +1201,11 @@ mod tests {
     #[test]
     fn terminal_snapshots_do_not_rename_joined_conditions() {
         use bray_bound_tree::BoundOperator;
-        use bray_symbols::{ConstantValueData, ConstantValueKind, IntegerConstant, SymbolOrdinal};
+        use bray_symbols::{ConstantValueData, ConstantValueKind, IntegerConstant};
         use crate::ExecutionPlace;
         use crate::ExecutionConditionKind::{Input, Literal, Operation};
 
-        let place = |ordinal| ExecutionPlace::argument(SymbolOrdinal::new(ordinal));
+        let place = |ordinal| ExecutionPlace::slot(ordinal);
 
         let integer = |value| {
             ExecutionCondition::new(Literal(std::sync::Arc::new(ConstantValueData::new(
@@ -1214,7 +1214,7 @@ mod tests {
             ))))
         };
 
-        let counter = ExecutionCondition::new(Input(place(1)));
+        let counter = ExecutionCondition::new(Input(crate::ValueName::initial(&place(1))));
 
         let equals = |value| ExecutionCondition::new(Operation(
             BoundOperator::Equal,
@@ -1254,15 +1254,15 @@ mod tests {
 
     #[test]
     fn a_join_reports_changed_current_storage_before_it_stabilizes() {
-        use bray_symbols::SymbolOrdinal;
+        
         use crate::ExecutionPlace;
         use crate::ExecutionConditionKind::Input;
 
-        let place = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let place = ExecutionPlace::slot(0);
 
         let predecessor = |ordinal| {
             let mut state = ExecutionState::default();
-            let identity = ExecutionCondition::new(Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+            let identity = ExecutionCondition::new(Input(crate::ValueName::slot(ordinal)));
             let value = ExecutionCondition::opaque_scalar(identity);
 
             state.owned_results.insert(value.clone(), Default::default());
@@ -1294,7 +1294,7 @@ mod tests {
         let mut storage = StoragePlanBuilder::new(unit_id, unit.key().kind());
         let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidRead");
         let substitution = crate::test_support::empty_substitution(symbol.into());
-        let place = crate::ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let place = crate::ExecutionPlace::slot(0);
         let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
 
         let claim = |value: &ExecutionCondition| {
@@ -1340,10 +1340,10 @@ mod tests {
     #[test]
     fn absent_slots_cannot_erase_a_transferred_values_owner_layout() {
         use super::super::super::current::{CurrentValue, ValueAvailability};
-        use bray_symbols::{DependencyOwnedResult, DependencyOwnedTransfer, DependencyValuePreservation, SymbolOrdinal};
+        use bray_symbols::{DependencyOwnedResult, DependencyOwnedTransfer, DependencyValuePreservation};
 
-        let place = crate::ExecutionPlace::argument(SymbolOrdinal::new(1));
-        let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ExecutionPlace::argument(SymbolOrdinal::new(0))));
+        let place = crate::ExecutionPlace::slot(1);
+        let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(0)));
 
         let layout = DependencyOwnedResult::Transfer(DependencyOwnedTransfer::new(value.clone(), [])
             .with_preservation(DependencyValuePreservation::all()));
@@ -1376,8 +1376,8 @@ mod tests {
         use bray_symbols::SymbolOrdinal;
         use std::sync::Arc;
 
-        let place = crate::ExecutionPlace::argument(SymbolOrdinal::new(2));
-        let origin = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ExecutionPlace::argument(SymbolOrdinal::new(0))));
+        let place = crate::ExecutionPlace::slot(2);
+        let origin = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(0)));
         let marker = StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let updated = StorageProjection::TupleElement(SymbolOrdinal::new(1));
 
@@ -1538,7 +1538,7 @@ mod tests {
     fn ordinary_branch_constraints_compose_without_reviving_forgotten_paths() {
         use bray_bound_tree::BoundOperator;
 
-        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(ordinal))));
+        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
         let first = input(0);
         let second = input(1);
         let rejected = ExecutionCondition::operation(BoundOperator::LogicalAnd, vec![first.clone(), second.clone()]);
@@ -1564,7 +1564,7 @@ mod tests {
 
     #[test]
     fn unchanged_scalar_observations_do_not_follow_an_overwritten_copy() {
-        let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(id))));
+        let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(id)));
         let field = |id| bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(id));
         let scalar = ExecutionCondition::scalar_observation(input(1), input(2));
         let source = ExecutionCondition::constructed(input(0), [(field(0), scalar.clone()), (field(1), input(2))].into());
@@ -1583,8 +1583,8 @@ mod tests {
 
     #[test]
     fn retired_snapshots_cannot_rename_live_loan_data() {
-        let place = crate::ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0));
-        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(1))));
+        let place = crate::ExecutionPlace::slot(0);
+        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(1)));
         let source = owner.clone().borrowed();
         let field = bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0));
 
@@ -1616,7 +1616,7 @@ mod tests {
         let field = bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0));
         let marker = source.clone().project(field).project(field).project(field);
 
-        let data = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(9))))
+        let data = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(9)))
             .with_component(&[bray_symbols::ConstantProjectionKind::TupleElement(bray_symbols::SymbolOrdinal::new(0)); 3], marker.clone(), None);
 
         let joined = ExecutionCondition::owned_value(source.clone(), data);
@@ -1635,8 +1635,8 @@ mod tests {
         use bray_symbols::SymbolOrdinal;
         use crate::ExecutionPlace;
 
-        let place = ExecutionPlace::argument(SymbolOrdinal::new(0));
-        let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone()));
+        let place = ExecutionPlace::slot(0);
+        let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place)));
         let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let nested = StorageProjection::TupleElement(SymbolOrdinal::new(1));
         let child = root.clone().project(field);

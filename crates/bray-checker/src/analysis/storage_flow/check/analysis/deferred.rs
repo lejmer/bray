@@ -317,7 +317,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             }
 
             let (effects, rows) = if self.execution.is_task_observation(source.clone()) {
-                let effects = crate::ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0)).value_in(&candidate.entry.arguments).and_then(|task| {
+                let effects = crate::ValueName::argument(bray_symbols::SymbolOrdinal::new(0)).value_in(&candidate.entry.arguments).and_then(|task| {
                     let task = task.deferred_value()?;
 
                     super::effects::task_effects(task.effects(&proof), task.cleanup_effects(false, &proof)?)

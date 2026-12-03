@@ -66,7 +66,7 @@ pub(crate) fn expression_condition(
         return current
             .get_value(&place)
             .cloned()
-            .unwrap_or_else(|| ExecutionCondition::new(crate::ExecutionConditionKind::Input(place)));
+            .unwrap_or_else(|| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place))));
     }
 
     if let Some(condition) = selected_condition(

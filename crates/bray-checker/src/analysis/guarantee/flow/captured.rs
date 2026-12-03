@@ -6,7 +6,7 @@ use bray_symbols::CapturedValueTemplate as Value;
 
 use super::super::state::ExecutionState;
 use super::model::ExecutionFlowDomain;
-use crate::{CheckerRequestContext, ExecutionCondition, ExecutionPlace};
+use crate::{CheckerRequestContext, ExecutionCondition, ExecutionPlace, ValueName};
 
 pub(in crate::analysis) type ResolveWrite<'a> =
     dyn Fn(&StorageCapturedValue, &StorageReferencePath) -> Option<Vec<StorageMutationTarget>> + 'a;
@@ -343,7 +343,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         transition: &bray_bound_tree::StorageValueTransition,
     ) -> std::collections::BTreeMap<StorageValueDestination, ExecutionCondition> {
         let ordinal = bray_symbols::SymbolOrdinal::new(0);
-        let place = ExecutionPlace::argument(ordinal);
+        let place = ValueName::argument(ordinal);
 
         let Some(receiver) = place.value_in(&entry.arguments) else {
             return Default::default();
@@ -372,8 +372,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             StorageValueInput::Term(term) => entry
                 .formal_condition(self.request.semantic_values(), *term)
                 .substitute(
-                    &|place| {
-                        place
+                    &|name| {
+                        name
                             .value_in(&arguments)
                             .unwrap_or_else(ExecutionCondition::unknown)
                     },
@@ -729,7 +729,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .and_then(|expression| self.semantics.selections().expression(expression));
 
         for capture in captures {
-            let input = ExecutionPlace::argument(capture.input);
+            let input = ValueName::argument(capture.input);
 
             let Some(mut value) = input.value_in(&entry.arguments) else {
                 continue;
@@ -799,7 +799,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             };
 
             if let Some(named) = named
-                && let Some(alias) = entry.arguments.get_mut(&ExecutionPlace::from(named))
+                && let Some(alias) = entry.arguments.get_mut(&ValueName::from(named))
             {
                 *alias = value.clone();
             }
@@ -1094,7 +1094,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let term = |term| entry.bind_condition(&decode(term), &producer);
 
         let input = |input: &StorageValueInput| match input {
-            StorageValueInput::Argument(ordinal) => ExecutionPlace::argument(*ordinal)
+            StorageValueInput::Argument(ordinal) => ValueName::argument(*ordinal)
                 .value_in(&entry.arguments)
                 .unwrap_or_else(ExecutionCondition::unknown),
             StorageValueInput::Term(source) => term(*source),
@@ -1248,7 +1248,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 let contents = ExecutionCondition::post_state(
                     mutation,
-                    ExecutionCondition::new(crate::ExecutionConditionKind::Input(place)),
+                    ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place))),
                 );
 
                 value.copied_value().clone().with_producer(contents)
@@ -1451,7 +1451,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             Value::Input(source) => input(source),
             Value::Static(selection) => {
                 ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-                    ExecutionPlace::static_instance(selection.clone()),
+                    ValueName::initial(&ExecutionPlace::static_instance(selection.clone())),
                 ))
             }
             Value::Data(source) => {
@@ -1493,7 +1493,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                             );
 
                             (
-                                ExecutionPlace::argument(ordinal),
+                                ValueName::argument(ordinal),
                                 self.bind_captured_value(
                                     state,
                                     entry,

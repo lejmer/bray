@@ -398,7 +398,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         } else if let Some(result) = self.private_operator_result(expression) {
             // The checked result still has a scalar representation when its
             // arithmetic can wrap. It is distinct from the assignment's unit value.
-            let identity = ExecutionCondition::new(crate::ExecutionConditionKind::Input(result));
+            let identity = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&result)));
 
             let value = ExecutionCondition::post_state(
                 bray_bound_tree::StorageMutation::Operation(expression.into()), identity,

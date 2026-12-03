@@ -2,7 +2,7 @@ use super::model::ExecutionFlowDomain;
 
 use bray_bound_tree::{AnyBoundNodeId, BoundExpressionId};
 
-use crate::CheckerRequestContext;
+use crate::{CheckerRequestContext, ValueName};
 use crate::execution_guarantees::{ExecutionCondition, expression_condition};
 
 use super::super::state::ExecutionState;
@@ -355,14 +355,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 .flatten()
                 .map(|ty| self.request.semantic_values().unborrowed_type(ty))
                 .or_else(|| match place.root {
-                    crate::execution_guarantees::ExecutionInput::Storage(identity)
+                    crate::execution_guarantees::PlaceRoot::Storage(identity)
                         if place.projections.is_empty() =>
                     {
                         self.storage.storage_type(identity)
                     }
-                    crate::execution_guarantees::ExecutionInput::FrameInput { ref source, .. }
+                    crate::execution_guarantees::PlaceRoot::FrameInput { ref source, .. }
                         if place.projections.is_empty() => self.observation_type(source),
-                    crate::execution_guarantees::ExecutionInput::Pointee { ty, .. }
+                    crate::execution_guarantees::PlaceRoot::Pointee { ty, .. }
                         if place.projections.is_empty() => Some(ty),
                     _ => None,
                 }),
@@ -532,7 +532,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         };
 
         let Some(value) = state.entries.get(&expression.into()).and_then(|entry| {
-            crate::ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(1))
+            ValueName::argument(bray_symbols::SymbolOrdinal::new(1))
                 .value_in(&entry.arguments)
         }) else {
             return;
@@ -559,7 +559,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let entry = state.entries.get(&expression.into())?;
 
-        crate::ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0)).value_in(&entry.arguments)
+        ValueName::argument(bray_symbols::SymbolOrdinal::new(0)).value_in(&entry.arguments)
     }
 
     pub(in crate::analysis::guarantee) fn receiver_value(

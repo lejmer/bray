@@ -7,7 +7,7 @@ use super::super::id::AnalysisBlockId;
 use super::super::model::AnalysisEdge;
 use super::flow::{ExecutionFlow, ExecutionFlowDomain};
 use super::state::ExecutionState;
-use crate::{CheckerRequestContext, ExecutionCondition, ExecutionPlace};
+use crate::{CheckerRequestContext, ExecutionCondition, ExecutionPlace, ValueName};
 
 /// Proves progress from the established machine-value transitions at every reachable back edge.
 /// Exact symbolic machine arithmetic exists only where the owning numerical analysis proved no wrap.
@@ -36,7 +36,7 @@ pub(super) fn bounded_loop_ranks<C: CheckerRequestContext + ?Sized>(
 
                 if !flow
                     .domain
-                    .unsigned_value(&ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone())))
+                    .unsigned_value(&ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(place))))
                 {
                     return None;
                 }
@@ -194,7 +194,7 @@ pub(super) fn finite_step<C: CheckerRequestContext + ?Sized>(
                 .any(|input| input.contains(place))
         })
         .any(|place| {
-            let base = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone()));
+            let base = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(place)));
 
             if !flow.domain.unsigned_value(&base) {
                 return false;
@@ -317,10 +317,10 @@ pub(super) fn finite_step<C: CheckerRequestContext + ?Sized>(
             }
 
             // The next receiver must still be the original input, not a replacement cursor.
-            let base = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone()));
+            let base = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place)));
 
             if !admissions.iter().all(|evidence| {
-                ExecutionPlace::argument(input).value_in(&evidence.arguments).as_ref() == Some(&base)
+                ValueName::argument(input).value_in(&evidence.arguments).as_ref() == Some(&base)
             })
                 && !finite_prefix(flow, ranks, &exits, &path, *occurrence)
             {
@@ -343,7 +343,7 @@ pub(super) fn finite_step<C: CheckerRequestContext + ?Sized>(
 
                 let after = ExecutionCondition::post_state(
                     bray_bound_tree::StorageMutation::Operation(*occurrence),
-                    ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone())),
+                    ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place))),
                 );
 
                 present && place.value_in(&state.current).as_ref() == Some(&after)
@@ -587,7 +587,7 @@ fn finite_prefix<C: CheckerRequestContext + ?Sized>(
         .any(|(header, (phase, _))| {
             let ty = flow
                 .domain
-                .observation_type(&ExecutionCondition::new(crate::ExecutionConditionKind::Input(phase.clone())))
+                .observation_type(&ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(phase))))
                 .expect("bounded input rank retains its scalar type");
 
             let values = flow.domain.request.semantic_values();

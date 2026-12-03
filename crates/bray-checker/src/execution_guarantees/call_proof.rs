@@ -3,14 +3,14 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::{
-    ExecutionAssumptions, ExecutionCallEvidence, ExecutionCondition, ExecutionPlace,
+    ExecutionAssumptions, ExecutionCallEvidence, ExecutionCondition, ValueName,
     UnprovenExecutionCondition,
 };
 
 /// The reached logical inputs used to select an execution obligation.
 #[derive(Default)]
 pub struct ExecutionCallProof<'entry> {
-    arguments: Cow<'entry, BTreeMap<ExecutionPlace, ExecutionCondition>>,
+    arguments: Cow<'entry, BTreeMap<ValueName, ExecutionCondition>>,
     assumptions: Cow<'entry, ExecutionAssumptions>,
     trusted_assumptions: Cow<'entry, ExecutionAssumptions>,
     implementation_witnesses: &'entry [bray_symbols::ImplementationInstanceId],
@@ -127,7 +127,7 @@ impl<'entry> ExecutionCallProof<'entry> {
                                 .position(|reference| Some(*reference) == input.reference())?;
 
                             let mut argument =
-                                ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(
+                                ValueName::argument(bray_symbols::SymbolOrdinal::new(
                                     u32::try_from(ordinal)
                                         .expect("callable parameter ordinal fits"),
                                 ));
@@ -171,9 +171,9 @@ impl<'entry> ExecutionCallProof<'entry> {
 }
 
 pub(super) fn map_arguments<E>(
-    arguments: &BTreeMap<ExecutionPlace, ExecutionCondition>,
+    arguments: &BTreeMap<ValueName, ExecutionCondition>,
     map: &mut impl FnMut(&ExecutionCondition) -> Result<ExecutionCondition, E>,
-) -> Result<BTreeMap<ExecutionPlace, ExecutionCondition>, E> {
+) -> Result<BTreeMap<ValueName, ExecutionCondition>, E> {
     arguments.iter().map(|(place, value)| Ok((place.clone(), map(value)?))).collect()
 }
 

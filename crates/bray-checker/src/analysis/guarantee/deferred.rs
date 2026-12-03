@@ -67,7 +67,7 @@ mod tests {
     use super::{DeferredInvocation, DeferredValue};
     use crate::analysis::guarantee::state::ExecutionState;
     use crate::test_support::{error_type, expression_unit, push_expression};
-    use crate::{ExecutionCallEvidence, ExecutionCondition, ExecutionPlace};
+    use crate::{ExecutionCallEvidence, ExecutionCondition, ExecutionPlace, ValueName};
     use bray_bound_tree::{BoundErrorExpression, BoundExpression, BoundUnitId};
     use bray_symbols::SymbolOrdinal;
     use std::sync::Arc;
@@ -84,7 +84,7 @@ mod tests {
         });
 
         let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expressions[0]));
-        let place = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let place = ExecutionPlace::slot(0);
         let join = crate::ExecutionJoinSite::Block(BoundUnitId::new(92), 6);
         let source = ExecutionCondition::opaque_scalar(ExecutionCondition::new(crate::ExecutionConditionKind::Joined(join, place.clone())));
 
@@ -100,7 +100,7 @@ mod tests {
             producers: [(expressions[0].into(), DeferredInvocation { callee: None, transition: None,
                 entry: Arc::new(ExecutionCallEvidence {
                     outputs: Default::default(),
-                    arguments: [(place.clone(), captured.clone())].into(),
+                    arguments: [(ValueName::initial(&place), captured.clone())].into(),
                     assumptions: [(captured.clone(), true), (source.clone(), true)].into(),
                     pending_execution: true,
                     ..Default::default()
@@ -200,7 +200,7 @@ mod tests {
 
         let expression = source[0];
         let source: bray_bound_tree::StorageDeferredProducer = expression.into();
-        let argument = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let argument = ValueName::argument(SymbolOrdinal::new(0));
         let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(argument.clone()));
 
         let term = crate::test_support::semantic_values()
@@ -235,7 +235,7 @@ mod tests {
             })),
         );
 
-        let unrelated = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+        let unrelated = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
 
         state.join_values(&crate::execution_guarantees::ExecutionSubstitution::new(
             &[(unrelated, ExecutionCondition::boolean(true))].into(),

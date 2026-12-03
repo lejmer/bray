@@ -370,7 +370,7 @@ pub(crate) fn storage_borrow_identity(
             .filter(|value| value.ownership_identity().is_some() || value.is_reference()) {
             value.referent_owner_identity()
         } else {
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(root.clone()))
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&root)))
         }
     };
 
@@ -430,7 +430,7 @@ pub(super) fn borrowed_condition(
         if result {
             place.projections.iter().fold(ExecutionCondition::result(), |value, projection| value.component(*projection))
         } else {
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(place))
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place)))
         }
     })).unwrap_or_else(|| ExecutionCondition::new(crate::ExecutionConditionKind::Expression(operand)));
 

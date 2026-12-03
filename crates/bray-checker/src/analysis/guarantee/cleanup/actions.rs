@@ -15,7 +15,7 @@ use super::transition::{
 use crate::analysis::guarantee::{ExecutionFlowDomain, ExecutionState};
 use crate::analysis::model::{AnalysisOperation, AnalysisOperationKind};
 use crate::analysis::outcomes::CleanupProgress;
-use crate::{CheckerRequestContext, ExecutionCallEvidence, ExecutionPlace};
+use crate::{CheckerRequestContext, ExecutionCallEvidence, ExecutionPlace, ValueName};
 
 fn part_absent(
     access: StorageAccessId,
@@ -887,7 +887,7 @@ impl Lifecycle {
         // of this value, including when the receiver itself is a component.
         let value = value.unwrap_or_else(crate::ExecutionCondition::unknown);
 
-        let receiver = ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0));
+        let receiver = ValueName::argument(bray_symbols::SymbolOrdinal::new(0));
 
         let addresses = if self.contract.address_subjects.is_empty() {
             Default::default()
@@ -905,7 +905,7 @@ impl Lifecycle {
             .map(|kind| [(receiver_ordinal, kind)].into())
             .unwrap_or_default();
 
-        let input_ordinals = [(ExecutionPlace::from(self.receiver), receiver_ordinal)].into();
+        let input_ordinals = [(ValueName::from(self.receiver), receiver_ordinal)].into();
 
         let borrow_owners = borrowed
             .and_then(|_| place)
