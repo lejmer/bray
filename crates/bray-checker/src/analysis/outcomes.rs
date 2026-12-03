@@ -248,7 +248,8 @@ pub(super) enum OutcomeStep {
     Production(AnalysisEdgeId),
     NormalCall(BoundExecutionSite, usize),
     InvocationFailure(AnalysisEdgeId, usize),
-    CaughtPanic(BoundExpressionId),
+    /// Holds whether the catch caught a panic.
+    Catch(BoundExpressionId, bool),
     Frame(BoundExecutionSite, Option<StorageDeferredProducer>),
     TaskCompletion(BoundExecutionSite, bray_bound_tree::StorageTaskOutcome),
 }
@@ -275,12 +276,13 @@ pub(super) fn edge_path(
         return None;
     }
 
-    if let Some(AnalysisRefinement::CaughtResult { expression, outcome: AnalysisCaughtResult::Panicked }) = edge.refinement() {
+    if let Some(AnalysisRefinement::CaughtResult { expression, outcome }) = edge.refinement() {
+        // Both results of a catch need a step, because a loop leaves no path to tell them apart.
         // Code after a caught panic does not depend on which operation failed.
         let steps = path.map(|path| path.as_ref()).unwrap_or_default();
         let failure = steps.iter().position(|step| matches!(step, OutcomeStep::InvocationFailure(..))).unwrap_or(steps.len());
 
-        return Some(extend_path(Some(&Arc::from(&steps[..failure])), OutcomeStep::CaughtPanic(expression)));
+        return Some(extend_path(Some(&Arc::from(&steps[..failure])), OutcomeStep::Catch(expression, outcome == AnalysisCaughtResult::Panicked)));
     }
 
     if produces_result || matches!(edge.refinement(), Some(AnalysisRefinement::InvocationVariant(..))) {

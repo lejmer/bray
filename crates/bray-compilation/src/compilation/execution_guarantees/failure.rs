@@ -385,6 +385,10 @@ mod diagnostic_tests {
                 func last_digit(pos value: u32) -> u32
                     ensures(result < 10)
                 {{
+                    let mut index: u32 = 0;
+
+                    while index < 3 {{ index += 1; }}
+
                     let caught = catch value % 10;
 
                     match consume caught
