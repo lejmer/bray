@@ -51,6 +51,23 @@ Validation checks the provisioned toolchain. `host` prints the supported Rust ho
 manifest. Provisioning installs the executable's pinned distribution and native instrumentation into the selected
 checkout. Rebuild the provisioning executable after changing its pinned distribution or native sources.
 
+## Missing `LLVM-C.dll` on Windows
+
+On Windows, the compiler loads LLVM from `LLVM-C.dll`. If a program exits with `STATUS_DLL_NOT_FOUND` (`0xc0000135`),
+Windows could not find that file.
+
+`cargo check` and `cargo clippy` fail this way when they run the `bray-runtime` build script. `cargo build` and
+`cargo test` do not, because they add the folder that contains the DLL to `PATH`. A test executable that you start
+without Cargo can also fail.
+
+Add LLVM to `PATH` in the current PowerShell session, from the repository root:
+
+```powershell
+$env:PATH = "$PWD\target\toolchains\llvm\active\bin;$env:PATH"
+```
+
+If you use a separately managed LLVM installation, add its `bin` folder instead.
+
 ## Rust toolchain
 
 `rust-toolchain.toml` pins the Rust release for local builds and CI. Its bundled LLVM major version must match the
