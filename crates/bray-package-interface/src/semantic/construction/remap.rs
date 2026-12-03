@@ -3,14 +3,11 @@ use std::sync::Arc;
 use bray_symbols::SemanticValue;
 
 use super::super::model::{
-    InterfaceDeclarationTemplate, InterfaceSemanticRecordKind, InterfaceSemantics, Renumber, RenumberIds,
+    InterfaceDeclarationTemplate, InterfaceSemanticRecordKind, InterfaceSemantics, Renumber,
+    RenumberIds,
 };
-use super::model::{
-    InterfaceSemanticCommitError, InterfaceSemanticIdRemap, InterfaceSemanticTableKind,
-};
-use super::template::{
-    offset, offset_support_entity, remap_checked_template, remap_support_entity,
-};
+use super::model::{InterfaceSemanticCommitError, InterfaceSemanticIdRemap, InterfaceSemanticTableKind};
+use super::template::{offset, offset_support_entity, remap_checked_template, remap_support_entity};
 use crate::InterfaceSymbolReference;
 
 pub(super) fn commit_fragment(
@@ -196,14 +193,17 @@ mod tests {
     use std::sync::Arc;
 
     use super::super::super::model::{
-        InterfaceDeclaredType, InterfaceSemanticRecordKind, InterfaceSemantics,
-        InterfaceSourceProvenance, InterfaceType, InterfaceTypeId,
+        InterfaceCallableContract, InterfaceConstantTerm, InterfaceConstantTermId,
+        InterfaceDeclaredType, InterfaceDependencyContract, InterfaceDependencyContractId,
+        InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSourceProvenance, InterfaceType,
+        InterfaceTypeId,
     };
     use super::super::commit::commit_interface_semantic_fragments;
-    use super::{
-        InterfaceSemanticCommitError, InterfaceSemanticIdRemap, InterfaceSemanticTableKind,
+    use super::{InterfaceSemanticCommitError, InterfaceSemanticIdRemap, InterfaceSemanticTableKind};
+    use bray_symbols::{
+        CallableContractClause, CallableContractClauseKind, CallableContractSet, CallablePhaseBehavior,
+        InterfaceSymbolId, PredicateDomain, PredicateSemanticSummary, SymbolOrdinal,
     };
-    use bray_symbols::InterfaceSymbolId;
 
     use crate::InterfaceSymbolReference;
 
@@ -237,6 +237,72 @@ mod tests {
                 .declared_types()
                 .iter()
                 .all(|declaration| declaration.ty() == InterfaceTypeId::new(0))
+        );
+    }
+
+    #[test]
+    fn renumbered_predicate_sets_follow_the_package_order() {
+        let empty_tuple = InterfaceConstantTerm::Tuple(Arc::new([]));
+        let empty_array = InterfaceConstantTerm::Array(Arc::new([]));
+        let dependency = InterfaceDependencyContractId::new(0);
+
+        let predicates = [0, 1].map(|term| {
+            PredicateSemanticSummary::new(dependency)
+                .with_condition(Some(InterfaceConstantTermId::new(term)), PredicateDomain::Value)
+        });
+
+        let clauses = predicates.iter().zip(0..).map(|(predicate, ordinal)| {
+            CallableContractClause::new(
+                SymbolOrdinal::new(ordinal),
+                CallableContractClauseKind::Requires,
+                *predicate,
+            )
+        });
+
+        let base = InterfaceSemantics::new().with_values(
+                [InterfaceDependencyContract::new([])],
+                [],
+                [],
+                [empty_tuple.clone(), empty_array.clone()],
+            );
+
+        let fragment = InterfaceSemantics::new()
+            .with_values(
+                [InterfaceDependencyContract::new([])],
+                [],
+                [],
+                [empty_array, empty_tuple],
+            )
+            .with_contracts(
+                [],
+                [InterfaceCallableContract::new(
+                    InterfaceSymbolReference::Local(InterfaceSymbolId::new(1)),
+                    CallableContractSet::new(
+                        clauses,
+                        CallablePhaseBehavior::empty(dependency),
+                        None,
+                    ),
+                )],
+            );
+
+        // The package lists the two terms in the opposite order.
+        let remap = InterfaceSemanticIdRemap::new().with_values(
+            [dependency],
+            [],
+            [],
+            [InterfaceConstantTermId::new(1), InterfaceConstantTermId::new(0)],
+        );
+
+        let semantics = commit_interface_semantic_fragments(base, [(fragment, remap)])
+            .unwrap_or_else(|error| panic!("fragment must commit: {error:?}"));
+
+        assert_eq!(
+            semantics.callable_contracts()[0]
+                .contract()
+                .phase_behaviors()
+                .invocation()
+                .predicate_requirements(),
+            predicates
         );
     }
 

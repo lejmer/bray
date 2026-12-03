@@ -55,6 +55,7 @@ fn family_field(family: Option<SemanticFamily>, fallback: InterfaceValidationFie
     match family {
         Some(SemanticFamily::Dependency) => InterfaceValidationField::Dependency,
         Some(SemanticFamily::Constant) => InterfaceValidationField::Constant,
+        Some(SemanticFamily::Declaration) => InterfaceValidationField::Declaration,
         None => fallback,
     }
 }
@@ -553,8 +554,8 @@ mod tests {
     fn every_contract_variant_keeps_its_wire_tag() {
         use bray_symbols::{
             CallableContractClauseKind, CallableContractClauseValue, CallableExecutionObligation,
-            CallableExecutionOrigin, CallableExecutionTarget, CheckedConstraintKind, CurrentRunCancellation,
-            ExecutionProperty, PredicateDomain, PredicateSemanticSummary,
+            CallableExecutionOrigin, CallableExecutionTarget, CheckedConstraintKind,
+            CurrentRunCancellation, ExecutionProperty, PredicateDomain, PredicateSemanticSummary,
         };
 
         type Obligation = CallableExecutionObligation<SymbolOrdinal>;
@@ -676,8 +677,8 @@ mod tests {
     fn every_outcome_variant_keeps_its_wire_tag() {
         use bray_symbols::{
             CapturedValueOperation, CapturedValueTemplate, DependencyBorrowRelation, DependencyFailureKind,
-            DependencyMutationKind, DependencyOwnedResult, DependencyOwnedTransfer, DependencyReferenceKind,
-            DependencyReferenceProvenance,
+            DependencyMutationKind, DependencyOwnedResult, DependencyOwnedTransfer,
+            DependencyReferenceKind, DependencyReferenceProvenance,
         };
 
         type Template = <CapturedValueTemplate as bray_symbols::SemanticValue<bray_symbols::SymbolIds>>::Mapped<InterfaceIds>;

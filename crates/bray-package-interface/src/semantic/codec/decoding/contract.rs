@@ -2,9 +2,7 @@ use super::common::validate_record_count;
 use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error, read_symbol_reference};
 use crate::semantic::codec::record::RecordTable;
 use crate::semantic::codec::traversal::decode_value;
-use crate::semantic::model::{
-    InterfaceCallableContract, InterfaceConstraint, InterfaceSemantics,
-};
+use crate::semantic::model::{InterfaceCallableContract, InterfaceConstraint, InterfaceSemantics};
 use crate::wire::WireReader;
 use crate::{InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection};
 
@@ -89,7 +87,10 @@ pub(super) fn decode_callable_contract(
 
 #[cfg(test)]
 mod tests {
-    use bray_symbols::{DependencyCallInput, DependencyProjection, DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot};
+    use bray_symbols::{
+        DependencyCallInput, DependencyProjection, DependencyRequirement, DependencyRequirementKind,
+        DependencySubject, DependencySubjectRoot,
+    };
     use bray_symbols::PredicateSemanticSummary;
 
     use crate::InterfaceValidationField;
@@ -317,7 +318,7 @@ mod tests {
             };
 
             assert_eq!(decode([3, 1, 7, tag]), Ok(predicate));
-            assert_eq!(decode([3, 1, 7, 4]), Err(invalid_discriminant(InterfaceValidationField::Discriminant, 4)));
+            assert_eq!(decode([3, 1, 7, 4]), Err(invalid_discriminant(InterfaceValidationField::Declaration, 4)));
         }
     }
 

@@ -3,21 +3,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_bound_tree::{CheckedTemplateConstantUsage, CheckedTemplateKind, CheckedTemplateNodeId};
 use bray_checker::resolve_type_expression_template;
 use bray_package_interface::{
-    InterfaceCallableContract, InterfaceCallableInstance,
-    InterfaceCallableInstanceId, InterfaceCallableParameter, 
-    InterfaceCallableReceiver, InterfaceCallableSignature, InterfaceCheckedTemplate,
-    InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateExecution,
+    InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableInstanceId,
+    InterfaceCallableParameter, InterfaceCallableReceiver, InterfaceCallableSignature,
+    InterfaceCheckedTemplate, InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateExecution,
     InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation, InterfaceConstantTerm,
     InterfaceConstantTermId, InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstraint,
     InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceGenericDeclaration,
     InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceImplementationInstance,
-    InterfaceImplementationInstanceId, InterfaceTraitApplication,
-    InterfaceTraitApplicationId, InterfaceType,
-    InterfaceTypeId, PackageInterfaceSurface,
+    InterfaceImplementationInstanceId, InterfaceTraitApplication, InterfaceTraitApplicationId,
+    InterfaceType, InterfaceTypeId, PackageInterfaceSurface,
 };
 use bray_symbols::{
-    AnySymbolId, CallableInstanceId, 
-    ConstantTermId, ConstantValueId, CurrentRunCancellation,
+    AnySymbolId, CallableInstanceId, ConstantTermId, ConstantValueId, CurrentRunCancellation,
     ExternalSymbolKey, GenericSubstitutionId, ImplementationInstanceId, SemanticValueStore,
     TraitApplicationId, TypeData, TypeExpressionTemplate, TypeId,
 };

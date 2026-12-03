@@ -65,6 +65,8 @@ pub enum SemanticFamily {
     Dependency,
     /// Constant projections, wherever they appear.
     Constant,
+    /// What a predicate's declaration says about it.
+    Declaration,
 }
 
 /// A semantic value with one traversal over the IDs it refers to.

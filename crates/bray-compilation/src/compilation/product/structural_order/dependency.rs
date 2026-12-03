@@ -2,10 +2,9 @@ use super::encoding::{OrderKey, sequence};
 use super::values::OrderEncoder;
 use crate::compilation::CodegenPreparationError;
 use bray_symbols::{
-    CallableInstanceId, ConstantTermId, GenericSubstitutionId,
-    ImplementationInstanceId, ImplementationRequirementKey, SemanticValue,
-    SemanticVisitor, StaticReferenceId, StaticReferenceSelection, SymbolIds, TypeId,
-    
+    CallableInstanceId, ConstantTermId, GenericSubstitutionId, ImplementationInstanceId,
+    ImplementationRequirementKey, SemanticValue, SemanticVisitor, StaticReferenceId,
+    StaticReferenceSelection, SymbolIds, TypeId,
 };
 
 impl OrderEncoder<'_, '_> {

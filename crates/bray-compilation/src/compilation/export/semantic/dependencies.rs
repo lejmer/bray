@@ -3,17 +3,16 @@ use std::sync::Arc;
 use bray_base::sorted_unique_shared_slice;
 use bray_package_interface::{
     InterfaceCallableInstance, InterfaceCallableInstanceId, InterfaceConstantTermId,
-    InterfaceDependencyContractId, InterfaceGenericArgument,
-    InterfaceGenericBinding, InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceIds,
+    InterfaceDependencyContractId, InterfaceGenericArgument, InterfaceGenericBinding,
+    InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceIds,
     InterfaceImplementationInstance, InterfaceImplementationInstanceId, InterfaceStaticReference,
-    InterfaceSymbolReference, InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceTypeId,
+    InterfaceSymbolReference, InterfaceTraitApplication, InterfaceTraitApplicationId,
+    InterfaceTypeId,
 };
 use bray_symbols::{
-    CallableInstanceId, ConstantTermId, 
-    GenericArgument, GenericSubstitutionId, IdMap,
-    ImplementationInstanceId, ImplementationRequirementKey, SemanticValue,
-    StaticReferenceId, StaticReferenceSelection, SymbolIds, TraitApplicationId, TypeId,
-    
+    CallableInstanceId, ConstantTermId, GenericArgument, GenericSubstitutionId, IdMap,
+    ImplementationInstanceId, ImplementationRequirementKey, SemanticValue, StaticReferenceId,
+    StaticReferenceSelection, SymbolIds, TraitApplicationId, TypeId,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -291,11 +290,10 @@ mod tests {
 
     use bray_package_interface::{InterfaceDependencyContract, InterfaceDependencyContractId};
     use bray_symbols::{
-        CallableAbi, CallableConstness, CallableDependencyContracts, CallableTrust,
-        CallableTypeData, ConstantTermData, DependencyBorrowRelation,
-        DependencyContractTemplateData, DependencyGuard, DependencyProjection,
-        DependencyReferenceKind, DependencyRequirement, DependencyRequirementKind,
-        DependencyStorageEffect, DependencySubject, DependencySubjectRoot,
+        CallableAbi, CallableConstness, CallableDependencyContracts, CallableTrust, CallableTypeData,
+        ConstantTermData, DependencyBorrowRelation, DependencyContractTemplateData, DependencyGuard,
+        DependencyProjection, DependencyReferenceKind, DependencyRequirement,
+        DependencyRequirementKind, DependencyStorageEffect, DependencySubject, DependencySubjectRoot,
         DependencyWitnessCarrier, SymbolOrdinal, TypeData,
     };
 

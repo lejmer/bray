@@ -1,8 +1,7 @@
 use bray_symbols::{
-    CallableInstanceId, ConstantTermId, GenericSubstitutionId,
-    ImplementationInstanceId, ImplementationRequirementKey, SemanticValue,
-    SemanticVisitor, StaticReferenceId, StaticReferenceSelection, SymbolIds, TypeId,
-    
+    CallableInstanceId, ConstantTermId, GenericSubstitutionId, ImplementationInstanceId,
+    ImplementationRequirementKey, SemanticValue, SemanticVisitor, StaticReferenceId,
+    StaticReferenceSelection, SymbolIds, TypeId,
 };
 
 use super::encoding::StructuralValueEncoder;

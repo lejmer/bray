@@ -62,6 +62,7 @@ impl GenericConstraintObligationKey {
 
 /// The checking authority of a predicate, established with its semantic meaning.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Declaration)]
 pub enum PredicateDomain {
     /// An ordinary value condition that can require a runtime check.
     #[semantic(tag = 1)]
@@ -634,8 +635,8 @@ pub enum PredicateDefinitionState<T> {
 #[cfg(test)]
 mod tests {
     use super::{
-        CallableContractClause, CallableContractClauseKind, CallableContractSet,
-        GenericConstraintSet, PredicateDefinitionState, PredicateSemanticSummary, ProofOutcome,
+        CallableContractClause, CallableContractClauseKind, CallableContractSet, GenericConstraintSet,
+        PredicateDefinitionState, PredicateSemanticSummary, ProofOutcome,
     };
     use crate::{
         CallablePhaseBehavior, CurrentRunCancellation, DependencyContractTemplateData,
