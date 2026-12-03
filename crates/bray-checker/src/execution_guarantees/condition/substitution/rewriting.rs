@@ -9,13 +9,13 @@ use super::super::memo::{ExecutionMemo, memoized};
 impl ExecutionCondition {
     pub(crate) fn substitute(
         &self,
-        input: &impl Fn(&crate::execution_guarantees::ExecutionPlace) -> Self,
+        input: &impl Fn(&crate::execution_guarantees::ValueName) -> Self,
         result: &Self,
         budget: &mut usize,
     ) -> Self {
         self.substitute_values(
             &|condition| match condition.kind() {
-                K::Input(place) => Some(input(place)),
+                K::Input(name) => Some(input(name)),
                 K::Result => Some(result.clone()),
                 _ => None,
             },
@@ -73,7 +73,7 @@ impl ExecutionCondition {
 
     pub(crate) fn capture_entry(
         &self,
-        input: &impl Fn(&crate::execution_guarantees::ExecutionPlace) -> Self,
+        input: &impl Fn(&crate::execution_guarantees::ValueName) -> Self,
         trusted: &BTreeSet<(Self, bool)>,
         ordinary: &BTreeSet<(Self, bool)>,
         budget: &mut usize,
@@ -205,15 +205,15 @@ pub(super) fn snapshot_value(
         return Some(value.clone());
     }
 
-    let crate::ExecutionConditionKind::Input(place) = condition.kind() else { return None; };
+    let crate::ExecutionConditionKind::Input(name) = condition.kind() else { return None; };
 
-    for length in (0..place.projections.len()).rev() {
-        let mut prefix = place.clone();
+    for length in (0..name.projections.len()).rev() {
+        let mut prefix = name.clone();
 
-        prefix.projections = place.projections[..length].into();
+        prefix.projections = name.projections[..length].into();
 
         if let Some(value) = snapshots.get(&ExecutionCondition::new(crate::ExecutionConditionKind::Input(prefix))) {
-            return Some(place.projections[length..].iter()
+            return Some(name.projections[length..].iter()
                 .fold(value.clone(), |value, field| value.component(*field)));
         }
     }
@@ -267,7 +267,7 @@ pub(super) fn joined_owner(
     let owner = value.owner_identity();
 
     let component = matches!(owner.kind(), K::Projection(_, _))
-        || matches!(owner.kind(), K::Input(place) if !place.projections.is_empty());
+        || matches!(owner.kind(), K::Input(name) if !name.projections.is_empty());
 
     let (replacements, role) = if component { (values, MapRole::Value) } else { (owners, MapRole::Owner) };
 
@@ -408,15 +408,15 @@ fn rewrite_equalities_inner(
         K::Entry { .. } | K::Tagged(..) | K::Present(_) | K::Constructed(..) => value.map_children(|child| {
             rewrite_equalities(child, replacements, identities, budget, memo)
         }),
-        K::Input(place) if identities.is_some() => {
+        K::Input(name) if identities.is_some() => {
             let mut rewritten = None;
 
-            // Input paths compact projections into their place. An owned root
+            // Input paths compact projections into their name. An owned root
             // rename must reach those fields just as it reaches Projection nodes.
-            for length in (0..place.projections.len()).rev() {
-                let mut prefix = place.clone();
+            for length in (0..name.projections.len()).rev() {
+                let mut prefix = name.clone();
 
-                prefix.projections = place.projections[..length].into();
+                prefix.projections = name.projections[..length].into();
 
                 let prefix = ExecutionCondition::new(crate::ExecutionConditionKind::Input(prefix));
 
@@ -424,7 +424,7 @@ fn rewrite_equalities_inner(
                     let root = rewrite_equalities(&prefix, replacements, identities, budget, memo);
 
                     rewritten = Some(
-                        place.projections[length..]
+                        name.projections[length..]
                             .iter()
                             .fold(root, |value, field| value.component(*field)),
                     );

@@ -77,7 +77,7 @@ impl ExecutionState {
         let ended_snapshot = |observed: &ExecutionCondition| matches!(
             observed.kind(),
             crate::ExecutionConditionKind::InitializedSnapshot(place, _, _)
-                if place.root == crate::execution_guarantees::ExecutionInput::Storage(identity)
+                if place.root == crate::execution_guarantees::PlaceRoot::Storage(identity)
         );
 
         let ended = |condition: &ExecutionCondition| condition.observations().any(ended_snapshot);
@@ -135,7 +135,7 @@ impl ExecutionState {
 
         if retirements.iter().any(|(_, scope)| *scope == StorageValueRetirement::Backing) {
             self.retire_witness_dependencies(&|place| {
-                let crate::execution_guarantees::ExecutionInput::Pointee { target, .. } = &place.root else { return false; };
+                let crate::execution_guarantees::PlaceRoot::Pointee { target, .. } = &place.root else { return false; };
 
                 retirements.iter().any(|(expired, scope)| scope.ends_backing(expired, target))
             });
@@ -245,11 +245,11 @@ impl ExecutionState {
 
         // Address support follows a retired place. Its current contents can
         // hold data from a separately retired owner.
-        let retired_places = if kind.is_write() {
+        let retired_names = if kind.is_write() {
             BTreeSet::new()
         } else {
             invalidated_owners.iter().filter_map(|(_, owner)| match owner.kind() {
-                crate::ExecutionConditionKind::Input(place) => Some(place),
+                crate::ExecutionConditionKind::Input(name) => Some(name),
                 _ => None,
             }).collect()
         };
@@ -262,9 +262,11 @@ impl ExecutionState {
 
         let observes = memoize_observations(|observed| invalidated_observations.overlaps(observed), &retained_data);
 
+        let changed_names = places.iter().map(crate::ValueName::initial).collect::<BTreeSet<_>>();
+
         // A stored copy can retain data after its source stops selecting a frame.
         let observes_changed_selector = memoize_observations(|observed| {
-            observed.selector_place().is_some_and(|place| place.overlaps_any(places))
+            observed.selector_name().is_some_and(|name| name.overlaps_any(&changed_names))
         }, |_| false);
 
         let observes_selection = |condition: &ExecutionCondition| {
@@ -283,8 +285,8 @@ impl ExecutionState {
             let owner = value.owner_identity();
 
             match owner.kind() {
-                crate::ExecutionConditionKind::Input(place) => place.overlaps_any(places),
-                _ => owner.selector_place().is_some_and(|place| place.overlaps_any(places)),
+                crate::ExecutionConditionKind::Input(name) => name.overlaps_any(&changed_names),
+                _ => owner.selector_name().is_some_and(|name| name.overlaps_any(&changed_names)),
             }
         }, &retained_data);
 
@@ -349,9 +351,10 @@ impl ExecutionState {
                 let memo = &queries(condition);
                 let retained_clause = retains_clause(carrier, condition, guarantee);
 
-                let address_expired = !retired_places.is_empty()
+                let address_expired = !retired_names.is_empty()
                     && guarantee.addresses.values().flatten()
-                        .any(|owner| retired_places.iter().any(|expired| expired.contains(owner)));
+                        .map(crate::ValueName::initial)
+                        .any(|owner| retired_names.iter().any(|expired| expired.contains(&owner)));
 
                 // Explicitly preserved components still belong to this live
                 // carrier. Only replacement or retirement can end their owner.
@@ -360,30 +363,27 @@ impl ExecutionState {
                     && (directly_changed.contains(carrier.owner_identity()) || !stable(condition, memo))
                     && !retained_clause;
 
-                if loses_owner
+                let expired = loses_owner
                     || revokes_guarantee(condition, memo)
                         && !retained_clause
                     || address_expired
-                    || availability_expired(condition)
-                {
+                    || availability_expired(condition);
 
+                if expired {
                     condition.clone().assume(true, &mut retired_conditions);
-
-                    false
-                } else {
-                    true
                 }
+
+                !expired
             });
 
             if !kind.is_write()
                 && retired
                 && witness.conditions.is_empty()
+                && !witness.dependencies.is_empty()
                 && (stable_predicates.is_empty()
                     || directly_changed.contains(carrier.owner_identity()))
             {
-                if !witness.dependencies.is_empty() {
-                    std::sync::Arc::make_mut(witness).dependencies.clear();
-                }
+                std::sync::Arc::make_mut(witness).dependencies.clear();
             }
 
             !witness.conditions.is_empty() || !witness.dependencies.is_empty()
@@ -498,21 +498,21 @@ impl ExecutionState {
 
             invalidated.insert(value.clone());
 
-            if let crate::ExecutionConditionKind::Input(place) = value.kind() {
+            if let crate::ExecutionConditionKind::Input(name) = value.kind() {
                 if input_dependents.is_empty() { continue; }
 
-                for length in 0..place.projections.len() {
-                    let mut prefix = place.clone();
+                for length in 0..name.projections.len() {
+                    let mut prefix = name.clone();
 
-                    prefix.projections = place.projections[..length].into();
+                    prefix.projections = name.projections[..length].into();
 
                     if let Some(carriers) = input_dependents.get(&prefix) {
                         pending.extend(carriers.iter().cloned());
                     }
                 }
 
-                for (_, carriers) in input_dependents.range(place.clone()..)
-                    .take_while(|(observed, _)| place.contains(observed))
+                for (_, carriers) in input_dependents.range(name.clone()..)
+                    .take_while(|(observed, _)| name.contains(observed))
                 {
                     pending.extend(carriers.iter().cloned());
                 }
@@ -528,12 +528,12 @@ impl ExecutionState {
         &self,
     ) -> (
         BTreeMap<ExecutionCondition, BTreeSet<ExecutionCondition>>,
-        BTreeMap<crate::ExecutionPlace, BTreeSet<ExecutionCondition>>,
+        BTreeMap<crate::ValueName, BTreeSet<ExecutionCondition>>,
     ) {
         let mut dependents = BTreeMap::<ExecutionCondition, BTreeSet<ExecutionCondition>>::new();
 
         let mut input_dependents =
-            BTreeMap::<crate::ExecutionPlace, BTreeSet<ExecutionCondition>>::new();
+            BTreeMap::<crate::ValueName, BTreeSet<ExecutionCondition>>::new();
 
         // Index current dependencies once, then visit only carriers reached by the worklist.
         for (carrier, witness) in &self.witnesses {
@@ -545,8 +545,8 @@ impl ExecutionState {
                 // A support's lifetime is independent of its current owned children.
                 let observed = dependency.referent_owner_identity();
 
-                if let crate::ExecutionConditionKind::Input(place) = observed.kind() {
-                    input_dependents.entry(place.clone()).or_default().insert(carrier.clone());
+                if let crate::ExecutionConditionKind::Input(name) = observed.kind() {
+                    input_dependents.entry(name.clone()).or_default().insert(carrier.clone());
                 } else {
                     let mut owner = &observed;
 
@@ -838,14 +838,14 @@ impl ExecutionState {
 
     pub(super) fn invalidate_trusted_roots(
         &mut self,
-        roots: &BTreeSet<crate::execution_guarantees::ExecutionInput>,
+        roots: &BTreeSet<crate::PlaceRoot>,
     ) {
         if roots.is_empty() {
             return;
         }
 
         let observes_root = memoize_observations(
-            |value| matches!(value.kind(), crate::ExecutionConditionKind::Input(place) if roots.contains(&place.root)),
+            |value| matches!(value.kind(), crate::ExecutionConditionKind::Input(name) if name.initial_root().is_some_and(|root| roots.contains(root))),
             |_| false,
         );
 
@@ -940,7 +940,7 @@ mod tests {
     use std::collections::BTreeSet;
     use super::ExecutionState;
     use crate::ExecutionCondition;
-    use crate::ExecutionPlace;
+    use crate::{ExecutionPlace, ValueName};
     use bray_bound_tree::StorageProjection;
     use bray_symbols::{ConstantProjectionKind, SymbolOrdinal};
 
@@ -952,12 +952,12 @@ mod tests {
         let identity = bray_bound_tree::testing::storage_identity_id(BoundUnitId::new(93), 0);
 
         let initialized = ExecutionCondition::new(crate::ExecutionConditionKind::InitializedSnapshot(
-            ExecutionPlace { root: crate::execution_guarantees::ExecutionInput::Storage(identity), projections: Arc::new([]) },
+            ExecutionPlace { root: crate::execution_guarantees::PlaceRoot::Storage(identity), projections: Arc::new([]) },
             Arc::new(ExecutionCondition::boolean(true)),
-            Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(9))))),
+            Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(9)))),
         ));
 
-        let live = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+        let live = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)));
         let not = |condition: &ExecutionCondition| ExecutionCondition::operation(BoundOperator::LogicalNot, vec![condition.clone()]);
         let and = |left: ExecutionCondition, right| ExecutionCondition::operation(BoundOperator::LogicalAnd, vec![left, right]);
         let mentions = |state: &ExecutionState| state.assumptions.iter().any(|(condition, _)| condition.observations().any(|observed| observed == &initialized));
@@ -1017,14 +1017,14 @@ mod tests {
 
         let expression = expressions[0];
         let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression));
-        let place = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let place = ExecutionPlace::slot(0);
 
         let frame = |captured| owner.clone().with_deferred_value(Arc::new(DeferredValue {
             producers: [(expression.into(), DeferredInvocation {
                 callee: None,
                 transition: None,
                 entry: Arc::new(crate::ExecutionCallEvidence {
-                    arguments: [(place.clone(), ExecutionCondition::boolean(captured))].into(),
+                    arguments: [(ValueName::initial(&place), ExecutionCondition::boolean(captured))].into(),
                     pending_execution: true,
                     ..Default::default()
                 }),
@@ -1058,23 +1058,23 @@ mod tests {
             vec![push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))]
         });
 
-        let place = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let place = ExecutionPlace::slot(0);
         let join = crate::ExecutionJoinSite::Block(BoundUnitId::new(91), 6);
         let selector = ExecutionCondition::opaque_scalar(ExecutionCondition::new(crate::ExecutionConditionKind::Joined(join, place.clone())));
 
         let unrelated = ExecutionCondition::opaque_scalar(ExecutionCondition::new(crate::ExecutionConditionKind::Joined(join,
-            ExecutionPlace::argument(SymbolOrdinal::new(1)))));
+            ExecutionPlace::slot(1))));
 
         let captured = ExecutionCondition::opaque_scalar(ExecutionCondition::new(
             crate::ExecutionConditionKind::Expression(expressions[0])));
 
         let mut state = ExecutionState::default();
 
-        state.current.insert(ExecutionPlace::argument(SymbolOrdinal::new(2)), ExecutionCondition::result().with_deferred_value(Arc::new(DeferredValue {
+        state.current.insert(ExecutionPlace::slot(2), ExecutionCondition::result().with_deferred_value(Arc::new(DeferredValue {
             producers: [(expressions[0].into(), DeferredInvocation { callee: None, transition: None,
                 entry: Arc::new(crate::ExecutionCallEvidence {
                     outputs: Default::default(),
-                    arguments: [(ExecutionPlace::argument(SymbolOrdinal::new(0)), captured.clone())].into(),
+                    arguments: [(ValueName::argument(SymbolOrdinal::new(0)), captured.clone())].into(),
                     assumptions: [(captured.clone(), true)].into(), ..Default::default()
                 }), completed: None, reports: Default::default(), selection: Default::default(),
             })].into(),
@@ -1087,7 +1087,7 @@ mod tests {
         let sibling = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1));
 
         let root = ExecutionCondition::post_state(bray_bound_tree::StorageMutation::Operation(expressions[0].into()),
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone())));
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place))));
 
         let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidWrite");
 
@@ -1110,7 +1110,7 @@ mod tests {
         retained_data.preserve_copied_data([selector.clone()]);
         state.invalidate_contents(&[place].into(), [], &Default::default(), &retained_data, None);
 
-        let value = state.current.live_value(&ExecutionPlace::argument(SymbolOrdinal::new(2))).unwrap();
+        let value = state.current.live_value(&ExecutionPlace::slot(2)).unwrap();
         let frame = value.deferred_value().unwrap();
         let selection = &frame.unknown.as_ref().unwrap().selection;
 
@@ -1128,8 +1128,8 @@ mod tests {
         use bray_bound_tree::BoundOperator::{LogicalAnd, LogicalNot, LogicalOr};
         use std::sync::Arc;
 
-        let place = ExecutionPlace::argument(SymbolOrdinal::new(0));
-        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone()));
+        let place = ExecutionPlace::slot(0);
+        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place)));
 
         let initialized = ExecutionCondition::new(crate::ExecutionConditionKind::InitializedSnapshot(
             place, Arc::new(owner.clone()), Arc::new(owner.clone()),
@@ -1181,9 +1181,7 @@ mod tests {
     fn retirement_revokes_owners_beyond_the_proof_budget() {
         for count in [1, ExecutionCondition::WORK_LIMIT + 1] {
             let owners = (0..count).map(|index| {
-                ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(
-                    SymbolOrdinal::new(u32::try_from(index).expect("test owner index fits ordinal")),
-                )))
+                ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(u32::try_from(index).expect("test owner index fits ordinal"))))
             }).collect::<BTreeSet<_>>();
 
             let first = owners.first().expect("test has an owner").clone();
@@ -1199,7 +1197,7 @@ mod tests {
 
     #[test]
     fn retained_parent_identity_does_not_republish_changed_borrowed_data() {
-        let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+        let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
         let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let sibling = StorageProjection::TupleElement(SymbolOrdinal::new(1));
 
@@ -1221,7 +1219,7 @@ mod tests {
         for (returned, preserved) in [
             (old.clone(), true),
             (old.with_storage_component(&[field], ExecutionCondition::scalar_observation(
-                ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(2)))),
+                ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2))),
                 old.clone().project(field),
             )), true),
             (ExecutionCondition::owned_value(root.clone(), ExecutionCondition::unknown()), false),
@@ -1248,7 +1246,7 @@ mod tests {
 
     #[test]
     fn copying_or_retiring_a_loan_does_not_own_or_retire_its_source() {
-        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
 
         for (condition, retained) in [
             (owner.clone(), BTreeSet::new()),
@@ -1273,9 +1271,9 @@ mod tests {
             assert!(state.owns_witness(&owner), "ending a view cannot retire its independently live source");
             assert!(state.trusted_assumptions.contains(&(condition.clone(), true)));
 
-            let scope = ExecutionPlace::argument(SymbolOrdinal::new(1));
+            let scope = ExecutionPlace::slot(1);
 
-            state.current.insert(scope.clone(), ExecutionCondition::new(crate::ExecutionConditionKind::Input(scope.clone())));
+            state.current.insert(scope.clone(), ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&scope))));
             state.carry_guarantee(loan.clone(), condition.clone());
 
             std::sync::Arc::make_mut(state.witnesses.get_mut(&loan).expect("the scoped view has its own evidence"))
@@ -1287,8 +1285,8 @@ mod tests {
             only_view.witnesses.insert(loan.clone(), state.witnesses[&loan].clone());
             only_view.trusted_assumptions.insert((condition.clone(), true));
 
-            let support = ExecutionCondition::new(crate::ExecutionConditionKind::Input(scope.clone()));
-            let child = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(2))));
+            let support = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&scope)));
+            let child = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2)));
 
             for (retired, survives) in [(child.clone(), true), (support.clone(), false)] {
                 let mut nested = only_view.clone();
@@ -1345,11 +1343,11 @@ mod tests {
 
     #[test]
     fn retained_aggregate_identity_does_not_retain_its_replaced_child() {
-        let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+        let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
         let field = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
         let left = root.clone().component(field);
         let right = root.clone().component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1)));
-        let replacement = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+        let replacement = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
         let mut state = ExecutionState::default();
 
         for value in [&root, &left, &right] {
@@ -1377,7 +1375,7 @@ mod tests {
 
     #[test]
     fn retained_owner_and_retained_projected_contents_are_distinct() {
-        let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+        let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
         let field = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
         let child = root.clone().component(field);
         let before = ExecutionCondition::owned_value(child.clone(), ExecutionCondition::boolean(true));

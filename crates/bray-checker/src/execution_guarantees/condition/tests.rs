@@ -1,6 +1,6 @@
 use super::ExecutionCondition;
 
-use crate::ExecutionPlace;
+use crate::{ExecutionPlace, ValueName};
 use bray_symbols::{ConstantProjectionKind, SymbolOrdinal};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -11,7 +11,7 @@ fn guard_facts(values: &BTreeMap<ExecutionCondition, ExecutionCondition>) -> sup
 
 #[test]
 fn nonidentity_rewrites_keep_unchanged_structure_and_selected_subtrees_shared() {
-    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
     let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(1))));
 
     let choice = ExecutionCondition::operation(bray_bound_tree::BoundOperator::LogicalOr,
@@ -27,7 +27,7 @@ fn nonidentity_rewrites_keep_unchanged_structure_and_selected_subtrees_shared() 
         choice.with_equalities(&unrelated),
         choice.with_joined_values(&unrelated, &unrelated),
         choice.pointer_observations(&BTreeMap::new()),
-        choice.capture_entry(&|place| ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone())),
+        choice.capture_entry(&|name| ExecutionCondition::new(crate::ExecutionConditionKind::Input(name.clone())),
             &BTreeSet::new(), &BTreeSet::new(), &mut { ExecutionCondition::WORK_LIMIT }),
     ] {
         assert_eq!(unchanged, choice);
@@ -105,7 +105,7 @@ fn observation_walks_visit_shared_nodes_without_expanding_the_tree() {
 
     assert!(short_circuit(&selected));
 
-    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
 
     let owned = || {
         let mut value = input(0);
@@ -131,10 +131,10 @@ fn observation_walks_visit_shared_nodes_without_expanding_the_tree() {
 
 #[test]
 fn a_shared_snapshot_reached_again_through_a_loan_still_observes_live_storage() {
-    let referent = Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0)))));
+    let referent = Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0)))));
 
     let owned = ExecutionCondition::new(crate::ExecutionConditionKind::Observation {
-        owner: Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))))),
+        owner: Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))))),
         contents: Arc::clone(&referent),
         kind: super::ExecutionObservationKind::Owned,
     });
@@ -151,7 +151,7 @@ fn identity_substitutions_preserve_the_existing_shared_value_and_qualifiers() {
     use bray_bound_tree::BoundOperator::{LogicalAnd, LogicalOr};
 
     let mut value = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-        ExecutionPlace::argument(SymbolOrdinal::new(0)),
+        ValueName::argument(SymbolOrdinal::new(0)),
     )))));
 
     // Shared repeated subexpressions are one existing value, regardless of expanded tree size.
@@ -164,7 +164,7 @@ fn identity_substitutions_preserve_the_existing_shared_value_and_qualifiers() {
 
     let crate::ExecutionConditionKind::Operation(_, original) = (&value).kind() else { unreachable!(); };
 
-    let unrelated = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(99))));
+    let unrelated = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(99))));
 
     for replacements in [BTreeMap::new(), BTreeMap::from([(unrelated.clone(), unrelated)])] {
         for unchanged in [
@@ -212,7 +212,7 @@ fn observed_storage_bindings_read_the_same_current_value_as_their_producer() {
 
 #[test]
 fn snapshot_substitution_keeps_one_current_component_overlay() {
-    let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(id))));
+    let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(id))));
     let field = |id| bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(id));
     let source = ExecutionCondition::constructed(input(0), [(field(0), ExecutionCondition::boolean(true)), (field(1), input(1))].into());
     let joined = ExecutionCondition::constructed(input(0), [(field(0), ExecutionCondition::boolean(true)), (field(1), input(2))].into());
@@ -236,7 +236,7 @@ fn snapshot_substitution_keeps_one_current_component_overlay() {
 
 #[test]
 fn predicate_reference_arguments_keep_referents_owners_and_changed_contents_distinct() {
-    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
     let predicate = bray_symbols::PredicateSymbolId::from_symbol_id(bray_symbols::SymbolId::new(950));
     let substitution = crate::test_support::empty_substitution(predicate.into());
     let condition = |value| ExecutionCondition::predicate(predicate.into(), substitution, vec![value]);
@@ -398,7 +398,7 @@ fn predicate_reference_arguments_keep_referents_owners_and_changed_contents_dist
 
     let symbolic = condition(loan(2, computed(Some(reference_type))));
 
-    assert_eq!(symbolic.substitute(&|place| ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone())),
+    assert_eq!(symbolic.substitute(&|name| ExecutionCondition::new(crate::ExecutionConditionKind::Input(name.clone())),
         &ExecutionCondition::unknown(), &mut { ExecutionCondition::WORK_LIMIT }), symbolic);
 
     assert!(condition(loan(2, ExecutionCondition::unknown())).is_unknown());
@@ -415,7 +415,7 @@ fn predicate_reference_arguments_keep_referents_owners_and_changed_contents_dist
 fn retained_disjunctions_reject_only_incompatible_branches() {
     use bray_bound_tree::BoundOperator;
 
-    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
     let variant = |ordinal| bray_symbols::UnionVariantSymbolId::from_symbol_id(bray_symbols::SymbolId::new(ordinal));
     let first = input(0).matches_variant(variant(910));
     let second = input(0).matches_variant(variant(911));
@@ -453,7 +453,7 @@ fn retained_disjunctions_reject_only_incompatible_branches() {
 
 #[test]
 fn projecting_a_stored_reference_preserves_its_independent_referent() {
-    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
     let field = bray_symbols::StructFieldSymbolId::from_symbol_id(bray_symbols::SymbolId::new(900));
     let physical = bray_bound_tree::StorageProjection::ProductField(field);
     let logical = ConstantProjectionKind::ProductField(field);
@@ -484,7 +484,7 @@ fn projecting_a_stored_reference_preserves_its_independent_referent() {
 
 #[test]
 fn retained_scalar_data_does_not_preserve_its_original_storage_loan_or_owner() {
-    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
     let data = input(0);
     let copied = ExecutionCondition::scalar_observation(input(1), data.clone());
 
@@ -514,7 +514,7 @@ fn retained_scalar_data_does_not_preserve_its_original_storage_loan_or_owner() {
 
 #[test]
 fn predicate_substitution_distinguishes_value_reads_from_explicit_loans() {
-    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
     let field = bray_symbols::StructFieldSymbolId::from_symbol_id(bray_symbols::SymbolId::new(900));
     let projection = ConstantProjectionKind::ProductField(field);
     let definition = bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(901));
@@ -525,9 +525,9 @@ fn predicate_substitution_distinguishes_value_reads_from_explicit_loans() {
     let condition = ExecutionCondition::predicate(predicate.into(), callable.substitution(),
         vec![field_value.clone(), field_value.borrowed()]);
 
-    let arguments = BTreeMap::from([(ExecutionPlace::argument(SymbolOrdinal::new(0)), input(1).borrowed())]);
+    let arguments = BTreeMap::from([(ValueName::argument(SymbolOrdinal::new(0)), input(1).borrowed())]);
 
-    let instantiated = condition.substitute(&|place| place.value_in(&arguments).unwrap(),
+    let instantiated = condition.substitute(&|name| name.value_in(&arguments).unwrap(),
         &ExecutionCondition::unknown(), &mut { ExecutionCondition::WORK_LIMIT });
 
     let expected = input(1).component(projection);
@@ -551,8 +551,8 @@ fn predicate_substitution_distinguishes_value_reads_from_explicit_loans() {
 fn arithmetic_and_const_calls_read_the_same_current_scalar_value() {
     let definition = bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(900));
     let callable = crate::test_support::callable_instance(definition.into());
-    let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-    let identity = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+    let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
+    let identity = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
     let copied = ExecutionCondition::scalar_observation(identity.clone(), value.clone());
     let loan = ExecutionCondition::reference_value(identity.borrowed(), copied.clone());
 
@@ -573,11 +573,11 @@ fn spatial_extents_observe_copied_values_without_owning_them() {
     let predicate = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidWrite");
     let definition = bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(900));
     let callable = crate::test_support::callable_instance(definition.into());
-    let pointer = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-    let count = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+    let pointer = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
+    let count = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
 
     let copied = ExecutionCondition::scalar_observation(
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(2)))), count.clone());
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(2)))), count.clone());
 
     let condition = |extent| ExecutionCondition::predicate(predicate.into(), callable.substitution(),
         vec![pointer.clone(), extent]);
@@ -595,11 +595,11 @@ fn spatial_predicates_follow_copied_descriptors_without_copying_owner_authority(
     let predicate = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidWrite");
     let definition = bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(900));
     let callable = crate::test_support::callable_instance(definition.into());
-    let pointer = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-    let copy_identity = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+    let pointer = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
+    let copy_identity = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
     let copied = ExecutionCondition::scalar_observation(copy_identity.clone(), pointer.clone());
     let owned = ExecutionCondition::owned_value(copy_identity, pointer.clone());
-    let count = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(2))));
+    let count = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(2))));
 
     let condition = |value| ExecutionCondition::predicate(predicate.into(), callable.substitution(),
         vec![value, count.clone()]);
@@ -617,7 +617,7 @@ fn spatial_predicates_follow_copied_descriptors_without_copying_owner_authority(
     assert_ne!(condition(owned.clone().borrowed()).pointer_observations(&spatial),
         condition(pointer.clone()).pointer_observations(&spatial));
 
-    let replaced = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(3))));
+    let replaced = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(3))));
 
     assert_eq!(condition(owned.with_current_contents(replaced.clone())).pointer_observations(&spatial),
         condition(replaced).pointer_observations(&spatial));
@@ -633,11 +633,11 @@ fn disjoint_ranges_observe_both_descriptors_and_borrowed_extents() {
     let callable = crate::test_support::callable_instance(definition.into());
 
     let values = (0..4).map(|ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-        ExecutionPlace::argument(SymbolOrdinal::new(ordinal))))).collect::<Vec<_>>();
+        ValueName::argument(SymbolOrdinal::new(ordinal))))).collect::<Vec<_>>();
 
     let observed = values.iter().enumerate().map(|(index, value)| {
         ExecutionCondition::scalar_observation(
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(4 + index as u32)))),
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(4 + index as u32)))),
             value.clone(),
         ).borrowed()
     }).collect::<Vec<_>>();
@@ -669,7 +669,7 @@ fn disjoint_ranges_observe_both_descriptors_and_borrowed_extents() {
 
 #[test]
 fn contents_replacement_preserves_descriptor_role_without_old_data() {
-    let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+    let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
     let previous = ExecutionCondition::boolean(true);
     let next = ExecutionCondition::boolean(false);
 
@@ -689,8 +689,8 @@ fn contents_replacement_preserves_descriptor_role_without_old_data() {
 fn const_calls_observe_current_values_without_loan_identity() {
     let definition = bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(900));
     let callable = crate::test_support::callable_instance(definition.into());
-    let place = ExecutionPlace::argument(SymbolOrdinal::new(0));
-    let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone()));
+    let place = ExecutionPlace::slot(0);
+    let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place)));
     let call = |value| ExecutionCondition::call(callable, None, [], vec![value], None);
     let loan = input.clone().borrowed();
     let join = crate::ExecutionJoinSite::Block(bray_bound_tree::BoundUnitId::new(0), 1);
@@ -721,15 +721,15 @@ fn borrowed_scalar_contents_retain_storage_authority_and_const_value_semantics()
 
     let stored = |ordinal, value| {
         ExecutionCondition::scalar_observation(
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal)))),
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal)))),
             value,
         ).borrowed()
     };
 
     for value in [
         ExecutionCondition::boolean(true),
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0)))),
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(2)))),
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0)))),
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(2)))),
     ] {
         let loan = stored(0, value.clone());
         let unchanged = loan.with_referent(value.clone());
@@ -757,15 +757,15 @@ fn borrowed_scalar_contents_retain_storage_authority_and_const_value_semantics()
 
 #[test]
 fn aggregate_contents_refresh_does_not_introduce_a_scalar_storage_context() {
-    let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-    let current = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
-    let changed = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(2))));
+    let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
+    let current = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
+    let changed = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(2))));
     let aggregate = ExecutionCondition::owned_value(owner, current);
 
     assert_eq!(aggregate.storage_contents(), None);
 
-    let inline = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(3))));
-    let backing = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(4))));
+    let inline = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(3))));
+    let backing = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(4))));
 
     let allocated = ExecutionCondition::constructed(inline.clone(),
         [(bray_bound_tree::StorageProjection::OwnedTarget, backing.clone())].into());
@@ -779,7 +779,7 @@ fn aggregate_contents_refresh_does_not_introduce_a_scalar_storage_context() {
     let stored = ExecutionCondition::owned_value(inline, allocated);
 
     let outer = ExecutionCondition::reference_value(
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(6)))).borrowed(), borrowed.clone(),
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(6)))).borrowed(), borrowed.clone(),
     );
 
     let read = ExecutionCondition::storage_value(bray_symbols::CapturedValueOperation::Read, vec![outer].into());
@@ -787,7 +787,7 @@ fn aggregate_contents_refresh_does_not_introduce_a_scalar_storage_context() {
     assert_eq!(read.copied_value(), &borrowed, "one read retains a reference-valued payload instead of following its pointee");
 
     let observed = ExecutionCondition::scalar_observation(
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(6)))),
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(6)))),
         ExecutionCondition::boolean(true),
     );
 
@@ -805,7 +805,7 @@ fn aggregate_contents_refresh_does_not_introduce_a_scalar_storage_context() {
     let predicate = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidWrite");
     let observe = |value| ExecutionCondition::predicate(predicate.into(), callable.substitution(), vec![value]);
 
-    let alias = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(5))))
+    let alias = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(5))))
         .borrowed().with_referent(aggregate.clone());
 
     assert_eq!(observe(alias), observe(aggregate.clone().borrowed()));
@@ -820,7 +820,7 @@ fn aggregate_contents_refresh_does_not_introduce_a_scalar_storage_context() {
 
 #[test]
 fn data_aliases_preserve_identity_without_assuming_numeric_equality() {
-    let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(id))));
+    let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(id))));
     let alias = ExecutionCondition::value_alias(input(0), input(1));
     let numeric = ExecutionCondition::operation(bray_bound_tree::BoundOperator::Equal, vec![input(0), input(1)]);
     let mut ordinary = BTreeSet::new();
@@ -854,7 +854,7 @@ fn data_aliases_preserve_identity_without_assuming_numeric_equality() {
 
 #[test]
 fn structural_rewrites_preserve_initialized_nullable_contents() {
-    let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(id))));
+    let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(id))));
     let nullable = bray_bound_tree::StorageProjection::NullableValue;
     let source = input(0).present();
 
@@ -875,7 +875,7 @@ fn structural_rewrites_preserve_initialized_nullable_contents() {
     let mapped = crate::map_execution_condition_references(
         &captured,
         &|value| Ok::<_, std::convert::Infallible>(value),
-        &|place| Ok(ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone()))),
+        &|name| Ok(ExecutionCondition::new(crate::ExecutionConditionKind::Input(name.clone()))),
         &|literal| Ok(Arc::clone(literal)),
         &mut |_, _, _, _, _| unreachable!("the snapshot fixture contains no callable"),
     ).expect("identity remapping is infallible");
@@ -909,7 +909,7 @@ fn structural_rewrites_preserve_initialized_nullable_contents() {
 
 #[test]
 fn tagged_snapshot_reanchors_only_known_owned_payloads() {
-    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
     let variant = bray_symbols::UnionVariantSymbolId::from_symbol_id(bray_symbols::SymbolId::new(910));
 
     let field = |ordinal| bray_bound_tree::StorageProjection::ActiveUnionPayloadField {
@@ -939,8 +939,8 @@ fn tagged_snapshot_reanchors_only_known_owned_payloads() {
 
 #[test]
 fn republishing_a_nullable_payload_keeps_one_parent_snapshot() {
-    let identity = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-    let payload = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+    let identity = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
+    let payload = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
     let field = bray_bound_tree::StorageProjection::NullableValue;
     let snapshot = ExecutionCondition::constructed(identity, [(field, payload.clone())].into());
 
@@ -968,7 +968,7 @@ fn republishing_a_nullable_payload_keeps_one_parent_snapshot() {
 fn republishing_a_captured_nullable_payload_keeps_its_reference() {
     use bray_bound_tree::{StorageAddressValue, StorageCapturedTransition, StorageCapturedValue, StorageIdentity, StoragePath, StoragePlanBuilder, StorageProjection, StorageTarget, StorageValueBinding};
 
-    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
     let payload = input(1).borrowed();
     let field = StorageProjection::NullableValue;
     let enclosing = ExecutionCondition::constructed(input(0), [(field, payload.clone())].into());
@@ -1015,7 +1015,7 @@ fn republishing_a_captured_nullable_payload_keeps_its_reference() {
 
 #[test]
 fn nullable_extraction_keeps_the_payload_owner_across_snapshots() {
-    let identity = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+    let identity = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
 
     let payload = identity
         .clone()
@@ -1041,10 +1041,10 @@ fn nullable_extraction_keeps_the_payload_owner_across_snapshots() {
 
 #[test]
 fn changed_contents_do_not_reuse_unlisted_components_from_carrier_identity() {
-    let identity = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+    let identity = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
     let contents = ExecutionCondition::result();
     let first = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
-    let marker = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+    let marker = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
 
     let value = ExecutionCondition::owned_value(
         identity.clone(),
@@ -1082,7 +1082,7 @@ fn changed_contents_do_not_reuse_unlisted_components_from_carrier_identity() {
 
 #[test]
 fn partial_aggregate_snapshots_keep_unlisted_component_identity() {
-    let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+    let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
     let first = bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(0));
     let second = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1));
 
@@ -1124,7 +1124,7 @@ fn qualified_unknown_conditions_cannot_be_assumed_or_proven() {
 fn observation_paths_distinguish_contents_from_containing_identity() {
     for root in [
         ExecutionCondition::result(),
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0)))),
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0)))),
     ] {
         let left = root
             .clone()
@@ -1170,7 +1170,7 @@ fn observation_paths_distinguish_contents_from_containing_identity() {
 
 #[test]
 fn data_reached_through_a_loan_is_borrowed_through_that_loan() {
-    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
     let loan = input(0).borrowed();
 
     let reached = ExecutionCondition::new(crate::ExecutionConditionKind::Observation {
@@ -1191,7 +1191,7 @@ fn data_reached_through_a_loan_is_borrowed_through_that_loan() {
 
 #[test]
 fn retained_borrow_paths_do_not_retain_the_referents_ownership() {
-    let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+    let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
 
     let field = owner
         .clone()
@@ -1212,7 +1212,7 @@ fn retained_borrow_paths_do_not_retain_the_referents_ownership() {
     assert!(live.retains_witness_carrier(&field, |referent| referent == &field));
     assert!(!live.retains_owner(&field));
 
-    let unrelated = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+    let unrelated = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
 
     assert!(!live.retains_witness_carrier(&unrelated, |_| true));
 
@@ -1230,7 +1230,7 @@ fn retained_borrow_paths_do_not_retain_the_referents_ownership() {
 #[test]
 fn predicate_observations_read_nested_reference_context_without_changing_carriers() {
     let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-        ExecutionPlace::argument(SymbolOrdinal::new(ordinal)),
+        ValueName::argument(SymbolOrdinal::new(ordinal)),
     ));
 
     let owner = input(0);
@@ -1290,7 +1290,7 @@ fn boolean_proofs_keep_decisive_operands_without_equating_unknowns() {
         }
     }
 
-    let known = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+    let known = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
 
     let (unit, expressions) = crate::test_support::integer_expression_unit(bray_bound_tree::BoundUnitId::new(0), 2);
 
@@ -1320,7 +1320,7 @@ fn boolean_proofs_keep_decisive_operands_without_equating_unknowns() {
         (BoundOperator::LogicalOr, true),
         (BoundOperator::LogicalAnd, false),
     ] {
-        let other = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+        let other = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
         let decisive = ExecutionCondition::operation(operator, vec![known.clone(), other]);
         let evidence = BTreeSet::from([(known.clone(), truth)]);
 
@@ -1364,7 +1364,7 @@ fn boolean_proofs_keep_decisive_operands_without_equating_unknowns() {
 
 #[test]
 fn repeated_component_observation_keeps_the_original_snapshot() {
-    let original = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+    let original = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
     let nested = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1));
 
     for first in [
@@ -1430,8 +1430,8 @@ fn anonymous_aggregate_contents_do_not_establish_an_observation_identity() {
 
 #[test]
 fn ordinary_compound_evidence_cannot_supply_a_trusted_occurrence() {
-    let left = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-    let right = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+    let left = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
+    let right = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
 
     for qualified in [false, true] {
         let right = if qualified {
@@ -1458,7 +1458,7 @@ fn ordinary_compound_evidence_cannot_supply_a_trusted_occurrence() {
 
 #[test]
 fn captured_value_evidence_matches_unwrapped_proof_inputs() {
-    let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+    let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
 
     let captured = ExecutionCondition::new(crate::ExecutionConditionKind::Entry {
         condition: Arc::new(input.clone()),
@@ -1481,7 +1481,7 @@ fn captured_value_evidence_matches_unwrapped_proof_inputs() {
 
 #[test]
 fn entry_evidence_preserves_authority_and_live_observation_boundaries() {
-    let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+    let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
 
     for (condition, captured) in [
         (input.clone(), false),
@@ -1541,7 +1541,7 @@ fn boolean_constants_normalize_symbolic_completion_implications() {
 
 #[test]
 fn owned_renaming_reaches_compact_input_fields_without_equating_borrows() {
-    let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+    let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
     let first = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
     let second = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1));
     let replacement = ExecutionCondition::result().component(first);
@@ -1584,7 +1584,7 @@ fn owned_renaming_reaches_compact_input_fields_without_equating_borrows() {
 
 #[test]
 fn predecessor_snapshots_do_not_expand_their_surviving_owner_recursively() {
-    let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+    let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
     let first = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
     let second = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1));
     let unchanged = owner.clone().component(second);
@@ -1619,9 +1619,9 @@ fn predecessor_snapshots_do_not_expand_their_surviving_owner_recursively() {
 fn carrier_implication_preserves_trusted_provenance_through_negated_guards() {
     use bray_bound_tree::BoundOperator;
 
-    let tag = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-    let present = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
-    let ordinary = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(2))));
+    let tag = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
+    let present = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
+    let ordinary = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(2))));
     let trusted = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(ordinary.clone())));
     let not = |value| ExecutionCondition::operation(BoundOperator::LogicalNot, vec![value]);
 
@@ -1667,11 +1667,11 @@ fn carrier_implication_preserves_trusted_provenance_through_negated_guards() {
 fn boolean_publication_forgets_local_atoms_under_both_polarities() {
     use bray_bound_tree::BoundOperator::{LogicalAnd, LogicalNot, LogicalOr};
 
-    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
     let left = input(0);
     let right = input(1);
 
-    let local = ExecutionCondition::new(crate::ExecutionConditionKind::InitializedSnapshot(ExecutionPlace::argument(SymbolOrdinal::new(2)),
+    let local = ExecutionCondition::new(crate::ExecutionConditionKind::InitializedSnapshot(ExecutionPlace::slot(2),
         Arc::new(ExecutionCondition::boolean(true)), Arc::new(input(2))));
 
     let not = |condition| ExecutionCondition::operation(LogicalNot, vec![condition]);
@@ -1707,9 +1707,9 @@ fn boolean_publication_forgets_local_atoms_under_both_polarities() {
 fn boolean_publication_bounds_unique_terms_instead_of_repeated_occurrences() {
     use bray_bound_tree::BoundOperator::{LogicalAnd, LogicalOr};
 
-    let atom = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+    let atom = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
 
-    let local = ExecutionCondition::new(crate::ExecutionConditionKind::InitializedSnapshot(ExecutionPlace::argument(SymbolOrdinal::new(1)),
+    let local = ExecutionCondition::new(crate::ExecutionConditionKind::InitializedSnapshot(ExecutionPlace::slot(1),
         Arc::new(ExecutionCondition::boolean(true)), Arc::new(atom.clone())));
 
     let mut relation = ExecutionCondition::new(crate::ExecutionConditionKind::Operation(LogicalAnd, vec![atom.clone(), local].into()));
@@ -1733,7 +1733,7 @@ fn mutated_fields_share_their_owner_epoch_without_equating_other_fields_or_epoch
     let (_, expressions) = crate::test_support::integer_expression_unit(bray_bound_tree::BoundUnitId::new(0), 2);
 
     let owners = [
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0)))),
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0)))),
         ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expressions[0])),
     ];
 

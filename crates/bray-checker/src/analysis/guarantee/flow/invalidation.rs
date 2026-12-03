@@ -28,7 +28,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         pointee: bray_symbols::TypeId,
     ) -> BTreeSet<ExecutionCondition> {
         let Some(pointer) = state.entries.get(&occurrence).and_then(|entry| {
-            crate::ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0))
+            crate::ValueName::argument(bray_symbols::SymbolOrdinal::new(0))
                 .value_in(&entry.arguments)
         }) else {
             return BTreeSet::new();
@@ -267,7 +267,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 bray_bound_tree::StorageSnapshotRoot::PendingResult =>
                     state.pending_results.get(&expression).or_else(|| state.expressions.get(&expression)).cloned(),
                 bray_bound_tree::StorageSnapshotRoot::Argument(ordinal) =>
-                    entry.and_then(|entry| entry.arguments.get(&crate::ExecutionPlace::argument(*ordinal))).cloned(),
+                    entry.and_then(|entry| entry.arguments.get(&crate::ValueName::argument(*ordinal))).cloned(),
                 bray_bound_tree::StorageSnapshotRoot::Extracted { producer, term } =>
                     state.admitted_extraction(site, producer.as_ref(), *term).cloned(),
             };
@@ -874,13 +874,13 @@ mod tests {
     fn absent_sources_cannot_overwrite_live_return_ownership_during_invalidation() {
         let (_, expressions) = crate::test_support::integer_expression_unit(BoundUnitId::new(0), 2);
 
-        let place = |ordinal| ExecutionPlace::argument(SymbolOrdinal::new(ordinal));
-        let left = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place(3)));
-        let right = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place(4)));
+        let place = |ordinal| ExecutionPlace::slot(ordinal);
+        let left = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place(3))));
+        let right = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place(4))));
         let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expressions[0]));
         let current = ExecutionCondition::owned_value(owner.clone(), ExecutionCondition::unknown());
-        let unknown = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place(5)));
-        let guard = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place(6)));
+        let unknown = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place(5))));
+        let guard = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place(6))));
         let transfer = |input| Layout::Transfer(Transfer::new(input, []).with_preservation(Preservation::all()));
         let mutation = StorageMutation::Operation(expressions[1].into());
         let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));

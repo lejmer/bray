@@ -6321,7 +6321,7 @@ fn deferred_input_references_survive_frame_moves_without_following_replaced_inpu
         let ordinal = bray_symbols::SymbolOrdinal::new(0);
 
         Arc::make_mut(producer).arguments.insert(
-            crate::ExecutionPlace::argument(ordinal),
+            crate::ValueName::argument(ordinal),
             crate::ExecutionCondition::unknown().captured_value(captured),
         );
 
@@ -6415,7 +6415,7 @@ fn staged_future_moves_retain_completion_effects_and_references() {
     let entry = &mut Arc::make_mut(&mut outer).producers.get_mut(&producer.into()).unwrap().entry;
     let ordinal = bray_symbols::SymbolOrdinal::new(0);
 
-    Arc::make_mut(entry).arguments.insert(crate::ExecutionPlace::argument(ordinal), child.captured_value(captured));
+    Arc::make_mut(entry).arguments.insert(crate::ValueName::argument(ordinal), child.captured_value(captured));
     Arc::make_mut(entry).owned_inputs = [ordinal].into();
 
     let value = value.with_deferred_value(outer);

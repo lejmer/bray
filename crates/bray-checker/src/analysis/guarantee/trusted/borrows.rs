@@ -2,12 +2,10 @@ use crate::execution_guarantees::ExecutionAssumptions;
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{BoundExecutionSite, BoundExpressionId, StorageProjection};
-use bray_symbols::{
-    DependencyReferenceKind, DependencySubject,
-};
+use bray_symbols::DependencyReferenceKind;
 
 use super::super::flow::ExecutionFlowDomain;
-use crate::{CheckerRequestContext, ExecutionCondition, ExecutionPlace};
+use crate::{CheckerRequestContext, ExecutionCondition, ExecutionPlace, ValueName};
 
 /// The produced component and its admitted ownership lineage for one possible transfer.
 struct ReturnedValue {
@@ -276,7 +274,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     }
 
     fn is_invocation_input_place(&self, invocation: BoundExecutionSite, place: &ExecutionPlace) -> bool {
-        let crate::execution_guarantees::ExecutionInput::Storage(identity) = place.root else {
+        let crate::execution_guarantees::PlaceRoot::Storage(identity) = place.root else {
             return false;
         };
 
@@ -340,7 +338,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     pub(in crate::analysis::guarantee) fn preserved_borrowed_inputs<'s>(
         &'s self,
         references: &'s [bray_bound_tree::BoundCallReference],
-        arguments: &'s BTreeMap<ExecutionPlace, ExecutionCondition>,
+        arguments: &'s BTreeMap<ValueName, ExecutionCondition>,
         ordinal: impl Fn(bray_symbols::DependencySubjectRoot) -> Option<bray_symbols::SymbolOrdinal> + 's,
     ) -> impl Iterator<Item = ExecutionCondition> + 's {
         references.iter()
@@ -363,7 +361,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 // A checked preserved reference names caller-owned storage. Consuming
                 // its containing value retires the descriptor, not the referent.
-                project_place(self.request.semantic_values(), self.dependencies, ExecutionPlace::argument(ordinal), subject)?.value_in(arguments)
+                let path = crate::storage::storage_projections(
+                    self.request.semantic_values(), self.dependencies, subject.projections(),
+                )?;
+
+                ValueName::argument(ordinal).project(&path)?.value_in(arguments)
             })
     }
 
@@ -525,13 +527,4 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         result
     }
-}
-
-fn project_place(
-    values: &bray_symbols::SemanticValueStore,
-    dependencies: &bray_bound_tree::CheckedDependencyContracts,
-    place: ExecutionPlace,
-    subject: &DependencySubject,
-) -> Option<ExecutionPlace> {
-    place.project(&crate::storage::storage_projections(values, dependencies, subject.projections())?)
 }

@@ -151,7 +151,9 @@ impl Compilation {
 
                 let condition = value
                     .map(|value| ExecutionCondition::from_constant(values, value))
-                    .unwrap_or_else(|| ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(place.clone())));
+                    .unwrap_or_else(|| ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(
+                        bray_checker::ValueName::initial(&place),
+                    )));
 
                 constants.insert(place, condition);
                 continue;
@@ -174,9 +176,9 @@ impl Compilation {
 
                 constants.insert(
                     bray_bound_tree::BoundReferenceTarget::Surface(symbol).into(),
-                    ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(bray_checker::ExecutionPlace::constant_reference(
-                        term,
-                    ))),
+                    ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(
+                        bray_checker::ValueName::initial(&bray_checker::ExecutionPlace::constant_reference(term)),
+                    )),
                 );
 
                 continue;
@@ -356,7 +358,7 @@ impl Compilation {
                         && condition
                             .inputs()
                             .iter()
-                            .all(|place| stable.contains(*place)))
+                            .all(|input| stable.contains(*input)))
                 .then_some(condition)
             })
             .collect();
@@ -369,7 +371,7 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<
-        DiagnosticResult<std::collections::BTreeSet<bray_checker::ExecutionPlace>>,
+        DiagnosticResult<std::collections::BTreeSet<bray_checker::ValueName>>,
         FactQueryError,
     > {
         let context = self.binding_context(cancellation)?;
@@ -395,7 +397,7 @@ impl Compilation {
                     bray_compiler_known::RepresentationRole::ScalarBool
                         | bray_compiler_known::RepresentationRole::ScalarChar
                 ))
-            .then(|| bray_checker::ExecutionPlace::from(input))
+            .then(|| bray_checker::ValueName::from(input))
         };
 
         if key.callable_type_header().is_some() {

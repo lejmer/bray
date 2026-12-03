@@ -47,9 +47,9 @@ impl<C: crate::CheckerRequestContext + ?Sized> super::super::flow::ExecutionFlow
         template: &ExecutionCondition,
         subject: &ExecutionCondition,
         condition: &ExecutionCondition,
-        arguments: &BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
+        arguments: &BTreeMap<crate::ValueName, ExecutionCondition>,
         addresses: &[crate::TrustedAddressSubject],
-        direct_owners: Option<&BTreeMap<ExecutionPlace, ExecutionCondition>>,
+        direct_owners: Option<&BTreeMap<crate::ValueName, ExecutionCondition>>,
     ) -> Vec<ExecutionCondition> {
         if addresses
             .iter()
@@ -608,7 +608,7 @@ impl ExecutionState {
         root: &ExecutionCondition,
     ) -> ExecutionCondition {
         use crate::ExecutionConditionKind as Kind;
-        use crate::execution_guarantees::ExecutionInput;
+        use crate::ValueOrigin;
 
         let mut owners = BTreeMap::new();
 
@@ -625,7 +625,7 @@ impl ExecutionState {
                 return;
             };
 
-            if !matches!(origin.kind(), Kind::Input(place) if matches!(place.root, ExecutionInput::FrameInput { .. }))
+            if !matches!(origin.kind(), Kind::Input(name) if matches!(name.root, ValueOrigin::FrameInput { .. }))
             {
                 return;
             }

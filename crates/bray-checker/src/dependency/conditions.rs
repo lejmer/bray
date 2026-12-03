@@ -20,7 +20,7 @@ where C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQ
 
     for condition in conditions {
         crate::map_execution_condition_references(condition, &Ok,
-            &|place| Ok(ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone()))),
+            &|name| Ok(ExecutionCondition::new(crate::ExecutionConditionKind::Input(name.clone()))),
             &|value| Ok(Arc::clone(value)),
             &mut |callable, dispatch, witnesses, operands, reference_type| {
                 let witnesses: Arc<[_]> = witnesses.into();

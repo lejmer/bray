@@ -78,13 +78,13 @@ pub struct ExecutionCallEvidence {
         std::collections::BTreeMap<bray_symbols::SymbolOrdinal, bray_symbols::BorrowKind>,
     /// Declaration aliases mapped to their receiver-first evaluated input.
     pub(crate) input_ordinals:
-        std::collections::BTreeMap<super::ExecutionPlace, bray_symbols::SymbolOrdinal>,
+        std::collections::BTreeMap<super::ValueName, bray_symbols::SymbolOrdinal>,
     /// Reached storage lifetimes retained by the evaluated loan at each ordinal.
     pub(crate) borrow_owners:
         std::collections::BTreeMap<bray_symbols::SymbolOrdinal, Arc<[super::ExecutionPlace]>>,
     /// Access dependencies captured before consuming inputs, without owning authority.
     pub(crate) addresses:
-        std::collections::BTreeMap<super::ExecutionPlace, super::AddressDependencies>,
+        std::collections::BTreeMap<super::ValueName, super::AddressDependencies>,
     pub(crate) anonymous_target: Option<bray_bound_tree::BoundUnitKey>,
     pub(crate) trusted_boundary: bool,
     pub(crate) pending_execution: bool,
@@ -92,7 +92,7 @@ pub struct ExecutionCallEvidence {
     pub(crate) storage_unchanged: bool,
     pub(crate) memory_access: Option<MemoryAccessProof>,
     pub(crate) arguments:
-        std::collections::BTreeMap<super::ExecutionPlace, super::ExecutionCondition>,
+        std::collections::BTreeMap<super::ValueName, super::ExecutionCondition>,
     pub(crate) assumptions: super::ExecutionAssumptions,
     pub(crate) trusted_assumptions: super::ExecutionAssumptions,
 }
@@ -290,8 +290,8 @@ impl ExecutionCallEvidence {
 
     pub(crate) fn bind_condition(&self, formal: &Condition, result: &Condition) -> Condition {
         formal.substitute(
-            &|place| {
-                place
+            &|name| {
+                name
                     .value_in(&self.arguments)
                     .unwrap_or_else(Condition::unknown)
             },
@@ -331,8 +331,8 @@ impl ExecutionCallEvidence {
     /// Resolves entry observations before binding current arguments or the result.
     pub(crate) fn capture_condition(&self, formal: &Condition) -> Condition {
         formal.capture_entry(
-            &|place| {
-                place
+            &|name| {
+                name
                     .value_in(&self.arguments)
                     .unwrap_or_else(Condition::unknown)
             },
@@ -386,7 +386,7 @@ impl ExecutionCallEvidence {
         self.arguments
             .iter()
             .filter_map(|(place, value)| match place.root {
-                super::ExecutionInput::Argument(ordinal) if place.projections.is_empty() => {
+                super::ValueOrigin::Argument(ordinal) if place.projections.is_empty() => {
                     Some((ordinal, value))
                 }
                 _ => None,
@@ -399,7 +399,7 @@ impl ExecutionCallEvidence {
         ordinal: bray_symbols::SymbolOrdinal,
     ) -> Option<&bray_bound_tree::StorageCapturedValue> {
         self.arguments
-            .get(&super::ExecutionPlace::argument(ordinal))?
+            .get(&super::ValueName::argument(ordinal))?
             .inline_captured_storage()
     }
 
@@ -414,11 +414,11 @@ impl ExecutionCallEvidence {
     /// Returns the evaluated input position named by a formal or positional place.
     pub(crate) fn input_ordinal(
         &self,
-        place: &super::ExecutionPlace,
+        name: &super::ValueName,
     ) -> Option<bray_symbols::SymbolOrdinal> {
-        match place.root {
-            super::ExecutionInput::Argument(ordinal) => Some(ordinal),
-            _ => self.input_ordinals.get(place).copied(),
+        match name.root {
+            super::ValueOrigin::Argument(ordinal) => Some(ordinal),
+            _ => self.input_ordinals.get(name).copied(),
         }
     }
 
@@ -427,13 +427,13 @@ impl ExecutionCallEvidence {
     pub(crate) fn actual_input_place(
         &self,
         storage: &bray_bound_tree::StoragePlan,
-        formal: &super::ExecutionPlace,
+        formal: &super::ValueName,
     ) -> Option<super::ExecutionPlace> {
         let positional;
 
         let (formal_root, ordinal) = match formal.root {
-            super::ExecutionInput::Argument(ordinal) => {
-                positional = super::ExecutionPlace::argument(ordinal);
+            super::ValueOrigin::Argument(ordinal) => {
+                positional = super::ValueName::argument(ordinal);
 
                 (&positional, ordinal)
             }
@@ -509,7 +509,7 @@ impl ExecutionCallEvidence {
     /// Actual values moved into the receiver-first noncopying input slots.
     pub(crate) fn owned_arguments(&self) -> impl Iterator<Item = super::ExecutionCondition> + '_ {
         self.owned_inputs.iter().filter_map(|ordinal| {
-            super::ExecutionPlace::argument(*ordinal).value_in(&self.arguments)
+            super::ValueName::argument(*ordinal).value_in(&self.arguments)
         })
     }
 
@@ -547,7 +547,7 @@ impl ExecutionCallEvidence {
                 .enumerate()
                 .map(|(index, value)| {
                     (
-                        super::ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(
+                        super::ValueName::argument(bray_symbols::SymbolOrdinal::new(
                             u32::try_from(index)
                                 .expect("constant call argument index fits its signature"),
                         )),
@@ -938,17 +938,17 @@ impl ExecutionCallEvidence {
 #[cfg(test)]
 mod tests {
     use super::ExecutionCallEvidence;
-    use crate::{ExecutionCondition, ExecutionPlace};
+    use crate::{ExecutionCondition, ExecutionPlace, ValueName};
 
     #[test]
     fn joined_admission_requires_live_address_support_on_both_predecessors() {
-        let argument = ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0));
+        let argument = ValueName::argument(bray_symbols::SymbolOrdinal::new(0));
 
         let address =
             ExecutionCondition::new(crate::ExecutionConditionKind::Input(argument.clone()));
 
-        let left = ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(1));
-        let right = ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(2));
+        let left = ExecutionPlace::slot(1);
+        let right = ExecutionPlace::slot(2);
 
         let entry = |owner| ExecutionCallEvidence {
             arguments: [(argument.clone(), address.clone())].into(),
@@ -972,8 +972,8 @@ mod tests {
 
     #[test]
     fn borrowed_boolean_requirements_read_current_contents_without_creating_authority() {
-        let argument = ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0));
-        let owner = ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(1));
+        let argument = ValueName::argument(bray_symbols::SymbolOrdinal::new(0));
+        let owner = ValueName::argument(bray_symbols::SymbolOrdinal::new(1));
 
         let field =
             bray_symbols::ConstantProjectionKind::TupleElement(bray_symbols::SymbolOrdinal::new(0));
@@ -1035,7 +1035,7 @@ mod tests {
         entry.arguments.insert(
             argument,
             ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-                ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(2)),
+                ValueName::slot(2),
             ))
             .borrowed(),
         );
@@ -1051,7 +1051,7 @@ mod tests {
 
     #[test]
     fn failed_entry_proofs_retain_the_requirement_and_actual_value() {
-        let input = ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0));
+        let input = ValueName::argument(bray_symbols::SymbolOrdinal::new(0));
         let required = ExecutionCondition::new(crate::ExecutionConditionKind::Input(input.clone()));
 
         for actual in [

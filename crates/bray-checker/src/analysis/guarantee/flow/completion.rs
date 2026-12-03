@@ -5,7 +5,7 @@ use bray_symbols::DependencyFailureKind;
 
 use super::super::state::ExecutionState;
 use super::ExecutionFlowDomain;
-use crate::{CheckerRequestContext, ExecutionCondition, ExecutionPlace};
+use crate::{CheckerRequestContext, ExecutionCondition, ValueName};
 
 #[derive(Clone)]
 pub(in crate::analysis) struct TaskSelection {
@@ -94,7 +94,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             }
 
             if self.is_task_observation(source.clone()) {
-                let task = ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0))
+                let task = ValueName::argument(bray_symbols::SymbolOrdinal::new(0))
                     .value_in(&candidate.entry.arguments)?;
 
                 let projection = *payload.get_or_insert_with(|| self.task_completed_payload());

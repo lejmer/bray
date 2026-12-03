@@ -196,7 +196,7 @@ mod tests {
 
     #[test]
     fn a_payload_write_retains_its_original_discriminant_at_a_join() {
-        let input = |ordinal| ExecutionCondition::new(K::Input(crate::ExecutionPlace::argument(
+        let input = |ordinal| ExecutionCondition::new(K::Input(crate::ValueName::argument(
             bray_symbols::SymbolOrdinal::new(ordinal),
         )));
 

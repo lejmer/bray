@@ -52,7 +52,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             complement
         };
 
-        if left_type != right_type || left.selector_place().is_none() || right.selector_place().is_none()
+        if left_type != right_type || left.selector_name().is_none() || right.selector_name().is_none()
             || !matches!(self.semantics.selections().expression(expression), Some(SemanticSelection::Operation(
                 SelectedOperation::Operator { target: OperatorTarget::BuiltIn(Less | LessEqual | Greater | GreaterEqual), .. }
             )))
@@ -398,7 +398,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         } else if let Some(result) = self.private_operator_result(expression) {
             // The checked result still has a scalar representation when its
             // arithmetic can wrap. It is distinct from the assignment's unit value.
-            let identity = ExecutionCondition::new(crate::ExecutionConditionKind::Input(result));
+            let identity = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&result)));
 
             let value = ExecutionCondition::post_state(
                 bray_bound_tree::StorageMutation::Operation(expression.into()), identity,

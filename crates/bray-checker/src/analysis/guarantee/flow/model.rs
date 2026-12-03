@@ -74,8 +74,9 @@ pub(crate) struct ExecutionFlowDomain<'a, 'view, C: CheckerRequestContext + ?Siz
     pub(in crate::analysis::guarantee) certify_predicate: bool,
     pub(in crate::analysis::guarantee) sequence_length: Option<bray_symbols::CallableInstanceData>,
     pub(super) observed_types: &'a Arc<BTreeMap<crate::ExecutionPlace, Option<bray_symbols::TypeId>>>,
+    pub(super) value_types: &'a BTreeMap<crate::ValueName, bray_symbols::TypeId>,
     pub(super) absent_at_entry: &'a Arc<BTreeSet<crate::ExecutionPlace>>,
-    pub(in crate::analysis::guarantee) borrowed_inputs: &'a BTreeSet<crate::ExecutionPlace>,
+    pub(in crate::analysis::guarantee) borrowed_inputs: &'a BTreeSet<bray_bound_tree::BoundReferenceTarget>,
     pub(in crate::analysis::guarantee) scope_places: &'a BTreeMap<
         bray_bound_tree::StorageScope,
         Vec<(crate::ExecutionPlace, bray_bound_tree::StorageIdentityId)>,
@@ -514,7 +515,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 })
             {
                 // Entry places and their immutable snapshots retain the shared field path.
-                let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone()));
+                let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(place)));
 
                 state.current.observe_input(place);
 
@@ -529,7 +530,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 // Only the formal value owns storage at entry. Observations of
                 // its components can cross loans and do not establish ownership.
                 if place.is_callable_input() && place.projections.is_empty()
-                    && !self.borrowed_inputs.iter().any(|borrow| borrow.contains(place))
+                    && place.reference().is_none_or(|input| !self.borrowed_inputs.contains(&input))
                 {
                     state.owned_results.insert(input.clone(), bray_symbols::DependencyOwnedResult::Transfer(
                         bray_symbols::DependencyOwnedTransfer::new(input.clone(), [])
@@ -584,8 +585,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         for condition in self.assumptions.iter().chain(contracts.into_iter()
             .flat_map(|contracts| contracts.requirements.iter().chain(&contracts.preconditions)))
         {
-            for place in condition.inputs() {
-                state.current.observe_input(place);
+            for place in condition.inputs().into_iter().filter_map(crate::ValueName::initial_place) {
+                state.current.observe_input(&place);
             }
         }
 
@@ -597,8 +598,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         // describe that immutable snapshot after the body's slots change.
         let bind = |condition: &ExecutionCondition, state: &ExecutionState| {
             condition.substitute(
-                &|place| place.value_in(&state.current).unwrap_or_else(||
-                    ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone()))),
+                &|input| state.current.entry_value(input).unwrap_or_else(||
+                    ExecutionCondition::new(crate::ExecutionConditionKind::Input(input.clone()))),
                 &ExecutionCondition::result(),
                 &mut { ExecutionCondition::WORK_LIMIT },
             )
@@ -618,7 +619,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         if let Some(contracts) = contracts {
             for (selection, carriers) in self.dependencies.static_carriers() {
                 let place = crate::ExecutionPlace::static_instance(selection.clone());
-                let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone()));
+                let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place)));
 
                 state.current.insert(place.clone(), value.clone());
 
@@ -690,9 +691,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 let carriers = subject.carrier_inputs(values, self.dependencies, *containing_value);
 
                 for subject in carriers {
-                    state.current.observe_input(&subject);
+                    let place = subject.initial_place().expect("an entry witness names a formal input");
 
-                    let carrier = subject.value_in(&state.current)
+                    state.current.observe_input(&place);
+
+                    let carrier = place.value_in(&state.current)
                         .expect("a checked entry witness names an observed carrier");
 
                     state.carry_guarantee(carrier, witness.clone());
@@ -717,7 +720,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         &self,
         state: &mut ExecutionState,
         observations: &[bray_bound_tree::StorageObservedTarget],
-    ) -> BTreeMap<crate::ExecutionPlace, crate::ExecutionPlace> {
+    ) -> BTreeMap<crate::ValueName, crate::ExecutionPlace> {
         use crate::ExecutionPlace;
         use bray_symbols::DependencyReferenceKind;
 
@@ -737,7 +740,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 DependencyReferenceKind::Address => {
                     let ty = reached.pointee.expect("entry address support retains its pointee type");
 
-                    addresses.insert(place, ExecutionPlace::pointee(self.storage, &reached.target, ty));
+                    addresses.insert(crate::ValueName::initial(&place), ExecutionPlace::pointee(self.storage, &reached.target, ty));
                 }
                 _ => {}
             }
@@ -747,7 +750,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     }
 
     fn carry_entry_address_requirements(&self, state: &mut ExecutionState, requirement: &ExecutionCondition,
-        reached: &BTreeMap<crate::ExecutionPlace, crate::ExecutionPlace>,
+        reached: &BTreeMap<crate::ValueName, crate::ExecutionPlace>,
     ) {
         use crate::ExecutionConditionKind;
 
@@ -767,7 +770,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 let ExecutionConditionKind::Input(formal) = root.kind() else { continue; };
 
-                let formal = path.into_iter().fold(formal.clone(), crate::ExecutionPlace::component);
+                let formal = path.into_iter().fold(formal.clone(), crate::ValueName::component);
 
                 let Some(target) = reached.get(&formal) else { continue; };
 

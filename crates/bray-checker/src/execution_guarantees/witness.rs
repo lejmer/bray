@@ -384,7 +384,7 @@ impl super::ExecutionCallEvidence {
         rename: &impl Fn(&ExecutionCondition) -> ExecutionCondition,
         rename_owner: &impl Fn(&ExecutionCondition) -> ExecutionCondition,
     ) -> Option<Self> {
-        let rename_arguments = |arguments: &BTreeMap<crate::ExecutionPlace, ExecutionCondition>| {
+        let rename_arguments = |arguments: &BTreeMap<crate::ValueName, ExecutionCondition>| {
             arguments
                 .iter()
                 .map(|(place, value)| (place.clone(), rename(value)))
@@ -499,8 +499,7 @@ impl super::ExecutionCallEvidence {
 #[cfg(test)]
 mod tests {
     use super::ExecutionWitness;
-    use crate::{ExecutionCondition, ExecutionPlace};
-    use bray_symbols::SymbolOrdinal;
+    use crate::{ExecutionCondition, ExecutionPlace, ValueName};
     use std::collections::BTreeSet;
 
     #[test]
@@ -508,17 +507,17 @@ mod tests {
         use bray_bound_tree::BoundOperator;
 
         let outer = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            ExecutionPlace::argument(SymbolOrdinal::new(0)),
+            ValueName::slot(0),
         ));
 
         let inner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            ExecutionPlace::argument(SymbolOrdinal::new(1)),
+            ValueName::slot(1),
         ));
 
         let claim =
             ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(
                 ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-                    ExecutionPlace::argument(SymbolOrdinal::new(2)),
+                    ValueName::slot(2),
                 )),
             )));
 
@@ -541,7 +540,7 @@ mod tests {
         let unproved =
             ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(
                 ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-                    ExecutionPlace::argument(SymbolOrdinal::new(3)),
+                    ValueName::slot(3),
                 )),
             )));
 
@@ -581,13 +580,13 @@ mod tests {
         let carrier_condition = ExecutionCondition::boolean(true);
 
         let address = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            ExecutionPlace::argument(SymbolOrdinal::new(0)),
+            ValueName::slot(0),
         ));
 
         let mut target = std::sync::Arc::new(ExecutionWitness::default());
 
         for ordinal in [1, 2] {
-            let owner = ExecutionPlace::argument(SymbolOrdinal::new(ordinal));
+            let owner = ExecutionPlace::slot(ordinal);
             let mut incoming = ExecutionWitness::default();
 
             incoming

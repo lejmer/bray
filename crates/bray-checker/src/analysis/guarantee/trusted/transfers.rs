@@ -131,7 +131,7 @@ fn collect_entry_transfers<C: CheckerRequestContext + ?Sized>(
             let input = decode_input(transfer.input());
             let mut enclosing = None;
 
-            let root = crate::ExecutionPlace {
+            let root = crate::ValueName {
                 root: input.root.clone(),
                 projections: std::sync::Arc::new([]),
             };

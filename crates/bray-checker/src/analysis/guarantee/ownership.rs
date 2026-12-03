@@ -262,10 +262,10 @@ impl ExecutionState {
             crate::ExecutionConditionKind::Projection(field, parent) => project_owned_result(
                 self.owned_result_bounded(parent, extraction, budget), *field,
             ),
-            crate::ExecutionConditionKind::Input(place) if !place.projections.is_empty() => {
-                let (field, prefix) = place.projections.split_last().expect("projected input has a final field");
+            crate::ExecutionConditionKind::Input(name) if !name.projections.is_empty() => {
+                let (field, prefix) = name.projections.split_last().expect("projected input has a final field");
 
-                let mut parent = place.clone();
+                let mut parent = name.clone();
 
                 parent.projections = prefix.into();
 
@@ -273,7 +273,7 @@ impl ExecutionState {
                     &ExecutionCondition::new(crate::ExecutionConditionKind::Input(parent)), extraction, budget,
                 ), *field)
             }
-            crate::ExecutionConditionKind::Input(place) if extraction && place.is_callable_input() => {
+            crate::ExecutionConditionKind::Input(name) if extraction && name.is_callable_input() => {
                 DependencyOwnedResult::Transfer(DependencyOwnedTransfer::new(value.clone(), [])
                     .with_preservation(DependencyValuePreservation::all()))
             }
@@ -557,17 +557,17 @@ fn without_empty_guards(
 #[cfg(test)]
 mod tests {
     use super::ExecutionState;
-    use crate::{ExecutionCondition, ExecutionPlace};
+    use crate::{ExecutionCondition, ExecutionPlace, ValueName};
     use bray_bound_tree::StorageProjection;
     use bray_symbols::{DependencyOwnedResult, DependencyOwnedTransfer, DependencyValuePreservation, SymbolOrdinal};
 
     #[test]
     fn guarded_empty_results_record_no_input_transfer() {
-        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)));
         let formal = bray_symbols::CallableParameterSymbolId::from_symbol_id(bray_symbols::SymbolId::new(0));
 
         let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            ExecutionPlace::from(bray_bound_tree::BoundReferenceTarget::Surface(formal.into())),
+            ValueName::initial(&ExecutionPlace::from(bray_bound_tree::BoundReferenceTarget::Surface(formal.into()))),
         ));
 
         let guard = input(1);
@@ -601,9 +601,9 @@ mod tests {
     fn initialized_alternatives_select_ownership_without_a_trusted_witness() {
         use bray_bound_tree::BoundOperator::{LogicalAnd, LogicalNot, LogicalOr};
 
-        let place = ExecutionPlace::argument(SymbolOrdinal::new(0));
-        let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone()));
-        let take = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+        let place = ExecutionPlace::slot(0);
+        let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place)));
+        let take = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
         let initialized = ExecutionCondition::new(crate::ExecutionConditionKind::InitializedSnapshot(place, std::sync::Arc::new(ExecutionCondition::boolean(true)), std::sync::Arc::new(value.clone())));
         let not = |condition| ExecutionCondition::operation(LogicalNot, vec![condition]);
 
@@ -649,7 +649,7 @@ mod tests {
 
     #[test]
     fn canonical_input_projections_reuse_only_the_recorded_owner_layout() {
-        let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+        let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
         let field = StorageProjection::NullableValue;
         let projection = bray_symbols::ConstantProjectionKind::NullableValue;
         let selected = root.clone().project(field);
@@ -661,7 +661,7 @@ mod tests {
         let preservation = DependencyValuePreservation::new(true, [(field, DependencyValuePreservation::none())].into());
 
         let layout = DependencyOwnedResult::case(
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1)))),
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1))),
             DependencyOwnedResult::Transfer(DependencyOwnedTransfer::new(root.clone(), []).with_preservation(preservation)),
         );
 
@@ -686,8 +686,8 @@ mod tests {
 
     #[test]
     fn checked_extraction_publishes_current_formal_contents_without_borrow_authority() {
-        let original = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::from(bray_bound_tree::BoundReferenceTarget::Surface(
-            bray_symbols::CallableParameterSymbolId::from_symbol_id(bray_symbols::SymbolId::new(0)).into()))));
+        let original = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&ExecutionPlace::from(bray_bound_tree::BoundReferenceTarget::Surface(
+            bray_symbols::CallableParameterSymbolId::from_symbol_id(bray_symbols::SymbolId::new(0)).into())))));
 
         let state = ExecutionState::default();
         let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
@@ -717,8 +717,8 @@ mod tests {
 
     #[test]
     fn conditional_predecessor_masks_survive_joined_data_and_untouched_updates() {
-        let original = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-        let condition = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+        let original = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
+        let condition = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
         let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let other = StorageProjection::TupleElement(SymbolOrdinal::new(1));
         let mut state = ExecutionState::default();
@@ -755,7 +755,7 @@ mod tests {
 
     #[test]
     fn repeated_actual_updates_compose_masks_without_restoring_old_contents() {
-        let original = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+        let original = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
         let first = StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let second = StorageProjection::TupleElement(SymbolOrdinal::new(1));
         let mut state = ExecutionState::default();
@@ -787,7 +787,7 @@ mod tests {
 
     #[test]
     fn joins_keep_distinct_contents_snapshots_of_the_same_owner() {
-        let original = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+        let original = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
         let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
 
         let original_layout = DependencyOwnedResult::Transfer(
@@ -819,7 +819,7 @@ mod tests {
 
         state.owned_results.insert(changed.clone(), changed_layout.clone());
 
-        let unrelated = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+        let unrelated = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)));
 
         state.join_values(&crate::execution_guarantees::ExecutionSubstitution::new(&[(unrelated(1), unrelated(2))].into(), &Default::default()), true);
         assert_eq!(state.owned_results.get(&original), Some(&original_layout), "a changed snapshot cannot alter the original value's preservation");
@@ -829,9 +829,9 @@ mod tests {
 
     #[test]
     fn mutated_formal_retains_its_top_lineage_and_current_child_lineage() {
-        let original = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-        let old_child = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
-        let new_child = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(2))));
+        let original = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
+        let old_child = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
+        let new_child = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2)));
         let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
 
         for nested in [false, true] {

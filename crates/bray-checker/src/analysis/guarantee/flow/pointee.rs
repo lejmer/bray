@@ -254,7 +254,7 @@ pub(super) fn record_pointee_changes<'path>(
     }
 
     for (place, _) in state.current.iter() {
-        let crate::execution_guarantees::ExecutionInput::Pointee { target, ty, .. } = &place.root else { continue; };
+        let crate::execution_guarantees::PlaceRoot::Pointee { target, ty, .. } = &place.root else { continue; };
 
         let Some(changes) = affected.map_or(Some(&StoragePointeeChange::Whole), |targets| targets.get(target)) else {
             continue;

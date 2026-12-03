@@ -468,18 +468,17 @@ mod tests {
     use std::sync::Arc;
 
     use bray_bound_tree::BoundOperator::{Less, LogicalAnd, LogicalNot, LogicalOr};
-    use bray_symbols::SymbolOrdinal;
 
     use super::{ExecutionCondition, ExecutionProofCache};
     use crate::execution_guarantees::{ExecutionProofInputDomain, NormalizedProofInputs};
-    use crate::ExecutionPlace;
+    use crate::{ExecutionPlace, ValueName};
 
     #[test]
     fn raw_membership_keeps_polarities_and_unknowns_when_explicit_truth_filters_them() {
         use bray_bound_tree::BoundOperator::{Equal, Less};
         use super::{PreparedCondition, ProofMemo};
 
-        let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+        let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
         let unknown = ExecutionCondition::unknown();
         let false_value = ExecutionCondition::boolean(false);
 
@@ -560,7 +559,7 @@ mod tests {
     fn mixed_explicit_facts_do_not_import_ordinary_trusted_authority() {
         use super::{PreparedCondition, ProofMemo};
 
-        let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+        let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
         let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input.clone())));
         let trusted = BTreeSet::from([(input.clone(), false)]);
         let ordinary = BTreeSet::from([(claim.clone(), true), (input.clone(), true)]);
@@ -588,7 +587,7 @@ mod tests {
 
         let left = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expressions[0]));
         let right = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expressions[1]));
-        let guard = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+        let guard = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
         let alias = ExecutionCondition::value_alias(left.clone(), right.clone());
 
         let clause = ExecutionCondition::operation(LogicalOr, vec![
@@ -629,7 +628,7 @@ mod tests {
         use std::cell::Cell;
 
         let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            ExecutionPlace::argument(SymbolOrdinal::new(0)),
+            ValueName::slot(0),
         ));
 
         let trusted = super::ExecutionAssumptions::from([(input.clone(), true)]);
@@ -675,7 +674,7 @@ mod tests {
 
     #[test]
     fn analysis_preparation_reuses_exact_inputs_without_reusing_changed_authority() {
-        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(index))));
+        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(index)));
         let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(1))));
         let guard = input(0);
 
@@ -764,7 +763,7 @@ mod tests {
         assert!(Arc::ptr_eq(&observations, &same.refined_observations(&clause)));
 
         let address = input(1);
-        let owner = ExecutionPlace::argument(SymbolOrdinal::new(20));
+        let owner = ExecutionPlace::slot(20);
 
         let guarantee = crate::execution_guarantees::ExecutionGuarantee {
             witness: true,

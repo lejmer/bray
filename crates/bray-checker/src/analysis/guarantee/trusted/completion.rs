@@ -6,7 +6,7 @@ use super::super::state::ExecutionState;
 use super::dependencies::{address_value, carry_address_guarantee};
 use super::guarantees::CompletionGuarantees;
 use crate::execution_guarantees::{AddressDependencies, ExecutionOutput};
-use crate::{CheckerRequestContext, ExecutionCondition, ExecutionPlace};
+use crate::{CheckerRequestContext, ExecutionCondition, ExecutionPlace, ValueName};
 
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     pub(in crate::analysis::guarantee) fn complete_trusted_cleanup(
@@ -31,7 +31,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .value_in(&state.current)
             .unwrap_or_else(ExecutionCondition::unknown);
 
-        let receiver = crate::ExecutionPlace::from(lifecycle.receiver);
+        let receiver = ValueName::from(lifecycle.receiver);
         let arguments = BTreeMap::from([(receiver.clone(), root.clone())]);
 
         let direct_owners = completion
@@ -42,7 +42,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         (place.clone(), receiver.clone()),
                         (
                             place.clone(),
-                            ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0)),
+                            ValueName::argument(bray_symbols::SymbolOrdinal::new(0)),
                         ),
                     ],
                     completion.references(),
@@ -185,11 +185,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         entry: &crate::ExecutionCallEvidence,
         references: &BTreeMap<bray_bound_tree::StoragePath, bray_bound_tree::StorageObservedTarget>,
         guarantees: &CompletionGuarantees<'_>,
-    ) -> BTreeMap<ExecutionPlace, ExecutionCondition> {
+    ) -> BTreeMap<ValueName, ExecutionCondition> {
         let mut inputs = BTreeSet::new();
 
         for ordinal in entry.input_borrow_kinds.keys() {
-            let positional = ExecutionPlace::argument(*ordinal);
+            let positional = ValueName::argument(*ordinal);
             let actual = entry.actual_input_place(self.storage, &positional);
 
             if let Some(actual) = actual {
@@ -218,10 +218,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     fn completion_owners<'subject>(
         &self,
         state: &ExecutionState,
-        inputs: impl IntoIterator<Item = (ExecutionPlace, ExecutionPlace)>,
+        inputs: impl IntoIterator<Item = (ExecutionPlace, ValueName)>,
         references: &BTreeMap<bray_bound_tree::StoragePath, bray_bound_tree::StorageObservedTarget>,
         subjects: impl IntoIterator<Item = &'subject ExecutionCondition>,
-    ) -> BTreeMap<ExecutionPlace, ExecutionCondition> {
+    ) -> BTreeMap<ValueName, ExecutionCondition> {
         let inputs = inputs.into_iter().collect::<Vec<_>>();
 
         let references = references
@@ -231,7 +231,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             })
             .collect::<BTreeMap<_, _>>();
 
-        let mut owners = BTreeMap::<ExecutionPlace, BTreeSet<ExecutionCondition>>::new();
+        let mut owners = BTreeMap::<ValueName, BTreeSet<ExecutionCondition>>::new();
 
         for subject in subjects {
             let Some((root, path)) = subject.observation_path() else {
@@ -421,6 +421,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .chain(
                 self.borrowed_inputs
                     .iter()
+                    .map(|input| ExecutionPlace::from(*input))
                     .filter(|place| expired_roots.contains(&place.root))
                     .filter_map(|place| place.value_in(&state.current)),
             )
@@ -663,7 +664,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             // The transferred owner values retain their immutable entry observations.
             entry
                 .arguments
-                .get(&crate::ExecutionPlace::from(*input))
+                .get(&ValueName::from(*input))
                 .expect("selected storage formation retains its transferred input")
                 .clone()
         }));
@@ -762,15 +763,15 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         &'a self,
         invocation: bray_bound_tree::BoundExecutionSite,
         entry: &crate::ExecutionCallEvidence,
-        arguments: &'a BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
+        arguments: &'a BTreeMap<ValueName, ExecutionCondition>,
         result: &'a ExecutionCondition,
     ) -> impl Fn(&ExecutionCondition) -> ExecutionCondition + 'a {
         let transfer_equalities = self.completion_transfer_equalities(invocation, entry);
 
         move |condition: &ExecutionCondition| {
             let condition = condition.substitute(
-                &|place| {
-                    place
+                &|name| {
+                    name
                         .value_in(arguments)
                         .unwrap_or_else(ExecutionCondition::unknown)
                 },
@@ -944,7 +945,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 let argument = entry
                     .arguments
-                    .get(&crate::ExecutionPlace::argument(ordinal))?;
+                    .get(&ValueName::argument(ordinal))?;
 
                 // An owned argument is held by this frame. It cannot supply the
                 // caller's original storage lifetime after admission.
@@ -1037,7 +1038,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     return None;
                 }
 
-                let input = crate::ExecutionPlace::argument(input_ordinal(subject.subject_root())?);
+                let input = ValueName::argument(input_ordinal(subject.subject_root())?);
                 let argument = entry.arguments.get(&input)?;
 
                 let descriptor = path
@@ -1192,15 +1193,15 @@ fn assume_normal_entry(
 #[cfg(test)]
 mod admission_tests {
     use super::assume_normal_entry;
-    use crate::{ExecutionCallEvidence, ExecutionCondition, ExecutionPlace};
+    use crate::{ExecutionCallEvidence, ExecutionCondition, ValueName};
     use std::sync::Arc;
 
     #[test]
     fn completed_admission_keeps_checked_requirements_out_of_pre_entry_evidence() {
-        let input = ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0));
+        let input = ValueName::argument(bray_symbols::SymbolOrdinal::new(0));
 
         let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(1)),
+            ValueName::argument(bray_symbols::SymbolOrdinal::new(1)),
         ));
 
         let predicate = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>(

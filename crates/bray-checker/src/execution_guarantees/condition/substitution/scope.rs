@@ -191,17 +191,17 @@ mod tests {
     use bray_symbols::{ConstantProjectionKind, SymbolOrdinal};
 
     use super::ExecutionSubstitution;
-    use crate::{ExecutionCondition, ExecutionPlace};
+    use crate::{ExecutionCondition, ValueName};
 
     #[test]
     fn predecessor_projection_reads_the_captured_payload() {
         let result = ExecutionCondition::new(crate::ExecutionConditionKind::Result);
 
         let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            ExecutionPlace::argument(SymbolOrdinal::new(0))));
+            ValueName::argument(SymbolOrdinal::new(0))));
 
         let payload = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            ExecutionPlace::argument(SymbolOrdinal::new(1))));
+            ValueName::argument(SymbolOrdinal::new(1))));
 
         let nullable = result.clone().component(ConstantProjectionKind::NullableValue);
         let selected = nullable.clone().component(ConstantProjectionKind::NullableValue);
@@ -220,7 +220,7 @@ mod tests {
 
     #[test]
     fn snapshot_forests_preserve_capture_boundaries_and_each_original_budget() {
-        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(index))));
+        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(index))));
         let owner = input(0);
         let inserted = ExecutionCondition::new(crate::ExecutionConditionKind::Borrowed(Arc::new(owner.clone())));
         let snapshots = BTreeMap::from([(owner.clone(), inserted.clone())]);
@@ -260,7 +260,7 @@ mod tests {
 
     #[test]
     fn guard_rewriting_preserves_each_budget_and_does_not_rewrite_qualified_atoms() {
-        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(index))));
+        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(index))));
         let guard = input(0);
         let qualified = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(guard.clone())));
         let mut condition = ExecutionCondition::new(crate::ExecutionConditionKind::Operation(LogicalOr, vec![guard.clone(), qualified.clone()].into()));
@@ -300,7 +300,7 @@ mod tests {
 
     #[test]
     fn scoped_rewriting_reuses_roots_without_crossing_owner_or_map_boundaries() {
-        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(index))));
+        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(index))));
         let values = BTreeMap::from([(input(0), input(4))]);
         let owners = BTreeMap::from([(input(0), input(2))]);
         let substitution = ExecutionSubstitution::new(&values, &owners);
@@ -346,8 +346,8 @@ mod tests {
     fn rewriting_an_aggregate_base_retains_unchanged_fields() {
         use crate::ExecutionConditionKind::{Constructed, Input};
 
-        let base = ExecutionCondition::new(Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
-        let renamed = ExecutionCondition::new(Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
+        let base = ExecutionCondition::new(Input(ValueName::argument(SymbolOrdinal::new(0))));
+        let renamed = ExecutionCondition::new(Input(ValueName::argument(SymbolOrdinal::new(1))));
         let projection = bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let source_field = base.clone().project(projection);
         let reached_field = renamed.clone().project(projection);

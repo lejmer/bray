@@ -698,7 +698,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         // Cleanup of an owner's other parts and observations keep a part's entry value.
         let place = loop {
             value = match value.kind() {
-                crate::ExecutionConditionKind::Input(place) => break place.clone(),
+                crate::ExecutionConditionKind::Input(name) => break name.clone(),
                 // An observation without an owner, such as one after a failed cleanup, keeps its contents.
                 crate::ExecutionConditionKind::Observation { owner, contents, .. } =>
                     if owner.is_unknown() { contents } else { owner }.without_captured_storage(),

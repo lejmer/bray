@@ -366,7 +366,7 @@ pub struct ExecutionCompletionDependency {
 #[cfg(test)]
 mod tests {
     use super::ExecutionCallEvidence;
-    use crate::{ExecutionCondition, ExecutionPlace};
+    use crate::{ExecutionCondition, ValueName};
     use bray_bound_tree::StorageProjection;
     use bray_symbols::SymbolOrdinal;
     use std::sync::Arc;
@@ -374,7 +374,7 @@ mod tests {
     #[test]
     fn input_join_loses_contents_without_losing_the_common_owner() {
         let ordinal = SymbolOrdinal::new(0);
-        let input = ExecutionPlace::argument(ordinal);
+        let input = ValueName::argument(ordinal);
         let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(input.clone()));
         let field = StorageProjection::TupleElement(ordinal);
 

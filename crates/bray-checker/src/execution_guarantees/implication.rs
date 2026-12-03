@@ -156,17 +156,17 @@ pub fn remap_execution_condition_inputs(
     inputs: &BTreeMap<BoundReferenceTarget, BoundReferenceTarget>,
 ) -> ExecutionCondition {
     condition.substitute(
-        &|place| {
-            let Some(root) = place
+        &|name| {
+            let Some(root) = name
                 .reference()
                 .and_then(|reference| inputs.get(&reference))
             else {
                 return ExecutionCondition::unknown();
             };
 
-            let mut mapped = super::ExecutionPlace::from(*root);
+            let mut mapped = super::ValueName::from(*root);
 
-            for field in place.projections.iter() {
+            for field in name.projections.iter() {
                 mapped = mapped.component(*field);
             }
 
@@ -181,7 +181,7 @@ pub fn remap_execution_condition_inputs(
 pub fn map_execution_condition_references<E>(
     condition: &ExecutionCondition,
     map: &impl Fn(bray_symbols::GenericSubstitutionId) -> Result<bray_symbols::GenericSubstitutionId, E>,
-    input: &impl Fn(&super::ExecutionPlace) -> Result<ExecutionCondition, E>,
+    input: &impl Fn(&super::ValueName) -> Result<ExecutionCondition, E>,
     literal: &impl Fn(
         &std::sync::Arc<bray_symbols::ConstantValueData>,
     ) -> Result<std::sync::Arc<bray_symbols::ConstantValueData>, E>,
@@ -200,7 +200,7 @@ pub fn map_execution_condition_references<E>(
             map_execution_condition_references(left, map, input, literal, call)?,
             map_execution_condition_references(right, map, input, literal, call)?,
         ),
-        crate::ExecutionConditionKind::Input(place) => input(place)?,
+        crate::ExecutionConditionKind::Input(name) => input(name)?,
         crate::ExecutionConditionKind::Literal(value) => ExecutionCondition::new(crate::ExecutionConditionKind::Literal(literal(value)?)),
         crate::ExecutionConditionKind::Trusted(value) => ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(
             map_execution_condition_references(value, map, input, literal, call)?,
@@ -333,12 +333,12 @@ pub fn substitute_execution_condition(
     map_execution_condition_references(
         condition,
         &|nested| values.substitute_generic_substitution(nested, substitution),
-        &|place| {
-            if let Some(term) = place.constant_term() {
+        &|name| {
+            if let Some(term) = name.constant_term() {
                 let term = values.substitute_constant_term(term, substitution)?;
                 let mut value = crate::execution_condition_from_type_term(values, term, 0)?;
 
-                for projection in &*place.projections {
+                for projection in &*name.projections {
                     value = value.component(*projection);
                 }
 
@@ -347,10 +347,10 @@ pub fn substitute_execution_condition(
 
             let Some(bray_bound_tree::BoundReferenceTarget::Surface(
                 bray_symbols::AnySymbolId::GenericConstParameter(parameter),
-            )) = place.reference()
+            )) = name.reference()
             else {
                 // The instantiated condition retains the same immutable runtime input path.
-                return Ok(ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone())));
+                return Ok(ExecutionCondition::new(crate::ExecutionConditionKind::Input(name.clone())));
             };
 
             let term = values
@@ -359,7 +359,7 @@ pub fn substitute_execution_condition(
             let term = values.substitute_constant_term(term, substitution)?;
             let mut value = crate::execution_condition_from_type_term(values, term, 0)?;
 
-            for projection in &*place.projections {
+            for projection in &*name.projections {
                 value = value.component(*projection);
             }
 

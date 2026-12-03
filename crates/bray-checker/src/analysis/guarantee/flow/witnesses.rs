@@ -30,7 +30,7 @@ pub(super) fn conditional_facts<'value>(
     results: impl IntoIterator<Item = ([Option<&'value ExecutionCondition>; 2], &'value ExecutionCondition)>,
     availability: &BTreeSet<(ExecutionCondition, ExecutionCondition)>,
     selector: Option<&ExecutionCondition>,
-    collected: Option<&BTreeSet<crate::execution_guarantees::ExecutionInput>>,
+    collected: Option<&BTreeSet<crate::PlaceRoot>>,
     facts: &mut Vec<(ExecutionCondition, bool)>,
 ) -> Vec<JoinedWitness> {
     let mut guards = availability.clone();
@@ -416,22 +416,21 @@ mod tests {
     use std::sync::Arc;
 
     use bray_bound_tree::BoundOperator;
-    use bray_symbols::SymbolOrdinal;
 
     use super::conditional_facts;
     use crate::analysis::guarantee::state::ExecutionState;
-    use crate::{ExecutionCondition, ExecutionPlace};
+    use crate::{ExecutionCondition, ExecutionPlace, ValueName};
 
     #[test]
     fn join_publication_retains_carrier_edges_but_reads_current_evidence() {
-        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
+        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)));
         let owner = input(0);
         let address = input(1);
         let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(address.clone())));
         let first = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![input(2), claim.clone()]);
         let last = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![input(3), first.clone()]);
-        let dependency = ExecutionPlace::argument(SymbolOrdinal::new(1));
-        let unrelated = ExecutionPlace::argument(SymbolOrdinal::new(9));
+        let dependency = ExecutionPlace::slot(1);
+        let unrelated = ExecutionPlace::slot(9);
 
         for available in [false, true] {
             let mut left = ExecutionState::default();
@@ -477,8 +476,8 @@ mod tests {
 
     #[test]
     fn opposite_join_guards_do_not_manufacture_carrier_promises() {
-        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
-        let place = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)));
+        let place = ExecutionPlace::slot(0);
         let owner = input(0);
         let guard = input(1);
         let negated = ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard.clone()]);
@@ -512,8 +511,8 @@ mod tests {
 
     #[test]
     fn opposite_join_guards_recover_a_claim_proved_by_both_carriers() {
-        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(ordinal))));
-        let place = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)));
+        let place = ExecutionPlace::slot(0);
         let owner = input(0);
         let guard = input(1);
         let trusted = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(2))));
@@ -561,10 +560,10 @@ mod tests {
 
     #[test]
     fn common_inactive_guards_publish_truth_without_phantom_carrier_promises() {
-        let place = ExecutionPlace::argument(SymbolOrdinal::new(0));
-        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone()));
-        let guard = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
-        let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(2)))))));
+        let place = ExecutionPlace::slot(0);
+        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place)));
+        let guard = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
+        let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2))))));
         let mut left = ExecutionState::default();
         let mut right = ExecutionState::default();
 

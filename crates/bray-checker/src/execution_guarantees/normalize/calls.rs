@@ -337,7 +337,7 @@ fn call_argument_conditions(
                     .enumerate()
                     .map(|(ordinal, value)| {
                         (
-                            crate::ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(
+                            crate::ValueName::argument(bray_symbols::SymbolOrdinal::new(
                                 u32::try_from(ordinal).expect("argument ordinal fits"),
                             )),
                             value.clone(),
@@ -347,8 +347,8 @@ fn call_argument_conditions(
 
                 arguments[usize::try_from(*ordinal).expect("default ordinal fits")
                     + usize::from(call.receiver().is_some())] = meaning.substitute(
-                    &|place| {
-                        place
+                    &|name| {
+                        name
                             .value_in(&inputs)
                             .unwrap_or_else(ExecutionCondition::unknown)
                     },

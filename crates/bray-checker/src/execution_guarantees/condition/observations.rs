@@ -5,10 +5,11 @@ use super::retention::Set;
 use std::collections::HashSet;
 
 impl ExecutionCondition {
-    pub(crate) fn selector_place(&self) -> Option<crate::ExecutionPlace> {
+    /// Names what the place that this value was selected from held initially.
+    pub(crate) fn selector_name(&self) -> Option<crate::ValueName> {
         match self.kind() {
             crate::ExecutionConditionKind::CapturedValue { value: origin, .. } | crate::ExecutionConditionKind::DeferredValue { value: origin, .. }
-            | crate::ExecutionConditionKind::ScalarValue(origin) => return origin.selector_place(),
+            | crate::ExecutionConditionKind::ScalarValue(origin) => return origin.selector_name(),
             crate::ExecutionConditionKind::Joined(..)
             | crate::ExecutionConditionKind::PostState(..)
             | crate::ExecutionConditionKind::Projection(..) => {}
@@ -17,23 +18,21 @@ impl ExecutionCondition {
 
         let (root, projections) = self.observation_path()?;
 
-        let place = match root.kind() {
-            crate::ExecutionConditionKind::Joined(_, place) => place,
+        let mut name = match root.kind() {
+            crate::ExecutionConditionKind::Joined(_, place) => crate::ValueName::initial(place),
             crate::ExecutionConditionKind::PostState(_, origin) => match origin.kind() {
-                crate::ExecutionConditionKind::Input(place) => place,
+                // The selector owns its combined path, while the underlying root stays immutable.
+                crate::ExecutionConditionKind::Input(name) => name.clone(),
                 _ => return None,
             },
             _ => return None,
         };
 
-        // The selector owns its combined path, while the underlying root stays immutable.
-        let mut place = place.clone();
-
         if !projections.is_empty() {
-            place.projections = place.projections.iter().chain(&projections).copied().collect();
+            name.projections = name.projections.iter().chain(&projections).copied().collect();
         }
 
-        Some(place)
+        Some(name)
     }
 
     /// Reading a stored reference preserves its own referent instead of rebasing it on the container.
@@ -239,14 +238,14 @@ impl ExecutionCondition {
                     path.push(*component);
                     value = parent;
                 }
-                crate::ExecutionConditionKind::Input(place) => {
+                crate::ExecutionConditionKind::Input(name) => {
                     path.reverse();
 
-                    let mut full_path = place.projections.to_vec();
+                    let mut full_path = name.projections.to_vec();
 
                     full_path.extend(path);
 
-                    let mut root = place.clone();
+                    let mut root = name.clone();
 
                     root.projections = std::sync::Arc::new([]);
 
@@ -309,13 +308,13 @@ impl ExecutionCondition {
     }
 
     /// Returns the exact input places observed by this checked condition.
-    pub fn inputs(&self) -> Vec<&crate::execution_guarantees::ExecutionPlace> {
+    pub fn inputs(&self) -> Vec<&crate::ValueName> {
         let mut pending = vec![self];
         let mut inputs = Vec::new();
 
         while let Some(condition) = pending.pop() {
             match condition.kind() {
-                crate::ExecutionConditionKind::Input(place) => inputs.push(place),
+                crate::ExecutionConditionKind::Input(name) => inputs.push(name),
                 crate::ExecutionConditionKind::Operation(_, operands)
                 | crate::ExecutionConditionKind::StorageValue(_, operands)
                 | crate::ExecutionConditionKind::Predicate(_, _, operands)
@@ -394,7 +393,7 @@ impl ExecutionCondition {
         let captures = match self.kind() {
             crate::ExecutionConditionKind::DeferredValue { frame, .. } => Some(frame.producers.values()
                 .flat_map(|producer| producer.entry.owned_inputs.iter().filter_map(|ordinal|
-                    producer.entry.arguments.get(&crate::ExecutionPlace::argument(*ordinal))))),
+                    producer.entry.arguments.get(&crate::ValueName::argument(*ordinal))))),
             _ => None,
         };
 

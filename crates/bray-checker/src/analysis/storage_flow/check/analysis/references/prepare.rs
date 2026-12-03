@@ -334,8 +334,8 @@ impl<C: CheckerRequestContext + ?Sized> super::super::core::StorageFlowCollector
 
                 Some(StorageProjection::ElementFromStart(bray_symbols::SymbolOrdinal::new(index)))
             }
-            Kind::Input(place) if place.projections.is_empty() => {
-                let input = place.reference()?;
+            Kind::Input(name) if name.projections.is_empty() => {
+                let input = name.reference()?;
                 let ordinal = self.request.trusted_contracts()?.inputs.iter().position(|candidate| *candidate == input)?;
                 let ordinal = u32::try_from(ordinal).expect("checked input ordinal fits the callable signature");
 

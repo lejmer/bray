@@ -398,11 +398,11 @@ mod tests {
     use bray_symbols::SymbolOrdinal;
 
     use super::{BooleanGraph, AlternativeProof, AlternativeQuery};
-    use crate::{ExecutionCondition, ExecutionPlace};
+    use crate::{ExecutionCondition, ValueName};
 
     #[test]
     fn irrelevant_clauses_do_not_multiply_query_work_or_lend_authority() {
-        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(index))));
+        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(index))));
         let not = |value| ExecutionCondition::operation(LogicalNot, vec![value]);
         let or = |left, right| ExecutionCondition::operation(LogicalOr, vec![left, right]);
         let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(2))));

@@ -148,7 +148,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 .expression(invocation.expression()?)?
                 .input_ordinal(subject.subject_root())?;
 
-            crate::ExecutionPlace::argument(ordinal).value_in(&entry?.arguments)
+            crate::ValueName::argument(ordinal).value_in(&entry?.arguments)
         })();
 
         self.input_cleanup(execution, value, subject.projections(), *ty)
@@ -773,7 +773,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     Some(storage.effect_path(effect)?.bind_selectors(|projection| {
                         let StorageProjection::ElementFromInput(ordinal) = projection else { return projection; };
 
-                        let value = entry.and_then(|entry| entry.arguments.get(&crate::ExecutionPlace::argument(ordinal)));
+                        let value = entry.and_then(|entry| entry.arguments.get(&crate::ValueName::argument(ordinal)));
 
                         value.and_then(|value| self.evaluated_element(value)).unwrap_or(StorageProjection::AnyElement)
                     }))

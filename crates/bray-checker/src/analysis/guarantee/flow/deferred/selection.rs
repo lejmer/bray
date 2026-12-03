@@ -4,7 +4,7 @@ use bray_bound_tree::{BoundExpressionId, StorageDeferredProducer, StorageOutcome
 
 use crate::analysis::guarantee::{deferred, state::ExecutionState};
 use crate::execution_guarantees::ExecutionDeferredInvocation;
-use crate::{CheckerRequestContext, ExecutionCondition, ExecutionPlace};
+use crate::{CheckerRequestContext, ExecutionCondition, ValueName};
 
 use super::super::ExecutionFlowDomain;
 
@@ -151,7 +151,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 return None;
             }
 
-            value = ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0))
+            value = ValueName::argument(bray_symbols::SymbolOrdinal::new(0))
                 .value_in(&candidate.entry.arguments)?;
         }
     }
@@ -231,7 +231,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     ) -> Option<&'candidate Arc<crate::ExecutionDeferredValue>> {
         if !self.is_task_observation(source.clone()) { return None; }
 
-        candidate.entry.arguments.get(&ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0)))?
+        candidate.entry.arguments.get(&ValueName::argument(bray_symbols::SymbolOrdinal::new(0)))?
             .deferred_value()
     }
 

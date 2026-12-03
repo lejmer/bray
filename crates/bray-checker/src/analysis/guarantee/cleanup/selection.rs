@@ -189,13 +189,14 @@ pub(super) fn select_cleanup(
 mod tests {
     use std::sync::Arc;
 
+    use crate::ValueName;
     use super::{CleanupCondition, CleanupTransition, ExecutionCondition, ExecutionPlace, ExecutionState, GuardedPayload, ValueAvailability, select_cleanup};
 
     #[test]
     fn unknown_cleanup_cannot_publish_unconditional_completion_or_retirement() {
-        let place = ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0));
-        let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone()));
-        let fact = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(1))));
+        let place = ExecutionPlace::slot(0);
+        let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place)));
+        let fact = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
 
         for condition in [ExecutionCondition::boolean(false), ExecutionCondition::boolean(true), ExecutionCondition::unknown()] {
             let mut state = ExecutionState::default();
@@ -244,15 +245,15 @@ mod tests {
 
     #[test]
     fn established_guard_alias_selects_cleanup_without_forking() {
-        let place = ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0));
-        let prior = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(1))));
-        let current = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(2))));
+        let place = ExecutionPlace::slot(0);
+        let prior = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
+        let current = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2)));
 
         for active in [false, true] {
             let mut state = ExecutionState::default();
             let mut calls = 0;
 
-            state.assign(place.clone(), ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone())), None);
+            state.assign(place.clone(), ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place))), None);
             prior.clone().assume(active, &mut state.assumptions);
             ExecutionCondition::value_alias(prior.clone(), current.clone()).assume(true, &mut state.assumptions);
 
@@ -291,7 +292,7 @@ mod tests {
             StorageProjection::NullableValue,
         ].into() };
 
-        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(index))));
+        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(index)));
         let tag = input(0);
         let both = ExecutionCondition::operation(BoundOperator::LogicalAnd, vec![tag.clone(), input(2)]);
 
@@ -323,8 +324,8 @@ mod tests {
 
     #[test]
     fn selected_cleanup_keeps_one_choice_and_its_carrier_authority() {
-        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(index))));
-        let place = ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0));
+        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(index)));
+        let place = ExecutionPlace::slot(0);
         let owner = input(0);
         let selector = input(1);
         let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(2))));
@@ -365,8 +366,8 @@ mod tests {
 
     #[test]
     fn selected_completion_can_prove_a_clause_in_a_shared_carrier_ledger() {
-        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(index))));
-        let owner = ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0));
+        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(index)));
+        let owner = ExecutionPlace::slot(0);
         let selector = input(1);
         let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(2))));
         let mut state = ExecutionState::default();

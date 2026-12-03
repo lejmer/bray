@@ -231,12 +231,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     }
 
     fn witness_owner_subject(&self, place: &crate::ExecutionPlace) -> Option<DependencySubject> {
-        use crate::execution_guarantees::ExecutionInput;
+        use crate::PlaceRoot;
 
         let (root, base) = match &place.root {
-            ExecutionInput::Reference(reference) => (crate::dependency::parameter_root(self.request, *reference)?, Vec::new()),
-            ExecutionInput::Storage(identity) => (self.formal_root(*identity)?, Vec::new()),
-            ExecutionInput::Static(selection) => {
+            PlaceRoot::Binding(reference) => (crate::dependency::parameter_root(self.request, *reference)?, Vec::new()),
+            PlaceRoot::Storage(identity) => (self.formal_root(*identity)?, Vec::new()),
+            PlaceRoot::Static(selection) => {
                 let declaration = selection.template().declaration();
                 let duration = self.request.static_dependencies().get(&declaration)?.static_duration()?;
 
@@ -245,7 +245,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                 (DependencySubjectRoot::StaticInstance(reference, duration), Vec::new())
             }
-            ExecutionInput::Pointee { target, .. } if target.is_exact() && !target.previous => {
+            PlaceRoot::Pointee { target, .. } if target.is_exact() && !target.previous => {
                 match &target.origin {
                     Origin::Storage(path) => (self.formal_root(path.root)?, dependency_projections(self.request, &path.projections)?),
                     Origin::Entry { reference, kind: bray_symbols::DependencyReferenceKind::Address, projections, .. }

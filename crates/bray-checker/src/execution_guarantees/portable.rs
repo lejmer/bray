@@ -49,7 +49,7 @@ fn encode(
             // The semantic store owns the immutable literal independently of this condition.
             ConstantTermData::Value(values.intern_constant_value(value.as_ref().clone())?)
         }
-        K::Input(place) => return encode_input(values, place, inputs),
+        K::Input(name) => return encode_input(values, name, inputs),
         K::Result => {
             let Ok(ordinal) = u32::try_from(inputs.len()) else {
                 return Ok(None);
@@ -232,20 +232,20 @@ fn encode(
 
 fn encode_input(
     values: &SemanticValueStore,
-    place: &super::ExecutionPlace,
+    name: &super::ValueName,
     inputs: &[BoundReferenceTarget],
 ) -> Result<Option<ConstantTermId>, SemanticValueStoreError> {
-    let mut term = if let Some(term) = place.constant_term() {
+    let mut term = if let Some(term) = name.constant_term() {
         term
     } else if let Some(BoundReferenceTarget::Surface(
         bray_symbols::AnySymbolId::GenericConstParameter(parameter),
-    )) = place.reference()
+    )) = name.reference()
     {
         values.intern_constant_term(ConstantTermData::Parameter(parameter))?
     } else {
         let Some(ordinal) = inputs
             .iter()
-            .position(|input| Some(*input) == place.reference())
+            .position(|input| Some(*input) == name.reference())
             .and_then(|index| u32::try_from(index).ok())
         else {
             return Ok(None);
@@ -256,7 +256,7 @@ fn encode_input(
         ))?
     };
 
-    for field in &*place.projections {
+    for field in &*name.projections {
         let kind = match *field {
             ConstantProjectionKind::ProductField(field) => {
                 ConstantProjectionKind::ProductField(field)
@@ -294,7 +294,7 @@ pub fn execution_condition_from_term(
     let inputs = inputs
         .iter()
         .copied()
-        .map(|input| ExecutionCondition::new(crate::ExecutionConditionKind::Input(super::ExecutionPlace::from(input))))
+        .map(|input| ExecutionCondition::new(crate::ExecutionConditionKind::Input(super::ValueName::from(input))))
         .collect::<Vec<_>>();
 
     decode(values, term, &inputs, &mut {
@@ -310,7 +310,7 @@ pub fn execution_condition_from_type_term(
 ) -> Result<ExecutionCondition, SemanticValueStoreError> {
     let inputs = (0..parameter_count)
         .map(|index| {
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(super::ExecutionPlace::argument(SymbolOrdinal::new(
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(super::ValueName::argument(SymbolOrdinal::new(
                 u32::try_from(index).expect("checked callable parameter count must fit ordinals"),
             ))))
         })
@@ -351,7 +351,7 @@ pub(crate) fn decode(
             ExecutionCondition::new(crate::ExecutionConditionKind::Input(BoundReferenceTarget::Surface((*parameter).into()).into()))
         }
         ConstantTermData::DefinitionApplication { .. } | ConstantTermData::TraitConstant { .. } => {
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(super::ExecutionPlace::constant_reference(term)))
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(super::ValueName::initial(&super::ExecutionPlace::constant_reference(term))))
         }
         ConstantTermData::Value(value) => {
             let value = values.shared_constant_value_data(*value);
@@ -491,7 +491,7 @@ mod tests {
 
         assert_eq!(decoded, condition);
 
-        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0))));
+        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::argument(bray_symbols::SymbolOrdinal::new(0))));
         let actual = ExecutionCondition::reference_value(owner.clone().borrowed(), ExecutionCondition::unknown());
 
         let substituted = decoded.substitute(&|_| actual.clone(), &ExecutionCondition::unknown(),

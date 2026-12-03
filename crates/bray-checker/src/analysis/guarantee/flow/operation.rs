@@ -26,7 +26,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 // The checked transition can follow semantic consumption. Its
                 // evaluated source still owns the value that actually moved.
                 let value = observed.clone().into_referent();
-                let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone()));
+                let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place)));
 
                 // The successful move owns this transition. A current post-state
                 // or another slot's snapshot cannot invent original input ownership.
@@ -1015,7 +1015,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 .expect("checked pattern binding has an execution place");
 
             for plan in self.storage.node_plans(pattern.into()).filter(|plan| plan.access() == access) {
-                value = self.copied_access_value(ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone())), value, plan);
+                value = self.copied_access_value(ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place))), value, plan);
             }
 
             if let Some(bray_bound_tree::StorageBinding::Identity(identity)) =

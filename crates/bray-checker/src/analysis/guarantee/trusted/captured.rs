@@ -4,7 +4,7 @@ use std::sync::Arc;
 use bray_symbols::{CapturedValueOutcome, CapturedValueOperation as Op, CapturedValueTemplate as Value, DependencySubject, DependencySubjectRoot};
 
 use super::super::{flow::ExecutionFlowDomain, state::ExecutionState};
-use crate::{CheckerRequestContext, ExecutionCondition, ExecutionConditionKind as K};
+use crate::{CheckerRequestContext, ExecutionCondition, ExecutionConditionKind as K, PlaceRoot, ValueOrigin};
 
 pub(super) fn captured_outcome<C: CheckerRequestContext + ?Sized>(
     domain: &ExecutionFlowDomain<'_, '_, C>, state: &ExecutionState, result: &ExecutionCondition,
@@ -50,8 +50,8 @@ pub(super) fn exit_guards<C: CheckerRequestContext + ?Sized>(
     let mut guards = Vec::new();
 
         for (condition, holds) in state.assumptions.difference(entry_conditions) {
-            let formal = matches!(condition.kind(), crate::ExecutionConditionKind::Input(place)
-                if place.is_callable_input() && place.reference().is_some_and(|reference|
+            let formal = matches!(condition.kind(), crate::ExecutionConditionKind::Input(name)
+                if name.is_callable_input() && name.reference().is_some_and(|reference|
                     domain.request.trusted_contracts().is_some_and(|inputs| inputs.inputs.contains(&reference))));
 
             let condition = if formal { condition.clone() } else {
@@ -64,7 +64,7 @@ pub(super) fn exit_guards<C: CheckerRequestContext + ?Sized>(
 
                     // Mapping each atom keeps one clause's unrelated local terms
                     // from consuming the current-snapshot rewrite budget.
-                    let actual = mapped.substitute(&|place| ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone())), result,
+                    let actual = mapped.substitute(&|name| ExecutionCondition::new(crate::ExecutionConditionKind::Input(name.clone())), result,
                         &mut { ExecutionCondition::WORK_LIMIT });
 
                     (actual == *atom).then_some(mapped)
@@ -117,15 +117,13 @@ fn captured_data<C: CheckerRequestContext + ?Sized>(domain: &ExecutionFlowDomain
     let encoded = match value.kind() {
         K::CapturedValue { value, .. } => captured_data(domain, state, value, descriptor, memo),
         K::DeferredValue { value, frame } if frame.producers.is_empty() && frame.unknown.is_some()
-            && matches!(value.computed_value().kind(), K::Input(place) if place.is_callable_input()) =>
+            && matches!(value.computed_value().kind(), K::Input(name) if name.is_callable_input()) =>
             captured_data(domain, state, value, descriptor, memo),
         K::DeferredValue { frame, .. } => captured_deferred(domain, state, frame, memo),
-        K::Input(place) if matches!(place.root, crate::execution_guarantees::ExecutionInput::Static(_)) => {
-            let crate::execution_guarantees::ExecutionInput::Static(selection) = &place.root else { unreachable!(); };
-
+        K::Input(crate::ValueName { root: ValueOrigin::Initial(PlaceRoot::Static(selection)), projections }) => {
             let mut value = Value::Static(selection.as_ref().clone());
 
-            for projection in crate::storage::owned_storage_projections(domain.dependencies, &place.projections) {
+            for projection in crate::storage::owned_storage_projections(domain.dependencies, projections) {
                 let Some(projection) = value_projection(domain, projection) else { return Value::Unknown; };
 
                 value = Value::Operation(Op::Select(projection), [value].into());
@@ -133,8 +131,8 @@ fn captured_data<C: CheckerRequestContext + ?Sized>(domain: &ExecutionFlowDomain
 
             value
         }
-        K::Input(place) if place.is_callable_input() => {
-            captured_input(domain, state, value, place, descriptor)
+        K::Input(name) if name.is_callable_input() => {
+            captured_input(domain, state, value, name, descriptor)
         }
         K::Observation { owner, contents, kind } => Value::Operation(match kind {
             crate::execution_guarantees::ExecutionObservationKind::Owned => Op::Owned,
@@ -145,7 +143,8 @@ fn captured_data<C: CheckerRequestContext + ?Sized>(domain: &ExecutionFlowDomain
             captured(domain, state, contents, memo)].into()),
         K::Borrowed(contents) => {
             let descriptor = match contents.kind() {
-                K::Input(place) if domain.borrowed_inputs.contains(place) && place.projections.is_empty() =>
+                K::Input(name) if name.projections.is_empty()
+                    && name.reference().is_some_and(|input| domain.borrowed_inputs.contains(&input)) =>
                     captured_data(domain, state, contents, true, memo),
                 _ => Value::Unknown,
             };
@@ -253,15 +252,15 @@ fn captured_deferred<C: CheckerRequestContext + ?Sized>(domain: &ExecutionFlowDo
 }
 
 fn captured_input<C: CheckerRequestContext + ?Sized>(domain: &ExecutionFlowDomain<'_, '_, C>, state: &ExecutionState,
-    value: &ExecutionCondition, place: &crate::ExecutionPlace, descriptor: bool,
+    value: &ExecutionCondition, name: &crate::ValueName, descriptor: bool,
 ) -> Value {
     let Some(term) = super::carriers::portable(domain.request, value) else { return Value::Unknown; };
 
-    let mut root = place.clone();
+    let mut root = name.clone();
 
     root.projections = Arc::new([]);
 
-    let borrowed = domain.borrowed_inputs.contains(&root);
+    let borrowed = name.reference().is_some_and(|input| domain.borrowed_inputs.contains(&input));
     let root = ExecutionCondition::new(K::Input(root));
 
     if descriptor || !borrowed
@@ -272,7 +271,7 @@ fn captured_input<C: CheckerRequestContext + ?Sized>(domain: &ExecutionFlowDomai
 
     let mut value_expression = Value::Operation(Op::Read, [Value::Input(root)].into());
 
-    for projection in crate::storage::owned_storage_projections(domain.dependencies, &place.projections) {
+    for projection in crate::storage::owned_storage_projections(domain.dependencies, &name.projections) {
         let Some(projection) = value_projection(domain, projection) else { return Value::Unknown; };
 
         value_expression = Value::Operation(Op::Select(projection), [value_expression].into());

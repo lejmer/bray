@@ -3,7 +3,7 @@ use std::sync::{Arc, OnceLock};
 
 use crate::execution_guarantees::ExecutionValues;
 use bray_base::PersistentMap;
-use crate::{ExecutionCondition, ExecutionPlace};
+use crate::{ExecutionCondition, ExecutionPlace, ValueName};
 
 /// Whether the observation has a value, separately from knowledge of its data.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -103,7 +103,7 @@ impl CurrentValues {
         }
 
         let current = self.roots.entry(root.clone()).or_insert_with(|| Arc::new(CurrentRoot {
-            value: ExecutionCondition::new(crate::ExecutionConditionKind::Input(root)),
+            value: ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&root))),
             availability: ValueAvailability::Present,
             components: BTreeMap::new(),
             observed_components: BTreeSet::new(),
@@ -121,7 +121,7 @@ impl CurrentValues {
     pub(super) fn observe_entry_borrow(&mut self, place: ExecutionPlace) {
         self.observe_input(&place);
 
-        let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone())).borrowed();
+        let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place))).borrowed();
 
         self.insert(place.clone(), value);
         Arc::make_mut(&mut self.entry_borrows).insert(place);
@@ -134,7 +134,13 @@ impl CurrentValues {
         self.entry_borrows.range(owner.clone()..).take_while(move |place| owner.contains(place))
             .filter_map(|place| self.live_value(place))
             .filter(|value| value.is_reference() && matches!(value.referent_owner_identity().kind(),
-                crate::ExecutionConditionKind::Input(origin) if self.entry_borrows.contains(origin)))
+                crate::ExecutionConditionKind::Input(origin)
+                    if self.entry_borrows.iter().any(|entry| ValueName::initial(entry) == *origin)))
+    }
+
+    /// Reads the place that an entry contract's input names.
+    pub(super) fn entry_value(&self, input: &ValueName) -> Option<ExecutionCondition> {
+        input.initial_place()?.value_in(self)
     }
 
     pub(super) fn slot(&self, place: &ExecutionPlace) -> Option<CurrentValue> {
@@ -347,7 +353,7 @@ impl CurrentValues {
     }
 
     pub(super) fn retire_availability(&mut self, mutation: bray_bound_tree::StorageMutation) {
-        self.roots.retain(|place, _| !place.depends_on(mutation));
+        self.roots.retain(|place, _| !place.root.depends_on(mutation));
 
         let stale = |availability: &ValueAvailability| {
             matches!(availability, ValueAvailability::Guarded(guard) if guard.depends_on(mutation))
@@ -603,7 +609,7 @@ mod tests {
     use super::ValueAvailability;
     use crate::analysis::guarantee::flow::merge_execution;
     use crate::analysis::guarantee::state::ExecutionState;
-    use crate::{ExecutionCondition, ExecutionPlace};
+    use crate::{ExecutionCondition, ExecutionPlace, ValueName};
     use bray_symbols::SymbolOrdinal;
     use bray_bound_tree::{BoundUnitId, BoundUnitKind, StorageIdentity, StorageOrigin, StoragePath, StoragePlanBuilder, StorageTarget};
     use std::sync::Arc;
@@ -687,8 +693,8 @@ mod tests {
         );
 
         let place = ExecutionPlace::storage_identity(&storage, identity).expect("temporary root");
-        let formal = ExecutionPlace::argument(SymbolOrdinal::new(0));
-        let formal_value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(formal.clone()));
+        let formal = ExecutionPlace::slot(0);
+        let formal_value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&formal)));
         let value = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression));
         let mut bypass = flow.entry_state(&[]).expect("the callable can enter");
 
@@ -716,7 +722,7 @@ mod tests {
             assert!(joined.current.is_subtree_absent(&place));
             assert!(joined.current.get(&place).is_none(), "an absent slot contributes no materialized root");
             assert_eq!(joined.current.get(&formal), Some(&formal_value), "formal completion still reads its terminal value");
-            assert_eq!(joined.current.availability(&ExecutionPlace::argument(SymbolOrdinal::new(1))), ValueAvailability::Unknown);
+            assert_eq!(joined.current.availability(&ExecutionPlace::slot(1)), ValueAvailability::Unknown);
 
             joined.current.insert(place.clone(), value.clone());
             assert_eq!(joined.current.live_value(&place), Some(value.clone()));
@@ -759,7 +765,7 @@ mod tests {
         };
 
         let place = ExecutionPlace::pointee(&storage, &target, crate::test_support::error_type());
-        let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(0))));
+        let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
         let mut state = ExecutionState::default();
 
         state.current.insert(place.clone(), value.clone());
@@ -772,7 +778,7 @@ mod tests {
         assert!(state.current.live_value(&place).is_none());
         assert_eq!(place.value_in(&state.current), Some(value));
 
-        let observation = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone()));
+        let observation = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place)));
 
         assert!(observation.depends_on(mutation));
 
@@ -780,12 +786,12 @@ mod tests {
 
         assert!(state.current.get(&place).is_none(), "a genuine new producer must not inherit consumed contents");
         assert!(observation.without_evaluation(mutation).is_unknown());
-        assert!(crate::execution_guarantees::ExecutionValues::formal_input(&std::collections::BTreeMap::new(), &place).is_none());
+        assert!(crate::execution_guarantees::ExecutionValues::formal_input(&std::collections::BTreeMap::<ExecutionPlace, _>::new(), &place).is_none());
     }
 
     #[test]
     fn observed_input_components_remain_live_after_a_sibling_moves() {
-        let root = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let root = ExecutionPlace::slot(0);
         let first = root.clone().component(bray_symbols::ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)));
         let second = root.clone().component(bray_symbols::ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1)));
         let mut values = super::CurrentValues::default();
@@ -800,10 +806,10 @@ mod tests {
         assert!(first.value_in(&values).is_some(), "terminal data remains readable for postconditions");
         assert!(values.live_value(&first).is_none());
         assert!(values.live_value(&root).is_none(), "a partial owner cannot preserve the retired child");
-        assert_eq!(values.live_value(&second), Some(ExecutionCondition::new(crate::ExecutionConditionKind::Input(second.clone()))));
+        assert_eq!(values.live_value(&second), Some(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&second)))));
 
         assert_eq!(values.live_entries().collect::<Vec<_>>(),
-            vec![(second.clone(), ExecutionCondition::new(crate::ExecutionConditionKind::Input(second.clone())))]);
+            vec![(second.clone(), ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&second))))]);
 
         // A fork can retire the cached live part without changing the original owner.
         let mut fork = values.clone();
@@ -821,10 +827,10 @@ mod tests {
 
     #[test]
     fn producing_and_replacing_an_opaque_owner_initializes_its_observed_components() {
-        let root = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let root = ExecutionPlace::slot(0);
         let first = root.clone().component(bray_symbols::ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)));
         let second = root.clone().component(bray_symbols::ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1)));
-        let source = ExecutionPlace::argument(SymbolOrdinal::new(1));
+        let source = ValueName::argument(SymbolOrdinal::new(1));
 
         let mut values = super::CurrentValues::with_planned_places(Arc::new(std::collections::BTreeMap::from([
             (first.clone(), None), (second.clone(), None),
@@ -850,14 +856,14 @@ mod tests {
         assert_eq!(values.live_entries().collect::<Vec<_>>(), vec![(second,
             ExecutionCondition::new(crate::ExecutionConditionKind::Input(source.component(bray_symbols::ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1))))))]);
 
-        values.insert(root.clone(), ExecutionCondition::new(crate::ExecutionConditionKind::Input(root)));
+        values.insert(root.clone(), ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&root))));
 
         assert_eq!(values.availability(&first), ValueAvailability::Present);
     }
 
     fn retained_owner() -> (ExecutionState, ExecutionPlace, ExecutionCondition) {
-        let place = ExecutionPlace::argument(SymbolOrdinal::new(0));
-        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place.clone()));
+        let place = ExecutionPlace::slot(0);
+        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place)));
         let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidRead");
 
         let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(ExecutionCondition::predicate(
@@ -875,15 +881,15 @@ mod tests {
 
     #[test]
     fn component_writes_keep_one_object_and_retirement_keeps_only_terminal_data() {
-        let root = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let root = ExecutionPlace::slot(0);
         let left = bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let right = bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(1));
-        let old = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(1))));
-        let sibling = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(2))));
-        let replacement = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(3))));
+        let old = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
+        let sibling = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2)));
+        let replacement = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(3)));
         let mut state = ExecutionState::default();
 
-        state.assign(root.clone(), ExecutionCondition::constructed(ExecutionCondition::new(crate::ExecutionConditionKind::Input(root.clone())),
+        state.assign(root.clone(), ExecutionCondition::constructed(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&root))),
             [(left, old), (right, sibling.clone())].into()), None);
 
         let field = root.clone().project(&[left]).expect("tuple field");
@@ -904,7 +910,7 @@ mod tests {
     fn available_carrier_does_not_reprove_an_unestablished_clause_after_mutation() {
         let (mut state, place, claim) = retained_owner();
 
-        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(place));
+        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place)));
         let mut stable = crate::execution_guarantees::ObservationSet::default();
 
         stable.insert(owner.clone());
@@ -993,13 +999,13 @@ mod tests {
     }
     #[test]
     fn alias_joins_preserve_a_common_marker_across_different_contents_views() {
-        let root = ExecutionPlace::argument(SymbolOrdinal::new(0));
-        let holder = ExecutionPlace::argument(SymbolOrdinal::new(1));
+        let root = ExecutionPlace::slot(0);
+        let holder = ExecutionPlace::slot(1);
 
         let (_, expressions) = crate::test_support::integer_expression_unit(bray_bound_tree::BoundUnitId::new(0), 2);
 
         for (owner, holder_owner) in [
-            (ExecutionCondition::new(crate::ExecutionConditionKind::Input(root.clone())), ExecutionCondition::new(crate::ExecutionConditionKind::Input(holder.clone()))),
+            (ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&root))), ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&holder)))),
             (ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expressions[0])), ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expressions[1]))),
         ] {
             let marker = bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(0));
@@ -1010,7 +1016,7 @@ mod tests {
                 [(progress, ExecutionCondition::boolean(true))].into()));
 
             let right_value = loan.with_referent(ExecutionCondition::constructed(
-                ExecutionCondition::new(crate::ExecutionConditionKind::Input(ExecutionPlace::argument(SymbolOrdinal::new(9)))),
+                ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(9))),
                 [(marker, owner.clone().project(marker)), (progress, ExecutionCondition::boolean(false))].into()));
 
             let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidRead");

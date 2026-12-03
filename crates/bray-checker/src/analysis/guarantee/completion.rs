@@ -8,7 +8,7 @@ use super::super::model::AnalysisOperationKind;
 use super::cleanup::ReachedScopeCleanup;
 use super::flow::{ExecutionFlow, ExecutionFlowDomain};
 use super::state::ExecutionState;
-use crate::{CheckerRequestContext, ExecutionCondition, ExecutionPlace};
+use crate::{CheckerRequestContext, ExecutionCondition, ValueName, ValueOrigin};
 
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlow<'_, '_, C> {
     pub(super) fn candidate(
@@ -163,8 +163,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         );
 
         for (input, source) in &contract.arguments {
-            let input = ExecutionPlace::from(*input);
-            let ordinal = ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0));
+            let input = ValueName::from(*input);
+            let ordinal = ValueName::argument(bray_symbols::SymbolOrdinal::new(0));
 
             let value = if matches!(
                 invocation,
@@ -276,7 +276,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .flat_map(|contract| &contract.arguments)
             .map(|(input, expression)| {
                 (
-                    ExecutionPlace::from(*input),
+                    ValueName::from(*input),
                     self.invocation_value(state, *expression),
                 )
             })
@@ -303,7 +303,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 _ => value,
             };
 
-            arguments.insert(ExecutionPlace::argument(ordinal), value);
+            arguments.insert(ValueName::argument(ordinal), value);
         }
 
         if let bray_bound_tree::SemanticSelection::Operation(
@@ -402,7 +402,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .filter(|(input, _)| {
                 matches!(
                     input.root,
-                    crate::execution_guarantees::ExecutionInput::Argument(_)
+                    ValueOrigin::Argument(_)
                 )
             })
             .filter_map(|(input, value)| {
@@ -504,7 +504,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             {
                 let value = if staged {
                     arguments
-                        .get(&ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(
+                        .get(&ValueName::argument(bray_symbols::SymbolOrdinal::new(
                             ordinal
                                 .checked_add(u32::from(call.receiver().is_some()))
                                 .expect("selected argument ordinal fits"),
@@ -526,7 +526,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     .checked_add(u32::from(call.receiver().is_some()))
                     .expect("selected call argument ordinal must fit receiver-first order");
 
-                let ordinal = ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(ordinal));
+                let ordinal = ValueName::argument(bray_symbols::SymbolOrdinal::new(ordinal));
 
                 if !matches!(
                     self.request
@@ -548,9 +548,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         if let Some(receiver) = call.receiver() {
             let reference =
-                ExecutionPlace::from(BoundReferenceTarget::Surface(receiver.parameter().into()));
+                ValueName::from(BoundReferenceTarget::Surface(receiver.parameter().into()));
 
-            let ordinal = ExecutionPlace::argument(bray_symbols::SymbolOrdinal::new(0));
+            let ordinal = ValueName::argument(bray_symbols::SymbolOrdinal::new(0));
 
             let value = if staged {
                 arguments
@@ -594,7 +594,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     ))
                     .expect("default has a formal ordinal");
 
-                transferred.insert(ExecutionPlace::argument(ordinal));
+                transferred.insert(ValueName::argument(ordinal));
             }
         }
 
@@ -658,7 +658,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         expression: BoundExpressionId,
         entry: &crate::ExecutionCallEvidence,
         result: &ExecutionCondition,
-        post_state: &BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
+        post_state: &BTreeMap<ValueName, ExecutionCondition>,
     ) {
         let Some(bray_bound_tree::SemanticSelection::Call(call)) =
             self.semantics.selections().expression(expression)
