@@ -16,7 +16,7 @@ impl ExecutionCondition {
         match identity.owner_identity().kind() {
             K::Unknown => ExecutionCondition::unknown(),
             K::Projection(projection, owner) => {
-                Self::post_state(mutation, owner.as_ref().clone()).component(*projection)
+                Self::post_state(mutation, owner.as_ref().clone()).project(*projection)
             }
             K::Input(name) if !name.projections.is_empty() => {
                 let root = ExecutionCondition::new(K::Input(crate::ValueName {
@@ -25,7 +25,7 @@ impl ExecutionCondition {
                 }));
 
                 name.projections.iter().fold(Self::post_state(mutation, root), |owner, projection| {
-                    owner.component(*projection)
+                    owner.project(*projection)
                 })
             }
             K::PostState(_, identity) => ExecutionCondition::new(K::PostState(mutation, Arc::clone(identity))),
@@ -90,8 +90,8 @@ impl ExecutionCondition {
         match subject.kind() {
             K::Input(name) if name.projections.last().is_some_and(|projection| matches!(
                 projection,
-                bray_symbols::ConstantProjectionKind::ProductField(_)
-                    | bray_symbols::ConstantProjectionKind::UnionPayloadField { .. }
+                bray_bound_tree::StorageProjection::ProductField(_)
+                    | bray_bound_tree::StorageProjection::ActiveUnionPayloadField { .. }
             )) => {
                 let mut owner = name.clone();
 
@@ -100,8 +100,8 @@ impl ExecutionCondition {
                 ExecutionCondition::new(K::Input(owner))
             }
             K::Projection(
-                bray_symbols::ConstantProjectionKind::ProductField(_)
-                    | bray_symbols::ConstantProjectionKind::UnionPayloadField { .. },
+                bray_bound_tree::StorageProjection::ProductField(_)
+                    | bray_bound_tree::StorageProjection::ActiveUnionPayloadField { .. },
                 parent,
             ) => parent.as_ref().clone(),
             _ => subject,
@@ -207,7 +207,7 @@ impl ExecutionCondition {
 
     /// Reads nullable payload contents while retaining the extraction's owning observation.
     pub(crate) fn nullable_payload_snapshot(&self) -> Option<&Self> {
-        let K::Projection(bray_symbols::ConstantProjectionKind::NullableValue, owner) = self.kind()
+        let K::Projection(bray_bound_tree::StorageProjection::NullableValue, owner) = self.kind()
         else {
             return None;
         };
@@ -246,17 +246,17 @@ impl ExecutionCondition {
     pub(crate) fn present(self) -> Self {
         match self.kind() {
             K::Unknown => ExecutionCondition::unknown(),
-            K::Projection(bray_symbols::ConstantProjectionKind::NullableValue, value) => {
+            K::Projection(bray_bound_tree::StorageProjection::NullableValue, value) => {
                 if let Some(snapshot) = self.nullable_payload_snapshot()
-                    && (matches!(snapshot.kind(), K::Projection(bray_symbols::ConstantProjectionKind::NullableValue, _))
-                        || matches!(snapshot.kind(), K::Input(name) if name.projections.last() == Some(&bray_symbols::ConstantProjectionKind::NullableValue)))
+                    && (matches!(snapshot.kind(), K::Projection(bray_bound_tree::StorageProjection::NullableValue, _))
+                        || matches!(snapshot.kind(), K::Input(name) if name.projections.last() == Some(&bray_bound_tree::StorageProjection::NullableValue)))
                 {
                     return snapshot.clone().present();
                 }
 
                 value.as_ref().clone()
             }
-            K::Input(name) if name.projections.last() == Some(&bray_symbols::ConstantProjectionKind::NullableValue) => {
+            K::Input(name) if name.projections.last() == Some(&bray_bound_tree::StorageProjection::NullableValue) => {
                 let mut name = name.clone();
 
                 name.projections = name.projections[..name.projections.len() - 1].into();
@@ -282,7 +282,7 @@ impl ExecutionCondition {
         }
 
         if let K::Projection(projection, parent) = self.kind() {
-            let selected = parent.as_ref().clone().component(*projection);
+            let selected = parent.as_ref().clone().project(*projection);
 
             if selected != self {
                 return selected.borrowed();
@@ -411,7 +411,7 @@ impl ExecutionCondition {
                 let implicit = |(field, value): &(bray_bound_tree::StorageProjection, Self)| {
                     matches!((field, value.kind()),
                         (bray_bound_tree::StorageProjection::ProductField(field),
-                         K::Projection(bray_symbols::ConstantProjectionKind::ProductField(projected), owner))
+                         K::Projection(bray_bound_tree::StorageProjection::ProductField(projected), owner))
                             if field == projected && owner.as_ref() == &base)
                 };
 
@@ -781,6 +781,8 @@ impl ExecutionCondition {
             ));
         }
 
+        // A field access through a borrow observes the referent's field,
+        // rather than projecting a field from the borrow value itself.
         if let K::Observation { owner, contents, kind } = self.kind() {
             let selected = contents.as_ref().clone().project(projection);
 
@@ -791,93 +793,57 @@ impl ExecutionCondition {
             return value.as_ref().clone().project(projection).borrowed();
         }
 
-        if let Some(component) = crate::ExecutionPlace::projection_kind(projection) {
-            return self.component(component);
+        if !projection.names_component() {
+            return match self.kind() {
+                K::Constructed(_, fields) => fields
+                    .iter()
+                    .find(|(candidate, _)| *candidate == projection)
+                    .map(|(_, value)| value.clone())
+                    .unwrap_or_else(ExecutionCondition::unknown),
+                _ => ExecutionCondition::unknown(),
+            };
         }
 
         match self.kind() {
-            K::Constructed(_, fields) => fields
-                .iter()
-                .find(|(candidate, _)| *candidate == projection)
-                .map(|(_, value)| value.clone())
-                .unwrap_or_else(ExecutionCondition::unknown),
-            _ => ExecutionCondition::unknown(),
-        }
-    }
-
-    pub(crate) fn component(self, projection: bray_symbols::ConstantProjectionKind) -> Self {
-        use bray_bound_tree::StorageProjection;
-        use bray_symbols::ConstantProjectionKind;
-
-        let Some(field) = crate::ExecutionPlace::storage_projection(projection) else {
-            return ExecutionCondition::unknown();
-        };
-
-        match self.kind() {
-            K::CapturedValue { value, storage } => {
-                let selected = value.as_ref().clone().component(projection);
-
-                return if selected.captured_storage().is_some() { selected }
-                    else { selected.captured_value(storage.project(field)) };
-            }
             K::StorageValue(bray_symbols::CapturedValueOperation::Inline, values) => Self::storage_value(
-                bray_symbols::CapturedValueOperation::Inline, vec![values[0].clone().component(projection)].into()),
-            K::Present(value) if projection == ConstantProjectionKind::NullableValue => {
+                bray_symbols::CapturedValueOperation::Inline, vec![values[0].clone().project(projection)].into()),
+            K::Present(value) if projection == StorageProjection::NullableValue => {
                 value.as_ref().clone()
             }
             K::Input(name) => ExecutionCondition::new(K::Input(name.clone().component(projection))),
-            // A field access through a borrow observes the referent's field,
-            // rather than projecting a field from the borrow value itself.
-            K::Observation { owner, contents, kind } => {
-                let selected = contents.as_ref().clone().component(projection);
-
-                Self::projected_observation(*kind, selected, || owner.as_ref().clone().component(projection))
-            }
-            K::Borrowed(value) => value.as_ref().clone().component(projection).borrowed(),
-            K::Tagged(_, value) => value.as_ref().clone().component(projection),
+            K::Tagged(_, value) => value.as_ref().clone().project(projection),
             // Retain the nullable owner's identity when extracting its payload. Rewrapping
             // that payload can then name the acquisition witness without asserting presence.
-            K::Constructed(_, _) if projection == ConstantProjectionKind::NullableValue =>
+            K::Constructed(_, _) if projection == StorageProjection::NullableValue =>
             {
                 ExecutionCondition::new(K::Projection(projection, Arc::new(self)))
             }
-            K::Projection(ConstantProjectionKind::NullableValue, owner)
+            K::Projection(StorageProjection::NullableValue, owner)
                 if let K::Constructed(base, fields) = owner.kind() =>
             {
                 fields
                     .iter()
                     .find(|(field, _)| *field == StorageProjection::NullableValue)
-                    .map(|(_, value)| value.clone().component(projection))
+                    .map(|(_, value)| value.clone().project(projection))
                     .unwrap_or_else(|| {
-                        base.as_ref().clone().component(ConstantProjectionKind::NullableValue)
-                            .component(projection)
+                        base.as_ref().clone().project(StorageProjection::NullableValue)
+                            .project(projection)
                     })
             }
             K::Constructed(base, fields) => fields
                 .iter()
-                .find(|(candidate, _)| *candidate == field)
+                .find(|(candidate, _)| *candidate == projection)
                 .map(|(_, value)| value.clone())
                 .unwrap_or_else(|| {
-                    base.as_ref().clone().component(projection)
+                    base.as_ref().clone().project(projection)
                 }),
             K::Unknown | K::Discriminant(_) | K::Descriptor(..) => ExecutionCondition::unknown(),
             _ => ExecutionCondition::new(K::Projection(projection, Arc::new(self))),
         }
     }
 
-    pub(crate) fn with_component(
-        &self,
-        path: &[bray_symbols::ConstantProjectionKind],
-        value: Self,
-    ) -> Self {
-        match path.iter().copied().map(crate::ExecutionPlace::storage_projection).collect::<Option<Vec<_>>>() {
-            Some(path) => self.with_storage_component(&path, value),
-            None => ExecutionCondition::unknown(),
-        }
-    }
-
     /// Update retained data along a checked storage path without losing its selectors.
-    pub(crate) fn with_storage_component(
+    pub(crate) fn with_component(
         &self,
         path: &[bray_bound_tree::StorageProjection],
         value: Self,
@@ -893,7 +859,6 @@ impl ExecutionCondition {
         value: Self,
     ) -> Self {
         use bray_bound_tree::StorageProjection;
-        use bray_symbols::ConstantProjectionKind;
 
         let Some((projection, rest)) = path.split_first() else {
             return value;
@@ -926,7 +891,7 @@ impl ExecutionCondition {
 
             return owner
                 .replace_component_data(&[StorageProjection::NullableValue], updated)
-                .component(ConstantProjectionKind::NullableValue);
+                .project(StorageProjection::NullableValue);
         }
 
         // Stored components contain payload data. The extraction view retains
@@ -1145,7 +1110,7 @@ mod tests {
     use super::{ExecutionCondition, ObservationKind, K};
     use crate::ValueName;
     use bray_bound_tree::StorageProjection;
-    use bray_symbols::{ConstantProjectionKind, SymbolId, SymbolOrdinal, UnionVariantSymbolId};
+    use bray_symbols::{SymbolId, SymbolOrdinal, UnionVariantSymbolId};
     use std::sync::Arc;
 
     #[test]
@@ -1359,7 +1324,7 @@ mod tests {
         assert_eq!(copied.ownership_identity(), None);
         assert!(!child.is_owned_projection_of(&copied));
 
-        let loan = data.borrowed().component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)));
+        let loan = data.borrowed().project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
         assert_eq!(loan.ownership_identity().map(|(role, _)| role), Some(ObservationKind::Reference));
         assert!(!child.is_owned_projection_of(&loan));
@@ -1391,7 +1356,7 @@ mod tests {
         assert_eq!(before.owner_identity(), loan.owner_identity());
         assert_eq!(after.owner_identity(), loan.owner_identity());
         assert_ne!(before, after);
-        assert_eq!(before.into_referent().component(ConstantProjectionKind::NullableValue).matches_variant(variant), ExecutionCondition::boolean(true));
+        assert_eq!(before.into_referent().project(StorageProjection::NullableValue).matches_variant(variant), ExecutionCondition::boolean(true));
     }
 
     #[test]

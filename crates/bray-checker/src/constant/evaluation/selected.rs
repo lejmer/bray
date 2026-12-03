@@ -499,7 +499,7 @@ where
             match self.input.semantic_selections().expression(expression) {
                 Some(SemanticSelection::Operation(SelectedOperation::Member(target))) => target
                     .projection()
-                    .and_then(crate::ExecutionPlace::projection_kind),
+                    .and_then(crate::storage::constant_projection),
                 _ => None,
             }
             .ok_or_else(|| EvaluationFailure::invalid_expression(expression))?

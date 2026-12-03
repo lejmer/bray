@@ -984,7 +984,7 @@ mod tests {
         let owner = ValueName::argument(bray_symbols::SymbolOrdinal::new(1));
 
         let field =
-            bray_symbols::ConstantProjectionKind::TupleElement(bray_symbols::SymbolOrdinal::new(0));
+            bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0));
 
         let required = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
             argument.clone().component(field),

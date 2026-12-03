@@ -227,7 +227,7 @@ impl ExecutionCondition {
 
     pub(crate) fn observation_path(
         &self,
-    ) -> Option<(Self, Vec<bray_symbols::ConstantProjectionKind>)> {
+    ) -> Option<(Self, Vec<bray_bound_tree::StorageProjection>)> {
         let mut value = self;
         let mut path = Vec::new();
 
@@ -368,7 +368,7 @@ impl ExecutionCondition {
             crate::ExecutionConditionKind::Present(value)
             | crate::ExecutionConditionKind::CapturedValue { value, .. } | crate::ExecutionConditionKind::DeferredValue { value, .. }
             | crate::ExecutionConditionKind::Tagged(_, value) => Some(value.as_ref()),
-            crate::ExecutionConditionKind::Projection(bray_symbols::ConstantProjectionKind::NullableValue, _)
+            crate::ExecutionConditionKind::Projection(bray_bound_tree::StorageProjection::NullableValue, _)
                 if self.ownership_identity().is_some_and(|(role, _)| role == ObservationKind::Owned) =>
                     self.nullable_payload_snapshot(),
             _ => None,

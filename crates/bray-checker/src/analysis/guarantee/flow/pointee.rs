@@ -121,7 +121,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let ty = observation.pointee.expect("a completed reference retains its checked pointee type");
             let projections = &place.projections[output.projections.len()..];
-            let reference = projections.iter().fold(result.clone(), |value, projection| value.component(*projection));
+            let reference = projections.iter().fold(result.clone(), |value, projection| value.project(*projection));
 
             let enclosing = reference.inline_captured_storage().filter(|storage| storage.known_address() == Some(target))
                 .and_then(|storage| storage.enclosing_view(ty));
@@ -132,7 +132,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             if let Some(reached) = reached {
                 let provisional = produced && target.value_observation_path().is_some()
                     && reached.ownership_identity().is_some()
-                    && projections.iter().fold(origin.clone(), |value, field| value.component(*field))
+                    && projections.iter().fold(origin.clone(), |value, field| value.project(*field))
                         == reference.referent_owner_identity();
 
                 let reference = if provisional {
@@ -151,7 +151,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 let path = &path.projections[path.projections.len() - projections.len()..];
 
-                result = result.with_storage_component(path, reference);
+                result = result.with_component(path, reference);
             }
         }
 

@@ -214,7 +214,7 @@ pub(super) fn snapshot_value(
 
         if let Some(value) = snapshots.get(&ExecutionCondition::new(crate::ExecutionConditionKind::Input(prefix))) {
             return Some(name.projections[length..].iter()
-                .fold(value.clone(), |value, field| value.component(*field)));
+                .fold(value.clone(), |value, field| value.project(*field)));
         }
     }
 
@@ -426,7 +426,7 @@ fn rewrite_equalities_inner(
                     rewritten = Some(
                         name.projections[length..]
                             .iter()
-                            .fold(root, |value, field| value.component(*field)),
+                            .fold(root, |value, field| value.project(*field)),
                     );
 
                     break;
@@ -436,7 +436,7 @@ fn rewrite_equalities_inner(
             rewritten.unwrap_or_else(|| value.clone())
         }
         K::Projection(field, base) => {
-            rewrite_equalities(&base, replacements, identities, budget, memo).component(*field)
+            rewrite_equalities(&base, replacements, identities, budget, memo).project(*field)
         }
         K::Observation { owner, contents, kind } => ExecutionCondition::observe_retaining(
             rewrite_identity(&owner, identities, budget, memo),

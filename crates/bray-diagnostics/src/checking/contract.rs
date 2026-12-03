@@ -112,15 +112,6 @@ pub enum DiagnosticConditionProjection {
     TupleElement(u32),
     /// An array element selected by ordinal.
     ArrayElement(u32),
-    /// A dynamic array element.
-    Index(Box<DiagnosticCondition>),
-    /// A half-open array slice.
-    Slice {
-        /// Optional inclusive lower bound.
-        lower: Option<Box<DiagnosticCondition>>,
-        /// Optional exclusive upper bound.
-        upper: Option<Box<DiagnosticCondition>>,
-    },
     /// The present nullable payload.
     NullableValue,
 }

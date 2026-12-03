@@ -262,7 +262,7 @@ pub(crate) fn expression_place(
     values: &SemanticValueStore,
     mut expression: BoundExpressionId,
 ) -> Option<crate::ExecutionPlace> {
-    use bray_symbols::ConstantProjectionKind;
+    use bray_bound_tree::StorageProjection;
 
     let mut projections = Vec::new();
 
@@ -310,7 +310,7 @@ pub(crate) fn expression_place(
                 if let Some(bray_bound_tree::BoundMemberSelector::TupleElement(index)) =
                     member.selector()
                 {
-                    projections.push(ConstantProjectionKind::TupleElement(
+                    projections.push(StorageProjection::TupleElement(
                         bray_symbols::SymbolOrdinal::new(*index),
                     ));
 
@@ -325,7 +325,7 @@ pub(crate) fn expression_place(
                     return None;
                 };
 
-                projections.push(crate::ExecutionPlace::projection_kind(target.projection()?)?);
+                projections.push(target.projection()?);
 
                 expression = member.receiver();
             }
@@ -358,7 +358,7 @@ pub(crate) fn expression_place(
 
                 let index = index.to_u64().and_then(|index| u32::try_from(index).ok())?;
 
-                projections.push(ConstantProjectionKind::ArrayElementOrdinal(
+                projections.push(StorageProjection::ElementFromStart(
                     bray_symbols::SymbolOrdinal::new(index),
                 ));
 

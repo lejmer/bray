@@ -65,11 +65,11 @@ pub(super) fn current_content_identities(
 
         if let Some((root, path)) = owner.observation_path() {
             for length in 0..path.len() {
-                let parent = path[..length].iter().fold(root.clone(), |value, projection| value.component(*projection));
+                let parent = path[..length].iter().fold(root.clone(), |value, projection| value.project(*projection));
 
                 if let Some((_, parent)) = owners.get(&parent) {
                     identity = path[length..].iter().fold(parent.clone(),
-                        |value, projection| value.component(*projection));
+                        |value, projection| value.project(*projection));
 
                     break;
                 }
@@ -154,7 +154,7 @@ mod tests {
     use bray_symbols::{SymbolId, UnionPayloadFieldSymbolId, UnionVariantSymbolId};
     use crate::{ExecutionCondition, ExecutionPlace, ValueName};
     use bray_bound_tree::{BoundUnitId, StorageProjection};
-    use bray_symbols::{ConstantProjectionKind, SymbolOrdinal};
+    use bray_symbols::SymbolOrdinal;
     use std::sync::Arc;
 
     fn join_components(
@@ -469,7 +469,7 @@ mod tests {
     #[test]
     fn repeated_loan_join_stabilizes_without_acquiring_ownership() {
         let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
-        let field = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
+        let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let before = owner.with_component(&[field], ExecutionCondition::boolean(true)).borrowed();
         let after = before.with_referent(owner.with_component(&[field], ExecutionCondition::boolean(false)));
         let joined = join_components(&before, &after);
@@ -482,7 +482,7 @@ mod tests {
     #[test]
     fn refreshing_and_joining_a_loan_preserves_its_context_without_owning_contents() {
         let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
-        let field = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
+        let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let original = owner.with_component(&[field], ExecutionCondition::boolean(true));
         let loan = original.clone().borrowed();
         let changed = original.with_component(&[field], ExecutionCondition::boolean(false));
@@ -490,11 +490,11 @@ mod tests {
 
         assert_eq!(refreshed.owner_identity(), loan.owner_identity());
 
-        assert_eq!(refreshed.clone().component(field).into_referent(),
-            ExecutionCondition::scalar_observation(owner.clone().component(field), ExecutionCondition::boolean(false)));
+        assert_eq!(refreshed.clone().project(field).into_referent(),
+            ExecutionCondition::scalar_observation(owner.clone().project(field), ExecutionCondition::boolean(false)));
 
-        assert_eq!(loan.clone().component(field).into_referent(),
-            ExecutionCondition::scalar_observation(owner.clone().component(field), ExecutionCondition::boolean(true)));
+        assert_eq!(loan.clone().project(field).into_referent(),
+            ExecutionCondition::scalar_observation(owner.clone().project(field), ExecutionCondition::boolean(true)));
 
         assert_eq!(refreshed.clone().borrowed(), refreshed);
         assert_eq!(refreshed.owned_components().count(), 0);
@@ -512,14 +512,14 @@ mod tests {
 
         assert_eq!(joined.owner_identity(), loan.owner_identity());
         assert_eq!(joined.owned_components().count(), 0);
-        assert_ne!(joined.clone().component(field), ExecutionCondition::boolean(true));
-        assert_ne!(joined.component(field), ExecutionCondition::boolean(false));
+        assert_ne!(joined.clone().project(field), ExecutionCondition::boolean(true));
+        assert_ne!(joined.project(field), ExecutionCondition::boolean(false));
     }
 
     #[test]
     fn joins_keep_matching_nested_observations_without_inventing_identity() {
         let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
-        let component = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
+        let component = StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let place = ExecutionPlace::slot(0);
         let identity = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place)));
         let marker = ExecutionCondition::boolean(true);
@@ -545,8 +545,8 @@ mod tests {
         assert_eq!(joined.owner_identity(), &identity);
 
         assert_eq!(
-            joined.clone().component(component).component(component).into_referent(),
-            ExecutionCondition::scalar_observation(identity.clone().component(component).component(component), marker)
+            joined.clone().project(component).project(component).into_referent(),
+            ExecutionCondition::scalar_observation(identity.clone().project(component).project(component), marker)
         );
 
         let different = owner(
@@ -558,8 +558,8 @@ mod tests {
 
         assert_eq!(
             join_components(&joined, &different)
-                .component(component)
-                .component(component).into_referent(),
+                .project(component)
+                .project(component).into_referent(),
             ExecutionCondition::unknown()
         );
     }
@@ -568,7 +568,7 @@ mod tests {
     fn joined_contents_keep_the_descriptor_and_a_distinct_current_identity() {
         let place = ExecutionPlace::slot(0);
         let descriptor = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place)));
-        let field = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
+        let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let join = crate::ExecutionJoinSite::Block(BoundUnitId::new(0), 2);
         let current = ExecutionCondition::new(crate::ExecutionConditionKind::Joined(join, place.clone()));
         let conditions = Default::default();
@@ -578,7 +578,7 @@ mod tests {
         let substitution = crate::test_support::empty_substitution(symbol.into());
 
         let guarantee = |value: ExecutionCondition| ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(
-            ExecutionCondition::predicate(symbol.into(), substitution, vec![value.component(field).borrowed()]),
+            ExecutionCondition::predicate(symbol.into(), substitution, vec![value.project(field).borrowed()]),
         )));
 
         let whole_guarantee = |value: ExecutionCondition| ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(
@@ -599,7 +599,7 @@ mod tests {
                 match context {
                     Context::Owned => ExecutionCondition::owned_value(descriptor.clone(), data),
                     Context::Inline => ExecutionCondition::constructed(descriptor.clone(),
-                        [(StorageProjection::TupleElement(SymbolOrdinal::new(0)), data.component(field))].into()),
+                        [(StorageProjection::TupleElement(SymbolOrdinal::new(0)), data.project(field))].into()),
                     Context::Loan => descriptor.clone().borrowed().with_referent(
                         ExecutionCondition::owned_value(descriptor.clone(), data),
                     ),
@@ -611,7 +611,7 @@ mod tests {
                 Context::Loan => descriptor.clone().borrowed(),
                 Context::Owned => descriptor.clone(),
                 Context::Inline => ExecutionCondition::constructed(descriptor.clone(),
-                    [(StorageProjection::TupleElement(SymbolOrdinal::new(0)), descriptor.clone().component(field))].into()),
+                    [(StorageProjection::TupleElement(SymbolOrdinal::new(0)), descriptor.clone().project(field))].into()),
                 Context::Reference => ExecutionCondition::reference_value(descriptor.clone(), descriptor.clone()),
             };
 
@@ -624,8 +624,8 @@ mod tests {
             );
 
             assert_eq!(joined.owner_identity(), left.owner_identity());
-            assert_eq!(joined.clone().component(field).into_referent(), current.clone().component(field));
-            assert_ne!(joined.clone().component(field), descriptor.clone().component(field));
+            assert_eq!(joined.clone().project(field).into_referent(), current.clone().project(field));
+            assert_ne!(joined.clone().project(field), descriptor.clone().project(field));
 
             if !matches!(context, Context::Owned | Context::Inline) {
                 assert_eq!(joined.owned_components().count(), 0);
@@ -643,7 +643,7 @@ mod tests {
 
                 state.current.insert(place.clone(), value.clone());
                 state.current.insert(ExecutionPlace::slot(99), value.clone().borrowed());
-                state.current.insert(ExecutionPlace::slot(98), value.clone().borrowed().component(field));
+                state.current.insert(ExecutionPlace::slot(98), value.clone().borrowed().project(field));
 
                 let retired = ExecutionPlace::slot(97);
 
@@ -652,7 +652,7 @@ mod tests {
                 condition.clone().assume(true, &mut state.trusted_assumptions);
 
                 let carrier = if component_carrier {
-                    value.clone().component(field)
+                    value.clone().project(field)
                 } else { value.clone().into_referent() };
 
                 state.carry_guarantee(carrier, condition);
@@ -725,7 +725,7 @@ mod tests {
 
             assert_eq!(merged.current.get(&ExecutionPlace::slot(98))
                 .expect("retained readonly field alias").clone().into_referent(),
-                merged.current.get(&place).expect("joined owner").clone().component(field).into_referent(),
+                merged.current.get(&place).expect("joined owner").clone().project(field).into_referent(),
                 "a field alias must observe its containing owner's joined component");
 
             let condition = guarantee(merged.current.get(&place).expect("joined observation").clone());
@@ -775,7 +775,7 @@ mod tests {
     #[test]
     fn returned_branches_keep_shared_fields_in_the_whole_snapshot() {
         let owner = ExecutionPlace::slot(0);
-        let marker = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
+        let marker = StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let marker_place = owner.clone().component(marker);
         let shared = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&marker_place)));
         let mut left = ExecutionState::default();
@@ -802,7 +802,7 @@ mod tests {
         let merged = merged.expect("both returned branches are reachable");
         let whole = owner.value_in(&merged.current).expect("retained owner");
 
-        assert_eq!(whole.component(marker), shared);
+        assert_eq!(whole.project(marker), shared);
         assert_eq!(marker_place.value_in(&merged.current), Some(shared));
     }
 

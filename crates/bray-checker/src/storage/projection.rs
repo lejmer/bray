@@ -247,26 +247,6 @@ pub(crate) fn projected_value_type<C: CheckerRequestContext + ?Sized>(
     Ok(DiagnosticResult::new(ty, diagnostics))
 }
 
-/// Resolves an owning component without reconstructing an indexed value expression.
-pub(crate) fn projected_owned_type<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    owner: TypeId,
-    projection: bray_symbols::ConstantProjectionKind,
-) -> Result<DiagnosticResult<Option<TypeId>>, CheckerQueryError<C::UpstreamError>> {
-    use bray_symbols::ConstantProjectionKind;
-
-    let projection = match projection {
-        ConstantProjectionKind::ProductField(field) => DependencyProjection::ProductField(field),
-        ConstantProjectionKind::UnionPayloadField { variant, field } => DependencyProjection::UnionPayloadField { variant, field },
-        ConstantProjectionKind::TupleElement(index) => DependencyProjection::TupleElement(index),
-        ConstantProjectionKind::NullableValue => DependencyProjection::NullableValue,
-        ConstantProjectionKind::ArrayElementOrdinal(_) => DependencyProjection::AnyElement,
-        _ => unreachable!("checked ownership path contains only owning projections"),
-    };
-
-    projected_value_type(request, owner, projection)
-}
-
 /// Prepares the dereference steps of a checked projection path once for its consumers.
 /// A selected access can additionally require dereferencing the final value to its reached type.
 pub(crate) fn reference_path<C: CheckerRequestContext + ?Sized>(
@@ -396,8 +376,38 @@ pub(crate) fn owned_storage_preservation(
 }
 
 fn owned_storage_projection(projection: &bray_symbols::ConstantProjectionKind) -> StorageProjection {
-    crate::ExecutionPlace::storage_projection(*projection)
+    constant_storage_projection(*projection)
         .expect("checked transfer contains only owning projections")
+}
+
+/// Selects the storage component that a component of a constant term names.
+pub(crate) fn constant_storage_projection(projection: bray_symbols::ConstantProjectionKind) -> Option<StorageProjection> {
+    use bray_symbols::ConstantProjectionKind;
+
+    Some(match projection {
+        ConstantProjectionKind::ProductField(field) => StorageProjection::ProductField(field),
+        ConstantProjectionKind::UnionPayloadField { variant, field } =>
+            StorageProjection::ActiveUnionPayloadField { variant, field },
+        ConstantProjectionKind::NullableValue => StorageProjection::NullableValue,
+        ConstantProjectionKind::TupleElement(index) => StorageProjection::TupleElement(index),
+        ConstantProjectionKind::ArrayElementOrdinal(index) => StorageProjection::ElementFromStart(index),
+        ConstantProjectionKind::ArrayElement(_) | ConstantProjectionKind::ArraySlice { .. } => return None,
+    })
+}
+
+/// Returns the component of a constant term that names a storage component.
+pub(crate) fn constant_projection(projection: StorageProjection) -> Option<bray_symbols::ConstantProjectionKind> {
+    use bray_symbols::ConstantProjectionKind;
+
+    Some(match projection {
+        StorageProjection::ProductField(field) => ConstantProjectionKind::ProductField(field),
+        StorageProjection::ActiveUnionPayloadField { variant, field } =>
+            ConstantProjectionKind::UnionPayloadField { variant, field },
+        StorageProjection::NullableValue => ConstantProjectionKind::NullableValue,
+        StorageProjection::TupleElement(index) => ConstantProjectionKind::TupleElement(index),
+        StorageProjection::ElementFromStart(index) => ConstantProjectionKind::ArrayElementOrdinal(index),
+        _ => return None,
+    })
 }
 
 /// Selects the storage components that a portable path names.
@@ -422,7 +432,7 @@ pub(crate) fn effect_projections(
     }).collect()
 }
 
-fn storage_projection(
+pub(crate) fn storage_projection(
     values: &bray_symbols::SemanticValueStore,
     projection: DependencyProjection,
 ) -> Option<StorageProjection> {
@@ -456,46 +466,6 @@ fn constant_index(
     index.to_u64().and_then(|index| u32::try_from(index).ok()).map(bray_symbols::SymbolOrdinal::new)
 }
 
-/// Selects the component of an execution value that a portable path component names.
-pub(crate) fn dependency_value_projection(
-    values: &bray_symbols::SemanticValueStore,
-    projection: DependencyProjection,
-) -> Option<bray_symbols::ConstantProjectionKind> {
-    use bray_symbols::ConstantProjectionKind;
-
-    Some(match projection {
-        DependencyProjection::ProductField(field) => ConstantProjectionKind::ProductField(field),
-        DependencyProjection::UnionPayloadField { variant, field } => ConstantProjectionKind::UnionPayloadField { variant, field },
-        DependencyProjection::TupleElement(index) => ConstantProjectionKind::TupleElement(index),
-        DependencyProjection::NullableValue => ConstantProjectionKind::NullableValue,
-        DependencyProjection::Element(term) => ConstantProjectionKind::ArrayElementOrdinal(constant_index(values, term)?),
-        DependencyProjection::AnyElement
-        | DependencyProjection::AddressTarget
-        | DependencyProjection::OwnedTarget
-        | DependencyProjection::UninitPayload => return None,
-    })
-}
-
-/// Returns the portable path component that selects a component of an execution value.
-pub(crate) fn value_dependency_projection<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    projection: bray_symbols::ConstantProjectionKind,
-) -> Option<DependencyProjection> {
-    use bray_symbols::ConstantProjectionKind;
-
-    match projection {
-        ConstantProjectionKind::ProductField(field) => Some(DependencyProjection::ProductField(field)),
-        ConstantProjectionKind::UnionPayloadField { variant, field } => Some(DependencyProjection::UnionPayloadField { variant, field }),
-        ConstantProjectionKind::TupleElement(index) => Some(DependencyProjection::TupleElement(index)),
-        ConstantProjectionKind::NullableValue => Some(DependencyProjection::NullableValue),
-        ConstantProjectionKind::ArrayElement(index) => Some(DependencyProjection::Element(index)),
-        ConstantProjectionKind::ArrayElementOrdinal(index) => {
-            dependency_projection(request, StorageProjection::ElementFromStart(index))
-        }
-        ConstantProjectionKind::ArraySlice { .. } => None,
-    }
-}
-
 /// Resolves a checked storage component using its established declaration and substitution.
 pub fn projected_storage_type<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
@@ -516,12 +486,7 @@ pub fn projected_storage_type<C: CheckerRequestContext + ?Sized>(
         | StorageProjection::ElementFromInput(_)
         | StorageProjection::AnyElement
         | StorageProjection::ElementFromStart(_)
-        | StorageProjection::ElementFromEnd(_) => {
-            return Ok(DiagnosticResult::new(
-                sequence_element_type(request, owner),
-                DiagnosticBag::new(),
-            ));
-        }
+        | StorageProjection::ElementFromEnd(_) => DependencyProjection::AnyElement,
         StorageProjection::SliceRange { .. } => {
             let slice = sequence_element_type(request, owner).map(|element| {
                 request

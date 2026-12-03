@@ -764,7 +764,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     }
                     .captured_value(bounds.clone());
 
-                    value.with_storage_component(
+                    value.with_component(
                         &[bray_bound_tree::StorageProjection::OwnedTarget],
                         ExecutionCondition::storage_value(
                             bray_symbols::CapturedValueOperation::OwningStorage(*pointer),
@@ -1663,7 +1663,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             if descriptor.current_referent() != Some(&reached) {
                 refreshed =
-                    refreshed.with_storage_component(&path, descriptor.with_referent(reached));
+                    refreshed.with_component(&path, descriptor.with_referent(reached));
             }
         }
 

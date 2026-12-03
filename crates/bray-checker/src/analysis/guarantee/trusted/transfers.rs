@@ -147,7 +147,7 @@ fn collect_entry_transfers<C: CheckerRequestContext + ?Sized>(
                 if let Some(witness) = witness
                     && let Some(guarantee) = witness.owning_conditions(admission()).next()
                     && input.projections[index..].iter().any(|projection| {
-                        *projection != bray_symbols::ConstantProjectionKind::NullableValue
+                        *projection != bray_bound_tree::StorageProjection::NullableValue
                     })
                     && !{
                         // Only moves that occur together with this transfer can enclose it.
@@ -161,8 +161,8 @@ fn collect_entry_transfers<C: CheckerRequestContext + ?Sized>(
                         complete.iter().any(|(owner, returned)| {
                             // A child annotation within the same complete returned carrier is not separation.
                             owner.contains(&input) && owner.projections.len() <= index
-                                && transfer.output().strip_prefix(returned.output())
-                                    == Some(&input.projections[owner.projections.len()..])
+                                && transfer.output().strip_prefix(returned.output()).is_some_and(|path|
+                                    crate::storage::owned_storage_projections(path) == input.projections[owner.projections.len()..])
                         })
                     }
                     && !independent_result_owner(domain, source, entry, &row.carriers, transfer,
@@ -195,7 +195,7 @@ fn collect_entry_transfers<C: CheckerRequestContext + ?Sized>(
                     break;
                 }
 
-                value = value.component(*projection);
+                value = value.project(*projection);
             }
         }
     }

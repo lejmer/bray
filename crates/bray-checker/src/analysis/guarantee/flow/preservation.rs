@@ -243,7 +243,7 @@ impl ValuePreservation {
         {
             // A lifted nullable owns its payload, with no independent wrapper owner.
             // Retain its actual data under the tag instead of adopting the payload's identity.
-            source.discriminant().with_storage_component(&[StorageProjection::NullableValue],
+            source.discriminant().with_component(&[StorageProjection::NullableValue],
                 source.clone().project(StorageProjection::NullableValue))
         } else if retained { source.clone() }
         else if self.inline { ExecutionCondition::storage_value(bray_symbols::CapturedValueOperation::Inline, vec![source.clone()].into()) }
@@ -268,7 +268,7 @@ impl ValuePreservation {
             let child_place = place.and_then(|place| place.clone().project(&[*projection]));
             let next = preservation.apply_bounded(&child, child_place.as_ref(), mutation, in_place, moved, budget);
 
-            contents = contents.with_storage_component(&[*projection], next);
+            contents = contents.with_component(&[*projection], next);
         }
 
         // An in-place contents update retains its existing owned context.

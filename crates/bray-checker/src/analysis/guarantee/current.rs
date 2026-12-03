@@ -517,16 +517,16 @@ fn collect_owned_places(
             collect_owned_places(contents, place, places, budget);
         }
         crate::ExecutionConditionKind::Present(value) => {
-            let child = place.clone().component(bray_symbols::ConstantProjectionKind::NullableValue);
+            let child = place.clone().component(bray_bound_tree::StorageProjection::NullableValue);
 
             places.insert(child.clone());
             collect_owned_places(value, &child, places, budget);
         }
         crate::ExecutionConditionKind::Constructed(_, fields) => {
             for (projection, value) in fields.iter() {
-                let Some(projection) = ExecutionPlace::projection_kind(*projection) else { continue; };
+                if !projection.names_component() { continue; }
 
-                let child = place.clone().component(projection);
+                let child = place.clone().component(*projection);
 
                 places.insert(child.clone());
                 collect_owned_places(value, &child, places, budget);
@@ -577,7 +577,7 @@ impl ExecutionValues for CurrentValues {
             return self.absent_at_entry.contains(&root).then(ExecutionCondition::unknown);
         };
 
-        Some(place.projections.iter().copied().fold(value.clone(), ExecutionCondition::component))
+        Some(place.projections.iter().copied().fold(value.clone(), ExecutionCondition::project))
     }
 
     fn formal_input(&self, _place: &ExecutionPlace) -> Option<ExecutionCondition> {
@@ -786,8 +786,8 @@ mod tests {
     #[test]
     fn observed_input_components_remain_live_after_a_sibling_moves() {
         let root = ExecutionPlace::slot(0);
-        let first = root.clone().component(bray_symbols::ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)));
-        let second = root.clone().component(bray_symbols::ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1)));
+        let first = root.clone().component(bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(0)));
+        let second = root.clone().component(bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(1)));
         let mut values = super::CurrentValues::default();
 
         values.observe_input(&first);
@@ -822,8 +822,8 @@ mod tests {
     #[test]
     fn producing_and_replacing_an_opaque_owner_initializes_its_observed_components() {
         let root = ExecutionPlace::slot(0);
-        let first = root.clone().component(bray_symbols::ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)));
-        let second = root.clone().component(bray_symbols::ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1)));
+        let first = root.clone().component(bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(0)));
+        let second = root.clone().component(bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(1)));
         let source = ValueName::argument(SymbolOrdinal::new(1));
 
         let mut values = super::CurrentValues::with_planned_places(Arc::new(std::collections::BTreeMap::from([
@@ -848,7 +848,7 @@ mod tests {
         values.retire(&first);
 
         assert_eq!(values.live_entries().collect::<Vec<_>>(), vec![(second,
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(source.component(bray_symbols::ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1))))))]);
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(source.component(bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(1))))))]);
 
         values.insert(root.clone(), ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&root))));
 

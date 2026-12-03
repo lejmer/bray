@@ -176,7 +176,7 @@ impl RetainedSnapshots {
             let mut selected = snapshot.clone();
 
             for projection in &path[prefix.len()..] {
-                selected = selected.component(*projection);
+                selected = selected.project(*projection);
             }
 
             if matches!((snapshot.owner_identity()).kind(), crate::ExecutionConditionKind::Borrowed(_)) && prefix.len() != path.len() {
@@ -195,7 +195,7 @@ struct SnapshotIndex {
     preserved: ConditionMemo,
     nodes: Vec<(ExecutionCondition, bool)>,
     owners: BTreeMap<(bool, ExecutionCondition), Vec<usize>>,
-    paths: BTreeMap<ExecutionCondition, Vec<(Vec<bray_symbols::ConstantProjectionKind>, usize)>>,
+    paths: BTreeMap<ExecutionCondition, Vec<(Vec<bray_bound_tree::StorageProjection>, usize)>>,
 }
 
 impl SnapshotIndex {

@@ -111,24 +111,15 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 continue;
             }
 
+            let preservation = crate::storage::owned_storage_preservation(transfer.preservation());
+
             for (path, kind) in value.captured_observations() {
                 if !kind.is_immutable_inline() && kind != StorageObservationKind::Discriminant {
                     continue;
                 }
 
-                let Some(selectors) = path
-                    .iter()
-                    .copied()
-                    .map(crate::ExecutionPlace::projection_kind)
-                    .collect::<Option<Vec<_>>>()
-                else {
-                    continue;
-                };
-
-                if transfer
-                    .preservation()
-                    .subtree(&selectors)
-                    .preserves_value()
+                if path.iter().all(|projection| projection.names_component())
+                    && preservation.subtree(&path).preserves_value()
                 {
                     let selected = prefix.iter().copied().chain(path).collect();
 

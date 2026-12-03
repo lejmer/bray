@@ -33,7 +33,7 @@ impl<C: crate::CheckerRequestContext + ?Sized> super::super::flow::ExecutionFlow
                 return Some(value);
             }
 
-            value = value.component(projection);
+            value = value.project(projection);
         }
 
         value.is_reference().then_some(value)
@@ -99,7 +99,7 @@ impl<C: crate::CheckerRequestContext + ?Sized> super::super::flow::ExecutionFlow
                     break;
                 }
 
-                value = value.component(*projection);
+                value = value.project(*projection);
             }
 
             if value.is_reference()

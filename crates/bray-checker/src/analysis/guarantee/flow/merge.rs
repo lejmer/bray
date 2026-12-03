@@ -635,7 +635,7 @@ fn join_current_value<'contents>(
             && published.contains(place)
         {
             return place.projections[published.projections.len()..].iter().copied()
-                .fold(root.clone(), ExecutionCondition::component);
+                .fold(root.clone(), ExecutionCondition::project);
         }
 
         if let Some((_, owner)) = super::joins::common_current_owner(left.1, right.1) {
@@ -690,12 +690,10 @@ fn join_current_value<'contents>(
 /// Whether an owner of this place holds another variant, so the place contributes no value.
 fn inactive_place(state: &ExecutionState, place: &crate::ExecutionPlace) -> bool {
     place.projections.iter().enumerate().any(|(length, projection)| {
-        let Some(component) = crate::ExecutionPlace::storage_projection(*projection) else { return false; };
-
         let owner = crate::ExecutionPlace { projections: place.projections[..length].into(), ..place.clone() };
 
         owner.value_in(&state.current).is_some_and(|owner| crate::execution_guarantees::inactive_component(
-            &owner, component, &state.proofs.ordinary_proof(&state.assumptions)))
+            &owner, *projection, &state.proofs.ordinary_proof(&state.assumptions)))
     })
 }
 
@@ -1791,7 +1789,7 @@ mod tests {
         let marker = source.clone().project(field).project(field).project(field);
 
         let data = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(9)))
-            .with_component(&[bray_symbols::ConstantProjectionKind::TupleElement(bray_symbols::SymbolOrdinal::new(0)); 3], marker.clone());
+            .with_component(&[bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0)); 3], marker.clone());
 
         let joined = ExecutionCondition::owned_value(source.clone(), data);
         let mut values = BTreeMap::new();

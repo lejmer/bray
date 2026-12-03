@@ -133,7 +133,7 @@ pub enum ExecutionConditionKind {
     ),
     /// One component of an observed immutable value.
     Projection(
-        bray_symbols::ConstantProjectionKind,
+        bray_bound_tree::StorageProjection,
         Arc<ExecutionCondition>,
     ),
     /// A predicate occurrence that must be established by trusted evidence.

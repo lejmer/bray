@@ -410,6 +410,12 @@ impl StorageProjection {
         !matches!(self, Self::Element(_) | Self::AnyElement | Self::SliceRange { .. })
     }
 
+    /// Whether this selector is the only way to name one component of a value.
+    pub const fn names_component(self) -> bool {
+        matches!(self, Self::ProductField(_) | Self::TupleElement(_) | Self::ElementFromStart(_)
+            | Self::ActiveUnionPayloadField { .. } | Self::NullableValue)
+    }
+
     pub(super) fn is_valid_for(self, unit: BoundUnitId) -> bool {
         match self {
             Self::Element(selector) => selector.unit() == unit,

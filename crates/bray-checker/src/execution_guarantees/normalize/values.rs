@@ -417,7 +417,7 @@ pub(super) fn borrowed_condition(
             bray_symbols::AnyLocalSymbolId::PostconditionResult(_))));
 
         if result {
-            place.projections.iter().fold(ExecutionCondition::result(), |value, projection| value.component(*projection))
+            place.projections.iter().fold(ExecutionCondition::result(), |value, projection| value.project(*projection))
         } else {
             ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place)))
         }

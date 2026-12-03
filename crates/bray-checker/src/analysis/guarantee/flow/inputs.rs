@@ -251,7 +251,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             let observed =
                 result
                     .clone()
-                    .component(bray_symbols::ConstantProjectionKind::TupleElement(
+                    .project(bray_bound_tree::StorageProjection::TupleElement(
                         SymbolOrdinal::new(0),
                     ));
 

@@ -410,7 +410,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 self.refine_witnesses(state);
 
-                Some(result.with_storage_component(&returned.path, returned.value.clone()))
+                Some(result.with_component(&returned.path, returned.value.clone()))
             }
             DependencyOwnedResult::All(values) => {
                 // Install containing owners first so explicit surviving child

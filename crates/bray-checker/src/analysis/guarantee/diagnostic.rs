@@ -1,6 +1,6 @@
-use bray_bound_tree::{BoundExpressionId, BoundReferenceTarget};
+use bray_bound_tree::{BoundExpressionId, BoundReferenceTarget, StorageProjection};
 use bray_diagnostics::{DiagnosticCondition as Condition, DiagnosticConditionProjection as Projection, DiagnosticTypeArgument};
-use bray_symbols::{AnyLocalSymbolId, AnySymbolId, ConstantProjectionKind, ConstantValueKind, GenericArgument, SelfTypeContext, TypeData};
+use bray_symbols::{AnyLocalSymbolId, AnySymbolId, ConstantValueKind, GenericArgument, SelfTypeContext, TypeData};
 use bray_syntax::SyntaxKind;
 
 use crate::analysis::guarantee::flow::ExecutionFlowDomain;
@@ -101,7 +101,7 @@ fn condition<C: CheckerRequestContext + ?Sized>(
         },
         crate::ExecutionConditionKind::Projection(projection, value) => Condition::Projection {
             value: Box::new(condition(domain, value, budget)?),
-            projection: projection_value(domain, *projection, budget)?,
+            projection: projection_value(domain, *projection)?,
         },
         crate::ExecutionConditionKind::Variant(variant) => Condition::Source(symbol_path(domain, (*variant).into())?.join(".")),
         crate::ExecutionConditionKind::Tagged(variant, value) => Condition::Application {
@@ -267,7 +267,7 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
     };
 
     for projection in value.projections.iter().copied() {
-        result = Condition::Projection { value: Box::new(result), projection: projection_value(domain, projection, budget)? };
+        result = Condition::Projection { value: Box::new(result), projection: projection_value(domain, projection)? };
     }
 
     Ok(result)
@@ -303,19 +303,15 @@ fn occurrence<C: CheckerRequestContext + ?Sized>(
 }
 
 fn projection_value<C: CheckerRequestContext + ?Sized>(
-    domain: &ExecutionFlowDomain<'_, '_, C>, value: ConstantProjectionKind, budget: &mut usize,
+    domain: &ExecutionFlowDomain<'_, '_, C>, value: StorageProjection,
 ) -> CheckerQueryResult<Projection, C::UpstreamError> {
     Ok(match value {
-        ConstantProjectionKind::ProductField(field) => Projection::Field(domain.request.context().member_name(field.into())?.expect("checked field has a name").as_str().to_owned()),
-        ConstantProjectionKind::UnionPayloadField { field, .. } => Projection::Field(domain.request.context().member_name(field.into())?.expect("checked union field has a name").as_str().to_owned()),
-        ConstantProjectionKind::TupleElement(index) => Projection::TupleElement(index.raw()),
-        ConstantProjectionKind::ArrayElementOrdinal(index) => Projection::ArrayElement(index.raw()),
-        ConstantProjectionKind::ArrayElement(index) => Projection::Index(Box::new(term_value(domain, index, budget)?)),
-        ConstantProjectionKind::ArraySlice { lower, upper } => Projection::Slice {
-            lower: lower.map(|term| term_value(domain, term, budget).map(Box::new)).transpose()?,
-            upper: upper.map(|term| term_value(domain, term, budget).map(Box::new)).transpose()?,
-        },
-        ConstantProjectionKind::NullableValue => Projection::NullableValue,
+        StorageProjection::ProductField(field) => Projection::Field(domain.request.context().member_name(field.into())?.expect("checked field has a name").as_str().to_owned()),
+        StorageProjection::ActiveUnionPayloadField { field, .. } => Projection::Field(domain.request.context().member_name(field.into())?.expect("checked union field has a name").as_str().to_owned()),
+        StorageProjection::TupleElement(index) => Projection::TupleElement(index.raw()),
+        StorageProjection::ElementFromStart(index) => Projection::ArrayElement(index.raw()),
+        StorageProjection::NullableValue => Projection::NullableValue,
+        _ => unreachable!("a value's component has a name of its own: {value:?}"),
     })
 }
 

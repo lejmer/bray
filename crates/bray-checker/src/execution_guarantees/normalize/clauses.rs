@@ -290,7 +290,7 @@ fn reference_conditions(
         };
 
         for projection in place.projections.iter() {
-            condition = condition.component(*projection);
+            condition = condition.project(*projection);
         }
 
         references.insert(expression, condition);

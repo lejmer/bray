@@ -288,7 +288,7 @@ pub fn map_execution_condition_references<E>(
             call(callable, implementation, witnesses, operands, *reference_type)?
         }
         crate::ExecutionConditionKind::Projection(field, value) => {
-            map_execution_condition_references(value, map, input, literal, call)?.component(*field)
+            map_execution_condition_references(value, map, input, literal, call)?.project(*field)
         }
         crate::ExecutionConditionKind::CapturedValue { value, storage } =>
             map_execution_condition_references(value, map, input, literal, call)?.captured_value(storage.clone()),
@@ -339,7 +339,7 @@ pub fn substitute_execution_condition(
                 let mut value = crate::execution_condition_from_type_term(values, term, 0)?;
 
                 for projection in &*name.projections {
-                    value = value.component(*projection);
+                    value = value.project(*projection);
                 }
 
                 return Ok(value);
@@ -360,7 +360,7 @@ pub fn substitute_execution_condition(
             let mut value = crate::execution_condition_from_type_term(values, term, 0)?;
 
             for projection in &*name.projections {
-                value = value.component(*projection);
+                value = value.project(*projection);
             }
 
             Ok(value)

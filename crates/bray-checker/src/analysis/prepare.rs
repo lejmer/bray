@@ -428,7 +428,7 @@ impl PreparedBodyAnalysis {
                 scalar_fields.push((
                     place
                         .clone()
-                        .component(bray_symbols::ConstantProjectionKind::ProductField(field)),
+                        .component(bray_bound_tree::StorageProjection::ProductField(field)),
                     scalar,
                 ));
             }
@@ -436,7 +436,7 @@ impl PreparedBodyAnalysis {
             let field = |field| {
                 crate::ExecutionCondition::new(crate::ExecutionConditionKind::Input(
                     crate::ValueName::initial(place)
-                        .component(bray_symbols::ConstantProjectionKind::ProductField(field)),
+                        .component(bray_bound_tree::StorageProjection::ProductField(field)),
                 ))
             };
 
@@ -565,7 +565,7 @@ fn input_invariant_subject(place: &crate::ExecutionPlace) -> Option<crate::Execu
         bray_symbols::AnyLocalSymbolId::PostconditionResult(_))))
     {
         return Some(place.projections.iter().copied().fold(crate::ExecutionCondition::result(),
-            crate::ExecutionCondition::component));
+            crate::ExecutionCondition::project));
     }
 
     None

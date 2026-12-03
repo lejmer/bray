@@ -1330,7 +1330,7 @@ fn observes_address_data(
 
         let actual = path[prefix.len()..]
             .iter()
-            .fold(data.clone(), |value, field| value.component(*field))
+            .fold(data.clone(), |value, field| value.project(*field))
             .into_referent();
 
         actual.descriptor_identity().observation_path() == Some((root.clone(), path.clone()))
@@ -1361,7 +1361,8 @@ mod tests {
     use std::collections::BTreeSet;
     use std::sync::Arc;
 
-    use bray_symbols::{ConstantProjectionKind, SymbolOrdinal};
+    use bray_bound_tree::StorageProjection;
+    use bray_symbols::SymbolOrdinal;
 
     use super::ExecutionState;
     use crate::{ExecutionCondition, ExecutionPlace, ValueName};
@@ -1641,7 +1642,7 @@ mod tests {
 
         let payload = observed
             .clone()
-            .component(ConstantProjectionKind::NullableValue)
+            .project(StorageProjection::NullableValue)
             .borrowed();
 
         for (snapshot, preserved) in [
@@ -1809,7 +1810,7 @@ mod tests {
 
         let marker = owner
             .clone()
-            .component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)));
+            .project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
         let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>(
             "ValidRead",
@@ -1868,7 +1869,7 @@ mod tests {
     #[test]
     fn cleanup_retains_copied_address_facts_only_without_owner_dependencies() {
         let pointer =
-            input(0).component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)));
+            input(0).project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
         let access = permission(0).with_equalities(&[(input(0), pointer.clone())].into());
         let stable = [pointer.clone()].into_iter().collect();
@@ -1917,11 +1918,11 @@ mod tests {
 
         let left = parent
             .clone()
-            .component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)));
+            .project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
         let right = parent
             .clone()
-            .component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1)));
+            .project(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
 
         let parent_claim = permission(20);
         let left_claim = permission(21);
@@ -2418,7 +2419,7 @@ mod tests {
         let carrier = input(2);
 
         let address = ExecutionCondition::new(crate::ExecutionConditionKind::Projection(
-            ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)),
+            StorageProjection::TupleElement(SymbolOrdinal::new(0)),
             Arc::new(carrier.clone()),
         ));
 
@@ -2460,7 +2461,7 @@ mod tests {
         );
 
         let cleared = object
-            .with_storage_component(&[field], ExecutionCondition::boolean(false))
+            .with_component(&[field], ExecutionCondition::boolean(false))
             .borrowed();
 
         assert!(
@@ -2594,14 +2595,14 @@ mod tests {
 
         let payload = root
             .clone()
-            .component(ConstantProjectionKind::NullableValue);
+            .project(StorageProjection::NullableValue);
 
         let marker = payload
             .clone()
-            .component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)));
+            .project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
         let address =
-            payload.component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1)));
+            payload.project(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
 
         let absent = ExecutionCondition::new(crate::ExecutionConditionKind::Literal(Arc::new(
             bray_symbols::ConstantValueData::new(
@@ -2655,14 +2656,14 @@ mod tests {
 
             let payload = carrier
                 .clone()
-                .component(ConstantProjectionKind::NullableValue);
+                .project(StorageProjection::NullableValue);
 
             let marker = payload
                 .clone()
-                .component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)));
+                .project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
             let pointer =
-                payload.component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1)));
+                payload.project(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
 
             let absent = ExecutionCondition::new(crate::ExecutionConditionKind::Literal(Arc::new(
                 bray_symbols::ConstantValueData::new(
@@ -3065,11 +3066,11 @@ mod tests {
 
         let marker = carrier
             .clone()
-            .component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)));
+            .project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
         let payload = carrier
             .clone()
-            .component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1)));
+            .project(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
 
         let preserved = marker.clone().borrowed();
 
@@ -3278,11 +3279,11 @@ mod tests {
 
         let left = root
             .clone()
-            .component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)));
+            .component(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
         let right = root
             .clone()
-            .component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1)));
+            .component(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
 
         let child = ExecutionCondition::new(crate::ExecutionConditionKind::Input(left));
         let mut state = ExecutionState::default();
@@ -3444,15 +3445,15 @@ mod tests {
 
         let left = root
             .clone()
-            .component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)));
+            .component(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
         let child = left
             .clone()
-            .component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)));
+            .component(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
         let right = root
             .clone()
-            .component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1)));
+            .component(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
 
         let changed = ExecutionCondition::new(crate::ExecutionConditionKind::Input(left));
 
@@ -3527,12 +3528,12 @@ mod tests {
 
         let child = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
             root.clone()
-                .component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0))),
+                .component(StorageProjection::TupleElement(SymbolOrdinal::new(0))),
         ));
 
         let sibling = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
             root.clone()
-                .component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1))),
+                .component(StorageProjection::TupleElement(SymbolOrdinal::new(1))),
         ));
 
         let parent = ExecutionCondition::new(crate::ExecutionConditionKind::Input(root));

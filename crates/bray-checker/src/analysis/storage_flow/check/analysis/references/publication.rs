@@ -264,9 +264,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             _ => return None,
         };
 
-        let tail = place.projections.iter()
-            .map(|projection| crate::storage::value_dependency_projection(self.request, *projection))
-            .collect::<Option<Vec<_>>>()?;
+        let tail = dependency_projections(self.request, &place.projections)?;
 
         Some(DependencySubject::new(root, base.into_iter().chain(tail)))
     }

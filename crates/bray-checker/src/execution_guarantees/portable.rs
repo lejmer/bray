@@ -205,9 +205,11 @@ fn encode(
                 return Ok(None);
             };
 
+            let Some(field) = crate::storage::constant_projection(*field) else { return Ok(None); };
+
             return values
                 .intern_constant_term(ConstantTermData::Projection(ConstantProjection::new(
-                    value, *field,
+                    value, field,
                 )))
                 .map(Some);
         }
@@ -257,12 +259,10 @@ fn encode_input(
     };
 
     for field in &*name.projections {
-        if crate::ExecutionPlace::storage_projection(*field).is_none() {
-            return Ok(None);
-        }
+        let Some(field) = crate::storage::constant_projection(*field) else { return Ok(None); };
 
         term = values.intern_constant_term(ConstantTermData::Projection(
-            ConstantProjection::new(term, *field),
+            ConstantProjection::new(term, field),
         ))?;
     }
 
@@ -434,7 +434,10 @@ pub(crate) fn decode(
                 .collect::<Result<Vec<_>, _>>()?,
         ),
         ConstantTermData::Projection(projection) => {
-            decode(values, projection.subject(), inputs, budget)?.component(projection.kind())
+            let subject = decode(values, projection.subject(), inputs, budget)?;
+
+            crate::storage::constant_storage_projection(projection.kind())
+                .map_or_else(ExecutionCondition::unknown, |projection| subject.project(projection))
         }
         _ => ExecutionCondition::unknown(),
     })

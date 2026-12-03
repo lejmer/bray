@@ -691,7 +691,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 mask.frame_prepared(state, source, path, Some(&place), mutation, moved)
             };
 
-            *updated = updated.with_storage_component(path, next);
+            *updated = updated.with_component(path, next);
             *covered_path = Some(path);
         }
 
@@ -760,17 +760,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 let value = if path.projections.is_empty() {
                     value
                 } else {
-                    let Some(projections) = path
-                        .projections
-                        .iter()
-                        .copied()
-                        .map(crate::ExecutionPlace::projection_kind)
-                        .collect::<Option<Vec<_>>>()
-                    else {
+                    if !path.projections.iter().all(|projection| projection.names_component()) {
                         continue;
-                    };
+                    }
 
-                    previous.with_component(&projections, value)
+                    previous.with_component(&path.projections, value)
                 };
 
                 *previous = value;
@@ -835,7 +829,7 @@ mod tests {
         let member = left.clone().project(&[index]).expect("array member");
         let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expressions[2]));
         let owned = ExecutionCondition::owned_value(owner.clone(), ExecutionCondition::unknown());
-        let before = origin.with_storage_component(&[component(0), index], owned);
+        let before = origin.with_component(&[component(0), index], owned);
         let effect = StorageMutation::Operation(expressions[1].into());
 
         assert_eq!(before.clone().project(component(0)).project(index).owner_identity(), &owner);

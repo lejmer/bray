@@ -51,7 +51,7 @@ impl ExecutionCondition {
                     pending.extend(origins.into_iter().map(|origin| (origin, projections.clone())));
                 }
                 _ => {
-                    let value = projections.into_iter().rev().fold(subject.clone(), Self::component)
+                    let value = projections.into_iter().rev().fold(subject.clone(), Self::project)
                         .witness_carrier(containing_value);
 
                     carriers.extend(value.inputs().into_iter().cloned());

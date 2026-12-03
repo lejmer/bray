@@ -486,8 +486,8 @@ fn returned_values<C: CheckerRequestContext + ?Sized>(
 
         let mut output_type = result_type;
 
-        for projection in transfer.output() {
-            output_type = crate::storage::projected_owned_type(request, output_type, *projection)?
+        for projection in crate::storage::owned_storage_projections(transfer.output()) {
+            output_type = crate::storage::projected_storage_type(request, output_type, projection)?
                 .value().expect("checked owning return retains its output component type");
         }
 
