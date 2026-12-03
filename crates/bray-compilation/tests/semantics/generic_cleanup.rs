@@ -438,6 +438,7 @@ const PAYLOADS: &str = r#"
     func drop_either(pos either: Either) {}
     struct Outer { holder: Holder; }
     func drop_outer(pos outer: Outer) {}
+    func drop_eithers(pos eithers: (Either, Either)) {}
 "#;
 
 /// Synchronous functions that replace a part of an owned input before ending it.
@@ -485,6 +486,7 @@ fn synchronous_input_future_cleanup_rejects_suspending_captures() {
         "apply_n<2>(drop_array, [holds(pending.start()), pause()]);",
         "drop_either(Either.Right(holds(pending.start())));",
         "drop_outer({ holder = Holder.Some(holds(pending.start())) });",
+        "drop_eithers((Either.Left(pause()), Either.Right(holds(pending.start()))));",
     ] {
         let source = format!(
             r#"
@@ -546,14 +548,20 @@ fn synchronous_input_future_cleanup_rejects_parts_that_may_hold_another_input() 
         }
         "#,
         r#"
+        union Either { Left(pos value: Future<unit>); Right(pos value: Future<unit>); }
+        func replace_first(pos mut pair: (Either, Either), pos other: Future<unit>, pos replace: bool)
+        {
+            if replace { pair.0 = Either.Left(other); }
+        }
+        "#,
+        r#"
         func replace_at(pos mut values: [Future<unit>; 2], pos other: Future<unit>, pos index: usize)
         {
             values[index] = other;
         }
         "#,
     ] {
-        let application = compilation(&format!("module app;
-{declaration}"));
+        let application = compilation(&format!("module app;\n{declaration}"));
 
         bray_testing::assert_goal_state_diagnostic_kind(
             application.check_diagnostics(),
@@ -640,6 +648,7 @@ fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
         "drop_holder(Holder.Empty);",
         "drop_either(Either.Right(pause()));",
         "drop_outer({ holder = Holder.Some(pause()) });",
+        "drop_eithers((Either.Left(pause()), Either.Right(pause())));",
     ] {
         let source = format!(
             r#"

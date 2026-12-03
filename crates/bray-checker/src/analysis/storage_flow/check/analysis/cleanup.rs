@@ -756,8 +756,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         // A part whose own value is no longer tracked, such as a nullable payload after its
         // presence test or an enum payload after its variant test, is still the matching part of an
-        // owned root that holds its entry value.
-        let subject = if value.is_unknown() && self.owned_input(path.root) {
+        // owned root that holds its entry value. An observation of nothing is not tracked either.
+        let untracked = value.is_unknown() || matches!(value.kind(),
+            crate::ExecutionConditionKind::Observation { owner, contents, .. } if owner.is_unknown() && contents.is_unknown());
+
+        let subject = if untracked && self.owned_input(path.root) {
             let entry = bray_bound_tree::StoragePath { root: path.root, projections: std::sync::Arc::new([]) };
             let root = self.input_subject(&self.execution.storage_path_value(execution, &entry))?;
             let projections = crate::storage::dependency_projections(self.request, &path.projections)?;
