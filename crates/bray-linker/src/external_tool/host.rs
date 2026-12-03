@@ -1,5 +1,6 @@
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
@@ -79,6 +80,13 @@ impl NativeExternalToolHost {
         let mut child = command.spawn().map_err(ExternalToolFailure::Process)?;
 
         capture_output(&mut child, invocation.standard_input(), cancellation)
+    }
+}
+
+impl Default for NativeExternalToolHost {
+    /// Creates a native host that runs one tool at a time.
+    fn default() -> Self {
+        Self::new(ExternalToolProcessBudget::new(NonZeroUsize::MIN))
     }
 }
 
@@ -352,7 +360,6 @@ fn response_file_error(
 #[cfg(test)]
 mod tests {
     use std::ffi::OsString;
-    use std::num::NonZeroUsize;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, Instant};
@@ -521,7 +528,7 @@ mod tests {
     }
 
     fn native_host() -> NativeExternalToolHost {
-        NativeExternalToolHost::new(ExternalToolProcessBudget::new(NonZeroUsize::MIN))
+        NativeExternalToolHost::default()
     }
 
     fn child_invocation(

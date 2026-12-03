@@ -339,9 +339,7 @@ fn production_owner_transport_and_async_observations_preserve_authority() {
 fn production_synchronization_api_cleanup_checks() {
     let names = [
         "synchronization_owners_guard_and_publish_values",
-        "concurrency_stress_mutex_contention_and_panic_cleanup_preserve_progress",
         "concurrency_model_reader_writer_lock_admits_a_pending_writer_before_later_readers",
-        "concurrency_stress_barrier_reuses_its_generation_across_contended_rounds",
     ];
 
     let mut source = include_str!("../../../../../../standard-library/std/tests/api/sync.bray")

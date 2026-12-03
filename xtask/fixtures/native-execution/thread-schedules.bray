@@ -1,0 +1,272 @@
+@link(name = "bray_thread_schedule")
+trusted module thread_schedules;
+
+using std.atomic;
+using std.channel;
+using std.sync;
+using std.task;
+
+@abi(c)
+@symbol(name = "bray_thread_pause_at_spin")
+extern trusted func pause_at_spin(pos enabled: i32)
+    uses(foreign_call);
+
+async func main()
+{
+    await atomic_updates_are_never_lost();
+    await channel_senders_keep_their_order();
+    try await mutex_holders_exclude_each_other().start().join();
+    try await barrier_releases_every_round().start().join();
+    await free_spin_lock_admits_any_running_thread();
+}
+
+internal async func atomic_updates_are_never_lost()
+{
+    let counter: std.atomic.Atomic<u32> = std.atomic.Atomic<u32>(0);
+    let first: Task<unit> = increment(&counter).start();
+    let second: Task<unit> = increment(&counter).start();
+    let third: Task<unit> = increment(&counter).start();
+
+    try await first.join();
+    try await second.join();
+    try await third.join();
+
+    assert(counter.load(order = std.atomic.LoadOrder.Acquire) == 12);
+}
+
+internal async func increment(pos counter: &std.atomic.Atomic<u32>)
+{
+    let mut remaining: u32 = 4;
+
+    while remaining > 0
+    {
+        let observed: u32 = counter.load(order = std.atomic.LoadOrder.Acquire);
+
+        let exchange = counter.compare_exchange_weak(
+            observed,
+            observed + 1,
+            order = std.atomic.CompareExchangeOrder.AcquireReleaseAcquire,
+        );
+
+        if exchange.1
+        {
+            remaining -= 1;
+        }
+
+        await std.task.yield_now();
+    }
+}
+
+internal async func channel_senders_keep_their_order()
+{
+    match consume std.channel.bounded<i32>(capacity = 2)
+    {
+        case Ok((sender, receiver)) { await receive_from_two_senders(sender, receiver); }
+        case Error(_) { panic("a small channel must fit in memory"); }
+    }
+}
+
+internal async func receive_from_two_senders(
+    pos mut sender: std.channel.Sender<i32>,
+    pos mut receiver: std.channel.Receiver<i32>,
+)
+    requires(
+        trusted std.channel.owner.live(&sender.owner.instance),
+        trusted std.channel.owner.sender(&sender.owner.instance),
+        trusted std.channel.owner.live(&receiver.owner.instance),
+        trusted std.channel.owner.receiver(&receiver.owner.instance),
+    )
+{
+    let first_sender: std.channel.Sender<i32> = sender.duplicate();
+    let second_sender: std.channel.Sender<i32> = sender.duplicate();
+    let first: Task<unit> = send_sequence(first_sender, first = 0).start();
+    let second: Task<unit> = send_sequence(second_sender, first = 1_000).start();
+    let mut first_expected: i32 = 0;
+    let mut second_expected: i32 = 1_000;
+    let mut received: i32 = 0;
+
+    while received < 16
+    {
+        if let Received(value) = try await receiver.receive().start().join()
+        {
+            if value < 1_000
+            {
+                assert(value == first_expected);
+                first_expected += 1;
+            }
+            else
+            {
+                assert(value == second_expected);
+                second_expected += 1;
+            }
+
+            received += 1;
+        }
+        else
+        {
+            panic("the senders are still open");
+        }
+    }
+
+    try await first.join();
+    try await second.join();
+
+    sender.close();
+    receiver.close();
+}
+
+internal async func send_sequence(pos mut sender: std.channel.Sender<i32>, pos first: i32)
+    requires(
+        trusted std.channel.owner.live(&sender.owner.instance),
+        trusted std.channel.owner.sender(&sender.owner.instance),
+    )
+{
+    let mut offset: i32 = 0;
+
+    while offset < 8
+    {
+        let sent: Result<unit, std.channel.SendError<i32>> = await sender.send(first + offset);
+
+        assert(sent matches Ok(_));
+
+        offset += 1;
+        await std.task.yield_now();
+    }
+
+    sender.close();
+}
+
+internal async func mutex_holders_exclude_each_other()
+    requires(blocking_execution())
+{
+    let counter: std.sync.Mutex<u32> = std.sync.Mutex<u32>(0);
+    let first: Task<unit> = increment_mutex(&counter).start();
+    let second: Task<unit> = increment_mutex(&counter).start();
+    let third: Task<unit> = increment_mutex(&counter).start();
+
+    try await first.join();
+    try await second.join();
+    try await third.join();
+
+    let panicked: Task<unit> = panic_while_holding(&counter).start();
+
+    assert((await panicked.join()) matches Panicked(_));
+
+    let mut guard: std.sync.MutexGuard<u32> = counter.lock();
+
+    assert(guard.get() == 24);
+}
+
+internal async func panic_while_holding(pos counter: &std.sync.Mutex<u32>)
+    requires(blocking_execution(), trusted std.sync.mutex.valid(&counter.instance))
+    ensures(trusted std.sync.mutex.valid(&counter.instance))
+{
+    let guard: std.sync.MutexGuard<u32> = counter.lock();
+
+    panic("the lock must be released");
+}
+
+internal async func increment_mutex(pos counter: &std.sync.Mutex<u32>)
+    requires(blocking_execution(), trusted std.sync.mutex.valid(&counter.instance))
+    ensures(trusted std.sync.mutex.valid(&counter.instance))
+{
+    let mut remaining: u32 = 8;
+
+    while remaining > 0
+    {
+        {
+            let mut guard: std.sync.MutexGuard<u32> = counter.lock();
+            let value: &mut u32 = guard.get();
+
+            value += 1;
+        }
+
+        remaining -= 1;
+        await std.task.yield_now();
+    }
+}
+
+internal async func barrier_releases_every_round()
+    requires(blocking_execution())
+{
+    match consume std.sync.Barrier(participants = 2)
+    {
+        case Ok(barrier) { await cross_barrier_together(&barrier); }
+        case Error(_) { panic("two participants must be valid"); }
+    }
+}
+
+internal async func cross_barrier_together(pos barrier: &std.sync.Barrier)
+    requires(blocking_execution(), trusted std.sync.mutex.valid(barrier.marker()))
+    ensures(trusted std.sync.mutex.valid(barrier.marker()))
+{
+    let leaders: std.atomic.Atomic<u32> = std.atomic.Atomic<u32>(0);
+    let first: Task<unit> = cross_barrier(barrier, leaders = &leaders).start();
+    let second: Task<unit> = cross_barrier(barrier, leaders = &leaders).start();
+
+    try await first.join();
+    try await second.join();
+
+    assert(leaders.load(order = std.atomic.LoadOrder.Acquire) == 4);
+}
+
+internal async func cross_barrier(pos barrier: &std.sync.Barrier, pos leaders: &std.atomic.Atomic<u32>)
+    requires(blocking_execution(), trusted std.sync.mutex.valid(barrier.marker()))
+    ensures(trusted std.sync.mutex.valid(barrier.marker()))
+{
+    let mut remaining: u32 = 4;
+
+    while remaining > 0
+    {
+        if barrier.wait() matches Leader
+        {
+            _ = leaders.fetch_add(1, order = std.atomic.ReadModifyWriteOrder.AcquireRelease);
+        }
+
+        remaining -= 1;
+        await std.task.yield_now();
+    }
+}
+
+// A thread that loses its processor while it waits for the lock must not hold up the others.
+internal async func free_spin_lock_admits_any_running_thread()
+{
+    let counter: std.sync.SpinLock<u32> = std.sync.SpinLock<u32>(0);
+    let first: Task<unit> = trusted increment_spin_lock(&counter, pauses = 1).start();
+    let second: Task<unit> = trusted increment_spin_lock(&counter, pauses = 0).start();
+    let third: Task<unit> = trusted increment_spin_lock(&counter, pauses = 0).start();
+
+    try await first.join();
+    try await second.join();
+    try await third.join();
+
+    let mut guard: std.sync.SpinLockGuard<u32> = trusted counter.lock();
+
+    assert(guard.get() == 24);
+}
+
+trusted internal async func increment_spin_lock(pos counter: &std.sync.SpinLock<u32>, pos pauses: i32)
+    requires(trusted std.sync.spin_lock.valid(&counter.prepared.instance))
+    ensures(trusted std.sync.spin_lock.valid(&counter.prepared.instance))
+    uses(foreign_call)
+{
+    let mut remaining: u32 = 8;
+
+    while remaining > 0
+    {
+        {
+            trusted pause_at_spin(pauses);
+
+            let mut guard: std.sync.SpinLockGuard<u32> = trusted counter.lock();
+
+            trusted pause_at_spin(0);
+
+            let value: &mut u32 = guard.get();
+
+            value += 1;
+        }
+
+        remaining -= 1;
+        await std.task.yield_now();
+    }
+}

@@ -13,6 +13,7 @@ mod observation_smoke;
 mod partition;
 mod provenance;
 mod reuse;
+mod schedule;
 mod smoke;
 mod synchronous;
 

@@ -33,25 +33,6 @@ internal async func completed_value() -> i32
     return 13;
 }
 
-internal async func send_sequence(pos mut sender: std.channel.Sender<i32>, pos first: i32, pos count: i32)
-    requires(
-        trusted std.channel.owner.live(&sender.owner.instance),
-        trusted std.channel.owner.sender(&sender.owner.instance),
-    )
-{
-    let mut offset: i32 = 0;
-
-    while offset < count
-    {
-        std.testing.assert_ok<unit, std.channel.SendError<i32>>(await sender.send(first + offset));
-
-        offset += 1;
-        await std.task.yield_now();
-    }
-
-    sender.close();
-}
-
 @test
 async func independently_started_computation_completes()
 {
@@ -273,55 +254,6 @@ async func cancelling_a_registered_receiver_preserves_a_committed_rendezvous_val
             case Panicked(_) { assert(false); }
         }
     }
-
-    sender.close();
-    receiver.close();
-}
-
-@test
-async func concurrency_stress_contended_producers_preserve_each_senders_commit_order()
-{
-    let (mut sender, mut receiver) = std.testing.assert_ok<
-        (std.channel.Sender<i32>, std.channel.Receiver<i32>),
-        std.channel.ChannelError
-    >(std.channel.bounded<i32>(capacity = 4));
-
-    let first_sender: std.channel.Sender<i32> = sender.duplicate();
-    let second_sender: std.channel.Sender<i32> = sender.duplicate();
-    let first: Task<unit> = send_sequence(first_sender, first = 0, count = 64).start();
-    let second: Task<unit> = send_sequence(second_sender, first = 1_000, count = 64).start();
-    let mut first_expected: i32 = 0;
-    let mut second_expected: i32 = 1_000;
-    let mut received: i32 = 0;
-
-    while received < 128
-    {
-        if let Received(value) = try await receiver.receive().start().join()
-        {
-            if value < 1_000
-            {
-                assert(value == first_expected);
-                first_expected += 1;
-            }
-            else
-            {
-                assert(value == second_expected);
-                second_expected += 1;
-            }
-
-            received += 1;
-        }
-        else
-        {
-            assert(false);
-        }
-    }
-
-    try await first.join();
-    try await second.join();
-
-    assert(first_expected == 64);
-    assert(second_expected == 1_064);
 
     sender.close();
     receiver.close();

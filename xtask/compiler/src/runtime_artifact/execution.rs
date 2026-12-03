@@ -295,21 +295,31 @@ pub(super) fn allocation_probe(
     target: NativeTarget,
     directory: &Path,
 ) -> Result<NativeLinkRequirement, CommandError> {
-    let name = "bray_allocation_probe";
-    let source = directory.join("allocation-probe.c");
-    let object = directory.join("allocation-probe.o");
+    c_fixture_library(
+        "bray_allocation_probe",
+        include_str!("../../../fixtures/runtime-allocation-probe.c"),
+        target,
+        directory,
+    )
+}
+
+/// Compiles C source into a static library that a Bray fixture can link from the directory.
+pub(super) fn c_fixture_library(
+    name: &str,
+    contents: &str,
+    target: NativeTarget,
+    directory: &Path,
+) -> Result<NativeLinkRequirement, CommandError> {
+    let source = directory.join(format!("{name}.c"));
+    let object = directory.join(format!("{name}.o"));
 
     let archive = directory.join(
         TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary)
             .file_name(name)
-            .expect("allocation probe library name is valid"),
+            .expect("C fixture library name is valid"),
     );
 
-    fs::write(
-        &source,
-        include_str!("../../../fixtures/runtime-allocation-probe.c"),
-    )
-    .map_err(|error| CommandError::write(&source, error))?;
+    fs::write(&source, contents).map_err(|error| CommandError::write(&source, error))?;
 
     let compiler = llvm_tool_path(DiagnosticLlvmToolRole::CompilerDriver)
         .map_err(CommandError::NativeCompilerToolUnavailable)?;
@@ -328,7 +338,7 @@ pub(super) fn allocation_probe(
     fs::write(&archive, bytes).map_err(|error| CommandError::write(&archive, error))?;
 
     Ok(NativeLinkRequirement::new(
-        NonEmptySharedStr::try_new(name).expect("allocation probe link name is valid"),
+        NonEmptySharedStr::try_new(name).expect("C fixture link name is valid"),
         NativeLinkKind::Static,
     ))
 }

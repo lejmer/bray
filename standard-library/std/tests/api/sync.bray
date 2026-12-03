@@ -7,35 +7,6 @@ using std.sync;
 using std.task;
 using std.testing;
 
-internal async func increment_mutex(pos counter: &std.sync.Mutex<u32>, pos iterations: u32)
-    requires(blocking_execution(), trusted std.sync.mutex.valid(&counter.instance))
-    ensures(trusted std.sync.mutex.valid(&counter.instance))
-{
-    let mut remaining: u32 = iterations;
-
-    while remaining > 0
-    {
-        {
-            let mut guard: std.sync.MutexGuard<u32> = counter.lock();
-            let value: &mut u32 = guard.get();
-
-            value += 1;
-        }
-
-        remaining -= 1;
-        await std.task.yield_now();
-    }
-}
-
-internal async func panic_while_holding_mutex(pos mutex: &std.sync.Mutex<u32>)
-    requires(blocking_execution(), trusted std.sync.mutex.valid(&mutex.instance))
-    ensures(trusted std.sync.mutex.valid(&mutex.instance))
-{
-    let guard: std.sync.MutexGuard<u32> = mutex.lock();
-
-    panic("synchronization cleanup fixture");
-}
-
 internal async func record_writer_order(pos lock: &std.sync.RwLock<u32>, pos order: &std.atomic.Atomic<u32>)
     requires(blocking_execution(), trusted std.sync.rw_lock.valid(&lock.instance))
     ensures(trusted std.sync.rw_lock.valid(&lock.instance))
@@ -57,36 +28,6 @@ internal async func record_reader_order(pos lock: &std.sync.RwLock<u32>, pos ord
 
     assert(position == 1);
     assert(guard.get() == 1);
-}
-
-internal async func cross_reusable_barrier(
-    pos barrier: &std.sync.Barrier,
-    pos rounds: u32,
-    pos leaders: &std.atomic.Atomic<u32>,
-    pos followers: &std.atomic.Atomic<u32>,
-)
-    requires(blocking_execution(), trusted std.sync.mutex.valid(barrier.marker()))
-    ensures(trusted std.sync.mutex.valid(barrier.marker()))
-{
-    let mut remaining: u32 = rounds;
-
-    while remaining > 0
-    {
-        match barrier.wait()
-        {
-            case Leader
-            {
-                _ = leaders.fetch_add(1, order = std.atomic.ReadModifyWriteOrder.AcquireRelease);
-            }
-            case Follower
-            {
-                _ = followers.fetch_add(1, order = std.atomic.ReadModifyWriteOrder.AcquireRelease);
-            }
-        }
-
-        remaining -= 1;
-        await std.task.yield_now();
-    }
 }
 
 func initialized_value() -> i32
@@ -208,39 +149,6 @@ func synchronization_signals_cover_immediate_progress()
 }
 
 @test
-async func concurrency_stress_mutex_contention_and_panic_cleanup_preserve_progress()
-{
-    let counter: std.sync.Mutex<u32> = std.sync.Mutex<u32>(0);
-    let first: Task<unit> = increment_mutex(&counter, iterations = 128).start();
-    let second: Task<unit> = increment_mutex(&counter, iterations = 128).start();
-
-    try await first.join();
-    try await second.join();
-
-    {
-        let mut guard: std.sync.MutexGuard<u32> = std.testing.assert_present<std.sync.MutexGuard<u32>>(
-            counter.try_lock()
-        );
-
-        assert(guard.get() == 256);
-    }
-
-    let panicked: Task<unit> = panic_while_holding_mutex(&counter).start();
-
-    _ = std.testing.assert_panicked<unit>(await panicked.join());
-
-    {
-        _ = std.testing.assert_present<std.sync.MutexGuard<u32>>(counter.try_lock());
-    }
-
-    let mut acquired: std.sync.MutexGuard<u32> = std.testing.assert_present<std.sync.MutexGuard<u32>>(
-        counter.try_lock()
-    );
-
-    acquired.unlock();
-}
-
-@test
 async func concurrency_model_reader_writer_lock_admits_a_pending_writer_before_later_readers()
 {
     let lock: std.sync.RwLock<u32> = std.sync.RwLock<u32>(0);
@@ -273,45 +181,6 @@ async func concurrency_model_reader_writer_lock_admits_a_pending_writer_before_l
     try await reader.join();
 
     assert(order.load(order = std.atomic.LoadOrder.Acquire) == 2);
-}
-
-@test
-async func concurrency_stress_barrier_reuses_its_generation_across_contended_rounds()
-{
-    let barrier: std.sync.Barrier = std.testing.assert_ok<std.sync.Barrier, std.sync.BarrierError>(
-        std.sync.Barrier(participants = 3)
-    );
-
-    let leaders: std.atomic.Atomic<u32> = std.atomic.Atomic<u32>(0);
-    let followers: std.atomic.Atomic<u32> = std.atomic.Atomic<u32>(0);
-
-    let first: Task<unit> = cross_reusable_barrier(
-        &barrier,
-        rounds = 16,
-        leaders = &leaders,
-        followers = &followers
-    ).start();
-
-    let second: Task<unit> = cross_reusable_barrier(
-        &barrier,
-        rounds = 16,
-        leaders = &leaders,
-        followers = &followers
-    ).start();
-
-    let third: Task<unit> = cross_reusable_barrier(
-        &barrier,
-        rounds = 16,
-        leaders = &leaders,
-        followers = &followers
-    ).start();
-
-    try await first.join();
-    try await second.join();
-    try await third.join();
-
-    assert(leaders.load(order = std.atomic.LoadOrder.Acquire) == 16);
-    assert(followers.load(order = std.atomic.LoadOrder.Acquire) == 32);
 }
 
 static REENTERED_ONCE: std.sync.Once<i32> =

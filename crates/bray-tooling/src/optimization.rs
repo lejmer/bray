@@ -127,7 +127,6 @@ impl BackendBitcodeOptimizer for NativeBitcodeOptimizer {
 
 #[cfg(test)]
 mod tests {
-    use std::num::NonZeroUsize;
     use std::sync::{Arc, Mutex};
 
     use bray_base::Cancellation;
@@ -167,7 +166,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("LLVM optimizer must be available: {error:?}"));
 
         let host = Arc::new(RecordingHost {
-            native: NativeExternalToolHost::new(ExternalToolProcessBudget::new(NonZeroUsize::MIN)),
+            native: NativeExternalToolHost::default(),
             invocations: Mutex::new(Vec::new()),
         });
 

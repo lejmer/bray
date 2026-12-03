@@ -6,7 +6,7 @@ use std::path::Path;
 use bray_compilation::SelectedTarget;
 use bray_native_artifact::{NativeContentDigest, NativeUnit, NativeUnitKind};
 use bray_package_interface::PackageArtifactInput;
-use bray_target::NativeTarget;
+use bray_target::{NativeTarget, TargetOutputKind};
 
 use super::bootstrap::BrayRuntimeComponent;
 use super::command::{CommandError, Package};
@@ -57,7 +57,7 @@ fn bray_unit_digests(
 
     for component in BrayRuntimeComponent::ALL {
         let implementation =
-            PackageArtifactInput::file(component.implementation_path(output, target), None)
+            PackageArtifactInput::file(component.artifact_path(output, target, TargetOutputKind::PackageImplementation), None)
                 .load_implementation()
                 .map_err(|error| format!("runtime provenance could not load: {error:?}"))?;
 

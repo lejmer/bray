@@ -218,7 +218,7 @@ func native_thread_panic_is_reported_to_the_owner()
 }
 
 @test
-func concurrency_stress_native_thread_cancellation_reaches_a_checkpoint()
+func native_thread_cancellation_reaches_a_checkpoint()
 {
     let started: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
     let cleanups: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);

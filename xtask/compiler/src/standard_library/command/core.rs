@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use bray_compilation::{
     BuildConfiguration, CompilationProfileReport, ProductEmissionInputs, SelectedTarget,
@@ -11,6 +12,7 @@ use bray_emitter::{
     ManagedFilesystemDestination, ManagedOutputDirectory, OutputSink, ReplacementPolicy,
     RequestedArtifact, RequestedArtifactDestination,
 };
+use bray_linker::NativeExternalToolHost;
 use bray_project::{ProjectGraph, ProjectProduct, load_standard_library_project_graph};
 use bray_standard_library::{
     PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY, PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY,
@@ -609,7 +611,7 @@ fn build_target(
     let compilation = load_llvm_compilation(request).map_err(BuildError::CompilerUnavailable)?;
 
     let linker =
-        native_linker(native, None, work).map_err(|error| BuildError::LinkerUnavailable {
+        native_linker(native, None, work, Arc::new(NativeExternalToolHost::default())).map_err(|error| BuildError::LinkerUnavailable {
             target: target.clone(),
             detail: format!("{error:?}"),
         })?;
