@@ -38,195 +38,71 @@ pub(super) fn constant_term_is_closed(
 
 fn is_concrete(tables: &SemanticTables, store: SemanticValueStoreId, root: ConcreteWork) -> bool {
     let closed_terms = matches!(root, ConcreteWork::Term(..));
+    let mut seen = HashSet::new();
     let mut pending = vec![root];
 
-    let mut terms = HashSet::new();
-    let mut types = HashSet::new();
-    let mut substitutions = HashSet::new();
-    let mut trait_applications = HashSet::new();
-    let mut dependency_contracts = HashSet::new();
-
     while let Some(work) = pending.pop() {
-        match work {
-            ConcreteWork::Term(id, scope) if terms.insert((id, scope)) => {
-                let nested = |term| ConcreteWork::Term(term, scope);
+        if !seen.insert(work) {
+            continue;
+        }
 
-                match tables.constant_terms.get(store, id) {
-                    ConstantTermData::Parameter(_) => return false,
-                    ConstantTermData::CallableArgument(_) | ConstantTermData::TargetProperty(_) => {
-                        if scope == TermScope::Value {
-                            return false;
-                        }
-                    }
-                    ConstantTermData::Value(value) => {
-                        if !append_closed_value_type(tables, store, *value, &mut pending) {
-                            return false;
-                        }
-                    }
-                    ConstantTermData::IntegerLiteral { .. } => {}
-                    ConstantTermData::Typed { term, ty } => {
-                        pending.push(ConcreteWork::Type(*ty));
-                        pending.push(nested(*term));
-                    }
-                    ConstantTermData::Unary { operand, .. }
-                    | ConstantTermData::NullablePresent(operand)
-                    | ConstantTermData::VariantTest {
-                        subject: operand, ..
-                    } => {
-                        pending.push(nested(*operand));
-                    }
-                    ConstantTermData::Conversion { operand, target } => {
-                        pending.push(ConcreteWork::Type(*target));
-                        pending.push(nested(*operand));
-                    }
-                    ConstantTermData::RepeatedArray {
-                        value: left,
-                        count: right,
-                    }
-                    | ConstantTermData::Binary { left, right, .. } => {
-                        pending.push(nested(*left));
-                        pending.push(nested(*right));
-                    }
-                    ConstantTermData::Tuple(elements) | ConstantTermData::Array(elements) => {
-                        pending.extend(elements.iter().copied().map(nested));
-                    }
-                    ConstantTermData::Product(fields) => {
-                        pending.extend(
-                            fields
-                                .iter()
-                                .map(|field| nested(*field.value())),
-                        );
-                    }
-                    ConstantTermData::Union { fields, .. } => {
-                        pending.extend(
-                            fields
-                                .iter()
-                                .map(|field| nested(*field.value())),
-                        );
-                    }
-                    ConstantTermData::TraitConstant { requirement, .. } => {
-                        pending.push(ConcreteWork::Type(requirement.subject()));
+        let mut references = References {
+            tables,
+            store,
+            scope: TermScope::Contract,
+            pending: &mut pending,
+        };
 
-                        pending.push(ConcreteWork::TraitApplication(
-                            requirement.trait_application(),
-                        ));
-                    }
-                    ConstantTermData::DefinitionApplication {
-                        substitution,
-                        selected_implementation,
-                        ..
-                    } => {
-                        pending.push(ConcreteWork::Substitution(*substitution));
+        let Ok(()) = match work {
+            ConcreteWork::Value(id) => {
+                let value = tables.constant_values.get(store, id);
 
-                        if let Some(implementation) = selected_implementation {
-                            let implementation =
-                                tables.implementation_instances.get(store, *implementation);
-
-                            pending.push(ConcreteWork::Substitution(implementation.substitution()));
-                        }
-                    }
-                    ConstantTermData::Call {
-                        callable,
-                        arguments,
-                        selected_implementation,
-                        implementation_witnesses,
-                    } => {
-                        let callable = tables.callable_instances.get(store, *callable);
-
-                        pending.push(ConcreteWork::Substitution(callable.substitution()));
-                        pending.extend(arguments.iter().copied().map(nested));
-
-                        for implementation in implementation_witnesses
-                            .iter()
-                            .copied()
-                            .chain(*selected_implementation)
-                        {
-                            let implementation =
-                                tables.implementation_instances.get(store, implementation);
-
-                            pending.push(ConcreteWork::Substitution(implementation.substitution()));
-                        }
-                    }
-                    ConstantTermData::PredicateCall {
-                        predicate,
-                        arguments,
-                    } => {
-                        pending.push(ConcreteWork::Substitution(predicate.substitution()));
-                        pending.extend(arguments.iter().copied().map(nested));
-                    }
-                    ConstantTermData::Projection(projection) => {
-                        pending.push(nested(projection.subject()));
-                        pending.extend(projection.kind().term_references().map(nested));
-                    }
+                if matches!(value.kind(), ConstantValueKind::Error) {
+                    return false;
                 }
-            }
-            ConcreteWork::Type(id) if types.insert(id) => {
-                let data = tables.types.get(store, id);
 
-                match data {
-                    TypeData::Error
-                    | TypeData::TypeParameter(_)
-                    | TypeData::ContextualSelf(_)
-                    | TypeData::TypeValuedMemberProjection { .. } => {
+                references.ty(&value.ty())
+            }
+            ConcreteWork::Term(id, scope) => {
+                let term = tables.constant_terms.get(store, id);
+
+                let is_open = match term {
+                    ConstantTermData::Parameter(_) => true,
+                    ConstantTermData::CallableArgument(_) | ConstantTermData::TargetProperty(_) => {
+                        scope == TermScope::Value
+                    }
+                    _ => false,
+                };
+
+                if is_open {
+                    return false;
+                }
+
+                references.scope = scope;
+
+                term.visit(&mut references)
+            }
+            ConcreteWork::Type(id) => match tables.types.get(store, id) {
+                TypeData::Error
+                | TypeData::TypeParameter(_)
+                | TypeData::ContextualSelf(_)
+                | TypeData::TypeValuedMemberProjection { .. } => return false,
+                TypeData::Array { element, length } => {
+                    if closed_terms {
+                        pending.push(ConcreteWork::Term(*length, TermScope::Value));
+                    } else if !append_closed_array_length_type(tables, store, *length, &mut pending)
+                    {
                         return false;
                     }
-                    TypeData::ExactInteger { .. } => {}
-                    TypeData::Named { substitution, .. } => {
-                        pending.push(ConcreteWork::Substitution(*substitution));
-                    }
-                    TypeData::Tuple(elements) => {
-                        pending.extend(elements.iter().copied().map(ConcreteWork::Type));
-                    }
-                    TypeData::Array { element, length } => {
-                        pending.push(ConcreteWork::Type(*element));
 
-                        if closed_terms {
-                            pending.push(ConcreteWork::Term(*length, TermScope::Value));
-                        } else if !append_closed_array_length_type(
-                            tables,
-                            store,
-                            *length,
-                            &mut pending,
-                        ) {
-                            return false;
-                        }
-                    }
-                    TypeData::FlexibleArray(target)
-                    | TypeData::Slice(target)
-                    | TypeData::Generator(target)
-                    | TypeData::Nullable(target)
-                    | TypeData::Borrow { target, .. } => {
-                        pending.push(ConcreteWork::Type(*target));
-                    }
-                    TypeData::TraitView(application) => {
-                        pending.push(ConcreteWork::TraitApplication(*application));
-                    }
-                    TypeData::OwnedIndirection { storage, target } => {
-                        pending.push(ConcreteWork::Type(*storage));
-                        pending.push(ConcreteWork::Type(*target));
-                    }
-                    TypeData::Callable(callable) => {
-                        pending.extend(
-                            callable
-                                .parameters()
-                                .iter()
-                                .map(|parameter| ConcreteWork::Type(parameter.ty())),
-                        );
+                    pending.push(ConcreteWork::Type(*element));
 
-                        pending.push(ConcreteWork::Type(callable.result()));
-
-                        let Ok(()) = callable.phase_behaviors().visit(&mut ContractReferences {
-                            tables,
-                            store,
-                            pending: &mut pending,
-                        });
-                    }
+                    Ok(())
                 }
-            }
-            ConcreteWork::Substitution(id) if substitutions.insert(id) => {
-                let substitution = tables.substitutions.get(store, id);
-
-                for binding in substitution.bindings() {
+                ty => ty.visit(&mut references),
+            },
+            ConcreteWork::Substitution(id) => {
+                for binding in tables.substitutions.get(store, id).bindings() {
                     match binding.argument() {
                         GenericArgument::Type(ty) => pending.push(ConcreteWork::Type(ty)),
                         GenericArgument::Constant(term) if closed_terms => {
@@ -239,33 +115,22 @@ fn is_concrete(tables: &SemanticTables, store: SemanticValueStoreId, root: Concr
                                 return false;
                             };
 
-                            if !append_closed_value_type(tables, store, *value, &mut pending) {
-                                return false;
-                            }
+                            pending.push(ConcreteWork::Value(*value));
                         }
                     }
                 }
-            }
-            ConcreteWork::TraitApplication(id) if trait_applications.insert(id) => {
-                let application = tables.trait_applications.get(store, id);
 
-                pending.push(ConcreteWork::Substitution(application.substitution()));
+                Ok(())
             }
-            ConcreteWork::DependencyContract(id) if dependency_contracts.insert(id) => {
-                let Ok(()) = tables.dependency_contracts.get(store, id).visit(
-                    &mut ContractReferences {
-                        tables,
-                        store,
-                        pending: &mut pending,
-                    },
-                );
-            }
-            ConcreteWork::Term(..)
-            | ConcreteWork::Type(_)
-            | ConcreteWork::Substitution(_)
-            | ConcreteWork::TraitApplication(_)
-            | ConcreteWork::DependencyContract(_) => {}
-        }
+            ConcreteWork::TraitApplication(id) => tables
+                .trait_applications
+                .get(store, id)
+                .visit(&mut references),
+            ConcreteWork::DependencyContract(id) => tables
+                .dependency_contracts
+                .get(store, id)
+                .visit(&mut references),
+        };
     }
 
     true
@@ -285,31 +150,18 @@ fn append_closed_array_length_type(
                 term = *inner;
             }
             ConstantTermData::Value(value) => {
-                return append_closed_value_type(tables, store, *value, pending);
+                pending.push(ConcreteWork::Value(*value));
+
+                return true;
             }
             _ => return false,
         }
     }
 }
 
-fn append_closed_value_type(
-    tables: &SemanticTables,
-    store: SemanticValueStoreId,
-    value: ConstantValueId,
-    pending: &mut Vec<ConcreteWork>,
-) -> bool {
-    let value = tables.constant_values.get(store, value);
-
-    if matches!(value.kind(), ConstantValueKind::Error) {
-        return false;
-    }
-
-    pending.push(ConcreteWork::Type(value.ty()));
-
-    true
-}
-
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
 enum ConcreteWork {
+    Value(ConstantValueId),
     Term(ConstantTermId, TermScope),
     Type(TypeId),
     Substitution(GenericSubstitutionId),
@@ -326,14 +178,15 @@ enum TermScope {
     Contract,
 }
 
-/// Collects what the contract of a callable type refers to.
-struct ContractReferences<'a> {
+/// Collects what one semantic value refers to.
+struct References<'a> {
     tables: &'a SemanticTables,
     store: SemanticValueStoreId,
+    scope: TermScope,
     pending: &'a mut Vec<ConcreteWork>,
 }
 
-impl SemanticVisitor<SymbolIds> for ContractReferences<'_> {
+impl SemanticVisitor<SymbolIds> for References<'_> {
     type Error = Infallible;
 
     fn variant(&mut self, _tag: u32) -> Result<(), Infallible> {
@@ -354,9 +207,14 @@ impl SemanticVisitor<SymbolIds> for ContractReferences<'_> {
         Ok(())
     }
 
+    fn constant_value(&mut self, id: &ConstantValueId) -> Result<(), Infallible> {
+        self.pending.push(ConcreteWork::Value(*id));
+
+        Ok(())
+    }
+
     fn constant_term(&mut self, id: &ConstantTermId) -> Result<(), Infallible> {
-        self.pending
-            .push(ConcreteWork::Term(*id, TermScope::Contract));
+        self.pending.push(ConcreteWork::Term(*id, self.scope));
 
         Ok(())
     }

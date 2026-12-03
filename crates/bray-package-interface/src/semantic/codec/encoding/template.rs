@@ -225,7 +225,7 @@ fn encode_operation(encoder: &mut WireEncoder, operation: &InterfaceCheckedTempl
         }
         InterfaceCheckedTemplateOperation::Unary { operation, operand } => {
             encoder.write_u32(12);
-            encoder.write_u32(operation.to_wire());
+            encode_value(encoder, operation);
             encoder.write_u32(operand.raw());
         }
         InterfaceCheckedTemplateOperation::Binary {
@@ -234,13 +234,13 @@ fn encode_operation(encoder: &mut WireEncoder, operation: &InterfaceCheckedTempl
             right,
         } => {
             encoder.write_u32(13);
-            encoder.write_u32(operation.to_wire());
+            encode_value(encoder, operation);
             encoder.write_u32(left.raw());
             encoder.write_u32(right.raw());
         }
         InterfaceCheckedTemplateOperation::MachineUnary { operation, operand } => {
             encoder.write_u32(25);
-            encoder.write_u32(operation.to_wire());
+            encode_value(encoder, operation);
             encoder.write_u32(operand.raw());
         }
         InterfaceCheckedTemplateOperation::MachineBinary {
@@ -249,13 +249,13 @@ fn encode_operation(encoder: &mut WireEncoder, operation: &InterfaceCheckedTempl
             right,
         } => {
             encoder.write_u32(26);
-            encoder.write_u32(operation.to_wire());
+            encode_value(encoder, operation);
             encoder.write_u32(left.raw());
             encoder.write_u32(right.raw());
         }
         InterfaceCheckedTemplateOperation::Borrow { kind, operand } => {
             encoder.write_u32(14);
-            super::super::traversal::encode_value(encoder, kind);
+            encode_value(encoder, kind);
             encoder.write_u32(operand.raw());
         }
         InterfaceCheckedTemplateOperation::Declaration {
@@ -335,8 +335,8 @@ fn encode_operation(encoder: &mut WireEncoder, operation: &InterfaceCheckedTempl
             write_count(encoder, fields.len());
 
             for field in fields.iter() {
-                encode_template_reference(encoder, field.field());
-                encoder.write_u32(field.value().raw());
+                encode_template_reference(encoder, &field.0);
+                encoder.write_u32(field.1.raw());
             }
         }
         InterfaceCheckedTemplateOperation::VariantTest { subject, variant } => {
@@ -465,7 +465,7 @@ fn encode_index_call(
     encode_template_reference(encoder, &call.callable);
 
     encoder.write_u32(call.substitution.raw());
-    super::super::traversal::encode_value(encoder, &call.borrow_kind);
+    encode_value(encoder, &call.borrow_kind);
 
     encode_template_dispatch(encoder, &call.dispatch);
 }

@@ -4,16 +4,18 @@ use std::sync::Arc;
 use bray_symbols::{SemanticDecoder, SemanticFamily, SemanticValue, SemanticVisitor};
 
 use super::common::{
-    SemanticDecodeContext, invalid_discriminant, invalid_value, read_count, read_string,
-    read_symbol_reference, read_u32, write_count, write_string, write_symbol_reference,
+    SemanticDecodeContext, invalid_discriminant, invalid_value, map_wire_error, read_count,
+    read_string, read_symbol_reference, read_u32, write_count, write_string,
+    write_symbol_reference,
 };
 use crate::validation::is_strictly_sorted;
 use crate::wire::{WireEncoder, WireReader};
 use crate::{
-    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceGenericSubstitutionId,
-    InterfaceIds, InterfaceImplementationInstanceId, InterfaceLimit, InterfaceStaticReference,
-    InterfaceSymbolReference, InterfaceTraitApplicationId, InterfaceTypeId,
-    InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
+    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId,
+    InterfaceGenericSubstitutionId, InterfaceIds, InterfaceImplementationInstanceId,
+    InterfaceLimit, InterfaceStaticReference, InterfaceSymbolReference,
+    InterfaceTraitApplicationId, InterfaceTypeId, InterfaceValidationError,
+    InterfaceValidationField, InterfaceValidationLimits,
 };
 
 type Ids = InterfaceIds;
@@ -95,13 +97,18 @@ impl SemanticVisitor<Ids> for WireValueEncoder<'_> {
         Ok(())
     }
 
-    fn text(&mut self, text: &str) -> Result<(), Infallible> {
-        write_string(self.0, text);
+    fn bytes(&mut self, bytes: &[u8]) -> Result<(), Infallible> {
+        write_count(self.0, bytes.len());
+        self.0.write_bytes(bytes);
 
         Ok(())
     }
 
     fn ty(&mut self, id: &InterfaceTypeId) -> Result<(), Infallible> {
+        self.word(id.raw())
+    }
+
+    fn constant_value(&mut self, id: &InterfaceConstantValueId) -> Result<(), Infallible> {
         self.word(id.raw())
     }
 
@@ -188,6 +195,15 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
         read_string(self.reader, self.context)
     }
 
+    fn bytes(&mut self) -> Result<Arc<[u8]>, InterfaceValidationError> {
+        let length = read_count(self.reader, self.limits, InterfaceLimit::BlobLength)?;
+        let bytes = self.reader.read_bytes(length).map_err(map_wire_error)?;
+
+        self.context.charge(length)?;
+
+        Ok(bytes.into())
+    }
+
     fn sequence<T>(
         &mut self,
         mut item: impl FnMut(&mut Self) -> Result<T, InterfaceValidationError>,
@@ -212,6 +228,10 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
 
     fn ty(&mut self) -> Result<InterfaceTypeId, InterfaceValidationError> {
         self.word().map(InterfaceTypeId::new)
+    }
+
+    fn constant_value(&mut self) -> Result<InterfaceConstantValueId, InterfaceValidationError> {
+        self.word().map(InterfaceConstantValueId::new)
     }
 
     fn constant_term(&mut self) -> Result<InterfaceConstantTermId, InterfaceValidationError> {
@@ -589,7 +609,11 @@ mod tests {
     fn every_type_variant_keeps_its_wire_tag() {
         use crate::InterfaceGenericArgument as Argument;
         use crate::InterfaceType as Type;
-        use bray_symbols::{CallableAbi, CallableConstness, CallableParameterMode, CallablePhaseBehaviors, CallablePosition, CallableTrust};
+
+        use bray_symbols::{
+            CallableAbi, CallableConstness, CallableParameterMode, CallablePhaseBehaviors,
+            CallablePosition, CallableTrust,
+        };
 
         let ty = InterfaceTypeId::new(1);
         let application = InterfaceTraitApplicationId::new(2);
@@ -644,6 +668,169 @@ mod tests {
 
         // The length of an empty name.
         assert!(decode_words::<CallableParameterName>(&[0]).is_err());
+    }
+
+    /// The constant family's tags, pinned for the same reason.
+    #[test]
+    fn every_constant_variant_keeps_its_wire_tag() {
+        use crate::{InterfaceConstantTerm as Term, InterfaceConstantValueKind as Value};
+
+        use bray_symbols::{
+            ConstantBinaryOperation as Binary, ConstantProjection, ConstantUnaryOperation as Unary,
+            IntegerConstant, IntegerSign, PredicateInstanceData, RealConstantBits, TargetSizedIntegerType,
+        };
+
+        let ty = InterfaceTypeId::new(1);
+        let application = InterfaceTraitApplicationId::new(2);
+        let substitution = InterfaceGenericSubstitutionId::new(3);
+        let term = InterfaceConstantTermId::new(4);
+        let value = crate::InterfaceConstantValueId::new(5);
+        let integer = IntegerConstant::new(IntegerSign::Negative, [1, 2, 3, 4]);
+        let real = RealConstantBits::Binary32(0x8000_0001);
+        let tags = |values: Vec<Vec<u32>>| values.iter().map(|words| words[0]).collect::<Vec<_>>();
+
+        let values = [
+            Value::Boolean(true),
+            Value::Character('b'),
+            Value::Integer(integer.clone()),
+            Value::Real(real),
+            Value::Complex { real, imaginary: real },
+            Value::String("bray".into()),
+            Value::Unit,
+            Value::NullableAbsent,
+            Value::NullablePresent(value),
+            Value::Tuple([value].into()),
+            Value::Array([value].into()),
+            Value::Product([(symbol(6), value)].into()),
+            Value::Union { variant: symbol(7), fields: [(symbol(8), value)].into() },
+        ];
+
+        assert_eq!(tags(values.iter().map(words).collect()), [2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16]);
+
+        for value in values {
+            assert_eq!(decode_words(&words(&value)), Ok(value));
+        }
+
+        let terms = [
+            Term::Typed { term, ty },
+            Term::Value(value),
+            Term::IntegerLiteral { ty: TargetSizedIntegerType::Usize, value: integer },
+            Term::Parameter(symbol(9)),
+            Term::CallableArgument(SymbolOrdinal::new(10)),
+            Term::TargetProperty(symbol(11)),
+            Term::Unary { operation: Unary::Negate, operand: term },
+            Term::Binary { operation: Binary::Add, left: term, right: term },
+            Term::Conversion { operand: term, target: ty },
+            Term::VariantTest { subject: term, variant: symbol(12) },
+            Term::NullablePresent(term),
+            Term::Tuple([term].into()),
+            Term::Array([term].into()),
+            Term::RepeatedArray { value: term, count: term },
+            Term::Product([(symbol(13), term)].into()),
+            Term::Union { variant: symbol(14), fields: [(symbol(15), term)].into() },
+            Term::TraitConstant { requirement: (ty, application), member: symbol(16) },
+            Term::DefinitionApplication { definition: symbol(17), substitution, selected_implementation: None },
+            Term::Call {
+                callable: InterfaceCallableInstanceId::new(18),
+                selected_implementation: Some(InterfaceImplementationInstanceId::new(19)),
+                implementation_witnesses: [].into(),
+                arguments: [term].into(),
+            },
+            Term::PredicateCall {
+                predicate: PredicateInstanceData::new(symbol(20), substitution),
+                arguments: [term].into(),
+            },
+            Term::Projection(ConstantProjection::new(term, crate::InterfaceConstantProjection::NullableValue)),
+        ];
+
+        assert_eq!(tags(terms.iter().map(words).collect()), (1..=21).collect::<Vec<_>>());
+
+        for term in terms {
+            assert_eq!(decode_words(&words(&term)), Ok(term));
+        }
+
+        assert_eq!(tags([TargetSizedIntegerType::Isize, TargetSizedIntegerType::Usize].iter().map(words).collect()), [1, 2]);
+
+        assert_eq!(tags([
+            Unary::Identity,
+            Unary::Negate,
+            Unary::LogicalNot,
+            Unary::BitwiseNot,
+            Unary::PredicateTrust,
+            Unary::BorrowObservation,
+            Unary::DescriptorObservation,
+            Unary::ValueDescriptorObservation,
+            Unary::EntryCondition,
+        ].iter().map(words).collect()), (1..=9).collect::<Vec<_>>());
+
+        assert_eq!(tags([
+            Binary::Add,
+            Binary::Subtract,
+            Binary::Multiply,
+            Binary::Divide,
+            Binary::Remainder,
+            Binary::Exponentiate,
+            Binary::LogicalAnd,
+            Binary::LogicalOr,
+            Binary::BitwiseAnd,
+            Binary::BitwiseOr,
+            Binary::BitwiseXor,
+            Binary::ShiftLeft,
+            Binary::ShiftRight,
+            Binary::Equal,
+            Binary::NotEqual,
+            Binary::Less,
+            Binary::LessOrEqual,
+            Binary::Greater,
+            Binary::GreaterOrEqual,
+        ].iter().map(words).collect()), (1..=19).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn malformed_union_tags_report_the_constant_field() {
+        let field = crate::InterfaceValidationField::Constant;
+
+        // The sign is neither positive nor negative.
+        assert_eq!(
+            decode_words::<bray_symbols::IntegerConstant>(&[2, 0]),
+            Err(crate::semantic::codec::invalid_discriminant(field, 2)),
+        );
+
+        // A negative zero.
+        assert_eq!(
+            decode_words::<bray_symbols::IntegerConstant>(&[1, 0]),
+            Err(crate::semantic::codec::invalid_value(field)),
+        );
+    }
+
+    #[test]
+    fn constants_that_no_interface_can_hold_are_rejected() {
+        type Value = crate::InterfaceConstantValueKind;
+
+        let static_reference = InterfaceStaticReference::new(
+            symbol(4),
+            InterfaceGenericSubstitutionId::new(3),
+            [],
+            bray_target::TargetIdentity::try_new("x86_64-unknown-linux-gnu").expect("the fixture names a known target"),
+            true,
+        );
+
+        for words in [
+            words(&Value::Error),
+            words(&Value::StaticAddress(static_reference)),
+            words(&Value::Borrowed(crate::InterfaceConstantValueId::new(5))),
+            // A negative zero.
+            vec![4, 1, 0],
+            // An integer with a leading zero byte.
+            vec![4, 0, 4, 0x0101_0100],
+            // A real number whose length matches no format.
+            vec![5, 3, 0],
+        ] {
+            assert_eq!(
+                decode_words::<Value>(&words),
+                Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Constant)),
+            );
+        }
     }
 
     /// The callable contract family's tags, pinned for the same reason.

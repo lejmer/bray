@@ -411,7 +411,7 @@ impl Compilation {
                     return Ok(ConstantReferenceResolution::Term(term));
                 }
 
-                if crate::compilation::constant::constant_definition_id(symbol).is_none() {
+                if bray_symbols::AnyConstantDefinitionId::try_from_any(symbol).is_none() {
                     return Ok(ConstantReferenceResolution::Invalid);
                 }
 

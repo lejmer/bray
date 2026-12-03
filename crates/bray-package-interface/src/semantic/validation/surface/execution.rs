@@ -441,9 +441,9 @@ impl InterfaceSemantics {
                         Err(invalid())
                     };
                 }
-                InterfaceConstantTerm::Projection { subject, kind } => {
-                    validate_projection(kind, surface)?;
-                    term = *subject;
+                InterfaceConstantTerm::Projection(projection) => {
+                    validate_projection(&projection.kind(), surface)?;
+                    term = projection.subject();
                 }
                 _ => return Err(invalid()),
             }
@@ -519,12 +519,13 @@ impl InterfaceSemantics {
                     arguments.iter().copied().for_each(&mut *child);
                 }
                 InterfaceConstantTerm::PredicateCall {
-                    predicate: definition,
-                    substitution,
+                    predicate,
                     arguments,
                 } => {
+                    let definition = predicate.definition();
+
                     if !matches!(
-                        validate_symbol_kind(definition, surface)?,
+                        validate_symbol_kind(&definition, surface)?,
                         bray_symbols::SymbolKind::Predicate
                             | bray_symbols::SymbolKind::TraitPredicateMember
                             | bray_symbols::SymbolKind::TraitPredicateFulfillment
@@ -532,21 +533,22 @@ impl InterfaceSemantics {
                         return Err(invalid());
                     }
 
-                    let substitution = substitution
+                    let substitution = predicate
+                        .substitution()
                         .to_index()
                         .and_then(|index| self.substitutions.get(index))
                         .ok_or_else(invalid)?;
 
-                    if substitution.owner() != *definition {
+                    if substitution.owner() != definition {
                         return Err(invalid());
                     }
 
                     arguments.iter().copied().for_each(&mut *child);
                 }
-                InterfaceConstantTerm::Projection { subject, kind } => {
-                    validate_projection(kind, surface)?;
+                InterfaceConstantTerm::Projection(projection) => {
+                    validate_projection(&projection.kind(), surface)?;
 
-                    child(*subject);
+                    child(projection.subject());
                 }
                 _ => return Err(invalid()),
             }
@@ -628,7 +630,7 @@ fn validate_projection(
 #[cfg(test)]
 mod tests {
     use crate::{InterfaceConstantTerm, InterfaceConstantTermId, InterfaceSemantics};
-    use bray_symbols::{ConstantBinaryOperation, SymbolOrdinal};
+    use bray_symbols::{ConstantBinaryOperation, ConstantProjection, SymbolOrdinal};
 
     #[test]
     fn execution_guards_visit_shared_terms_once_and_reject_cycles() {
@@ -672,17 +674,17 @@ mod tests {
                 false,
             ),
             (
-                InterfaceConstantTerm::Projection {
-                    subject: first,
-                    kind: crate::InterfaceConstantProjection::NullableValue,
-                },
+                InterfaceConstantTerm::Projection(ConstantProjection::new(
+                    first,
+                    crate::InterfaceConstantProjection::NullableValue,
+                )),
                 true,
             ),
             (
-                InterfaceConstantTerm::Projection {
-                    subject: second,
-                    kind: crate::InterfaceConstantProjection::NullableValue,
-                },
+                InterfaceConstantTerm::Projection(ConstantProjection::new(
+                    second,
+                    crate::InterfaceConstantProjection::NullableValue,
+                )),
                 false,
             ),
             (

@@ -12,7 +12,6 @@ use bray_symbols::{
 use super::model::SemanticResolution;
 use crate::compilation::Compilation;
 use crate::compilation::binder::CompilationBindingContext;
-use crate::compilation::constant::constant_definition_id;
 use crate::compilation::substitution::substitution_for_owner;
 use crate::fact::FactQueryError;
 
@@ -178,7 +177,7 @@ impl Compilation {
         inherited: GenericSubstitutionId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<MemberTarget>, FactQueryError> {
-        let definition = constant_definition_id(member)
+        let definition = AnyConstantDefinitionId::try_from_any(member)
             .expect("constant member resolution receives a constant definition");
 
         let substitution = substitution_for_owner(context.semantic_values(), member, [inherited])?;

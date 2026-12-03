@@ -44,6 +44,7 @@ impl bray_symbols::UncheckedIds for InterfaceIds {}
 
 impl bray_symbols::SemanticIds for InterfaceIds {
     type Ty = InterfaceTypeId;
+    type ConstantValue = InterfaceConstantValueId;
     type ConstantTerm = InterfaceConstantTermId;
     type Substitution = InterfaceGenericSubstitutionId;
     type TraitApplication = InterfaceTraitApplicationId;
@@ -62,6 +63,7 @@ pub(in crate::semantic) trait RenumberIds {
     type Error;
 
     fn type_id(&self, id: InterfaceTypeId) -> Result<InterfaceTypeId, Self::Error>;
+    fn constant_value_id(&self, id: InterfaceConstantValueId) -> Result<InterfaceConstantValueId, Self::Error>;
     fn constant_term_id(&self, id: InterfaceConstantTermId) -> Result<InterfaceConstantTermId, Self::Error>;
     fn substitution_id(&self, id: InterfaceGenericSubstitutionId) -> Result<InterfaceGenericSubstitutionId, Self::Error>;
     fn trait_application_id(&self, id: InterfaceTraitApplicationId) -> Result<InterfaceTraitApplicationId, Self::Error>;
@@ -82,6 +84,10 @@ impl<T: RenumberIds> bray_symbols::IdMap<InterfaceIds, InterfaceIds> for Renumbe
 
     fn ty(&mut self, id: &InterfaceTypeId) -> Result<InterfaceTypeId, Self::Error> {
         self.0.type_id(*id)
+    }
+
+    fn constant_value(&mut self, id: &InterfaceConstantValueId) -> Result<InterfaceConstantValueId, Self::Error> {
+        self.0.constant_value_id(*id)
     }
 
     fn constant_term(&mut self, id: &InterfaceConstantTermId) -> Result<InterfaceConstantTermId, Self::Error> {

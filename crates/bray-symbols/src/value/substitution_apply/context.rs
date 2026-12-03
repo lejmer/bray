@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::{GenericArgument, GenericParameterSymbolId, GenericSubstitutionData, TypeId};
+use crate::{GenericArgument, GenericParameterSymbolId, GenericSubstitutionData, SemanticValue, TypeId};
 
 pub(in crate::value) enum Substitution<'a> {
     Generic(&'a GenericSubstitutionData),
@@ -34,9 +34,17 @@ impl Substitution<'_> {
 }
 
 /// Applies one substitution to every ID of a semantic value.
-pub(in crate::value) struct SubstitutionMap<'a> {
-    pub(in crate::value) store: &'a crate::SemanticValueStore,
-    pub(in crate::value) substitution: &'a Substitution<'a>,
+pub(super) struct SubstitutionMap<'a> {
+    store: &'a crate::SemanticValueStore,
+    substitution: &'a Substitution<'a>,
+    /// The values already substituted, since constant values share their parts.
+    constant_values: BTreeMap<crate::ConstantValueId, crate::ConstantValueId>,
+}
+
+impl<'a> SubstitutionMap<'a> {
+    pub(super) fn new(store: &'a crate::SemanticValueStore, substitution: &'a Substitution<'a>) -> Self {
+        Self { store, substitution, constant_values: BTreeMap::new() }
+    }
 }
 
 impl crate::IdMap<crate::SymbolIds, crate::SymbolIds> for SubstitutionMap<'_> {
@@ -44,6 +52,19 @@ impl crate::IdMap<crate::SymbolIds, crate::SymbolIds> for SubstitutionMap<'_> {
 
     fn ty(&mut self, id: &TypeId) -> Result<TypeId, Self::Error> {
         self.store.substitute_type_data(*id, self.substitution)
+    }
+
+    fn constant_value(&mut self, id: &crate::ConstantValueId) -> Result<crate::ConstantValueId, Self::Error> {
+        if let Some(value) = self.constant_values.get(id) {
+            return Ok(*value);
+        }
+
+        let data = self.store.constant_value_data(*id).map_ids(self)?;
+        let value = self.store.intern_constant_value(data)?;
+
+        self.constant_values.insert(*id, value);
+
+        Ok(value)
     }
 
     fn constant_term(&mut self, id: &crate::ConstantTermId) -> Result<crate::ConstantTermId, Self::Error> {

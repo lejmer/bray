@@ -1,9 +1,6 @@
 use bray_bound_tree::{CheckedTemplateKind, CheckedTemplateShortCircuitKind};
 use bray_runtime_interface::{ExecutionLaneRequirement, RuntimeCapability};
-use bray_symbols::{
-    ConstantBinaryOperation, ConstantUnaryOperation, ReceiverMode, SymbolKind,
-    SynthesizedSymbolRole, TargetSizedIntegerType,
-};
+use bray_symbols::{ReceiverMode, SymbolKind, SynthesizedSymbolRole};
 
 use super::{
     ExportedLookupKind, InterfacePredicateDefinitionState, InterfaceProductKind,
@@ -142,45 +139,6 @@ wire_tags!(ReceiverMode {
     2 => ReceiverMode::Mutable,
     3 => ReceiverMode::Consuming,
     4 => ReceiverMode::ConsumingMutable,
-});
-
-wire_tags!(ConstantUnaryOperation {
-    1 => ConstantUnaryOperation::Identity,
-    2 => ConstantUnaryOperation::Negate,
-    3 => ConstantUnaryOperation::LogicalNot,
-    4 => ConstantUnaryOperation::BitwiseNot,
-    5 => ConstantUnaryOperation::PredicateTrust,
-    6 => ConstantUnaryOperation::BorrowObservation,
-    7 => ConstantUnaryOperation::EntryCondition,
-    8 => ConstantUnaryOperation::DescriptorObservation,
-    9 => ConstantUnaryOperation::ValueDescriptorObservation,
-});
-
-wire_tags!(TargetSizedIntegerType {
-    1 => TargetSizedIntegerType::Isize,
-    2 => TargetSizedIntegerType::Usize,
-});
-
-wire_tags!(ConstantBinaryOperation {
-    1 => ConstantBinaryOperation::Add,
-    2 => ConstantBinaryOperation::Subtract,
-    3 => ConstantBinaryOperation::Multiply,
-    4 => ConstantBinaryOperation::Divide,
-    5 => ConstantBinaryOperation::Remainder,
-    6 => ConstantBinaryOperation::LogicalAnd,
-    7 => ConstantBinaryOperation::LogicalOr,
-    8 => ConstantBinaryOperation::BitwiseAnd,
-    9 => ConstantBinaryOperation::BitwiseOr,
-    10 => ConstantBinaryOperation::BitwiseXor,
-    11 => ConstantBinaryOperation::ShiftLeft,
-    12 => ConstantBinaryOperation::ShiftRight,
-    13 => ConstantBinaryOperation::Equal,
-    14 => ConstantBinaryOperation::NotEqual,
-    15 => ConstantBinaryOperation::Less,
-    16 => ConstantBinaryOperation::LessOrEqual,
-    17 => ConstantBinaryOperation::Greater,
-    18 => ConstantBinaryOperation::GreaterOrEqual,
-    19 => ConstantBinaryOperation::Exponentiate,
 });
 
 wire_tags!(InterfaceSemanticRecordKind {

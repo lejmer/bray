@@ -6,7 +6,7 @@ using std.sync;
 
 struct State<T>
 {
-    tickets: core.atomic.Atomic<u32>;
+    locked: core.atomic.Atomic<u32>;
     value: Uninit<T>;
 }
 

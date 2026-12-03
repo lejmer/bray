@@ -17,41 +17,17 @@ pub(super) fn validate_constant_value_data(
     store: SemanticValueStoreId,
     data: &ConstantValueData,
 ) {
-    tables.types.get(store, data.ty());
+    validate_value(tables, store, data);
 
-    match data.kind() {
-        ConstantValueKind::Borrowed(value) => {
-            let borrowed = tables.constant_values.get(store, *value);
-            let ty = tables.types.get(store, data.ty());
+    if let ConstantValueKind::Borrowed(value) = data.kind() {
+        let borrowed = tables.constant_values.get(store, *value);
+        let ty = tables.types.get(store, data.ty());
 
-            assert!(
-                matches!(ty, TypeData::Borrow { kind: crate::BorrowKind::Shared, target }
-                if *target == borrowed.ty()),
-                "constant observation retains its shared referent type: {data:?}"
-            );
-        }
-        ConstantValueKind::NullablePresent(value) => {
-            tables.constant_values.get(store, *value);
-        }
-        ConstantValueKind::Tuple(values) | ConstantValueKind::Array(values) => {
-            validate_values(tables, store, values);
-        }
-        ConstantValueKind::Product(fields) => {
-            validate_field_values(tables, store, fields);
-        }
-        ConstantValueKind::Union { fields, .. } => {
-            validate_field_values(tables, store, fields);
-        }
-        ConstantValueKind::Error
-        | ConstantValueKind::Boolean(_)
-        | ConstantValueKind::Character(_)
-        | ConstantValueKind::Integer(_)
-        | ConstantValueKind::Real(_)
-        | ConstantValueKind::Complex { .. }
-        | ConstantValueKind::String(_)
-        | ConstantValueKind::StaticAddress(_)
-        | ConstantValueKind::Unit
-        | ConstantValueKind::NullableAbsent => {}
+        assert!(
+            matches!(ty, TypeData::Borrow { kind: crate::BorrowKind::Shared, target }
+            if *target == borrowed.ty()),
+            "constant observation retains its shared referent type: {data:?}"
+        );
     }
 }
 
@@ -60,123 +36,14 @@ pub(super) fn validate_constant_term_data(
     store: SemanticValueStoreId,
     data: &ConstantTermData,
 ) {
-    match data {
-        ConstantTermData::Typed { term, ty } => {
-            tables.constant_terms.get(store, *term);
-            tables.types.get(store, *ty);
-        }
-        ConstantTermData::Value(value) => {
-            tables.constant_values.get(store, *value);
-        }
-        ConstantTermData::IntegerLiteral { .. } => {}
-        ConstantTermData::CallableArgument(_)
-        | ConstantTermData::Parameter(_)
-        | ConstantTermData::TargetProperty(_) => {}
-        ConstantTermData::Unary { operand, .. } => {
-            tables.constant_terms.get(store, *operand);
-        }
-        ConstantTermData::RepeatedArray {
-            value: left,
-            count: right,
-        }
-        | ConstantTermData::Binary { left, right, .. } => {
-            tables.constant_terms.get(store, *left);
-            tables.constant_terms.get(store, *right);
-        }
-        ConstantTermData::Conversion { operand, target } => {
-            tables.constant_terms.get(store, *operand);
-            tables.types.get(store, *target);
-        }
-        ConstantTermData::VariantTest { subject: value, .. }
-        | ConstantTermData::NullablePresent(value) => {
-            tables.constant_terms.get(store, *value);
-        }
-        ConstantTermData::Tuple(values) | ConstantTermData::Array(values) => {
-            for value in values.iter() {
-                tables.constant_terms.get(store, *value);
-            }
-        }
-        ConstantTermData::Product(fields) => {
-            validate_field_terms(tables, store, fields);
-        }
-        ConstantTermData::Union { fields, .. } => {
-            validate_field_terms(tables, store, fields);
-        }
-        ConstantTermData::TraitConstant { requirement, .. } => {
-            tables.types.get(store, requirement.subject());
+    validate_value(tables, store, data);
 
-            tables
-                .trait_applications
-                .get(store, requirement.trait_application());
-        }
-        ConstantTermData::DefinitionApplication {
-            definition,
-            substitution,
-            selected_implementation,
-        } => {
-            validate_application(tables, store, definition.into_any(), *substitution);
-
-            if let Some(implementation) = selected_implementation {
-                tables.implementation_instances.get(store, *implementation);
-            }
-        }
-        ConstantTermData::Call {
-            callable,
-            selected_implementation,
-            arguments,
-            implementation_witnesses,
-        } => {
-            tables.callable_instances.get(store, *callable);
-
-            if let Some(implementation) = selected_implementation {
-                tables.implementation_instances.get(store, *implementation);
-            }
-
-            for witness in implementation_witnesses.iter().copied() {
-                tables.implementation_instances.get(store, witness);
-            }
-
-            for argument in arguments.iter().copied() {
-                tables.constant_terms.get(store, argument);
-            }
-        }
-        ConstantTermData::PredicateCall {
-            predicate,
-            arguments,
-        } => {
-            validate_application(tables, store, predicate.definition().into_any(), predicate.substitution());
-
-            for argument in arguments.iter().copied() {
-                tables.constant_terms.get(store, argument);
-            }
-        }
-        ConstantTermData::Projection(projection) => {
-            tables.constant_terms.get(store, projection.subject());
-
-            for term in projection.kind().term_references() {
-                tables.constant_terms.get(store, term);
-            }
-        }
+    if let ConstantTermData::DefinitionApplication { definition, substitution, .. } = data {
+        validate_application(tables, store, definition.into_any(), *substitution);
     }
-}
 
-fn validate_field_values<I>(
-    tables: &SemanticTables,
-    store: SemanticValueStoreId,
-    fields: &[super::super::ConstantField<I, super::super::ConstantValueId>],
-) {
-    for field in fields {
-        tables.constant_values.get(store, *field.value());
-    }
-}
-
-fn validate_field_terms<I>(
-    tables: &SemanticTables,
-    store: SemanticValueStoreId,
-    fields: &[super::super::ConstantField<I, super::super::ConstantTermId>],
-) {
-    for field in fields {
-        tables.constant_terms.get(store, *field.value());
+    if let ConstantTermData::PredicateCall { predicate, .. } = data {
+        validate_application(tables, store, predicate.definition().into_any(), predicate.substitution());
     }
 }
 
@@ -481,6 +348,12 @@ impl SemanticVisitor<SymbolIds> for StoreReferences<'_> {
         Ok(())
     }
 
+    fn constant_value(&mut self, id: &crate::ConstantValueId) -> Result<(), Self::Error> {
+        self.tables.constant_values.get(self.store, *id);
+
+        Ok(())
+    }
+
     fn constant_term(&mut self, id: &crate::ConstantTermId) -> Result<(), Self::Error> {
         self.tables.constant_terms.get(self.store, *id);
 
@@ -542,16 +415,6 @@ impl SemanticVisitor<SymbolIds> for StoreReferences<'_> {
         }
 
         Ok(())
-    }
-}
-
-fn validate_values(
-    tables: &SemanticTables,
-    store: SemanticValueStoreId,
-    values: &[super::super::ConstantValueId],
-) {
-    for value in values.iter().copied() {
-        tables.constant_values.get(store, value);
     }
 }
 

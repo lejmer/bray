@@ -404,25 +404,25 @@ fn decode_operation(
             CheckedTemplateTemporaryId::new(read_u32(reader)?),
         )),
         12 => Ok(InterfaceCheckedTemplateOperation::Unary {
-            operation: decode_tag(read_u32(reader)?)?,
+            operation: decode_value(reader, limits, context)?,
             operand: CheckedTemplateNodeId::new(read_u32(reader)?),
         }),
         13 => Ok(InterfaceCheckedTemplateOperation::Binary {
-            operation: decode_tag(read_u32(reader)?)?,
+            operation: decode_value(reader, limits, context)?,
             left: CheckedTemplateNodeId::new(read_u32(reader)?),
             right: CheckedTemplateNodeId::new(read_u32(reader)?),
         }),
         25 => Ok(InterfaceCheckedTemplateOperation::MachineUnary {
-            operation: decode_tag(read_u32(reader)?)?,
+            operation: decode_value(reader, limits, context)?,
             operand: CheckedTemplateNodeId::new(read_u32(reader)?),
         }),
         26 => Ok(InterfaceCheckedTemplateOperation::MachineBinary {
-            operation: decode_tag(read_u32(reader)?)?,
+            operation: decode_value(reader, limits, context)?,
             left: CheckedTemplateNodeId::new(read_u32(reader)?),
             right: CheckedTemplateNodeId::new(read_u32(reader)?),
         }),
         14 => Ok(InterfaceCheckedTemplateOperation::Borrow {
-            kind: super::super::traversal::decode_value(reader, limits, context)?,
+            kind: decode_value(reader, limits, context)?,
             operand: CheckedTemplateNodeId::new(read_u32(reader)?),
         }),
         15 => Ok(InterfaceCheckedTemplateOperation::Index {
@@ -538,10 +538,7 @@ fn decode_operation(
             let mut fields = context.allocate_items(reader, count)?;
 
             for _ in 0..count {
-                fields.push(bray_symbols::ConstantField::new(
-                    decode_template_reference(reader, context)?,
-                    CheckedTemplateNodeId::new(read_u32(reader)?),
-                ));
+                fields.push((decode_template_reference(reader, context)?, CheckedTemplateNodeId::new(read_u32(reader)?)));
             }
 
             Ok(InterfaceCheckedTemplateOperation::construct(
@@ -652,7 +649,7 @@ fn decode_index_call(
         1 => {
             let callable = decode_template_reference(reader, context)?;
             let substitution = crate::InterfaceGenericSubstitutionId::new(read_u32(reader)?);
-            let borrow_kind = super::super::traversal::decode_value(reader, limits, context)?;
+            let borrow_kind = decode_value(reader, limits, context)?;
             let present = read_u32(reader)?;
 
             let dispatch = decode_template_dispatch(reader, context, present)?;
@@ -675,14 +672,16 @@ fn decode_index_call(
 
 #[cfg(test)]
 mod tests {
-    use bray_symbols::{DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot};
+    use bray_symbols::{
+        DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot,
+    };
     use bray_bound_tree::{
-        CheckedTemplateInputId, CheckedTemplateKind, CheckedTemplateNodeId,
-        CheckedTemplateOperation, CheckedTemplateShortCircuitKind, CheckedTemplateTemporaryId,
+        CheckedTemplateInputId, CheckedTemplateKind, CheckedTemplateNodeId, CheckedTemplateOperation,
+        CheckedTemplateShortCircuitKind, CheckedTemplateTemporaryId,
     };
     use bray_symbols::{
-        CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, ConstantField,
-        ConstantSymbolId, ExternalSymbolKey, FunctionSymbolId, GenericConstParameterSymbolId,
+        CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, ConstantSymbolId,
+        ExternalSymbolKey, FunctionSymbolId, GenericConstParameterSymbolId,
         GenericTypeParameterSymbolId, InterfaceSupportEntityId, LifecycleObligationKind,
         ModuleSymbolId, PackageIdentity, PackageSymbolId, PredicateSymbolId, SemanticValueStore,
         StructSymbolId, SymbolId, SymbolKind, SymbolOrdinal, SynthesizedSymbolRole,
@@ -697,11 +696,10 @@ mod tests {
     use crate::test_support::{module_key as test_module_key, named_key};
     use crate::{
         InterfaceCheckedTemplate, InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateId,
-        InterfaceCheckedTemplateInput, InterfaceCheckedTemplateInputKind,
-        InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation,
-        InterfaceCheckedTemplateTemporary, InterfaceConstantTerm, InterfaceConstantValue,
-        InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceDeclarationTemplate,
-        InterfaceDependencyContract, InterfaceImplementationReference,
+        InterfaceCheckedTemplateInput, InterfaceCheckedTemplateInputKind, InterfaceCheckedTemplateNode,
+        InterfaceCheckedTemplateOperation, InterfaceCheckedTemplateTemporary, InterfaceConstantTerm,
+        InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind,
+        InterfaceDeclarationTemplate, InterfaceDependencyContract, InterfaceImplementationReference,
         InterfacePredicateDefinition, InterfacePredicateDefinitionState, InterfaceSectionTag,
         InterfaceSemantics, InterfaceSupportEntity, InterfaceSupportImplementation,
         InterfaceTemplateReference, InterfaceType, InterfaceTypeId, InterfaceValidationError,
@@ -1010,13 +1008,13 @@ mod tests {
                     InterfaceCheckedTemplateOperation::construct(
                         None,
                         [
-                            ConstantField::new(
+                            (
                                 InterfaceTemplateReference::Support(InterfaceSupportEntityId::new(
                                     0,
                                 )),
                                 CheckedTemplateNodeId::new(0),
                             ),
-                            ConstantField::new(
+                            (
                                 InterfaceTemplateReference::Support(InterfaceSupportEntityId::new(
                                     1,
                                 )),

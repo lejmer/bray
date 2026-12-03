@@ -1,10 +1,10 @@
-use super::encoding::{OrderKey, sequence};
+use super::encoding::{OrderKey, integer, real, sequence};
 use super::values::OrderEncoder;
 use crate::compilation::CodegenPreparationError;
 use bray_symbols::{
-    CallableInstanceId, ConstantTermId, GenericSubstitutionId, ImplementationInstanceId,
-    ImplementationRequirementKey, SemanticValue, SemanticVisitor, StaticReferenceId,
-    StaticReferenceSelection, SymbolIds, TypeId,
+    CallableInstanceId, ConstantTermId, ConstantValueId, GenericSubstitutionId,
+    ImplementationInstanceId, ImplementationRequirementKey, IntegerConstant, RealConstantBits,
+    SemanticValue, SemanticVisitor, StaticReferenceId, StaticReferenceSelection, SymbolIds, TypeId,
 };
 
 impl OrderEncoder<'_, '_> {
@@ -65,12 +65,24 @@ impl SemanticVisitor<SymbolIds> for OrderKeyBuilder<'_, '_, '_> {
         self.push(Ok(Self::word_key(u64::try_from(count).expect("sequence lengths fit u64"))))
     }
 
-    fn text(&mut self, text: &str) -> Result<(), CodegenPreparationError> {
-        self.push(Ok(text.as_bytes().to_vec().into()))
+    fn bytes(&mut self, bytes: &[u8]) -> Result<(), CodegenPreparationError> {
+        self.push(Ok(bytes.to_vec().into()))
+    }
+
+    fn integer(&mut self, value: &IntegerConstant) -> Result<(), CodegenPreparationError> {
+        self.push(Ok(integer(value)))
+    }
+
+    fn real(&mut self, value: RealConstantBits) -> Result<(), CodegenPreparationError> {
+        self.push(Ok(real(value)))
     }
 
     fn ty(&mut self, id: &TypeId) -> Result<(), CodegenPreparationError> {
         self.push(self.encoder.ty(*id))
+    }
+
+    fn constant_value(&mut self, id: &ConstantValueId) -> Result<(), CodegenPreparationError> {
+        self.push(self.encoder.constant_value(*id))
     }
 
     fn constant_term(&mut self, id: &ConstantTermId) -> Result<(), CodegenPreparationError> {

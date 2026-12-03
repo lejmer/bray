@@ -1,5 +1,5 @@
 use bray_bound_tree::{CheckedTemplateNodeId, CheckedTemplateOperation};
-use bray_symbols::{AnySymbolId, ConstantField, ConstantValueId, ConstantValueKind};
+use bray_symbols::{AnySymbolId, ConstantValueId, ConstantValueKind};
 
 use super::evaluator::TemplateEvaluator;
 use super::support::{TemplateEvaluationFailure, template_index};
@@ -79,16 +79,7 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
                 ConstantValueKind::Product(
                     fields
                         .iter()
-                        .map(|entry| {
-                            ConstantField::new(
-                                *entry.field(),
-                                if *entry.field() == field {
-                                    replacement
-                                } else {
-                                    *entry.value()
-                                },
-                            )
-                        })
+                        .map(|entry| (entry.0, if entry.0 == field { replacement } else { entry.1 }))
                         .collect(),
                 )
             }
@@ -105,16 +96,7 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
                     variant: *variant,
                     fields: fields
                         .iter()
-                        .map(|entry| {
-                            ConstantField::new(
-                                *entry.field(),
-                                if *entry.field() == field {
-                                    replacement
-                                } else {
-                                    *entry.value()
-                                },
-                            )
-                        })
+                        .map(|entry| (entry.0, if entry.0 == field { replacement } else { entry.1 }))
                         .collect(),
                 }
             }

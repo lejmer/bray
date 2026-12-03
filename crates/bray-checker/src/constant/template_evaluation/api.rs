@@ -433,23 +433,21 @@ mod tests {
 
     use bray_bound_tree::{
         CheckedTemplateBehavior, CheckedTemplateBuilder, CheckedTemplateCompletion,
-        CheckedTemplateExecution, CheckedTemplateKind, CheckedTemplateNode,
-        CheckedTemplateOperation,
+        CheckedTemplateExecution, CheckedTemplateKind, CheckedTemplateNode, CheckedTemplateOperation,
     };
     use bray_source::{SourceId, SourceSpan, TextRange, TextSize};
     use bray_symbols::{
-        CallableInstanceData, ConstantField, ConstantProjection, ConstantProjectionKind,
-        ConstantTermData, ConstantValueData, ConstantValueKind, CurrentRunCancellation,
-        DependencyContractTemplateData, FunctionSymbolId, GenericOwnerId, GenericSubstitutionData,
-        ModulePathKey, PackageIdentity, StaticInstanceKey, StaticInstanceTemplateId,
-        StaticReferenceSelection, StaticSymbolId, StructFieldSymbolId, SymbolId, SymbolKey,
-        SymbolKind, SymbolOrdinal, SymbolRootKey, TypeData,
+        CallableInstanceData, ConstantProjection, ConstantProjectionKind, ConstantTermData,
+        ConstantValueData, ConstantValueKind, CurrentRunCancellation, DependencyContractTemplateData,
+        FunctionSymbolId, GenericOwnerId, GenericSubstitutionData, ModulePathKey, PackageIdentity,
+        StaticInstanceKey, StaticInstanceTemplateId, StaticReferenceSelection, StaticSymbolId,
+        StructFieldSymbolId, SymbolId, SymbolKey, SymbolKind, SymbolOrdinal, SymbolRootKey, TypeData,
     };
     use bray_testing::assert_goal_state_diagnostic_kind;
 
     use super::super::super::call::{
-        ConstantCallRequest, ConstantCallResolution, ConstantCallResolver,
-        ConstantTemplateResolver, EvaluatedConstantCall,
+        ConstantCallRequest, ConstantCallResolution, ConstantCallResolver, ConstantTemplateResolver,
+        EvaluatedConstantCall,
     };
     use super::super::super::limits::{ConstantEvaluationLimits, ConstantEvaluationUsage};
     use super::{
@@ -1123,8 +1121,8 @@ mod tests {
                 CheckedTemplateOperation::construct(
                     None,
                     [
-                        ConstantField::new(second.clone(), second_value),
-                        ConstantField::new(first.clone(), first_value),
+                        (second.clone(), second_value),
+                        (first.clone(), first_value),
                     ],
                 ),
                 ty,
@@ -1172,8 +1170,8 @@ mod tests {
             panic!("product template must materialize a product value");
         };
 
-        assert_eq!(fields[0].field(), &resolver.second_id());
-        assert_eq!(fields[1].field(), &resolver.first_id());
+        assert_eq!(fields[0].0, resolver.second_id());
+        assert_eq!(fields[1].0, resolver.first_id());
     }
 
     #[test]

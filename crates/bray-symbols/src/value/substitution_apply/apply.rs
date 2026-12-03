@@ -1,14 +1,11 @@
-use super::context::Substitution;
-
-use std::collections::BTreeMap;
+use super::context::{Substitution, SubstitutionMap};
 
 use super::super::{
-    ConstantField, ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueId,
-    ConstantValueKind, GenericArgument, GenericSubstitutionId, SemanticValueStore,
-    SemanticValueStoreError, TypeData, TypeId,
+    ConstantTermData, ConstantTermId, ConstantValueId, GenericArgument, GenericSubstitutionId,
+    SemanticValueStore, SemanticValueStoreError, TypeData, TypeId,
 };
 use crate::{
-    GenericOwnerId, GenericParameterSymbolId, SelfTypeContext, StaticInstanceKey,
+    GenericOwnerId, GenericParameterSymbolId, IdMap, SelfTypeContext, StaticInstanceKey,
     StaticReferenceSelection,
 };
 
@@ -42,13 +39,8 @@ impl SemanticValueStore {
         substitution: GenericSubstitutionId,
     ) -> Result<ConstantValueId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
-        let mut substituted = BTreeMap::new();
 
-        self.substitute_constant_value_data(
-            value,
-            &Substitution::Generic(&substitution),
-            &mut substituted,
-        )
+        SubstitutionMap::new(self, &Substitution::Generic(substitution)).constant_value(&value)
     }
 
     /// Applies one generic substitution throughout another generic substitution.
@@ -174,251 +166,9 @@ impl SemanticValueStore {
             return Ok(argument);
         }
 
-        let substituted = match data {
-            ConstantTermData::Typed { term, ty } => ConstantTermData::typed(
-                self.substitute_constant_term_data(*term, substitution)?,
-                self.substitute_type_data(*ty, substitution)?,
-            ),
-            ConstantTermData::Value(value) => ConstantTermData::Value(
-                self.substitute_constant_value_data(*value, substitution, &mut BTreeMap::new())?,
-            ),
-            ConstantTermData::IntegerLiteral { .. }
-            | ConstantTermData::CallableArgument(_)
-            | ConstantTermData::Parameter(_)
-            | ConstantTermData::TargetProperty(_) => return Ok(term),
-            ConstantTermData::Unary { operation, operand } => ConstantTermData::Unary {
-                operation: *operation,
-                operand: self.substitute_constant_term_data(*operand, substitution)?,
-            },
-            ConstantTermData::Binary {
-                operation,
-                left,
-                right,
-            } => ConstantTermData::Binary {
-                operation: *operation,
-                left: self.substitute_constant_term_data(*left, substitution)?,
-                right: self.substitute_constant_term_data(*right, substitution)?,
-            },
-            ConstantTermData::Conversion { operand, target } => ConstantTermData::Conversion {
-                operand: self.substitute_constant_term_data(*operand, substitution)?,
-                target: self.substitute_type_data(*target, substitution)?,
-            },
-            ConstantTermData::VariantTest { subject, variant } => ConstantTermData::VariantTest {
-                subject: self.substitute_constant_term_data(*subject, substitution)?,
-                variant: *variant,
-            },
-            ConstantTermData::NullablePresent(value) => ConstantTermData::NullablePresent(
-                self.substitute_constant_term_data(*value, substitution)?,
-            ),
-            ConstantTermData::Tuple(values) => ConstantTermData::tuple(
-                values
-                    .iter()
-                    .map(|value| self.substitute_constant_term_data(*value, substitution))
-                    .collect::<Result<Vec<_>, _>>()?,
-            ),
-            ConstantTermData::RepeatedArray { value, count } => ConstantTermData::RepeatedArray {
-                value: self.substitute_constant_term_data(*value, substitution)?,
-                count: self.substitute_constant_term_data(*count, substitution)?,
-            },
-            ConstantTermData::Array(values) => ConstantTermData::array(
-                values
-                    .iter()
-                    .map(|value| self.substitute_constant_term_data(*value, substitution))
-                    .collect::<Result<Vec<_>, _>>()?,
-            ),
-            ConstantTermData::Product(fields) => ConstantTermData::product(
-                fields
-                    .iter()
-                    .map(|field| {
-                        Ok(ConstantField::new(
-                            *field.field(),
-                            self.substitute_constant_term_data(*field.value(), substitution)?,
-                        ))
-                    })
-                    .collect::<Result<Vec<_>, SemanticValueStoreError>>()?,
-            ),
-            ConstantTermData::Union { variant, fields } => ConstantTermData::union(
-                *variant,
-                fields
-                    .iter()
-                    .map(|field| {
-                        Ok(ConstantField::new(
-                            *field.field(),
-                            self.substitute_constant_term_data(*field.value(), substitution)?,
-                        ))
-                    })
-                    .collect::<Result<Vec<_>, SemanticValueStoreError>>()?,
-            ),
-            ConstantTermData::TraitConstant {
-                requirement,
-                member,
-            } => ConstantTermData::TraitConstant {
-                requirement: crate::ImplementationRequirementKey::new(
-                    self.substitute_type_data(requirement.subject(), substitution)?,
-                    self.substitute_trait_application_data(
-                        requirement.trait_application(),
-                        substitution,
-                    )?,
-                ),
-                member: *member,
-            },
-            ConstantTermData::DefinitionApplication {
-                definition,
-                substitution: nested,
-                selected_implementation,
-            } => {
-                let selected_implementation = selected_implementation
-                    .map(|implementation| {
-                        self.substitute_implementation_instance_data(implementation, substitution)
-                    })
-                    .transpose()?;
-
-                ConstantTermData::DefinitionApplication {
-                    definition: *definition,
-                    substitution: self
-                        .substitute_generic_substitution_data(*nested, substitution)?,
-                    selected_implementation,
-                }
-            }
-            ConstantTermData::Call {
-                callable,
-                selected_implementation,
-                arguments,
-                implementation_witnesses,
-            } => {
-                let selected_implementation = selected_implementation
-                    .map(|implementation| {
-                        self.substitute_implementation_instance_data(implementation, substitution)
-                    })
-                    .transpose()?;
-
-                ConstantTermData::call(
-                    self.substitute_callable_instance_data(*callable, substitution)?,
-                    selected_implementation,
-                    implementation_witnesses
-                        .iter()
-                        .map(|witness| {
-                            self.substitute_implementation_instance_data(*witness, substitution)
-                        })
-                        .collect::<Result<Vec<_>, _>>()?,
-                    arguments
-                        .iter()
-                        .map(|argument| self.substitute_constant_term_data(*argument, substitution))
-                        .collect::<Result<Vec<_>, _>>()?,
-                )
-            }
-            ConstantTermData::PredicateCall {
-                predicate,
-                arguments,
-            } => ConstantTermData::predicate_call(
-                crate::PredicateInstanceData::new(
-                    predicate.definition(),
-                    self.substitute_generic_substitution_data(
-                        predicate.substitution(),
-                        substitution,
-                    )?,
-                ),
-                arguments
-                    .iter()
-                    .map(|argument| self.substitute_constant_term_data(*argument, substitution))
-                    .collect::<Result<Vec<_>, _>>()?,
-            ),
-            ConstantTermData::Projection(projection) => ConstantTermData::Projection(
-                self.substitute_constant_projection(*projection, substitution)?,
-            ),
-        };
+        let substituted = self.substitute_value_data(data, substitution)?;
 
         self.intern_constant_term(substituted)
-    }
-
-    fn substitute_constant_value_data(
-        &self,
-        value: ConstantValueId,
-        substitution: &Substitution<'_>,
-        substituted: &mut BTreeMap<ConstantValueId, ConstantValueId>,
-    ) -> Result<ConstantValueId, SemanticValueStoreError> {
-        if let Some(value) = substituted.get(&value) {
-            return Ok(*value);
-        }
-
-        let source = value;
-        let data = self.constant_value_data(value);
-        let ty = self.substitute_type_data(data.ty(), substitution)?;
-
-        let kind = match data.kind() {
-            ConstantValueKind::Error => ConstantValueKind::Error,
-            ConstantValueKind::Boolean(value) => ConstantValueKind::Boolean(*value),
-            ConstantValueKind::Character(value) => ConstantValueKind::Character(*value),
-            ConstantValueKind::Integer(value) => ConstantValueKind::Integer(value.clone()),
-            ConstantValueKind::Real(value) => ConstantValueKind::Real(*value),
-            ConstantValueKind::Complex { real, imaginary } => ConstantValueKind::Complex {
-                real: *real,
-                imaginary: *imaginary,
-            },
-            ConstantValueKind::String(value) => ConstantValueKind::String(value.clone()),
-            ConstantValueKind::StaticAddress(selection) => ConstantValueKind::StaticAddress(
-                self.substitute_static_reference(selection, substitution)?,
-            ),
-            ConstantValueKind::Borrowed(value) => ConstantValueKind::Borrowed(
-                self.substitute_constant_value_data(*value, substitution, substituted)?,
-            ),
-            ConstantValueKind::Unit => ConstantValueKind::Unit,
-            ConstantValueKind::NullableAbsent => ConstantValueKind::NullableAbsent,
-            ConstantValueKind::NullablePresent(value) => ConstantValueKind::NullablePresent(
-                self.substitute_constant_value_data(*value, substitution, substituted)?,
-            ),
-            ConstantValueKind::Tuple(values) => ConstantValueKind::tuple(
-                values
-                    .iter()
-                    .copied()
-                    .map(|value| {
-                        self.substitute_constant_value_data(value, substitution, substituted)
-                    })
-                    .collect::<Result<Vec<_>, _>>()?,
-            ),
-            ConstantValueKind::Array(values) => ConstantValueKind::array(
-                values
-                    .iter()
-                    .copied()
-                    .map(|value| {
-                        self.substitute_constant_value_data(value, substitution, substituted)
-                    })
-                    .collect::<Result<Vec<_>, _>>()?,
-            ),
-            ConstantValueKind::Product(fields) => ConstantValueKind::product(
-                self.substitute_constant_fields(fields, substitution, substituted)?,
-            ),
-            ConstantValueKind::Union { variant, fields } => ConstantValueKind::union(
-                *variant,
-                self.substitute_constant_fields(fields, substitution, substituted)?,
-            ),
-        };
-
-        let value = self.intern_constant_value(ConstantValueData::new(ty, kind))?;
-
-        substituted.insert(source, value);
-
-        Ok(value)
-    }
-
-    fn substitute_constant_fields<I>(
-        &self,
-        fields: &[ConstantField<I, ConstantValueId>],
-        substitution: &Substitution<'_>,
-        substituted: &mut BTreeMap<ConstantValueId, ConstantValueId>,
-    ) -> Result<Vec<ConstantField<I, ConstantValueId>>, SemanticValueStoreError>
-    where
-        I: Copy,
-    {
-        fields
-            .iter()
-            .map(|field| {
-                Ok(ConstantField::new(
-                    *field.field(),
-                    self.substitute_constant_value_data(*field.value(), substitution, substituted)?,
-                ))
-            })
-            .collect()
     }
 
     pub(in crate::value) fn substitute_static_reference(

@@ -320,7 +320,7 @@ where
             };
 
             return Ok(EvaluationFlow::Value(
-                self.intern_term(ConstantTermData::Value(*field.value())),
+                self.intern_term(ConstantTermData::Value(field.1)),
             ));
         }
 

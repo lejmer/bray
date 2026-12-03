@@ -149,7 +149,7 @@ pub(in crate::compilation) fn collect_constant_references_from(
                     AnySymbolId::CallableParameter(_) | AnySymbolId::ReceiverParameter(_),
                 ) => Some(name.target()),
                 BoundReferenceTarget::Surface(symbol)
-                    if constant_definition_id(symbol).is_some() =>
+                    if AnyConstantDefinitionId::try_from_any(symbol).is_some() =>
                 {
                     Some(name.target())
                 }
@@ -256,19 +256,6 @@ pub(super) fn expression_root(bound: &BoundUnit) -> Result<BoundExpressionId, Fa
             SemanticQueryViolation::Unsupported(SemanticDataKind::BoundExpression),
         )
         .into()),
-    }
-}
-
-pub(in crate::compilation) fn constant_definition_id(
-    symbol: AnySymbolId,
-) -> Option<AnyConstantDefinitionId> {
-    match symbol {
-        AnySymbolId::Constant(id) => Some(AnyConstantDefinitionId::Constant(id)),
-        AnySymbolId::TraitConstantMember(id) => Some(AnyConstantDefinitionId::TraitMember(id)),
-        AnySymbolId::TraitConstantFulfillment(id) => {
-            Some(AnyConstantDefinitionId::TraitFulfillment(id))
-        }
-        _ => None,
     }
 }
 

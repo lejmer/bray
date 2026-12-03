@@ -133,8 +133,8 @@ impl HeaderMatcher<'_> {
                 }
 
                 for (pattern, actual) in pattern.iter().zip(actual.iter()) {
-                    if pattern.field() != actual.field()
-                        || !self.match_constant(*pattern.value(), *actual.value())?
+                    if pattern.0 != actual.0
+                        || !self.match_constant(pattern.1, actual.1)?
                     {
                         return Ok(false);
                     }
@@ -158,8 +158,8 @@ impl HeaderMatcher<'_> {
                 }
 
                 for (pattern, actual) in pattern_fields.iter().zip(actual_fields.iter()) {
-                    if pattern.field() != actual.field()
-                        || !self.match_constant(*pattern.value(), *actual.value())?
+                    if pattern.0 != actual.0
+                        || !self.match_constant(pattern.1, actual.1)?
                     {
                         return Ok(false);
                     }
@@ -294,8 +294,8 @@ impl HeaderMatcher<'_> {
                 }
 
                 for (pattern, actual) in pattern.iter().zip(actual.iter()) {
-                    if pattern.field() != actual.field()
-                        || !self.match_constant_to_value(*pattern.value(), *actual.value())?
+                    if pattern.0 != actual.0
+                        || !self.match_constant_to_value(pattern.1, actual.1)?
                     {
                         return Ok(false);
                     }
@@ -319,8 +319,8 @@ impl HeaderMatcher<'_> {
                 }
 
                 for (pattern, actual) in pattern_fields.iter().zip(actual_fields.iter()) {
-                    if pattern.field() != actual.field()
-                        || !self.match_constant_to_value(*pattern.value(), *actual.value())?
+                    if pattern.0 != actual.0
+                        || !self.match_constant_to_value(pattern.1, actual.1)?
                     {
                         return Ok(false);
                     }

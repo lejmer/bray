@@ -271,12 +271,12 @@ where
             }
             ConstantValueKind::Product(fields) => {
                 for field in fields.iter() {
-                    self.validate_closed_value(*field.value(), expression)?;
+                    self.validate_closed_value(field.1, expression)?;
                 }
             }
             ConstantValueKind::Union { fields, .. } => {
                 for field in fields.iter() {
-                    self.validate_closed_value(*field.value(), expression)?;
+                    self.validate_closed_value(field.1, expression)?;
                 }
             }
             ConstantValueKind::Error

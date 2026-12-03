@@ -249,10 +249,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 let exit = self.push_node(
                     CheckedTemplateOperation::construct(
                         Some(self.symbol_key(error.0.into())?),
-                        [bray_symbols::ConstantField::new(
-                            self.symbol_key(error.1.into())?,
-                            error_value,
-                        )],
+                        [(self.symbol_key(error.1.into())?, error_value)],
                     ),
                     *result_type,
                 );

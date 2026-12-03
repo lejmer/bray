@@ -177,6 +177,10 @@ impl IdMap<SymbolIds, InterfaceIds> for ExportMap<'_, '_> {
         self.0.type_id(*id)
     }
 
+    fn constant_value(&mut self, id: &bray_symbols::ConstantValueId) -> Result<bray_package_interface::InterfaceConstantValueId, Self::Error> {
+        self.0.constant_value_id(*id)
+    }
+
     fn constant_term(&mut self, id: &ConstantTermId) -> Result<InterfaceConstantTermId, Self::Error> {
         self.0.constant_term_id(*id)
     }

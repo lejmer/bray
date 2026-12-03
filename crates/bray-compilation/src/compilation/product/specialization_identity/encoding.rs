@@ -1,12 +1,12 @@
-use std::hash::{Hash, Hasher};
+use std::hash::Hash;
 
 use bray_base::StableDigestHasher;
 use bray_binder::BindingQueryContext;
 use bray_codegen::{CodegenGenericArgument, CodegenValueKey};
 use bray_symbols::{
-    AnySymbolId, CallableInstanceId, ConstantTermData, ConstantTermId, ConstantValueId,
-    ConstantValueKind, GenericArgument, GenericSubstitutionId, ImplementationInstanceId,
-    SemanticValueStore, TraitApplicationId, TypeId,
+    AnySymbolId, CallableInstanceId, ConstantTermId, ConstantValueId, ConstantValueKind,
+    GenericArgument, GenericSubstitutionId, ImplementationInstanceId, SemanticValueStore,
+    TraitApplicationId, TypeId,
 };
 
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
@@ -120,233 +120,26 @@ impl<'binding_context, 'compilation> StructuralValueEncoder<'binding_context, 'c
     }
 
     pub(super) fn constant_term(&mut self, id: ConstantTermId) -> Result<(), FactQueryError> {
-        let data = self.values.constant_term_data(id);
-
-        match data {
-            ConstantTermData::Typed { term, ty } => {
-                self.tag(16);
-                self.constant_term(*term)?;
-                self.ty(*ty)?;
-            }
-            ConstantTermData::Value(value) => {
-                self.tag(0);
-                self.constant_value(*value)?;
-            }
-            ConstantTermData::IntegerLiteral { ty, value } => {
-                self.tag(1);
-                self.target_sized_integer_type(*ty);
-                self.integer(value);
-            }
-            ConstantTermData::Parameter(parameter) => {
-                self.tag(2);
-                self.symbol((*parameter).into())?;
-            }
-            ConstantTermData::CallableArgument(ordinal) => {
-                self.tag(17);
-                self.ordinal(*ordinal);
-            }
-            ConstantTermData::TargetProperty(definition) => {
-                self.tag(3);
-                self.symbol((*definition).into())?;
-            }
-            ConstantTermData::Unary { operation, operand } => {
-                self.tag(4);
-                self.constant_unary_operation(*operation);
-                self.constant_term(*operand)?;
-            }
-            ConstantTermData::Binary {
-                operation,
-                left,
-                right,
-            } => {
-                self.tag(5);
-                self.constant_binary_operation(*operation);
-                self.constant_term(*left)?;
-                self.constant_term(*right)?;
-            }
-            ConstantTermData::Conversion { operand, target } => {
-                self.tag(6);
-                self.constant_term(*operand)?;
-                self.ty(*target)?;
-            }
-            ConstantTermData::VariantTest { subject, variant } => {
-                self.tag(18);
-                self.symbol((*variant).into())?;
-                self.constant_term(*subject)?;
-            }
-            ConstantTermData::NullablePresent(value) => {
-                self.tag(7);
-                self.constant_term(*value)?;
-            }
-            ConstantTermData::Tuple(values) => {
-                self.tag(8);
-                self.constant_terms(values)?;
-            }
-            ConstantTermData::RepeatedArray { value, count } => {
-                self.tag(20);
-                self.constant_term(*value)?;
-                self.constant_term(*count)?;
-            }
-            ConstantTermData::Array(values) => {
-                self.tag(9);
-                self.constant_terms(values)?;
-            }
-            ConstantTermData::Product(fields) => {
-                self.tag(10);
-                self.length(fields.len());
-
-                for field in fields.iter() {
-                    self.symbol((*field.field()).into())?;
-                    self.constant_term(*field.value())?;
-                }
-            }
-            ConstantTermData::Union { variant, fields } => {
-                self.tag(11);
-                self.symbol((*variant).into())?;
-                self.length(fields.len());
-
-                for field in fields.iter() {
-                    self.symbol((*field.field()).into())?;
-                    self.constant_term(*field.value())?;
-                }
-            }
-            ConstantTermData::TraitConstant {
-                requirement,
-                member,
-            } => {
-                self.tag(21);
-                self.ty(requirement.subject())?;
-                self.trait_application(requirement.trait_application())?;
-                self.symbol((*member).into())?;
-            }
-            ConstantTermData::DefinitionApplication {
-                definition,
-                substitution,
-                selected_implementation,
-            } => {
-                self.tag(12);
-                self.symbol(definition.into_any())?;
-                self.substitution(*substitution)?;
-                self.optional_implementation(*selected_implementation)?;
-            }
-            ConstantTermData::Call {
-                callable,
-                selected_implementation,
-                arguments,
-                implementation_witnesses,
-            } => {
-                self.tag(13);
-                self.callable_instance(*callable)?;
-                self.optional_implementation(*selected_implementation)?;
-                self.length(implementation_witnesses.len());
-
-                for witness in implementation_witnesses.iter() {
-                    self.implementation_instance(*witness)?;
-                }
-
-                self.constant_terms(arguments)?;
-            }
-            ConstantTermData::PredicateCall {
-                predicate,
-                arguments,
-            } => {
-                self.tag(15);
-                self.symbol(predicate.definition().into_any())?;
-                self.substitution(predicate.substitution())?;
-                self.constant_terms(arguments)?;
-            }
-            ConstantTermData::Projection(projection) => {
-                self.tag(14);
-                self.constant_projection(*projection)?;
-            }
-        }
-
-        Ok(())
+        self.value(self.values.constant_term_data(id))
     }
 
     pub(super) fn constant_value(&mut self, id: ConstantValueId) -> Result<(), FactQueryError> {
         let data = self.values.constant_value_data(id);
 
-        self.ty(data.ty())?;
+        assert!(
+            !matches!(data.kind(), ConstantValueKind::Borrowed(_)),
+            "constant observation reached materialized output"
+        );
 
-        match data.kind() {
-            ConstantValueKind::Borrowed(_) => {
-                panic!("constant observation reached materialized output")
+        if matches!(data.kind(), ConstantValueKind::StaticAddress(_)) && !self.allow_static_address {
+            return Err(ProductQueryFailure::UnsupportedConstantValue {
+                value: id,
+                kind: data.kind().clone(),
             }
-            ConstantValueKind::Error => self.tag(0),
-            ConstantValueKind::StaticAddress(reference) => {
-                if !self.allow_static_address {
-                    return Err(ProductQueryFailure::UnsupportedConstantValue {
-                        value: id,
-                        kind: data.kind().clone(),
-                    }
-                    .into());
-                }
-
-                self.tag(14);
-                super::content::static_reference(self, reference)?;
-            }
-            ConstantValueKind::Boolean(value) => {
-                self.tag(1);
-                self.boolean(*value);
-            }
-            ConstantValueKind::Character(value) => {
-                self.tag(2);
-                self.digest.write_u32(u32::from(*value));
-            }
-            ConstantValueKind::Integer(value) => {
-                self.tag(3);
-                self.integer(value);
-            }
-            ConstantValueKind::Real(value) => {
-                self.tag(4);
-                self.real(*value);
-            }
-            ConstantValueKind::Complex { real, imaginary } => {
-                self.tag(5);
-                self.real(*real);
-                self.real(*imaginary);
-            }
-            ConstantValueKind::String(value) => {
-                self.tag(6);
-                self.bytes(value.as_bytes());
-            }
-            ConstantValueKind::Unit => self.tag(7),
-            ConstantValueKind::NullableAbsent => self.tag(8),
-            ConstantValueKind::NullablePresent(value) => {
-                self.tag(9);
-                self.constant_value(*value)?;
-            }
-            ConstantValueKind::Tuple(values) => {
-                self.tag(10);
-                self.constant_values(values)?;
-            }
-            ConstantValueKind::Array(values) => {
-                self.tag(11);
-                self.constant_values(values)?;
-            }
-            ConstantValueKind::Product(fields) => {
-                self.tag(12);
-                self.length(fields.len());
-
-                for field in fields.iter() {
-                    self.symbol((*field.field()).into())?;
-                    self.constant_value(*field.value())?;
-                }
-            }
-            ConstantValueKind::Union { variant, fields } => {
-                self.tag(13);
-                self.symbol((*variant).into())?;
-                self.length(fields.len());
-
-                for field in fields.iter() {
-                    self.symbol((*field.field()).into())?;
-                    self.constant_value(*field.value())?;
-                }
-            }
+            .into());
         }
 
-        Ok(())
+        self.value(data)
     }
 
     pub(super) fn substitution(&mut self, id: GenericSubstitutionId) -> Result<(), FactQueryError> {
@@ -367,49 +160,11 @@ impl<'binding_context, 'compilation> StructuralValueEncoder<'binding_context, 'c
         self.value(self.values.callable_instance_data(id))
     }
 
-    fn optional_implementation(
-        &mut self,
-        id: Option<ImplementationInstanceId>,
-    ) -> Result<(), FactQueryError> {
-        match id {
-            Some(id) => {
-                self.tag(1);
-
-                self.implementation_instance(id)
-            }
-            None => {
-                self.tag(0);
-
-                Ok(())
-            }
-        }
-    }
-
     pub(super) fn implementation_instance(
         &mut self,
         id: ImplementationInstanceId,
     ) -> Result<(), FactQueryError> {
         self.value(self.values.implementation_instance_data(id))
-    }
-
-    fn constant_terms(&mut self, terms: &[ConstantTermId]) -> Result<(), FactQueryError> {
-        self.length(terms.len());
-
-        for term in terms.iter().copied() {
-            self.constant_term(term)?;
-        }
-
-        Ok(())
-    }
-
-    fn constant_values(&mut self, values: &[ConstantValueId]) -> Result<(), FactQueryError> {
-        self.length(values.len());
-
-        for value in values.iter().copied() {
-            self.constant_value(value)?;
-        }
-
-        Ok(())
     }
 
     pub(super) fn symbol(&mut self, id: AnySymbolId) -> Result<(), FactQueryError> {
@@ -554,8 +309,8 @@ mod tests {
 
         use bray_symbols::{
             CallableResultDependenciesQuery, DependencyCallInput, DependencyContractTemplateData,
-            DependencyRequirement, DependencyRequirementKind, DependencySubject,
-            DependencySubjectRoot, SymbolQueryRequest,
+            DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot,
+            SymbolQueryRequest,
         };
 
         let mut by_query_order = Vec::new();

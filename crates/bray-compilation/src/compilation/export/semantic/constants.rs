@@ -1,13 +1,11 @@
 use bray_package_interface::{
-    DependencyInterfaceId, InterfaceConstantProjection, InterfaceConstantTerm,
-    InterfaceConstantTermId, InterfaceConstantValue, InterfaceConstantValueId,
-    InterfaceConstantValueKind, InterfaceStorageMember, InterfaceStorageShape,
-    InterfaceSymbolReference, InterfaceTypeRepresentation, InterfaceUnionStorageVariant,
-    InterfaceUnionTag,
+    DependencyInterfaceId, InterfaceConstantTermId, InterfaceConstantValueId,
+    InterfaceStorageMember, InterfaceStorageShape, InterfaceSymbolReference,
+    InterfaceTypeRepresentation, InterfaceUnionStorageVariant, InterfaceUnionTag,
 };
 use bray_symbols::{
-    AnySymbolId, ConstantField, ConstantProjectionKind, ConstantTermData, ConstantTermId,
-    ConstantValueId, ConstantValueKind, DeclaredStorageShape, SymbolKeyData,
+    AnySymbolId, ConstantTermId, ConstantValueId, ConstantValueKind, DeclaredStorageShape,
+    SymbolKeyData,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -31,169 +29,7 @@ impl<'a> SemanticExporter<'a> {
             id,
             bray_package_interface::InterfaceSemanticTableKind::ConstantTerm,
             {
-                let data = self.values.constant_term_data(id);
-
-                let term = match data {
-                    ConstantTermData::Typed { term, ty } => InterfaceConstantTerm::Typed {
-                        term: self.constant_term_id(*term)?,
-                        ty: self.type_id(*ty)?,
-                    },
-                    ConstantTermData::Value(value) => {
-                        InterfaceConstantTerm::Value(self.constant_value_id(*value)?)
-                    }
-                    ConstantTermData::IntegerLiteral { ty, value } => {
-                        InterfaceConstantTerm::IntegerLiteral {
-                            ty: *ty,
-                            value: value.clone(),
-                        }
-                    }
-                    ConstantTermData::Parameter(parameter) => InterfaceConstantTerm::Parameter(
-                        self.symbol_reference((*parameter).into())?,
-                    ),
-                    ConstantTermData::CallableArgument(ordinal) => {
-                        InterfaceConstantTerm::CallableArgument(*ordinal)
-                    }
-                    ConstantTermData::TargetProperty(semantics) => {
-                        InterfaceConstantTerm::TargetProperty(
-                            self.symbol_reference((*semantics).into())?,
-                        )
-                    }
-                    ConstantTermData::Unary { operation, operand } => {
-                        InterfaceConstantTerm::Unary {
-                            operation: *operation,
-                            operand: self.constant_term_id(*operand)?,
-                        }
-                    }
-                    ConstantTermData::Binary {
-                        operation,
-                        left,
-                        right,
-                    } => InterfaceConstantTerm::Binary {
-                        operation: *operation,
-                        left: self.constant_term_id(*left)?,
-                        right: self.constant_term_id(*right)?,
-                    },
-                    ConstantTermData::Conversion { operand, target } => {
-                        InterfaceConstantTerm::Conversion {
-                            operand: self.constant_term_id(*operand)?,
-                            target: self.type_id(*target)?,
-                        }
-                    }
-                    ConstantTermData::VariantTest { subject, variant } => {
-                        InterfaceConstantTerm::VariantTest {
-                            subject: self.constant_term_id(*subject)?,
-                            variant: self.symbol_reference((*variant).into())?,
-                        }
-                    }
-                    ConstantTermData::NullablePresent(value) => {
-                        InterfaceConstantTerm::NullablePresent(self.constant_term_id(*value)?)
-                    }
-                    ConstantTermData::Tuple(values) => InterfaceConstantTerm::Tuple(
-                        values
-                            .iter()
-                            .copied()
-                            .map(|value| self.constant_term_id(value))
-                            .collect::<Result<Vec<_>, _>>()?
-                            .into(),
-                    ),
-                    ConstantTermData::RepeatedArray { value, count } => {
-                        InterfaceConstantTerm::RepeatedArray {
-                            value: self.constant_term_id(*value)?,
-                            count: self.constant_term_id(*count)?,
-                        }
-                    }
-                    ConstantTermData::Array(values) => InterfaceConstantTerm::Array(
-                        values
-                            .iter()
-                            .copied()
-                            .map(|value| self.constant_term_id(value))
-                            .collect::<Result<Vec<_>, _>>()?
-                            .into(),
-                    ),
-                    ConstantTermData::Product(fields) => InterfaceConstantTerm::Product(
-                        fields
-                            .iter()
-                            .map(|field| {
-                                Ok(ConstantField::new(
-                                    self.symbol_reference((*field.field()).into())?,
-                                    self.constant_term_id(*field.value())?,
-                                ))
-                            })
-                            .collect::<Result<Vec<_>, _>>()?
-                            .into(),
-                    ),
-                    ConstantTermData::Union { variant, fields } => InterfaceConstantTerm::Union {
-                        variant: self.symbol_reference((*variant).into())?,
-                        fields: fields
-                            .iter()
-                            .map(|field| {
-                                Ok(ConstantField::new(
-                                    self.symbol_reference((*field.field()).into())?,
-                                    self.constant_term_id(*field.value())?,
-                                ))
-                            })
-                            .collect::<Result<Vec<_>, _>>()?
-                            .into(),
-                    },
-                    ConstantTermData::TraitConstant {
-                        requirement,
-                        member,
-                    } => InterfaceConstantTerm::TraitConstant {
-                        subject: self.type_id(requirement.subject())?,
-                        application: self.trait_application_id(requirement.trait_application())?,
-                        member: self.symbol_reference((*member).into())?,
-                    },
-                    ConstantTermData::DefinitionApplication {
-                        definition,
-                        substitution,
-                        selected_implementation,
-                    } => InterfaceConstantTerm::DefinitionApplication {
-                        definition: self.symbol_reference(definition.into_any())?,
-                        substitution: self.substitution_id(*substitution)?,
-                        selected_implementation: selected_implementation
-                            .map(|instance| self.implementation_instance_id(instance))
-                            .transpose()?,
-                    },
-                    ConstantTermData::Call {
-                        callable,
-                        selected_implementation,
-                        arguments,
-                        implementation_witnesses,
-                    } => InterfaceConstantTerm::Call {
-                        callable: self.callable_instance_id(*callable)?,
-                        selected_implementation: selected_implementation
-                            .map(|instance| self.implementation_instance_id(instance))
-                            .transpose()?,
-                        implementation_witnesses: implementation_witnesses
-                            .iter()
-                            .map(|witness| self.implementation_instance_id(*witness))
-                            .collect::<Result<Vec<_>, _>>()?
-                            .into(),
-                        arguments: arguments
-                            .iter()
-                            .copied()
-                            .map(|argument| self.constant_term_id(argument))
-                            .collect::<Result<Vec<_>, _>>()?
-                            .into(),
-                    },
-                    ConstantTermData::PredicateCall {
-                        predicate,
-                        arguments,
-                    } => InterfaceConstantTerm::PredicateCall {
-                        predicate: self.symbol_reference(predicate.definition().into_any())?,
-                        substitution: self.substitution_id(predicate.substitution())?,
-                        arguments: arguments
-                            .iter()
-                            .copied()
-                            .map(|argument| self.constant_term_id(argument))
-                            .collect::<Result<Vec<_>, _>>()?
-                            .into(),
-                    },
-                    ConstantTermData::Projection(projection) => InterfaceConstantTerm::Projection {
-                        subject: self.constant_term_id(projection.subject())?,
-                        kind: self.constant_projection_kind(projection.kind())?,
-                    },
-                };
+                let term = self.value(self.values.constant_term_data(id))?;
 
                 let exported = InterfaceConstantTermId::new(index(self.constant_terms.len())?);
 
@@ -221,94 +57,24 @@ impl<'a> SemanticExporter<'a> {
             {
                 let data = self.values.constant_value_data(id);
 
-                let kind = match data.kind() {
-                    ConstantValueKind::Borrowed(_) => {
-                        panic!("constant observation reached materialized output")
-                    }
-                    ConstantValueKind::Error | ConstantValueKind::StaticAddress(_) => {
-                        return Err(incomplete_type());
-                    }
-                    ConstantValueKind::Boolean(value) => {
-                        InterfaceConstantValueKind::Boolean(*value)
-                    }
-                    ConstantValueKind::Character(value) => {
-                        InterfaceConstantValueKind::Character(*value)
-                    }
-                    ConstantValueKind::Integer(value) => {
-                        InterfaceConstantValueKind::Integer(value.clone())
-                    }
-                    ConstantValueKind::Real(value) => InterfaceConstantValueKind::Real(*value),
-                    ConstantValueKind::Complex { real, imaginary } => {
-                        InterfaceConstantValueKind::Complex {
-                            real: *real,
-                            imaginary: *imaginary,
-                        }
-                    }
-                    ConstantValueKind::String(value) => {
-                        InterfaceConstantValueKind::String(value.clone())
-                    }
-                    ConstantValueKind::Unit => InterfaceConstantValueKind::Unit,
-                    ConstantValueKind::NullableAbsent => InterfaceConstantValueKind::NullableAbsent,
-                    ConstantValueKind::NullablePresent(value) => {
-                        InterfaceConstantValueKind::NullablePresent(self.constant_value_id(*value)?)
-                    }
-                    ConstantValueKind::Tuple(values) => {
-                        InterfaceConstantValueKind::Tuple(self.constant_value_ids(values)?.into())
-                    }
-                    ConstantValueKind::Array(values) => {
-                        InterfaceConstantValueKind::Array(self.constant_value_ids(values)?.into())
-                    }
-                    ConstantValueKind::Product(fields) => InterfaceConstantValueKind::Product(
-                        fields
-                            .iter()
-                            .map(|field| {
-                                Ok(ConstantField::new(
-                                    self.symbol_reference((*field.field()).into())?,
-                                    self.constant_value_id(*field.value())?,
-                                ))
-                            })
-                            .collect::<Result<Vec<_>, _>>()?
-                            .into(),
-                    ),
-                    ConstantValueKind::Union { variant, fields } => {
-                        InterfaceConstantValueKind::Union {
-                            variant: self.symbol_reference((*variant).into())?,
-                            fields: fields
-                                .iter()
-                                .map(|field| {
-                                    Ok(ConstantField::new(
-                                        self.symbol_reference((*field.field()).into())?,
-                                        self.constant_value_id(*field.value())?,
-                                    ))
-                                })
-                                .collect::<Result<Vec<_>, _>>()?
-                                .into(),
-                        }
-                    }
-                };
+                assert!(
+                    !matches!(data.kind(), ConstantValueKind::Borrowed(_)),
+                    "constant observation reached materialized output"
+                );
 
+                if !data.kind().is_portable() {
+                    return Err(incomplete_type());
+                }
+
+                let value = self.value(data)?;
                 let exported = InterfaceConstantValueId::new(index(self.constant_values.len())?);
-                let ty = self.type_id(data.ty())?;
 
-                self.constant_values
-                    .push(InterfaceConstantValue::new(ty, kind));
-
+                self.constant_values.push(value);
                 self.constant_value_ids.insert(id, exported);
 
                 Ok(exported)
             }
         )
-    }
-
-    pub(super) fn constant_value_ids(
-        &mut self,
-        values: &[ConstantValueId],
-    ) -> Result<Vec<InterfaceConstantValueId>, PackageInterfaceExportError> {
-        values
-            .iter()
-            .copied()
-            .map(|value| self.constant_value_id(value))
-            .collect()
     }
 
     pub(super) fn type_representation(
@@ -472,38 +238,5 @@ impl<'a> SemanticExporter<'a> {
             }
             _ => Err(incomplete(symbol)),
         }
-    }
-    pub(super) fn constant_projection_kind(
-        &mut self,
-        kind: ConstantProjectionKind,
-    ) -> Result<InterfaceConstantProjection, PackageInterfaceExportError> {
-        Ok(match kind {
-            ConstantProjectionKind::TupleElement(ordinal) => {
-                InterfaceConstantProjection::TupleElement(ordinal)
-            }
-            ConstantProjectionKind::ArrayElementOrdinal(index) => {
-                InterfaceConstantProjection::ArrayElementOrdinal(index)
-            }
-            ConstantProjectionKind::ArrayElement(index) => {
-                InterfaceConstantProjection::ArrayElement(self.constant_term_id(index)?)
-            }
-            ConstantProjectionKind::ArraySlice { lower, upper } => {
-                InterfaceConstantProjection::ArraySlice {
-                    lower: lower
-                        .map(|bound| self.constant_term_id(bound))
-                        .transpose()?,
-                    upper: upper
-                        .map(|bound| self.constant_term_id(bound))
-                        .transpose()?,
-                }
-            }
-            ConstantProjectionKind::ProductField(field) => {
-                InterfaceConstantProjection::ProductField(self.symbol_reference(field.into())?)
-            }
-            ConstantProjectionKind::UnionPayloadField(field) => {
-                InterfaceConstantProjection::UnionPayloadField(self.symbol_reference(field.into())?)
-            }
-            ConstantProjectionKind::NullableValue => InterfaceConstantProjection::NullableValue,
-        })
     }
 }

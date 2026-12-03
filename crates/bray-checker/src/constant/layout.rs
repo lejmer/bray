@@ -2,9 +2,8 @@ use bray_bound_tree::MemoryLayoutQueryKind;
 use bray_compiler_known::ImplementationHook;
 use bray_diagnostics::{DiagnosticBag, DiagnosticId, DiagnosticResult};
 use bray_symbols::{
-    CallableInstanceData, ConstantField, ConstantValueData, ConstantValueId,
-    ConstantValueKind, GenericArgument, IntegerConstant, NamedTypeSymbolId,
-    SemanticValueStoreError, TypeData, TypeId,
+    CallableInstanceData, ConstantValueData, ConstantValueId, ConstantValueKind, GenericArgument,
+    IntegerConstant, NamedTypeSymbolId, SemanticValueStoreError, TypeData, TypeId,
 };
 use bray_target::TargetValueLayout;
 
@@ -273,10 +272,7 @@ where
             for (name, value) in [("bytes", bytes), ("align", alignment)] {
                 let field = crate::representation::struct_field(context, definition, name)?;
 
-                fields.push(ConstantField::new(
-                    field,
-                    integer_value(context, integer_type, value)?,
-                ));
+                fields.push((field, integer_value(context, integer_type, value)?));
             }
 
             let payload = values
@@ -326,7 +322,7 @@ where
     values
         .intern_constant_value(ConstantValueData::new(
             result_type,
-            ConstantValueKind::union(variant, [ConstantField::new(field, payload)]),
+            ConstantValueKind::union(variant, [(field, payload)]),
         ))
         .map_err(|error| CheckerQueryError::Upstream(error.into()))
 }

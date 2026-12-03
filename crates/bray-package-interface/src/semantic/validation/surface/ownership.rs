@@ -40,7 +40,7 @@ mod tests {
             InterfaceType::Borrow { kind: bray_symbols::BorrowKind::Mutable, target: tuple },
         ], [], [
             InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(0)),
-            InterfaceConstantTerm::Projection { subject: input, kind: field.clone() },
+            InterfaceConstantTerm::Projection(bray_symbols::ConstantProjection::new(input, field.clone())),
         ]);
 
         let transfer = DependencyOwnedTransfer::new(selected, []).with_preservation(Mask::new(true, [(
@@ -60,7 +60,11 @@ mod tests {
 
     #[test]
     fn masks_resolve_named_and_contextual_self_owners() {
-        use crate::{InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceImplementationRecord, InterfaceProductIdentity, InterfaceStorageMember, InterfaceTypeRepresentation};
+        use crate::{
+            InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceImplementationRecord,
+            InterfaceProductIdentity, InterfaceStorageMember, InterfaceTypeRepresentation,
+        };
+
         use bray_symbols::{PackageIdentity, SymbolKind};
 
         let package = PackageIdentity::try_new("example.preservation").unwrap();
@@ -176,9 +180,9 @@ impl InterfaceSemantics {
 
                     break *inputs.get(index).ok_or_else(invalid)?;
                 }
-                InterfaceConstantTerm::Projection { subject, kind } => {
-                    projections.push(kind);
-                    term = *subject;
+                InterfaceConstantTerm::Projection(projection) => {
+                    projections.push(projection.kind());
+                    term = projection.subject();
                 }
                 _ => return Err(invalid()),
             }
@@ -187,7 +191,7 @@ impl InterfaceSemantics {
         let mut bindings = Bindings::new();
 
         for projection in projections.into_iter().rev() {
-            ty = self.preservation_projection_type(ty, projection, &mut bindings, surface, true)?;
+            ty = self.preservation_projection_type(ty, &projection, &mut bindings, surface, true)?;
         }
 
         let mut pending = vec![(transfer.preservation(), ty, bindings)];

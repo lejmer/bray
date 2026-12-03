@@ -1,9 +1,9 @@
 use crate::constant::operator::binary_operator;
 use bray_compiler_known::IntegerRepresentation;
 use bray_symbols::{
-    AnyConstantDefinitionId, ConstantField, ConstantInstanceKey, ConstantProjection,
-    ConstantProjectionKind, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind,
-    ImplementationInstanceId, TargetSizedIntegerType, TypeId,
+    AnyConstantDefinitionId, ConstantInstanceKey, ConstantProjection, ConstantProjectionKind,
+    ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, ImplementationInstanceId,
+    TargetSizedIntegerType, TypeId,
 };
 
 use super::super::ConstantReferenceResolution;
@@ -397,8 +397,8 @@ where
                 .iter()
                 .map(|field| {
                     evaluator
-                        .evaluate_term(*field.value(), ty)
-                        .map(|value| ConstantField::new(*field.field(), value))
+                        .evaluate_term(field.1, ty)
+                        .map(|value| (field.0, value))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
 
@@ -414,8 +414,8 @@ where
                 .iter()
                 .map(|field| {
                     evaluator
-                        .evaluate_term(*field.value(), ty)
-                        .map(|value| ConstantField::new(*field.field(), value))
+                        .evaluate_term(field.1, ty)
+                        .map(|value| (field.0, value))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
 
@@ -583,15 +583,15 @@ where
         }
         (ConstantValueKind::Product(fields), ConstantProjectionKind::ProductField(field)) => fields
             .iter()
-            .find(|entry| *entry.field() == field)
-            .map(|entry| *entry.value()),
+            .find(|entry| entry.0 == field)
+            .map(|entry| entry.1),
         (
             ConstantValueKind::Union { fields, .. },
             ConstantProjectionKind::UnionPayloadField(field),
         ) => fields
             .iter()
-            .find(|entry| *entry.field() == field)
-            .map(|entry| *entry.value()),
+            .find(|entry| entry.0 == field)
+            .map(|entry| entry.1),
         (ConstantValueKind::NullablePresent(value), ConstantProjectionKind::NullableValue) => {
             Some(*value)
         }

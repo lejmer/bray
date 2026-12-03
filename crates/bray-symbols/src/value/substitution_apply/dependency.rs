@@ -2,9 +2,8 @@ use super::context::{Substitution, SubstitutionMap};
 use crate::{SemanticValue, SymbolIds};
 
 use super::super::{
-    ConstantTermData, GenericArgument,
-    GenericSubstitutionData, GenericSubstitutionId, SemanticValueStore, SemanticValueStoreError,
-    TypeData,
+    ConstantTermData, GenericArgument, GenericSubstitutionData, GenericSubstitutionId,
+    SemanticValueStore, SemanticValueStoreError, TypeData,
 };
 use crate::{GenericOwnerId, GenericParameterSymbolId};
 
@@ -52,7 +51,7 @@ impl SemanticValueStore {
         value: &T,
         substitution: &Substitution<'_>,
     ) -> Result<T::Mapped<SymbolIds>, SemanticValueStoreError> {
-        value.map_ids(&mut SubstitutionMap { store: self, substitution })
+        value.map_ids(&mut SubstitutionMap::new(self, substitution))
     }
 
     /// Applies one generic substitution throughout a dependency contract.
@@ -128,8 +127,8 @@ mod tests {
         ConstantTermData, DependencyContractTemplateData, DependencyRequirement,
         DependencyRequirementKind, DependencySubject, DependencySubjectRoot, FunctionSymbolId,
         GenericArgument, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
-        GenericTypeParameterSymbolId, PredicateDomain, PredicateSemanticSummary,
-        SemanticValueStore, SymbolId, SymbolOrdinal, TypeData,
+        GenericTypeParameterSymbolId, PredicateDomain, PredicateSemanticSummary, SemanticValueStore,
+        SymbolId, SymbolOrdinal, TypeData,
     };
 
     #[test]

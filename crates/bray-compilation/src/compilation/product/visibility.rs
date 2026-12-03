@@ -10,8 +10,8 @@ use bray_diagnostics::{
 };
 use bray_symbols::{
     AnySymbolId, CallableContractTypeQuery, CallableInstanceData, CallableSignatureQuery,
-    CallableSymbolId, ConstantDeclaredTypeQuery, ConstantField, ConstantProjectionKind,
-    ConstantTermData, ConstantTermId, GenericArgument, GenericArgumentTemplate,
+    CallableSymbolId, ConstantDeclaredTypeQuery, ConstantProjectionKind, ConstantTermData,
+    ConstantTermId, GenericArgument, GenericArgumentTemplate,
     GenericConstParameterDeclaredTypeQuery, GenericSubstitutionId, ImplementationInstanceId,
     InherentTypeMemberValueQuery, PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery,
     SemanticValueStore, StructFieldTypeQuery, SymbolGraph, SymbolKey, SymbolOrigin,
@@ -893,7 +893,7 @@ fn constant_term_exposes_internal(
 }
 
 fn constant_fields_expose_internal<I>(
-    fields: &[ConstantField<I, ConstantTermId>],
+    fields: &[(I, ConstantTermId)],
     pending: &mut Vec<SemanticValueDependency>,
     symbols: &SymbolGraph,
     declarations: &DeclarationTable,
@@ -902,13 +902,13 @@ where
     I: Copy + Into<AnySymbolId>,
 {
     for entry in fields {
-        let field = (*entry.field()).into();
+        let field = entry.0.into();
 
         if source_symbol_is_not_publicly_reachable(field, declarations, symbols) {
             return Some(field);
         }
 
-        pending.push(SemanticValueDependency::ConstantTerm(*entry.value()));
+        pending.push(SemanticValueDependency::ConstantTerm(entry.1));
     }
 
     None

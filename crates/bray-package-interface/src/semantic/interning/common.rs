@@ -1,10 +1,8 @@
 use std::sync::Arc;
 
-use bray_symbols::{AnyConstantDefinitionId, AnySymbolId, SemanticSymbol, SymbolKey};
+use bray_symbols::{AnySymbolId, SemanticSymbol, SymbolKey};
 
-use crate::{ InterfaceSemanticInternError, InterfaceSymbolReference,
-    InterfaceSymbolResolver,
-};
+use crate::{InterfaceSemanticInternError, InterfaceSymbolReference, InterfaceSymbolResolver};
 
 pub(super) fn resolve_symbol(
     symbols: &impl InterfaceSymbolResolver,
@@ -35,30 +33,9 @@ pub(super) fn resolve<S: SemanticSymbol>(
     S::try_from_symbol(symbol).ok_or_else(|| invalid_symbol(reference))
 }
 
-pub(super) fn resolve_constant_definition(
-    symbols: &impl InterfaceSymbolResolver,
-    reference: &InterfaceSymbolReference,
-) -> Result<AnyConstantDefinitionId, InterfaceSemanticInternError> {
-    let symbol = resolve_symbol(symbols, reference)?;
-
-    match symbol {
-        AnySymbolId::Constant(id) => Ok(id.into()),
-        AnySymbolId::TraitConstantMember(id) => Ok(id.into()),
-        AnySymbolId::TraitConstantFulfillment(id) => Ok(id.into()),
-        _ => Err(invalid_symbol(reference)),
-    }
-}
-
 pub(super) fn invalid_symbol(reference: &InterfaceSymbolReference) -> InterfaceSemanticInternError {
     // The error owns this Arc-backed reference independently of the decoded table.
     InterfaceSemanticInternError::InvalidSymbolKind(reference.clone())
-}
-
-pub(super) fn collect_ids<I: Copy, O>(
-    values: &[I],
-    resolve: impl Fn(&I) -> Option<O>,
-) -> Option<Vec<O>> {
-    values.iter().map(resolve).collect()
 }
 
 pub(super) fn lookup<I: Copy>(table: &[Option<I>], index: Option<usize>) -> Option<I> {

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use bray_base::shared_slice;
 use bray_symbols::{
-    BorrowKind, ConstantBinaryOperation, ConstantField, ConstantTermId, ConstantUnaryOperation,
+    BorrowKind, ConstantBinaryOperation, ConstantTermId, ConstantUnaryOperation,
     GenericSubstitutionId, SymbolKey, TypeId,
 };
 
@@ -247,7 +247,7 @@ pub enum CheckedTemplateOperation<
         /// The selected active variant for a union. Struct construction has no variant.
         variant: Option<Declaration>,
         /// Checked declaration-owned fields and their evaluated inputs.
-        fields: Arc<[ConstantField<Declaration, CheckedTemplateNodeId>]>,
+        fields: Arc<[(Declaration, CheckedTemplateNodeId)]>,
     },
     /// Projects a selected declaration-owned member from a value.
     Project {
@@ -495,7 +495,7 @@ impl<Term, Type, Declaration, Substitution, Implementation>
     /// Creates a field-identified product construction in evaluation order.
     pub fn construct(
         variant: Option<Declaration>,
-        fields: impl IntoIterator<Item = ConstantField<Declaration, CheckedTemplateNodeId>>,
+        fields: impl IntoIterator<Item = (Declaration, CheckedTemplateNodeId)>,
     ) -> Self {
         Self::Construct {
             variant,
@@ -654,10 +654,7 @@ impl<Term, Type, Declaration, Substitution, Implementation>
                 fields
                     .iter()
                     .map(|field| {
-                        Ok(ConstantField::new(
-                            declaration(field.field())?,
-                            *field.value(),
-                        ))
+                        Ok((declaration(&field.0)?, field.1))
                     })
                     .collect::<Result<Vec<_>, E>>()?,
             ),
@@ -755,7 +752,7 @@ impl<Term, Type, Declaration, Substitution, Implementation>
             Self::Construct { fields, .. } => {
                 for field in Arc::make_mut(fields) {
                     // The applied graph owns new operand identities while sharing stable declarations.
-                    *field = ConstantField::new(field.field().clone(), map(*field.value()));
+                    *field = (field.0.clone(), map(field.1));
                 }
             }
             Self::ArrayTransform {
@@ -875,7 +872,7 @@ impl<Term, Type, Declaration, Substitution, Implementation>
             }
             Self::Construct { fields, .. } => {
                 for field in fields.iter() {
-                    visit(*field.value())?;
+                    visit(field.1)?;
                 }
             }
             Self::ArrayTransform {

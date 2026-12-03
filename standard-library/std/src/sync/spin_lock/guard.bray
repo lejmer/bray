@@ -4,7 +4,6 @@ using core.atomic;
 using core.memory;
 using std.memory;
 using internal std.sync.spin_lock;
-using internal std.sync.tickets;
 
 struct SpinLockGuard<T>
 {
@@ -34,7 +33,8 @@ struct SpinLockGuard<T>
         authorize(pointer);
 
         let state = trusted std.memory.borrow_from<std.sync.spin_lock.State<T>, SpinLock<T>>(self.lock, pointer);
-        _ = core.atomic.fetch_add<u32, 3>(&state.tickets, std.sync.tickets.CAPACITY);
+
+        core.atomic.store<u32, 2>(&state.locked, 0);
     }
 
     internal trusted func pointer() -> DataPointer<T>

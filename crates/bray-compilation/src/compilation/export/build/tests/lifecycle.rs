@@ -1054,7 +1054,7 @@ fn collect_integer_constants(
         ),
         ConstantValueKind::Product(fields) => {
             for field in fields.iter() {
-                collect_integer_constants(compilation, *field.value(), integers);
+                collect_integer_constants(compilation, field.1, integers);
             }
         }
         kind => panic!("aggregate fixture must contain products and integers, found {kind:?}"),

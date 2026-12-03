@@ -1,11 +1,9 @@
 use bray_symbols_derive::SemanticValue;
 
 use crate::{
-    AnySymbolId, CallableSymbolId, ImplementationSymbolId, PredicateDefinitionSymbolId, SemanticIds,
-    SymbolIds, TraitSymbolId,
+    AnySymbolId, CallableSymbolId, ImplementationSymbolId, PredicateDefinitionSymbolId,
+    SemanticIds, SymbolIds, TraitSymbolId,
 };
-
-use super::GenericSubstitutionId;
 
 /// A validated symbol definition that can produce a callable value.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -93,18 +91,15 @@ impl<I: SemanticIds> CallableInstanceData<I> {
 }
 
 /// The immutable structural key for one substituted predicate definition.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct PredicateInstanceData {
-    definition: PredicateDefinitionSymbolId,
-    substitution: GenericSubstitutionId,
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct PredicateInstanceData<I: SemanticIds = SymbolIds> {
+    definition: I::Symbol<PredicateDefinitionSymbolId>,
+    substitution: I::Substitution,
 }
 
-impl PredicateInstanceData {
+impl<I: SemanticIds> PredicateInstanceData<I> {
     /// Creates one predicate instance from its definition and ordered substitution.
-    pub const fn new(
-        definition: PredicateDefinitionSymbolId,
-        substitution: GenericSubstitutionId,
-    ) -> Self {
+    pub const fn new(definition: I::Symbol<PredicateDefinitionSymbolId>, substitution: I::Substitution) -> Self {
         Self {
             definition,
             substitution,
@@ -112,12 +107,12 @@ impl PredicateInstanceData {
     }
 
     /// Returns the exact predicate definition.
-    pub const fn definition(self) -> PredicateDefinitionSymbolId {
-        self.definition
+    pub fn definition(&self) -> I::Symbol<PredicateDefinitionSymbolId> {
+        self.definition.clone()
     }
 
     /// Returns the ordered generic substitution.
-    pub const fn substitution(self) -> GenericSubstitutionId {
+    pub const fn substitution(&self) -> I::Substitution {
         self.substitution
     }
 }

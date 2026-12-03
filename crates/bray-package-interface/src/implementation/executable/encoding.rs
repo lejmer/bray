@@ -22,8 +22,8 @@ use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableInstanceData, CallableInstanceId, CallablePhaseBehaviors, ConstantTermId,
     ConstantValueId, DependencyContractTemplateId, GenericSubstitutionId, ImplementationInstanceId,
-    ImplementationRequirementKey, SemanticSymbol, SemanticValue, SemanticVisitor, StaticReferenceId,
-    StaticReferenceSelection, SymbolIds, TraitApplicationId, TypeId,
+    ImplementationRequirementKey, SemanticSymbol, SemanticValue, SemanticVisitor,
+    StaticReferenceId, StaticReferenceSelection, SymbolIds, TraitApplicationId, TypeId,
 };
 
 use crate::semantic::write_symbol_reference;
@@ -347,6 +347,10 @@ impl<C: ExecutableTemplateEncodeContext> SemanticVisitor<SymbolIds> for Encoder<
 
     fn ty(&mut self, id: &TypeId) -> Result<(), Self::Error> {
         self.ty(*id)
+    }
+
+    fn constant_value(&mut self, id: &ConstantValueId) -> Result<(), Self::Error> {
+        self.constant_value(*id)
     }
 
     fn constant_term(&mut self, id: &ConstantTermId) -> Result<(), Self::Error> {

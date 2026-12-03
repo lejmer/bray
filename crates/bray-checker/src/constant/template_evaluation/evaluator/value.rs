@@ -10,7 +10,7 @@ use crate::constant::operator::{binary_operator, unary_operator};
 use crate::representation::type_representation_for_context;
 use bray_bound_tree::{CheckedTemplateInputKind, CheckedTemplateNodeId, CheckedTemplateOperation};
 use bray_symbols::{
-    AnySymbolId, ConstantBinaryOperation, ConstantField, ConstantUnaryOperation, ConstantValueId,
+    AnySymbolId, ConstantBinaryOperation, ConstantUnaryOperation, ConstantValueId,
     ConstantValueKind, GenericArgument, GenericParameterSymbolId, TypeId,
 };
 
@@ -140,19 +140,19 @@ where
 
     pub(super) fn evaluate_fields<F>(
         &mut self,
-        fields: &[ConstantField<bray_symbols::SymbolKey, CheckedTemplateNodeId>],
+        fields: &[(bray_symbols::SymbolKey, CheckedTemplateNodeId)],
         field_id: impl Fn(AnySymbolId) -> Option<F>,
-    ) -> Result<Vec<ConstantField<F, ConstantValueId>>, TemplateEvaluationFailure> {
+    ) -> Result<Vec<(F, ConstantValueId)>, TemplateEvaluationFailure> {
         let mut values = Vec::with_capacity(fields.len());
 
         for field in fields {
             let id = self
                 .resolver
-                .symbol(field.field())
+                .symbol(&field.0)
                 .and_then(&field_id)
                 .expect("checked constructor retains its field category");
 
-            values.push(ConstantField::new(id, self.evaluate_node(*field.value())?));
+            values.push((id, self.evaluate_node(field.1)?));
         }
 
         self.budget
@@ -546,13 +546,13 @@ where
         let value = match (subject.kind(), member) {
             (ConstantValueKind::Product(fields), AnySymbolId::StructField(field)) => fields
                 .iter()
-                .find(|entry| *entry.field() == field)
-                .map(|entry| *entry.value()),
+                .find(|entry| entry.0 == field)
+                .map(|entry| entry.1),
             (ConstantValueKind::Union { fields, .. }, AnySymbolId::UnionPayloadField(field)) => {
                 fields
                     .iter()
-                    .find(|entry| *entry.field() == field)
-                    .map(|entry| *entry.value())
+                    .find(|entry| entry.0 == field)
+                    .map(|entry| entry.1)
             }
             _ => None,
         }.unwrap_or_else(|| panic!("evaluate_projection requires constant projection field, subject: {subject:?}, ty: {ty:?}"));
@@ -585,7 +585,7 @@ where
     pub(super) fn evaluate_construction(
         &mut self,
         variant: Option<&bray_symbols::SymbolKey>,
-        fields: &[ConstantField<bray_symbols::SymbolKey, CheckedTemplateNodeId>],
+        fields: &[(bray_symbols::SymbolKey, CheckedTemplateNodeId)],
         ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
         let kind = match variant {

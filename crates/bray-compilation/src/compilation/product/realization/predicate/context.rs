@@ -137,7 +137,7 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             return Ok(MirOperand::Constant { value, ty });
         }
 
-        let definition = crate::compilation::constant::constant_definition_id(symbol)
+        let definition = bray_symbols::AnyConstantDefinitionId::try_from_any(symbol)
             .expect("checked predicate declaration is a constant");
 
         let substitution = crate::compilation::substitution::substitution_for_owner(
