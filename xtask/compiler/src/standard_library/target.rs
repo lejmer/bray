@@ -36,11 +36,15 @@ pub(super) fn try_for_each_native_target_compilation(
             })
         });
 
-        checks.into_iter().try_for_each(|check| {
+        // Join every thread, even after a failure. A process that exits while a thread that used LLVM is still exiting
+        // can hang on Windows.
+        let results = checks.map(|check| {
             check
                 .join()
                 .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-        })
+        });
+
+        results.into_iter().collect()
     })
 }
 
