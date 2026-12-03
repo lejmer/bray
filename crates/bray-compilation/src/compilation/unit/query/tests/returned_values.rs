@@ -1287,3 +1287,115 @@ fn optional_reference_origins_compose_with_fallible_wrappers_and_moves() {
         "{input:#?}"
     );
 }
+
+fn returned_contract(compilation: &crate::Compilation, name: &str) -> bray_symbols::DependencyContractTemplateData {
+    let callable = crate::test_support::source_function(compilation, name);
+
+    let context = compilation
+        .binding_context(&compilation.state.cancellation)
+        .expect("fixture compilation must provide a binding context");
+
+    let result = bray_binder::SymbolQueryProvider::resolve_symbol_query(
+        &context,
+        bray_symbols::SymbolQueryRequest::<bray_symbols::CallableResultDependenciesQuery>::new(callable.into()),
+    )
+    .expect("fixture callable must have a dependency contract");
+
+    assert!(!result.diagnostics().has_errors(), "{:?}", result.diagnostics());
+
+    compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store")
+        .dependency_contract_template_data(*result.value())
+        .clone()
+}
+
+/// No implementation selects the built-in operators of `u32`. The concrete caller must still
+/// resolve them instead of passing the equations of the generic callee on to its own callers.
+#[test]
+fn concrete_callers_resolve_built_in_operations_of_generic_callees() {
+    let compilation = compilation(
+        r#"
+            module app;
+
+            func raise<T>(pos value: T, pos step: T, pos limit: T) -> T
+                with(
+                    T: Add<T>,
+                    T(Add<T>).Output == T,
+                    T: Comparable<T>,
+                    T: Copyable,
+                )
+            {
+                let mut current: T = value;
+
+                while current < limit
+                {
+                    current = current + step;
+                }
+
+                return current;
+            }
+
+            func caller(pos value: u32) -> u32
+            {
+                return raise<u32>(value, 2, 10);
+            }
+        "#,
+    );
+
+    let pending = |name| {
+        let contract = returned_contract(&compilation, name);
+
+        [bray_symbols::DependencyCallOutput::Value, bray_symbols::DependencyCallOutput::AbnormalReport].into_iter()
+            .flat_map(|output| contract.output_requirements(output).to_vec())
+            .any(|requirement| matches!(
+                requirement,
+                bray_symbols::DependencyRequirement::ResultCall { requirement: Some(_), .. }
+                    | bray_symbols::DependencyRequirement::FixedPoint { .. }
+            ))
+    };
+
+    assert!(pending("raise"));
+    assert!(!pending("caller"));
+}
+
+/// A built-in conversion passes its operand through, so the converted value keeps its borrow.
+#[test]
+fn built_in_conversions_in_generic_callees_keep_operand_borrows() {
+    let application = compilation(
+        r#"
+            module app;
+
+            struct Cell
+            {
+                mut value: u32;
+            }
+
+            func convert<Source, Target>(pos value: Source) -> Target
+                with(Source: ConvertTo<Target>)
+            {
+                return value as Target;
+            }
+
+            func read(pos cell: &Cell) -> u32
+            {
+                return cell.value;
+            }
+
+            func caller() -> u32
+            {
+                let mut cell: Cell = { value = 1 };
+                let held = convert<(&Cell, u8), (&Cell, u16)>((&cell, 2));
+
+                cell.value = 2;
+
+                return read(held.0);
+            }
+        "#,
+    );
+
+    let diagnostics = application.check_diagnostics();
+    let kinds = diagnostics.iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>();
+
+    assert_eq!(kinds, [DiagnosticKind::CheckingConflictingBorrow], "{diagnostics:#?}");
+}

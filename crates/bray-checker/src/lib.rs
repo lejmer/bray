@@ -108,7 +108,7 @@ pub use selection::{
     SelectionCandidateKey, SelectionCandidateSignature, SelectionFailure,
     SelectionFailureCandidate, SelectionInaccessibility, built_in_conversion_plan,
     built_in_conversion_plan_for_context, built_in_operation_result_type,
-    built_in_operator_supported, built_in_trait_constraint_outcome,
+    built_in_operator_supported, built_in_trait_operation,
     callable_contract_conversion_is_valid, compiler_known_operation_role,
     composite_conversion_children,
 };

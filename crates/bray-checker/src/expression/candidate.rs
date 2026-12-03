@@ -510,10 +510,7 @@ where
             continue;
         }
 
-        let built_in =
-            crate::built_in_trait_constraint_outcome(request.context(), subject, application);
-
-        if built_in == Some(ProofOutcome::Proven) {
+        if crate::built_in_trait_operation(request.context(), subject, application).is_some() {
             continue;
         }
 
@@ -1700,9 +1697,7 @@ where
 
         diagnostics.extend(normalizer.take_diagnostics());
 
-        if crate::built_in_trait_constraint_outcome(request.context(), subject, application)
-            == Some(ProofOutcome::Proven)
-        {
+        if crate::built_in_trait_operation(request.context(), subject, application).is_some() {
             continue;
         }
 

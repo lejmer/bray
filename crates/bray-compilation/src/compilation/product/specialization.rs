@@ -17,7 +17,7 @@ use bray_symbols::{
     ConstantValueKind, ExactSymbolId, GenericArgument, GenericConstraintsQuery, GenericOwnerId,
     GenericSubstitutionData, GenericSubstitutionId, ImplementationInstanceData,
     ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection,
-    ImplementationSymbolId, NamedTypeSymbolId, ProofOutcome, StaticInstanceKey,
+    ImplementationSymbolId, NamedTypeSymbolId, StaticInstanceKey,
     StaticReferenceSelection, StructSymbolId, SymbolQueryRequest, TargetSizedIntegerType,
     TraitCallableMemberSymbolId,
 };
@@ -824,15 +824,10 @@ impl Compilation {
 
             let context = super::super::checker::CompilationCheckerContext::new(binding_context);
 
-            let outcome =
-                bray_checker::built_in_trait_constraint_outcome(&context, subject, application);
-
-            if outcome != Some(ProofOutcome::Proven) {
-                panic!(
-                    "product BuiltInProofMismatch construction failed: requirement={:?}, actual={:?}",
-                    requirement, outcome
-                );
-            }
+            assert!(
+                bray_checker::built_in_trait_operation(&context, subject, application).is_some(),
+                "an intrinsic call without an implementation must be a built-in operation: {requirement:?}"
+            );
 
             let intrinsic = match intrinsic {
                 bray_ir::MirCallIntrinsic::Unary(operator) => IntrinsicCall::Unary(operator),
@@ -1167,8 +1162,7 @@ impl Compilation {
 
             let application_data = values.trait_application_data(application);
 
-            if bray_checker::built_in_trait_constraint_outcome(&context, subject, application)
-                == Some(ProofOutcome::Proven)
+            if bray_checker::built_in_trait_operation(&context, subject, application).is_some()
                 || self.is_copyable_trait(application_data.definition())?
             {
                 continue;
