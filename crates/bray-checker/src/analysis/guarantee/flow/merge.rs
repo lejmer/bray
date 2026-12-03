@@ -387,6 +387,11 @@ fn join_observations<'a>(
     }
 
     if joins {
+        if matches!(join, ExecutionJoin::LoopHeader(_)) {
+            forget_replaced_values(target, &joined_values, &mut left);
+            forget_replaced_values(incoming, &joined_values, &mut right);
+        }
+
         if join.explicit_result().is_some() {
             // Stable current observations keep their identities across result publication.
             for value in stable_values {
@@ -1149,6 +1154,47 @@ fn reached_data_replacements(
     for field in projections {
         reached_data_replacements(&source.clone().project(field), &joined.clone().project(field),
             stable_values, values, budget);
+    }
+}
+
+/// A loop header reuses its joined names in every iteration. A predecessor that now holds another value
+/// can still have facts about the earlier value with that name, which must not apply to the new one.
+fn forget_replaced_values(
+    state: &ExecutionState,
+    joined_values: &BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
+    values: &mut BTreeMap<ExecutionCondition, ExecutionCondition>,
+) {
+    for (place, joined) in joined_values {
+        if let Some(value) = place.value_in(&state.current)
+            && resolved_availability(state, place) != ValueAvailability::Absent
+        {
+            forget_replaced_data(&value, joined, values);
+        }
+    }
+}
+
+fn forget_replaced_data(
+    source: &ExecutionCondition,
+    joined: &ExecutionCondition,
+    values: &mut BTreeMap<ExecutionCondition, ExecutionCondition>,
+) {
+    let source = source.computed_value();
+    let joined = joined.computed_value();
+
+    if source == joined { return; }
+
+    let mut projections = source.component_projections();
+
+    projections.extend(joined.component_projections());
+
+    if projections.is_empty() {
+        if joined.roots() != 0 { values.entry(joined.clone()).or_insert_with(ExecutionCondition::unknown); }
+
+        return;
+    }
+
+    for field in projections {
+        forget_replaced_data(&source.clone().project(field), &joined.clone().project(field), values);
     }
 }
 

@@ -1553,6 +1553,49 @@ mod tests {
     }
 
     #[test]
+    fn loops_forget_the_facts_of_replaced_values() {
+        // The `continue` gives the loop two ways back to its start. Only the first one keeps the requirement.
+        for body in [
+            "let mut value: u32 = 0;
+             while value < 2 { if value == 0 { value = 1; continue; } value = 2; }
+             accept(value < 2);",
+            "let mut pair: Pair = { left = 0, right = 0 };
+             while pair.left < 2 { if pair.left == 0 { pair.left = 1; continue; } pair.left = 2; }
+             accept(pair.left < 2);",
+            "let mut valid: bool = true;
+             let mut index: u32 = 0;
+             while index < 9 { index += 1; if valid { if index < 4 { valid = known; continue; } valid = false; } }
+             accept(valid);",
+        ] {
+            let source = format!(r#"
+                module app;
+
+                struct Pair {{ mut left: u32; mut right: u32; }}
+
+                func accept(pos value: bool)
+                    requires(value)
+                    executes(pure, total)
+                {{
+                }}
+
+                func run(known: bool)
+                    requires(known)
+                    executes(pure, total)
+                {{
+                    {body}
+                }}
+            "#);
+
+            let application = compilation(&source);
+            let diagnostics = application.check_diagnostics();
+
+            assert!(diagnostics.iter().any(|diagnostic| {
+                diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven
+            }), "{body}: {diagnostics:#?}");
+        }
+    }
+
+    #[test]
     fn produced_copyable_components_transfer_witnesses_without_permitting_stored_copies() {
         use bray_diagnostics::DiagnosticKind;
 
