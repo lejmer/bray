@@ -255,6 +255,7 @@ fn operation_runtime_references(
         MirOperationKind::Async(
             MirAsyncOperation::BroadcastInactiveFrame { runtime, .. }
             | MirAsyncOperation::ResolveInactiveFrame { runtime, .. }
+            | MirAsyncOperation::QuiesceInactiveFrame { runtime, .. }
             | MirAsyncOperation::DestroyInactiveFrame { runtime, .. },
         ) => [
             Some(*runtime),

@@ -612,6 +612,11 @@ impl StructuralValueEncoder<'_, '_> {
                 self.tag(6);
                 self.ty(*ty)?;
             }
+            DependencyRequirement::SynchronousInputCleanup { subject, ty } => {
+                self.tag(10);
+                self.dependency_subject(subject)?;
+                self.ty(*ty)?;
+            }
             DependencyRequirement::FinalizerBodyCleanup(ty) => {
                 self.tag(7);
                 self.ty(*ty)?;

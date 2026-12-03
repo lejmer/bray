@@ -103,6 +103,7 @@ impl NativeActivationOperation {
             Self::Resolve(exit) => {
                 exit != NativeFrameExit::RETAINED_DESTRUCTION
                     && exit != NativeFrameExit::SYNCHRONOUS_DISPOSAL
+                    && exit != NativeFrameExit::SYNCHRONOUS_QUIESCENCE
             }
             Self::Broadcast | Self::Move(_) | Self::Destroy => false,
         }

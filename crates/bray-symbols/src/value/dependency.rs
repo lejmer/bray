@@ -286,6 +286,14 @@ impl GuardedDependencyRequirement {
 pub enum DependencyRequirement {
     /// The type's remaining cleanup must execute synchronously.
     SynchronousCleanup(super::TypeId),
+    /// The value supplied at one formal input must end synchronously. A call checks its actual
+    /// value, such as an inactive future's captures. Without one, it requires `SynchronousCleanup(ty)`.
+    SynchronousInputCleanup {
+        /// Formal input carrying the value.
+        subject: DependencySubject,
+        /// The value's type.
+        ty: super::TypeId,
+    },
     /// A pending finalizer body must satisfy its synchronous callee obligations.
     FinalizerBodyCleanup(super::TypeId),
     /// Report dependencies retained only for capture types with cleanup work.
@@ -392,6 +400,14 @@ impl DependencyCallInput {
 }
 
 impl DependencyRequirement {
+    /// Drops an input subject where no actual value is available, keeping its type obligation.
+    pub fn without_input(self) -> Self {
+        match self {
+            Self::SynchronousInputCleanup { ty, .. } => Self::SynchronousCleanup(ty),
+            requirement => requirement,
+        }
+    }
+
     /// Retains report dependencies until specialization can discharge trivial captures.
     pub fn cleanup_dependencies(
         ty: super::TypeId,

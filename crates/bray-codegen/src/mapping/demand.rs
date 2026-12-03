@@ -352,6 +352,7 @@ fn collect_async_values(operation: &MirAsyncOperation, demands: &mut ConstantDem
         | MirAsyncOperation::ObserveCurrentRunCancellation { .. } => {}
         MirAsyncOperation::BroadcastInactiveFrame { frame, .. }
         | MirAsyncOperation::ResolveInactiveFrame { frame, .. }
+        | MirAsyncOperation::QuiesceInactiveFrame { frame, .. }
         | MirAsyncOperation::DestroyInactiveFrame { frame, .. } => {
             collect_operand_value(frame, demands);
         }

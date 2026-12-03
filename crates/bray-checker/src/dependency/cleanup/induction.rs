@@ -308,7 +308,13 @@ where
         bray_bound_tree::LifecycleCallable,
     ) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
 {
-    let mut pending = requirements.to_vec();
+    // Cleanup proofs have no actual inputs, so input subjects keep only their types.
+    let mut pending = requirements
+        .iter()
+        .cloned()
+        .map(DependencyRequirement::without_input)
+        .collect::<Vec<_>>();
+
     let mut seen = BTreeSet::new();
     let mut calls = Vec::new();
 

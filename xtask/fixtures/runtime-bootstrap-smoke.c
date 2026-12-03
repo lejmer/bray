@@ -1028,6 +1028,10 @@ static int check_primitive_attachment(void)
 }
 
 enum { concurrent_threads = 8 };
+
+// Mirrors bray.runtime.bootstrap.activation.callback.EXIT_COUNT.
+enum { activation_exit_count = 8 };
+
 static atomic_uint concurrent_ready;
 static atomic_bool concurrent_release;
 
@@ -1640,7 +1644,7 @@ static int check_activation_dispatch(ActivationHeader* header, ActivationCallbac
             callback,
             activation_ready,
             3,
-            7,
+            activation_exit_count,
             &untouched,
             &untouched_records,
             &incidents
@@ -1853,7 +1857,7 @@ static int check_activation_snapshot(ActivationHeader* header)
 
     if (
         bray_runtime_activation_snapshot(header, 0, 6, 0, &execution) != 3 ||
-        bray_runtime_activation_snapshot(header, 0, 3, 7, &execution) != 3 ||
+        bray_runtime_activation_snapshot(header, 0, 3, activation_exit_count, &execution) != 3 ||
         memcmp(&unmodified, &execution, sizeof(execution)) != 0 ||
         activation_queries != queries
     )

@@ -568,6 +568,15 @@ pub enum MirAsyncOperation {
         /// Selected synchronous lifecycle ABI role.
         runtime: MirRuntimeReference,
     },
+    /// Quiesce an inactive future admitted at a synchronous cleanup boundary.
+    /// Its concrete captures must finish quiescence without suspension. The frame
+    /// stays owned and retained until its later destruction.
+    QuiesceInactiveFrame {
+        /// Retained inactive owner whose captures become quiescent.
+        frame: MirOperand,
+        /// Selected synchronous lifecycle ABI role.
+        runtime: MirRuntimeReference,
+    },
     /// Destroy quiescent captures and release their inactive computation's storage.
     DestroyInactiveFrame {
         /// Quiescent owner consumed exactly once.

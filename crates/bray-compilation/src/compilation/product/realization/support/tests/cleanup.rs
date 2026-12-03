@@ -950,6 +950,60 @@ fn incident_quiescence_does_not_select_declared_graceful_or_destructive_calls() 
 }
 
 #[test]
+fn synchronous_incident_quiescence_retains_the_inactive_future() {
+    // A synchronous panic cleanup quiesces a finalizer error that owns an inactive future.
+    // The helper has no frame to suspend, so the runtime quiesces the retained captures.
+    let compilation = compilation("module app; func main() {}");
+    let target = codegen_target(&compilation);
+
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
+
+    let unit = compilation
+        .codegen_representation_type(RepresentationRole::Unit)
+        .expect("fixture type must have a code-generation representation");
+
+    let future = compilation
+        .available_compiler_known_symbols()
+        .unary_representation_type(values, RepresentationRole::Future, unit)
+        .expect("fixture unary representation must resolve")
+        .expect("successful fixture query must contain its expected result");
+
+    let generated =
+        generated_lifecycle(&compilation, &target, MirHelperReference::Quiesce(future), 95);
+
+    let quiescence = generated
+        .operations()
+        .iter()
+        .filter_map(|operation| match operation.kind() {
+            MirOperationKind::Async(bray_ir::MirAsyncOperation::QuiesceInactiveFrame {
+                frame,
+                runtime,
+            }) => Some((frame, runtime)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    let [(frame, runtime)] = quiescence.as_slice() else {
+        panic!("one synchronous quiescence: {:?}", generated.operations());
+    };
+
+    assert!(
+        matches!(frame, bray_ir::MirOperand::Copy(_)),
+        "quiescence retains the future for its later destruction"
+    );
+
+    assert_eq!(
+        runtime.role(),
+        bray_runtime_interface::RuntimeAbiRole::InactiveFrameQuiescence
+    );
+
+    assert!(generated.frame_descriptor().is_none());
+    assert!(generated.is_valid());
+}
+
+#[test]
 fn incident_quiescence_keeps_erased_capture_work_nontrivial() {
     let compilation = compilation("module app; func main() {}");
 

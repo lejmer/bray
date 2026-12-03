@@ -10,7 +10,8 @@ using internal bray.runtime.bootstrap.activation;
 // The compiler-bound caller owns the exact inactive token and its disjoint empty
 // outcome slot. Its provider and captured dependencies remain live through return.
 // Destroy consumes a quiescent owner. Dispose resolves synchronously admitted
-// captures after broadcast. Broadcast retains the complete owner.
+// captures after broadcast. Quiesce retains a broadcast owner for destruction.
+// Broadcast retains the complete owner.
 trusted internal predicate entry(
     token: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
     outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
@@ -101,7 +102,7 @@ trusted internal func resolve(
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         trusted destination(output = outcome),
-        cleanup_exit == 0 || cleanup_exit == 6 || cleanup_exit == 5,
+        cleanup_exit == 0 || cleanup_exit == 7 || cleanup_exit == 6 || cleanup_exit == 5,
     )
     ensures(
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report),
@@ -115,7 +116,8 @@ trusted internal func resolve(
     if header.parent != 0 || header.child != 0 || cleanup_exit == 5 && header.phase !=
         bray.runtime.bootstrap.activation.RETAINED || cleanup_exit == 0 && header.phase !=
         bray.runtime.bootstrap.activation.INACTIVE && header.phase != bray.runtime.bootstrap.activation.RETAINED ||
-        cleanup_exit == 6 && (header.phase != bray.runtime.bootstrap.activation.INACTIVE || header.broadcasted == 0)
+        (cleanup_exit == 7 || cleanup_exit == 6) && (header.phase != bray.runtime.bootstrap.activation.INACTIVE ||
+        header.broadcasted == 0)
     {
         trusted core.target.abort();
     }
@@ -151,6 +153,31 @@ trusted internal func resolve(
     }
 
     let report = trusted bray.runtime.bootstrap.activation.execution.take_report(&mut progress);
+
+    // Quiescence never enters the body and keeps the owner's storage for its
+    // later destruction. Only the retained phase admits that destruction.
+    if cleanup_exit == 7
+    {
+        let resident = trusted bray.runtime.bootstrap.activation.execution.access(&mut cursor);
+
+        resident.phase = bray.runtime.bootstrap.activation.RETAINED;
+
+        let state: u32 = if progress.kind == 3
+        {
+            yield 2;
+        }
+        else
+        {
+            yield 0;
+        };
+
+        return
+        {
+            state = state,
+            payload = 0,
+            report = report
+        };
+    }
 
     if cleanup_exit == 0
     {
@@ -236,7 +263,7 @@ trusted internal func execute(
         trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Ready>(pointer = ready),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
-        cleanup_exit == 0 || cleanup_exit == 6 || cleanup_exit == 5,
+        cleanup_exit == 0 || cleanup_exit == 7 || cleanup_exit == 6 || cleanup_exit == 5,
     )
     uses(layout_reinterpret, raw_memory, unchecked_init)
 {
@@ -320,4 +347,28 @@ trusted internal func dispose(
     )
 {
     trusted execute(pointer, callback, ready, outcome, 6);
+}
+
+@abi(c)
+trusted internal func quiesce(
+    pos pointer: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
+    pos callback: FunctionPointer<bray.runtime.bootstrap.activation.callback.Invoke>,
+    pos ready: FunctionPointer<bray.runtime.bootstrap.activation.callback.Ready>,
+    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
+)
+    requires(
+        trusted entry(token = pointer, outcome = outcome),
+        trusted bray.runtime.bootstrap.activation.producer_slot(pointer = pointer),
+        trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer, count = 1),
+        trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
+        trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
+        trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Invoke>(
+            pointer = callback
+        ),
+        trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Ready>(pointer = ready),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.pool.protocol_access(),
+    )
+{
+    trusted execute(pointer, callback, ready, outcome, 7);
 }

@@ -1,0 +1,89 @@
+module sync_input_future_cleanup;
+
+using core.atomic;
+
+static BODIES: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static CAPTURES: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+struct Capture
+{
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 0>(&CAPTURES, value = 1);
+    }
+}
+
+async func empty()
+{
+    _ = core.atomic.fetch_add<usize, 0>(&BODIES, value = 1);
+}
+
+async func holding(pos capture: Capture)
+{
+    _ = core.atomic.fetch_add<usize, 0>(&BODIES, value = 1);
+}
+
+func drop_concrete(pos value: Future<unit>) {}
+
+func drop_generic<T>(pos value: T) {}
+
+// The caller checks the forwarded future, since this body cannot see its captures.
+func forward(pos value: Future<unit>)
+{
+    drop_concrete(value);
+}
+
+async func pass(pos value: Future<unit>)
+{
+    drop_generic<Future<unit>>(value);
+}
+
+func verify()
+{
+    drop_concrete(empty());
+    drop_generic<Future<unit>>(empty());
+
+    drop_concrete(
+        holding(
+            Capture
+            {
+            }
+        )
+    );
+
+    drop_generic<Future<unit>>(
+        holding(
+            Capture
+            {
+            }
+        )
+    );
+
+    forward(
+        holding(
+            Capture
+            {
+            }
+        )
+    );
+
+    assert(core.atomic.load<usize, 1>(&BODIES) == 0, "a synchronously ended future executed its body");
+    assert(core.atomic.load<usize, 1>(&CAPTURES) == 3, "synchronously ended captures were not destroyed once");
+}
+
+async func main()
+{
+    verify();
+
+    await pass(
+        holding(
+            Capture
+            {
+            }
+        )
+    );
+
+    assert(core.atomic.load<usize, 1>(&BODIES) == 0, "a forwarded future executed its body");
+    assert(core.atomic.load<usize, 1>(&CAPTURES) == 4, "forwarded captures were not destroyed once");
+}

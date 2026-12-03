@@ -151,6 +151,31 @@ pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
         let mut template = DependencyContractTemplateData::new(requirements.iter().cloned())
             .with_possible_effects(bray_symbols::DependencyStorageEffect::capture_free_call());
 
+        // A synchronous callable value may end any future it takes, including one nested in a
+        // struct, tuple or nullable input, or a type parameter that a caller instantiates with a
+        // future. Its type cannot name the futures that need asynchronous cleanup, so each call
+        // checks the parts it passes that can be futures.
+        if call.phase_behaviors().deferred_execution().is_none()
+            && let bray_symbols::TypeData::Callable(callable) = store.type_data(call.callable_type())
+        {
+            let mut cleanup = Vec::new();
+
+            for (ordinal, parameter) in callable.parameters().iter().enumerate() {
+                let root = DependencySubjectRoot::Parameter(SymbolOrdinal::new(
+                    u32::try_from(ordinal).expect("callable parameter ordinals fit in u32"),
+                ));
+
+                checked_parts(request, parameter.ty(), &mut Vec::new(), &mut |projections, ty| {
+                    cleanup.push(DependencyRequirement::SynchronousInputCleanup {
+                        subject: DependencySubject::new(root, projections.iter().copied()),
+                        ty,
+                    });
+                })?;
+            }
+
+            template = template.with_synchronous_cleanup(cleanup);
+        }
+
         if call.invocation() == bray_symbols::CallableInvocation::Bray {
             template = template.with_abnormal_reports(requirements.iter().cloned());
 
@@ -213,6 +238,104 @@ pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
     Ok(template)
 }
 
+/// Visits each part of an input that a call can check against its actual value: the input
+/// itself when it can be a future, or such a part nested inline in struct fields, tuple
+/// elements and nullable payloads.
+fn checked_parts<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    ty: bray_symbols::TypeId,
+    path: &mut Vec<(bray_symbols::DependencyProjection, bray_symbols::TypeId)>,
+    visit: &mut impl FnMut(&[bray_symbols::DependencyProjection], bray_symbols::TypeId),
+) -> Result<(), CheckerQueryError<C::UpstreamError>> {
+    if super::call_checks_input(request, ty) {
+        visit(&path.iter().map(|(projection, _)| *projection).collect::<Vec<_>>(), ty);
+
+        return Ok(());
+    }
+
+    for (projection, part) in inline_parts(request, ty)? {
+        // A part that repeats an enclosing type is not stored inline.
+        if part == ty || path.iter().any(|(_, enclosing)| *enclosing == part) {
+            continue;
+        }
+
+        path.push((projection, part));
+        checked_parts(request, part, path, visit)?;
+        path.pop();
+    }
+
+    Ok(())
+}
+
+/// Whether a call through a callable value checks this part of an input of the given type.
+pub(crate) fn call_checks_part<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    mut ty: bray_symbols::TypeId,
+    projections: &[bray_symbols::DependencyProjection],
+) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
+    let mut enclosing = vec![ty];
+
+    for projection in projections {
+        if super::call_checks_input(request, ty) {
+            return Ok(false);
+        }
+
+        let Some((_, part)) = inline_parts(request, ty)?.into_iter().find(|(candidate, _)| candidate == projection) else {
+            return Ok(false);
+        };
+
+        if enclosing.contains(&part) {
+            return Ok(false);
+        }
+
+        enclosing.push(part);
+        ty = part;
+    }
+
+    Ok(super::call_checks_input(request, ty))
+}
+
+/// The parts stored inline in a value of an ordinary struct, tuple or nullable type. A
+/// compiler-known type keeps its own storage and exposes no parts here.
+fn inline_parts<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    ty: bray_symbols::TypeId,
+) -> Result<Vec<(bray_symbols::DependencyProjection, bray_symbols::TypeId)>, CheckerQueryError<C::UpstreamError>> {
+    use bray_symbols::{DependencyProjection, TypeData};
+
+    if crate::representation::type_representation(request, ty).is_some() {
+        return Ok(Vec::new());
+    }
+
+    Ok(match request.semantic_values().type_data(ty) {
+        TypeData::Nullable(target) => vec![(DependencyProjection::NullableValue, *target)],
+        TypeData::Tuple(elements) => elements.iter().enumerate().map(|(index, element)| (
+            DependencyProjection::TupleElement(SymbolOrdinal::new(
+                u32::try_from(index).expect("tuple element ordinals fit in u32"),
+            )),
+            *element,
+        )).collect(),
+        TypeData::Named { definition: bray_symbols::NamedTypeSymbolId::Struct(structure), .. } => {
+            let Some(structure) = request.structure(*structure)? else {
+                return Ok(Vec::new());
+            };
+
+            let mut parts = Vec::new();
+
+            for field in structure.fields() {
+                let projection = DependencyProjection::ProductField(*field);
+
+                if let Some(field) = crate::storage::projected_value_type(request, ty, projection)?.into_parts().0 {
+                    parts.push((projection, field));
+                }
+            }
+
+            parts
+        }
+        _ => Vec::new(),
+    })
+}
+
 /// Projects normal body dependencies onto the immediate value produced by invocation.
 /// An inactive future retains all inputs until execution or disposal, independently of its result.
 pub(crate) fn invocation_result_template(
@@ -260,8 +383,12 @@ pub(crate) fn resolved_result_template<C: CheckerRequestContext + ?Sized>(
 
     let data = store.dependency_contract_template_data(template);
 
-    let cleanup_call =
-        instance.filter(|_| !data.synchronous_cleanup().is_empty() || requirement.is_some());
+    // A callee whose only cleanup is its inputs needs no deferred edge, since the call
+    // resolves each input against its actual value.
+    let inputs_only = requirement.is_none()
+        && data.synchronous_cleanup().iter().all(|item| matches!(item, DependencyRequirement::SynchronousInputCleanup { .. }));
+
+    let cleanup_call = instance.filter(|_| !inputs_only);
 
     // Defer callee cleanup before substitution so recursive type arguments cannot grow this summary.
     let template = if cleanup_call.is_some() {
@@ -294,20 +421,69 @@ pub(crate) fn resolved_result_template<C: CheckerRequestContext + ?Sized>(
         result = super::cleanup::resolve_contract_effects(request, result)?;
     }
 
+    if instance.is_some() && inputs_only && !data.synchronous_cleanup().is_empty() {
+        // An input that cannot be a future after substitution keeps only its type.
+        let cleanup = result.synchronous_cleanup().iter().map(|item| match item {
+            DependencyRequirement::SynchronousInputCleanup { ty, .. } if !super::call_checks_input(request, *ty) => {
+                item.clone().without_input()
+            }
+            item => item.clone(),
+        }).collect::<Vec<_>>();
+
+        result = result.with_synchronous_cleanup(cleanup);
+    }
+
     if let Some(instance) = cleanup_call {
         let callable = store
             .intern_callable_instance(instance)
             .expect("selected cleanup call retains its checked semantic identity");
 
-        result = result.with_synchronous_cleanup([DependencyRequirement::result_call(
+        // The call checks the callee's inputs against its actual values. The deferred edge
+        // covers the rest of the callee's cleanup.
+        let inputs = if requirement.is_none() {
+            input_cleanup(request, &data, instance)
+        } else {
+            Vec::new()
+        };
+
+        result = result.with_synchronous_cleanup(inputs.into_iter().chain([DependencyRequirement::result_call(
             callable,
             requirement,
             [],
             bray_symbols::DependencyCallOutput::SynchronousCleanup,
-        )]);
+        )]));
     }
 
     Ok(result)
+}
+
+fn input_cleanup<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    data: &DependencyContractTemplateData,
+    instance: bray_symbols::CallableInstanceData,
+) -> Vec<DependencyRequirement> {
+    let inputs = data
+        .synchronous_cleanup()
+        .iter()
+        .filter(|item| matches!(item, DependencyRequirement::SynchronousInputCleanup { .. }))
+        .cloned()
+        .collect::<Vec<_>>();
+
+    if inputs.is_empty() {
+        return inputs;
+    }
+
+    let store = request.semantic_values();
+
+    let template = store
+        .intern_dependency_contract_template(DependencyContractTemplateData::new([]).with_synchronous_cleanup(inputs))
+        .expect("callee input cleanup retains checked semantic values");
+
+    let template = store
+        .substitute_dependency_contract(template, instance.substitution())
+        .expect("callee input cleanup retains its selected substitution");
+
+    store.dependency_contract_template_data(template).synchronous_cleanup().to_vec()
 }
 
 pub(super) fn input_requirements(
@@ -406,6 +582,7 @@ pub(crate) fn result_inputs(
             }
             DependencyRequirement::Variable { .. }
             | DependencyRequirement::SynchronousCleanup(_)
+            | DependencyRequirement::SynchronousInputCleanup { .. }
             | DependencyRequirement::FinalizerBodyCleanup(_)
             | DependencyRequirement::DefaultCleanup { .. } => {}
         }

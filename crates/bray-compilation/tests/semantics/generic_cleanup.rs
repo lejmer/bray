@@ -417,6 +417,221 @@ fn recursive_generic_cleanup_retains_constant_completion_arguments() {
     }
 }
 
+/// Synchronous functions that call a function value with a future inside or behind their input.
+const APPLICATIONS: &str = r#"
+    func apply_wrapped(pos f: func(pos wrapped: Wrapped), pos wrapped: Wrapped) { f(wrapped); }
+    func apply_nullable(pos f: func(pos value: Future<unit>?), pos value: Future<unit>?) { f(value); }
+    func apply_tuple(pos f: func(pos value: (Future<unit>, i32)), pos value: (Future<unit>, i32)) { f(value); }
+    func apply_any<T>(pos f: func(pos value: T), pos value: T) { f(value); }
+"#;
+
+/// Synchronous functions that replace a part of an owned input before ending it.
+const REPLACEMENTS: &str = r#"
+    struct Slot { mut value: Future<unit>; }
+    struct SlotOf<T> { mut value: T; }
+    func replace_slot(pos mut slot: Slot, pos other: Future<unit>) { slot.value = other; }
+    func replace_tuple(pos mut pair: (Future<unit>, i32), pos other: Future<unit>) { pair.0 = other; }
+    func replace_slot_of<T>(pos mut slot: SlotOf<T>, pos other: T) { slot.value = other; }
+    func replace_pair<T>(pos mut pair: (T, i32), pos other: T) { pair.0 = other; }
+"#;
+
+#[test]
+fn synchronous_input_future_cleanup_rejects_suspending_captures() {
+    for call in [
+        "drop_concrete(holds(pending.start()));",
+        "drop_generic<Future<unit>>(holds(pending.start()));",
+        "forward(holds(pending.start()));",
+        "await pass(holds(pending.start()));",
+        "drop_concrete(owns(Owner { value = 1 }));",
+        "keep_concrete(holds(pending.start()));",
+        "keep_generic<Future<unit>>(holds(pending.start()));",
+        "apply(drop_concrete, holds(pending.start()));",
+        "drop_wrapped({ value = holds(pending.start()) });",
+        "drop_wrapper<Future<unit>>({ value = holds(pending.start()) });",
+        "apply(drop_generic<Future<unit>>, holds(pending.start()));",
+        "let f: func(pos value: Future<unit>) = drop_concrete; f(holds(pending.start()));",
+        "replace_slot({ value = pause() }, holds(pending.start()));",
+        "replace_tuple((pause(), 1), holds(pending.start()));",
+        "replace_slot_of<Future<unit>>({ value = pause() }, holds(pending.start()));",
+        "replace_pair<Future<unit>>((pause(), 1), holds(pending.start()));",
+        "apply_wrapped(drop_wrapped, { value = holds(pending.start()) });",
+        "apply_nullable(drop_nullable, holds(pending.start()));",
+        "apply_any<Future<unit>>(drop_concrete, holds(pending.start()));",
+        "let f: func(pos value: Future<unit>) = drop_concrete; apply_any<Future<unit>>(f, holds(pending.start()));",
+        "apply_tuple(drop_tuple, (holds(pending.start()), 1));",
+        "let f: func(pos value: Task<unit>) = drop_generic<Task<unit>>; apply_any<Task<unit>>(f, pending.start());",
+        "let f: func(pos value: Wrapped) = drop_value; apply_any<Wrapped>(f, { value = holds(pending.start()) });",
+    ] {
+        let source = format!(
+            r#"
+            module app;
+            async func pause() {{}}
+            struct Owner
+            {{
+                value: i32;
+                async finalize() {{ await pause(); }}
+            }}
+            async func holds(pos task: Task<unit>) {{}}
+            async func owns(pos owner: Owner) {{}}
+            func drop_concrete(pos value: Future<unit>) {{}}
+            func drop_generic<T>(pos value: T) {{}}
+            func forward(pos value: Future<unit>) {{ drop_concrete(value); }}
+            async func pass(pos value: Future<unit>) {{ drop_generic<Future<unit>>(value); }}
+            func keep<T>(pos value: T) -> T {{ return value; }}
+            func keep_concrete(pos value: Future<unit>) {{ let kept = keep<Future<unit>>(value); }}
+            func keep_generic<T>(pos value: T) {{ let kept = keep<T>(value); }}
+            func apply(pos f: func(pos value: Future<unit>), pos value: Future<unit>) {{ f(value); }}
+            struct Wrapped {{ value: Future<unit>; }}
+            struct Wrapper<T> {{ value: T; }}
+            func drop_wrapped(pos wrapped: Wrapped) {{}}
+            func drop_wrapper<T>(pos wrapper: Wrapper<T>) {{}}
+            func drop_nullable(pos value: Future<unit>?) {{}}
+            func drop_tuple(pos value: (Future<unit>, i32)) {{}}
+            func drop_value(pos value: Wrapped) {{}}
+            {REPLACEMENTS}
+            {APPLICATIONS}
+            async func main() {{ let pending = pause(); {call} }}
+            "#
+        );
+
+        let application = compilation(&source);
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            application.check_diagnostics(),
+            DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+        );
+    }
+}
+
+#[test]
+fn synchronous_input_future_cleanup_rejects_parts_that_may_hold_another_input() {
+    let application = compilation(&format!(
+        r#"
+        module app;
+        {REPLACEMENTS}
+        func replace_either(pos mut left: Slot, pos mut right: Slot, pos other: Future<unit>, pos replace: bool)
+        {{
+            if replace {{ left.value = other; }} else {{ right.value = other; }}
+        }}
+        "#
+    ));
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        application.check_diagnostics(),
+        DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+    );
+}
+
+#[test]
+fn synchronous_function_values_check_futures_inside_their_inputs_where_formed() {
+    let application = compilation(
+        r#"
+        module app;
+        async func holds(pos task: Task<unit>) {}
+        struct Wrapped { value: Future<unit>; }
+        func drop_wrapped(pos wrapped: Wrapped) {}
+        func wrap_through_value(pos task: Task<unit>)
+        {
+            let f: func(pos wrapped: Wrapped) = drop_wrapped;
+            f({ value = holds(task) });
+        }
+        "#,
+    );
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        application.check_diagnostics(),
+        DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+    );
+}
+
+#[test]
+fn synchronous_function_values_check_recursive_inputs() {
+    let application = compilation(
+        r#"
+        module app;
+        async func pause() {}
+        async func holds(pos task: Task<unit>) {}
+        struct Node { value: Future<unit>; next: box Node?; }
+        func drop_node(pos node: Node) {}
+        func apply_node(pos f: func(pos node: Node), pos node: Node) { f(node); }
+        async func main() { let pending = pause(); apply_node(drop_node, { value = holds(pending.start()), next = box(null) }); }
+        "#,
+    );
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        application.check_diagnostics(),
+        DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+    );
+}
+
+#[test]
+fn synchronous_input_future_cleanup_accepts_synchronous_captures() {
+    for call in [
+        "drop_concrete(pause());",
+        "drop_generic<Future<unit>>(pause());",
+        "drop_concrete(holds(Plain { value = 1 }));",
+        "forward(pause());",
+        "await pass(pause());",
+        "let kept = keep(holds(Plain { value = 1 })); await kept;",
+        "keep_concrete(holds(Plain { value = 1 }));",
+        "keep_generic<Future<unit>>(pause());",
+        "drop_wrapped({ value = pause() });",
+        "drop_nullable(pause());",
+        "drop_tuple((pause(), 1));",
+        "drop_wrapper<Future<unit>>({ value = pause() });",
+        "wrap_local<Future<unit>>(pause());",
+        "apply(drop_concrete, pause());",
+        "apply(drop_generic<Future<unit>>, pause());",
+        "let f: func(pos value: Future<unit>) = drop_concrete; f(pause());",
+        "replace_slot({ value = pause() }, pause());",
+        "replace_tuple((pause(), 1), pause());",
+        "replace_slot_of<Future<unit>>({ value = pause() }, pause());",
+        "replace_pair<Future<unit>>((pause(), 1), pause());",
+        "apply_any<Future<unit>>(drop_concrete, pause());",
+        "let f: func(pos value: Future<unit>) = drop_concrete; apply_any<Future<unit>>(f, pause());",
+        "apply_wrapped(drop_wrapped, { value = pause() });",
+        "apply_nullable(drop_nullable, pause());",
+        "apply_tuple(drop_tuple, (pause(), 1));",
+    ] {
+        let source = format!(
+            r#"
+            module app;
+            async func pause() {{}}
+            struct Plain
+            {{
+                value: i32;
+                destruct() {{}}
+            }}
+            async func holds(pos plain: Plain) {{}}
+            func drop_concrete(pos value: Future<unit>) {{}}
+            func drop_generic<T>(pos value: T) {{}}
+            func forward(pos value: Future<unit>) {{ drop_concrete(value); }}
+            func keep(pos value: Future<unit>) -> Future<unit> {{ return value; }}
+            func keep_any<T>(pos value: T) -> T {{ return value; }}
+            func keep_concrete(pos value: Future<unit>) {{ let kept = keep(value); }}
+            func keep_generic<T>(pos value: T) {{ let kept = keep_any<T>(value); }}
+            async func pass(pos value: Future<unit>) {{ drop_generic<Future<unit>>(value); }}
+            struct Wrapped {{ value: Future<unit>; }}
+            struct Wrapper<T> {{ value: T; }}
+            func drop_wrapped(pos wrapped: Wrapped) {{}}
+            func drop_nullable(pos value: Future<unit>?) {{}}
+            func drop_tuple(pos value: (Future<unit>, i32)) {{}}
+            func drop_wrapper<T>(pos wrapper: Wrapper<T>) {{}}
+            func wrap_local<T>(pos value: T) {{ let wrapper: Wrapper<T> = {{ value = value }}; }}
+            func apply(pos f: func(pos value: Future<unit>), pos value: Future<unit>) {{ f(value); }}
+            {REPLACEMENTS}
+            {APPLICATIONS}
+            async func main() {{ {call} }}
+            "#
+        );
+
+        let application = compilation(&source);
+        let diagnostics = application.check_diagnostics();
+
+        assert!(diagnostics.is_empty(), "{source}: {diagnostics:?}");
+    }
+}
+
 #[test]
 fn generic_inactive_future_cleanup_checks_remaining_captures() {
     for (ty, value, valid) in [("i32", "1", true), ("Owner", "Owner {}", false)] {
@@ -622,4 +837,77 @@ fn runtime_defaults_resolve_selected_associated_cleanup_types() {
             );
         }
     }
+}
+
+#[test]
+fn cleanup_reports_keep_borrows_only_when_cleanup_can_report() {
+    // A destructor that retains a `with` exit error can report, so its borrow must stay live.
+    for drop in ["make_and_drop_guard(Guard { value = r });", "make_and_drop<Guard>(Guard { value = r });"] {
+        let source = format!(
+            r#"
+            module app;
+            struct Value {{ mut value: bool; }}
+            struct Incident {{ value: &bool; }}
+            struct Resource
+            {{
+                value: &bool;
+                enter() -> &bool {{ return self.value; }}
+                exit(pos lease: &bool) -> Result<unit, Incident> {{ return Error(Incident {{ value = lease }}); }}
+            }}
+            struct Guard
+            {{
+                value: &bool;
+                destruct() {{ let resource = Resource {{ value = self.value }}; _ = with lease = resource {{ return; }}; }}
+            }}
+            async func hold(pos guard: Guard) {{}}
+            async func hold_any<T>(pos value: T) {{}}
+            func make_and_drop<T>(pos value: T) {{ let pending = hold_any<T>(value); }}
+            func make_and_drop_guard(pos value: Guard) {{ let pending = hold(value); }}
+            func wrap(pos r: &bool) {{ {drop} }}
+            func main()
+            {{
+                _ = catch
+                {{
+                    {{
+                        let first = Value {{ value = true }};
+                        wrap(&first.value);
+                    }}
+                    panic("");
+                    yield unit;
+                }};
+            }}
+            "#
+        );
+
+        let application = compilation(&source);
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            application.check_diagnostics(),
+            DiagnosticKind::CheckingEscapingStorageDependency,
+        );
+    }
+
+    // A destructor that reports nothing keeps no borrow in the generic call's report.
+    let application = compilation(
+        r#"
+        module app;
+        struct Probe { count: &u32; destruct() {} }
+        struct Table<T> { mut value: T?; }
+        func insert<T>(pos table: &mut Table<T>, pos value: T, pos keep: bool)
+        {
+            if keep { table.value = value; }
+        }
+        func main()
+        {
+            let count: u32 = 0;
+            let mut table: Table<Probe> = { value = none };
+            insert<Probe>(&mut table, { count = &count }, keep = false);
+            let read = count;
+        }
+        "#,
+    );
+
+    let diagnostics = application.check_diagnostics();
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }

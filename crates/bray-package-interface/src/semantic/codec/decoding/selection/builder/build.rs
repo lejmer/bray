@@ -1439,6 +1439,10 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
                 | InterfaceDependencyRequirementValue::FinalizerBodyCleanup(ty) => {
                     self.enqueue(PendingRecord::Type(ty.raw()));
                 }
+                InterfaceDependencyRequirementValue::SynchronousInputCleanup { subject, ty } => {
+                    self.include_dependency_subject(subject);
+                    self.enqueue(PendingRecord::Type(ty.raw()));
+                }
                 InterfaceDependencyRequirementValue::DefaultCleanup {
                     substitution,
                     contextual_self,

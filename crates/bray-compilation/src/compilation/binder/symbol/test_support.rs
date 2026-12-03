@@ -88,6 +88,7 @@ pub(super) fn assert_parameter_dependency_contract(
             | DependencyRequirement::ResultCall { .. }
             | DependencyRequirement::FixedPoint { .. }
             | DependencyRequirement::SynchronousCleanup(_)
+            | DependencyRequirement::SynchronousInputCleanup { .. }
             | DependencyRequirement::FinalizerBodyCleanup(_)
             | DependencyRequirement::CleanupDependencies { .. }
             | DependencyRequirement::DefaultCleanup { .. }

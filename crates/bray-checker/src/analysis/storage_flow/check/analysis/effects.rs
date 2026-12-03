@@ -97,8 +97,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
 
         if self.publish {
-            self.synchronous_cleanup
-                .extend(contracts.synchronous_cleanup().iter().cloned());
+            for requirement in contracts.synchronous_cleanup() {
+                let cleanup = self.call_cleanup(execution, invocation, entry, requirement);
+
+                self.synchronous_cleanup.extend(cleanup);
+            }
         }
 
         if let Some(started) = started {
@@ -125,6 +128,29 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
 
         Some(self.call_effect_outcomes(state, execution, invocation, contracts, (&admitted, pure), failure_prefixes))
+    }
+
+    /// Checks a callee's synchronous input cleanup against the argument that supplies it.
+    fn call_cleanup(
+        &self,
+        execution: &crate::analysis::guarantee::ExecutionState,
+        invocation: bray_bound_tree::BoundExecutionSite,
+        entry: Option<&crate::ExecutionCallEvidence>,
+        requirement: &bray_symbols::DependencyRequirement,
+    ) -> Vec<bray_symbols::DependencyRequirement> {
+        let bray_symbols::DependencyRequirement::SynchronousInputCleanup { subject, ty } = requirement else {
+            return vec![requirement.clone()];
+        };
+
+        let value = (|| {
+            let ordinal = self.execution.semantics.selections()
+                .expression(invocation.expression()?)?
+                .input_ordinal(subject.subject_root())?;
+
+            crate::ExecutionPlace::argument(ordinal).value_in(&entry?.arguments)
+        })();
+
+        self.input_cleanup(execution, value, subject.projections(), *ty)
     }
 
     fn begin_await_transition(

@@ -20,6 +20,85 @@ use bray_tooling::{llvm_tool_path, load_llvm_compilation};
 use super::command::{CommandError, Package};
 use super::smoke::{command_output, standard_library};
 
+// Each fixture is built in development and release modes and must exit with its code.
+const EXECUTION_FIXTURES: [(&str, &str, i32); 15] = [
+    (
+        "ownership-transitions",
+        include_str!("../../../fixtures/native-execution/ownership-transitions.bray"),
+        0,
+    ),
+    (
+        "async-direct",
+        include_str!("../../../fixtures/native-execution/async-direct.bray"),
+        0,
+    ),
+    (
+        "async-values",
+        include_str!("../../../fixtures/native-execution/async-i32.bray"),
+        42,
+    ),
+    (
+        "async-ownership-composition",
+        include_str!("../../../fixtures/native-execution/async-ownership-composition.bray"),
+        0,
+    ),
+    (
+        "ordinary-finalization",
+        include_str!("../../../fixtures/native-execution/ordinary-finalization.bray"),
+        0,
+    ),
+    (
+        "scoped-cleanup",
+        include_str!("../../../fixtures/native-execution/scoped-cleanup.bray"),
+        0,
+    ),
+    (
+        "operation-cleanup",
+        include_str!("../../../fixtures/native-execution/operation-cleanup.bray"),
+        0,
+    ),
+    (
+        "task-start-rejection",
+        include_str!("../../../fixtures/native-execution/task-start-rejection.bray"),
+        0,
+    ),
+    (
+        "worker-continuations",
+        include_str!("../../../fixtures/native-execution/worker-continuations.bray"),
+        0,
+    ),
+    (
+        "task-observation-retained-error",
+        include_str!("../../../fixtures/native-execution/task-observation-retained-error.bray"),
+        0,
+    ),
+    (
+        "sync-retained-error-future",
+        include_str!("../../../fixtures/native-execution/sync-retained-error-future.bray"),
+        0,
+    ),
+    (
+        "async-root-retained-error-future",
+        include_str!("../../../fixtures/native-execution/async-root-retained-error-future.bray"),
+        0,
+    ),
+    (
+        "sync-input-future-cleanup",
+        include_str!("../../../fixtures/native-execution/sync-input-future-cleanup.bray"),
+        0,
+    ),
+    (
+        "task-observation-async-capture",
+        include_str!("../../../fixtures/native-execution/task-observation-async-capture.bray"),
+        0,
+    ),
+    (
+        "async-tasks",
+        include_str!("../../../fixtures/native-execution/async-tasks.bray"),
+        0,
+    ),
+];
+
 pub(super) fn smoke_test(
     runtime: &Package,
     target: NativeTarget,
@@ -29,68 +108,7 @@ pub(super) fn smoke_test(
 
     let (bray_units, runtime_units) = super::provenance::load_runtime_provenance(runtime, target)?;
 
-    for (name, source, expected) in [
-        (
-            "ownership-transitions",
-            include_str!("../../../fixtures/native-execution/ownership-transitions.bray"),
-            0,
-        ),
-        (
-            "async-direct",
-            include_str!("../../../fixtures/native-execution/async-direct.bray"),
-            0,
-        ),
-        (
-            "async-values",
-            include_str!("../../../fixtures/native-execution/async-i32.bray"),
-            42,
-        ),
-        (
-            "async-ownership-composition",
-            include_str!("../../../fixtures/native-execution/async-ownership-composition.bray"),
-            0,
-        ),
-        (
-            "ordinary-finalization",
-            include_str!("../../../fixtures/native-execution/ordinary-finalization.bray"),
-            0,
-        ),
-        (
-            "scoped-cleanup",
-            include_str!("../../../fixtures/native-execution/scoped-cleanup.bray"),
-            0,
-        ),
-        (
-            "operation-cleanup",
-            include_str!("../../../fixtures/native-execution/operation-cleanup.bray"),
-            0,
-        ),
-        (
-            "task-start-rejection",
-            include_str!("../../../fixtures/native-execution/task-start-rejection.bray"),
-            0,
-        ),
-        (
-            "worker-continuations",
-            include_str!("../../../fixtures/native-execution/worker-continuations.bray"),
-            0,
-        ),
-        (
-            "task-observation-retained-error",
-            include_str!("../../../fixtures/native-execution/task-observation-retained-error.bray"),
-            0,
-        ),
-        (
-            "task-observation-async-capture",
-            include_str!("../../../fixtures/native-execution/task-observation-async-capture.bray"),
-            0,
-        ),
-        (
-            "async-tasks",
-            include_str!("../../../fixtures/native-execution/async-tasks.bray"),
-            0,
-        ),
-    ] {
+    for (name, source, expected) in EXECUTION_FIXTURES {
         let preparing = Instant::now();
 
         let package = PackageIdentity::try_new("bray.runtime.execution.smoke")
@@ -120,6 +138,8 @@ pub(super) fn smoke_test(
                         | "operation-cleanup"
                         | "task-observation-retained-error"
                         | "task-start-rejection"
+                        | "sync-retained-error-future"
+                        | "async-root-retained-error-future"
                 )
                 .then(|| probe.clone()),
             ),

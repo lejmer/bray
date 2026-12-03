@@ -53,6 +53,7 @@ pub(super) fn map_requirements<E>(
                 // Unchanged atomic requirements retain their immutable data in the rebuilt equation group.
                 DependencyRequirement::Direct { .. }
                 | DependencyRequirement::SynchronousCleanup(_)
+                | DependencyRequirement::SynchronousInputCleanup { .. }
                 | DependencyRequirement::FinalizerBodyCleanup(_)
                 | DependencyRequirement::DefaultCleanup { .. }
                 | DependencyRequirement::Variable { .. } => requirement.clone(),
@@ -166,6 +167,7 @@ pub(super) fn has_variables(requirements: &[DependencyRequirement], local_only: 
             ),
             DependencyRequirement::Direct { .. }
             | DependencyRequirement::SynchronousCleanup(_)
+            | DependencyRequirement::SynchronousInputCleanup { .. }
             | DependencyRequirement::FinalizerBodyCleanup(_)
             | DependencyRequirement::DefaultCleanup { .. }
             | DependencyRequirement::Variable { .. } => {}

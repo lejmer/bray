@@ -453,19 +453,30 @@ impl<C: CheckerRequestContext + ?Sized> ResultResolver<'_, C> {
 
             match item {
                 DependencyRequirement::CleanupDependencies { ty, requirements } => {
-                    if !request.semantic_values().type_is_concrete(*ty) {
+                    let values = request.semantic_values();
+
+                    let parameter = matches!(
+                        values.type_data(*ty),
+                        bray_symbols::TypeData::TypeParameter(_)
+                            | bray_symbols::TypeData::ContextualSelf(_)
+                            | bray_symbols::TypeData::TypeValuedMemberProjection { .. }
+                    );
+
+                    // Only finalization and quiescence retain incidents. A destructor's panic
+                    // owns its report, so cleanup without either keeps no report dependencies.
+                    if !parameter
+                        && !crate::asynchronous::CleanupShapeResolver::new(request).can_retain_incidents(*ty)?
+                    {
+                        continue;
+                    }
+
+                    if values.type_is_concrete(*ty) {
+                        result.extend(self.requirements(requirements)?);
+                    } else {
                         result.push(DependencyRequirement::cleanup_dependencies(
                             *ty,
                             self.requirements(requirements)?,
                         ));
-                    } else {
-                        let mut cleanup = crate::asynchronous::CleanupShapeResolver::new(request);
-
-                        if cleanup.requirement(*ty)?
-                            != bray_bound_tree::AsyncStorageCleanupRequirement::None
-                        {
-                            result.extend(self.requirements(requirements)?);
-                        }
                     }
                 }
                 DependencyRequirement::FixedPoint {
@@ -521,7 +532,12 @@ impl<C: CheckerRequestContext + ?Sized> ResultResolver<'_, C> {
 
                     let resolved = self.selected_result(key)?;
 
-                    let mapped = map_call_inputs(&resolved, inputs).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in requirements: {error:?}"));
+                    let mut mapped = map_call_inputs(&resolved, inputs).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in requirements: {error:?}"));
+
+                    // A cleanup edge has no actual inputs, so the callee's input subjects keep only their types.
+                    if *output == bray_symbols::DependencyCallOutput::SynchronousCleanup {
+                        mapped = mapped.into_iter().map(DependencyRequirement::without_input).collect();
+                    }
 
                     result.extend(self.requirements(&mapped)?);
                 }
@@ -533,6 +549,7 @@ impl<C: CheckerRequestContext + ?Sized> ResultResolver<'_, C> {
                 }
                 DependencyRequirement::Direct { .. }
                 | DependencyRequirement::SynchronousCleanup(_)
+                | DependencyRequirement::SynchronousInputCleanup { .. }
                 | DependencyRequirement::FinalizerBodyCleanup(_)
                 | DependencyRequirement::DefaultCleanup { .. } => result.push(item.clone()),
             }

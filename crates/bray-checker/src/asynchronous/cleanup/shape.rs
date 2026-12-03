@@ -160,6 +160,48 @@ where
         Ok(cleanup)
     }
 
+    /// Whether cleanup of `ty` can retain incidents: finalization, quiescence, or a destructor
+    /// that reports. Open parameters resolve to every phase, so a constructed open type that
+    /// retains none keeps that answer under every substitution.
+    pub(crate) fn can_retain_incidents(
+        &mut self,
+        ty: TypeId,
+    ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
+        let shape = self.resolve(ty)?;
+
+        if shape.graceful || shape.quiescence || shape.suspending || shape.recovered {
+            return Ok(true);
+        }
+
+        let parts = super::super::parts::full_cleanup_parts(self, ty, self.request.unit().key().source(), false)?;
+
+        self.diagnostics.add_range(parts.diagnostics().iter().cloned());
+
+        for (part, _) in parts.value() {
+            let selected = self
+                .request
+                .context()
+                .lifecycle_callable(*part, bray_symbols::TypeAssociatedLifecycleSlot::Destructor)?;
+
+            self.diagnostics.add_range(selected.diagnostics().iter().cloned());
+
+            let Some((target, _)) = selected.value() else {
+                continue;
+            };
+
+            let template = self.request.callable_result_dependencies(target.definition().callable_symbol())?;
+            let data = self.request.semantic_values().dependency_contract_template_data(template);
+
+            if data.completion_reports().is_some_and(|reports| !reports.is_empty())
+                || data.abnormal_reports().is_some_and(|reports| !reports.is_empty())
+            {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
+    }
+
     pub(crate) fn prepare_lowering_types(
         &mut self,
         selections: &bray_bound_tree::CheckedSemanticSelections,

@@ -168,9 +168,14 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
         operation: AnalysisOperationKind,
         ty: bray_symbols::TypeId,
         captures: Option<&[bray_symbols::TypeId]>,
+        received: bool,
     ) -> Option<(Vec<bray_symbols::DependencyRequirement>, bool)> {
-        if crate::representation::type_representation(self.request, ty)
-            != Some(bray_compiler_known::RepresentationRole::Future)
+        // A received open value may be an inactive future selected by its caller.
+        let open = received && !self.request.semantic_values().type_is_concrete(ty);
+
+        if !open
+            && crate::representation::type_representation(self.request, ty)
+                != Some(bray_compiler_known::RepresentationRole::Future)
             || matches!(
                 operation,
                 AnalysisOperationKind::ScopeExit {
@@ -199,6 +204,8 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
                     )
                 })
                 .collect(),
+            // A received open value carries these reports only when it is selected as a future.
+            None if open => vec![bray_symbols::DependencyRequirement::cleanup_dependencies(ty, [dependencies])],
             None => vec![dependencies],
         };
 

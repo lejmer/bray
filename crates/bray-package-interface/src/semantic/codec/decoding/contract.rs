@@ -645,6 +645,14 @@ pub(super) fn decode_dependency_requirement(
         7 => Ok(InterfaceDependencyRequirement::synchronous_cleanup(
             crate::InterfaceTypeId::new(read_u32(reader)?),
         )),
+        11 => {
+            let subject = decode_dependency_subject(reader, limits, context)?;
+
+            Ok(InterfaceDependencyRequirement::synchronous_input_cleanup(
+                subject,
+                crate::InterfaceTypeId::new(read_u32(reader)?),
+            ))
+        }
         8 => Ok(InterfaceDependencyRequirement::finalizer_body_cleanup(
             crate::InterfaceTypeId::new(read_u32(reader)?),
         )),

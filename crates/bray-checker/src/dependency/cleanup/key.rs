@@ -163,7 +163,31 @@ impl CleanupKey {
             Self::Default { provider, .. } => request.default_result_dependencies(provider)?,
         };
 
-        self.instantiate(request, template)
+        let data = self.instantiate(request, template)?;
+
+        if !data.synchronous_cleanup().iter().any(|item| {
+            matches!(item, bray_symbols::DependencyRequirement::SynchronousInputCleanup { .. })
+        }) {
+            return Ok(data);
+        }
+
+        // A direct call edge's creator checked each input that can be a future against its
+        // actual value. Other inputs, and every input of other edges, keep only their types.
+        let direct = matches!(self, Self::Callable(key) if key.contextual_self.is_none());
+
+        let cleanup = data
+            .synchronous_cleanup()
+            .iter()
+            .filter(|item| {
+                !direct
+                    || !matches!(item, bray_symbols::DependencyRequirement::SynchronousInputCleanup { ty, .. }
+                        if call_checks_input(request, *ty))
+            })
+            .cloned()
+            .map(bray_symbols::DependencyRequirement::without_input)
+            .collect::<Vec<_>>();
+
+        Ok(std::sync::Arc::new(data.as_ref().clone().with_synchronous_cleanup(cleanup)))
     }
 
     pub(super) fn instantiate<C: CheckerRequestContext + ?Sized>(
@@ -200,4 +224,19 @@ impl CleanupKey {
             }
         }
     }
+}
+
+/// Whether a call checks a synchronous input of this type against its actual value. Only a
+/// future, or an open type that a substitution can make one, depends on that value.
+pub(crate) fn call_checks_input<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    ty: TypeId,
+) -> bool {
+    matches!(
+        request.semantic_values().type_data(ty),
+        bray_symbols::TypeData::TypeParameter(_)
+            | bray_symbols::TypeData::ContextualSelf(_)
+            | bray_symbols::TypeData::TypeValuedMemberProjection { .. }
+    ) || crate::representation::type_representation(request, ty)
+        == Some(bray_compiler_known::RepresentationRole::Future)
 }

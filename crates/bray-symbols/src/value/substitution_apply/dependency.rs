@@ -379,6 +379,12 @@ impl SemanticValueStore {
                     self.substitute_type_data(*ty, substitution)?,
                 ))
             }
+            DependencyRequirement::SynchronousInputCleanup { subject, ty } => {
+                Ok(DependencyRequirement::SynchronousInputCleanup {
+                    subject: self.substitute_dependency_subject(subject, substitution)?,
+                    ty: self.substitute_type_data(*ty, substitution)?,
+                })
+            }
             DependencyRequirement::FinalizerBodyCleanup(ty) => {
                 Ok(DependencyRequirement::FinalizerBodyCleanup(
                     self.substitute_type_data(*ty, substitution)?,
