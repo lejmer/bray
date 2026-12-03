@@ -12,7 +12,7 @@ pub fn run<T, E>(label: &str, operation: impl FnOnce() -> Result<T, E>) -> Resul
     let result = std::thread::scope(|scope| {
         let (done, receiver) = mpsc::channel::<()>();
 
-        scope.spawn(move || {
+        let reporter = scope.spawn(move || {
             while let Err(RecvTimeoutError::Timeout) =
                 receiver.recv_timeout(Duration::from_secs(30))
             {
@@ -23,6 +23,12 @@ pub fn run<T, E>(label: &str, operation: impl FnOnce() -> Result<T, E>) -> Resul
         let result = operation();
 
         drop(done);
+
+        // The scope alone does not wait for the thread to exit. On Windows, a process with LLVM loaded can hang if it
+        // exits while another thread is still exiting.
+        reporter
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
 
         result
     });
