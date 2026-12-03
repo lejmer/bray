@@ -45,6 +45,11 @@ pub struct PreparedBodyAnalysis {
 }
 
 impl PreparedBodyAnalysis {
+    /// Returns whether code in this body can run after a caught panic.
+    pub fn catches_panics(&self) -> bool {
+        self.graph.edges().iter().any(|edge| edge.kind() == super::model::AnalysisEdgeKind::Catch)
+    }
+
     /// Returns the established generator observations available to predicate normalization.
     pub const fn generator_observations(&self) -> &bray_bound_tree::GeneratorObservations {
         &self.generator_observations

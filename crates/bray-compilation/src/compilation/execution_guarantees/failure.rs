@@ -329,11 +329,50 @@ mod diagnostic_tests {
             ("0", "", None),
             ("42", "", Some(DiagnosticKind::CheckingPostconditionNotProven)),
             ("0", "loop { }", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven)),
+            ("0", "loop_after_failure();", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven)),
         ] {
             let source = format!(r#"
                 module app;
 
                 func fail() {{ panic("failed"); }}
+
+                func loop_after_failure()
+                {{
+                    _ = catch {{ fail(); return; }};
+
+                    loop {{ }}
+                }}
+
+                func stop(pos code: u32) {{ if code == 1 {{ panic("stopped"); }} }}
+
+                func last_digit(pos value: u32) -> u32
+                    ensures(result < 10)
+                {{
+                    let caught = catch value % 10;
+
+                    match consume caught
+                    {{
+                        case Ok(digit) {{ return digit; }}
+                        case Error(_) {{ return 0; }}
+                    }}
+                }}
+
+                func zero(pos code: u32) -> u32
+                    ensures(result < 1)
+                {{
+                    let caught = catch
+                    {{
+                        stop(code); stop(code); stop(code); stop(code); stop(code);
+                        stop(code); stop(code); stop(code); stop(code); stop(code);
+                        yield code * 0;
+                    }};
+
+                    match consume caught
+                    {{
+                        case Ok(value) {{ return value; }}
+                        case Error(_) {{ return 0; }}
+                    }}
+                }}
 
                 func small() -> u32
                     ensures(result < 1)

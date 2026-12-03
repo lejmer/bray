@@ -46,7 +46,7 @@ pub fn with_execution_candidate_checker<C: CheckerRequestContext + ?Sized, R>(
 
     let graph = &prepared.graph;
 
-    let catches = graph.edges().iter().any(|edge| edge.kind() == AnalysisEdgeKind::Catch);
+    let catches = prepared.catches_panics();
 
     let checked_exclusions: BTreeSet<_> = body.storage_flow().excluded_edges().iter().copied().collect();
 

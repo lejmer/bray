@@ -274,6 +274,13 @@ pub(super) fn edge_path(
         return None;
     }
 
+    // Code after a caught panic does not depend on which call failed.
+    let caught = path.filter(|_| matches!(edge.refinement(), Some(AnalysisRefinement::CaughtResult { .. })))
+        .and_then(|steps| steps.iter().position(|step| matches!(step, OutcomeStep::InvocationFailure(..)))
+            .map(|failure| Arc::from(&steps[..failure])));
+
+    let path = caught.as_ref().or(path);
+
     if produces_result || matches!(edge.refinement(), Some(AnalysisRefinement::InvocationVariant(..))) {
         return Some(extend_path(path, OutcomeStep::Production(edge.id())));
     }
@@ -298,7 +305,8 @@ pub(super) fn result_production_edges(graph: &ControlFlowGraph, storage: &bray_b
                     if storage.value_slot(expression).is_some())
             })
     }).flat_map(|block| block.predecessors().iter().copied()).filter(|id| {
-        graph.edge(*id).is_some_and(|edge| matches!(edge.kind(), AnalysisEdgeKind::Yield | AnalysisEdgeKind::LoopBreak))
+        graph.edge(*id).is_some_and(|edge| matches!(edge.kind(), AnalysisEdgeKind::Yield | AnalysisEdgeKind::LoopBreak)
+            || matches!(edge.refinement(), Some(AnalysisRefinement::CaughtResult { .. })))
     }).collect()
 }
 

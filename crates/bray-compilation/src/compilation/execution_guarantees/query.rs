@@ -276,6 +276,7 @@ impl Compilation {
 
                     let candidate = if total_covers_termination(
                         predicate,
+                        prepared.result().value().catches_panics(),
                         total,
                         trusted.value(),
                         expressions.result().value().types(),
@@ -382,6 +383,7 @@ impl Compilation {
 
 fn total_covers_termination(
     predicate: bool,
+    catches: bool,
     total: &bray_checker::ExecutionCandidate,
     trusted: &bray_checker::TrustedContractInputs,
     types: &bray_bound_tree::CheckedExpressionTypes,
@@ -412,7 +414,9 @@ fn total_covers_termination(
         .values()
         .any(|contract| contract.checks_preconditions);
 
+    // A total call never fails, but a call that only terminates can fail into the catch.
     same_entry
+        && !catches
         && (predicate || total.failure().is_none() && (!optional_step || total.finite_iteration()))
 }
 
