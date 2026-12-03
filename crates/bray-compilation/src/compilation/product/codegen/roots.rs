@@ -246,7 +246,7 @@ impl Compilation {
         }
 
         let instance = bray_symbols::StaticInstanceKey::new(
-            bray_symbols::StaticInstanceTemplateId::new(declaration),
+            declaration,
             substitution,
             witnesses.iter().copied(),
             target.profile().identity().clone(),

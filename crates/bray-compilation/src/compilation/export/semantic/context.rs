@@ -1,15 +1,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_bound_tree::{CheckedTemplateConstantUsage, CheckedTemplateKind, CheckedTemplateNodeId};
+use bray_bound_tree::{
+    CheckedTemplate, CheckedTemplateBehavior, CheckedTemplateConstantUsage,
+    CheckedTemplateExecution, CheckedTemplateKind, CheckedTemplateNode, CheckedTemplateNodeId,
+    CheckedTemplateOperation,
+};
 use bray_checker::resolve_type_expression_template;
 use bray_package_interface::{
     InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableInstanceId,
-    InterfaceCallableReceiver, InterfaceCallableSignature, InterfaceCheckedTemplate,
-    InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateExecution,
-    InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation, InterfaceConstantTerm,
-    InterfaceConstantTermId, InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstraint,
-    InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceGenericDeclaration,
-    InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceImplementationInstance,
+    InterfaceCheckedTemplate, InterfaceConstantTerm, InterfaceConstantTermId,
+    InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstraint,
+    InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceGenericSubstitution,
+    InterfaceGenericSubstitutionId, InterfaceImplementationInstance,
     InterfaceImplementationInstanceId, InterfaceTraitApplication, InterfaceTraitApplicationId,
     InterfaceType, InterfaceTypeId, PackageInterfaceSurface,
 };
@@ -56,7 +58,7 @@ pub(in crate::compilation::export) struct SemanticExporter<'a> {
     pub(super) surface: &'a PackageInterfaceSurface,
     pub(super) keys: &'a BTreeMap<AnySymbolId, ExternalSymbolKey>,
     pub(in crate::compilation::export) values: &'a SemanticValueStore,
-    declaration: Option<AnySymbolId>,
+    pub(super) declaration: Option<AnySymbolId>,
     pub(super) type_ids: BTreeMap<TypeId, InterfaceTypeId>,
     pub(super) substitution_ids: BTreeMap<GenericSubstitutionId, InterfaceGenericSubstitutionId>,
     pub(super) trait_application_ids: BTreeMap<TraitApplicationId, InterfaceTraitApplicationId>,
@@ -147,63 +149,6 @@ impl<'a> SemanticExporter<'a> {
         )
     }
 
-    pub(super) fn callable_signature(
-        &mut self,
-        owner: AnySymbolId,
-        template: &bray_symbols::CallableSignatureTemplate,
-        result_dependencies: bray_symbols::DependencyContractTemplateId,
-    ) -> Result<InterfaceCallableSignature, PackageInterfaceExportError> {
-        let callable_type = self.resolve_type_template(owner, template.callable_type())?;
-        let result = self.resolve_type_template(owner, template.result())?;
-
-        let receiver = template
-            .receiver()
-            .map(|receiver| {
-                Ok(InterfaceCallableReceiver::new(
-                    self.symbol_reference(receiver.parameter().into())?,
-                    self.type_id(receiver.ty())?,
-                    receiver.mode(),
-                ))
-            })
-            .transpose()?;
-
-        let parameters = template
-            .parameters()
-            .iter()
-            .copied()
-            .map(|parameter| self.symbol_reference(parameter.into()))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        Ok(InterfaceCallableSignature::new(
-            self.symbol_reference(owner)?,
-            self.type_id(callable_type)?,
-            receiver,
-            parameters,
-            self.type_id(result)?,
-            self.dependency_contract_id(result_dependencies)?,
-        )
-        .with_body(template.has_body())
-        .with_invocation(template.invocation()))
-    }
-
-    pub(super) fn generic_declaration(
-        &self,
-        owner: AnySymbolId,
-        template: &bray_symbols::GenericDeclarationTemplate,
-    ) -> Result<InterfaceGenericDeclaration, PackageInterfaceExportError> {
-        let parameters = template
-            .parameters()
-            .iter()
-            .copied()
-            .map(|parameter| self.symbol_reference(parameter.into_any()))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        Ok(InterfaceGenericDeclaration::new(
-            self.symbol_reference(owner)?,
-            parameters,
-        ))
-    }
-
     pub(in crate::compilation::export) fn resolve_type_template(
         &self,
         owner: AnySymbolId,
@@ -275,58 +220,35 @@ impl<'a> SemanticExporter<'a> {
         expression: CheckedConstantExpression,
         dependency_contract: bray_symbols::DependencyContractTemplateId,
     ) -> Result<InterfaceCheckedTemplate, PackageInterfaceExportError> {
-        self.checked_constant_template_with_usage(
-            kind,
-            expression,
-            dependency_contract,
-            CheckedTemplateConstantUsage::default(),
-        )
-    }
-
-    pub(super) fn checked_constant_template_with_usage(
-        &mut self,
-        kind: CheckedTemplateKind,
-        expression: CheckedConstantExpression,
-        dependency_contract: bray_symbols::DependencyContractTemplateId,
-        usage: CheckedTemplateConstantUsage,
-    ) -> Result<InterfaceCheckedTemplate, PackageInterfaceExportError> {
-        let result = CheckedTemplateNodeId::new(0);
-
-        let node = InterfaceCheckedTemplateNode::new(
-            InterfaceCheckedTemplateOperation::Constant {
-                term: self.constant_term_id(expression.term)?,
-                usage,
-            },
-            self.type_id(expression.ty)?,
-        );
-
         let result_dependencies = self
             .values
             .empty_dependency_contract_template()
             .unwrap_or_else(|error| {
-                panic!(
-                    "semantic_value_export_error in checked_constant_template_with_usage: {error:?}"
-                )
+                panic!("constant templates need an empty dependency contract: {error:?}")
             });
 
-        let behavior = InterfaceCheckedTemplateBehavior::new(
-            [],
-            [],
-            [],
-            InterfaceCheckedTemplateExecution::new([], CurrentRunCancellation::NotEntered),
-            [],
-            self.dependency_contract_id(dependency_contract)?,
-            self.dependency_contract_id(result_dependencies)?,
-            [],
-        );
-
-        Ok(InterfaceCheckedTemplate::new(
+        self.value(&CheckedTemplate::from_checked_parts(
             kind,
             [],
-            [node],
+            [CheckedTemplateNode::new(
+                CheckedTemplateOperation::Constant {
+                    term: expression.term,
+                    usage: CheckedTemplateConstantUsage::default(),
+                },
+                expression.ty,
+            )],
             [],
-            result,
-            behavior,
+            CheckedTemplateNodeId::new(0),
+            CheckedTemplateBehavior::new(
+                [],
+                [],
+                [],
+                CheckedTemplateExecution::new([], CurrentRunCancellation::NotEntered),
+                [],
+                dependency_contract,
+                result_dependencies,
+                [],
+            ),
         ))
     }
 
@@ -364,32 +286,5 @@ impl<'a> SemanticExporter<'a> {
                 Ok(exported)
             }
         )
-    }
-}
-
-impl SemanticExporter<'_> {
-    pub(in crate::compilation::export) fn key_reference(
-        &self,
-        key: &bray_symbols::SymbolKey,
-    ) -> Result<bray_package_interface::InterfaceSymbolReference, PackageInterfaceExportError> {
-        if let Some(symbol) = self.graph.symbol_for_key(key) {
-            return self.symbol_reference(symbol);
-        }
-
-        let imported = self
-            .compilation
-            .imported_symbol_skeleton_result()
-            .map_err(crate::compilation::export::fact_query_export_error)?;
-
-        let symbol = imported
-            .value()
-            .as_deref()
-            .and_then(|symbols| match key.data() {
-                bray_symbols::SymbolKeyData::External(key) => symbols.symbol_by_external_key(key),
-                _ => None,
-            })
-            .expect("checked template declaration has its resolved symbol");
-
-        self.symbol_reference(symbol)
     }
 }

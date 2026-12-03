@@ -72,7 +72,7 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
                 CheckedTemplateOperation::Project { member, .. },
                 ConstantValueKind::Product(fields),
             ) => {
-                let Some(AnySymbolId::StructField(field)) = self.resolver.symbol(&member) else {
+                let AnySymbolId::StructField(field) = member else {
                     panic!("checked product update retains its field");
                 };
 
@@ -87,8 +87,7 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
                 CheckedTemplateOperation::Project { member, .. },
                 ConstantValueKind::Union { variant, fields },
             ) => {
-                let Some(AnySymbolId::UnionPayloadField(field)) = self.resolver.symbol(&member)
-                else {
+                let AnySymbolId::UnionPayloadField(field) = member else {
                     panic!("checked union update retains its payload field");
                 };
 
@@ -157,7 +156,7 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
             CheckedTemplateOperation::Project { member, .. } => {
                 let ty = self.instantiate_type(ty)?;
 
-                self.evaluate_projection(value, &member, ty)
+                self.evaluate_projection(value, member, ty)
             }
             CheckedTemplateOperation::TupleElement { index, .. } => {
                 let data = self.observed_value(value)?;

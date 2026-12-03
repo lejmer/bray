@@ -170,7 +170,7 @@ impl PackageImplementationArtifact {
             validate_body_owner(surface, body.owner(), body.template())?;
 
             semantics
-                .validate_implementation_template(surface, body.template(), limits)
+                .validate_checked_template(surface, body.template(), limits)
                 .map_err(PackageImplementationArtifactBuildError::InvalidBody)?;
         }
 

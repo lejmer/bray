@@ -9,7 +9,7 @@ use bray_source::SourceSpan;
 use bray_symbols::{
     CheckedConstraintKind, GenericConstraintObligationKey, GenericConstraintsQuery, GenericOwnerId,
     ImplementationRequirementKey, ImplementationSelection, ProofOutcome, StaticInstanceKey,
-    StaticInstanceTemplateId, StaticReferenceSelection, SymbolQueryRequest,
+    StaticReferenceSelection, SymbolQueryRequest,
 };
 
 use super::support::{unit_contract_failure, unit_walk_failure};
@@ -26,7 +26,6 @@ impl Compilation {
         binding_context: &crate::compilation::binder::CompilationBindingContext<'_>,
         source: Option<SourceSpan>,
     ) -> Result<(StaticReferenceSelection, DiagnosticBag), FactQueryError> {
-        let template = StaticInstanceTemplateId::new(declaration);
         let target = self.requested_target().profile().identity().clone();
 
         if !binding_context
@@ -34,7 +33,7 @@ impl Compilation {
             .substitution_is_concrete(substitution)
         {
             return Ok((
-                StaticReferenceSelection::open(template, substitution, [], target),
+                StaticReferenceSelection::open(StaticInstanceKey::new(declaration, substitution, [], target)),
                 DiagnosticBag::new(),
             ));
         }
@@ -48,8 +47,8 @@ impl Compilation {
         )?;
 
         Ok((
-            StaticReferenceSelection::Closed(StaticInstanceKey::new(
-                template,
+            StaticReferenceSelection::closed(StaticInstanceKey::new(
+                declaration,
                 substitution,
                 witnesses,
                 target,

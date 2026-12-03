@@ -60,9 +60,8 @@ impl Compilation {
             let input = match definition.value() {
                 bray_symbols::PredicateDefinitionState::Defined(definition) => {
                     let values = self.semantic_value_store()?;
-                    let semantic = definition.semantic();
 
-                    let condition = semantic
+                    let condition = definition
                         .condition()
                         .map(|condition| {
                             values.substitute_constant_term(condition, predicate.substitution())
@@ -71,7 +70,7 @@ impl Compilation {
 
                     Some(bray_checker::PredicateConditionInput::new(
                         condition,
-                        semantic.domain(),
+                        definition.domain(),
                     ))
                 }
                 bray_symbols::PredicateDefinitionState::OpaqueTrusted => {
@@ -100,7 +99,7 @@ impl Compilation {
                         },
                     ))
                 }
-                bray_symbols::PredicateDefinitionState::Error(_) => None,
+                bray_symbols::PredicateDefinitionState::Error => None,
             };
 
             if let Some(input) = input {

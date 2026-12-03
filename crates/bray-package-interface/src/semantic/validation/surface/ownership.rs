@@ -1,10 +1,12 @@
 use std::collections::BTreeMap;
 
+use bray_symbols::DeclaredStorageShape;
+
 use crate::{
     InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId,
     InterfaceConstantValueKind, InterfaceGenericArgument, InterfaceSemantics,
-    InterfaceStorageShape, InterfaceSymbolReference, InterfaceType, InterfaceTypeId,
-    InterfaceValidationError, InterfaceValidationField, PackageInterfaceSurface,
+    InterfaceSymbolReference, InterfaceType, InterfaceTypeId, InterfaceValidationError,
+    InterfaceValidationField, PackageInterfaceSurface,
 };
 
 type Bindings = BTreeMap<InterfaceSymbolReference, InterfaceGenericArgument>;
@@ -17,10 +19,12 @@ fn invalid() -> InterfaceValidationError {
 mod tests {
     use crate::{
         InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId,
-        InterfaceSemantics, InterfaceStorageShape, InterfaceSymbolReference, InterfaceType,
-        InterfaceTypeId,
+        InterfaceSemantics, InterfaceSymbolReference, InterfaceType, InterfaceTypeId,
     };
-    use bray_symbols::{DependencyOwnedTransfer, DependencyValuePreservation as Mask, SymbolOrdinal};
+    use bray_symbols::{
+        DeclaredStorageShape, DependencyOwnedTransfer, DependencyValuePreservation as Mask,
+        SymbolOrdinal,
+    };
 
     #[test]
     fn masks_select_the_owned_input_projection_and_cannot_follow_borrows() {
@@ -62,7 +66,7 @@ mod tests {
     fn masks_resolve_named_and_contextual_self_owners() {
         use crate::{
             InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceImplementationRecord,
-            InterfaceProductIdentity, InterfaceStorageMember, InterfaceTypeRepresentation,
+            InterfaceProductIdentity, InterfaceTypeRepresentation,
         };
 
         use bray_symbols::{PackageIdentity, SymbolKind};
@@ -96,8 +100,8 @@ mod tests {
             }, InterfaceType::ContextualSelf(first.clone()), InterfaceType::ContextualSelf(implementation.clone()),
                 InterfaceType::ContextualSelf(trait_key)].into(),
             constant_terms: [InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(0))].into(),
-            type_representations: [InterfaceTypeRepresentation::new(first).with_storage(InterfaceStorageShape::Structure([
-                InterfaceStorageMember::new(Some(first_field.clone()), scalar),
+            type_representations: [InterfaceTypeRepresentation::with_storage(first, DeclaredStorageShape::Structure([
+                bray_symbols::DeclaredStructStorageMember::new(Some(first_field.clone()), scalar),
             ].into()))].into(),
             implementations: [InterfaceImplementationRecord::new(implementation, owner, None)].into(),
             ..InterfaceSemantics::default()
@@ -302,14 +306,18 @@ impl InterfaceSemantics {
                 }
 
                 let representation = self.type_representations.iter()
-                    .find(|representation| representation.owner() == definition).ok_or_else(invalid)?;
+                    .find(|representation| representation.subject() == *definition).ok_or_else(invalid)?;
 
-                let member = match (representation.storage(), projection) {
-                    (InterfaceStorageShape::Structure(members), InterfaceConstantProjection::ProductField(_)) => {
-                        members.iter().find(|member| member.field() == Some(field))
+                let ty = match (representation.storage(), projection) {
+                    (DeclaredStorageShape::Structure(members), InterfaceConstantProjection::ProductField(_)) => {
+                        members.iter().find(|member| member.field().as_ref() == Some(field)).map(|member| *member.ty())
                     }
-                    (InterfaceStorageShape::Union(variants), InterfaceConstantProjection::UnionPayloadField(_)) => {
-                        variants.iter().flat_map(|variant| variant.members()).find(|member| member.field() == Some(field))
+                    (DeclaredStorageShape::Union(variants), InterfaceConstantProjection::UnionPayloadField(_)) => {
+                        variants
+                            .iter()
+                            .flat_map(|variant| variant.members())
+                            .find(|member| member.field().as_ref() == Some(field))
+                            .map(|member| *member.ty())
                     }
                     _ => None,
                 }.ok_or_else(invalid)?;
@@ -333,7 +341,7 @@ impl InterfaceSemantics {
                     }
                 }
 
-                Ok(member.ty())
+                Ok(ty)
     }
 
     fn preservation_array_length(&self, mut term: InterfaceConstantTermId, bindings: &Bindings) -> Result<Option<u64>, InterfaceValidationError> {

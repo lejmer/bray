@@ -511,10 +511,9 @@ mod tests {
     use crate::test_support::package_interface_export_bundle;
     use crate::{
         InterfaceAbiDependency, InterfaceLanguageRevision, InterfaceMalformedCause,
-        InterfaceSectionTag, InterfaceSemanticRecordKind, InterfaceSemantics,
-        InterfaceSymbolReference, InterfaceValidationContext, InterfaceValidationError,
-        InterfaceValidationField, PackageInterfaceExportBuildError, PackageInterfaceExportBundle,
-        encode_package_interface,
+        InterfaceSectionTag, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference,
+        InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
+        PackageInterfaceExportBuildError, PackageInterfaceExportBundle, encode_package_interface,
     };
 
     #[test]
@@ -578,48 +577,15 @@ mod tests {
     }
 
     #[test]
-    fn bundles_reject_incomplete_support_graphs_before_encoding() {
-        let complete = package_interface_export_bundle();
-
-        let semantics = complete.semantics().clone().with_templates(
-            complete.semantics().checked_templates.iter().cloned(),
-            complete.semantics().declaration_templates.iter().cloned(),
-            [],
-        );
-
-        assert_eq!(
-            PackageInterfaceExportBundle::try_new(
-                complete.surface().clone(),
-                semantics,
-                InterfaceLanguageRevision::new(0),
-                crate::test_support::implementation_configuration(),
-            ),
-            Err(malformed_template_validation_error())
-        );
-    }
-
-    #[test]
     fn bundles_require_checked_templates_for_predicate_constraints() {
         let complete = package_interface_export_bundle();
 
         let semantics = complete.semantics().clone().with_templates(
             complete
                 .semantics()
-                .checked_templates
-                .iter()
-                .filter(|template| template.kind() != CheckedTemplateKind::GenericConstraint)
-                .cloned(),
-            complete
-                .semantics()
                 .declaration_templates
                 .iter()
                 .filter(|template| template.kind() != CheckedTemplateKind::GenericConstraint)
-                .cloned(),
-            complete
-                .semantics()
-                .support_entities
-                .iter()
-                .take(2)
                 .cloned(),
         );
 

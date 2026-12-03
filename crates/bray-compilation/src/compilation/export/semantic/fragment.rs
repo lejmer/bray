@@ -180,11 +180,7 @@ impl SemanticValueOrigins {
             )
             .with_declared_types(declarations.declared_types)
             .with_type_representations(declarations.type_representations)
-            .with_templates(
-                declarations.checked_templates,
-                declarations.declaration_templates,
-                declarations.support_entities,
-            );
+            .with_templates(declarations.declaration_templates);
 
         let origins = Self {
             substitutions: export.substitution_ids,

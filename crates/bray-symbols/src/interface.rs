@@ -36,8 +36,6 @@ macro_rules! define_interface_ids {
 define_interface_ids! {
     InterfaceSymbolId,
     "A compact reference into one compiled package interface's symbol identity table.";
-    InterfaceSupportEntityId,
-    "A compact reference into one compiled package interface's private support-entity table.";
     ImportedInterfaceId,
     "A compilation-local handle for one loaded and validated package interface.";
 }
@@ -46,12 +44,11 @@ define_interface_ids! {
 mod tests {
     use std::mem::size_of;
 
-    use super::{ImportedInterfaceId, InterfaceSupportEntityId, InterfaceSymbolId};
+    use super::{ImportedInterfaceId, InterfaceSymbolId};
 
     #[test]
     fn interface_ids_are_compact_and_checked() {
         assert_eq!(size_of::<InterfaceSymbolId>(), size_of::<u32>());
-        assert_eq!(size_of::<InterfaceSupportEntityId>(), size_of::<u32>());
         assert_eq!(size_of::<ImportedInterfaceId>(), size_of::<u32>());
 
         let Some(id) = InterfaceSymbolId::try_from_index(17) else {

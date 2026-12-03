@@ -18,13 +18,9 @@ where
 {
     pub(super) fn evaluate_declaration(
         &mut self,
-        declaration: &bray_symbols::SymbolKey,
+        symbol: AnySymbolId,
         ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        let Some(symbol) = self.resolver.symbol(declaration) else {
-            panic!("constant declaration {declaration:?} must resolve to a symbol");
-        };
-
         if let AnySymbolId::UnionVariant(variant) = symbol {
             return Ok(self.intern_value(ty, ConstantValueKind::union(variant, [])));
         }
@@ -73,18 +69,14 @@ where
                 ));
             }
             ConstantReferenceResolution::Invalid => {
-                panic!(
-                    "constant declaration {declaration:?} must have a valid reference resolution"
-                );
+                panic!("constant {symbol:?} must have a valid reference resolution");
             }
         };
 
         let data = self.context.semantic_values().constant_value_data(value);
 
         if data.ty() != ty {
-            panic!(
-                "constant declaration {declaration:?} must produce type {ty:?}, actual: {data:?}"
-            );
+            panic!("constant {symbol:?} must produce type {ty:?}, actual: {data:?}");
         }
 
         Ok(value)
@@ -98,12 +90,12 @@ where
         &mut self,
         owner: CheckedTemplateNodeId,
         state_inputs: Option<&[u32]>,
-        callable: &bray_symbols::SymbolKey,
+        symbol: AnySymbolId,
         substitution: GenericSubstitutionId,
         arguments: &[CheckedTemplateNodeId],
         ordinals: &[u32],
         dispatch: Option<&bray_bound_tree::CheckedTemplateDispatch>,
-        saved_witnesses: &[(bray_symbols::SymbolKey, GenericSubstitutionId)],
+        saved_witnesses: &[(AnySymbolId, GenericSubstitutionId)],
         result_type: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
         let evaluated = self.evaluate_nodes(arguments)?;
@@ -116,11 +108,6 @@ where
             .map(|(_, value)| value)
             .collect::<Vec<_>>();
 
-        let symbol = self
-            .resolver
-            .symbol(callable)
-            .unwrap_or_else(|| panic!("constant invocation retains its declaration: {callable:?}"));
-
         let values = self.context.semantic_values();
 
         let substitution = self.substitute_arguments(substitution);
@@ -130,7 +117,7 @@ where
             Some(bray_bound_tree::CheckedTemplateDispatch::Implementation(
                 declaration,
                 substitution,
-            )) => Some((declaration, substitution)),
+            )) => Some((*declaration, *substitution)),
             Some(
                 bray_bound_tree::CheckedTemplateDispatch::Constraint { .. }
                 | bray_bound_tree::CheckedTemplateDispatch::TraitDefault { .. },
@@ -138,13 +125,13 @@ where
         };
 
         let implementation = implementation.map(|(declaration, substitution)| {
-            self.instantiate_implementation(declaration, *substitution)
+            self.instantiate_implementation(declaration, substitution)
         });
 
         let witnesses = saved_witnesses
             .iter()
             .map(|(declaration, substitution)| {
-                self.instantiate_implementation(declaration, *substitution)
+                self.instantiate_implementation(*declaration, *substitution)
             })
             .chain(self.implementation_witnesses.iter().copied())
             .collect::<Vec<_>>();
@@ -245,17 +232,7 @@ where
         dispatch: Option<&bray_bound_tree::CheckedTemplateDispatch>,
     ) -> Result<Option<bray_symbols::ImplementationRequirementKey>, TemplateEvaluationFailure> {
         let route = dispatch
-            .map(|dispatch| {
-                dispatch.trait_dispatch::<bray_symbols::SemanticValueStoreError>(
-                    self.context.semantic_values(),
-                    |key| {
-                        Ok(self
-                            .resolver
-                            .symbol(key)
-                            .expect("checked dispatch owner resolves"))
-                    },
-                )
-            })
+            .map(|dispatch| dispatch.trait_dispatch(self.context.semantic_values()))
             .transpose()
             .expect("checked dispatch retains valid semantic values")
             .flatten();
@@ -289,14 +266,11 @@ where
 
     fn instantiate_implementation(
         &self,
-        declaration: &bray_symbols::SymbolKey,
+        declaration: AnySymbolId,
         substitution: GenericSubstitutionId,
     ) -> bray_symbols::ImplementationInstanceId {
-        let definition = self
-            .resolver
-            .symbol(declaration)
-            .and_then(ImplementationSymbolId::try_from_any)
-            .unwrap_or_else(|| panic!("checked implementation resolves: {declaration:?}"));
+        let definition = ImplementationSymbolId::try_from_any(declaration)
+            .unwrap_or_else(|| panic!("checked dispatch selects an implementation: {declaration:?}"));
 
         let substitution = self.substitute_arguments(substitution);
 

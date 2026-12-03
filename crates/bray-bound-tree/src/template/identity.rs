@@ -1,7 +1,9 @@
+use bray_symbols::SemanticValue;
+
 macro_rules! define_template_id {
     ($name:ident, $documentation:literal) => {
         #[doc = $documentation]
-        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
         pub struct $name(u32);
 
         impl $name {
@@ -13,14 +15,6 @@ macro_rules! define_template_id {
             /// Returns the compact template-local representation.
             pub const fn raw(self) -> u32 {
                 self.0
-            }
-
-            pub(crate) fn to_index(self) -> Option<usize> {
-                usize::try_from(self.0).ok()
-            }
-
-            pub(crate) fn try_from_index(index: usize) -> Option<Self> {
-                u32::try_from(index).ok().map(Self)
             }
         }
     };

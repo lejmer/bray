@@ -85,7 +85,7 @@ pub struct CapturedCallable<Callable = crate::CallableInstanceId, Type = crate::
 /// An immutable portable expression for a whole value and its owning children.
 /// Input nodes name actual entry values. They never denote may-dependency bounds.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
-#[semantic(instance(Input = I::ConstantTerm, Projection = crate::DependencyProjection<I>, Static = I::StaticSelection, Callee = crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, Variant = I::Symbol<crate::UnionVariantSymbolId>))]
+#[semantic(instance(Input = I::ConstantTerm, Projection = crate::DependencyProjection<I>, Static = crate::StaticReferenceSelection<I>, Callee = crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, Variant = I::Symbol<crate::UnionVariantSymbolId>))]
 #[semantic(family = Dependency, recursive)]
 pub enum CapturedValueTemplate<Input = ConstantTermId, Projection = DependencyProjection, Static = crate::StaticReferenceSelection,
     Callee = CapturedCallable, Variant = crate::UnionVariantSymbolId> {
@@ -129,7 +129,7 @@ pub enum CapturedValueTemplate<Input = ConstantTermId, Projection = DependencyPr
 
 /// One guarded latent invocation over the complete values captured at formation.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
-#[semantic(instance(Input = I::ConstantTerm, Projection = crate::DependencyProjection<I>, Static = I::StaticSelection, Callee = crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, Variant = I::Symbol<crate::UnionVariantSymbolId>))]
+#[semantic(instance(Input = I::ConstantTerm, Projection = crate::DependencyProjection<I>, Static = crate::StaticReferenceSelection<I>, Callee = crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, Variant = I::Symbol<crate::UnionVariantSymbolId>))]
 #[semantic(family = Dependency)]
 pub struct CapturedDeferredInvocation<Input = ConstantTermId, Projection = DependencyProjection, Static = crate::StaticReferenceSelection,
     Callee = CapturedCallable, Variant = crate::UnionVariantSymbolId> {
@@ -285,7 +285,7 @@ pub type FailureOutcome<I> = <CapturedFailureOutcome as crate::SemanticValue<cra
 
 /// Performed effects and the report produced together on one abnormal exit.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
-#[semantic(instance(Guard = I::ConstantTerm, Report = std::sync::Arc<[crate::DependencyRequirement<I>]>, Effect = crate::DependencyStorageEffect<crate::DependencySubject<I>, crate::DependencyProjection<I>, I::Ty, I::CallableInstance, I::ImplementationRequirement>, Write = (crate::DependencySubject<I>, crate::CapturedValueTemplate<I::ConstantTerm, crate::DependencyProjection<I>, I::StaticSelection, crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, I::Symbol<crate::UnionVariantSymbolId>>), Subject = crate::DependencySubject<I>, Projection = crate::DependencyProjection<I>))]
+#[semantic(instance(Guard = I::ConstantTerm, Report = std::sync::Arc<[crate::DependencyRequirement<I>]>, Effect = crate::DependencyStorageEffect<crate::DependencySubject<I>, crate::DependencyProjection<I>, I::Ty, I::CallableInstance, I::ImplementationRequirement>, Write = (crate::DependencySubject<I>, crate::CapturedValueTemplate<I::ConstantTerm, crate::DependencyProjection<I>, crate::StaticReferenceSelection<I>, crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, I::Symbol<crate::UnionVariantSymbolId>>), Subject = crate::DependencySubject<I>, Projection = crate::DependencyProjection<I>))]
 #[semantic(family = Dependency)]
 pub struct CapturedFailureOutcome<Guard = ConstantTermId, Report = Arc<[super::DependencyRequirement]>,
     Effect = super::DependencyStorageEffect, Write = (super::DependencySubject, CapturedValueTemplate),
@@ -424,7 +424,7 @@ pub struct CapturedReportPayload<Subject = super::DependencySubject, Report = su
 
 /// Values produced together on one feasible normal exit.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
-#[semantic(instance(Subject = crate::DependencySubject<I>, Input = I::ConstantTerm, Projection = crate::DependencyProjection<I>, Static = I::StaticSelection, Guard = I::ConstantTerm, OwnedProjection = crate::ConstantProjectionKind<I::ConstantTerm, I::Symbol<crate::StructFieldSymbolId>, I::Symbol<crate::UnionPayloadFieldSymbolId>>, Callee = crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, Variant = I::Symbol<crate::UnionVariantSymbolId>, Report = crate::DependencyRequirement<I>, Effect = crate::DependencyStorageEffect<crate::DependencySubject<I>, crate::DependencyProjection<I>, I::Ty, I::CallableInstance, I::ImplementationRequirement>, WitnessSubject = crate::DependencySubject<I>))]
+#[semantic(instance(Subject = crate::DependencySubject<I>, Input = I::ConstantTerm, Projection = crate::DependencyProjection<I>, Static = crate::StaticReferenceSelection<I>, Guard = I::ConstantTerm, OwnedProjection = crate::ConstantProjectionKind<I::ConstantTerm, I::Symbol<crate::StructFieldSymbolId>, I::Symbol<crate::UnionPayloadFieldSymbolId>>, Callee = crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, Variant = I::Symbol<crate::UnionVariantSymbolId>, Report = crate::DependencyRequirement<I>, Effect = crate::DependencyStorageEffect<crate::DependencySubject<I>, crate::DependencyProjection<I>, I::Ty, I::CallableInstance, I::ImplementationRequirement>, WitnessSubject = crate::DependencySubject<I>))]
 #[semantic(family = Dependency)]
 pub struct CapturedValueOutcome<Subject = super::DependencySubject, Input = ConstantTermId, Projection = DependencyProjection,
     Static = crate::StaticReferenceSelection, Guard = Input, OwnedProjection = super::ConstantProjectionKind, Callee = CapturedCallable, Variant = crate::UnionVariantSymbolId,
@@ -942,7 +942,10 @@ pub fn common_cell_changes<'a, Effect: Clone + Ord + 'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::{CapturedFailureOutcome as FailureOutcome, CapturedValueOutcome as Outcome, CapturedValueTemplate as Value};
+    use super::{
+        CapturedFailureOutcome as FailureOutcome, CapturedValueOutcome as Outcome,
+        CapturedValueTemplate as Value,
+    };
     type Row = Outcome<u8, u8, (), (), u8>;
     type Failure = FailureOutcome<u8, (), (), (), u8, ()>;
 
@@ -964,7 +967,10 @@ mod tests {
 
     #[test]
     fn inactive_payloads_and_unknown_observations_have_distinct_joins() {
-        use super::super::{DependencyBorrowRelation, DependencyReferenceKind, DependencyStoredValue, DependencyStoredValuePath};
+        use super::super::{
+            DependencyBorrowRelation, DependencyReferenceKind, DependencyStoredValue,
+            DependencyStoredValuePath,
+        };
 
         let input = DependencyStoredValuePath::new(1, 0);
         let destination = DependencyStoredValuePath::new(2, 0);

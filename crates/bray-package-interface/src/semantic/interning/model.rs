@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use bray_base::NonEmptySharedStr;
-use bray_bound_tree::{CheckedTemplate, CheckedTemplateKind};
+use bray_bound_tree::CheckedTemplate;
 use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_symbols::{
-    AnySymbolId, CallableContractSet, CallableInstanceId, CallableSymbolId, CheckedConstraint,
-    ConstantTermId, ConstantValueId, DependencyContractTemplateId, GenericOwnerId,
+    AnySymbolId, CallableInstanceId, CheckedConstraint, ConstantTermId, ConstantValueId,
+    DependencyContractTemplateId, GenericDeclarationTemplate, GenericOwnerId,
     GenericSubstitutionId, ImplementationCoherenceEvidence, ImplementationInstanceId,
     ImplementationSubject, ImplementationSymbolId, SemanticValueStore, SemanticValueStoreError,
     SymbolKeyData, TargetPropertyDependency, TraitApplicationId, TypeId,
@@ -14,9 +14,10 @@ use bray_symbols::{
 use crate::{InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference};
 
 use super::InternState;
-use super::declaration_model::{
-    ImportedCallableParameterDefault, ImportedCallableSignature, ImportedGenericDeclaration,
-    ImportedPredicateDefinition,
+use crate::semantic::model::{
+    ImportedAbiDependency, ImportedCallableContract, ImportedCallableParameterDefault,
+    ImportedCallableSignature, ImportedConstraint, ImportedDeclarationTemplate,
+    ImportedDeclaredType, ImportedPredicateDefinition, ImportedTargetProperty,
 };
 
 /// Resolves artifact-local and dependency symbol references into one compilation snapshot.
@@ -39,10 +40,6 @@ pub enum InterfaceSemanticInternError {
     UnresolvedValueGraph,
     /// The canonical semantic store rejected a decoded value.
     SemanticStore(SemanticValueStoreError),
-    /// A checked-template graph failed ordinary template validation after remapping.
-    InvalidTemplate(bray_bound_tree::CheckedTemplateBuildError),
-    /// A declaration-owned template references an incompatible private support entity.
-    InvalidSupportEntity(bray_symbols::InterfaceSupportEntityId),
 }
 
 impl From<SemanticValueStoreError> for InterfaceSemanticInternError {
@@ -78,15 +75,6 @@ pub struct ImportedSemantics {
     pub(super) abi_dependencies: Arc<[ImportedAbiDependency]>,
     pub(super) runtime_requirements: Arc<[ImportedRuntimeRequirement]>,
     pub(super) provenance: Arc<[ImportedSourceProvenance]>,
-}
-
-/// One imported declaration-owned checked template and its exact semantic owner.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct ImportedDeclarationTemplate {
-    pub(super) owner: AnySymbolId,
-    pub(super) kind: CheckedTemplateKind,
-    pub(super) ordinal: bray_symbols::SymbolOrdinal,
-    pub(super) template: Arc<CheckedTemplate>,
 }
 
 /// One exact imported symbol-owned semantic record.
@@ -143,82 +131,22 @@ impl ImportedSemanticRecord {
     }
 }
 
-/// One imported declaration-owned checked type.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub struct ImportedDeclaredType {
-    pub(super) owner: AnySymbolId,
-    pub(super) ty: TypeId,
-}
-
-impl ImportedDeclaredType {
-    /// Returns the declaration owning this type.
-    pub const fn owner(self) -> AnySymbolId {
-        self.owner
-    }
-
-    /// Returns the checked declared type.
-    pub const fn ty(self) -> TypeId {
-        self.ty
-    }
-}
-
-impl ImportedDeclarationTemplate {
-    /// Returns the declaration that owns this template.
-    pub const fn owner(&self) -> AnySymbolId {
-        self.owner
-    }
-
-    /// Returns the declaration-owned template category.
-    pub const fn kind(&self) -> CheckedTemplateKind {
-        self.kind
-    }
-
-    /// Returns the stable ordinal within the owner and template category.
-    pub const fn ordinal(&self) -> bray_symbols::SymbolOrdinal {
-        self.ordinal
-    }
-
-    /// Returns the immutable source-independent checked template.
-    pub fn template(&self) -> &CheckedTemplate {
-        &self.template
-    }
-}
-
-/// One imported generic constraint and its exact owning declaration.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ImportedConstraint {
-    pub(super) owner: GenericOwnerId,
-    pub(super) constraint: CheckedConstraint,
-}
-
-impl ImportedConstraint {
-    /// Returns the declaration that owns this constraint.
-    pub const fn owner(self) -> GenericOwnerId {
-        self.owner
-    }
-
-    /// Returns the checked imported constraint.
-    pub const fn constraint(self) -> CheckedConstraint {
-        self.constraint
-    }
-}
-
-/// One imported callable contract set and its exact owning declaration.
+/// One imported generic declaration template and its exact owner.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ImportedCallableContract {
-    pub(super) owner: CallableSymbolId,
-    pub(super) contract: CallableContractSet,
+pub struct ImportedGenericDeclaration {
+    pub(super) owner: GenericOwnerId,
+    pub(super) declaration: GenericDeclarationTemplate,
 }
 
-impl ImportedCallableContract {
-    /// Returns the callable that owns this contract set.
-    pub const fn owner(&self) -> CallableSymbolId {
+impl ImportedGenericDeclaration {
+    /// Returns the generic declaration that owns this template.
+    pub const fn owner(&self) -> GenericOwnerId {
         self.owner
     }
 
-    /// Returns the checked imported callable contract set.
-    pub const fn contract(&self) -> &CallableContractSet {
-        &self.contract
+    /// Returns the source-independent generic declaration template.
+    pub const fn declaration(&self) -> &GenericDeclarationTemplate {
+        &self.declaration
     }
 }
 
@@ -265,32 +193,6 @@ impl ImportedImplementation {
     }
 }
 
-/// One imported target requirement and the semantic record that consumes it.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ImportedTargetProperty {
-    pub(super) owner: AnySymbolId,
-    pub(super) dependency: TargetPropertyDependency,
-}
-
-impl ImportedTargetProperty {
-    /// Returns the semantic record that consumes this requirement.
-    pub const fn owner(&self) -> AnySymbolId {
-        self.owner
-    }
-
-    /// Returns the required target property and value.
-    pub const fn dependency(&self) -> &TargetPropertyDependency {
-        &self.dependency
-    }
-}
-
-/// One callable ABI dependency decoded into local symbol identity.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ImportedAbiDependency {
-    pub(super) symbol: CallableSymbolId,
-    pub(super) abi: bray_symbols::CallableAbi,
-}
-
 /// One imported runtime requirement and its exact semantic owner.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ImportedRuntimeRequirement {
@@ -313,18 +215,6 @@ impl ImportedRuntimeRequirement {
     /// Returns target-specific private runtime requirements.
     pub const fn requirements(&self) -> &bray_runtime_interface::RuntimeRequirements {
         &self.requirements
-    }
-}
-
-impl ImportedAbiDependency {
-    /// Returns the declaration exposing the ABI dependency.
-    pub const fn symbol(self) -> CallableSymbolId {
-        self.symbol
-    }
-
-    /// Returns the required callable ABI.
-    pub const fn abi(self) -> bray_symbols::CallableAbi {
-        self.abi
     }
 }
 
@@ -362,11 +252,18 @@ impl ImportedSemantics {
         symbols: &impl InterfaceSymbolResolver,
         store: &SemanticValueStore,
     ) -> Result<CheckedTemplate, InterfaceSemanticInternError> {
-        InternState::from_imported(self, store).convert_template(
-            template,
-            &self.interface_semantics,
-            symbols,
-        )
+        InternState::from_imported(self, store).convert_template(template, symbols)
+    }
+
+    /// Validates one separately stored checked template against this imported semantic graph.
+    pub fn validate_checked_template(
+        &self,
+        surface: &crate::PackageInterfaceSurface,
+        template: &crate::InterfaceCheckedTemplate,
+        limits: crate::InterfaceValidationLimits,
+    ) -> Result<(), crate::InterfaceValidationError> {
+        self.interface_semantics
+            .validate_checked_template(surface, template, limits)
     }
 
     /// Returns the exact semantics selected by symbol owner and category.
@@ -394,22 +291,22 @@ impl ImportedSemantics {
             InterfaceSemanticRecordKind::CallableParameterDefault => self
                 .callable_parameter_defaults
                 .iter()
-                .copied()
-                .filter(|record| AnySymbolId::from(record.parameter()) == owner)
+                .filter(|record| AnySymbolId::from(*record.parameter()) == owner)
+                .cloned()
                 .map(ImportedSemanticRecord::CallableParameterDefault)
                 .collect(),
             InterfaceSemanticRecordKind::PredicateDefinition => self
                 .predicate_definitions
                 .iter()
-                .filter(|&record| record.owner().into_any() == owner)
+                .filter(|record| record.signature().owner().into_any() == owner)
                 .cloned()
                 .map(ImportedSemanticRecord::PredicateDefinition)
                 .collect(),
             InterfaceSemanticRecordKind::DeclaredType => self
                 .declared_types
                 .iter()
-                .copied()
-                .filter(|record| record.owner() == owner)
+                .filter(|record| *record.owner() == owner)
+                .cloned()
                 .map(ImportedSemanticRecord::DeclaredType)
                 .collect(),
             InterfaceSemanticRecordKind::TypeRepresentation => self
@@ -422,8 +319,8 @@ impl ImportedSemantics {
             InterfaceSemanticRecordKind::GenericConstraint => self
                 .constraints
                 .iter()
-                .copied()
                 .filter(|record| record.owner().symbol() == owner)
+                .cloned()
                 .map(ImportedSemanticRecord::GenericConstraint)
                 .collect(),
             InterfaceSemanticRecordKind::CallableContracts => self
@@ -436,7 +333,7 @@ impl ImportedSemantics {
             InterfaceSemanticRecordKind::DeclarationTemplate => self
                 .declaration_templates
                 .iter()
-                .filter(|record| record.owner() == owner)
+                .filter(|record| *record.owner() == owner)
                 .cloned()
                 .map(ImportedSemanticRecord::DeclarationTemplate)
                 .collect(),
@@ -450,15 +347,15 @@ impl ImportedSemantics {
             InterfaceSemanticRecordKind::TargetProperty => self
                 .target_dependencies
                 .iter()
-                .filter(|record| record.owner() == owner)
-                .map(|record| record.dependency().clone())
+                .filter(|record| *record.owner() == owner)
+                .map(|record| *record.dependency())
                 .map(ImportedSemanticRecord::TargetProperty)
                 .collect(),
             InterfaceSemanticRecordKind::Abi => self
                 .abi_dependencies
                 .iter()
-                .copied()
                 .filter(|record| record.symbol().into_any() == owner)
+                .cloned()
                 .map(ImportedSemanticRecord::Abi)
                 .collect(),
             InterfaceSemanticRecordKind::Runtime => self

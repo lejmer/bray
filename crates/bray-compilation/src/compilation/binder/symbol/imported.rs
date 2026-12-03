@@ -2,13 +2,12 @@ use crate::compilation::binder::BindingQueryResult;
 use bray_binder::BindingQueryError;
 use bray_diagnostics::DiagnosticResult;
 use bray_package_interface::{
-    ImportedImplementation, ImportedSemanticRecord, InterfacePredicateDefinitionState,
-    InterfaceSemanticRecordKind,
+    ImportedImplementation, ImportedSemanticRecord, InterfaceSemanticRecordKind,
 };
 use bray_symbols::{
     CallableContractTemplate, CallableSignatureTemplate, GenericArgumentTemplate,
-    GenericDeclarationTemplate, GenericOwnerId, ImportedSemanticAddress, TraitApplicationTemplate,
-    UnevaluatedDefaultTemplate,
+    GenericDeclarationTemplate, GenericOwnerId, ImportedSemanticAddress, PredicateDefinitionState,
+    TraitApplicationTemplate, UnevaluatedDefaultTemplate,
 };
 
 use crate::compilation::binder::CompilationBindingContext;
@@ -122,15 +121,11 @@ pub(super) fn imported_callable_parameter_default(
     ))
 }
 
-pub(super) fn imported_predicate_definition_summary(
+pub(super) fn imported_predicate_definition(
     context: &CompilationBindingContext<'_>,
     address: ImportedSemanticAddress,
 ) -> BindingQueryResult<
-    DiagnosticResult<(
-        InterfacePredicateDefinitionState,
-        Option<bray_symbols::ConstantTermId>,
-        bray_symbols::PredicateDomain,
-    )>,
+    DiagnosticResult<PredicateDefinitionState>,
 > {
     let result = imported_records(
         context,
@@ -147,11 +142,7 @@ pub(super) fn imported_predicate_definition_summary(
     };
 
     Ok(DiagnosticResult::new(
-        (
-            definition.state(),
-            definition.condition(),
-            definition.domain(),
-        ),
+        *definition.state(),
         result.diagnostics().clone(),
     ))
 }

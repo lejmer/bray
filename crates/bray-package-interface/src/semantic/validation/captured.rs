@@ -1,8 +1,11 @@
 use bray_symbols::{DependencyProjection, DependencySubject, DependencySubjectRoot};
 use bray_symbols::{CapturedValueOperation as Op, CapturedValueTemplate as Value};
 
-use crate::{InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValueKind, InterfaceDependencyContract, InterfaceLimit, InterfaceSemantics,
-    InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits, PackageInterfaceSurface};
+use crate::{
+    InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValueKind,
+    InterfaceDependencyContract, InterfaceLimit, InterfaceSemantics, InterfaceValidationError,
+    InterfaceValidationField, InterfaceValidationLimits, PackageInterfaceSurface,
+};
 
 fn invalid() -> InterfaceValidationError {
     crate::semantic::codec::invalid_value(InterfaceValidationField::Dependency)
@@ -204,7 +207,7 @@ impl InterfaceSemantics {
                         }
                     }
                     Value::Tagged(variant, _) if super::surface::validate_symbol_kind(variant, surface)? != bray_symbols::SymbolKind::UnionVariant => return Err(invalid()),
-                    Value::Static(root) if super::surface::validate_symbol_kind(&root.declaration, surface)? != bray_symbols::SymbolKind::Static => return Err(invalid()),
+                    Value::Static(root) if super::surface::validate_symbol_kind(root.instance().declaration(), surface)? != bray_symbols::SymbolKind::Static => return Err(invalid()),
                     _ => {}
                 }
             }

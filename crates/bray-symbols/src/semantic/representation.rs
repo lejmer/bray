@@ -3,71 +3,71 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 
 use crate::{
-    GenericTypeParameterSymbolId, IntegerConstant, NamedTypeSymbolId, SemanticValueStore,
-    StructFieldSymbolId, TypeData, TypeExpressionTemplate, TypeId, UnionPayloadFieldSymbolId,
-    UnionVariantSymbolId,
+    AnySymbolId, GenericTypeParameterSymbolId, IntegerConstant, NamedTypeSymbolId, SemanticIds,
+    SemanticValue, SemanticValueStore, StructFieldSymbolId, SymbolIds, TypeData,
+    TypeExpressionTemplate, UnionPayloadFieldSymbolId, UnionVariantSymbolId,
 };
 
 /// One product-type storage member retained for layout realization.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct DeclaredStructStorageMember {
-    field: Option<StructFieldSymbolId>,
-    ty: TypeExpressionTemplate,
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct DeclaredStructStorageMember<I: SemanticIds = SymbolIds> {
+    field: Option<I::Symbol<StructFieldSymbolId>>,
+    ty: I::DeclaredType,
 }
 
-impl DeclaredStructStorageMember {
+impl<I: SemanticIds> DeclaredStructStorageMember<I> {
     /// Creates one storage member with an optional consumer-visible field identity.
-    pub const fn new(field: Option<StructFieldSymbolId>, ty: TypeExpressionTemplate) -> Self {
+    pub const fn new(field: Option<I::Symbol<StructFieldSymbolId>>, ty: I::DeclaredType) -> Self {
         Self { field, ty }
     }
 
     /// Returns the field identity when consumers may name this member.
-    pub const fn field(&self) -> Option<StructFieldSymbolId> {
-        self.field
+    pub fn field(&self) -> Option<I::Symbol<StructFieldSymbolId>> {
+        self.field.clone()
     }
 
     /// Returns the member type before generic substitution.
-    pub const fn ty(&self) -> &TypeExpressionTemplate {
+    pub const fn ty(&self) -> &I::DeclaredType {
         &self.ty
     }
 }
 
 /// One union payload storage member retained for layout realization.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct DeclaredUnionStorageMember {
-    field: Option<UnionPayloadFieldSymbolId>,
-    ty: TypeExpressionTemplate,
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct DeclaredUnionStorageMember<I: SemanticIds = SymbolIds> {
+    field: Option<I::Symbol<UnionPayloadFieldSymbolId>>,
+    ty: I::DeclaredType,
 }
 
-impl DeclaredUnionStorageMember {
+impl<I: SemanticIds> DeclaredUnionStorageMember<I> {
     /// Creates one payload member with an optional consumer-visible field identity.
-    pub const fn new(field: Option<UnionPayloadFieldSymbolId>, ty: TypeExpressionTemplate) -> Self {
+    pub const fn new(field: Option<I::Symbol<UnionPayloadFieldSymbolId>>, ty: I::DeclaredType) -> Self {
         Self { field, ty }
     }
 
     /// Returns the field identity when consumers may name this member.
-    pub const fn field(&self) -> Option<UnionPayloadFieldSymbolId> {
-        self.field
+    pub fn field(&self) -> Option<I::Symbol<UnionPayloadFieldSymbolId>> {
+        self.field.clone()
     }
 
     /// Returns the member type before generic substitution.
-    pub const fn ty(&self) -> &TypeExpressionTemplate {
+    pub const fn ty(&self) -> &I::DeclaredType {
         &self.ty
     }
 }
 
 /// One union variant's payload storage shape.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct DeclaredUnionStorageVariant {
-    variant: UnionVariantSymbolId,
-    members: Arc<[DeclaredUnionStorageMember]>,
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct DeclaredUnionStorageVariant<I: SemanticIds = SymbolIds> {
+    variant: I::Symbol<UnionVariantSymbolId>,
+    members: Arc<[DeclaredUnionStorageMember<I>]>,
 }
 
-impl DeclaredUnionStorageVariant {
+impl<I: SemanticIds> DeclaredUnionStorageVariant<I> {
     /// Creates one variant payload shape in declaration order.
     pub fn new(
-        variant: UnionVariantSymbolId,
-        members: impl IntoIterator<Item = DeclaredUnionStorageMember>,
+        variant: I::Symbol<UnionVariantSymbolId>,
+        members: impl IntoIterator<Item = DeclaredUnionStorageMember<I>>,
     ) -> Self {
         Self {
             variant,
@@ -76,28 +76,30 @@ impl DeclaredUnionStorageVariant {
     }
 
     /// Returns the represented variant.
-    pub const fn variant(&self) -> UnionVariantSymbolId {
-        self.variant
+    pub fn variant(&self) -> I::Symbol<UnionVariantSymbolId> {
+        self.variant.clone()
     }
 
     /// Returns payload members in storage order.
-    pub fn members(&self) -> &[DeclaredUnionStorageMember] {
+    pub fn members(&self) -> &[DeclaredUnionStorageMember<I>] {
         &self.members
     }
 }
 
 /// A named type's complete storage shape without private source names.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum DeclaredStorageShape {
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum DeclaredStorageShape<I: SemanticIds = SymbolIds> {
     /// Product members in storage order.
-    Structure(Arc<[DeclaredStructStorageMember]>),
+    #[semantic(tag = 1)]
+    Structure(Arc<[DeclaredStructStorageMember<I>]>),
     /// Union variants and their payload members in declaration order.
-    Union(Arc<[DeclaredUnionStorageVariant]>),
+    #[semantic(tag = 2)]
+    Union(Arc<[DeclaredUnionStorageVariant<I>]>),
 }
 
-impl DeclaredStorageShape {
+impl<I: SemanticIds> DeclaredStorageShape<I> {
     /// Visits every product or union payload member type in declaration order.
-    pub fn member_types(&self) -> impl Iterator<Item = &TypeExpressionTemplate> {
+    pub fn member_types(&self) -> impl Iterator<Item = &I::DeclaredType> {
         let (members, variants) = match self {
             Self::Structure(members) => (members.as_ref(), &[][..]),
             Self::Union(variants) => (&[][..], variants.as_ref()),
@@ -113,47 +115,54 @@ impl DeclaredStorageShape {
 }
 
 /// The source-level layout policy selected for one declared type.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum DeclaredLayoutMode {
     /// Compiler-defined layout with no cross-build stability promise.
     #[default]
+    #[semantic(tag = 1)]
     Default,
     /// Bray's stable source-level layout contract.
+    #[semantic(tag = 2)]
     Stable,
     /// The selected target's C-compatible layout contract.
+    #[semantic(tag = 3)]
     C,
     /// The representation of a product type's single storage field.
+    #[semantic(tag = 4)]
     Transparent,
 }
 
 /// The copy contract derived for one declared type.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum DeclaredCopyContract {
     /// The type does not declare implicit copying.
     #[default]
+    #[semantic(tag = 1)]
     Absent,
     /// Every valid instantiation of the type is implicitly copyable.
+    #[semantic(tag = 2)]
     Unconditional,
     /// Copyability depends on the type's generic arguments.
+    #[semantic(tag = 3)]
     Conditional,
 }
 
 /// One union variant's source-level tag value.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct DeclaredUnionTag {
-    variant: UnionVariantSymbolId,
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct DeclaredUnionTag<I: SemanticIds = SymbolIds> {
+    variant: I::Symbol<UnionVariantSymbolId>,
     value: IntegerConstant,
 }
 
-impl DeclaredUnionTag {
+impl<I: SemanticIds> DeclaredUnionTag<I> {
     /// Creates one checked union tag.
-    pub const fn new(variant: UnionVariantSymbolId, value: IntegerConstant) -> Self {
+    pub const fn new(variant: I::Symbol<UnionVariantSymbolId>, value: IntegerConstant) -> Self {
         Self { variant, value }
     }
 
     /// Returns the tagged union variant.
-    pub const fn variant(&self) -> UnionVariantSymbolId {
-        self.variant
+    pub fn variant(&self) -> I::Symbol<UnionVariantSymbolId> {
+        self.variant.clone()
     }
 
     /// Returns the checked integer tag value.
@@ -163,20 +172,21 @@ impl DeclaredUnionTag {
 }
 
 /// The immutable source-level representation contract of one named type.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct DeclaredTypeRepresentation {
-    subject: NamedTypeSymbolId,
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Declaration)]
+pub struct DeclaredTypeRepresentation<I: SemanticIds = SymbolIds> {
+    subject: I::Symbol<NamedTypeSymbolId>,
     layout: DeclaredLayoutMode,
     alignment: Option<u64>,
     packing: Option<u64>,
     opaque_size: Option<u64>,
     incomplete: bool,
-    union_tag_type: Option<TypeId>,
+    union_tag_type: Option<I::Ty>,
     tagless_union: bool,
-    union_tags: Arc<[DeclaredUnionTag]>,
-    storage: DeclaredStorageShape,
+    union_tags: Arc<[DeclaredUnionTag<I>]>,
+    storage: DeclaredStorageShape<I>,
     copy: DeclaredCopyContract,
-    copy_dependencies: Arc<[GenericTypeParameterSymbolId]>,
+    copy_dependencies: Arc<[I::Symbol<GenericTypeParameterSymbolId>]>,
     plain_storage: bool,
     finite_size: bool,
     recovered: bool,
@@ -185,6 +195,63 @@ pub struct DeclaredTypeRepresentation {
 impl DeclaredTypeRepresentation {
     /// Creates the default contract for one named type.
     pub fn new(subject: NamedTypeSymbolId) -> Self {
+        Self::with_storage(subject, match subject {
+            NamedTypeSymbolId::Struct(_) => DeclaredStorageShape::Structure(Arc::from([])),
+            NamedTypeSymbolId::Union(_) => DeclaredStorageShape::Union(Arc::from([])),
+        })
+    }
+
+    /// Returns this contract without the identities of fields that `is_visible` rejects.
+    pub fn with_visible_fields(mut self, is_visible: impl Fn(AnySymbolId) -> bool) -> Self {
+        self.storage = match &self.storage {
+            DeclaredStorageShape::Structure(members) => DeclaredStorageShape::Structure(
+                members
+                    .iter()
+                    .map(|member| {
+                        let field = member.field.filter(|field| is_visible((*field).into()));
+
+                        DeclaredStructStorageMember::new(field, member.ty.clone())
+                    })
+                    .collect(),
+            ),
+            DeclaredStorageShape::Union(variants) => DeclaredStorageShape::Union(
+                variants
+                    .iter()
+                    .map(|variant| {
+                        let members = variant.members.iter().map(|member| {
+                            let field = member.field.filter(|field| is_visible((*field).into()));
+
+                            DeclaredUnionStorageMember::new(field, member.ty.clone())
+                        });
+
+                        DeclaredUnionStorageVariant::new(variant.variant, members)
+                    })
+                    .collect(),
+            ),
+        };
+
+        self
+    }
+
+    /// Returns whether the structure ends in a flexible array member.
+    pub fn has_flexible_trailing_member(&self, values: &SemanticValueStore) -> bool {
+        let DeclaredStorageShape::Structure(fields) = &self.storage else {
+            return false;
+        };
+
+        match fields.last().map(DeclaredStructStorageMember::ty) {
+            Some(TypeExpressionTemplate::FlexibleArray(_)) => true,
+            Some(TypeExpressionTemplate::Resolved(ty)) => {
+                matches!(values.type_data(*ty), TypeData::FlexibleArray(_))
+            }
+            _ => false,
+        }
+    }
+}
+
+impl<I: SemanticIds> DeclaredTypeRepresentation<I> {
+    /// Creates the default contract for one named type with a complete storage shape.
+    pub fn with_storage(subject: I::Symbol<NamedTypeSymbolId>, storage: DeclaredStorageShape<I>) -> Self {
         Self {
             subject,
             layout: DeclaredLayoutMode::Default,
@@ -195,10 +262,7 @@ impl DeclaredTypeRepresentation {
             union_tag_type: None,
             tagless_union: false,
             union_tags: Arc::from([]),
-            storage: match subject {
-                NamedTypeSymbolId::Struct(_) => DeclaredStorageShape::Structure(Arc::from([])),
-                NamedTypeSymbolId::Union(_) => DeclaredStorageShape::Union(Arc::from([])),
-            },
+            storage,
             copy: DeclaredCopyContract::Absent,
             copy_dependencies: Arc::from([]),
             plain_storage: false,
@@ -234,7 +298,7 @@ impl DeclaredTypeRepresentation {
         layout: DeclaredLayoutMode,
         alignment: Option<u64>,
         packing: Option<u64>,
-        union_tag_type: Option<TypeId>,
+        union_tag_type: Option<I::Ty>,
     ) -> Self {
         self.layout = layout;
         self.alignment = alignment;
@@ -247,16 +311,9 @@ impl DeclaredTypeRepresentation {
     /// Returns this contract with union tags in declaration order.
     pub fn with_union_tags(
         mut self,
-        union_tags: impl IntoIterator<Item = DeclaredUnionTag>,
+        union_tags: impl IntoIterator<Item = DeclaredUnionTag<I>>,
     ) -> Self {
         self.union_tags = shared_slice(union_tags);
-
-        self
-    }
-
-    /// Returns this contract with its complete storage shape.
-    pub fn with_storage(mut self, storage: DeclaredStorageShape) -> Self {
-        self.storage = storage;
 
         self
     }
@@ -280,7 +337,7 @@ impl DeclaredTypeRepresentation {
     /// Returns this contract with the type parameters that determine copyability.
     pub fn with_copy_dependencies(
         mut self,
-        dependencies: impl IntoIterator<Item = GenericTypeParameterSymbolId>,
+        dependencies: impl IntoIterator<Item = I::Symbol<GenericTypeParameterSymbolId>>,
     ) -> Self {
         self.copy_dependencies = shared_slice(dependencies);
 
@@ -288,8 +345,8 @@ impl DeclaredTypeRepresentation {
     }
 
     /// Returns the named type owning this contract.
-    pub const fn subject(&self) -> NamedTypeSymbolId {
-        self.subject
+    pub fn subject(&self) -> I::Symbol<NamedTypeSymbolId> {
+        self.subject.clone()
     }
 
     /// Returns the selected source-level layout policy.
@@ -318,7 +375,7 @@ impl DeclaredTypeRepresentation {
     }
 
     /// Returns the integer tag type fixed by the source-level union layout.
-    pub const fn union_tag_type(&self) -> Option<TypeId> {
+    pub const fn union_tag_type(&self) -> Option<I::Ty> {
         self.union_tag_type
     }
 
@@ -328,28 +385,13 @@ impl DeclaredTypeRepresentation {
     }
 
     /// Returns union variant tags in declaration order.
-    pub fn union_tags(&self) -> &[DeclaredUnionTag] {
+    pub fn union_tags(&self) -> &[DeclaredUnionTag<I>] {
         &self.union_tags
     }
 
     /// Returns the complete storage shape used for target layout realization.
-    pub const fn storage(&self) -> &DeclaredStorageShape {
+    pub const fn storage(&self) -> &DeclaredStorageShape<I> {
         &self.storage
-    }
-
-    /// Returns whether the structure ends in a flexible array member.
-    pub fn has_flexible_trailing_member(&self, values: &SemanticValueStore) -> bool {
-        let DeclaredStorageShape::Structure(fields) = &self.storage else {
-            return false;
-        };
-
-        match fields.last().map(DeclaredStructStorageMember::ty) {
-            Some(TypeExpressionTemplate::FlexibleArray(_)) => true,
-            Some(TypeExpressionTemplate::Resolved(ty)) => {
-                matches!(values.type_data(*ty), TypeData::FlexibleArray(_))
-            }
-            _ => false,
-        }
     }
 
     /// Returns the type's checked implicit-copy contract.
@@ -358,7 +400,7 @@ impl DeclaredTypeRepresentation {
     }
 
     /// Returns the generic type parameters whose arguments must be copyable.
-    pub fn copy_dependencies(&self) -> &[GenericTypeParameterSymbolId] {
+    pub fn copy_dependencies(&self) -> &[I::Symbol<GenericTypeParameterSymbolId>] {
         &self.copy_dependencies
     }
 

@@ -149,14 +149,14 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
     };
 
     Ok(quote! {
-        impl<#space: crate::SemanticIds> crate::SemanticValue<#space> for #self_type {
+        impl<#space: ::bray_symbols::SemanticIds> ::bray_symbols::SemanticValue<#space> for #self_type {
             const RECURSIVE: bool = #recursive;
-            const FAMILY: ::core::option::Option<crate::SemanticFamily> = #family;
+            const FAMILY: ::core::option::Option<::bray_symbols::SemanticFamily> = #family;
 
-            type Mapped<J: crate::SemanticIds> = #mapped_type;
+            type Mapped<J: ::bray_symbols::SemanticIds> = #mapped_type;
 
             #[allow(unused_variables)]
-            fn map_ids<J: crate::SemanticIds, M: crate::IdMap<#space, J> + ?Sized>(
+            fn map_ids<J: ::bray_symbols::SemanticIds, M: ::bray_symbols::IdMap<#space, J> + ?Sized>(
                 &self,
                 map: &mut M,
             ) -> ::core::result::Result<#mapped_type, M::Error> {
@@ -164,7 +164,7 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
             }
 
             #[allow(unused_variables)]
-            fn visit<V: crate::SemanticVisitor<#space> + ?Sized>(
+            fn visit<V: ::bray_symbols::SemanticVisitor<#space> + ?Sized>(
                 &self,
                 visitor: &mut V,
             ) -> ::core::result::Result<(), V::Error> {
@@ -173,7 +173,7 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
                 ::core::result::Result::Ok(())
             }
 
-            fn decode<D: crate::SemanticDecoder<#space> + ?Sized>(
+            fn decode<D: ::bray_symbols::SemanticDecoder<#space> + ?Sized>(
                 decoder: &mut D,
             ) -> ::core::result::Result<Self, D::Error> {
                 let value = #decode;
@@ -263,7 +263,7 @@ fn type_options(input: &DeriveInput) -> syn::Result<TypeOptions> {
             } else if meta.path.is_ident("family") {
                 let name: Ident = meta.value()?.parse()?;
 
-                options.family = quote!(::core::option::Option::Some(crate::SemanticFamily::#name));
+                options.family = quote!(::core::option::Option::Some(::bray_symbols::SemanticFamily::#name));
             } else if meta.path.is_ident("check") {
                 let method: Ident = meta.value()?.parse()?;
 
@@ -504,7 +504,7 @@ fn map_expression(shape: &Shape, value: &TokenStream, space: &Ident, fresh: &mut
             quote!(#pointer::new(#inner))
         }
         Shape::Set => quote!(map.set(&#value[..])?),
-        Shape::Value => quote!(crate::SemanticValue::<#space>::map_ids(#value, map)?),
+        Shape::Value => quote!(::bray_symbols::SemanticValue::<#space>::map_ids(#value, map)?),
     }
 }
 
@@ -541,7 +541,7 @@ fn visit_statement(shape: &Shape, value: &TokenStream, space: &Ident, fresh: &mu
         }
         Shape::Shared(inner, _) => visit_statement(inner, &quote!(&**#value), space, fresh),
         Shape::Set => quote!(visitor.set(&#value[..])?;),
-        Shape::Value => quote!(crate::SemanticValue::<#space>::visit(#value, visitor)?;),
+        Shape::Value => quote!(::bray_symbols::SemanticValue::<#space>::visit(#value, visitor)?;),
     }
 }
 

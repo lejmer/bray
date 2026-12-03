@@ -4,19 +4,24 @@ use bray_base::shared_slice;
 
 use crate::{
     CallableConstness, CallableExecution, CallableParameterSymbolId, ReceiverParameterSymbolId,
-    SemanticValueStore, TypeData, TypeExpressionTemplate, TypeId,
+    SemanticIds, SemanticValue, SemanticValueStore, SymbolIds, TypeData, TypeExpressionTemplate,
+    TypeId,
 };
 
 /// The ownership and mutation authority carried by an implicit receiver.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum ReceiverMode {
     /// Shared observation without mutation or consumption.
+    #[semantic(tag = 1)]
     Shared,
     /// Exclusive mutation without consumption.
+    #[semantic(tag = 2)]
     Mutable,
     /// Consumption without mutable local authority.
+    #[semantic(tag = 3)]
     Consuming,
     /// Consumption with mutable local authority.
+    #[semantic(tag = 4)]
     ConsumingMutable,
 }
 
@@ -62,16 +67,18 @@ impl CallableParameterSignature {
 }
 
 /// An implicit receiver parameter and its checked declared type.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ReceiverParameterSignature {
-    parameter: ReceiverParameterSymbolId,
-    ty: TypeId,
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct ReceiverParameterSignature<I: SemanticIds = SymbolIds> {
+    parameter: I::Symbol<ReceiverParameterSymbolId>,
+    ty: I::Ty,
     mode: ReceiverMode,
 }
 
-impl ReceiverParameterSignature {
+impl Copy for ReceiverParameterSignature {}
+
+impl<I: SemanticIds> ReceiverParameterSignature<I> {
     /// Creates one checked receiver signature entry.
-    pub const fn new(parameter: ReceiverParameterSymbolId, ty: TypeId, mode: ReceiverMode) -> Self {
+    pub const fn new(parameter: I::Symbol<ReceiverParameterSymbolId>, ty: I::Ty, mode: ReceiverMode) -> Self {
         Self {
             parameter,
             ty,
@@ -80,27 +87,29 @@ impl ReceiverParameterSignature {
     }
 
     /// Returns the exact receiver parameter symbol.
-    pub const fn parameter(self) -> ReceiverParameterSymbolId {
-        self.parameter
+    pub fn parameter(&self) -> I::Symbol<ReceiverParameterSymbolId> {
+        self.parameter.clone()
     }
 
     /// Returns the checked declared receiver type.
-    pub const fn ty(self) -> TypeId {
+    pub const fn ty(&self) -> I::Ty {
         self.ty
     }
 
     /// Returns the receiver's ownership and mutation mode.
-    pub const fn mode(self) -> ReceiverMode {
+    pub const fn mode(&self) -> ReceiverMode {
         self.mode
     }
 }
 
 /// The invocation mechanism selected independently of a callable's native address ABI.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum CallableInvocation {
     /// Invoke a Bray body through its explicit panic and cancellation outcome.
+    #[semantic(tag = 1)]
     Bray,
     /// Invoke a native ABI entry without a hidden Bray outcome parameter.
+    #[semantic(tag = 2)]
     Native,
 }
 
@@ -128,13 +137,14 @@ pub struct CallableSignature {
 }
 
 /// The immutable declaration signature template of one callable symbol.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CallableSignatureTemplate {
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Declaration)]
+pub struct CallableSignatureTemplate<I: SemanticIds = SymbolIds> {
     invocation: CallableInvocation,
-    callable_type: TypeExpressionTemplate,
-    receiver: Option<ReceiverParameterSignature>,
-    parameters: Arc<[CallableParameterSymbolId]>,
-    result: TypeExpressionTemplate,
+    callable_type: I::DeclaredType,
+    receiver: Option<ReceiverParameterSignature<I>>,
+    parameters: Arc<[I::Symbol<CallableParameterSymbolId>]>,
+    result: I::DeclaredType,
     has_body: bool,
 }
 
@@ -149,7 +159,7 @@ pub enum CallableSignatureTemplateError {
     ParameterIdentityMismatch,
 }
 
-impl CallableSignatureTemplate {
+impl<I: SemanticIds> CallableSignatureTemplate<I> {
     /// Retains the declaration's selected body or native invocation mechanism.
     pub const fn with_invocation(mut self, invocation: CallableInvocation) -> Self {
         self.invocation = invocation;
@@ -164,10 +174,10 @@ impl CallableSignatureTemplate {
 
     /// Creates a callable signature template in declaration order.
     pub fn new(
-        callable_type: TypeExpressionTemplate,
-        receiver: Option<ReceiverParameterSignature>,
-        parameters: impl IntoIterator<Item = CallableParameterSymbolId>,
-        result: TypeExpressionTemplate,
+        callable_type: I::DeclaredType,
+        receiver: Option<ReceiverParameterSignature<I>>,
+        parameters: impl IntoIterator<Item = I::Symbol<CallableParameterSymbolId>>,
+        result: I::DeclaredType,
     ) -> Self {
         Self {
             invocation: CallableInvocation::Bray,
@@ -187,22 +197,22 @@ impl CallableSignatureTemplate {
     }
 
     /// Returns the complete callable type template.
-    pub const fn callable_type(&self) -> &TypeExpressionTemplate {
+    pub const fn callable_type(&self) -> &I::DeclaredType {
         &self.callable_type
     }
 
     /// Returns the implicit receiver when this callable has one.
-    pub const fn receiver(&self) -> Option<ReceiverParameterSignature> {
-        self.receiver
+    pub fn receiver(&self) -> Option<ReceiverParameterSignature<I>> {
+        self.receiver.clone()
     }
 
     /// Returns ordinary parameters in declaration order.
-    pub fn parameters(&self) -> &[CallableParameterSymbolId] {
+    pub fn parameters(&self) -> &[I::Symbol<CallableParameterSymbolId>] {
         &self.parameters
     }
 
     /// Returns the declared result type template.
-    pub const fn result(&self) -> &TypeExpressionTemplate {
+    pub const fn result(&self) -> &I::DeclaredType {
         &self.result
     }
 
@@ -210,7 +220,9 @@ impl CallableSignatureTemplate {
     pub const fn has_body(&self) -> bool {
         self.has_body
     }
+}
 
+impl CallableSignatureTemplate {
     /// Returns whether calls through this signature are allowed in constant contexts.
     pub fn constness(
         &self,
@@ -560,11 +572,10 @@ mod tests {
     use crate::{
         CallableAbi, CallableConstness, CallableDependencyContracts, CallableParameterData,
         CallableParameterMode, CallableParameterName, CallableParameterSignature,
-        CallableParameterSymbolId, CallableParameterTypeTemplate, CallablePosition,
-        CallableSignature, CallableSignatureTemplate, CallableSignatureTemplateError,
-        CallableTrust, CallableTypeData, CallableTypeTemplate, DependencyContractTemplateData,
-        ReceiverMode, ReceiverParameterSignature, ReceiverParameterSymbolId, SemanticValueStore,
-        SymbolId, TypeData, TypeExpressionTemplate,
+        CallableParameterSymbolId, CallableParameterTypeTemplate, CallablePosition, CallableSignature,
+        CallableSignatureTemplate, CallableSignatureTemplateError, CallableTrust, CallableTypeData,
+        CallableTypeTemplate, DependencyContractTemplateData, ReceiverMode, ReceiverParameterSignature,
+        ReceiverParameterSymbolId, SemanticValueStore, SymbolId, TypeData, TypeExpressionTemplate,
     };
 
     #[test]

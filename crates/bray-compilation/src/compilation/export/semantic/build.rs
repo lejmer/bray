@@ -210,7 +210,7 @@ fn constant_callable_bodies(
             .expect("missing checked constant body retains its source diagnostics"));
         };
 
-        let template = super::super::template::encode_template(export, template)?;
+        let template = export.value(template)?;
 
         let InterfaceSymbolReference::Local(owner) = export.symbol_reference(symbol)? else {
             return Err(super::super::export_contract_error(

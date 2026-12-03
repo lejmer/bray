@@ -1,15 +1,50 @@
 use super::{
     super::{
         ConstantTermData, ConstantValueData, ConstantValueKind, DependencyContractTemplateData,
-        DependencyRequirement, GenericSubstitutionId, SemanticValueStoreId, TypeData, TypeId,
+        DependencyRequirement, GenericSubstitutionId, SemanticValueStoreId, TypeData,
     },
     table::SemanticTables,
 };
-use crate::{SemanticValue, SemanticVisitor, SymbolIds};
+use crate::{SemanticReference, SemanticValue, SymbolIds};
 
 /// Checks that every ID in a semantic value was issued by `store`.
 pub(super) fn validate_value<T: SemanticValue<SymbolIds>>(tables: &SemanticTables, store: SemanticValueStoreId, value: &T) {
-    let Ok(()) = value.visit(&mut StoreReferences { tables, store });
+    value.references(|reference| {
+        match reference {
+            SemanticReference::Type(id) => {
+                tables.types.get(store, id);
+            }
+            SemanticReference::ConstantValue(id) => {
+                tables.constant_values.get(store, id);
+            }
+            SemanticReference::ConstantTerm(id) => {
+                tables.constant_terms.get(store, id);
+            }
+            SemanticReference::Substitution(id) => {
+                tables.substitutions.get(store, id);
+            }
+            SemanticReference::TraitApplication(id) => {
+                tables.trait_applications.get(store, id);
+            }
+            SemanticReference::DependencyContract(id) => {
+                tables.dependency_contracts.get(store, id);
+            }
+            SemanticReference::CallableInstance(id) => {
+                tables.callable_instances.get(store, id);
+            }
+            SemanticReference::ImplementationInstance(id) => {
+                tables.implementation_instances.get(store, id);
+            }
+            SemanticReference::StaticReference(id) => {
+                tables.statics.get(store, id);
+            }
+            SemanticReference::ImplementationRequirement(id) => {
+                tables.types.get(store, id.subject());
+                tables.trait_applications.get(store, id.trait_application());
+            }
+            SemanticReference::Symbol(_) => {}
+        }
+    });
 }
 
 pub(super) fn validate_constant_value_data(
@@ -104,16 +139,14 @@ pub(super) fn validate_dependency_template_data(
     store: SemanticValueStoreId,
     data: &DependencyContractTemplateData,
 ) {
-    let mut references = StoreReferences { tables, store };
+    validate_value(tables, store, data);
 
     for outcome in data.captured_values() {
-        outcome.visit(&mut references).unwrap_or_else(|never| match never {});
         assert!(outcome.carriers.windows(2).all(|pair| pair[0] < pair[1]), "outcome witness carriers are unique and ordered");
         validate_captured_bindings(tables, store, &outcome.bindings);
     }
 
     for outcome in data.failure_outcomes().into_iter().flatten() {
-        outcome.visit(&mut references).unwrap_or_else(|never| match never {});
 
         assert!(outcome.writes.iter().all(|(destination, _)| matches!(destination.subject_root(),
             crate::DependencySubjectRoot::Receiver | crate::DependencySubjectRoot::Parameter(_))),
@@ -172,8 +205,6 @@ pub(super) fn validate_dependency_template_data(
     for effect in data.effects().iter().chain(data.cell_changes()) {
         assert!(effect.is_valid_route(), "invalid storage effect route: {effect:?}");
 
-        effect.visit(&mut references).unwrap_or_else(|never| match never {});
-
         if let crate::DependencyStorageEffect::Invocation(invocation) = effect {
             for (root, _) in invocation.inputs.iter() {
                 assert!(root.projections().is_empty() && matches!(root.subject_root(),
@@ -201,10 +232,6 @@ pub(super) fn validate_dependency_template_data(
         .chain(abnormal_reports.flatten().map(|item| (Output::AbnormalReport, item)))
         .chain(data.synchronous_cleanup().iter().map(|item| (Output::SynchronousCleanup, item)))
         .collect::<Vec<_>>();
-
-    for (_, requirement) in &pending {
-        requirement.visit(&mut references).unwrap_or_else(|never| match never {});
-    }
 
     while let Some((output, requirement)) = pending.pop() {
         let cleanup = match requirement {
@@ -324,97 +351,6 @@ fn validate_dependency_variables(requirements: &[DependencyRequirement], scopes:
             | DependencyRequirement::FinalizerBodyCleanup(_)
             | DependencyRequirement::DefaultCleanup { .. } => {}
         }
-    }
-}
-
-/// Asserts that every ID of a semantic value belongs to this store.
-struct StoreReferences<'a> {
-    tables: &'a SemanticTables,
-    store: SemanticValueStoreId,
-}
-
-impl SemanticVisitor<SymbolIds> for StoreReferences<'_> {
-    type Error = std::convert::Infallible;
-
-    fn variant(&mut self, _index: u32) -> Result<(), Self::Error> { Ok(()) }
-
-    fn word(&mut self, _value: u32) -> Result<(), Self::Error> { Ok(()) }
-
-    fn count(&mut self, _count: usize) -> Result<(), Self::Error> { Ok(()) }
-
-    fn ty(&mut self, id: &TypeId) -> Result<(), Self::Error> {
-        self.tables.types.get(self.store, *id);
-
-        Ok(())
-    }
-
-    fn constant_value(&mut self, id: &crate::ConstantValueId) -> Result<(), Self::Error> {
-        self.tables.constant_values.get(self.store, *id);
-
-        Ok(())
-    }
-
-    fn constant_term(&mut self, id: &crate::ConstantTermId) -> Result<(), Self::Error> {
-        self.tables.constant_terms.get(self.store, *id);
-
-        Ok(())
-    }
-
-    fn substitution(&mut self, id: &GenericSubstitutionId) -> Result<(), Self::Error> {
-        self.tables.substitutions.get(self.store, *id);
-
-        Ok(())
-    }
-
-    fn trait_application(&mut self, id: &crate::TraitApplicationId) -> Result<(), Self::Error> {
-        self.tables.trait_applications.get(self.store, *id);
-
-        Ok(())
-    }
-
-    fn dependency_contract(&mut self, id: &crate::DependencyContractTemplateId) -> Result<(), Self::Error> {
-        self.tables.dependency_contracts.get(self.store, *id);
-
-        Ok(())
-    }
-
-    fn callable_instance(&mut self, id: &crate::CallableInstanceId) -> Result<(), Self::Error> {
-        self.tables.callable_instances.get(self.store, *id);
-
-        Ok(())
-    }
-
-    fn implementation_instance(&mut self, id: &crate::ImplementationInstanceId) -> Result<(), Self::Error> {
-        self.tables.implementation_instances.get(self.store, *id);
-
-        Ok(())
-    }
-
-    fn implementation_requirement(&mut self, id: &crate::ImplementationRequirementKey) -> Result<(), Self::Error> {
-        self.tables.types.get(self.store, id.subject());
-        self.tables.trait_applications.get(self.store, id.trait_application());
-
-        Ok(())
-    }
-
-    fn symbol<S: crate::SemanticSymbol>(&mut self, _id: &S) -> Result<(), Self::Error> {
-        Ok(())
-    }
-
-    fn static_reference(&mut self, id: &crate::StaticReferenceId) -> Result<(), Self::Error> {
-        self.tables.statics.get(self.store, *id);
-
-        Ok(())
-    }
-
-    fn static_selection(&mut self, selection: &crate::StaticReferenceSelection) -> Result<(), Self::Error> {
-        self.tables.substitutions.get(self.store, selection.substitution());
-
-        for witness in selection.selected_witnesses() {
-            self.tables.implementation_instances.get(self.store, *witness);
-        }
-
-        Ok(())
     }
 }
 

@@ -1771,7 +1771,7 @@ where
                 .value()
                 .receiver()
                 .filter(|signature| signature.parameter() == parameter)
-                .map(bray_symbols::ReceiverParameterSignature::mode)
+                .map(|signature| signature.mode())
                 .ok_or_else(invalid_selection_input)?;
 
             Ok(receiver_mode_capability(mode))
@@ -1847,9 +1847,7 @@ mod tests {
     use bray_symbols::BorrowKind;
 
     use super::{borrow_receiver_capability, common_value, prepare_calls};
-    use crate::test_support::{
-        TestCheckerContext, callable_entry, integer_expression_unit,
-    };
+    use crate::test_support::{TestCheckerContext, callable_entry, integer_expression_unit};
     use crate::{CheckerUnitView, ExpressionCandidateSet, ReceiverCapability};
 
     #[test]

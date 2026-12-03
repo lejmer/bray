@@ -13,13 +13,12 @@ pub use identity::{
 pub use inventory::{DiagnosticInterfaceLimit, DiagnosticInterfaceSection};
 pub use native_artifact::DiagnosticNativeArtifactCause;
 pub use problem::{
-    DiagnosticCheckedTemplateProblem, DiagnosticInterfaceDeclarationIdentity,
-    DiagnosticInterfaceIdentitySurfaceProblem, DiagnosticInterfaceRelationship,
-    DiagnosticInterfaceRelationshipKind, DiagnosticInterfaceSemanticProblem,
-    DiagnosticInterfaceSymbolGraphProblem, DiagnosticInterfaceSymbolIdentity,
-    DiagnosticInterfaceSymbolKind, DiagnosticInterfaceSymbolReference,
-    DiagnosticInterfaceSynthesizedIdentity, DiagnosticSemanticContentProblem,
-    DiagnosticSemanticValueKind,
+    DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceIdentitySurfaceProblem,
+    DiagnosticInterfaceRelationship, DiagnosticInterfaceRelationshipKind,
+    DiagnosticInterfaceSemanticProblem, DiagnosticInterfaceSymbolGraphProblem,
+    DiagnosticInterfaceSymbolIdentity, DiagnosticInterfaceSymbolKind,
+    DiagnosticInterfaceSymbolReference, DiagnosticInterfaceSynthesizedIdentity,
+    DiagnosticSemanticContentProblem, DiagnosticSemanticValueKind,
 };
 pub use validation::{
     DiagnosticInterfaceCompressionFailure, DiagnosticInterfaceIntegerTarget,

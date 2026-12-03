@@ -33,9 +33,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         mutable: bool,
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
         let (declaration, substitution) =
-            self.declaration_reference(callable.definition().symbol(), callable.substitution())?;
+            (callable.definition().symbol(), callable.substitution());
 
-        let (key, implementation) = self.implementation_reference(witness)?;
+        let (key, implementation) = self.implementation_reference(witness);
 
         let operation = CheckedTemplateOperation::ordered_call(
             declaration,

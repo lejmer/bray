@@ -93,12 +93,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             std::collections::BTreeMap::new()
         };
 
-        let (callable, substitution) = self.declaration_reference(declaration, substitution)?;
-
         let dispatch = if let Some(dispatch) = call.resolution().trait_dispatch() {
             Some(self.constraint_dispatch(dispatch)?)
         } else if let Some(witness) = call.dispatch_implementation() {
-            let (key, substitution) = self.implementation_reference(witness)?;
+            let (key, substitution) = self.implementation_reference(witness);
 
             Some(bray_bound_tree::CheckedTemplateDispatch::Implementation(
                 key,
@@ -108,13 +106,12 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             None
         };
 
-        // Defaults and the invocation share these immutable implementation identities.
         let witnesses = call
             .resolution()
             .implementation_witnesses()
             .iter()
             .map(|witness| self.implementation_reference(*witness))
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Vec<_>>();
 
         let mut prepared_states = Vec::new();
         let mut arguments = Vec::new();
@@ -218,7 +215,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 .into_iter()
                 .map(|value| value.expect("default invocation has every earlier argument"));
 
-            let provider = self.symbol_key((*provider).into())?;
+            let provider = (*provider).into();
 
             let value = self.push_node(
                 CheckedTemplateOperation::ordered_call(
@@ -251,7 +248,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         }
 
         let operation = CheckedTemplateOperation::ordered_call(
-            callable,
+            declaration,
             substitution,
             arguments,
             ordinals,
@@ -315,14 +312,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         arguments: &[Option<CheckedTemplateNodeId>],
         substitution: Option<bray_symbols::GenericSubstitutionId>,
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
-        let resolver = crate::compilation::constant::CompilationConstantTemplateResolver::new(
-            self.context.compilation(),
-            self.context.cancellation(),
-            self.context
-                .imported_symbols()
-                .map_err(crate::compilation::binder::binding_query_error)?,
-        );
-
         let mut nodes = Vec::with_capacity(template.nodes().len());
         let mut temporaries = vec![None; template.temporaries().len()];
 
@@ -341,11 +330,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     bray_bound_tree::CheckedTemplateInputKind::Receiver => {
                         arguments[0].expect("checked template application supplies its receiver")
                     }
-                    bray_bound_tree::CheckedTemplateInputKind::GenericConstant(key) => {
-                        let Some(bray_symbols::AnySymbolId::GenericConstParameter(parameter)) =
-                            bray_checker::ConstantTemplateResolver::symbol(&resolver, key)
+                    bray_bound_tree::CheckedTemplateInputKind::GenericConstant(parameter) => {
+                        let bray_symbols::AnySymbolId::GenericConstParameter(parameter) = *parameter
                         else {
-                            panic!("checked generic constant input resolves to its parameter");
+                            panic!("checked generic constant input names its parameter");
                         };
 
                         let values = self.context.semantic_values();
@@ -391,16 +379,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 let values = self.context.semantic_values();
 
                 let mut operation = if let Some(substitution) = substitution {
-                    node.operation().try_map_references(
-                        |term| values.substitute_constant_term(*term, substitution),
-                        |ty| values.substitute_type(*ty, substitution),
-                        // Stable keys are shared by the cached graph and its rebased application.
-                        |key| Ok(key.clone()),
-                        |application| {
-                            values.substitute_generic_substitution(*application, substitution)
-                        },
-                        |key| Ok(key.clone()),
-                    )?
+                    values.substitute_value(node.operation(), substitution)?
                 } else {
                     // Lexical anonymous application shares all stable semantic references.
                     node.operation().clone()
@@ -491,7 +470,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         &mut self,
         predicate: &bray_bound_tree::SelectedPredicateApplication,
     ) -> Result<CheckedTemplateOperation, FactQueryError> {
-        let callable = self.symbol_key(predicate.predicate().into_any())?;
+        let callable = predicate.predicate().into_any();
 
         let substitution = predicate.substitution();
 
@@ -656,7 +635,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         Ok(match dispatch {
             bray_symbols::TraitConstraintDispatch::Constraint { owner, ordinal } => {
                 bray_bound_tree::CheckedTemplateDispatch::Constraint {
-                    owner: self.symbol_key(owner.symbol())?,
+                    owner: owner.symbol(),
                     ordinal,
                 }
             }
@@ -704,7 +683,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 witness,
                 ..
             } => {
-                let (implementation, substitution) = self.implementation_reference(witness)?;
+                let (implementation, substitution) = self.implementation_reference(witness);
 
                 (
                     fulfillment,
@@ -720,7 +699,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         };
 
         let (callable, substitution) =
-            self.declaration_reference(callable.definition().symbol(), callable.substitution())?;
+            (callable.definition().symbol(), callable.substitution());
 
         let arguments = operands
             .iter()
@@ -771,7 +750,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let test = CheckedTemplateOperation::VariantTest {
             subject: call_id,
-            variant: self.symbol_key(variant.into())?,
+            variant: variant.into(),
         };
 
         if matched_result {

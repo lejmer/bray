@@ -1,33 +1,35 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_bound_tree::{CheckedTemplateInputId, CheckedTemplateKind, CheckedTemplateNodeId};
+use bray_bound_tree::{
+    CheckedTemplateExecution, CheckedTemplateInput, CheckedTemplateInputId, CheckedTemplateKind,
+    CheckedTemplateNodeId,
+};
 use bray_runtime_interface::{PanicAbiIdentity, RuntimeAbiVersion};
 use bray_symbols::{
     CallableContractClause, CallableContractSet, CallablePhaseBehavior, CallablePhaseBehaviors,
-    CheckedConstraint, PredicateSemanticSummary,
+    CallableSignatureTemplate, CheckedConstraint, DeclaredCopyContract, DeclaredStorageShape,
+    DeclaredStructStorageMember, PredicateDefinitionState, PredicateSemanticSummary,
+    PredicateSignatureTemplate, TargetPropertyDependency,
 };
 use bray_symbols::{
-    ExternalSymbolKey, InterfaceSupportEntityId, InterfaceSymbolId, ModulePathKey, PackageIdentity,
-    PackageVersion, SymbolKind, SymbolName, SymbolOrdinal, SynthesizedSymbolRole,
+    ExternalSymbolKey, InterfaceSymbolId, ModulePathKey, PackageIdentity, PackageVersion,
+    SymbolKind, SymbolName, SymbolOrdinal, SynthesizedSymbolRole,
 };
 
 use crate::{
     ExportLookupInput, ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput,
-    ExportedLookupKind, InterfaceCallableParameterDefault,
-    InterfaceCallableSignature, InterfaceCheckedTemplate,
-    InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateId, InterfaceCheckedTemplateInput,
-    InterfaceCheckedTemplateInputKind, InterfaceCheckedTemplateNode,
-    InterfaceCheckedTemplateOperation, InterfaceCoherenceRecord, InterfaceConstantTerm,
-    InterfaceConstantTermId, InterfaceConstantValue, InterfaceConstantValueId,
-    InterfaceConstantValueKind, InterfaceDeclarationTemplate, InterfaceDependencyContract,
-    InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceImplementationRecord,
-    InterfaceLanguageRevision, InterfacePredicateDefinition, InterfacePredicateDefinitionState,
-    InterfaceProductIdentity, InterfaceProductKind, InterfaceSemantics,
-    InterfaceStorageMember, InterfaceStorageShape, InterfaceSupportEntity,
-    InterfaceSymbolReference, InterfaceTargetPropertyDependency, InterfaceTraitApplication,
-    InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation,
-    PackageInterfaceExportBundle, PackageInterfaceIdentity, PackageInterfaceSurface,
-    SymbolRelationshipKind, build_package_interface_surface, encode_package_interface,
+    ExportedLookupKind, InterfaceCallableParameterDefault, InterfaceCallableSignature,
+    InterfaceCheckedTemplate, InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateInputKind,
+    InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation, InterfaceCoherenceRecord,
+    InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValue,
+    InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceDeclarationTemplate,
+    InterfaceDependencyContract, InterfaceGenericSubstitution, InterfaceGenericSubstitutionId,
+    InterfaceImplementationRecord, InterfaceLanguageRevision, InterfacePredicateDefinition,
+    InterfaceProductIdentity, InterfaceProductKind, InterfaceSemantics, InterfaceSymbolReference,
+    InterfaceTargetPropertyDependency, InterfaceTraitApplication, InterfaceTraitApplicationId,
+    InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation, PackageInterfaceExportBundle,
+    PackageInterfaceIdentity, PackageInterfaceSurface, SymbolRelationshipKind,
+    build_package_interface_surface, encode_package_interface,
 };
 
 /// One valid encoded interface used by cross-crate compilation tests.
@@ -381,19 +383,9 @@ fn template_semantics(
     let required_predicate = local_by_kind(surface, SymbolKind::TraitPredicateMember);
     let defined_predicate = local_by_kind(surface, SymbolKind::TraitPredicateFulfillment);
 
-    let template = checked_template(CheckedTemplateKind::CallableContract, generic_type.clone());
-
-    let predicate_template = checked_template(
-        CheckedTemplateKind::PredicateDefinition,
-        generic_type.clone(),
-    );
-
-    let constraint_template =
-        checked_template(CheckedTemplateKind::GenericConstraint, generic_type.clone());
-
     let predicate = PredicateSemanticSummary::new(crate::InterfaceDependencyContractId::new(0));
     let invocation_behavior = callable_phase_behavior();
-    let declaration_templates = declaration_templates(&owner, &defined_predicate, &implementation);
+    let declaration_templates = declaration_templates(&owner, &defined_predicate, &implementation, &generic_type);
 
     InterfaceSemantics::new()
         .with_applications(
@@ -461,31 +453,37 @@ fn template_semantics(
             [
                 InterfaceCallableSignature::new(
                     owner.clone(),
-                    InterfaceTypeId::new(3),
-                    None,
-                    [parameter.clone()],
-                    InterfaceTypeId::new(0),
+                    CallableSignatureTemplate::new(
+                        InterfaceTypeId::new(3),
+                        None,
+                        [parameter.clone()],
+                        InterfaceTypeId::new(0),
+                    )
+                    .with_body(true),
                     crate::InterfaceDependencyContractId::new(0),
-                )
-                .with_body(true),
+                ),
                 InterfaceCallableSignature::new(
                     direct_callable,
-                    InterfaceTypeId::new(4),
-                    None,
-                    [],
-                    InterfaceTypeId::new(1),
+                    CallableSignatureTemplate::new(
+                        InterfaceTypeId::new(4),
+                        None,
+                        [],
+                        InterfaceTypeId::new(1),
+                    )
+                    .with_body(true),
                     crate::InterfaceDependencyContractId::new(0),
-                )
-                .with_body(true),
+                ),
                 InterfaceCallableSignature::new(
                     inherent_callable,
-                    InterfaceTypeId::new(4),
-                    None,
-                    [],
-                    InterfaceTypeId::new(1),
+                    CallableSignatureTemplate::new(
+                        InterfaceTypeId::new(4),
+                        None,
+                        [],
+                        InterfaceTypeId::new(1),
+                    )
+                    .with_body(true),
                     crate::InterfaceDependencyContractId::new(0),
-                )
-                .with_body(true),
+                ),
             ],
             [crate::InterfaceGenericDeclaration::new(
                 owner.clone(),
@@ -494,32 +492,21 @@ fn template_semantics(
             [InterfaceCallableParameterDefault::new(parameter, true)],
             [
                 InterfacePredicateDefinition::new(
-                    opaque_predicate,
-                    InterfacePredicateDefinitionState::OpaqueTrusted,
-                    bray_symbols::PredicateDomain::Trusted,
+                    PredicateSignatureTemplate::new(opaque_predicate, [], true),
+                    PredicateDefinitionState::OpaqueTrusted,
                 ),
                 InterfacePredicateDefinition::new(
-                    required_predicate,
-                    InterfacePredicateDefinitionState::Required,
-                    bray_symbols::PredicateDomain::Value,
+                    PredicateSignatureTemplate::new(required_predicate, [], false),
+                    PredicateDefinitionState::Required,
                 ),
                 InterfacePredicateDefinition::new(
-                    defined_predicate.clone(),
-                    InterfacePredicateDefinitionState::Defined,
-                    bray_symbols::PredicateDomain::Value,
+                    PredicateSignatureTemplate::new(defined_predicate.clone(), [], false),
+                    PredicateDefinitionState::Defined(predicate),
                 ),
             ],
         )
         .with_type_representations(type_representations(structure.clone()))
-        .with_templates(
-            [template, predicate_template, constraint_template],
-            declaration_templates,
-            [
-                InterfaceSupportEntity::CheckedTemplate(InterfaceCheckedTemplateId::new(0)),
-                InterfaceSupportEntity::CheckedTemplate(InterfaceCheckedTemplateId::new(1)),
-                InterfaceSupportEntity::CheckedTemplate(InterfaceCheckedTemplateId::new(2)),
-            ],
-        )
+        .with_templates(declaration_templates)
         .with_implementations(
             [
                 InterfaceImplementationRecord::new(
@@ -543,23 +530,19 @@ fn template_semantics(
             [
                 InterfaceTargetPropertyDependency::new(
                     structure,
-                    target_record.clone(),
-                    InterfaceConstantValueId::new(0),
+                    TargetPropertyDependency::new(target_record.clone(), InterfaceConstantValueId::new(0)),
                 ),
                 InterfaceTargetPropertyDependency::new(
                     trait_definition,
-                    target_record.clone(),
-                    InterfaceConstantValueId::new(0),
+                    TargetPropertyDependency::new(target_record.clone(), InterfaceConstantValueId::new(0)),
                 ),
                 InterfaceTargetPropertyDependency::new(
                     implementation,
-                    target_record.clone(),
-                    InterfaceConstantValueId::new(0),
+                    TargetPropertyDependency::new(target_record.clone(), InterfaceConstantValueId::new(0)),
                 ),
                 InterfaceTargetPropertyDependency::new(
                     target_record.clone(),
-                    target_record,
-                    InterfaceConstantValueId::new(0),
+                    TargetPropertyDependency::new(target_record, InterfaceConstantValueId::new(0)),
                 ),
             ],
             [],
@@ -570,27 +553,21 @@ fn declaration_templates(
     owner: &InterfaceSymbolReference,
     defined_predicate: &InterfaceSymbolReference,
     implementation: &InterfaceSymbolReference,
+    generic_type: &InterfaceSymbolReference,
 ) -> Vec<InterfaceDeclarationTemplate> {
-    let mut declaration_templates = vec![
+    let mut declaration_templates = [
+        (owner, CheckedTemplateKind::CallableContract),
+        (defined_predicate, CheckedTemplateKind::PredicateDefinition),
+        (implementation, CheckedTemplateKind::GenericConstraint),
+    ]
+    .map(|(owner, kind)| {
         InterfaceDeclarationTemplate::new(
             owner.clone(),
-            CheckedTemplateKind::CallableContract,
             SymbolOrdinal::new(0),
-            InterfaceSupportEntityId::new(0),
-        ),
-        InterfaceDeclarationTemplate::new(
-            defined_predicate.clone(),
-            CheckedTemplateKind::PredicateDefinition,
-            SymbolOrdinal::new(0),
-            InterfaceSupportEntityId::new(1),
-        ),
-        InterfaceDeclarationTemplate::new(
-            implementation.clone(),
-            CheckedTemplateKind::GenericConstraint,
-            SymbolOrdinal::new(0),
-            InterfaceSupportEntityId::new(2),
-        ),
-    ];
+            checked_template(kind, generic_type.clone()),
+        )
+    })
+    .to_vec();
 
     declaration_templates.sort_by(|left, right| {
         (left.owner(), left.kind(), left.ordinal()).cmp(&(
@@ -604,11 +581,10 @@ fn declaration_templates(
 }
 
 fn type_representations(structure: InterfaceSymbolReference) -> [InterfaceTypeRepresentation; 1] {
-    [InterfaceTypeRepresentation::new(structure)
-        .with_storage(InterfaceStorageShape::Structure(
-            [InterfaceStorageMember::new(None, InterfaceTypeId::new(0))].into(),
-        ))
-        .with_properties(true, true)]
+    let member = DeclaredStructStorageMember::new(None, InterfaceTypeId::new(0));
+
+    [InterfaceTypeRepresentation::with_storage(structure, DeclaredStorageShape::Structure([member].into()))
+        .with_properties(DeclaredCopyContract::Absent, true, true, false)]
 }
 
 /// Creates a safe Bray callable type whose parameters are immutable and positional.
@@ -655,9 +631,9 @@ fn checked_template(
     kind: CheckedTemplateKind,
     generic_type: InterfaceSymbolReference,
 ) -> InterfaceCheckedTemplate {
-    InterfaceCheckedTemplate::new(
+    InterfaceCheckedTemplate::from_checked_parts(
         kind,
-        [InterfaceCheckedTemplateInput::new(
+        [CheckedTemplateInput::new(
             InterfaceCheckedTemplateInputKind::GenericType(generic_type),
             InterfaceTypeId::new(0),
         )],
@@ -671,7 +647,7 @@ fn checked_template(
             [],
             [],
             [],
-            crate::InterfaceCheckedTemplateExecution::new(
+            CheckedTemplateExecution::new(
                 [],
                 bray_symbols::CurrentRunCancellation::NotEntered,
             ),
@@ -708,11 +684,13 @@ pub fn constant_callable_body(
 
     let template = bundle
         .semantics()
-        .checked_templates()
-        .first()
-        .expect("test interface must publish a checked template");
+        .declaration_templates()
+        .iter()
+        .find(|template| template.kind() == CheckedTemplateKind::CallableContract)
+        .expect("test interface must publish a checked template")
+        .template();
 
-    let template = InterfaceCheckedTemplate::new(
+    let template = InterfaceCheckedTemplate::from_checked_parts(
         CheckedTemplateKind::ConstantCallableBody,
         template.inputs().iter().cloned(),
         template.nodes().iter().cloned(),

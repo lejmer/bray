@@ -1,12 +1,8 @@
 use bray_package_interface::{
     DependencyInterfaceId, InterfaceConstantTermId, InterfaceConstantValueId,
-    InterfaceStorageMember, InterfaceStorageShape, InterfaceSymbolReference,
-    InterfaceTypeRepresentation, InterfaceUnionStorageVariant, InterfaceUnionTag,
+    InterfaceSymbolReference,
 };
-use bray_symbols::{
-    AnySymbolId, ConstantTermId, ConstantValueId, ConstantValueKind, DeclaredStorageShape,
-    SymbolKeyData,
-};
+use bray_symbols::{AnySymbolId, ConstantTermId, ConstantValueId, ConstantValueKind, SymbolKeyData};
 
 use super::super::PackageInterfaceExportError;
 
@@ -75,111 +71,6 @@ impl<'a> SemanticExporter<'a> {
                 Ok(exported)
             }
         )
-    }
-
-    pub(super) fn type_representation(
-        &mut self,
-        owner: AnySymbolId,
-        representation: &bray_symbols::DeclaredTypeRepresentation,
-    ) -> Result<InterfaceTypeRepresentation, PackageInterfaceExportError> {
-        let union_tag_type = representation
-            .union_tag_type()
-            .map(|ty| self.type_id(ty))
-            .transpose()?;
-
-        let union_tags = representation
-            .union_tags()
-            .iter()
-            .map(|tag| {
-                Ok(InterfaceUnionTag::new(
-                    self.symbol_reference(tag.variant().into())?,
-                    tag.value().clone(),
-                ))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let copy_dependencies = representation
-            .copy_dependencies()
-            .iter()
-            .copied()
-            .map(|parameter| self.symbol_reference(parameter.into()))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let storage = match representation.storage() {
-            DeclaredStorageShape::Structure(members) => InterfaceStorageShape::Structure(
-                self.storage_members(
-                    owner,
-                    members
-                        .iter()
-                        .map(|member| (member.field().map(AnySymbolId::from), member.ty())),
-                )?
-                .into(),
-            ),
-            DeclaredStorageShape::Union(variants) => InterfaceStorageShape::Union(
-                variants
-                    .iter()
-                    .map(|variant| {
-                        let members = self.storage_members(
-                            owner,
-                            variant
-                                .members()
-                                .iter()
-                                .map(|member| (member.field().map(AnySymbolId::from), member.ty())),
-                        )?;
-
-                        Ok(InterfaceUnionStorageVariant::new(
-                            self.symbol_reference(variant.variant().into())?,
-                            members,
-                        ))
-                    })
-                    .collect::<Result<Vec<_>, PackageInterfaceExportError>>()?
-                    .into(),
-            ),
-        };
-
-        Ok(
-            InterfaceTypeRepresentation::new(self.symbol_reference(owner)?)
-                .with_layout(
-                    representation.layout(),
-                    representation.alignment(),
-                    representation.packing(),
-                    union_tag_type,
-                )
-                .with_union_tags(union_tags)
-                .with_opaque_storage(representation.opaque_size(), representation.is_incomplete())
-                .with_tagless_union(representation.is_tagless_union())
-                .with_storage(storage)
-                .with_copy(representation.copy_contract(), copy_dependencies)
-                .with_properties(
-                    representation.is_plain_storage(),
-                    representation.has_finite_size(),
-                ),
-        )
-    }
-
-    fn storage_members<'b>(
-        &mut self,
-        owner: AnySymbolId,
-        members: impl IntoIterator<
-            Item = (
-                Option<AnySymbolId>,
-                &'b bray_symbols::TypeExpressionTemplate,
-            ),
-        >,
-    ) -> Result<Vec<InterfaceStorageMember>, PackageInterfaceExportError> {
-        members
-            .into_iter()
-            .map(|(field, ty)| {
-                let field = field
-                    .filter(|field| self.keys.contains_key(field))
-                    .map(|field| self.symbol_reference(field))
-                    .transpose()?;
-
-                let ty = self.resolve_type_template(owner, ty)?;
-
-                Ok(InterfaceStorageMember::new(field, self.type_id(ty)?))
-            })
-            .collect()
     }
 
     pub(in crate::compilation::export) fn symbol_reference(

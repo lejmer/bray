@@ -1,11 +1,11 @@
 use bray_symbols::{
     DependencyCallOutput, DependencyRequirement, DependencySubjectRoot, SemanticValue,
-    SemanticVisitor,
+    SemanticReference,
 };
 
 use crate::{
-    InterfaceIds, InterfaceLimit, InterfaceSemantics, InterfaceSymbolReference, InterfaceTypeId,
-    InterfaceValidationError, InterfaceValidationLimits,
+    InterfaceIds, InterfaceLimit, InterfaceSemantics, InterfaceTypeId, InterfaceValidationError,
+    InterfaceValidationLimits,
 };
 
 use super::saturating_u64;
@@ -137,111 +137,51 @@ impl InterfaceSemantics {
         symbol_count: usize,
         dependency_count: usize,
     ) -> Result<(), InterfaceValidationError> {
-        value.visit(&mut ReferenceValidator { semantics: self, symbol_count, dependency_count })
+        let mut result = Ok(());
+
+        value.references(|reference| {
+            if result.is_ok() {
+                result = self.validate_reference(reference, symbol_count, dependency_count);
+            }
+        });
+
+        result
     }
 
-    fn validate_all_references<T: SemanticValue<InterfaceIds>>(
+    fn validate_reference(
+        &self,
+        reference: SemanticReference<InterfaceIds>,
+        symbol_count: usize,
+        dependency_count: usize,
+    ) -> Result<(), InterfaceValidationError> {
+        match reference {
+            SemanticReference::Type(id) => validate_index(id.to_index(), self.types.len()),
+            SemanticReference::ConstantValue(id) => validate_index(id.to_index(), self.constant_values.len()),
+            SemanticReference::ConstantTerm(id) => validate_index(id.to_index(), self.constant_terms.len()),
+            SemanticReference::Substitution(id) => validate_index(id.to_index(), self.substitutions.len()),
+            SemanticReference::TraitApplication(id) => validate_index(id.to_index(), self.trait_applications.len()),
+            SemanticReference::DependencyContract(id) => validate_index(id.to_index(), self.dependency_contracts.len()),
+            SemanticReference::CallableInstance(id) => validate_index(id.to_index(), self.callable_instances.len()),
+            SemanticReference::ImplementationInstance(id) => {
+                validate_index(id.to_index(), self.implementation_instances.len())
+            }
+            SemanticReference::ImplementationRequirement((subject, application)) => {
+                validate_index(subject.to_index(), self.types.len())?;
+
+                validate_index(application.to_index(), self.trait_applications.len())
+            }
+            SemanticReference::StaticReference(id) => self.validate_references(&id, symbol_count, dependency_count),
+            SemanticReference::Symbol(id) => validate_symbol(&id, symbol_count, dependency_count),
+        }
+    }
+
+    pub(in crate::semantic::validation) fn validate_all_references<T: SemanticValue<InterfaceIds>>(
         &self,
         values: &[T],
         symbol_count: usize,
         dependency_count: usize,
     ) -> Result<(), InterfaceValidationError> {
         values.iter().try_for_each(|value| self.validate_references(value, symbol_count, dependency_count))
-    }
-
-    fn validate_static_reference(
-        &self,
-        reference: &crate::InterfaceStaticReference,
-        symbol_count: usize,
-        dependency_count: usize,
-    ) -> Result<(), InterfaceValidationError> {
-        validate_symbol(&reference.declaration, symbol_count, dependency_count)?;
-        validate_index(reference.substitution.to_index(), self.substitutions.len())?;
-
-        for witness in reference.selected_witnesses.iter() {
-            validate_index(witness.to_index(), self.implementation_instances.len())?;
-        }
-
-        Ok(())
-    }
-}
-
-/// Checks the IDs a semantic value refers to against the interface's tables.
-struct ReferenceValidator<'a> {
-    semantics: &'a InterfaceSemantics,
-    symbol_count: usize,
-    dependency_count: usize,
-}
-
-impl SemanticVisitor<InterfaceIds> for ReferenceValidator<'_> {
-    type Error = InterfaceValidationError;
-
-    fn variant(&mut self, _index: u32) -> Result<(), InterfaceValidationError> {
-        Ok(())
-    }
-
-    fn word(&mut self, _value: u32) -> Result<(), InterfaceValidationError> {
-        Ok(())
-    }
-
-    fn count(&mut self, _count: usize) -> Result<(), InterfaceValidationError> {
-        Ok(())
-    }
-
-    fn ty(&mut self, id: &InterfaceTypeId) -> Result<(), InterfaceValidationError> {
-        validate_index(id.to_index(), self.semantics.types.len())
-    }
-
-    fn constant_value(&mut self, id: &crate::InterfaceConstantValueId) -> Result<(), InterfaceValidationError> {
-        validate_index(id.to_index(), self.semantics.constant_values.len())
-    }
-
-    fn constant_term(&mut self, id: &crate::InterfaceConstantTermId) -> Result<(), InterfaceValidationError> {
-        validate_index(id.to_index(), self.semantics.constant_terms.len())
-    }
-
-    fn substitution(&mut self, id: &crate::InterfaceGenericSubstitutionId) -> Result<(), InterfaceValidationError> {
-        validate_index(id.to_index(), self.semantics.substitutions.len())
-    }
-
-    fn trait_application(&mut self, id: &crate::InterfaceTraitApplicationId) -> Result<(), Self::Error> {
-        validate_index(id.to_index(), self.semantics.trait_applications.len())
-    }
-
-    fn dependency_contract(&mut self, id: &crate::InterfaceDependencyContractId) -> Result<(), Self::Error> {
-        validate_index(id.to_index(), self.semantics.dependency_contracts.len())
-    }
-
-    fn callable_instance(&mut self, id: &crate::InterfaceCallableInstanceId) -> Result<(), InterfaceValidationError> {
-        validate_index(id.to_index(), self.semantics.callable_instances.len())
-    }
-
-    fn implementation_instance(
-        &mut self,
-        id: &crate::InterfaceImplementationInstanceId,
-    ) -> Result<(), InterfaceValidationError> {
-        validate_index(id.to_index(), self.semantics.implementation_instances.len())
-    }
-
-    fn implementation_requirement(
-        &mut self,
-        (subject, application): &(InterfaceTypeId, crate::InterfaceTraitApplicationId),
-    ) -> Result<(), InterfaceValidationError> {
-        self.ty(subject)?;
-
-        validate_index(application.to_index(), self.semantics.trait_applications.len())
-    }
-
-    fn symbol<S: bray_symbols::SemanticSymbol>(&mut self, id: &InterfaceSymbolReference) -> Result<(), Self::Error> {
-        validate_symbol(id, self.symbol_count, self.dependency_count)
-    }
-
-    fn static_reference(&mut self, id: &crate::InterfaceStaticReference) -> Result<(), InterfaceValidationError> {
-        self.semantics.validate_static_reference(id, self.symbol_count, self.dependency_count)
-    }
-
-    fn static_selection(&mut self, id: &crate::InterfaceStaticReference) -> Result<(), InterfaceValidationError> {
-        self.static_reference(id)
     }
 }
 

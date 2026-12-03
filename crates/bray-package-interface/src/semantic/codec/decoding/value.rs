@@ -4,7 +4,7 @@ use crate::semantic::codec::record::RecordTable;
 use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::model::InterfaceSemantics;
 use crate::wire::WireReader;
-use crate::{InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection};
+use crate::{InterfaceValidationError, ValidatedInterfaceSection};
 
 pub(super) struct TypeRecordTables<'bytes> {
     pub(super) substitutions: RecordTable<'bytes>,
@@ -50,30 +50,29 @@ pub(super) fn decode_type_tables<'bytes>(
 
 pub(super) fn decode_types(
     section: ValidatedInterfaceSection<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<InterfaceSemantics, InterfaceValidationError> {
     let tables = decode_type_tables(section, context)?;
 
     let substitutions = tables
         .substitutions
-        .decode_all(context, |reader, context| decode_value(reader, limits, context))?;
+        .decode_all(context, decode_value)?;
 
     let trait_applications = tables
         .trait_applications
-        .decode_all(context, |reader, context| decode_value(reader, limits, context))?;
+        .decode_all(context, decode_value)?;
 
     let callable_instances = tables
         .callable_instances
-        .decode_all(context, |reader, context| decode_value(reader, limits, context))?;
+        .decode_all(context, decode_value)?;
 
     let implementation_instances = tables
         .implementation_instances
-        .decode_all(context, |reader, context| decode_value(reader, limits, context))?;
+        .decode_all(context, decode_value)?;
 
     let types = tables
         .types
-        .decode_all(context, |reader, context| decode_value(reader, limits, context))?;
+        .decode_all(context, decode_value)?;
 
     Ok(InterfaceSemantics::new()
         .with_applications(
@@ -108,14 +107,13 @@ pub(super) fn decode_constant_tables<'bytes>(
 
 pub(super) fn decode_constants(
     section: ValidatedInterfaceSection<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
     semantics: &mut InterfaceSemantics,
 ) -> Result<(), InterfaceValidationError> {
     let tables = decode_constant_tables(section, context)?;
 
-    let values = tables.values.decode_all(context, |reader, context| decode_value(reader, limits, context))?;
-    let terms = tables.terms.decode_all(context, |reader, context| decode_value(reader, limits, context))?;
+    let values = tables.values.decode_all(context, decode_value)?;
+    let terms = tables.terms.decode_all(context, decode_value)?;
 
     semantics.constant_values = values.into();
     semantics.constant_terms = terms.into();
@@ -1002,8 +1000,7 @@ mod tests {
         semantics = semantics.with_target_dependencies(
             [InterfaceTargetPropertyDependency::new(
                 symbol_reference(&surface, SymbolKind::Function),
-                dependency_record,
-                InterfaceConstantValueId::new(0),
+ bray_symbols::TargetPropertyDependency::new(dependency_record, InterfaceConstantValueId::new(0)),
             )],
             abi_dependencies,
         );
@@ -1340,8 +1337,7 @@ mod tests {
             .with_target_dependencies(
                 [InterfaceTargetPropertyDependency::new(
                     function_reference.clone(),
-                    constant_reference,
-                    InterfaceConstantValueId::new(0),
+ bray_symbols::TargetPropertyDependency::new(constant_reference, InterfaceConstantValueId::new(0)),
                 )],
                 [InterfaceAbiDependency::new(
                     function_reference,

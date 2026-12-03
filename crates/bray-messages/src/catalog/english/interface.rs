@@ -107,9 +107,7 @@ pub(super) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::InterfaceSemanticSymbolUnresolved
         | DiagnosticKind::InterfaceSemanticSymbolKindInvalid
         | DiagnosticKind::InterfaceSemanticValueGraphInvalid
-        | DiagnosticKind::InterfaceSemanticValueInvalid
-        | DiagnosticKind::InterfaceExecutableTemplateInvalid
-        | DiagnosticKind::InterfaceSupportEntityInvalid => SEMANTIC_CONTENT_INVALID,
+        | DiagnosticKind::InterfaceSemanticValueInvalid => SEMANTIC_CONTENT_INVALID,
         DiagnosticKind::InterfaceConstantCallableBodyUnavailable => {
             CONSTANT_CALLABLE_BODY_UNAVAILABLE
         }

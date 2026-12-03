@@ -155,7 +155,7 @@ impl Compilation {
 
                     (
                         CheckedTemplateKind::PredicateDefinition,
-                        definition.semantic().dependency_contract(),
+                        definition.dependency_contract(),
                     )
                 } else {
                     (

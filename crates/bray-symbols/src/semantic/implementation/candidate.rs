@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, collections::btree_map::Entry, sync::Arc};
 
-use bray_base::shared_slice;
+use bray_base::{shared_slice, sorted_unique_shared_slice};
 
 use crate::{
     GenericConstraintTemplate, GenericSubstitutionId, ImplementationRequirementKey,
@@ -159,25 +159,10 @@ impl ImplementationCandidate {
             }
         }
 
-        let mut ordered_target_dependencies: Vec<_> = target_dependencies.into_iter().collect();
+        let target_dependencies = sorted_unique_shared_slice(target_dependencies);
 
-        ordered_target_dependencies.sort_by(|left, right| left.key().cmp(right.key()));
-
-        let mut canonical_target_dependencies: Vec<TargetPropertyDependency> =
-            Vec::with_capacity(ordered_target_dependencies.len());
-
-        for dependency in ordered_target_dependencies {
-            if let Some(previous) = canonical_target_dependencies.last()
-                && previous.key() == dependency.key()
-            {
-                if previous != &dependency {
-                    return Err(ImplementationCandidateError::ConflictingTargetProperty);
-                }
-
-                continue;
-            }
-
-            canonical_target_dependencies.push(dependency);
+        if target_dependencies.windows(2).any(|pair| pair[0].property() == pair[1].property()) {
+            return Err(ImplementationCandidateError::ConflictingTargetProperty);
         }
 
         Ok(Self {
@@ -185,7 +170,7 @@ impl ImplementationCandidate {
             implementation,
             substitution,
             constraints: shared_slice(canonical_constraints.into_values()),
-            target_dependencies: canonical_target_dependencies.into(),
+            target_dependencies,
             coherence,
         })
     }
@@ -287,11 +272,11 @@ mod tests {
     use crate::{
         AnySymbolId, CheckedConstraint, ConstantSymbolId, ConstantValueData, ConstantValueId,
         ConstantValueKind, DependencyContractTemplateData, DependencyRequirement,
-        DependencyRequirementKind, DependencySubject, DependencySubjectRoot,
-        GenericConstraintTemplate, GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId,
-        ImplementationRequirementKey, NamedTraitImplementationSymbolId, PackageIdentity,
-        PredicateSemanticSummary, SemanticValueStore, SymbolId, SymbolKey, SymbolKind,
-        SymbolOrdinal, TargetPropertyDependency, TraitApplicationData, TraitSymbolId, TypeData,
+        DependencyRequirementKind, DependencySubject, DependencySubjectRoot, GenericConstraintTemplate,
+        GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId, ImplementationRequirementKey,
+        NamedTraitImplementationSymbolId, PackageIdentity, PredicateSemanticSummary,
+        SemanticValueStore, SymbolId, SymbolKey, SymbolKind, SymbolOrdinal, TargetPropertyDependency,
+        TraitApplicationData, TraitSymbolId, TypeData,
     };
 
     use super::{
@@ -627,11 +612,7 @@ mod tests {
 
         let coherence = fixture.coherence();
 
-        let conflicting_target = TargetPropertyDependency::new(
-            constant_key(30),
-            ConstantSymbolId::from_symbol_id(SymbolId::new(31)),
-            fixture.second_value,
-        );
+        let conflicting_target = target_dependency(30, fixture.second_value);
 
         assert_eq!(
             ImplementationCandidate::try_new(
@@ -728,7 +709,6 @@ mod tests {
 
     fn target_dependency(declaration: u32, value: ConstantValueId) -> TargetPropertyDependency {
         TargetPropertyDependency::new(
-            constant_key(declaration),
             ConstantSymbolId::from_symbol_id(SymbolId::new(declaration)),
             value,
         )
@@ -736,10 +716,6 @@ mod tests {
 
     fn implementation_key(declaration: u32) -> SymbolKey {
         source_key(SymbolKind::NamedTraitImplementation, declaration)
-    }
-
-    fn constant_key(declaration: u32) -> SymbolKey {
-        source_key(SymbolKind::Constant, declaration)
     }
 
     fn source_key(kind: SymbolKind, declaration: u32) -> SymbolKey {

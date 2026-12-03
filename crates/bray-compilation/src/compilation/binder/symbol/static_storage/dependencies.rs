@@ -1,8 +1,4 @@
-use crate::compilation::binder::{
-    BindingQueryResult, CompilationBindingContext,
-    semantic_contract_binding_error as binding_contract,
-};
-use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryViolation};
+use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext};
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::BoundUnitKey;
 use bray_diagnostics::{
@@ -10,8 +6,9 @@ use bray_diagnostics::{
     DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
 use bray_source::SourceSpan;
-use bray_symbols::{SemanticValue, SemanticVisitor, StaticStorageDuration, StaticSymbolId, SymbolIds};
-use std::convert::Infallible;
+use bray_symbols::{
+    AnySymbolId, SemanticReference, SemanticValue, StaticStorageDuration, StaticSymbolId,
+};
 
 pub(super) fn validate_static_dependency_duration(
     context: &CompilationBindingContext<'_>,
@@ -117,7 +114,7 @@ pub(in crate::compilation) fn static_dependencies_from_contract(
 pub(super) fn witness_requirements_from_contract(
     context: &CompilationBindingContext<'_>,
     contract: bray_symbols::DependencyContractTemplateId,
-) -> BindingQueryResult<Vec<bray_symbols::SymbolKey>> {
+) -> BindingQueryResult<Vec<bray_symbols::AnySymbolId>> {
     let ids = ContractIds::collect(context, contract);
     let mut witnesses = ids.witnesses;
 
@@ -132,120 +129,53 @@ pub(super) fn witness_requirements_from_contract(
         }
     }
 
-    let mut keys = witnesses
+    Ok(witnesses
         .into_iter()
         .map(|witness| {
-            let definition = context.semantic_values().implementation_instance_data(witness).definition().into_any();
-
-            context.symbols().symbol_key(definition).cloned().ok_or_else(|| {
-                binding_contract(
-                    SemanticQueryContext::Symbol(definition),
-                    SemanticQueryViolation::Missing(SemanticDataKind::SymbolKey),
-                )
-            })
+            context
+                .semantic_values()
+                .implementation_instance_data(witness)
+                .definition()
+                .into_any()
         })
-        .collect::<BindingQueryResult<Vec<_>>>()?;
-
-    keys.sort();
-    keys.dedup();
-
-    Ok(keys)
+        .collect())
 }
 
 /// The statics and implementation witnesses that a contract's requirements name.
-struct ContractIds<'a> {
-    values: &'a bray_symbols::SemanticValueStore,
+#[derive(Default)]
+struct ContractIds {
     statics: Vec<StaticSymbolId>,
     witnesses: Vec<bray_symbols::ImplementationInstanceId>,
     requirements: Vec<bray_symbols::ImplementationRequirementKey>,
 }
 
-impl<'a> ContractIds<'a> {
-    fn collect(context: &'a CompilationBindingContext<'_>, contract: bray_symbols::DependencyContractTemplateId) -> Self {
+impl ContractIds {
+    fn collect(
+        context: &CompilationBindingContext<'_>,
+        contract: bray_symbols::DependencyContractTemplateId,
+    ) -> Self {
         let values = context.semantic_values();
-
-        let mut ids = Self { values, statics: Vec::new(), witnesses: Vec::new(), requirements: Vec::new() };
+        let mut ids = Self::default();
 
         for requirement in values.dependency_contract_template_data(contract).requirements() {
-            let Ok(()) = requirement.visit(&mut ids);
+            requirement.references(|reference| match reference {
+                SemanticReference::ImplementationInstance(id) => ids.witnesses.push(id),
+                SemanticReference::ImplementationRequirement(id) => ids.requirements.push(id),
+                SemanticReference::Symbol(AnySymbolId::Static(id)) => ids.statics.push(id),
+                SemanticReference::StaticReference(id) => {
+                    ids.statics.push(values.static_reference(id).template().declaration());
+                }
+                SemanticReference::Type(_)
+                | SemanticReference::ConstantValue(_)
+                | SemanticReference::ConstantTerm(_)
+                | SemanticReference::Substitution(_)
+                | SemanticReference::TraitApplication(_)
+                | SemanticReference::DependencyContract(_)
+                | SemanticReference::CallableInstance(_)
+                | SemanticReference::Symbol(_) => {}
+            });
         }
 
         ids
-    }
-}
-
-impl SemanticVisitor<SymbolIds> for ContractIds<'_> {
-    type Error = Infallible;
-
-    fn variant(&mut self, _tag: u32) -> Result<(), Infallible> {
-        Ok(())
-    }
-
-    fn word(&mut self, _value: u32) -> Result<(), Infallible> {
-        Ok(())
-    }
-
-    fn count(&mut self, _count: usize) -> Result<(), Infallible> {
-        Ok(())
-    }
-
-    fn ty(&mut self, _id: &bray_symbols::TypeId) -> Result<(), Infallible> {
-        Ok(())
-    }
-
-    fn constant_value(&mut self, _id: &bray_symbols::ConstantValueId) -> Result<(), Infallible> {
-        Ok(())
-    }
-
-    fn constant_term(&mut self, _id: &bray_symbols::ConstantTermId) -> Result<(), Infallible> {
-        Ok(())
-    }
-
-    fn substitution(&mut self, _id: &bray_symbols::GenericSubstitutionId) -> Result<(), Infallible> {
-        Ok(())
-    }
-
-    fn trait_application(&mut self, _id: &bray_symbols::TraitApplicationId) -> Result<(), Self::Error> {
-        Ok(())
-    }
-
-    fn dependency_contract(&mut self, _id: &bray_symbols::DependencyContractTemplateId) -> Result<(), Self::Error> {
-        Ok(())
-    }
-
-    fn callable_instance(&mut self, _id: &bray_symbols::CallableInstanceId) -> Result<(), Infallible> {
-        Ok(())
-    }
-
-    fn implementation_instance(&mut self, id: &bray_symbols::ImplementationInstanceId) -> Result<(), Infallible> {
-        self.witnesses.push(*id);
-
-        Ok(())
-    }
-
-    fn implementation_requirement(&mut self, id: &bray_symbols::ImplementationRequirementKey) -> Result<(), Infallible> {
-        self.requirements.push(*id);
-
-        Ok(())
-    }
-
-    fn symbol<S: bray_symbols::SemanticSymbol>(&mut self, id: &S) -> Result<(), Self::Error> {
-        if let bray_symbols::AnySymbolId::Static(id) = id.symbol() {
-            self.statics.push(id);
-        }
-
-        Ok(())
-    }
-
-    fn static_reference(&mut self, id: &bray_symbols::StaticReferenceId) -> Result<(), Infallible> {
-        self.statics.push(self.values.static_reference(*id).template().declaration());
-
-        Ok(())
-    }
-
-    fn static_selection(&mut self, selection: &bray_symbols::StaticReferenceSelection) -> Result<(), Infallible> {
-        self.statics.push(selection.template().declaration());
-
-        Ok(())
     }
 }

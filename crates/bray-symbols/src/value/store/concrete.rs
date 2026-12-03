@@ -1,16 +1,12 @@
 use std::collections::HashSet;
-use std::convert::Infallible;
 
 use super::super::{
-    CallableInstanceId, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind,
-    DependencyContractTemplateId, GenericArgument, GenericSubstitutionId, ImplementationInstanceId,
-    SemanticValueStoreId, TraitApplicationId, TypeData, TypeId,
+    ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind,
+    DependencyContractTemplateId, GenericArgument, GenericSubstitutionId, SemanticValueStoreId,
+    TraitApplicationId, TypeData, TypeId,
 };
 use super::table::SemanticTables;
-use crate::{
-    ImplementationRequirementKey, SemanticSymbol, SemanticValue, SemanticVisitor,
-    StaticReferenceId, StaticReferenceSelection, SymbolIds,
-};
+use crate::{SemanticReference, SemanticValue, SymbolIds};
 
 pub(super) fn substitution_is_concrete(
     tables: &SemanticTables,
@@ -53,7 +49,7 @@ fn is_concrete(tables: &SemanticTables, store: SemanticValueStoreId, root: Concr
             pending: &mut pending,
         };
 
-        let Ok(()) = match work {
+        match work {
             ConcreteWork::Value(id) => {
                 let value = tables.constant_values.get(store, id);
 
@@ -61,7 +57,7 @@ fn is_concrete(tables: &SemanticTables, store: SemanticValueStoreId, root: Concr
                     return false;
                 }
 
-                references.ty(&value.ty())
+                references.add(SemanticReference::Type(value.ty()));
             }
             ConcreteWork::Term(id, scope) => {
                 let term = tables.constant_terms.get(store, id);
@@ -80,7 +76,7 @@ fn is_concrete(tables: &SemanticTables, store: SemanticValueStoreId, root: Concr
 
                 references.scope = scope;
 
-                term.visit(&mut references)
+                references.add_all(term);
             }
             ConcreteWork::Type(id) => match tables.types.get(store, id) {
                 TypeData::Error
@@ -96,10 +92,8 @@ fn is_concrete(tables: &SemanticTables, store: SemanticValueStoreId, root: Concr
                     }
 
                     pending.push(ConcreteWork::Type(*element));
-
-                    Ok(())
                 }
-                ty => ty.visit(&mut references),
+                ty => references.add_all(ty),
             },
             ConcreteWork::Substitution(id) => {
                 for binding in tables.substitutions.get(store, id).bindings() {
@@ -119,17 +113,9 @@ fn is_concrete(tables: &SemanticTables, store: SemanticValueStoreId, root: Concr
                         }
                     }
                 }
-
-                Ok(())
             }
-            ConcreteWork::TraitApplication(id) => tables
-                .trait_applications
-                .get(store, id)
-                .visit(&mut references),
-            ConcreteWork::DependencyContract(id) => tables
-                .dependency_contracts
-                .get(store, id)
-                .visit(&mut references),
+            ConcreteWork::TraitApplication(id) => references.add_all(tables.trait_applications.get(store, id)),
+            ConcreteWork::DependencyContract(id) => references.add_all(tables.dependency_contracts.get(store, id)),
         };
     }
 
@@ -178,7 +164,7 @@ enum TermScope {
     Contract,
 }
 
-/// Collects what one semantic value refers to.
+/// Schedules what one semantic value refers to.
 struct References<'a> {
     tables: &'a SemanticTables,
     store: SemanticValueStoreId,
@@ -186,90 +172,34 @@ struct References<'a> {
     pending: &'a mut Vec<ConcreteWork>,
 }
 
-impl SemanticVisitor<SymbolIds> for References<'_> {
-    type Error = Infallible;
-
-    fn variant(&mut self, _tag: u32) -> Result<(), Infallible> {
-        Ok(())
+impl References<'_> {
+    fn add_all(&mut self, value: &impl SemanticValue<SymbolIds>) {
+        value.references(|reference| self.add(reference));
     }
 
-    fn word(&mut self, _value: u32) -> Result<(), Infallible> {
-        Ok(())
-    }
+    fn add(&mut self, reference: SemanticReference) {
+        let work = match reference {
+            SemanticReference::Type(id) => ConcreteWork::Type(id),
+            SemanticReference::ConstantValue(id) => ConcreteWork::Value(id),
+            SemanticReference::ConstantTerm(id) => ConcreteWork::Term(id, self.scope),
+            SemanticReference::Substitution(id) => ConcreteWork::Substitution(id),
+            SemanticReference::TraitApplication(id) => ConcreteWork::TraitApplication(id),
+            SemanticReference::DependencyContract(id) => ConcreteWork::DependencyContract(id),
+            SemanticReference::CallableInstance(id) => {
+                ConcreteWork::Substitution(self.tables.callable_instances.get(self.store, id).substitution())
+            }
+            SemanticReference::ImplementationInstance(id) => {
+                ConcreteWork::Substitution(self.tables.implementation_instances.get(self.store, id).substitution())
+            }
+            SemanticReference::ImplementationRequirement(id) => {
+                self.pending.push(ConcreteWork::Type(id.subject()));
 
-    fn count(&mut self, _count: usize) -> Result<(), Infallible> {
-        Ok(())
-    }
+                ConcreteWork::TraitApplication(id.trait_application())
+            }
+            SemanticReference::StaticReference(id) => return self.add_all(self.tables.statics.get(self.store, id)),
+            SemanticReference::Symbol(_) => return,
+        };
 
-    fn ty(&mut self, id: &TypeId) -> Result<(), Infallible> {
-        self.pending.push(ConcreteWork::Type(*id));
-
-        Ok(())
-    }
-
-    fn constant_value(&mut self, id: &ConstantValueId) -> Result<(), Infallible> {
-        self.pending.push(ConcreteWork::Value(*id));
-
-        Ok(())
-    }
-
-    fn constant_term(&mut self, id: &ConstantTermId) -> Result<(), Infallible> {
-        self.pending.push(ConcreteWork::Term(*id, self.scope));
-
-        Ok(())
-    }
-
-    fn substitution(&mut self, id: &GenericSubstitutionId) -> Result<(), Infallible> {
-        self.pending.push(ConcreteWork::Substitution(*id));
-
-        Ok(())
-    }
-
-    fn trait_application(&mut self, id: &TraitApplicationId) -> Result<(), Infallible> {
-        self.pending.push(ConcreteWork::TraitApplication(*id));
-
-        Ok(())
-    }
-
-    fn dependency_contract(
-        &mut self,
-        id: &DependencyContractTemplateId,
-    ) -> Result<(), Infallible> {
-        self.pending.push(ConcreteWork::DependencyContract(*id));
-
-        Ok(())
-    }
-
-    fn callable_instance(&mut self, id: &CallableInstanceId) -> Result<(), Infallible> {
-        let callable = self.tables.callable_instances.get(self.store, *id);
-
-        self.substitution(&callable.substitution())
-    }
-
-    fn implementation_instance(&mut self, id: &ImplementationInstanceId) -> Result<(), Infallible> {
-        let implementation = self.tables.implementation_instances.get(self.store, *id);
-
-        self.substitution(&implementation.substitution())
-    }
-
-    fn implementation_requirement(
-        &mut self,
-        id: &ImplementationRequirementKey,
-    ) -> Result<(), Infallible> {
-        self.ty(&id.subject())?;
-
-        self.trait_application(&id.trait_application())
-    }
-
-    fn symbol<S: SemanticSymbol>(&mut self, _id: &S) -> Result<(), Infallible> {
-        Ok(())
-    }
-
-    fn static_reference(&mut self, id: &StaticReferenceId) -> Result<(), Infallible> {
-        self.static_selection(self.tables.statics.get(self.store, *id))
-    }
-
-    fn static_selection(&mut self, selection: &StaticReferenceSelection) -> Result<(), Infallible> {
-        self.substitution(&selection.substitution())
+        self.pending.push(work);
     }
 }

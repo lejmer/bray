@@ -16,9 +16,9 @@ use super::{
     ImplementationCandidateSet, ImplementationCoherenceDomainKey, ImplementationCoherenceKey,
     ImplementationHeadTemplate, ImplementationParticipationSet, ImplementationRequirementKey,
     ImplementationSelection, ImplementationSubjectTemplate, ModuleSurface,
-    OverloadSignatureTemplate, PredicateDefinition, PredicateDefinitionState,
-    PredicateSignatureTemplate, StaticInstanceTemplate, SymbolQueryKind, TraitApplicationTemplate,
-    TypeExpressionTemplate, UnevaluatedDefaultTemplate,
+    OverloadSignatureTemplate, PredicateDefinitionState, PredicateSignatureTemplate,
+    StaticInstanceTemplate, SymbolQueryKind, TraitApplicationTemplate, TypeExpressionTemplate,
+    UnevaluatedDefaultTemplate,
 };
 
 mod sealed {
@@ -337,21 +337,21 @@ define_resolve_symbol_query_contract! {
     /// The checked semantic definition of one predicate declaration.
     PredicateDefinitionQuery {
         owner: PredicateSymbolId,
-        value: PredicateDefinitionState<PredicateDefinition>,
+        value: PredicateDefinitionState,
         kind: PredicateDefinition,
         erase: |owner: PredicateSymbolId| owner.into(),
     }
     /// The checked semantic definition state of one trait predicate member.
     TraitPredicateMemberDefinitionQuery {
         owner: TraitPredicateMemberSymbolId,
-        value: PredicateDefinitionState<PredicateDefinition>,
+        value: PredicateDefinitionState,
         kind: PredicateDefinition,
         erase: |owner: TraitPredicateMemberSymbolId| owner.into(),
     }
     /// The checked semantic definition of one trait predicate fulfillment.
     TraitPredicateFulfillmentDefinitionQuery {
         owner: TraitPredicateFulfillmentSymbolId,
-        value: PredicateDefinitionState<PredicateDefinition>,
+        value: PredicateDefinitionState,
         kind: PredicateDefinition,
         erase: |owner: TraitPredicateFulfillmentSymbolId| owner.into(),
     }
@@ -457,9 +457,9 @@ mod tests {
     use crate::{
         CallableSignatureQuery, ConstantDefinitionQuery, ConstantSymbolId, FunctionSymbolId,
         ImplementationCandidateSetQuery, ImplementationCoherenceDomainKey,
-        ImplementationParticipationQuery, ImplementationRequirementKey,
-        ImplementationSelectionQuery, SemanticQueryContract, SymbolId, SymbolQueryKind,
-        SymbolQueryRequest, TraitConstantMemberDefinitionQuery, TraitConstantMemberSymbolId,
+        ImplementationParticipationQuery, ImplementationRequirementKey, ImplementationSelectionQuery,
+        SemanticQueryContract, SymbolId, SymbolQueryKind, SymbolQueryRequest,
+        TraitConstantMemberDefinitionQuery, TraitConstantMemberSymbolId,
     };
 
     #[test]

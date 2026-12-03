@@ -130,7 +130,7 @@ impl CompilationSyntheticLoweringContext<'_> {
                     MirCallableReference::new(callable, ty.abi()),
                     dispatch
                         .map(|dispatch| {
-                            dispatch.trait_dispatch(self.values, |key| self.predicate_symbol(key))
+                            dispatch.trait_dispatch(self.values)
                         })
                         .transpose()?
                         .flatten(),

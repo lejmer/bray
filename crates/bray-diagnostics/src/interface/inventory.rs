@@ -83,8 +83,6 @@ pub enum DiagnosticInterfaceSection {
     TargetDependencies,
     /// Optional source provenance.
     SourceProvenance,
-    /// Private support graph.
-    SupportGraph,
 }
 
 impl DiagnosticInterfaceSection {
@@ -106,7 +104,6 @@ impl DiagnosticInterfaceSection {
             Self::Implementations => "implementations",
             Self::TargetDependencies => "target_dependencies",
             Self::SourceProvenance => "source_provenance",
-            Self::SupportGraph => "support_graph",
         }
     }
 }

@@ -9,8 +9,7 @@ use bray_lowering::PredicateLoweringContext;
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableSignatureQuery,
     ConstantTermData, ConstantTermId, ConstantValueId, GenericSubstitutionId,
-    ImplementationInstanceId, PredicateDefinitionSymbolId, SymbolKey, SymbolKeyData,
-    SymbolQueryRequest, TypeId,
+    ImplementationInstanceId, PredicateDefinitionSymbolId, SymbolQueryRequest, TypeId,
 };
 use std::sync::Arc;
 
@@ -74,19 +73,6 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             self.cancellation,
         )
     }
-    fn predicate_symbol(&self, key: &SymbolKey) -> Result<AnySymbolId, Self::Error> {
-        let symbol = match key.data() {
-            SymbolKeyData::External(key) => self
-                .compilation
-                .imported_symbol_skeleton_result_with_cancellation(self.cancellation)?
-                .value()
-                .as_ref()
-                .and_then(|symbols| symbols.symbol_by_external_key(key)),
-            _ => self.compilation.symbol_graph()?.symbol_for_key(key),
-        };
-
-        Ok(symbol.expect("checked template retains a resolvable declaration identity"))
-    }
     fn predicate_constant(&self, term: ConstantTermId) -> Result<ConstantValueId, Self::Error> {
         let term = self.compilation.substitute_codegen_constant_term(
             term,
@@ -107,12 +93,10 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
     }
     fn predicate_declaration(
         &self,
-        key: &SymbolKey,
+        symbol: AnySymbolId,
         substitution: Option<GenericSubstitutionId>,
         ty: TypeId,
     ) -> Result<MirOperand, Self::Error> {
-        let symbol = self.predicate_symbol(key)?;
-
         if let AnySymbolId::GenericConstParameter(parameter) = symbol {
             let term = self
                 .values
@@ -167,19 +151,17 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
     }
     fn predicate_call(
         &self,
-        key: &SymbolKey,
+        symbol: AnySymbolId,
         substitution: GenericSubstitutionId,
         dispatch: Option<&bray_bound_tree::CheckedTemplateDispatch>,
-        saved_witnesses: &[(SymbolKey, GenericSubstitutionId)],
+        saved_witnesses: &[(AnySymbolId, GenericSubstitutionId)],
         inputs: Vec<MirOperand>,
     ) -> Result<(MirCall, Vec<TypeId>), Self::Error> {
-        let symbol = self.predicate_symbol(key)?;
-
         let witnesses = saved_witnesses
             .iter()
-            .map(|(key, substitution)| {
+            .map(|(implementation, substitution)| {
                 let definition =
-                    bray_symbols::ImplementationSymbolId::try_from_any(self.predicate_symbol(key)?)
+                    bray_symbols::ImplementationSymbolId::try_from_any(*implementation)
                         .expect("checked witness retains its implementation");
 
                 self.values
@@ -214,14 +196,14 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
 
         let implementation = dispatch
             .and_then(|dispatch| match dispatch {
-                bray_bound_tree::CheckedTemplateDispatch::Implementation(key, substitution) => {
-                    Some((key, substitution))
+                bray_bound_tree::CheckedTemplateDispatch::Implementation(implementation, substitution) => {
+                    Some((implementation, substitution))
                 }
                 _ => None,
             })
-            .map(|(key, substitution)| {
+            .map(|(implementation, substitution)| {
                 let definition =
-                    bray_symbols::ImplementationSymbolId::try_from_any(self.predicate_symbol(key)?)
+                    bray_symbols::ImplementationSymbolId::try_from_any(*implementation)
                         .expect("checked dispatch retains its implementation");
 
                 self.values
@@ -243,7 +225,7 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
         )?;
 
         let dispatch = dispatch
-            .map(|dispatch| dispatch.trait_dispatch(self.values, |key| self.predicate_symbol(key)))
+            .map(|dispatch| dispatch.trait_dispatch(self.values))
             .transpose()?
             .flatten();
 
@@ -361,7 +343,7 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
         &self,
         selected: &CheckedTemplateIndexCall,
     ) -> Result<TypeId, Self::Error> {
-        let definition = CallableDefinitionId::try_new(self.predicate_symbol(&selected.callable)?)
+        let definition = CallableDefinitionId::try_new(selected.callable)
             .expect("checked index retains a callable declaration");
 
         let binding = self.compilation.binding_context(self.cancellation)?;

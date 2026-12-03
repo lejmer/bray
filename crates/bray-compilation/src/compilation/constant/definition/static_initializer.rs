@@ -3,7 +3,7 @@ use bray_bound_tree::CheckedTemplateKind;
 use bray_checker::{
     ConstantEvaluationLimits, EvaluatedConstantCall, evaluate_static_initializer_template,
 };
-use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
+use bray_diagnostics::{DiagnosticResult};
 use bray_source::SourceSpan;
 use bray_symbols::{
     StaticInstanceKey, StaticInstanceTemplateQuery, StaticStorageDuration, SymbolQueryRequest,
@@ -85,11 +85,7 @@ impl Compilation {
             (template, span)
         };
 
-        let imported = self.imported_symbol_skeleton_result_with_cancellation(cancellation)?;
-
-        let mut diagnostics =
-            DiagnosticBag::merged_all([template.diagnostics(), imported.diagnostics()]);
-
+        let mut diagnostics = template.diagnostics().clone();
         let mut value = None;
 
         if !diagnostics.has_errors() {
@@ -103,7 +99,6 @@ impl Compilation {
             let resolver = CompilationConstantTemplateResolver::new(
                 self,
                 cancellation,
-                imported.value().as_deref(),
             );
 
             let evaluated = checker_result(evaluate_static_initializer_template(

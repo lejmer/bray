@@ -119,44 +119,41 @@ impl DiagnosticKind {
     pub const fn quality_contract(self) -> DiagnosticQualityContract {
         use DiagnosticArgName::{
             ActualArtifactDigest, ActualByteCount, ActualCount, ActualPackageIdentity,
-            ActualProductIdentity, ActualProductKind, ActualRevision, ActualRuntimeAbi,
-            ActualSyntaxKind, ActualTargetIdentity, ActualTargetPredicateValueKind,
-            ActualTargetTriple, ActualType, AlignmentKind, ArrayGeneratorCardinalityProblem,
-            ArtifactKind, ArtifactOrdinal, ArtifactPath, ByteCount, CallableAbi,
-            CallableOverloadProblem, CallbackStateProblem, CodegenBackendIdentity,
+            ActualProductIdentity, ActualProductKind, ActualRevision, ActualRuntimeAbi, ActualSyntaxKind,
+            ActualTargetIdentity, ActualTargetPredicateValueKind, ActualTargetTriple, ActualType,
+            AlignmentKind, ArrayGeneratorCardinalityProblem, ArtifactKind, ArtifactOrdinal, ArtifactPath,
+            ByteCount, CallableAbi, CallableOverloadProblem, CallbackStateProblem, CodegenBackendIdentity,
             CodegenBackendReport, ConstantOperation, CopyContractProblem, DeclarationName,
             DependencyRequirementKind, DependencySubjectKind, DocumentColumn, DocumentLine,
             DocumentParseKind, EmissionArtifactOperation, EmissionFailure, ExpectedArtifactDigest,
             ExpectedByteCount, ExpectedCount, ExpectedNameKind, ExpectedPackageIdentity,
             ExpectedProductIdentity, ExpectedRevision, ExpectedRuntimeAbi, ExpectedSyntaxKind,
-            ExpectedTargetIdentity, ExpectedTargetPredicateValueKind, ExpectedTargetTriple,
-            ExpectedType, ExpressionCategory, ContractObligation, ExternalToolExit, ExternalToolFailureKind,
-            ExternalToolOperation, FilePath, ImplementationOverloadProblem, InputIndex,
-            InterfaceLimit, InterfaceRecordIndex, InterfaceSemanticProblem,
-            InterfaceSymbolGraphProblem, InterfaceSymbolIdentity, InterfaceValidationFailure,
-            IoErrorKind, LayoutProblem, LinkOptimizationReportProblem, LinkRequirement,
-            LinkerDriverIdentity, MaximumAlignment, MaximumCount, MemoryOperation,
-            NativeLinkDirectiveProblem, NativeProductFailureKind, NativeSymbolDirectiveProblem,
-            PatternCoverage, PatternUnreachability, PlatformServiceSignatureProblem,
-            ProjectCommandFailure, ProjectDependencyCycleMember, ProjectManifestField, ProjectPath,
-            ProjectSelectionProblem, PropagationProblem, ReferencedName, RefinementCapacity,
-            RequiredAlignment, RuntimeArtifactProblem, SelectionCandidates, SelectionKind,
-            SelectionRejections, SourceCount, SourceInput, StandardLibraryManifestProblem,
-            StorageAccess, StoredTypeProblem, TargetRepresentation, TargetTriple, TextOffset,
-            TokenText, TraitFulfillmentMismatch, TraitMemberName, UnionTagProblem,
-            UnsupportedEmissionReason, WorkerCount,
+            ExpectedTargetIdentity, ExpectedTargetPredicateValueKind, ExpectedTargetTriple, ExpectedType,
+            ExpressionCategory, ContractObligation, ExternalToolExit, ExternalToolFailureKind,
+            ExternalToolOperation, FilePath, ImplementationOverloadProblem, InputIndex, InterfaceLimit,
+            InterfaceRecordIndex, InterfaceSemanticProblem, InterfaceSymbolGraphProblem,
+            InterfaceSymbolIdentity, InterfaceValidationFailure, IoErrorKind, LayoutProblem,
+            LinkOptimizationReportProblem, LinkRequirement, LinkerDriverIdentity, MaximumAlignment,
+            MaximumCount, MemoryOperation, NativeLinkDirectiveProblem, NativeProductFailureKind,
+            NativeSymbolDirectiveProblem, PatternCoverage, PatternUnreachability,
+            PlatformServiceSignatureProblem, ProjectCommandFailure, ProjectDependencyCycleMember,
+            ProjectManifestField, ProjectPath, ProjectSelectionProblem, PropagationProblem, ReferencedName,
+            RefinementCapacity, RequiredAlignment, RuntimeArtifactProblem, SelectionCandidates,
+            SelectionKind, SelectionRejections, SourceCount, SourceInput, StandardLibraryManifestProblem,
+            StorageAccess, StoredTypeProblem, TargetRepresentation, TargetTriple, TextOffset, TokenText,
+            TraitFulfillmentMismatch, TraitMemberName, UnionTagProblem, UnsupportedEmissionReason,
+            WorkerCount,
         };
 
         use DiagnosticNoteKind::{
-            BlockCommentNeedsTerminator, BomOnlyAllowedAtStart,
-            CharacterLiteralMustContainOneScalar, CharacterLiteralNeedsTerminator,
-            CharacterNotAccepted, EscapeMustBeKnown, IdentifierSpellingMustBeValid,
-            IdentifiersMustBeAscii, LineBreaksMustBeLfOrCrlf, OnlyImaginaryNumericSuffix,
-            PackageIdentityMustBeValid, PackageVersionMustBeValid, RuntimeArtifactMustBeUsable,
-            SourceFileMustBeReadable, SourceIdsAreCompact, SourceInputNeedsStableIdentity,
-            SourceInputRequired, SourceMustBeUtf8, SourceMustMatchFormatterOutput,
-            SourceTextOffsetsAreCompact, StringLiteralNeedsTerminator, UnicodeEscapeMustBeScalar,
-            WorkerBudgetMustBePositive,
+            BlockCommentNeedsTerminator, BomOnlyAllowedAtStart, CharacterLiteralMustContainOneScalar,
+            CharacterLiteralNeedsTerminator, CharacterNotAccepted, EscapeMustBeKnown,
+            IdentifierSpellingMustBeValid, IdentifiersMustBeAscii, LineBreaksMustBeLfOrCrlf,
+            OnlyImaginaryNumericSuffix, PackageIdentityMustBeValid, PackageVersionMustBeValid,
+            RuntimeArtifactMustBeUsable, SourceFileMustBeReadable, SourceIdsAreCompact,
+            SourceInputNeedsStableIdentity, SourceInputRequired, SourceMustBeUtf8,
+            SourceMustMatchFormatterOutput, SourceTextOffsetsAreCompact, StringLiteralNeedsTerminator,
+            UnicodeEscapeMustBeScalar, WorkerBudgetMustBePositive,
         };
 
         match self {
@@ -630,9 +627,7 @@ impl DiagnosticKind {
             Self::InterfaceSemanticSymbolUnresolved
             | Self::InterfaceSemanticSymbolKindInvalid
             | Self::InterfaceSemanticValueGraphInvalid
-            | Self::InterfaceSemanticValueInvalid
-            | Self::InterfaceExecutableTemplateInvalid
-            | Self::InterfaceSupportEntityInvalid => Self::quality_artifact(
+            | Self::InterfaceSemanticValueInvalid => Self::quality_artifact(
                 &[InterfaceSemanticProblem],
                 interface_components!(&[InterfaceSemanticProblem]),
             ),
@@ -1601,9 +1596,9 @@ mod tests {
     use bray_syntax::SyntaxKind;
 
     use crate::{
-        Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-        DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticQualityIssue,
-        DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
+        Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+        DiagnosticNote, DiagnosticNoteKind, DiagnosticQualityIssue, DiagnosticRelatedLocation,
+        DiagnosticRelatedLocationKind, SeverityKind,
     };
 
     #[test]

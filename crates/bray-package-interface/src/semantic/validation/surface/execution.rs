@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_symbols::{
-    CallableExecutionObligation, CallableExecutionOrigin, CallableExecutionTarget,
-    ExecutionProperty, SymbolOrdinal, check_execution_proof_dependencies,
+    SemanticReference, SemanticValue, CallableExecutionObligation, CallableExecutionOrigin,
+    CallableExecutionTarget, ExecutionProperty, SymbolOrdinal, check_execution_proof_dependencies,
 };
 
 use super::reference::{local_symbol, reference_owner, validate_symbol_kind};
@@ -88,7 +88,7 @@ impl InterfaceSemantics {
             .map(|index| &self.callable_signatures[index])
             .ok_or_else(invalid)?;
 
-        let input_count = signature.parameters.len() + usize::from(signature.receiver.is_some());
+        let input_count = signature.input_count();
 
         self.validate_promise_terms(contract.contract.phase_behaviors(), input_count, surface)?;
 
@@ -249,7 +249,7 @@ impl InterfaceSemantics {
 
             match proof.origin {
                 CallableExecutionOrigin::CompilerIntrinsic => {
-                    if signature.has_body
+                    if signature.signature().has_body()
                         || !proof.dependencies.is_empty()
                         || !matches!(
                             proof.obligation,
@@ -269,7 +269,7 @@ impl InterfaceSemantics {
                     graph.insert((owner, proof.obligation), dependencies);
                 }
                 CallableExecutionOrigin::Requirement => {
-                    if signature.has_body
+                    if signature.signature().has_body()
                         || reference_owner(&contract.owner, surface)?.map(|owner| owner.kind())
                             != Some(bray_symbols::SymbolKind::Trait)
                         || !dependencies.is_empty()
@@ -279,12 +279,13 @@ impl InterfaceSemantics {
                     }
                 }
                 CallableExecutionOrigin::ForeignAssertion => {
-                    if signature.has_body || !proof.dependencies.is_empty() {
+                    if signature.signature().has_body() || !proof.dependencies.is_empty() {
                         return Err(invalid());
                     }
 
                     let Some(InterfaceType::Callable(callable)) = signature
-                        .callable_type
+            .signature()
+            .callable_type()
                         .to_index()
                         .and_then(|index| self.types.get(index))
                     else {
@@ -303,7 +304,7 @@ impl InterfaceSemantics {
                     graph.insert((owner, proof.obligation), dependencies);
                 }
                 CallableExecutionOrigin::CheckedBody => {
-                    if !signature.has_body {
+                    if !signature.signature().has_body() {
                         return Err(invalid());
                     }
 
@@ -348,7 +349,8 @@ impl InterfaceSemantics {
         signature: &InterfaceCallableSignature,
     ) -> Result<(), InterfaceValidationError> {
         let Some(InterfaceType::Callable(callable)) = signature
-            .callable_type
+            .signature()
+            .callable_type()
             .to_index()
             .and_then(|index| self.types.get(index))
         else {
@@ -459,10 +461,13 @@ impl InterfaceSemantics {
         result: bool,
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
-        self.visit_constant_term_graph([term], |term, child| {
+        self.visit_constant_term_graph([term], |term, _| {
             match term {
-                InterfaceConstantTerm::Typed { term, .. } => child(*term),
-                InterfaceConstantTerm::Value(_)
+                InterfaceConstantTerm::Typed { .. }
+                | InterfaceConstantTerm::NullablePresent(_)
+                | InterfaceConstantTerm::Unary { .. }
+                | InterfaceConstantTerm::Binary { .. }
+                | InterfaceConstantTerm::Value(_)
                 | InterfaceConstantTerm::DefinitionApplication { .. }
                 | InterfaceConstantTerm::TraitConstant { .. } => {}
                 InterfaceConstantTerm::Parameter(parameter) => {
@@ -472,7 +477,6 @@ impl InterfaceSemantics {
                         return Err(invalid());
                     }
                 }
-                InterfaceConstantTerm::NullablePresent(value) => child(*value),
                 InterfaceConstantTerm::CallableArgument(ordinal) => {
                     let index = usize::try_from(ordinal.raw()).map_err(|_| invalid())?;
 
@@ -480,24 +484,15 @@ impl InterfaceSemantics {
                         return Err(invalid());
                     }
                 }
-                InterfaceConstantTerm::VariantTest { subject, variant } => {
+                InterfaceConstantTerm::VariantTest { variant, .. } => {
                     if validate_symbol_kind(variant, surface)?
                         != bray_symbols::SymbolKind::UnionVariant
                     {
                         return Err(invalid());
                     }
-
-                    child(*subject);
-                }
-                InterfaceConstantTerm::Unary { operand, .. } => child(*operand),
-                InterfaceConstantTerm::Binary { left, right, .. } => {
-                    child(*left);
-                    child(*right);
                 }
                 InterfaceConstantTerm::Call {
-                    callable,
-                    arguments,
-                    ..
+                    callable, ..
                 } => {
                     let instance = callable
                         .to_index()
@@ -515,12 +510,9 @@ impl InterfaceSemantics {
                     {
                         return Err(invalid());
                     }
-
-                    arguments.iter().copied().for_each(&mut *child);
                 }
                 InterfaceConstantTerm::PredicateCall {
-                    predicate,
-                    arguments,
+                    predicate, ..
                 } => {
                     let definition = predicate.definition();
 
@@ -542,14 +534,8 @@ impl InterfaceSemantics {
                     if substitution.owner() != definition {
                         return Err(invalid());
                     }
-
-                    arguments.iter().copied().for_each(&mut *child);
                 }
-                InterfaceConstantTerm::Projection(projection) => {
-                    validate_projection(&projection.kind(), surface)?;
-
-                    child(projection.subject());
-                }
+                InterfaceConstantTerm::Projection(projection) => validate_projection(&projection.kind(), surface)?,
                 _ => return Err(invalid()),
             }
 
@@ -582,6 +568,12 @@ impl InterfaceSemantics {
 
             pending.push((id, true));
             visit(term, &mut |child| pending.push((child, false)))?;
+
+            term.references(|reference| {
+                if let SemanticReference::ConstantTerm(child) = reference {
+                    pending.push((child, false));
+                }
+            });
         }
 
         Ok(())

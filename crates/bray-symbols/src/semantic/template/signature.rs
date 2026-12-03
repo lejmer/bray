@@ -5,26 +5,26 @@ use bray_declarations::SyntaxAnchor;
 
 use crate::{
     AnySymbolId, CallableParameterName, ImplementationSubjectTemplate, ImplementationSymbolId,
-    PredicateDefinitionSymbolId, PredicateParameterSymbolId, TraitApplicationTemplate,
-    TypeExpressionTemplate,
+    PredicateDefinitionSymbolId, PredicateParameterSymbolId, SemanticIds, SemanticValue, SymbolIds,
+    TraitApplicationTemplate,
 };
 
 use super::GenericDeclarationTemplate;
 
 /// One predicate parameter and its declared type template.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct PredicateParameterTemplate {
-    parameter: PredicateParameterSymbolId,
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct PredicateParameterTemplate<I: SemanticIds = SymbolIds> {
+    parameter: I::Symbol<PredicateParameterSymbolId>,
     name: CallableParameterName,
-    ty: TypeExpressionTemplate,
+    ty: I::DeclaredType,
 }
 
-impl PredicateParameterTemplate {
+impl<I: SemanticIds> PredicateParameterTemplate<I> {
     /// Creates one predicate parameter template.
     pub const fn new(
-        parameter: PredicateParameterSymbolId,
+        parameter: I::Symbol<PredicateParameterSymbolId>,
         name: CallableParameterName,
-        ty: TypeExpressionTemplate,
+        ty: I::DeclaredType,
     ) -> Self {
         Self {
             parameter,
@@ -34,8 +34,8 @@ impl PredicateParameterTemplate {
     }
 
     /// Returns the exact parameter symbol.
-    pub const fn parameter(&self) -> PredicateParameterSymbolId {
-        self.parameter
+    pub fn parameter(&self) -> I::Symbol<PredicateParameterSymbolId> {
+        self.parameter.clone()
     }
 
     /// Returns the parameter name used for named argument matching.
@@ -44,24 +44,25 @@ impl PredicateParameterTemplate {
     }
 
     /// Returns the declared parameter type template.
-    pub const fn ty(&self) -> &TypeExpressionTemplate {
+    pub const fn ty(&self) -> &I::DeclaredType {
         &self.ty
     }
 }
 
 /// The declaration signature template of one predicate.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct PredicateSignatureTemplate {
-    owner: PredicateDefinitionSymbolId,
-    parameters: Arc<[PredicateParameterTemplate]>,
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Declaration)]
+pub struct PredicateSignatureTemplate<I: SemanticIds = SymbolIds> {
+    owner: I::Symbol<PredicateDefinitionSymbolId>,
+    parameters: Arc<[PredicateParameterTemplate<I>]>,
     is_trusted: bool,
 }
 
-impl PredicateSignatureTemplate {
+impl<I: SemanticIds> PredicateSignatureTemplate<I> {
     /// Creates one predicate signature in declaration order.
     pub fn new(
-        owner: PredicateDefinitionSymbolId,
-        parameters: impl IntoIterator<Item = PredicateParameterTemplate>,
+        owner: I::Symbol<PredicateDefinitionSymbolId>,
+        parameters: impl IntoIterator<Item = PredicateParameterTemplate<I>>,
         is_trusted: bool,
     ) -> Self {
         Self {
@@ -72,12 +73,12 @@ impl PredicateSignatureTemplate {
     }
 
     /// Returns the predicate declaration that owns this signature.
-    pub const fn owner(&self) -> PredicateDefinitionSymbolId {
-        self.owner
+    pub fn owner(&self) -> I::Symbol<PredicateDefinitionSymbolId> {
+        self.owner.clone()
     }
 
     /// Returns predicate parameters in declaration order.
-    pub fn parameters(&self) -> &[PredicateParameterTemplate] {
+    pub fn parameters(&self) -> &[PredicateParameterTemplate<I>] {
         &self.parameters
     }
 

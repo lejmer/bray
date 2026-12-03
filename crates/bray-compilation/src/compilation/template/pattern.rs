@@ -3,9 +3,7 @@ use bray_bound_tree::{
     BoundPatternId, BoundReferenceTarget, CheckedTemplateNodeId, CheckedTemplateOperation,
     CheckedTemplateShortCircuitKind, PatternPredicate, PatternProjection,
 };
-use bray_symbols::{
-    ConstantBinaryOperation, ConstantTermData, ConstantValueData, ConstantValueKind,
-};
+use bray_symbols::{ConstantBinaryOperation, ConstantTermData, ConstantValueData, ConstantValueKind};
 
 use super::build::SourceTemplateBuilder;
 use crate::fact::FactQueryError;
@@ -126,7 +124,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             Some(PatternPredicate::ActiveUnionVariant(variant)) => self.push_node(
                 CheckedTemplateOperation::VariantTest {
                     subject,
-                    variant: self.symbol_key(variant.into())?,
+                    variant: variant.into(),
                 },
                 boolean,
             ),

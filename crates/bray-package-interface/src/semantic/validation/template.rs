@@ -1,16 +1,16 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::CheckedTemplateNodeId;
-use bray_symbols::{InterfaceSupportEntityId, SymbolKind};
+use bray_symbols::SymbolKind;
 
 use crate::semantic::model::{
     InterfaceCheckedTemplate, InterfaceCheckedTemplateInputKind, InterfaceCheckedTemplateNode,
-    InterfaceCheckedTemplateOperation, InterfaceImplementationReference, InterfaceSemantics,
-    InterfaceSupportEntity, InterfaceTemplateReference, InterfaceType,
+    InterfaceCheckedTemplateOperation, InterfaceSemantics, InterfaceType,
 };
 use crate::validation::is_strictly_sorted;
 use crate::{
-    InterfaceLimit, InterfaceValidationError, InterfaceValidationLimits, PackageInterfaceSurface,
+    InterfaceLimit, InterfaceSymbolReference, InterfaceValidationError, InterfaceValidationLimits,
+    PackageInterfaceSurface,
     semantic::validation::surface::{
         reference_key, validate_index, validate_symbol, validate_symbol_kind,
     },
@@ -18,13 +18,11 @@ use crate::{
 
 use super::checked_index;
 use super::declaration::validate_predicate_templates;
-use super::support::validate_support_entities;
 
 #[derive(Clone, Copy)]
 struct TemplateValidationContext<'semantics> {
     semantics: &'semantics InterfaceSemantics,
     template: &'semantics InterfaceCheckedTemplate,
-    entity_index: usize,
     surface: &'semantics PackageInterfaceSurface,
     symbol_count: usize,
     dependency_count: usize,
@@ -38,82 +36,18 @@ impl InterfaceSemantics {
     ) -> Result<(), InterfaceValidationError> {
         validate_declaration_order(self)?;
 
-        let template_entities = validate_support_entities(self, surface)?;
-        let symbol_count = surface.symbols().symbols().len();
-        let dependency_count = surface.dependencies().len();
-
-        if template_entities.len() != self.checked_templates.len()
-            || self.declaration_templates.len() != self.checked_templates.len()
-        {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Template,
-            ));
-        }
-
-        for (entity_index, template_index) in template_entities {
-            let template = &self.checked_templates[template_index];
-
-            let graph_size = template
-                .inputs()
-                .len()
-                .saturating_add(template.nodes().len())
-                .saturating_add(template.temporaries().len());
-
-            limits.check(
-                InterfaceLimit::TemplateGraphSize,
-                u64::try_from(graph_size).unwrap_or(u64::MAX),
-            )?;
-
-            validate_template(
-                self,
-                template,
-                entity_index,
-                surface,
-                symbol_count,
-                dependency_count,
-            )?;
-        }
-
-        let mut mapped_entities = BTreeSet::new();
-
         for declaration in &*self.declaration_templates {
-            validate_symbol(declaration.owner(), symbol_count, dependency_count)?;
+            let symbol = declaration.owner();
 
-            if !declaration
-                .kind()
-                .accepts_owner(validate_symbol_kind(declaration.owner(), surface)?)
-            {
+            validate_symbol(symbol, surface.symbols().symbols().len(), surface.dependencies().len())?;
+
+            if !declaration.kind().accepts_owner(validate_symbol_kind(symbol, surface)?) {
                 return Err(crate::semantic::codec::invalid_value(
                     crate::InterfaceValidationField::Template,
                 ));
             }
 
-            let entity_index = support_index(declaration.entity(), self.support_entities.len())?;
-
-            let InterfaceSupportEntity::CheckedTemplate(template_id) =
-                &self.support_entities[entity_index]
-            else {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Template,
-                ));
-            };
-
-            let template_index =
-                checked_index(template_id.to_index(), self.checked_templates.len())?;
-
-            if self.checked_templates[template_index].kind() != declaration.kind()
-                || !mapped_entities.insert(entity_index)
-            {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Template,
-                ));
-            }
-        }
-
-        if mapped_entities.len() != self.checked_templates.len() {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Template,
-            ));
+            self.validate_checked_template(surface, declaration.template(), limits)?;
         }
 
         validate_predicate_templates(self)?;
@@ -121,7 +55,7 @@ impl InterfaceSemantics {
         Ok(())
     }
 
-    pub(crate) fn validate_implementation_template(
+    pub(crate) fn validate_checked_template(
         &self,
         surface: &PackageInterfaceSurface,
         template: &InterfaceCheckedTemplate,
@@ -141,7 +75,6 @@ impl InterfaceSemantics {
         validate_template(
             self,
             template,
-            self.support_entities.len(),
             surface,
             surface.symbols().symbols().len(),
             surface.dependencies().len(),
@@ -194,7 +127,6 @@ fn validate_declaration_order(
 fn validate_template(
     semantics: &InterfaceSemantics,
     template: &InterfaceCheckedTemplate,
-    entity_index: usize,
     surface: &PackageInterfaceSurface,
     symbol_count: usize,
     dependency_count: usize,
@@ -296,7 +228,6 @@ fn validate_template(
     let context = TemplateValidationContext {
         semantics,
         template,
-        entity_index,
         surface,
         symbol_count,
         dependency_count,
@@ -443,19 +374,21 @@ fn validate_template(
         )?;
     }
 
-    for symbol in template
-        .behavior()
+    let behavior = template.behavior();
+
+    for symbol in behavior
         .effects()
         .iter()
-        .chain(template.behavior().capabilities())
-        .chain(template.behavior().trusted_obligations())
-        .chain(template.behavior().execution_requirements())
+        .map(|effect| effect.declaration())
+        .chain(behavior.capabilities().iter().map(|capability| capability.declaration()))
+        .chain(behavior.trusted_obligations().iter().map(|obligation| obligation.declaration()))
+        .chain(behavior.execution_requirements().iter().map(|requirement| requirement.declaration()))
     {
         validate_symbol(symbol, symbol_count, dependency_count)?;
     }
 
-    for witness in template.behavior().witnesses() {
-        validate_implementation_reference(context, witness)?;
+    for witness in behavior.witnesses() {
+        validate_implementation_reference(context, witness.declaration())?;
     }
 
     Ok(())
@@ -510,7 +443,7 @@ fn validate_operation_references(
             declaration,
             substitution,
         } => {
-            validate_template_reference(context, declaration)?;
+            validate_reference(context, declaration)?;
 
             if let Some(substitution) = substitution {
                 validate_index(
@@ -585,7 +518,7 @@ fn validate_operation_references(
             )?;
         }
         InterfaceCheckedTemplateOperation::Project { member, .. } => {
-            validate_template_reference(context, member)?;
+            validate_reference(context, member)?;
         }
         InterfaceCheckedTemplateOperation::Construct { variant, fields } => {
             let ty = context.template.nodes()[node_index].ty();
@@ -594,7 +527,7 @@ fn validate_operation_references(
                 validate_variant_owner(context, variant, ty)?;
 
                 (
-                    template_reference_key(context, variant)?,
+                    reference_key(variant, context.surface)?,
                     SymbolKind::UnionPayloadField,
                 )
             } else {
@@ -620,8 +553,8 @@ fn validate_operation_references(
             let mut seen = std::collections::BTreeSet::new();
 
             for field in fields.iter() {
-                if validate_template_reference(context, &field.0)? != kind
-                    || template_reference_key(context, &field.0)?.owner() != Some(owner)
+                if validate_reference(context, &field.0)? != kind
+                    || reference_key(&field.0, context.surface)?.owner() != Some(owner)
                     || !seen.insert(&field.0)
                 {
                     return Err(crate::semantic::codec::invalid_value(
@@ -667,10 +600,10 @@ fn validate_operation_references(
 
 fn validate_variant_owner(
     context: TemplateValidationContext<'_>,
-    variant: &InterfaceTemplateReference,
+    variant: &InterfaceSymbolReference,
     subject_type: crate::InterfaceTypeId,
 ) -> Result<(), InterfaceValidationError> {
-    if validate_template_reference(context, variant)? != SymbolKind::UnionVariant {
+    if validate_reference(context, variant)? != SymbolKind::UnionVariant {
         return Err(crate::semantic::codec::invalid_value(
             crate::InterfaceValidationField::Template,
         ));
@@ -681,17 +614,9 @@ fn validate_variant_owner(
         _ => None,
     };
 
-    let owned = match (variant, owner) {
-        (InterfaceTemplateReference::Symbol(variant), Some(owner)) => {
-            super::surface::reference_has_owner(variant, owner, context.surface)?
-        }
-        (InterfaceTemplateReference::Support(_), Some(owner))
-            if !matches!(owner, crate::InterfaceSymbolReference::CompilerKnown(_)) =>
-        {
-            template_reference_key(context, variant)?.owner()
-                == Some(reference_key(owner, context.surface)?)
-        }
-        _ => false,
+    let owned = match owner {
+        Some(owner) => super::surface::reference_has_owner(variant, owner, context.surface)?,
+        None => false,
     };
 
     if !owned {
@@ -1010,7 +935,7 @@ fn validate_template_dispatch(
             )?;
         }
         bray_bound_tree::CheckedTemplateDispatch::Constraint { owner, .. } => {
-            if !validate_template_reference(context, owner)?.supports_generic_substitutions() {
+            if !validate_reference(context, owner)?.supports_generic_substitutions() {
                 return Err(crate::semantic::codec::invalid_value(
                     crate::InterfaceValidationField::Template,
                 ));
@@ -1044,11 +969,11 @@ fn validate_template_dispatch(
 
 fn validate_call_references(
     context: TemplateValidationContext<'_>,
-    callable: &crate::InterfaceTemplateReference,
+    callable: &InterfaceSymbolReference,
     substitution: crate::InterfaceGenericSubstitutionId,
     dispatch: Option<&crate::InterfaceCheckedTemplateDispatch>,
 ) -> Result<(), InterfaceValidationError> {
-    let declaration_kind = validate_template_reference(context, callable)?;
+    let declaration_kind = validate_reference(context, callable)?;
 
     if !declaration_kind.is_callable()
         && !matches!(
@@ -1094,99 +1019,26 @@ fn indexed_element_type(
     }
 }
 
-fn validate_template_reference(
+fn validate_reference(
     context: TemplateValidationContext<'_>,
-    reference: &InterfaceTemplateReference,
+    reference: &InterfaceSymbolReference,
 ) -> Result<SymbolKind, InterfaceValidationError> {
-    match reference {
-        InterfaceTemplateReference::Symbol(symbol) => {
-            validate_symbol(symbol, context.symbol_count, context.dependency_count)?;
+    validate_symbol(reference, context.symbol_count, context.dependency_count)?;
 
-            validate_symbol_kind(symbol, context.surface)
-        }
-        InterfaceTemplateReference::Support(entity) => {
-            let reference_index = support_index(*entity, context.semantics.support_entities.len())?;
-
-            if reference_index >= context.entity_index {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Template,
-                ));
-            }
-
-            let InterfaceSupportEntity::Declaration(declaration) =
-                &context.semantics.support_entities[reference_index]
-            else {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Template,
-                ));
-            };
-
-            Ok(declaration.kind())
-        }
-    }
-}
-
-fn template_reference_key<'a>(
-    context: TemplateValidationContext<'a>,
-    reference: &'a InterfaceTemplateReference,
-) -> Result<&'a bray_symbols::ExternalSymbolKey, InterfaceValidationError> {
-    match reference {
-        InterfaceTemplateReference::Symbol(symbol) => reference_key(symbol, context.surface),
-        InterfaceTemplateReference::Support(entity) => {
-            let reference_index = support_index(*entity, context.semantics.support_entities.len())?;
-
-            if reference_index >= context.entity_index {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Template,
-                ));
-            }
-
-            let InterfaceSupportEntity::Declaration(declaration) =
-                &context.semantics.support_entities[reference_index]
-            else {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Template,
-                ));
-            };
-
-            Ok(declaration)
-        }
-    }
+    validate_symbol_kind(reference, context.surface)
 }
 
 fn validate_implementation_reference(
     context: TemplateValidationContext<'_>,
-    reference: &InterfaceImplementationReference,
+    reference: &InterfaceSymbolReference,
 ) -> Result<(), InterfaceValidationError> {
-    match reference {
-        InterfaceImplementationReference::Symbol(symbol) => {
-            validate_symbol(symbol, context.symbol_count, context.dependency_count)?;
-
-            if !validate_symbol_kind(symbol, context.surface)?.is_implementation() {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Template,
-                ));
-            }
-
-            Ok(())
-        }
-        InterfaceImplementationReference::Support(entity) => {
-            let reference_index = support_index(*entity, context.semantics.support_entities.len())?;
-
-            if reference_index >= context.entity_index
-                || !matches!(
-                    context.semantics.support_entities[reference_index],
-                    InterfaceSupportEntity::Implementation(_)
-                )
-            {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Template,
-                ));
-            }
-
-            Ok(())
-        }
+    if !validate_reference(context, reference)?.is_implementation() {
+        return Err(crate::semantic::codec::invalid_value(
+            crate::InterfaceValidationField::Template,
+        ));
     }
+
+    Ok(())
 }
 
 fn validate_prior_node(
@@ -1256,13 +1108,6 @@ fn type_representation(ty: &InterfaceType) -> Option<bray_compiler_known::Repres
 
 fn type_at(semantics: &InterfaceSemantics, ty: crate::InterfaceTypeId) -> Option<&InterfaceType> {
     semantics.types.get(ty.to_index()?)
-}
-
-fn support_index(
-    entity: InterfaceSupportEntityId,
-    length: usize,
-) -> Result<usize, InterfaceValidationError> {
-    checked_index(entity.to_index(), length)
 }
 
 fn compact_index(raw: u32) -> Option<usize> {

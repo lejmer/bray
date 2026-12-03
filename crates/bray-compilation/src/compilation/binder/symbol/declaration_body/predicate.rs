@@ -1,12 +1,9 @@
 use crate::compilation::binder::BindingQueryResult;
 
 use bray_binder::{BindingError, BindingQueryContext, BindingQueryError, SymbolQueryProvider};
-use bray_bound_tree::CheckedTemplateKind;
 use bray_diagnostics::DiagnosticResult;
-use bray_package_interface::InterfacePredicateDefinitionState;
 use bray_symbols::{
-    ErrorPredicateDefinition, PredicateDefinition, PredicateDefinitionQuery,
-    PredicateDefinitionState, PredicateDefinitionSymbolId, PredicateSemanticSummary,
+    PredicateDefinitionQuery, PredicateDefinitionState, PredicateDefinitionSymbolId,
     PredicateSignatureTemplateQuery, PredicateSymbolId, SymbolOrigin, SymbolQueryRequest,
     TraitPredicateFulfillmentDefinitionQuery, TraitPredicateFulfillmentSymbolId,
     TraitPredicateMemberDefinitionQuery, TraitPredicateMemberSymbolId,
@@ -14,9 +11,7 @@ use bray_symbols::{
 
 use super::super::binding::CompilationSymbolQueryEvaluator;
 use super::super::cache::CompilationSymbolSemantics;
-use super::super::imported::{
-    imported_declaration_template, imported_predicate_definition_summary, missing_imported_template,
-};
+use super::super::imported::imported_predicate_definition;
 use super::shared::{checked_source_predicate_sequence, syntax_diagnostics};
 use crate::compilation::binder::CompilationBindingContext;
 use crate::fact::SymbolQueryCache;
@@ -40,28 +35,28 @@ impl_declaration_body_query!(
 fn bind_predicate_definition(
     context: &CompilationBindingContext<'_>,
     owner: PredicateSymbolId,
-) -> BindingQueryResult<DiagnosticResult<PredicateDefinitionState<PredicateDefinition>>> {
+) -> BindingQueryResult<DiagnosticResult<PredicateDefinitionState>> {
     predicate_definition(context, owner.into())
 }
 
 fn bind_trait_predicate_member_definition(
     context: &CompilationBindingContext<'_>,
     owner: TraitPredicateMemberSymbolId,
-) -> BindingQueryResult<DiagnosticResult<PredicateDefinitionState<PredicateDefinition>>> {
+) -> BindingQueryResult<DiagnosticResult<PredicateDefinitionState>> {
     predicate_definition(context, owner.into())
 }
 
 fn bind_trait_predicate_fulfillment_definition(
     context: &CompilationBindingContext<'_>,
     owner: TraitPredicateFulfillmentSymbolId,
-) -> BindingQueryResult<DiagnosticResult<PredicateDefinitionState<PredicateDefinition>>> {
+) -> BindingQueryResult<DiagnosticResult<PredicateDefinitionState>> {
     predicate_definition(context, owner.into())
 }
 
 fn predicate_definition(
     context: &CompilationBindingContext<'_>,
     owner: PredicateDefinitionSymbolId,
-) -> BindingQueryResult<DiagnosticResult<PredicateDefinitionState<PredicateDefinition>>> {
+) -> BindingQueryResult<DiagnosticResult<PredicateDefinitionState>> {
     if let Some(address) = context.imported_semantic_address(owner.into_any())? {
         return imported_predicate_definition(context, address);
     }
@@ -83,7 +78,7 @@ fn predicate_definition(
 
     if signature.value().is_trusted() && key.is_some() {
         return Ok(DiagnosticResult::new(
-            PredicateDefinitionState::Error(ErrorPredicateDefinition),
+            PredicateDefinitionState::Error,
             signature.diagnostics().clone(),
         ));
     }
@@ -107,13 +102,13 @@ fn predicate_definition(
     ]);
 
     let state = if diagnostics.has_errors() {
-        PredicateDefinitionState::Error(ErrorPredicateDefinition)
+        PredicateDefinitionState::Error
     } else {
         let [meaning] = checked.predicates.as_slice() else {
             panic!("predicate definition must publish exactly one checked expression");
         };
 
-        PredicateDefinitionState::Defined(PredicateDefinition::new(*meaning))
+        PredicateDefinitionState::Defined(*meaning)
     };
 
     Ok(DiagnosticResult::new(state, diagnostics))
@@ -122,7 +117,7 @@ fn predicate_definition(
 fn missing_predicate_state(
     owner: PredicateDefinitionSymbolId,
     is_trusted: bool,
-) -> PredicateDefinitionState<PredicateDefinition> {
+) -> PredicateDefinitionState {
     match owner {
         PredicateDefinitionSymbolId::TraitMember(_) => PredicateDefinitionState::Required,
         PredicateDefinitionSymbolId::Predicate(_) if is_trusted => {
@@ -130,51 +125,7 @@ fn missing_predicate_state(
         }
         PredicateDefinitionSymbolId::Predicate(_)
         | PredicateDefinitionSymbolId::TraitFulfillment(_) => {
-            PredicateDefinitionState::Error(ErrorPredicateDefinition)
-        }
-    }
-}
-
-fn imported_predicate_definition(
-    context: &CompilationBindingContext<'_>,
-    address: bray_symbols::ImportedSemanticAddress,
-) -> BindingQueryResult<DiagnosticResult<PredicateDefinitionState<PredicateDefinition>>> {
-    let state = imported_predicate_definition_summary(context, address)?;
-
-    match state.value().0 {
-        InterfacePredicateDefinitionState::Required => Ok(DiagnosticResult::new(
-            PredicateDefinitionState::Required,
-            state.diagnostics().clone(),
-        )),
-        InterfacePredicateDefinitionState::OpaqueTrusted => Ok(DiagnosticResult::new(
-            PredicateDefinitionState::OpaqueTrusted,
-            state.diagnostics().clone(),
-        )),
-        InterfacePredicateDefinitionState::Defined => {
-            let template_result = imported_declaration_template(
-                context,
-                address,
-                CheckedTemplateKind::PredicateDefinition,
-            )?;
-
-            let Some(template) = template_result.value() else {
-                return Err(missing_imported_template(
-                    address,
-                    bray_package_interface::InterfaceSemanticRecordKind::DeclarationTemplate,
-                ));
-            };
-
-            let diagnostics = state.diagnostics().merged(template_result.diagnostics());
-
-            let definition = PredicateDefinition::new(
-                PredicateSemanticSummary::new(template.template().behavior().dependency_contract())
-                    .with_condition(state.value().1, state.value().2),
-            );
-
-            Ok(DiagnosticResult::new(
-                PredicateDefinitionState::Defined(definition),
-                diagnostics,
-            ))
+            PredicateDefinitionState::Error
         }
     }
 }
@@ -208,8 +159,7 @@ mod tests {
 
     use bray_diagnostics::DiagnosticKind;
     use bray_symbols::{
-        DependencyRequirementKind, PredicateDefinitionState, PredicateDefinitionSymbolId,
-        SymbolOrigin,
+        DependencyRequirementKind, PredicateDefinitionState, PredicateDefinitionSymbolId, SymbolOrigin,
     };
 
     use super::super::super::test_support::assert_parameter_dependency_contract;
@@ -261,7 +211,7 @@ mod tests {
 
         assert_parameter_dependency_contract(
             &compilation,
-            definition.semantic().dependency_contract(),
+            definition.dependency_contract(),
             0,
             &[
                 DependencyRequirementKind::StorageAlive,
@@ -339,12 +289,12 @@ mod tests {
 
         assert!(matches!(
             missing.value(),
-            PredicateDefinitionState::Error(_)
+            PredicateDefinitionState::Error
         ));
 
         assert!(matches!(
             defined.value(),
-            PredicateDefinitionState::Error(_)
+            PredicateDefinitionState::Error
         ));
 
         assert!(missing.diagnostics().is_empty());

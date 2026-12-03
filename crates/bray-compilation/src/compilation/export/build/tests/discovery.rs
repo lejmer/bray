@@ -540,7 +540,7 @@ fn target_gated_contributions_do_not_invalidate_package_interface_export() {
 
     assert_eq!(dependency.owner(), &InterfaceSymbolReference::Local(owner));
 
-    let InterfaceSymbolReference::CompilerKnown(semantics) = dependency.property() else {
+    let InterfaceSymbolReference::CompilerKnown(semantics) = dependency.dependency().property() else {
         panic!("target dependency must retain its compiler-known semantics");
     };
 
@@ -556,7 +556,7 @@ fn target_gated_contributions_do_not_invalidate_package_interface_export() {
         .semantics()
         .constant_values()
         .get(
-            usize::try_from(dependency.value().raw())
+            usize::try_from(dependency.dependency().value().raw())
                 .unwrap_or_else(|_| panic!("target dependency value ID must fit usize")),
         )
         .unwrap_or_else(|| panic!("target dependency value must be exported"));

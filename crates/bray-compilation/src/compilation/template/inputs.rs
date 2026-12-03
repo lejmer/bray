@@ -1,4 +1,3 @@
-use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundReferenceTarget, CheckedTemplateInputKind};
 use bray_symbols::{
     CallableSignatureTemplate, GenericParameterSymbolId, TypeData, TypeExpressionTemplate, TypeId,
@@ -75,7 +74,6 @@ pub(in crate::compilation) fn generic_template_inputs(
     compilation: &Compilation,
     parameters: impl IntoIterator<Item = GenericParameterSymbolId>,
 ) -> Result<Vec<SourceTemplateInput>, FactQueryError> {
-    let context = compilation.binding_context(&compilation.state.cancellation)?;
     let values = compilation.semantic_value_store()?;
 
     parameters
@@ -83,16 +81,9 @@ pub(in crate::compilation) fn generic_template_inputs(
         .map(|parameter| {
             let symbol = parameter.into_any();
 
-            // Template inputs retain the shared stable key beyond the binding view.
-            let key = context
-                .symbol_key(symbol)
-                .map_err(crate::compilation::binder::binding_query_error)?
-                .expect("checked generic template input has stable identity")
-                .clone();
-
             let (kind, target, ty) = match parameter {
                 GenericParameterSymbolId::Type(parameter) => (
-                    CheckedTemplateInputKind::GenericType(key),
+                    CheckedTemplateInputKind::GenericType(symbol),
                     None,
                     values.intern_type(TypeData::TypeParameter(parameter))?,
                 ),
@@ -107,7 +98,7 @@ pub(in crate::compilation) fn generic_template_inputs(
                     );
 
                     (
-                        CheckedTemplateInputKind::GenericConstant(key),
+                        CheckedTemplateInputKind::GenericConstant(symbol),
                         Some(BoundReferenceTarget::Surface(symbol)),
                         resolved_input_type(compilation, template.value())?,
                     )

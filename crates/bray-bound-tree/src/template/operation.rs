@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use bray_base::shared_slice;
 use bray_symbols::{
-    BorrowKind, ConstantBinaryOperation, ConstantTermId, ConstantUnaryOperation,
-    GenericSubstitutionId, SymbolKey, TypeId,
+    AnySymbolId, BorrowKind, ConstantBinaryOperation, ConstantUnaryOperation, SemanticIds,
+    SemanticValue, SymbolIds,
 };
 
 use super::{
@@ -12,51 +12,26 @@ use super::{
 };
 
 /// The checked callable and access capability selected for custom indexing.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CheckedTemplateIndexCall<
-    Declaration = SymbolKey,
-    Substitution = GenericSubstitutionId,
-    Implementation = SymbolKey,
-    Type = TypeId,
-> {
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct CheckedTemplateIndexCall<I: SemanticIds = SymbolIds> {
     /// The selected concrete fulfillment or constrained trait member.
-    pub callable: Declaration,
+    pub callable: I::Symbol<AnySymbolId>,
     /// The exact checked generic application.
-    pub substitution: Substitution,
+    pub substitution: I::Substitution,
     /// The implicit receiver borrow and result-place capability.
     pub borrow_kind: BorrowKind,
     /// The exact checked witness source.
-    pub dispatch: CheckedTemplateDispatch<Declaration, Substitution, Implementation, Type>,
-}
-
-impl<D, S, I, T> CheckedTemplateIndexCall<D, S, I, T> {
-    fn try_map_references<O, P, Q, Y, E>(
-        &self,
-        ty: &mut impl FnMut(&T) -> Result<Y, E>,
-        declaration: &mut impl FnMut(&D) -> Result<O, E>,
-        substitution: &mut impl FnMut(&S) -> Result<P, E>,
-        implementation: &mut impl FnMut(&I) -> Result<Q, E>,
-    ) -> Result<CheckedTemplateIndexCall<O, P, Q, Y>, E> {
-        Ok(CheckedTemplateIndexCall {
-            callable: declaration(&self.callable)?,
-            substitution: substitution(&self.substitution)?,
-            borrow_kind: self.borrow_kind,
-            dispatch: self.dispatch.try_map_references(
-                ty,
-                declaration,
-                substitution,
-                implementation,
-            )?,
-        })
-    }
+    pub dispatch: CheckedTemplateDispatch<I>,
 }
 
 /// The completion protocol of one checked loop kernel.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum CheckedTemplateLoopBody {
     /// A normal body completes this iteration and repeats the condition.
+    #[semantic(tag = 1)]
     Repeat(CheckedTemplateNodeId),
     /// A nullable body result finishes the loop when present and otherwise repeats.
+    #[semantic(tag = 2)]
     Return(CheckedTemplateNodeId),
 }
 
@@ -77,17 +52,13 @@ impl CheckedTemplateLoopBody {
 }
 
 /// The closed normalized operation vocabulary of a checked template.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum CheckedTemplateOperation<
-    Term = ConstantTermId,
-    Type = TypeId,
-    Declaration = SymbolKey,
-    Substitution = GenericSubstitutionId,
-    Implementation = SymbolKey,
-> {
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum CheckedTemplateOperation<I: SemanticIds = SymbolIds> {
     /// A path with no normal value, established by checked control flow or entry requirements.
+    #[semantic(tag = 21)]
     Unreachable,
     /// Evaluates a preceding operation before producing the following value.
+    #[semantic(tag = 22)]
     Sequence {
         /// The operation whose result is discarded.
         before: CheckedTemplateNodeId,
@@ -95,11 +66,13 @@ pub enum CheckedTemplateOperation<
         value: CheckedTemplateNodeId,
     },
     /// Captures an evaluated value before later operations can mutate its storage.
+    #[semantic(tag = 27)]
     Snapshot {
         /// The value observed at this evaluation boundary.
         value: CheckedTemplateNodeId,
     },
     /// Replaces one inline component of the current value using an evaluated destination path.
+    #[semantic(tag = 28)]
     Update {
         /// Current root, evaluated after the replacement expression.
         subject: CheckedTemplateNodeId,
@@ -111,11 +84,13 @@ pub enum CheckedTemplateOperation<
         value: CheckedTemplateNodeId,
     },
     /// The current value bound by one enclosing loop kernel.
+    #[semantic(tag = 30)]
     LoopValue {
         /// Initial value evaluated before the first condition.
         initial: CheckedTemplateNodeId,
     },
     /// Repeats one immutable checked body with explicit value bindings and committed owner outputs.
+    #[semantic(tag = 31)]
     Loop {
         /// First node whose value belongs to an iteration's evaluation epoch.
         start: CheckedTemplateNodeId,
@@ -133,15 +108,18 @@ pub enum CheckedTemplateOperation<
         outputs: Arc<[CheckedTemplateNodeId]>,
     },
     /// Reads one explicitly declared contextual or generic input.
+    #[semantic(tag = 1)]
     Input(CheckedTemplateInputId),
     /// Materializes an already checked open or closed constant term.
+    #[semantic(tag = 2)]
     Constant {
         /// The checked open or closed constant term.
-        term: Term,
+        term: I::ConstantTerm,
         /// Materialization work no longer recoverable from a closed value.
         usage: CheckedTemplateConstantUsage,
     },
     /// Applies a selected unary constant operation.
+    #[semantic(tag = 12)]
     Unary {
         /// Exact checked operation.
         operation: ConstantUnaryOperation,
@@ -149,6 +127,7 @@ pub enum CheckedTemplateOperation<
         operand: CheckedTemplateNodeId,
     },
     /// Applies a selected binary constant operation.
+    #[semantic(tag = 13)]
     Binary {
         /// Exact checked operation.
         operation: ConstantBinaryOperation,
@@ -158,6 +137,7 @@ pub enum CheckedTemplateOperation<
         right: CheckedTemplateNodeId,
     },
     /// Applies the source callable's typed unary machine operation.
+    #[semantic(tag = 25)]
     MachineUnary {
         /// Exact checked operation.
         operation: ConstantUnaryOperation,
@@ -165,6 +145,7 @@ pub enum CheckedTemplateOperation<
         operand: CheckedTemplateNodeId,
     },
     /// Applies the source callable's typed binary machine operation.
+    #[semantic(tag = 26)]
     MachineBinary {
         /// Exact checked operation.
         operation: ConstantBinaryOperation,
@@ -174,6 +155,7 @@ pub enum CheckedTemplateOperation<
         right: CheckedTemplateNodeId,
     },
     /// Borrows one evaluated place with its checked capability.
+    #[semantic(tag = 14)]
     Borrow {
         /// Exact borrow capability.
         kind: BorrowKind,
@@ -181,18 +163,20 @@ pub enum CheckedTemplateOperation<
         operand: CheckedTemplateNodeId,
     },
     /// Reads a declaration-owned value through stable semantic identity.
+    #[semantic(tag = 3)]
     Declaration {
         /// Selected declaration.
-        declaration: Declaration,
+        declaration: I::Symbol<AnySymbolId>,
         /// Exact closed generic application when the declaration is selected explicitly.
-        substitution: Option<Substitution>,
+        substitution: Option<I::Substitution>,
     },
     /// Applies one selected callable or predicate with deterministic argument order.
+    #[semantic(tag = 4)]
     Call {
         /// The selected callable or predicate declaration.
-        callable: Declaration,
+        callable: I::Symbol<AnySymbolId>,
         /// Ordered generic arguments applied to the callable declaration.
-        substitution: Substitution,
+        substitution: I::Substitution,
         /// Arguments in source evaluation order.
         arguments: Arc<[CheckedTemplateNodeId]>,
         /// Receiver-first parameter ordinal for each evaluated argument.
@@ -201,11 +185,12 @@ pub enum CheckedTemplateOperation<
         /// An empty list still distinguishes an ordinary provider from a source const call.
         state_inputs: Option<Arc<[u32]>>,
         /// Saved implementation declarations and generic applications in lookup priority order.
-        implementation_witnesses: Arc<[(Implementation, Substitution)]>,
+        implementation_witnesses: Arc<[(I::Symbol<AnySymbolId>, I::Substitution)]>,
         /// The exact selected witness source when dispatch requires one.
-        dispatch: Option<CheckedTemplateDispatch<Declaration, Substitution, Implementation, Type>>,
+        dispatch: Option<CheckedTemplateDispatch<I>>,
     },
     /// Reads an operation's committed owner value after normal completion.
+    #[semantic(tag = 29)]
     StateAfter {
         /// The invocation or control operation publishing this state.
         operation: CheckedTemplateNodeId,
@@ -213,27 +198,33 @@ pub enum CheckedTemplateOperation<
         ordinal: u32,
     },
     /// Applies an already checked semantic conversion.
+    #[semantic(tag = 5)]
     Convert {
         /// The converted value.
         value: CheckedTemplateNodeId,
         /// The checked destination type.
-        target: Type,
+        target: I::Ty,
     },
     /// Constructs a tuple from values in element order.
+    #[semantic(tag = 6)]
     Tuple(Arc<[CheckedTemplateNodeId]>),
     /// Constructs an array from values in element order.
+    #[semantic(tag = 7)]
     Array(Arc<[CheckedTemplateNodeId]>),
     /// Copies one evaluated element across the checked result array extent.
+    #[semantic(tag = 32)]
     RepeatedArray {
         /// The element evaluated once, including for an empty array.
         value: CheckedTemplateNodeId,
     },
     /// The element snapshot bound only while an array transform evaluates its body.
+    #[semantic(tag = 23)]
     ArrayElement {
         /// The array supplying successive element values.
         subject: CheckedTemplateNodeId,
     },
     /// Evaluates one checked element computation for each element, in array order.
+    #[semantic(tag = 24)]
     ArrayTransform {
         /// The array evaluated once before the first conversion.
         subject: CheckedTemplateNodeId,
@@ -243,32 +234,37 @@ pub enum CheckedTemplateOperation<
         value: CheckedTemplateNodeId,
     },
     /// Constructs a nominal aggregate while evaluating fields in source order.
+    #[semantic(tag = 17)]
     Construct {
         /// The selected active variant for a union. Struct construction has no variant.
-        variant: Option<Declaration>,
+        variant: Option<I::Symbol<AnySymbolId>>,
         /// Checked declaration-owned fields and their evaluated inputs.
-        fields: Arc<[(Declaration, CheckedTemplateNodeId)]>,
+        fields: Arc<[(I::Symbol<AnySymbolId>, CheckedTemplateNodeId)]>,
     },
     /// Projects a selected declaration-owned member from a value.
+    #[semantic(tag = 8)]
     Project {
         /// The projected subject.
         subject: CheckedTemplateNodeId,
         /// The selected field, payload, or associated declaration.
-        member: Declaration,
+        member: I::Symbol<AnySymbolId>,
     },
     /// Tests the active tag of a union without inspecting payload contents.
+    #[semantic(tag = 19)]
     VariantTest {
         /// Evaluated union subject.
         subject: CheckedTemplateNodeId,
         /// Exact checked variant declaration.
-        variant: Declaration,
+        variant: I::Symbol<AnySymbolId>,
     },
     /// Observes the payload of a nullable value already established to be present.
+    #[semantic(tag = 20)]
     NullableValue {
         /// Evaluated nullable subject.
         subject: CheckedTemplateNodeId,
     },
     /// Projects a tuple component using its checked ordinal.
+    #[semantic(tag = 18)]
     TupleElement {
         /// The projected tuple.
         subject: CheckedTemplateNodeId,
@@ -276,20 +272,22 @@ pub enum CheckedTemplateOperation<
         index: bray_symbols::SymbolOrdinal,
     },
     /// Projects one element using the checked indexing operation.
+    #[semantic(tag = 15)]
     Index {
         /// Selected custom access. Absence denotes the built-in operation.
         call:
-            Option<Arc<CheckedTemplateIndexCall<Declaration, Substitution, Implementation, Type>>>,
+            Option<Arc<CheckedTemplateIndexCall<I>>>,
         /// The indexed subject, evaluated first.
         subject: CheckedTemplateNodeId,
         /// The checked element index.
         index: CheckedTemplateNodeId,
     },
     /// Projects a half-open range using the checked indexing operation.
+    #[semantic(tag = 16)]
     Slice {
         /// Selected custom access. Absence denotes the built-in operation.
         call:
-            Option<Arc<CheckedTemplateIndexCall<Declaration, Substitution, Implementation, Type>>>,
+            Option<Arc<CheckedTemplateIndexCall<I>>>,
         /// The sliced subject, evaluated first.
         subject: CheckedTemplateNodeId,
         /// Inclusive lower bound. Absence means the start of the subject.
@@ -298,6 +296,7 @@ pub enum CheckedTemplateOperation<
         upper: Option<CheckedTemplateNodeId>,
     },
     /// Evaluates a condition once and then exactly one selected branch.
+    #[semantic(tag = 9)]
     Conditional {
         /// The condition evaluated before either branch.
         condition: CheckedTemplateNodeId,
@@ -309,6 +308,7 @@ pub enum CheckedTemplateOperation<
         state_outputs: Arc<[(Option<CheckedTemplateNodeId>, Option<CheckedTemplateNodeId>)]>,
     },
     /// Evaluates the left operand and evaluates the right operand only when required.
+    #[semantic(tag = 10)]
     ShortCircuit {
         /// The exact conjunction or disjunction evaluation rule.
         kind: CheckedTemplateShortCircuitKind,
@@ -318,12 +318,11 @@ pub enum CheckedTemplateOperation<
         right: CheckedTemplateNodeId,
     },
     /// Reads one explicitly materialized template-local temporary.
+    #[semantic(tag = 11)]
     Temporary(CheckedTemplateTemporaryId),
 }
 
-impl<Term, Type, Declaration, Substitution, Implementation>
-    CheckedTemplateOperation<Term, Type, Declaration, Substitution, Implementation>
-{
+impl<I: SemanticIds> CheckedTemplateOperation<I> {
     /// Returns the subject of an inline value projection, excluding indirection and custom access.
     pub fn inline_projection_subject(&self) -> Option<CheckedTemplateNodeId> {
         match self {
@@ -366,10 +365,10 @@ impl<Term, Type, Declaration, Substitution, Implementation>
 
     /// Creates a selected callable or predicate application with stable argument order.
     pub fn call(
-        callable: Declaration,
-        substitution: Substitution,
+        callable: I::Symbol<AnySymbolId>,
+        substitution: I::Substitution,
         arguments: impl IntoIterator<Item = CheckedTemplateNodeId>,
-        dispatch: Option<CheckedTemplateDispatch<Declaration, Substitution, Implementation, Type>>,
+        dispatch: Option<CheckedTemplateDispatch<I>>,
     ) -> Self {
         let arguments = shared_slice(arguments);
 
@@ -392,11 +391,11 @@ impl<Term, Type, Declaration, Substitution, Implementation>
 
     /// Retains source evaluation order independently of the selected parameter mapping.
     pub fn ordered_call(
-        callable: Declaration,
-        substitution: Substitution,
+        callable: I::Symbol<AnySymbolId>,
+        substitution: I::Substitution,
         arguments: impl IntoIterator<Item = CheckedTemplateNodeId>,
         ordinals: impl IntoIterator<Item = u32>,
-        dispatch: Option<CheckedTemplateDispatch<Declaration, Substitution, Implementation, Type>>,
+        dispatch: Option<CheckedTemplateDispatch<I>>,
     ) -> Self {
         Self::Call {
             callable,
@@ -412,7 +411,7 @@ impl<Term, Type, Declaration, Substitution, Implementation>
     /// Retains concrete implementation choices independently of the callable's dispatch route.
     pub fn with_implementation_witnesses(
         mut self,
-        witnesses: impl IntoIterator<Item = (Implementation, Substitution)>,
+        witnesses: impl IntoIterator<Item = (I::Symbol<AnySymbolId>, I::Substitution)>,
     ) -> Self {
         let Self::Call {
             implementation_witnesses,
@@ -494,8 +493,8 @@ impl<Term, Type, Declaration, Substitution, Implementation>
 
     /// Creates a field-identified product construction in evaluation order.
     pub fn construct(
-        variant: Option<Declaration>,
-        fields: impl IntoIterator<Item = (Declaration, CheckedTemplateNodeId)>,
+        variant: Option<I::Symbol<AnySymbolId>>,
+        fields: impl IntoIterator<Item = (I::Symbol<AnySymbolId>, CheckedTemplateNodeId)>,
     ) -> Self {
         Self::Construct {
             variant,
@@ -503,246 +502,11 @@ impl<Term, Type, Declaration, Substitution, Implementation>
         }
     }
 
-    /// Maps semantic references while preserving node identities and sharing operand storage.
-    pub fn try_map_references<T, Y, D, S, I, E>(
-        &self,
-        mut term: impl FnMut(&Term) -> Result<T, E>,
-        mut ty: impl FnMut(&Type) -> Result<Y, E>,
-        mut declaration: impl FnMut(&Declaration) -> Result<D, E>,
-        mut substitution: impl FnMut(&Substitution) -> Result<S, E>,
-        mut implementation: impl FnMut(&Implementation) -> Result<I, E>,
-    ) -> Result<CheckedTemplateOperation<T, Y, D, S, I>, E> {
-        Ok(match self {
-            Self::LoopValue { initial } => {
-                CheckedTemplateOperation::LoopValue { initial: *initial }
-            }
-            Self::Loop {
-                start,
-                bindings,
-                condition,
-                body,
-                next,
-                completed,
-                outputs,
-            } => CheckedTemplateOperation::Loop {
-                start: *start,
-                bindings: bindings.clone(),
-                condition: *condition,
-                body: *body,
-                next: next.clone(),
-                completed: *completed,
-                outputs: outputs.clone(),
-            },
-            Self::ArrayElement { subject } => {
-                CheckedTemplateOperation::ArrayElement { subject: *subject }
-            }
-            Self::ArrayTransform {
-                subject,
-                element,
-                value,
-            } => CheckedTemplateOperation::ArrayTransform {
-                subject: *subject,
-                element: *element,
-                value: *value,
-            },
-            Self::Sequence { before, value } => CheckedTemplateOperation::Sequence {
-                before: *before,
-                value: *value,
-            },
-            Self::StateAfter { operation, ordinal } => CheckedTemplateOperation::StateAfter {
-                operation: *operation,
-                ordinal: *ordinal,
-            },
-            Self::Snapshot { value } => CheckedTemplateOperation::Snapshot { value: *value },
-            Self::Update {
-                subject,
-                base,
-                component,
-                value,
-            } => CheckedTemplateOperation::Update {
-                subject: *subject,
-                base: *base,
-                component: *component,
-                value: *value,
-            },
-            Self::Input(input) => CheckedTemplateOperation::Input(*input),
-            Self::Constant { term: value, usage } => CheckedTemplateOperation::Constant {
-                term: term(value)?,
-                usage: *usage,
-            },
-            Self::Unary { operation, operand } => CheckedTemplateOperation::Unary {
-                operation: *operation,
-                operand: *operand,
-            },
-            Self::Binary {
-                operation,
-                left,
-                right,
-            } => CheckedTemplateOperation::Binary {
-                operation: *operation,
-                left: *left,
-                right: *right,
-            },
-            Self::MachineUnary { operation, operand } => CheckedTemplateOperation::MachineUnary {
-                operation: *operation,
-                operand: *operand,
-            },
-            Self::MachineBinary {
-                operation,
-                left,
-                right,
-            } => CheckedTemplateOperation::MachineBinary {
-                operation: *operation,
-                left: *left,
-                right: *right,
-            },
-            Self::Borrow { kind, operand } => CheckedTemplateOperation::Borrow {
-                kind: *kind,
-                operand: *operand,
-            },
-            Self::Declaration {
-                declaration: value,
-                substitution: application,
-            } => CheckedTemplateOperation::Declaration {
-                declaration: declaration(value)?,
-                substitution: application.as_ref().map(&mut substitution).transpose()?,
-            },
-            Self::Call {
-                callable,
-                substitution: application,
-                arguments,
-                ordinals,
-                dispatch: witness,
-                implementation_witnesses,
-                state_inputs,
-            } => CheckedTemplateOperation::Call {
-                callable: declaration(callable)?,
-                substitution: substitution(application)?,
-                arguments: Arc::clone(arguments),
-                ordinals: Arc::clone(ordinals),
-                state_inputs: state_inputs.clone(),
-                implementation_witnesses: implementation_witnesses
-                    .iter()
-                    .map(|(witness, application)| {
-                        Ok((implementation(witness)?, substitution(application)?))
-                    })
-                    .collect::<Result<Vec<_>, E>>()?
-                    .into(),
-                dispatch: witness
-                    .as_ref()
-                    .map(|witness| {
-                        witness.try_map_references(
-                            &mut ty,
-                            &mut declaration,
-                            &mut substitution,
-                            &mut implementation,
-                        )
-                    })
-                    .transpose()?,
-            },
-            Self::Convert { value, target } => CheckedTemplateOperation::Convert {
-                value: *value,
-                target: ty(target)?,
-            },
-            Self::Tuple(elements) => CheckedTemplateOperation::Tuple(Arc::clone(elements)),
-            Self::Array(elements) => CheckedTemplateOperation::Array(Arc::clone(elements)),
-            Self::RepeatedArray { value } => {
-                CheckedTemplateOperation::RepeatedArray { value: *value }
-            }
-            Self::Construct { variant, fields } => CheckedTemplateOperation::construct(
-                variant.as_ref().map(&mut declaration).transpose()?,
-                fields
-                    .iter()
-                    .map(|field| {
-                        Ok((declaration(&field.0)?, field.1))
-                    })
-                    .collect::<Result<Vec<_>, E>>()?,
-            ),
-            Self::Project { subject, member } => CheckedTemplateOperation::Project {
-                subject: *subject,
-                member: declaration(member)?,
-            },
-            Self::VariantTest { subject, variant } => CheckedTemplateOperation::VariantTest {
-                subject: *subject,
-                variant: declaration(variant)?,
-            },
-            Self::NullableValue { subject } => {
-                CheckedTemplateOperation::NullableValue { subject: *subject }
-            }
-            Self::TupleElement { subject, index } => CheckedTemplateOperation::TupleElement {
-                subject: *subject,
-                index: *index,
-            },
-            Self::Index {
-                subject,
-                index,
-                call,
-            } => CheckedTemplateOperation::Index {
-                call: call
-                    .as_ref()
-                    .map(|call| {
-                        call.try_map_references(
-                            &mut ty,
-                            &mut declaration,
-                            &mut substitution,
-                            &mut implementation,
-                        )
-                        .map(Arc::new)
-                    })
-                    .transpose()?,
-                subject: *subject,
-                index: *index,
-            },
-            Self::Slice {
-                subject,
-                lower,
-                upper,
-                call,
-            } => CheckedTemplateOperation::Slice {
-                call: call
-                    .as_ref()
-                    .map(|call| {
-                        call.try_map_references(
-                            &mut ty,
-                            &mut declaration,
-                            &mut substitution,
-                            &mut implementation,
-                        )
-                        .map(Arc::new)
-                    })
-                    .transpose()?,
-                subject: *subject,
-                lower: *lower,
-                upper: *upper,
-            },
-            Self::Conditional {
-                condition,
-                when_true,
-                when_false,
-                state_outputs,
-            } => CheckedTemplateOperation::Conditional {
-                condition: *condition,
-                when_true: *when_true,
-                when_false: *when_false,
-                state_outputs: Arc::clone(state_outputs),
-            },
-            Self::ShortCircuit { kind, left, right } => CheckedTemplateOperation::ShortCircuit {
-                kind: *kind,
-                left: *left,
-                right: *right,
-            },
-            Self::Temporary(temporary) => CheckedTemplateOperation::Temporary(*temporary),
-            Self::Unreachable => CheckedTemplateOperation::Unreachable,
-        })
-    }
-
     /// Rebinds operand identities when applying a checked graph to existing inputs.
     pub fn map_node_references(
         &mut self,
         mut map: impl FnMut(CheckedTemplateNodeId) -> CheckedTemplateNodeId,
-    ) where
-        Declaration: Clone,
-    {
+    ) {
         match self {
             Self::Call { arguments, .. } | Self::Tuple(arguments) | Self::Array(arguments) => {
                 for argument in Arc::make_mut(arguments) {

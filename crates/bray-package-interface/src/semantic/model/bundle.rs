@@ -2,14 +2,14 @@ use std::sync::Arc;
 
 use super::{
     InterfaceAbiDependency, InterfaceCallableContract, InterfaceCallableInstance,
-    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCheckedTemplate,
-    InterfaceCoherenceRecord, InterfaceConstantTerm, InterfaceConstantValue, InterfaceConstraint,
+    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCoherenceRecord,
+    InterfaceConstantTerm, InterfaceConstantValue, InterfaceConstraint,
     InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceDependencyContract,
     InterfaceGenericDeclaration, InterfaceGenericSubstitution, InterfaceImplementationInstance,
     InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceRuntimeRequirement,
     InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSourceProvenance,
-    InterfaceSupportEntity, InterfaceTargetPropertyDependency, InterfaceTraitApplication,
-    InterfaceType, InterfaceTypeRepresentation,
+    InterfaceTargetPropertyDependency, InterfaceTraitApplication, InterfaceType,
+    InterfaceTypeRepresentation,
 };
 
 /// Complete immutable semantic record tables ready for package-interface encoding.
@@ -31,9 +31,7 @@ pub struct InterfaceSemantics {
     pub(crate) predicate_definitions: Arc<[InterfacePredicateDefinition]>,
     pub(crate) declared_types: Arc<[InterfaceDeclaredType]>,
     pub(crate) type_representations: Arc<[InterfaceTypeRepresentation]>,
-    pub(crate) checked_templates: Arc<[InterfaceCheckedTemplate]>,
     pub(crate) declaration_templates: Arc<[InterfaceDeclarationTemplate]>,
-    pub(crate) support_entities: Arc<[InterfaceSupportEntity]>,
     pub(crate) implementations: Arc<[InterfaceImplementationRecord]>,
     pub(crate) coherence: Arc<[InterfaceCoherenceRecord]>,
     pub(crate) target_dependencies: Arc<[InterfaceTargetPropertyDependency]>,
@@ -128,16 +126,12 @@ impl InterfaceSemantics {
         self
     }
 
-    /// Replaces checked declaration-owned templates and their private support graph.
+    /// Replaces declaration-owned checked templates in canonical owner order.
     pub fn with_templates(
         mut self,
-        checked_templates: impl IntoIterator<Item = InterfaceCheckedTemplate>,
         declaration_templates: impl IntoIterator<Item = InterfaceDeclarationTemplate>,
-        support_entities: impl IntoIterator<Item = InterfaceSupportEntity>,
     ) -> Self {
-        self.checked_templates = checked_templates.into_iter().collect();
         self.declaration_templates = declaration_templates.into_iter().collect();
-        self.support_entities = support_entities.into_iter().collect();
 
         self
     }
@@ -241,19 +235,9 @@ impl InterfaceSemantics {
         &self.declared_types
     }
 
-    /// Returns source-independent checked templates in artifact-local ID order.
-    pub fn checked_templates(&self) -> &[InterfaceCheckedTemplate] {
-        &self.checked_templates
-    }
-
     /// Returns declaration-owned template semantics in canonical owner order.
     pub fn declaration_templates(&self) -> &[InterfaceDeclarationTemplate] {
         &self.declaration_templates
-    }
-
-    /// Returns the private support graph in deterministic dependency order.
-    pub fn support_entities(&self) -> &[InterfaceSupportEntity] {
-        &self.support_entities
     }
 
     /// Returns public implementation records in canonical order.
@@ -349,7 +333,7 @@ impl InterfaceSemantics {
                 .iter()
                 .enumerate()
                 .map(|(index, record)| InterfaceSemanticRecord {
-                    owner: record.owner.clone(),
+                    owner: record.signature().owner(),
                     kind: InterfaceSemanticRecordKind::PredicateDefinition,
                     section: crate::InterfaceSectionTag::DeclarationSemantics,
                     record: checked_record(index),
@@ -360,7 +344,7 @@ impl InterfaceSemantics {
                 .iter()
                 .enumerate()
                 .map(|(index, record)| InterfaceSemanticRecord {
-                    owner: record.owner.clone(),
+                    owner: record.subject(),
                     kind: InterfaceSemanticRecordKind::TypeRepresentation,
                     section: crate::InterfaceSectionTag::DeclarationSemantics,
                     record: checked_record(index),

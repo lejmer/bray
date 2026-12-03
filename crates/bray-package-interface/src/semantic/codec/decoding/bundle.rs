@@ -1,4 +1,4 @@
-use super::{contract, declaration, directory, selection, support, surface, template, value};
+use super::{contract, declaration, directory, selection, surface, template, value};
 
 use crate::semantic::codec::common::SemanticDecodeContext;
 use crate::{
@@ -14,7 +14,6 @@ pub(crate) const COMPLETE_SEMANTIC_SECTIONS: &[InterfaceSectionTag] = &[
     InterfaceSectionTag::DeclarationTemplates,
     InterfaceSectionTag::Implementations,
     InterfaceSectionTag::TargetDependencies,
-    InterfaceSectionTag::SupportGraph,
     InterfaceSectionTag::DeclarationSemantics,
 ];
 
@@ -45,17 +44,15 @@ pub(crate) fn decode_semantics_with_context(
     let implementations = required_section(sections, InterfaceSectionTag::Implementations)?;
     let targets = required_section(sections, InterfaceSectionTag::TargetDependencies)?;
     let provenance = optional_section(sections, InterfaceSectionTag::SourceProvenance);
-    let support = required_section(sections, InterfaceSectionTag::SupportGraph)?;
 
-    let mut semantics = value::decode_types(types, limits, &mut context)?;
+    let mut semantics = value::decode_types(types, &mut context)?;
 
-    value::decode_constants(constants, limits, &mut context, &mut semantics)?;
-    contract::decode_contracts(contracts, limits, &mut context, &mut semantics)?;
-    declaration::decode_declarations(declarations, limits, &mut context, &mut semantics)?;
-    template::decode_templates(templates, limits, &mut context, &mut semantics)?;
+    value::decode_constants(constants, &mut context, &mut semantics)?;
+    contract::decode_contracts(contracts, &mut context, &mut semantics)?;
+    declaration::decode_declarations(declarations, &mut context, &mut semantics)?;
+    template::decode_templates(templates, &mut context, &mut semantics)?;
     surface::decode_implementations(implementations, limits, &mut context, &mut semantics)?;
     surface::decode_target_dependencies(targets, limits, &mut context, &mut semantics)?;
-    support::decode_support_graph(support, limits, &mut context, &mut semantics)?;
 
     if let Some(provenance) = provenance {
         surface::decode_provenance(provenance, limits, &mut context, &mut semantics)?;
@@ -240,7 +237,6 @@ pub(crate) fn validate_decode_allocation(
                     | InterfaceSectionTag::Implementations
                     | InterfaceSectionTag::TargetDependencies
                     | InterfaceSectionTag::SourceProvenance
-                    | InterfaceSectionTag::SupportGraph
             )
         })
         .try_fold(0_u64, |total, section| {
@@ -280,15 +276,21 @@ fn optional_section<'bytes>(
 
 #[cfg(test)]
 mod tests {
-    use bray_symbols::{DependencyProjection, DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot};
+    use bray_symbols::{
+        DependencyProjection, DependencyRequirement, DependencyRequirementKind, DependencySubject,
+        DependencySubjectRoot,
+    };
     use bray_symbols::{DependencyMutationKind, DependencyStorageEffect};
     use bray_bound_tree::CheckedTemplateKind;
     use bray_runtime_interface::{
-        ExecutionLaneRequirement, PanicAbiIdentity, ProtectedAsyncFrameId,
-        ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion, RuntimeCapability,
-        RuntimeIdentity, RuntimeRequirements,
+        ExecutionLaneRequirement, PanicAbiIdentity, ProtectedAsyncFrameId, ProtectedFrameAbiVersions,
+        RuntimeAbiRole, RuntimeAbiVersion, RuntimeCapability, RuntimeIdentity, RuntimeRequirements,
     };
-    use bray_symbols::{InterfaceSymbolId, SymbolKind, SymbolOrdinal};
+    use bray_symbols::{
+        CallableSignatureTemplate, DeclaredStorageShape, DeclaredStructStorageMember,
+        InterfaceSymbolId, PredicateDefinitionState, PredicateSignatureTemplate, SymbolKind,
+        SymbolOrdinal,
+    };
     use bray_target::TargetIdentity;
 
     use super::super::test_support::{
@@ -299,15 +301,13 @@ mod tests {
     use crate::semantic::codec::{encode_semantics, encode_validated_semantics};
     use crate::test_support::{local_by_kind, package_interface_export_bundle};
     use crate::{
-        InterfaceCallableParameterDefault, InterfaceCallableSignature,
-        InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceDependencyContract, InterfaceGenericDeclaration,
-        InterfaceGenericSubstitutionId, InterfaceMalformedCause, InterfacePredicateDefinitionState,
-        InterfacePredicateDefinition, InterfaceRuntimeRequirement, InterfaceSectionTag,
-        InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceStorageMember,
-        InterfaceStorageShape,
-        InterfaceSymbolReference, InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation,
-        InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
-        InterfaceValidationLimits, PackageInterfaceSurface,
+        InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceDeclarationTemplate,
+        InterfaceDeclaredType, InterfaceDependencyContract, InterfaceGenericDeclaration,
+        InterfaceGenericSubstitutionId, InterfaceMalformedCause, InterfacePredicateDefinition,
+        InterfaceRuntimeRequirement, InterfaceSectionTag, InterfaceSemanticRecordKind,
+        InterfaceSemantics, InterfaceSymbolReference, InterfaceType, InterfaceTypeId,
+        InterfaceTypeRepresentation, InterfaceValidationContext, InterfaceValidationError,
+        InterfaceValidationField, InterfaceValidationLimits, PackageInterfaceSurface,
     };
 
     #[test]
@@ -596,9 +596,10 @@ mod tests {
         let surface = bundle.surface();
         let structure = local_by_kind(surface, SymbolKind::Struct);
 
-        let invalid_type = InterfaceTypeRepresentation::new(structure.clone()).with_storage(
-            InterfaceStorageShape::Structure(
-                [InterfaceStorageMember::new(
+        let invalid_type = InterfaceTypeRepresentation::with_storage(
+            structure.clone(),
+            DeclaredStorageShape::Structure(
+                [DeclaredStructStorageMember::new(
                     None,
                     InterfaceTypeId::new(u32::MAX),
                 )]
@@ -606,8 +607,7 @@ mod tests {
             ),
         );
 
-        let invalid_kind = InterfaceTypeRepresentation::new(structure)
-            .with_storage(InterfaceStorageShape::Union([].into()));
+        let invalid_kind = InterfaceTypeRepresentation::with_storage(structure, DeclaredStorageShape::Union([].into()));
 
         for (representation, field) in [
             (invalid_type, crate::InterfaceValidationField::Discriminant),
@@ -646,21 +646,9 @@ mod tests {
         };
 
         let predicate_owners = [
-            (
-                SymbolKind::Predicate,
-                InterfacePredicateDefinitionState::OpaqueTrusted,
-                bray_symbols::PredicateDomain::Trusted,
-            ),
-            (
-                SymbolKind::TraitPredicateMember,
-                InterfacePredicateDefinitionState::Required,
-                bray_symbols::PredicateDomain::Value,
-            ),
-            (
-                SymbolKind::TraitPredicateFulfillment,
-                InterfacePredicateDefinitionState::Defined,
-                bray_symbols::PredicateDomain::Value,
-            ),
+            (SymbolKind::Predicate, true),
+            (SymbolKind::TraitPredicateMember, false),
+            (SymbolKind::TraitPredicateFulfillment, false),
         ];
 
         let sections = semantic_sections(bundle.semantics(), &surface);
@@ -695,7 +683,7 @@ mod tests {
         .unwrap_or_else(|error| panic!("callable default must decode: {error:?}"));
 
         assert_eq!(signature.callable_signatures().len(), 1);
-        assert!(signature.callable_signatures()[0].has_body());
+        assert!(signature.callable_signatures()[0].signature().has_body());
         assert_eq!(signature.types().len(), 3);
         assert_eq!(signature.constant_terms().len(), 1);
         assert_eq!(generic.generic_declarations().len(), 1);
@@ -704,7 +692,7 @@ mod tests {
         assert!(default.types().is_empty());
         assert!(default.constant_terms().is_empty());
 
-        for (kind, expected_state, expected_domain) in predicate_owners {
+        for (kind, is_trusted) in predicate_owners {
             let InterfaceSymbolReference::Local(owner) = local_by_kind(&surface, kind) else {
                 panic!("test predicate must be local");
             };
@@ -718,10 +706,20 @@ mod tests {
             )
             .unwrap_or_else(|error| panic!("predicate definition must decode: {error:?}"));
 
-            assert_eq!(predicate.predicate_definitions().len(), 1);
-            assert_eq!(predicate.predicate_definitions()[0].state(), expected_state);
-            assert_eq!(predicate.predicate_definitions()[0].domain(), expected_domain);
-            assert!(predicate.declaration_templates().is_empty());
+            let definition = predicate
+                .predicate_definitions()
+                .iter()
+                .find(|definition| definition.signature().owner() == InterfaceSymbolReference::Local(owner))
+                .unwrap_or_else(|| panic!("the requested predicate must decode"));
+
+            assert_eq!(definition.signature().is_trusted(), is_trusted);
+
+            // The meaning of a defined predicate can reach every semantic value, so it loads them all.
+            let is_defined = kind == SymbolKind::TraitPredicateFulfillment;
+
+            assert_eq!(matches!(definition.state(), PredicateDefinitionState::Defined(_)), is_defined);
+            assert_eq!(predicate.predicate_definitions().len() == 1, !is_defined);
+            assert_eq!(predicate.declaration_templates().is_empty(), !is_defined);
         }
     }
 
@@ -731,29 +729,20 @@ mod tests {
         let surface = bundle.surface();
         let base = bundle.semantics();
 
-        for (state, invalid_domain, expected_index) in [
-            (
-                InterfacePredicateDefinitionState::OpaqueTrusted,
-                bray_symbols::PredicateDomain::Value,
-                0,
-            ),
-            (
-                InterfacePredicateDefinitionState::Required,
-                bray_symbols::PredicateDomain::Execution,
-                1,
-            ),
-        ] {
-            let definitions = base.predicate_definitions().iter().map(|definition| {
-                if definition.state() == state {
-                    InterfacePredicateDefinition::new(
-                        definition.owner().clone(),
-                        definition.state(),
-                        invalid_domain,
-                    )
-                } else {
-                    definition.clone()
-                }
-            });
+        // An opaque predicate must be trusted and a defined one must not. A required one can be either.
+        for (invalid_index, definition) in base.predicate_definitions().iter().enumerate() {
+            if matches!(definition.state(), PredicateDefinitionState::Required) {
+                continue;
+            }
+
+            let is_trusted = definition.signature().is_trusted();
+
+            let mut definitions = base.predicate_definitions().to_vec();
+
+            definitions[invalid_index] = InterfacePredicateDefinition::new(
+                PredicateSignatureTemplate::new(definition.signature().owner(), [], !is_trusted),
+                definition.state().clone(),
+            );
 
             let invalid = base.clone().with_declarations(
                 base.callable_signatures().iter().cloned(),
@@ -767,7 +756,7 @@ mod tests {
                 Err(InterfaceValidationError::Malformed {
                     context: InterfaceValidationContext::SemanticRecord {
                         kind: InterfaceSemanticRecordKind::PredicateDefinition,
-                        index: expected_index,
+                        index: invalid_index as u64,
                     },
                     cause: InterfaceMalformedCause::InvalidValue {
                         field: InterfaceValidationField::Declaration,
@@ -868,18 +857,13 @@ mod tests {
 
         *definition = InterfaceDeclarationTemplate::new(
             opaque_owner,
-            definition.kind(),
             definition.ordinal(),
-            definition.entity(),
+            definition.template().clone(),
         );
 
         declarations.sort();
 
-        let invalid = semantics.clone().with_templates(
-            semantics.checked_templates().iter().cloned(),
-            declarations,
-            semantics.support_entities().iter().cloned(),
-        );
+        let invalid = semantics.clone().with_templates(declarations);
 
         let sections = encode_validated_semantics(&invalid)
             .into_iter()
@@ -1160,14 +1144,15 @@ mod tests {
 
         let invalid_signature = InterfaceCallableSignature::new(
             signature.owner().clone(),
-            InterfaceTypeId::new(0),
-            signature.receiver().cloned(),
-            signature.parameters().iter().cloned(),
-            signature.result(),
+            CallableSignatureTemplate::new(
+                InterfaceTypeId::new(0),
+                signature.signature().receiver(),
+                signature.signature().parameters().iter().cloned(),
+                *signature.signature().result(),
+            )
+            .with_body(signature.signature().has_body()),
             signature.result_dependencies(),
-        )
-        .with_body(signature.has_body())
-        .with_invocation(signature.invocation());
+        );
 
         let invalid_signature_semantics = base.clone().with_declarations(
             [invalid_signature],

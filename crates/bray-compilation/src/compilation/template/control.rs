@@ -230,7 +230,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 let condition = self.push_node(
                     CheckedTemplateOperation::VariantTest {
                         subject,
-                        variant: self.symbol_key(success.0.into())?,
+                        variant: success.0.into(),
                     },
                     boolean,
                 );
@@ -238,7 +238,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 let error_value = self.push_node(
                     CheckedTemplateOperation::Project {
                         subject,
-                        member: self.symbol_key(error.1.into())?,
+                        member: error.1.into(),
                     },
                     error_conversion.source_type(),
                 );
@@ -248,8 +248,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
                 let exit = self.push_node(
                     CheckedTemplateOperation::construct(
-                        Some(self.symbol_key(error.0.into())?),
-                        [(self.symbol_key(error.1.into())?, error_value)],
+                        Some(error.0.into()),
+                        [(error.1.into(), error_value)],
                     ),
                     *result_type,
                 );
@@ -259,7 +259,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     exit,
                     CheckedTemplateOperation::Project {
                         subject,
-                        member: self.symbol_key(success.1.into())?,
+                        member: success.1.into(),
                     },
                 )
             }

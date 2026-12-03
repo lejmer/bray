@@ -1,26 +1,23 @@
 use bray_symbols::{
-    CallableInstanceId, CallableSymbolId, ConstantTermId, ConstantValueId, DependencyContractTemplateId,
-    GenericOwnerId, GenericSubstitutionId, ImplementationCoherenceEvidence,
-    ImplementationCoherenceParticipant, ImplementationInstanceId, ImplementationRequirementKey,
-    ImplementationSubject, ImplementationSymbolId, TargetPropertyDependency, TraitApplicationId, TypeId,
+    CallableInstanceId, ConstantTermId, ConstantValueId, DependencyContractTemplateId,
+    GenericSubstitutionId, ImplementationCoherenceEvidence, ImplementationCoherenceParticipant,
+    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSubject,
+    ImplementationSymbolId, SemanticValue, SymbolIds, TraitApplicationId, TypeId,
 };
 
 use crate::{
     InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId,
-    InterfaceDependencyContractId, InterfaceGenericSubstitutionId,
+    InterfaceDependencyContractId, InterfaceGenericSubstitutionId, InterfaceIds,
     InterfaceImplementationInstanceId, InterfaceSemantics, InterfaceTraitApplicationId,
     InterfaceTypeId,
 };
 
-use super::common::{
-    finish_table, invalid_symbol, lookup, resolve, resolve_symbol,
-    resolve_symbol_key,
-};
+use super::common::{finish_table, invalid_symbol, lookup, resolve_symbol, resolve_symbol_key};
 use super::{
-    ImportedAbiDependency, ImportedCallableContract, ImportedConstraint, ImportedImplementation,
-    ImportedRuntimeRequirement, ImportedSemantics, ImportedSourceProvenance,
-    ImportedTargetProperty, InterfaceSemanticInternError, InterfaceSymbolResolver, InternState,
+    ImportedImplementation, ImportedRuntimeRequirement, ImportedSemantics,
+    ImportedSourceProvenance, InterfaceSemanticInternError, InterfaceSymbolResolver, InternState,
 };
+use crate::semantic::model::{ImportedConstraint, ImportedTargetProperty};
 
 impl InternState<'_> {
     pub(super) fn finish(
@@ -28,22 +25,22 @@ impl InternState<'_> {
         semantics: &InterfaceSemantics,
         symbols: &impl InterfaceSymbolResolver,
     ) -> Result<ImportedSemantics, InterfaceSemanticInternError> {
-        let constraints = self.convert_constraints(semantics, symbols)?;
-        let callable_signatures = self.convert_callable_signatures(semantics, symbols)?;
+        let constraints = self.convert_records(&semantics.constraints, symbols)?;
+        let callable_signatures = self.convert_records(&semantics.callable_signatures, symbols)?;
 
         let generic_declarations =
             self.convert_generic_declarations(semantics, symbols, &constraints)?;
 
         let callable_parameter_defaults =
-            self.convert_callable_parameter_defaults(semantics, symbols)?;
+            self.convert_records(&semantics.callable_parameter_defaults, symbols)?;
 
-        let predicate_definitions = self.convert_predicate_definitions(semantics, symbols)?;
-        let declared_types = self.convert_declared_types(semantics, symbols)?;
-        let type_representations = self.convert_type_representations(semantics, symbols)?;
+        let predicate_definitions = self.convert_records(&semantics.predicate_definitions, symbols)?;
+        let declared_types = self.convert_records(&semantics.declared_types, symbols)?;
+        let type_representations = self.convert_records(&semantics.type_representations, symbols)?;
 
-        let callable_contracts = self.convert_callable_contracts(semantics, symbols)?;
+        let callable_contracts = self.convert_records(&semantics.callable_contracts, symbols)?;
         let coherence = self.convert_coherence(semantics, symbols)?;
-        let target_dependencies = self.convert_target_dependencies(semantics, symbols)?;
+        let target_dependencies = self.convert_records(&semantics.target_dependencies, symbols)?;
 
         let implementations = self.convert_implementations(
             semantics,
@@ -53,7 +50,7 @@ impl InternState<'_> {
             &target_dependencies,
         )?;
 
-        let abi_dependencies = self.convert_abi_dependencies(semantics, symbols)?;
+        let abi_dependencies = self.convert_records(&semantics.abi_dependencies, symbols)?;
         let runtime_requirements = self.convert_runtime_requirements(semantics, symbols)?;
         let provenance = self.convert_provenance(semantics, symbols)?;
         let declaration_templates = self.convert_declaration_templates(semantics, symbols)?;
@@ -86,48 +83,21 @@ impl InternState<'_> {
         })
     }
 
-    pub(super) fn convert_constraints(
+    /// Interns a record whose referenced values are all interned.
+    pub(super) fn convert_record<T: SemanticValue<InterfaceIds>>(
         &self,
-        semantics: &InterfaceSemantics,
+        record: &T,
         symbols: &impl InterfaceSymbolResolver,
-    ) -> Result<Vec<ImportedConstraint>, InterfaceSemanticInternError> {
-        semantics
-            .constraints
-            .iter()
-            .map(|input| {
-                let owner = resolve_symbol(symbols, &input.owner)?;
-
-                let Some(owner) = GenericOwnerId::try_new(owner) else {
-                    return Err(invalid_symbol(&input.owner));
-                };
-
-                Ok(ImportedConstraint {
-                    owner,
-                    constraint: self
-                        .convert_value(&input.constraint, symbols)?
-                        .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?,
-                })
-            })
-            .collect()
+    ) -> Result<T::Mapped<SymbolIds>, InterfaceSemanticInternError> {
+        self.convert_value(record, symbols)?.ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)
     }
 
-    pub(super) fn convert_callable_contracts(
+    pub(super) fn convert_records<T: SemanticValue<InterfaceIds>>(
         &self,
-        semantics: &InterfaceSemantics,
+        records: &[T],
         symbols: &impl InterfaceSymbolResolver,
-    ) -> Result<Vec<ImportedCallableContract>, InterfaceSemanticInternError> {
-        semantics
-            .callable_contracts
-            .iter()
-            .map(|input| {
-                Ok(ImportedCallableContract {
-                    owner: resolve::<CallableSymbolId>(symbols, &input.owner)?,
-                    contract: self
-                        .convert_value(&input.contract, symbols)?
-                        .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?,
-                })
-            })
-            .collect()
+    ) -> Result<Vec<T::Mapped<SymbolIds>>, InterfaceSemanticInternError> {
+        records.iter().map(|record| self.convert_record(record, symbols)).collect()
     }
 
     pub(super) fn convert_implementations(
@@ -142,15 +112,9 @@ impl InternState<'_> {
             .implementations
             .iter()
             .map(|input| {
-                let implementation = resolve(symbols, &input.implementation)?;
+                let record = self.convert_record(input, symbols)?;
 
-                let trait_application = input
-                    .trait_application
-                    .map(|id| {
-                        self.trait_application_id(id)
-                            .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)
-                    })
-                    .transpose()?;
+                let (implementation, trait_application) = (record.implementation, record.trait_application);
 
                 if matches!(implementation, ImplementationSymbolId::Inherent(_))
                     != trait_application.is_none()
@@ -158,10 +122,7 @@ impl InternState<'_> {
                     return Err(invalid_symbol(&input.implementation));
                 }
 
-                let subject = ImplementationSubject::new(
-                    self.type_id(input.subject)
-                        .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?,
-                );
+                let subject = ImplementationSubject::new(record.subject);
 
                 // Header semantics retain shallow Arc-backed semantic values independently.
                 let coherence = trait_application
@@ -188,16 +149,16 @@ impl InternState<'_> {
 
                 let constraints = constraints
                     .iter()
-                    .filter(|constraint| constraint.owner().symbol() == owner)
-                    .map(|constraint| constraint.constraint())
+                    .filter(|constraint| constraint.owner.symbol() == owner)
+                    .map(|constraint| constraint.constraint)
                     .collect::<Vec<_>>()
                     .into();
 
                 // Header semantics retain shallow copies of shared semantic values independently.
                 let target_dependencies = target_dependencies
                     .iter()
-                    .filter(|dependency| dependency.owner() == owner)
-                    .map(|dependency| dependency.dependency().clone())
+                    .filter(|dependency| dependency.owner == owner)
+                    .map(|dependency| dependency.dependency)
                     .collect::<Vec<_>>()
                     .into();
 
@@ -222,12 +183,13 @@ impl InternState<'_> {
             .coherence
             .iter()
             .map(|input| {
+                let record = self.convert_record(input, symbols)?;
+
                 let implementations = input
                     .implementations
                     .iter()
-                    .map(|reference| {
-                        let implementation = resolve(symbols, reference)?;
-
+                    .zip(record.implementations.iter().copied())
+                    .map(|(reference, implementation)| {
                         if matches!(implementation, ImplementationSymbolId::Inherent(_)) {
                             return Err(invalid_symbol(reference));
                         }
@@ -238,62 +200,11 @@ impl InternState<'_> {
                     })
                     .collect::<Result<Vec<_>, _>>()?;
 
-                let subject = self
-                    .type_id(input.subject)
-                    .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?;
-
-                let trait_application = self
-                    .trait_application_id(input.trait_application)
-                    .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?;
-
                 ImplementationCoherenceEvidence::try_new(
-                    ImplementationRequirementKey::new(subject, trait_application),
+                    ImplementationRequirementKey::new(record.subject, record.trait_application),
                     implementations,
                 )
                 .map_err(|_| InterfaceSemanticInternError::UnresolvedValueGraph)
-            })
-            .collect()
-    }
-
-    pub(super) fn convert_target_dependencies(
-        &self,
-        semantics: &InterfaceSemantics,
-        symbols: &impl InterfaceSymbolResolver,
-    ) -> Result<Vec<ImportedTargetProperty>, InterfaceSemanticInternError> {
-        semantics
-            .target_dependencies
-            .iter()
-            .map(|input| {
-                let owner = resolve_symbol(symbols, &input.owner)?;
-                let property = resolve(symbols, &input.property)?;
-
-                let key = resolve_symbol_key(symbols, &input.property)?;
-
-                let value = self
-                    .constant_value_id(input.value)
-                    .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)?;
-
-                Ok(ImportedTargetProperty {
-                    owner,
-                    dependency: TargetPropertyDependency::new(key, property, value),
-                })
-            })
-            .collect()
-    }
-
-    pub(super) fn convert_abi_dependencies(
-        &self,
-        semantics: &InterfaceSemantics,
-        symbols: &impl InterfaceSymbolResolver,
-    ) -> Result<Vec<ImportedAbiDependency>, InterfaceSemanticInternError> {
-        semantics
-            .abi_dependencies
-            .iter()
-            .map(|input| {
-                Ok(ImportedAbiDependency {
-                    symbol: resolve::<CallableSymbolId>(symbols, &input.symbol)?,
-                    abi: input.abi,
-                })
             })
             .collect()
     }

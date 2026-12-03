@@ -7,9 +7,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
-use bray_bound_tree::{
-    BoundUnitKey, CheckedTemplateKind, CheckedTemplateOperation, SemanticSelection,
-};
+use bray_bound_tree::{BoundUnitKey, CheckedTemplateKind, SemanticSelection};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
     DiagnosticLabelKind, DiagnosticResult, SeverityKind,
@@ -169,6 +167,18 @@ fn bind_static_instance_template(
         &lifecycle_dependencies,
     )?);
 
+    let witness_requirements = witness_requirements
+        .into_iter()
+        .map(|witness| {
+            context.symbol_key(witness)?.cloned().ok_or_else(|| {
+                binding_contract(
+                    SemanticQueryContext::Symbol(witness),
+                    SemanticQueryViolation::Missing(SemanticDataKind::SymbolKey),
+                )
+            })
+        })
+        .collect::<BindingQueryResult<Vec<_>>>()?;
+
     Ok(DiagnosticResult::new(
         StaticInstanceTemplate::new(
             StaticInstanceTemplateId::new(declaration),
@@ -187,7 +197,7 @@ type StaticInitializerBehavior = (
     StaticStorageDuration,
     bray_symbols::DependencyContractTemplateId,
     Vec<bray_symbols::LifecycleObligationKind>,
-    Vec<bray_symbols::SymbolKey>,
+    Vec<bray_symbols::AnySymbolId>,
     Vec<StaticSymbolId>,
 );
 
@@ -363,17 +373,8 @@ fn static_initializer_behavior(
         }
     };
 
-    let mut lifecycle_dependencies =
+    let lifecycle_dependencies =
         static_dependencies_from_contract(context, template.behavior().dependency_contract())?;
-
-    for node in template.nodes() {
-        if let CheckedTemplateOperation::Declaration { declaration, .. } = node.operation()
-            && let Some(bray_symbols::AnySymbolId::Static(dependency)) =
-                context.symbols().symbol_for_key(declaration)
-        {
-            lifecycle_dependencies.push(dependency);
-        }
-    }
 
     Ok((
         duration,
@@ -387,7 +388,7 @@ fn static_initializer_behavior(
             .behavior()
             .witnesses()
             .iter()
-            .map(|witness| witness.declaration().clone())
+            .map(|witness| *witness.declaration())
             .collect(),
         lifecycle_dependencies,
     ))

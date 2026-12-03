@@ -32,7 +32,7 @@ impl Compilation {
         let definition = owner
             .static_instance()
             .cloned()
-            .map(StaticReferenceSelection::Closed)
+            .map(StaticReferenceSelection::closed)
             .map(Cow::Owned);
 
         definition
@@ -64,7 +64,7 @@ impl Compilation {
         if let Some(definition) = realization.static_instance() {
             dependencies.insert(self.codegen_owned_static_dependency(
                 realization,
-                &StaticReferenceSelection::Closed(definition.clone()),
+                &StaticReferenceSelection::closed(definition.clone()),
                 cancellation,
             )?);
 

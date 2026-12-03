@@ -433,7 +433,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                     Some(SemanticSelection::Operation(SelectedOperation::Member(target))) => {
                         Ok(CheckedTemplateOperation::Project {
                             subject: self.place_expression(member.receiver())?,
-                            member: self.symbol_key(target.member())?,
+                            member: target.member(),
                         })
                     }
                     Some(SemanticSelection::Operation(SelectedOperation::Construction(

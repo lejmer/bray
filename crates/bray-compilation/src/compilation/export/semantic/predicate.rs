@@ -1,14 +1,14 @@
 use crate::compilation::template::generic_template_inputs;
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundReferenceTarget, CheckedTemplateInputKind, CheckedTemplateKind};
-use bray_package_interface::{InterfacePredicateDefinition, InterfacePredicateDefinitionState};
+use bray_package_interface::InterfacePredicateDefinition;
 use bray_symbols::{
     AnySymbolId, PredicateDefinitionState, PredicateDefinitionSymbolId,
     PredicateSignatureTemplateQuery, SymbolOrdinal, SymbolQueryRequest,
 };
 
 use super::super::PackageInterfaceExportError;
-use super::super::template::{SourceTemplateInput, export_checked_source_template};
+use super::super::template::export_checked_source_template;
 use super::context::SemanticExporter;
 use super::declarations::ExportedDeclarations;
 use super::defaults::{generic_parameters, push_declaration_template};
@@ -16,6 +16,7 @@ use super::implementation::predicate_definition;
 use super::templates::incomplete;
 use crate::compilation::Compilation;
 use crate::compilation::binder::CompilationBindingContext;
+use crate::compilation::template::SourceTemplateInput;
 
 pub(super) fn export_predicate_semantics(
     compilation: &Compilation,
@@ -28,16 +29,9 @@ pub(super) fn export_predicate_semantics(
         return Ok(());
     };
 
-    let (state, checked) = match definition {
-        PredicateDefinitionState::Defined(definition) => {
-            (InterfacePredicateDefinitionState::Defined, Some(definition))
-        }
-        PredicateDefinitionState::Required => (InterfacePredicateDefinitionState::Required, None),
-        PredicateDefinitionState::OpaqueTrusted => {
-            (InterfacePredicateDefinitionState::OpaqueTrusted, None)
-        }
-        PredicateDefinitionState::Error(_) => return Err(incomplete(symbol)),
-    };
+    if matches!(definition, PredicateDefinitionState::Error) {
+        return Err(incomplete(symbol));
+    }
 
     let owner =
         PredicateDefinitionSymbolId::try_from_any(symbol).ok_or_else(|| incomplete(symbol))?;
@@ -52,43 +46,12 @@ pub(super) fn export_predicate_semantics(
         return Err(incomplete(symbol));
     }
 
-    let mut parameters = Vec::new();
+    semantics.predicate_definitions.push(InterfacePredicateDefinition::new(
+        export.value(signature.value())?,
+        export.value(&definition)?,
+    ));
 
-    for parameter in signature.value().parameters() {
-        let ty = export.resolve_type_template(symbol, parameter.ty())?;
-
-        // Interface records retain immutable parameter names beyond the queried signature.
-        parameters.push((
-            export.symbol_reference(parameter.parameter().into())?,
-            parameter.name().clone(),
-            export.type_id(ty)?,
-        ));
-    }
-
-    let condition = checked
-        .as_ref()
-        .and_then(|definition| definition.semantic().condition())
-        .map(|term| export.constant_term_id(term))
-        .transpose()?;
-
-    let domain = checked.as_ref().map_or_else(
-        || {
-            if signature.value().is_trusted() {
-                bray_symbols::PredicateDomain::Trusted
-            } else {
-                bray_symbols::PredicateDomain::Value
-            }
-        },
-        |definition| definition.semantic().domain(),
-    );
-
-    semantics.predicate_definitions.push(
-        InterfacePredicateDefinition::new(export.symbol_reference(symbol)?, state, domain)
-            .with_parameters(parameters)
-            .with_condition(condition),
-    );
-
-    let Some(checked) = checked else {
+    let PredicateDefinitionState::Defined(meaning) = definition else {
         return Ok(());
     };
 
@@ -126,17 +89,8 @@ pub(super) fn export_predicate_semantics(
         kind,
         expression,
         inputs,
-        checked.semantic().dependency_contract(),
+        meaning.dependency_contract(),
     )?;
 
-    push_declaration_template(
-        export,
-        symbol,
-        kind,
-        SymbolOrdinal::new(0),
-        template,
-        &mut semantics.checked_templates,
-        &mut semantics.declaration_templates,
-        &mut semantics.support_entities,
-    )
+    push_declaration_template(export, symbol, SymbolOrdinal::new(0), template, semantics)
 }

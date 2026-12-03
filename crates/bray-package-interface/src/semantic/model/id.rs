@@ -33,7 +33,6 @@ define_interface_value_ids! {
     InterfaceCallableInstanceId,
     InterfaceImplementationInstanceId,
     InterfaceDependencyContractId,
-    InterfaceCheckedTemplateId,
 }
 
 /// Artifact-local identities of one package interface.
@@ -54,7 +53,19 @@ impl bray_symbols::SemanticIds for InterfaceIds {
     type ImplementationRequirement = (InterfaceTypeId, InterfaceTraitApplicationId);
     type Symbol<S: bray_symbols::SemanticSymbol> = crate::InterfaceSymbolReference;
     type StaticReference = super::InterfaceStaticReference;
-    type StaticSelection = super::InterfaceStaticReference;
+    type DeclaredType = InterfaceTypeId;
+
+    fn declared_type(ty: InterfaceTypeId) -> InterfaceTypeId {
+        ty
+    }
+
+    fn checked_type(ty: &InterfaceTypeId) -> Option<InterfaceTypeId> {
+        Some(*ty)
+    }
+
+    fn any_symbol<S: bray_symbols::SemanticSymbol>(id: &crate::InterfaceSymbolReference) -> crate::InterfaceSymbolReference {
+        id.clone()
+    }
 }
 
 /// A renumbering of one interface's record tables.
@@ -130,18 +141,6 @@ impl<T: RenumberIds> bray_symbols::IdMap<InterfaceIds, InterfaceIds> for Renumbe
     }
 
     fn static_reference(&mut self, id: &crate::InterfaceStaticReference) -> Result<crate::InterfaceStaticReference, Self::Error> {
-        let mut reference = id.clone();
-
-        reference.substitution = self.0.substitution_id(reference.substitution)?;
-
-        reference.selected_witnesses = reference.selected_witnesses.iter()
-            .map(|witness| self.0.implementation_instance_id(*witness))
-            .collect::<Result<_, _>>()?;
-
-        Ok(reference)
-    }
-
-    fn static_selection(&mut self, id: &crate::InterfaceStaticReference) -> Result<crate::InterfaceStaticReference, Self::Error> {
-        self.static_reference(id)
+        bray_symbols::SemanticValue::map_ids(id, self)
     }
 }

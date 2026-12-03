@@ -5,8 +5,7 @@ use bray_symbols::{SemanticDecoder, SemanticFamily, SemanticValue, SemanticVisit
 
 use super::common::{
     SemanticDecodeContext, invalid_discriminant, invalid_value, map_wire_error, read_count,
-    read_string, read_symbol_reference, read_u32, write_count, write_string,
-    write_symbol_reference,
+    read_string, read_symbol_reference, read_u32, write_count, write_symbol_reference,
 };
 use crate::validation::is_strictly_sorted;
 use crate::wire::{WireEncoder, WireReader};
@@ -25,43 +24,21 @@ pub(crate) fn encode_value<T: SemanticValue<Ids>>(encoder: &mut WireEncoder, val
     let Ok(()) = value.visit(&mut WireValueEncoder(encoder));
 }
 
-/// Writes a counted sequence of semantic values.
-pub(super) fn encode_values<T: SemanticValue<Ids>>(encoder: &mut WireEncoder, values: &[T]) {
-    write_count(encoder, values.len());
-
-    for value in values {
-        encode_value(encoder, value);
-    }
-}
-
 /// Reads one semantic value written by [`encode_value`].
 pub(super) fn decode_value<T: SemanticValue<Ids>>(
     reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<T, InterfaceValidationError> {
-    WireValueDecoder { reader, limits, context, depth: 0, family: None }.value()
+    WireValueDecoder { reader, limits: context.limits(), context, depth: 0, family: None }.value()
 }
 
 /// Reads a value without fields from its wire tag.
 pub(crate) fn decode_variant<T: SemanticValue<Ids>>(tag: u32) -> Option<T> {
-    let limits = InterfaceValidationLimits::default();
-
     decode_value(
         &mut WireReader::new(&tag.to_le_bytes()),
-        limits,
-        &mut SemanticDecodeContext::new(limits),
+        &mut SemanticDecodeContext::new(InterfaceValidationLimits::default()),
     )
     .ok()
-}
-
-/// Reads a counted sequence written by [`encode_values`].
-pub(super) fn decode_values<T: SemanticValue<Ids>>(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<Vec<T>, InterfaceValidationError> {
-    WireValueDecoder { reader, limits, context, depth: 0, family: None }.sequence(|decoder| decoder.value())
 }
 
 /// Returns the field that reports a failure inside a value of `family`.
@@ -72,6 +49,7 @@ fn family_field(family: Option<SemanticFamily>, fallback: InterfaceValidationFie
         Some(SemanticFamily::Declaration) => InterfaceValidationField::Declaration,
         Some(SemanticFamily::Type) => InterfaceValidationField::Type,
         Some(SemanticFamily::Argument) => InterfaceValidationField::Argument,
+        Some(SemanticFamily::Template) => InterfaceValidationField::Template,
         None => fallback,
     }
 }
@@ -155,13 +133,7 @@ impl SemanticVisitor<Ids> for WireValueEncoder<'_> {
     }
 
     fn static_reference(&mut self, id: &InterfaceStaticReference) -> Result<(), Infallible> {
-        encode_static_reference(self.0, id);
-
-        Ok(())
-    }
-
-    fn static_selection(&mut self, id: &InterfaceStaticReference) -> Result<(), Infallible> {
-        self.static_reference(id)
+        id.visit(self)
     }
 }
 
@@ -271,11 +243,7 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
     }
 
     fn static_reference(&mut self) -> Result<InterfaceStaticReference, InterfaceValidationError> {
-        decode_static_reference(self.reader, self.limits, self.context)
-    }
-
-    fn static_selection(&mut self) -> Result<InterfaceStaticReference, InterfaceValidationError> {
-        self.static_reference()
+        self.value()
     }
 
     fn set<T: SemanticValue<Ids>>(&mut self) -> Result<Arc<[T]>, InterfaceValidationError> {
@@ -306,49 +274,16 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
     }
 }
 
-fn encode_static_reference(encoder: &mut WireEncoder, root: &InterfaceStaticReference) {
-    write_symbol_reference(encoder, &root.declaration);
-    encoder.write_u32(root.substitution.raw());
-    write_count(encoder, root.selected_witnesses.len());
-
-    for witness in root.selected_witnesses.iter() { encoder.write_u32(witness.raw()); }
-
-    write_string(encoder, root.target.as_str());
-    encoder.write_u32(u32::from(root.closed));
-}
-
-fn decode_static_reference(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceStaticReference, InterfaceValidationError> {
-    let declaration = read_symbol_reference(reader, context)?;
-    let substitution = InterfaceGenericSubstitutionId::new(read_u32(reader)?);
-    let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-    let mut witnesses = context.allocate_items(reader, count)?;
-
-    for _ in 0..count { witnesses.push(InterfaceImplementationInstanceId::new(read_u32(reader)?)); }
-
-    let target = bray_target::TargetIdentity::try_new(read_string(reader, context)?).ok_or_else(||
-        invalid_value(InterfaceValidationField::Identity))?;
-
-    let closed = match read_u32(reader)? {
-        0 => false, 1 => true,
-        raw => return Err(invalid_discriminant(InterfaceValidationField::Dependency, raw)),
-    };
-
-    Ok(InterfaceStaticReference::new(declaration, substitution, witnesses, target, closed))
-}
-
 #[cfg(test)]
 mod tests {
     use bray_symbols::{
         BorrowKind, DependencyCallInput, DependencyCallOutput, DependencyGuard, DependencyProjection,
         DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot,
-        InterfaceSymbolId, LifecycleObligationKind, StaticStorageDuration, SymbolOrdinal,
+        InterfaceSymbolId, LifecycleObligationKind, StaticInstanceKey, StaticStorageDuration,
+        SymbolOrdinal,
     };
 
-    use super::{decode_values, encode_values};
+    use super::{decode_value, encode_value};
     use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error};
     use crate::wire::{WireEncoder, WireReader};
     use crate::{
@@ -377,13 +312,12 @@ mod tests {
         let target = bray_target::TargetIdentity::try_new("x86_64-unknown-linux-gnu")
             .expect("the fixture names a known target");
 
-        let static_reference = InterfaceStaticReference::new(
+        let static_reference = InterfaceStaticReference::closed(StaticInstanceKey::new(
             symbol(4),
             substitution,
             [InterfaceImplementationInstanceId::new(5)],
             target,
-            true,
-        );
+        ));
 
         let projected = DependencySubject::new(
             DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
@@ -460,10 +394,24 @@ mod tests {
         requirements
     }
 
+    fn encode(requirements: &[Requirement]) -> WireEncoder {
+        let mut encoder = WireEncoder::new();
+
+        for requirement in requirements {
+            encode_value(&mut encoder, requirement);
+        }
+
+        encoder
+    }
+
     fn decode(bytes: &[u8], limits: InterfaceValidationLimits) -> Result<Vec<Requirement>, InterfaceValidationError> {
         let mut reader = WireReader::new(bytes);
         let mut context = SemanticDecodeContext::new(limits);
-        let values = decode_values(&mut reader, limits, &mut context)?;
+        let mut values = Vec::new();
+
+        while reader.remaining() > 0 {
+            values.push(decode_value(&mut reader, &mut context)?);
+        }
 
         reader.finish().map_err(map_wire_error)?;
 
@@ -473,9 +421,7 @@ mod tests {
     #[test]
     fn every_requirement_shape_round_trips_within_nesting_limits() {
         let requirements = every_requirement();
-        let mut encoder = WireEncoder::new();
-
-        encode_values(&mut encoder, &requirements);
+        let encoder = encode(&requirements);
 
         assert_eq!(decode(encoder.bytes(), InterfaceValidationLimits::default()), Ok(requirements));
 
@@ -502,9 +448,7 @@ mod tests {
         let limits = InterfaceValidationLimits::default().with_semantic_type_depth(200);
 
         for (levels, accepted) in [(200, true), (201, false)] {
-            let mut encoder = WireEncoder::new();
-
-            encode_values(&mut encoder, &[nested(levels)]);
+            let encoder = encode(&[nested(levels)]);
 
             assert_eq!(decode(encoder.bytes(), limits).is_ok(), accepted, "{levels} nested levels");
         }
@@ -512,15 +456,12 @@ mod tests {
 
     #[test]
     fn unknown_requirement_variants_report_the_dependency_field() {
-        let mut encoder = WireEncoder::new();
-
-        encode_values(&mut encoder, &[Requirement::SynchronousCleanup(InterfaceTypeId::new(0))]);
+        let encoder = encode(&[Requirement::SynchronousCleanup(InterfaceTypeId::new(0))]);
 
         for tag in [0, 11] {
             let mut bytes = encoder.bytes().to_vec();
 
-            // The first word is the count. The second is the variant's tag.
-            bytes[4..8].copy_from_slice(&u32::to_le_bytes(tag));
+            bytes[..4].copy_from_slice(&u32::to_le_bytes(tag));
 
             assert_eq!(
                 decode(&bytes, InterfaceValidationLimits::default()),
@@ -532,7 +473,7 @@ mod tests {
     fn words<T: bray_symbols::SemanticValue<InterfaceIds>>(value: &T) -> Vec<u32> {
         let mut encoder = WireEncoder::new();
 
-        super::encode_value(&mut encoder, value);
+        encode_value(&mut encoder, value);
 
         encoder.bytes().chunks_exact(4).map(|word| u32::from_le_bytes(word.try_into().expect("a word"))).collect()
     }
@@ -601,7 +542,7 @@ mod tests {
         let bytes = words.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<_>>();
         let limits = InterfaceValidationLimits::default();
 
-        super::decode_value(&mut WireReader::new(&bytes), limits, &mut SemanticDecodeContext::new(limits))
+        decode_value(&mut WireReader::new(&bytes), &mut SemanticDecodeContext::new(limits))
     }
 
     /// The type family's tags, pinned for the same reason.
@@ -807,13 +748,12 @@ mod tests {
     fn constants_that_no_interface_can_hold_are_rejected() {
         type Value = crate::InterfaceConstantValueKind;
 
-        let static_reference = InterfaceStaticReference::new(
+        let static_reference = InterfaceStaticReference::closed(StaticInstanceKey::new(
             symbol(4),
             InterfaceGenericSubstitutionId::new(3),
             [],
             bray_target::TargetIdentity::try_new("x86_64-unknown-linux-gnu").expect("the fixture names a known target"),
-            true,
-        );
+        ));
 
         for words in [
             words(&Value::Error),
@@ -985,13 +925,12 @@ mod tests {
             CapturedValueOperation::Remainder,
         ].iter().map(words).collect()), (1..=14).collect::<Vec<_>>());
 
-        let static_reference = InterfaceStaticReference::new(
+        let static_reference = InterfaceStaticReference::closed(StaticInstanceKey::new(
             symbol(4),
             InterfaceGenericSubstitutionId::new(3),
             [],
             bray_target::TargetIdentity::try_new("x86_64-unknown-linux-gnu").expect("the fixture names a known target"),
-            true,
-        );
+        ));
 
         assert_eq!(tags([
             Template::Input(term),

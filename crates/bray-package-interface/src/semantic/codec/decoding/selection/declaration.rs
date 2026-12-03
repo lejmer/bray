@@ -1,10 +1,12 @@
-use bray_symbols::InterfaceSymbolId;
+use bray_symbols::{InterfaceSymbolId, PredicateDefinitionState};
 
 use super::super::{
     bundle, declaration as codec, directory as directory_codec, template as template_codec,
 };
 use crate::semantic::codec::common::SemanticDecodeContext;
+use crate::semantic::codec::traversal::decode_value;
 use crate::{
+    InterfaceCallableParameterDefault, InterfaceDeclarationTemplate, InterfacePredicateDefinition,
     InterfaceSectionTag, InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSemantics,
     InterfaceSymbolReference, InterfaceValidationError, InterfaceValidationLimits,
     PackageInterfaceSurface, ValidatedInterfaceSection,
@@ -29,10 +31,10 @@ pub(super) fn decode_callable_parameter_default(
     let section = bundle::required_section(sections, InterfaceSectionTag::DeclarationSemantics)?;
     let tables = codec::decode_declaration_tables(section, &mut context)?;
 
-    let default = tables.callable_parameter_defaults.decode(
+    let default: InterfaceCallableParameterDefault = tables.callable_parameter_defaults.decode(
         record,
         &mut context,
-        codec::decode_callable_parameter_default,
+        decode_value,
     )?;
 
     if default.parameter() != &owner {
@@ -66,18 +68,20 @@ pub(super) fn decode_predicate_definition(
     let section = bundle::required_section(sections, InterfaceSectionTag::DeclarationSemantics)?;
     let tables = codec::decode_declaration_tables(section, &mut context)?;
 
-    let definition = tables.predicate_definitions.decode(
+    let definition: InterfacePredicateDefinition = tables.predicate_definitions.decode(
         record,
         &mut context,
-        codec::decode_predicate_definition,
+        decode_value,
     )?;
 
     // Parameter types and checked meanings may reach the complete semantic value graph.
-    if !definition.parameters().is_empty() || definition.condition().is_some() {
+    if !definition.signature().parameters().is_empty()
+        || matches!(definition.state(), PredicateDefinitionState::Defined(_))
+    {
         return Ok(None);
     }
 
-    if definition.owner() != &owner {
+    if definition.signature().owner() != owner {
         return Err(crate::semantic::codec::invalid_value(
             crate::InterfaceValidationField::Declaration,
         ));
@@ -86,10 +90,10 @@ pub(super) fn decode_predicate_definition(
     crate::semantic::validation::validate_predicate_definition(&definition, surface)?;
 
     let section = bundle::required_section(sections, InterfaceSectionTag::DeclarationTemplates)?;
-    let tables = template_codec::decode_template_tables(section, &mut context)?;
+    let templates = template_codec::decode_template_table(section, &mut context)?;
 
     let validate_templates =
-        || validate_declaration_template_directory(directory, tables.declaration_templates.len());
+        || validate_declaration_template_directory(directory, templates.len());
 
     match context.record_index() {
         Some(index) => index
@@ -108,10 +112,10 @@ pub(super) fn decode_predicate_definition(
     let mut predicate_template_count = 0_usize;
 
     for entry in template_records {
-        let template = tables.declaration_templates.decode(
+        let template: InterfaceDeclarationTemplate = templates.decode(
             entry.record(),
             &mut context,
-            template_codec::decode_declaration_template,
+            decode_value,
         )?;
 
         if template.owner() != &owner {

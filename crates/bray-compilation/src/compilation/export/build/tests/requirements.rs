@@ -741,8 +741,9 @@ fn operator_templates_preserve_selected_and_constrained_dispatch() {
 
     let dispatches = bundle
         .semantics()
-        .checked_templates()
+        .declaration_templates()
         .iter()
+        .map(|declaration| declaration.template())
         .flat_map(|template| template.nodes())
         .filter_map(|node| match node.operation() {
             bray_package_interface::InterfaceCheckedTemplateOperation::Call {
@@ -1392,8 +1393,9 @@ fn imported_nested_array_and_nullable_conversions_evaluate_and_realize() {
     assert!(
         bundle
             .semantics()
-            .checked_templates()
+            .declaration_templates()
             .iter()
+            .map(|declaration| declaration.template())
             .any(|template| template.nodes().iter().any(|node| matches!(
                 node.operation(),
                 bray_package_interface::InterfaceCheckedTemplateOperation::ArrayTransform { .. }
@@ -1460,8 +1462,9 @@ fn checked_array_conversion_graph_size_is_independent_of_array_length() {
 
         let template = bundle
             .semantics()
-            .checked_templates()
+            .declaration_templates()
             .iter()
+            .map(|declaration| declaration.template())
             .find(|template| {
                 template.nodes().iter().any(|node| matches!(node.operation(),
                 bray_package_interface::InterfaceCheckedTemplateOperation::ArrayTransform { .. }))

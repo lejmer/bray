@@ -2,19 +2,13 @@ use std::sync::Arc;
 
 use bray_symbols::SemanticValue;
 
-use super::super::model::{
-    InterfaceDeclarationTemplate, InterfaceSemanticRecordKind, InterfaceSemantics, Renumber,
-    RenumberIds,
-};
+use super::super::model::{InterfaceIds, InterfaceSemanticRecordKind, InterfaceSemantics, Renumber};
 use super::model::{InterfaceSemanticCommitError, InterfaceSemanticIdRemap, InterfaceSemanticTableKind};
-use super::template::{offset, offset_support_entity, remap_checked_template, remap_support_entity};
 use crate::InterfaceSymbolReference;
 
 pub(super) fn commit_fragment(
     mut fragment: InterfaceSemantics,
     remap: &InterfaceSemanticIdRemap,
-    checked_template_count: usize,
-    support_entity_count: usize,
 ) -> Result<InterfaceSemantics, InterfaceSemanticCommitError> {
     remap.validate(&fragment)?;
 
@@ -22,100 +16,24 @@ pub(super) fn commit_fragment(
         return Err(InterfaceSemanticCommitError::UnexpectedPackageRecord(table));
     }
 
-    let checked_template_base = offset(
-        checked_template_count,
-        InterfaceSemanticTableKind::CheckedTemplate,
-    )?;
-
-    let support_entity_base = offset(
-        support_entity_count,
-        InterfaceSemanticTableKind::SupportEntity,
-    )?;
-
-    for constraint in Arc::make_mut(&mut fragment.constraints) {
-        constraint.constraint = constraint.constraint.map_ids(&mut Renumber(remap))?;
-    }
-
-    for contract in Arc::make_mut(&mut fragment.callable_contracts) {
-        contract.contract = contract.contract.map_ids(&mut Renumber(remap))?;
-    }
-
-    for signature in Arc::make_mut(&mut fragment.callable_signatures) {
-        signature.callable_type = remap.type_id(signature.callable_type)?;
-        signature.result = remap.type_id(signature.result)?;
-        signature.result_dependencies = remap.dependency_contract_id(signature.result_dependencies)?;
-
-        if let Some(receiver) = &mut signature.receiver {
-            receiver.ty = remap.type_id(receiver.ty)?;
-        }
-    }
-
-    for declared_type in Arc::make_mut(&mut fragment.declared_types) {
-        declared_type.ty = remap.type_id(declared_type.ty)?;
-    }
-
-    for predicate in Arc::make_mut(&mut fragment.predicate_definitions) {
-        predicate.condition = predicate
-            .condition
-            .map(|term| remap.constant_term_id(term))
-            .transpose()?;
-
-        for (_, _, ty) in Arc::make_mut(&mut predicate.parameters) {
-            *ty = remap.type_id(*ty)?;
-        }
-    }
-
-    for representation in Arc::make_mut(&mut fragment.type_representations) {
-        representation.try_map_types(|ty| remap.type_id(ty))?;
-    }
-
-    fragment.checked_templates = fragment
-        .checked_templates
-        .iter()
-        .map(|template| {
-            remap_checked_template(
-                template,
-                remap,
-                support_entity_base,
-                fragment.support_entities.len(),
-            )
-        })
-        .collect::<Result<Vec<_>, _>>()?
-        .into();
-
-    fragment.support_entities = fragment
-        .support_entities
-        .iter()
-        .map(|entity| {
-            remap_support_entity(
-                entity,
-                remap,
-                checked_template_base,
-                fragment.checked_templates.len(),
-            )
-        })
-        .collect::<Result<Vec<_>, _>>()?
-        .into();
-
-    fragment.declaration_templates = fragment
-        .declaration_templates
-        .iter()
-        .map(|template| {
-            Ok(InterfaceDeclarationTemplate::new(
-                template.owner().clone(),
-                template.kind(),
-                template.ordinal(),
-                offset_support_entity(
-                    template.entity(),
-                    support_entity_base,
-                    fragment.support_entities.len(),
-                )?,
-            ))
-        })
-        .collect::<Result<Vec<_>, InterfaceSemanticCommitError>>()?
-        .into();
+    renumber(&mut fragment.constraints, remap)?;
+    renumber(&mut fragment.callable_contracts, remap)?;
+    renumber(&mut fragment.callable_signatures, remap)?;
+    renumber(&mut fragment.declared_types, remap)?;
+    renumber(&mut fragment.predicate_definitions, remap)?;
+    renumber(&mut fragment.type_representations, remap)?;
+    renumber(&mut fragment.declaration_templates, remap)?;
 
     Ok(fragment)
+}
+
+fn renumber<T: SemanticValue<InterfaceIds, Mapped<InterfaceIds> = T>>(
+    records: &mut Arc<[T]>,
+    remap: &InterfaceSemanticIdRemap,
+) -> Result<(), InterfaceSemanticCommitError> {
+    *records = records.iter().map(|record| record.map_ids(&mut Renumber(remap))).collect::<Result<_, _>>()?;
+
+    Ok(())
 }
 
 fn unexpected_package_table(fragment: &InterfaceSemantics) -> Option<InterfaceSemanticTableKind> {
@@ -153,7 +71,7 @@ pub(super) fn normalize_records<T>(
     records: &mut Arc<[T]>,
     kind: InterfaceSemanticRecordKind,
     same_key: impl Fn(&T, &T) -> bool,
-    owner: impl Fn(&T) -> &InterfaceSymbolReference,
+    owner: impl Fn(&T) -> InterfaceSymbolReference,
 ) -> Result<(), InterfaceSemanticCommitError>
 where
     T: Clone + Ord,
@@ -165,7 +83,7 @@ where
     for pair in normalized.windows(2) {
         if same_key(&pair[0], &pair[1]) && pair[0] != pair[1] {
             return Err(InterfaceSemanticCommitError::ConflictingRecord {
-                owner: owner(&pair[1]).clone(),
+                owner: owner(&pair[1]),
                 kind,
             });
         }

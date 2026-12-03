@@ -4,11 +4,11 @@ use std::sync::Arc;
 
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm,
-    DiagnosticBag, DiagnosticCheckedTemplateProblem, DiagnosticId, DiagnosticInterfaceLimit,
-    DiagnosticInterfaceSemanticProblem, DiagnosticInterfaceSymbolGraphProblem,
-    DiagnosticInterfaceSymbolIdentity, DiagnosticInterfaceSynthesizedIdentity, DiagnosticKind,
-    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticResult,
-    DiagnosticSemanticContentProblem, DiagnosticSemanticValueKind, SeverityKind,
+    DiagnosticBag, DiagnosticId, DiagnosticInterfaceLimit, DiagnosticInterfaceSemanticProblem,
+    DiagnosticInterfaceSymbolGraphProblem, DiagnosticInterfaceSymbolIdentity,
+    DiagnosticInterfaceSynthesizedIdentity, DiagnosticKind, DiagnosticRelatedLocation,
+    DiagnosticRelatedLocationKind, DiagnosticResult, DiagnosticSemanticContentProblem,
+    DiagnosticSemanticValueKind, SeverityKind,
 };
 use bray_package_interface::{
     ImportedInterfaceSymbolResolver, ImportedSemanticRecord, ImportedSemantics,
@@ -26,9 +26,7 @@ use super::diagnostic::{
 };
 use super::model::LoadedDependencyInterface;
 use crate::compilation::diagnostics::diagnostic_interface_symbol_reference;
-use crate::fact::{
-    CancellationToken, CompilationFactKey, FactQueryError, ImportedSemanticRecordKey,
-};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, ImportedSemanticRecordKey};
 use crate::request::DependencyInterfaceInput;
 
 impl super::super::Compilation {
@@ -1074,143 +1072,6 @@ fn diagnostic_semantic_value_kind(kind: SemanticValueKind) -> DiagnosticSemantic
     }
 }
 
-fn checked_template_problem(
-    error: bray_bound_tree::CheckedTemplateBuildError,
-) -> DiagnosticCheckedTemplateProblem {
-    use bray_bound_tree::CheckedTemplateBuildError as Error;
-
-    match error {
-        Error::InvalidLoop(node) => panic!(
-            "validated imported loop retains coherent bindings, condition and state outputs: {node:?}"
-        ),
-        Error::InvalidComponent(node) => panic!(
-            "validated imported update retains its inline base/component relationship: {node:?}"
-        ),
-        Error::InvalidStateOutput { operation, ordinal } => panic!(
-            "validated imported state output names an established owner output: operation {operation:?}, ordinal {ordinal}"
-        ),
-        Error::CapacityExceeded => DiagnosticCheckedTemplateProblem::CapacityExceeded,
-        Error::RecoveredTemplate => DiagnosticCheckedTemplateProblem::RecoveredTemplate,
-        Error::MissingInput(input) => DiagnosticCheckedTemplateProblem::MissingInput(input.raw()),
-        Error::DuplicateInput { first, duplicate } => {
-            DiagnosticCheckedTemplateProblem::DuplicateInput {
-                first: first.raw(),
-                duplicate: duplicate.raw(),
-            }
-        }
-        Error::InputTypeMismatch {
-            node,
-            input,
-            expected,
-            actual,
-        } => DiagnosticCheckedTemplateProblem::InputTypeMismatch {
-            node: node.raw(),
-            input: input.raw(),
-            expected_type: expected.slot(),
-            actual_type: actual.slot(),
-        },
-        Error::MissingNode(node) => DiagnosticCheckedTemplateProblem::MissingNode(node.raw()),
-        Error::ForwardNodeReference { node, referenced } => {
-            DiagnosticCheckedTemplateProblem::ForwardNodeReference {
-                node: node.raw(),
-                referenced: referenced.raw(),
-            }
-        }
-        Error::MissingTemporary(temporary) => {
-            DiagnosticCheckedTemplateProblem::MissingTemporary(temporary.raw())
-        }
-        Error::UninitializedTemporary { node, temporary } => {
-            DiagnosticCheckedTemplateProblem::UninitializedTemporary {
-                node: node.raw(),
-                temporary: temporary.raw(),
-            }
-        }
-        Error::TemporaryInitializerTypeMismatch {
-            initializer,
-            expected,
-            actual,
-        } => DiagnosticCheckedTemplateProblem::TemporaryInitializerTypeMismatch {
-            initializer: initializer.raw(),
-            expected_type: expected.slot(),
-            actual_type: actual.slot(),
-        },
-        Error::TemporaryTypeMismatch {
-            node,
-            temporary,
-            expected,
-            actual,
-        } => DiagnosticCheckedTemplateProblem::TemporaryTypeMismatch {
-            node: node.raw(),
-            temporary: temporary.raw(),
-            expected_type: expected.slot(),
-            actual_type: actual.slot(),
-        },
-        Error::ConversionTypeMismatch {
-            node,
-            expected,
-            actual,
-        } => DiagnosticCheckedTemplateProblem::ConversionTypeMismatch {
-            node: node.raw(),
-            expected_type: expected.slot(),
-            actual_type: actual.slot(),
-        },
-        Error::ValueTypeMismatch {
-            node,
-            expected,
-            actual,
-        } => DiagnosticCheckedTemplateProblem::ValueTypeMismatch {
-            node: node.raw(),
-            expected_type: expected.slot(),
-            actual_type: actual.slot(),
-        },
-        Error::ConditionalBranchTypeMismatch {
-            node,
-            when_true,
-            when_false,
-        } => DiagnosticCheckedTemplateProblem::ConditionalBranchTypeMismatch {
-            node: node.raw(),
-            when_true_type: when_true.slot(),
-            when_false_type: when_false.slot(),
-        },
-        Error::ConditionalResultTypeMismatch {
-            node,
-            expected,
-            actual,
-        } => DiagnosticCheckedTemplateProblem::ConditionalResultTypeMismatch {
-            node: node.raw(),
-            expected_type: expected.slot(),
-            actual_type: actual.slot(),
-        },
-        Error::ShortCircuitOperandTypeMismatch { node, left, right } => {
-            DiagnosticCheckedTemplateProblem::ShortCircuitOperandTypeMismatch {
-                node: node.raw(),
-                left_type: left.slot(),
-                right_type: right.slot(),
-            }
-        }
-        Error::ShortCircuitResultTypeMismatch {
-            node,
-            expected,
-            actual,
-        } => DiagnosticCheckedTemplateProblem::ShortCircuitResultTypeMismatch {
-            node: node.raw(),
-            expected_type: expected.slot(),
-            actual_type: actual.slot(),
-        },
-        Error::ArrayElementTypeMismatch {
-            node,
-            element,
-            expected,
-            actual,
-        } => DiagnosticCheckedTemplateProblem::ArrayElementTypeMismatch {
-            node: node.raw(),
-            element: element.raw(),
-            expected_type: expected.slot(),
-            actual_type: actual.slot(),
-        },
-    }
-}
-
 fn semantic_content_diagnostics(
     error: InterfaceSemanticInternError,
     input: &DependencyInterfaceInput,
@@ -1236,14 +1097,6 @@ fn semantic_content_diagnostics(
             DiagnosticKind::InterfaceSemanticValueInvalid,
             DiagnosticInterfaceSemanticProblem::SemanticContent(semantic_content_problem(error)),
         ),
-        InterfaceSemanticInternError::InvalidTemplate(error) => (
-            DiagnosticKind::InterfaceExecutableTemplateInvalid,
-            DiagnosticInterfaceSemanticProblem::InvalidTemplate(checked_template_problem(error)),
-        ),
-        InterfaceSemanticInternError::InvalidSupportEntity(entity) => (
-            DiagnosticKind::InterfaceSupportEntityInvalid,
-            DiagnosticInterfaceSemanticProblem::InvalidSupportEntity(entity.raw()),
-        ),
     };
 
     contextual_interface_diagnostic(
@@ -1261,16 +1114,15 @@ mod tests {
 
     use bray_bound_tree::CheckedTemplateKind;
     use bray_diagnostics::{
-        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticInterfaceLimit,
-        DiagnosticKind,
+        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticInterfaceLimit, DiagnosticKind,
     };
     use bray_package_interface::{
         DependencyInterfaceId, ImportedSemanticRecord, ImportedSymbolConstructionError,
-        InterfaceContentHash, InterfaceLanguageRevision, InterfacePredicateDefinitionState,
-        InterfaceProductIdentity, InterfaceSemanticInternError, InterfaceSemanticRecordKind,
-        InterfaceSymbolReference, InterfaceValidationPolicy,
-        test_support::encoded_semantic_test_interface,
+        InterfaceContentHash, InterfaceLanguageRevision, InterfaceProductIdentity,
+        InterfaceSemanticInternError, InterfaceSemanticRecordKind, InterfaceSymbolReference,
+        InterfaceValidationPolicy, test_support::encoded_semantic_test_interface,
     };
+    use bray_symbols::PredicateDefinitionState;
     use bray_source::{SourceId, SourceIdentity, SourceInput, SourceSpan, SourceVersion, TextSize};
     use bray_standard_library::{
         STANDARD_LIBRARY_MANIFEST_FILE_NAME, StandardLibraryArtifact, StandardLibraryArtifactKind,
@@ -1278,16 +1130,15 @@ mod tests {
         standard_library_target_artifact_directory, target_artifacts_for_test,
     };
     use bray_symbols::{
-        ExternalSymbolKey, ImportedInterfaceId, ImportedSymbolSkeletonBuildError,
-        InterfaceSupportEntityId, InterfaceSymbolId, PackageIdentity, SemanticValueKind,
-        SemanticValueStoreError, SymbolId, SymbolKey, SymbolKind,
+        ExternalSymbolKey, ImportedInterfaceId, ImportedSymbolSkeletonBuildError, InterfaceSymbolId,
+        PackageIdentity, SemanticValueKind, SemanticValueStoreError, SymbolId, SymbolKey, SymbolKind,
     };
     use bray_target::TargetIdentity;
 
     use crate::test_support::diagnostic_kinds;
     use crate::{
-        CancellationToken, Compilation, CompilationRequest, DependencyInterfaceInput,
-        FactQueryError, ImportedSemanticRecordKey,
+        CancellationToken, Compilation, CompilationRequest, DependencyInterfaceInput, FactQueryError,
+        ImportedSemanticRecordKey,
     };
 
     #[test]
@@ -1786,20 +1637,7 @@ mod tests {
             .dependency_interface_id(&fixture.package, &fixture.product)
             .unwrap_or_else(|| panic!("test dependency interface must have an ID"));
 
-        let cases = [
-            (
-                fixture.opaque_predicate_owner,
-                InterfacePredicateDefinitionState::OpaqueTrusted,
-                bray_symbols::PredicateDomain::Trusted,
-            ),
-            (
-                fixture.defined_predicate_owner,
-                InterfacePredicateDefinitionState::Defined,
-                bray_symbols::PredicateDomain::Value,
-            ),
-        ];
-
-        for (owner, expected_state, expected_domain) in cases {
+        let state = |owner| {
             let key = ImportedSemanticRecordKey::new(
                 interface,
                 owner,
@@ -1815,9 +1653,10 @@ mod tests {
                 panic!("exact predicate query must publish one definition state");
             };
 
-            assert_eq!(definition.state(), expected_state);
-            assert_eq!(definition.domain(), expected_domain);
-        }
+            definition.state().clone()
+        };
+
+        assert_eq!(state(fixture.opaque_predicate_owner), PredicateDefinitionState::OpaqueTrusted);
 
         // Interface diagnostics cover loading and identity only, so reporting them
         // decodes no semantic graph either.
@@ -1832,6 +1671,8 @@ mod tests {
                 .get()
                 .is_none()
         );
+
+        assert!(matches!(state(fixture.defined_predicate_owner), PredicateDefinitionState::Defined(_)));
     }
 
     #[test]
@@ -2200,28 +2041,6 @@ mod tests {
         bray_testing::assert_goal_state_diagnostic_kind(
             &semantic_value,
             DiagnosticKind::InterfaceSemanticValueInvalid,
-        );
-
-        let template = super::semantic_content_diagnostics(
-            InterfaceSemanticInternError::InvalidTemplate(
-                bray_bound_tree::CheckedTemplateBuildError::CapacityExceeded,
-            ),
-            &input,
-        );
-
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &template,
-            DiagnosticKind::InterfaceExecutableTemplateInvalid,
-        );
-
-        let support = super::semantic_content_diagnostics(
-            InterfaceSemanticInternError::InvalidSupportEntity(InterfaceSupportEntityId::new(5)),
-            &input,
-        );
-
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &support,
-            DiagnosticKind::InterfaceSupportEntityInvalid,
         );
     }
 

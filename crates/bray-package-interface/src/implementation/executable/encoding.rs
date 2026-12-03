@@ -23,7 +23,7 @@ use bray_symbols::{
     AnySymbolId, CallableInstanceData, CallableInstanceId, CallablePhaseBehaviors, ConstantTermId,
     ConstantValueId, DependencyContractTemplateId, GenericSubstitutionId, ImplementationInstanceId,
     ImplementationRequirementKey, SemanticSymbol, SemanticValue, SemanticVisitor,
-    StaticReferenceId, StaticReferenceSelection, SymbolIds, TraitApplicationId, TypeId,
+    StaticReferenceId, SymbolIds, TraitApplicationId, TypeId,
 };
 
 use crate::semantic::write_symbol_reference;
@@ -394,10 +394,6 @@ impl<C: ExecutableTemplateEncodeContext> SemanticVisitor<SymbolIds> for Encoder<
     fn static_reference(&mut self, id: &StaticReferenceId) -> Result<(), Self::Error> {
         unreachable!("template values do not name {id:?}")
     }
-
-    fn static_selection(&mut self, selection: &StaticReferenceSelection) -> Result<(), Self::Error> {
-        unreachable!("template values do not name {selection:?}")
-    }
 }
 
 impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
@@ -574,14 +570,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.wire.write_bytes(&target_identity.finalize());
             }
 
-            let witnesses: &[ImplementationInstanceId] = match &reference {
-                bray_symbols::StaticReferenceSelection::Open {
-                    selected_witnesses, ..
-                } => selected_witnesses,
-                bray_symbols::StaticReferenceSelection::Closed(instance) => {
-                    instance.selected_witnesses()
-                }
-            };
+            let witnesses = reference.selected_witnesses();
 
             write_count(&mut self.wire, witnesses.len());
 
@@ -1091,8 +1080,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     fn call(&mut self, call: &MirCall) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         write_bool(&mut self.wire, call.is_cleanup());
 
-        self.wire
-            .write_u32(crate::tag::WireTag::to_wire(call.invocation()));
+        call.invocation().visit(self)?;
 
         match call.target() {
             MirCallTarget::Lifecycle { role, ty } => {

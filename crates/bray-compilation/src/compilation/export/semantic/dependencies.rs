@@ -9,8 +9,8 @@ use bray_package_interface::{
 };
 use bray_symbols::{
     CallableInstanceId, ConstantTermId, GenericSubstitutionId, IdMap, ImplementationInstanceId,
-    ImplementationRequirementKey, SemanticValue, StaticReferenceId, StaticReferenceSelection,
-    SymbolIds, TraitApplicationId, TypeId,
+    ImplementationRequirementKey, SemanticValue, StaticReferenceId, SymbolIds, TraitApplicationId,
+    TypeExpressionTemplate, TypeId,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -41,23 +41,11 @@ impl<'a> SemanticExporter<'a> {
     }
 
     /// Exports a semantic value, assigning portable indices to the IDs it refers to.
-    pub(super) fn value<T: SemanticValue<SymbolIds>>(
+    pub(in crate::compilation::export) fn value<T: SemanticValue<SymbolIds>>(
         &mut self,
         value: &T,
     ) -> Result<T::Mapped<InterfaceIds>, PackageInterfaceExportError> {
         value.map_ids(&mut ExportMap(self))
-    }
-
-    fn captured_static_reference(&mut self, root: &bray_symbols::StaticReferenceSelection)
-        -> Result<bray_package_interface::InterfaceStaticReference, PackageInterfaceExportError>
-    {
-        let witnesses = root.selected_witnesses().iter().map(|witness| self.implementation_instance_id(*witness))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        Ok(bray_package_interface::InterfaceStaticReference::new(
-            self.symbol_reference(root.template().declaration().into())?, self.substitution_id(root.substitution())?,
-            witnesses, root.target().clone(), root.closed_instance().is_some(),
-        ))
     }
 
     fn dependency_order<'item, T>(
@@ -222,11 +210,14 @@ impl IdMap<SymbolIds, InterfaceIds> for ExportMap<'_, '_> {
     fn static_reference(&mut self, id: &StaticReferenceId) -> Result<InterfaceStaticReference, Self::Error> {
         let reference = self.0.values.static_reference(*id);
 
-        self.0.captured_static_reference(&reference)
+        reference.map_ids(self)
     }
 
-    fn static_selection(&mut self, selection: &StaticReferenceSelection) -> Result<InterfaceStaticReference, Self::Error> {
-        self.0.captured_static_reference(selection)
+    fn declared_type(&mut self, ty: &TypeExpressionTemplate) -> Result<InterfaceTypeId, Self::Error> {
+        let owner = self.0.declaration.expect("only a declaration's own exporter maps its declared types");
+        let ty = self.0.resolve_type_template(owner, ty)?;
+
+        self.0.type_id(ty)
     }
 
     /// Assigns portable indices in structural order, so they do not depend on source allocation.

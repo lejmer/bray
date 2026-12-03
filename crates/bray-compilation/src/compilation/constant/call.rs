@@ -7,10 +7,7 @@ use bray_checker::{
     evaluate_constant_call,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_symbols::{
-    CallableConstness, CallableSignatureQuery, ImportedSymbolSkeleton, SymbolKey, SymbolKeyData,
-    SymbolQueryRequest,
-};
+use bray_symbols::{CallableConstness, CallableSignatureQuery, SymbolQueryRequest};
 
 use super::super::Compilation;
 use super::super::binder::binding_query_error;
@@ -263,7 +260,6 @@ impl ConstantCallResolver for CompilationConstantCallResolver<'_> {
 
 pub(in crate::compilation) struct CompilationConstantTemplateResolver<'compilation> {
     calls: CompilationConstantCallResolver<'compilation>,
-    symbols: Option<&'compilation ImportedSymbolSkeleton>,
     implementation_witnesses: &'compilation [bray_symbols::ImplementationInstanceId],
 }
 
@@ -271,11 +267,9 @@ impl<'compilation> CompilationConstantTemplateResolver<'compilation> {
     pub(in crate::compilation) const fn new(
         compilation: &'compilation Compilation,
         cancellation: &'compilation CancellationToken,
-        symbols: Option<&'compilation ImportedSymbolSkeleton>,
     ) -> Self {
         Self {
             calls: CompilationConstantCallResolver::new(compilation, cancellation),
-            symbols,
             implementation_witnesses: &[],
         }
     }
@@ -334,18 +328,6 @@ impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
             .compilation
             .constant_requirement_template(target, index, self.calls.cancellation)
             .map_err(checker_call_query_error)
-    }
-
-    fn symbol(&self, key: &SymbolKey) -> Option<bray_symbols::AnySymbolId> {
-        match key.data() {
-            SymbolKeyData::External(key) => self.symbols?.symbol_by_external_key(key),
-            _ => self
-                .calls
-                .compilation
-                .symbol_graph()
-                .ok()?
-                .symbol_for_key(key),
-        }
     }
 
     fn resolve_constant(
@@ -593,8 +575,6 @@ impl Compilation {
             return Ok(DiagnosticResult::new(None, template.into_parts().1));
         }
 
-        let imported = self.imported_symbol_skeleton_result_with_cancellation(cancellation)?;
-
         let contextual_self = self.constant_invocation_self_context(
             target,
             key.selected_implementation(),
@@ -609,7 +589,6 @@ impl Compilation {
         let resolver = CompilationConstantTemplateResolver::new(
             self,
             cancellation,
-            imported.value().as_deref(),
         )
         .with_implementation_witnesses(key.implementation_witnesses());
 
@@ -652,7 +631,6 @@ impl Compilation {
             DiagnosticBag::merged_all([
                 checked_contract.diagnostics(),
                 template.diagnostics(),
-                imported.diagnostics(),
                 evaluated.diagnostics(),
             ]),
         ))

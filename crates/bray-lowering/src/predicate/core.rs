@@ -10,9 +10,7 @@ use bray_ir::{
     MirPredicateReference, MirSourceAnchor, MirStorageKind, MirTargetContract, MirTerminatorKind,
     MirUnit, MirUnitBuilder, MirUnitId, MirUnitKey, MirValueId,
 };
-use bray_symbols::{
-    AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, SymbolKey, TypeId,
-};
+use bray_symbols::{AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, TypeId};
 
 use crate::{SyntheticLoweringContext, SyntheticLoweringError};
 
@@ -25,8 +23,6 @@ pub trait PredicateLoweringContext: SyntheticLoweringContext {
     ) -> Result<Arc<CheckedTemplate>, Self::Error>;
     /// Substitutes a type in the selected concrete predicate specialization.
     fn predicate_type(&self, ty: TypeId) -> Result<TypeId, Self::Error>;
-    /// Resolves an already-selected declaration identity.
-    fn predicate_symbol(&self, key: &SymbolKey) -> Result<AnySymbolId, Self::Error>;
     /// Materializes one compile-time-only term in the selected specialization.
     fn predicate_constant(&self, term: ConstantTermId) -> Result<ConstantValueId, Self::Error>;
     /// Resolves an already-selected named predicate with its readonly formal input types.
@@ -38,7 +34,7 @@ pub trait PredicateLoweringContext: SyntheticLoweringContext {
     /// Resolves a declaration-owned constant or a closed generic constant input.
     fn predicate_declaration(
         &self,
-        key: &SymbolKey,
+        symbol: AnySymbolId,
         substitution: Option<GenericSubstitutionId>,
         ty: TypeId,
     ) -> Result<MirOperand, Self::Error>;
@@ -74,10 +70,10 @@ pub trait PredicateLoweringContext: SyntheticLoweringContext {
     /// Concretizes the already-selected callable or predicate and optional implementation.
     fn predicate_call(
         &self,
-        key: &SymbolKey,
+        callable: AnySymbolId,
         substitution: GenericSubstitutionId,
         dispatch: Option<&bray_bound_tree::CheckedTemplateDispatch>,
-        implementation_witnesses: &[(SymbolKey, GenericSubstitutionId)],
+        implementation_witnesses: &[(AnySymbolId, GenericSubstitutionId)],
         inputs: Vec<MirOperand>,
     ) -> Result<(MirCall, Vec<TypeId>), Self::Error>;
 }
@@ -159,8 +155,8 @@ pub fn lower_predicate<C: PredicateLoweringContext + ?Sized>(
 
                 Some(MirOperand::Copy(MirPlace::new(storage, [], ty)))
             }
-            CheckedTemplateInputKind::GenericConstant(key) => {
-                Some(context.predicate_declaration(key, None, ty)?)
+            CheckedTemplateInputKind::GenericConstant(symbol) => {
+                Some(context.predicate_declaration(*symbol, None, ty)?)
             }
             CheckedTemplateInputKind::GenericType(_) => {
                 // Type inputs occur in semantic substitutions, never runtime value expressions.
@@ -497,7 +493,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 });
 
                 let call = self.context.predicate_call(
-                    callable,
+                    *callable,
                     *substitution,
                     dispatch.as_ref(),
                     implementation_witnesses,
@@ -518,7 +514,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             } => (
                 block,
                 self.context
-                    .predicate_declaration(declaration, *substitution, ty)?,
+                    .predicate_declaration(*declaration, *substitution, ty)?,
             ),
             CheckedTemplateOperation::Convert { value, target } => {
                 let (continued, value) = self.node(block, *value)?;

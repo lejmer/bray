@@ -68,7 +68,7 @@ impl Compilation {
             return Ok(None);
         };
 
-        let reference = StaticReferenceSelection::Closed(instance.clone());
+        let reference = StaticReferenceSelection::closed(instance.clone());
 
         let (_, symbol) =
             self.codegen_static_identity(owner, &reference, instance, target, cancellation)?;

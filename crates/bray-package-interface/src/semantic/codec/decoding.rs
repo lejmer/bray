@@ -5,7 +5,6 @@ mod declaration;
 mod directory;
 mod inspection;
 mod selection;
-mod support;
 mod surface;
 mod template;
 #[cfg(test)]

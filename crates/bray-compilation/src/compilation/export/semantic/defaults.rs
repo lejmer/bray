@@ -1,14 +1,12 @@
 use std::collections::BTreeSet;
 
 use bray_binder::SymbolQueryProvider;
-use bray_bound_tree::CheckedTemplateKind;
 use bray_package_interface::{
-    InterfaceCheckedTemplate, InterfaceCheckedTemplateId, InterfaceDeclarationTemplate,
-    InterfaceSupportEntity, InterfaceTargetPropertyDependency,
+    InterfaceCheckedTemplate, InterfaceDeclarationTemplate, InterfaceTargetPropertyDependency,
 };
 use bray_symbols::{
     AnySymbolId, GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId,
-    InterfaceSupportEntityId, StaticStorageDuration, SymbolQueryRequest,
+    StaticStorageDuration, SymbolQueryRequest, TargetPropertyDependency,
 };
 use bray_target::TargetPropertyKind;
 
@@ -20,7 +18,8 @@ use crate::compilation::source_graph::{
 };
 
 use super::context::SemanticExporter;
-use super::templates::{incomplete, index};
+use super::declarations::ExportedDeclarations;
+use super::templates::{incomplete};
 
 pub(super) fn target_dependencies(
     compilation: &Compilation,
@@ -42,8 +41,7 @@ pub(super) fn target_dependencies(
             for dependency in gate.dependencies() {
                 dependencies.push(InterfaceTargetPropertyDependency::new(
                     export.symbol_reference(owner)?,
-                    export.symbol_reference(dependency.property().into())?,
-                    export.constant_value_id(dependency.value())?,
+                    export.value(dependency)?,
                 ));
             }
         }
@@ -80,8 +78,7 @@ pub(super) fn target_dependencies(
 
         dependencies.push(InterfaceTargetPropertyDependency::new(
             export.symbol_reference(owner)?,
-            export.symbol_reference(property_symbol.into())?,
-            export.constant_value_id(value)?,
+            export.value(&TargetPropertyDependency::new(property_symbol, value))?,
         ));
     }
 
@@ -112,31 +109,17 @@ pub(super) fn generic_parameters(
     Ok(generic.value().parameters().to_vec())
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the helper commits one checked template and its correlated interface records"
-)]
 pub(super) fn push_declaration_template(
     export: &mut SemanticExporter<'_>,
     owner: AnySymbolId,
-    kind: CheckedTemplateKind,
     ordinal: bray_symbols::SymbolOrdinal,
-    checked: InterfaceCheckedTemplate,
-    checked_templates: &mut Vec<InterfaceCheckedTemplate>,
-    declaration_templates: &mut Vec<InterfaceDeclarationTemplate>,
-    support_entities: &mut Vec<InterfaceSupportEntity>,
+    template: InterfaceCheckedTemplate,
+    semantics: &mut ExportedDeclarations,
 ) -> Result<(), PackageInterfaceExportError> {
-    let checked_id = InterfaceCheckedTemplateId::new(index(checked_templates.len())?);
-    let entity = InterfaceSupportEntityId::new(index(support_entities.len())?);
-
-    checked_templates.push(checked);
-    support_entities.push(InterfaceSupportEntity::CheckedTemplate(checked_id));
-
-    declaration_templates.push(InterfaceDeclarationTemplate::new(
+    semantics.declaration_templates.push(InterfaceDeclarationTemplate::new(
         export.symbol_reference(owner)?,
-        kind,
         ordinal,
-        entity,
+        template,
     ));
 
     Ok(())

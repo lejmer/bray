@@ -5,12 +5,12 @@ mod declaration;
 mod dependency;
 mod id;
 mod record;
-mod support;
 mod template;
 mod ty;
 
 pub use application::{
-    InterfaceCallableInstance, InterfaceGenericArgument, InterfaceGenericSubstitution, InterfaceImplementationInstance, InterfaceStaticReference, InterfaceTraitApplication,
+    InterfaceCallableInstance, InterfaceGenericArgument, InterfaceGenericSubstitution,
+    InterfaceImplementationInstance, InterfaceStaticReference, InterfaceTraitApplication,
 };
 pub use bundle::InterfaceSemantics;
 pub use constant::{
@@ -18,35 +18,32 @@ pub use constant::{
     InterfaceConstantValueKind,
 };
 pub use declaration::{
-    InterfaceCallableParameterDefault, InterfaceCallableReceiver, InterfaceCallableSignature,
-    InterfaceDeclaredType, InterfaceGenericDeclaration, InterfacePredicateDefinition,
-    InterfacePredicateDefinitionState, InterfaceStorageMember, InterfaceStorageShape,
-    InterfaceTypeRepresentation, InterfaceUnionStorageVariant, InterfaceUnionTag,
+    ImportedAbiDependency, ImportedCallableContract, ImportedCallableParameterDefault,
+    ImportedCallableSignature, ImportedConstraint, ImportedDeclarationTemplate,
+    ImportedDeclaredType, ImportedPredicateDefinition, ImportedTargetProperty,
+    InterfaceAbiDependency, InterfaceCallableContract, InterfaceCallableParameterDefault,
+    InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstraint,
+    InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration,
+    InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceTargetPropertyDependency,
+    InterfaceTypeRepresentation,
 };
 pub use dependency::{
-    InterfaceDependencyContract, InterfaceFailureOutcome, InterfaceNormalOutcome, InterfaceStorageEffect,
+    InterfaceDependencyContract, InterfaceFailureOutcome, InterfaceNormalOutcome,
+    InterfaceStorageEffect,
 };
 pub(in crate::semantic) use id::{Renumber, RenumberIds};
 pub use id::{
-    InterfaceCallableInstanceId, InterfaceCheckedTemplateId, InterfaceConstantTermId,
-    InterfaceConstantValueId, InterfaceDependencyContractId, InterfaceGenericSubstitutionId,
-    InterfaceIds, InterfaceImplementationInstanceId, InterfaceTraitApplicationId, InterfaceTypeId,
+    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId,
+    InterfaceDependencyContractId, InterfaceGenericSubstitutionId, InterfaceIds,
+    InterfaceImplementationInstanceId, InterfaceTraitApplicationId, InterfaceTypeId,
 };
 pub use record::{
-    InterfaceAbiDependency, InterfaceCallableContract, InterfaceCoherenceRecord, InterfaceConstraint,
-    InterfaceImplementationRecord, InterfaceRuntimeRequirement, InterfaceSemanticRecord, InterfaceSemanticRecordKind,
-    InterfaceSourceProvenance, InterfaceTargetPropertyDependency,
-};
-pub use support::{
-    InterfaceImplementationReference, InterfaceSupportEntity, InterfaceSupportImplementation,
-    InterfaceTemplateReference,
+    InterfaceRuntimeRequirement, InterfaceSemanticRecord, InterfaceSemanticRecordKind,
+    InterfaceSourceProvenance,
 };
 pub use template::{
     InterfaceCheckedTemplate, InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateDispatch,
-    InterfaceCheckedTemplateExecution, InterfaceCheckedTemplateIndexCall,
-    InterfaceCheckedTemplateInput, InterfaceCheckedTemplateInputKind, InterfaceCheckedTemplateNode,
-    InterfaceCheckedTemplateOperation, InterfaceCheckedTemplateTemporary,
-    InterfaceDeclarationTemplate,
+    InterfaceCheckedTemplateInputKind, InterfaceCheckedTemplateNode,
+    InterfaceCheckedTemplateOperation,
 };
-pub(crate) use template::InterfaceTemplateReferenceMap;
 pub use ty::InterfaceType;

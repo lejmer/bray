@@ -12,8 +12,8 @@ use crate::{
 
 use super::context::semantic_record_error;
 use super::reference::{
-    local_symbol, reference_key, reference_owner, relationship_members, validate_index,
-    validate_owned_parameter, validate_symbol, validate_symbol_kind,
+    local_symbol, reference_key, reference_owner, relationship_members, validate_owned_parameter,
+    validate_symbol_kind,
 };
 
 impl InterfaceSemantics {
@@ -35,7 +35,8 @@ impl InterfaceSemantics {
         }
 
         for (index, signature) in self.callable_signatures.iter().enumerate() {
-            self.validate_callable_signature(signature, surface)
+            self.validate_references(signature, symbol_count, dependency_count)
+                .and_then(|()| self.validate_callable_signature(signature, surface))
                 .map_err(|error| {
                     semantic_record_error(
                         error,
@@ -86,11 +87,12 @@ impl InterfaceSemantics {
 
     fn validate_callable_signature(
         &self,
-        signature: &crate::InterfaceCallableSignature,
+        record: &crate::InterfaceCallableSignature,
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
-        let owner = local_symbol(&signature.owner)?;
-        let owner_kind = validate_symbol_kind(&signature.owner, surface)?;
+        let signature = record.signature();
+        let owner = local_symbol(&record.owner)?;
+        let owner_kind = validate_symbol_kind(&record.owner, surface)?;
 
         if !owner_kind.is_callable() {
             return Err(crate::semantic::codec::invalid_value(
@@ -98,26 +100,18 @@ impl InterfaceSemantics {
             ));
         }
 
-        validate_index(signature.callable_type.to_index(), self.types.len())?;
-        validate_index(signature.result.to_index(), self.types.len())?;
-
-        validate_index(
-            signature.result_dependencies.to_index(),
-            self.dependency_contracts.len(),
-        )?;
-
-        let result_dependencies = &self.dependency_contracts[signature
+        let result_dependencies = &self.dependency_contracts[record
             .result_dependencies
             .to_index()
             .expect("validated dependency index")];
 
         self.validate_captured_execution(result_dependencies,
-            signature.parameters.len() + usize::from(signature.receiver.is_some()), surface)?;
+            record.input_count(), surface)?;
 
         for condition in result_dependencies.captured_values().iter().flat_map(|row| row.ownership.conditions()) {
             self.validate_execution_term(
                 *condition,
-                signature.parameters.len() + usize::from(signature.receiver.is_some()),
+                record.input_count(),
                 true,
                 surface,
             )?;
@@ -126,7 +120,7 @@ impl InterfaceSemantics {
         for transfer in result_dependencies.captured_values().iter().flat_map(|row| row.ownership.transfers()) {
             self.validate_owned_transfer(
                 transfer,
-                signature.parameters.len() + usize::from(signature.receiver.is_some()),
+                record.input_count(),
                 surface,
             )?;
         }
@@ -134,14 +128,14 @@ impl InterfaceSemantics {
         for carrier in result_dependencies.captured_values().iter().flat_map(|row| row.carriers.iter()) {
             self.validate_execution_term(
                 carrier.guarantee(),
-                signature.parameters.len() + usize::from(signature.receiver.is_some()),
+                record.input_count(),
                 true,
                 surface,
             )?;
         }
 
         let Some(crate::InterfaceType::Callable(callable)) = signature
-            .callable_type
+            .callable_type()
             .to_index()
             .and_then(|index| self.types.get(index))
         else {
@@ -150,33 +144,31 @@ impl InterfaceSemantics {
             ));
         };
 
-        if callable.parameters().len() != signature.parameters.len() || callable.result() != signature.result {
+        if callable.parameters().len() != signature.parameters().len() || callable.result() != *signature.result() {
             return Err(crate::semantic::codec::invalid_value(
                 crate::InterfaceValidationField::Reference,
             ));
         }
 
-        let input_types = signature.receiver.iter().map(|receiver| receiver.ty)
+        let input_types = signature.receiver().map(|receiver| receiver.ty()).into_iter()
             .chain(callable.parameters().iter().map(|parameter| parameter.ty())).collect::<Vec<_>>();
 
         for transfer in result_dependencies.captured_values().iter().flat_map(|row| row.ownership.transfers()) {
             self.validate_owned_preservation(transfer, &input_types, surface)?;
         }
 
-        if let Some(receiver) = &signature.receiver {
+        if let Some(receiver) = signature.receiver() {
             validate_owned_parameter(
-                &signature.owner,
-                &receiver.parameter,
+                &record.owner,
+                &receiver.parameter(),
                 SymbolKind::ReceiverParameter,
                 surface,
             )?;
-
-            validate_index(receiver.ty.to_index(), self.types.len())?;
         }
 
-        for parameter in &*signature.parameters {
+        for parameter in signature.parameters() {
             validate_owned_parameter(
-                &signature.owner,
+                &record.owner,
                 parameter,
                 SymbolKind::CallableParameter,
                 surface,
@@ -190,7 +182,7 @@ impl InterfaceSemantics {
             SymbolKind::CallableParameter,
         );
 
-        if signature.parameters.as_ref() != relationship_parameters.as_slice() {
+        if signature.parameters() != relationship_parameters.as_slice() {
             return Err(crate::semantic::codec::invalid_value(
                 crate::InterfaceValidationField::Reference,
             ));
@@ -205,7 +197,7 @@ impl InterfaceSemantics {
 
         let expected_receiver = match relationship_receivers.as_slice() {
             [] => None,
-            [receiver] => Some(receiver),
+            [receiver] => Some(receiver.clone()),
             _ => {
                 return Err(crate::semantic::codec::invalid_value(
                     crate::InterfaceValidationField::Reference,
@@ -213,18 +205,14 @@ impl InterfaceSemantics {
             }
         };
 
-        if signature
-            .receiver
-            .as_ref()
-            .map(|receiver| &receiver.parameter)
-            != expected_receiver
+        if signature.receiver().map(|receiver| receiver.parameter()) != expected_receiver
         {
             return Err(crate::semantic::codec::invalid_value(
                 crate::InterfaceValidationField::Reference,
             ));
         }
 
-        self.validate_execution_phase_promises(signature)
+        self.validate_execution_phase_promises(record)
     }
 
     fn validate_generic_declaration(
@@ -281,8 +269,7 @@ impl InterfaceSemantics {
         symbol_count: usize,
         dependency_count: usize,
     ) -> Result<(), InterfaceValidationError> {
-        validate_symbol(&contract.owner, symbol_count, dependency_count)?;
-        self.validate_references(&contract.contract, symbol_count, dependency_count)?;
+        self.validate_references(contract, symbol_count, dependency_count)?;
 
         let mut clause_ordinals = BTreeSet::new();
 
@@ -328,80 +315,43 @@ impl InterfaceSemantics {
         &self,
         condition: Option<crate::InterfaceConstantTermId>,
     ) -> Result<bool, InterfaceValidationError> {
-        use crate::InterfaceConstantTerm as Term;
-
         let invalid =
             || crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference);
 
         let mut execution = false;
 
         self.visit_constant_term_graph(condition, |term, child| {
-            match term {
-                Term::Typed { term, .. } => child(*term),
-                Term::Unary { operand, .. } | Term::Conversion { operand, .. } => child(*operand),
-                Term::NullablePresent(value) => child(*value),
-                Term::RepeatedArray {
-                    value: left,
-                    count: right,
-                }
-                | Term::Binary { left, right, .. } => {
-                    child(*left);
-                    child(*right);
-                }
-                Term::VariantTest { subject, .. } => child(*subject),
-                Term::Tuple(values) | Term::Array(values) => values.iter().copied().for_each(&mut *child),
-                Term::Product(fields) | Term::Union { fields, .. } => {
-                    fields.iter().map(|field| field.1).for_each(&mut *child);
-                }
-                Term::Call { arguments, .. } => arguments.iter().copied().for_each(&mut *child),
-                Term::PredicateCall {
-                    predicate,
-                    arguments,
-                    ..
-                } => {
-                    let predicate = predicate.definition();
+            if let crate::InterfaceConstantTerm::PredicateCall { predicate, arguments } = term {
+                let predicate = predicate.definition();
 
-                    let known = match &predicate {
-                        crate::InterfaceSymbolReference::CompilerKnown(reference) => match reference.key().data() {
-                            bray_symbols::SymbolKeyData::CompilerKnownDeclaration { key, .. } =>
-                                bray_compiler_known::COMPILER_KNOWN_CATALOG.compiler_known_declaration_by_key(key)
-                                    .and_then(|declaration| declaration.implementation_hook())
-                                    .is_some_and(bray_compiler_known::ImplementationHook::is_execution_requirement),
-                            _ => false,
-                        },
+                let known = match &predicate {
+                    crate::InterfaceSymbolReference::CompilerKnown(reference) => match reference.key().data() {
+                        bray_symbols::SymbolKeyData::CompilerKnownDeclaration { key, .. } =>
+                            bray_compiler_known::COMPILER_KNOWN_CATALOG.compiler_known_declaration_by_key(key)
+                                .and_then(|declaration| declaration.implementation_hook())
+                                .is_some_and(bray_compiler_known::ImplementationHook::is_execution_requirement),
                         _ => false,
-                    };
+                    },
+                    _ => false,
+                };
 
-                    if known {
-                        if !arguments.is_empty()
-                            || !matches!(predicate, crate::InterfaceSymbolReference::CompilerKnown(reference) if reference.kind() == SymbolKind::Predicate)
-                        {
-                            return Err(invalid());
-                        }
-
-                        execution = true;
-                    } else if let Some(definition) = self
-                        .predicate_definitions
-                        .iter()
-                        .find(|definition| definition.owner == predicate)
-                        && let Some(condition) = definition.condition
+                if known {
+                    if !arguments.is_empty()
+                        || !matches!(predicate, crate::InterfaceSymbolReference::CompilerKnown(reference) if reference.kind() == SymbolKind::Predicate)
                     {
-                        child(condition);
+                        return Err(invalid());
                     }
 
-                    arguments.iter().copied().for_each(&mut *child);
+                    execution = true;
+                } else if let Some(definition) = self
+                    .predicate_definitions
+                    .iter()
+                    .find(|definition| definition.signature().owner() == predicate)
+                    && let bray_symbols::PredicateDefinitionState::Defined(summary) = definition.state()
+                    && let Some(condition) = summary.condition()
+                {
+                    child(condition);
                 }
-                Term::Projection(projection) => {
-                    child(projection.subject());
-                    projection.kind().term_references().for_each(&mut *child);
-                }
-                Term::Value(_)
-                | Term::IntegerLiteral { .. }
-                | Term::CallableArgument(_)
-                | Term::Parameter(_)
-                | Term::TargetProperty(_)
-                | Term::DefinitionApplication { .. } => {}
-                Term::TraitConstant { .. } => {}
             }
 
             Ok(())

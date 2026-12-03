@@ -39,6 +39,5 @@ pub(crate) const fn format_english_interface_section(
         DiagnosticInterfaceSection::Implementations => "implementations",
         DiagnosticInterfaceSection::TargetDependencies => "target dependencies",
         DiagnosticInterfaceSection::SourceProvenance => "source provenance",
-        DiagnosticInterfaceSection::SupportGraph => "support graph",
     }
 }
