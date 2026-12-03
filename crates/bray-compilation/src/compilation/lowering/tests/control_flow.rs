@@ -66,6 +66,53 @@ fn borrowed_nullable_patterns_test_the_payload_discriminant() {
     }
 }
 
+#[test]
+fn operators_and_selectors_lower_with_operands_that_never_return() {
+    for statement in [
+        "total += panic(\"stop\");",
+        "total += return;",
+        "total = total + panic(\"stop\");",
+        "total = panic(\"stop\") + total;",
+        "let less: bool = total < panic(\"stop\");",
+        "let equal: bool = panic(\"stop\") == total;",
+        "total = items[panic(\"stop\")];",
+        "items[panic(\"stop\")] = total;",
+        "let part: &[usize] = &items[0..panic(\"stop\")];",
+    ] {
+        let source = format!(
+            r#"
+                module app;
+
+                func run()
+                {{
+                    let mut total: usize = 0;
+                    let mut items: [usize; 3] = [1, 2, 3];
+                    {statement}
+                }}
+            "#
+        );
+
+        let compilation = compilation(&source);
+
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{source}: {:?}",
+            compilation.check_diagnostics()
+        );
+
+        let lowered = compilation
+            .lowered_unit(source_function_body_key(&compilation, "run"))
+            .expect("fixture callable must lower successfully");
+
+        assert!(
+            !lowered.diagnostics().has_errors(),
+            "{source}: {lowered:#?}"
+        );
+
+        lowered_mir(&lowered);
+    }
+}
+
 const CONTROL_LOWERING_SOURCE: &str = concat!(
     "module app;\n",
     "\n",

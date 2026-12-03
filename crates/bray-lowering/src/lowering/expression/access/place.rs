@@ -191,7 +191,11 @@ impl Lowerer<'_> {
                 continue;
             }
 
-            let (continuation, kind) = self.lower_projection(projection, current)?;
+            let Some((continuation, kind)) = self.lower_projection(projection, current)? else {
+                return Ok(LoweredPlace::Terminated(LoweredExpression::terminated(
+                    self.expression_source(expression),
+                )));
+            };
 
             current = continuation;
             lowered.push(MirProjection::new(kind, source_type, result_type));

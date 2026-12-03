@@ -83,25 +83,37 @@ impl Lowerer<'_> {
             })
     }
 
+    /// Lowers one projection, or returns `None` when evaluating its selector never returns.
     pub(super) fn lower_projection(
         &mut self,
         projection: StorageProjection,
         mut current: MirBlockId,
-    ) -> Result<(MirBlockId, MirProjectionKind), LoweringError> {
+    ) -> Result<Option<(MirBlockId, MirProjectionKind)>, LoweringError> {
         let kind = match static_projection_kind(projection) {
             Some(kind) => kind,
             None => match projection {
                 StorageProjection::Element(selector) => {
-                    let (continuation, selector) = self.lower_selector(selector, current)?;
+                    let Some((continuation, selector)) = self.lower_selector(selector, current)?
+                    else {
+                        return Ok(None);
+                    };
 
                     current = continuation;
 
                     MirProjectionKind::Index(selector)
                 }
                 StorageProjection::SliceRange { start, end } => {
-                    let (continuation, start) = self.lower_optional_selector(start, current)?;
+                    let Some((continuation, start)) =
+                        self.lower_optional_selector(start, current)?
+                    else {
+                        return Ok(None);
+                    };
 
-                    let (continuation, end) = self.lower_optional_selector(end, continuation)?;
+                    let Some((continuation, end)) =
+                        self.lower_optional_selector(end, continuation)?
+                    else {
+                        return Ok(None);
+                    };
 
                     current = continuation;
 
@@ -111,21 +123,19 @@ impl Lowerer<'_> {
             },
         };
 
-        Ok((current, kind))
+        Ok(Some((current, kind)))
     }
 
     fn lower_optional_selector(
         &mut self,
         selector: Option<BoundExpressionId>,
         current: MirBlockId,
-    ) -> Result<(MirBlockId, Option<MirOperand>), LoweringError> {
+    ) -> Result<Option<(MirBlockId, Option<MirOperand>)>, LoweringError> {
         match selector {
-            Some(selector) => {
-                let (current, value) = self.lower_selector(selector, current)?;
-
-                Ok((current, Some(value)))
-            }
-            None => Ok((current, None)),
+            Some(selector) => Ok(self
+                .lower_selector(selector, current)?
+                .map(|(current, value)| (current, Some(value)))),
+            None => Ok(Some((current, None))),
         }
     }
 
@@ -133,15 +143,12 @@ impl Lowerer<'_> {
         &mut self,
         selector: BoundExpressionId,
         current: MirBlockId,
-    ) -> Result<(MirBlockId, MirOperand), LoweringError> {
+    ) -> Result<Option<(MirBlockId, MirOperand)>, LoweringError> {
         let lowered = self.lower_expression(selector, current)?;
         let lowered = self.materialize_for_later_evaluation(selector, lowered)?;
 
         let Some(current) = lowered.block else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = selector
-            );
+            return Ok(None);
         };
 
         let Some(value) = lowered.value else {
@@ -157,6 +164,6 @@ impl Lowerer<'_> {
             value => value,
         };
 
-        Ok((current, value))
+        Ok(Some((current, value)))
     }
 }
