@@ -62,7 +62,6 @@ impl<Subject: Ord, Condition: Ord> DependencyWitnessSupport<Subject, Condition> 
     }
 }
 
-/// A checked trusted condition carried by a complete returned owner.
 /// One address observation of a semantic witness support and the owners it requires.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
 #[semantic(family = Dependency)]
@@ -118,6 +117,7 @@ impl<I: SemanticIds> SemanticValue<I> for SemanticSupport<I> {
     }
 }
 
+/// A checked trusted condition carried by a complete returned owner.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
 #[semantic(instance(Projection = crate::DependencyProjection<I>, Condition = I::ConstantTerm, Subject = crate::DependencySubject<I>))]
 #[semantic(family = Dependency)]

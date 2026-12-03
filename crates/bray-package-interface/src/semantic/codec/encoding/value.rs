@@ -5,7 +5,7 @@ use crate::semantic::codec::common::{
 };
 use crate::semantic::codec::record::encode_record_table;
 use crate::semantic::model::{
-    InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantValueKind,
+    InterfaceConstantTerm, InterfaceConstantValueKind,
     InterfaceGenericArgument, InterfaceType,
 };
 use crate::tag::WireTag;
@@ -382,7 +382,7 @@ pub(super) fn encode_constant_term(encoder: &mut WireEncoder, term: &InterfaceCo
             encoder.write_u32(8);
             encoder.write_u32(subject.raw());
 
-            encode_constant_projection(encoder, kind);
+            super::super::traversal::encode_value(encoder, kind);
         }
     }
 }
@@ -395,37 +395,6 @@ pub(super) fn encode_integer(encoder: &mut WireEncoder, value: &IntegerConstant)
 
     write_count(encoder, value.magnitude().len());
     encoder.write_bytes(value.magnitude());
-}
-
-pub(in crate::semantic::codec) fn encode_constant_projection(
-    encoder: &mut WireEncoder,
-    projection: &InterfaceConstantProjection,
-) {
-    match projection {
-        InterfaceConstantProjection::TupleElement(ordinal) => {
-            write_tagged_id(encoder, 1, ordinal.raw());
-        }
-        InterfaceConstantProjection::ArrayElementOrdinal(index) => {
-            write_tagged_id(encoder, 7, index.raw())
-        }
-        InterfaceConstantProjection::ArrayElement(term) => {
-            write_tagged_id(encoder, 2, term.raw());
-        }
-        InterfaceConstantProjection::ArraySlice { lower, upper } => {
-            encoder.write_u32(6);
-            write_optional_u32(encoder, lower.map(|bound| bound.raw()));
-            write_optional_u32(encoder, upper.map(|bound| bound.raw()));
-        }
-        InterfaceConstantProjection::ProductField(field) => {
-            encoder.write_u32(3);
-            write_symbol_reference(encoder, field);
-        }
-        InterfaceConstantProjection::UnionPayloadField(field) => {
-            encoder.write_u32(4);
-            write_symbol_reference(encoder, field);
-        }
-        InterfaceConstantProjection::NullableValue => encoder.write_u32(5),
-    }
 }
 
 pub(super) fn encode_real(encoder: &mut WireEncoder, value: RealConstantBits) {

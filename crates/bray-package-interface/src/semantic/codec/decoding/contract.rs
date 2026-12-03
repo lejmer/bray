@@ -87,10 +87,10 @@ pub(super) fn decode_dependency_contract(
     let captured_values = decode_values::<crate::InterfaceNormalOutcome>(reader, limits, context)?;
     let effects = decode_values(reader, limits, context)?;
 
-    // Decoding keeps the encoded sets as they are, so equivalent encodings are merged here.
+    // Outcome sets decode sorted but unmerged, so validation can reject contradictory duplicates.
     Ok(InterfaceDependencyContract::new(requirements)
-        .with_failure_outcomes(failure_outcomes.map(|rows| rows.into_iter().map(crate::InterfaceFailureOutcome::canonical)))
-        .with_captured_values(captured_values.into_iter().map(crate::InterfaceNormalOutcome::canonical))
+        .with_failure_outcomes(failure_outcomes)
+        .with_captured_values(captured_values)
         .with_effects(effects)
         .with_synchronous_cleanup(synchronous_cleanup)
         .with_normal_completion(normal_completion))
@@ -425,6 +425,22 @@ mod tests {
 
         assert_eq!(
             decode(&bytes, InterfaceValidationLimits::default()),
+            Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency)),
+        );
+    }
+
+    #[test]
+    fn projected_implementation_requirements_are_rejected_in_every_subject() {
+        let requirement = DependencySubject::new(
+            DependencySubjectRoot::ImplementationRequirement((crate::InterfaceTypeId::new(1), crate::InterfaceTraitApplicationId::new(2))),
+            [DependencyProjection::AnyElement],
+        );
+
+        let contract = InterfaceDependencyContract::new([])
+            .with_captured_values([crate::InterfaceNormalOutcome::new(None, []).with_inactive_payloads([requirement])]);
+
+        assert_eq!(
+            decode(&encode(&contract), InterfaceValidationLimits::default()),
             Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency)),
         );
     }

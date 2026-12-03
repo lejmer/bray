@@ -4,8 +4,6 @@ use bray_symbols::{CapturedValueOperation as Op, CapturedValueTemplate as Value}
 use crate::{InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValueKind, InterfaceDependencyContract, InterfaceLimit, InterfaceSemantics,
     InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits, PackageInterfaceSurface};
 
-use super::value::validate_subject_shape;
-
 fn invalid() -> InterfaceValidationError {
     crate::semantic::codec::invalid_value(InterfaceValidationField::Dependency)
 }
@@ -38,10 +36,6 @@ impl InterfaceSemantics {
                 return Err(invalid());
             }
 
-            for payload in &*outcome.report_payloads {
-                validate_subject_shape(&payload.destination)?;
-            }
-
             for carrier in &*outcome.carriers {
                 self.validate_returned_carrier(carrier)?;
             }
@@ -65,8 +59,7 @@ impl InterfaceSemantics {
         for bindings in bindings {
             let mut pending = Vec::new();
 
-            for (destination, value) in bindings {
-                validate_subject_shape(destination)?;
+            for (_, value) in bindings {
                 pending.push((value, 1u64));
             }
 
@@ -135,8 +128,6 @@ impl InterfaceSemantics {
         {
             return Err(invalid());
         }
-
-        carrier.support().into_iter().flat_map(|support| support.owner_subjects()).try_for_each(validate_subject_shape)?;
 
         for projection in carrier.path() {
             if let DependencyProjection::Element(term) = projection {

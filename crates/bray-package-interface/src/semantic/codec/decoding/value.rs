@@ -8,7 +8,7 @@ use crate::semantic::codec::common::{
 use crate::semantic::codec::record::RecordTable;
 use crate::semantic::model::{
     InterfaceCallableInstance, InterfaceCallableInstanceId, InterfaceCallableParameter,
-    InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId,
+    InterfaceConstantTerm, InterfaceConstantTermId,
     InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind,
     InterfaceGenericArgument, InterfaceGenericBinding, InterfaceGenericSubstitution,
     InterfaceGenericSubstitutionId, InterfaceImplementationInstance,
@@ -19,7 +19,7 @@ use crate::wire::WireReader;
 use crate::{
     InterfaceLimit, InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection,
 };
-use bray_symbols::{ConstantField, IntegerConstant, IntegerSign, SymbolOrdinal};
+use bray_symbols::{ConstantField, IntegerConstant, IntegerSign};
 
 pub(super) struct TypeRecordTables<'bytes> {
     pub(super) substitutions: RecordTable<'bytes>,
@@ -453,7 +453,7 @@ pub(super) fn decode_constant_term(
         }),
         8 => Ok(InterfaceConstantTerm::Projection {
             subject: InterfaceConstantTermId::new(read_u32(reader)?),
-            kind: decode_constant_projection(reader, context)?,
+            kind: super::super::traversal::decode_value(reader, context.limits(), context)?,
         }),
         9 => Ok(InterfaceConstantTerm::IntegerLiteral {
             ty: decode_tag(read_u32(reader)?)?,
@@ -564,40 +564,6 @@ pub(super) fn decode_integer(
     }
 
     Ok(integer)
-}
-
-pub(in crate::semantic::codec) fn decode_constant_projection(
-    reader: &mut WireReader<'_>,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceConstantProjection, InterfaceValidationError> {
-    let raw = read_u32(reader)?;
-
-    match raw {
-        1 => Ok(InterfaceConstantProjection::TupleElement(
-            SymbolOrdinal::new(read_u32(reader)?),
-        )),
-        7 => Ok(InterfaceConstantProjection::ArrayElementOrdinal(
-            SymbolOrdinal::new(read_u32(reader)?),
-        )),
-        2 => Ok(InterfaceConstantProjection::ArrayElement(
-            InterfaceConstantTermId::new(read_u32(reader)?),
-        )),
-        6 => Ok(InterfaceConstantProjection::ArraySlice {
-            lower: read_optional_u32(reader)?.map(InterfaceConstantTermId::new),
-            upper: read_optional_u32(reader)?.map(InterfaceConstantTermId::new),
-        }),
-        3 => Ok(InterfaceConstantProjection::ProductField(
-            read_symbol_reference(reader, context)?,
-        )),
-        4 => Ok(InterfaceConstantProjection::UnionPayloadField(
-            read_symbol_reference(reader, context)?,
-        )),
-        5 => Ok(InterfaceConstantProjection::NullableValue),
-        _ => Err(crate::semantic::codec::invalid_discriminant(
-            crate::InterfaceValidationField::Constant,
-            raw,
-        )),
-    }
 }
 
 #[cfg(test)]

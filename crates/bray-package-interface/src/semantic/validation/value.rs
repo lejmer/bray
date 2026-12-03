@@ -1,6 +1,5 @@
 use bray_symbols::{
-    DependencyCallOutput, DependencyRequirement, DependencySubject,
-    DependencySubjectRoot, SemanticValue, SemanticVisitor,
+    DependencyCallOutput, DependencyRequirement, DependencySubjectRoot, SemanticValue, SemanticVisitor,
 };
 
 use crate::validation::is_strictly_sorted;
@@ -100,6 +99,10 @@ impl InterfaceSemantics {
                     return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency));
                 }
 
+                if outcome.ownership.canonical() != outcome.ownership {
+                    return Err(invalid_dependency());
+                }
+
                 validate_owned_result(&outcome.ownership, limits)?;
             }
 
@@ -108,6 +111,20 @@ impl InterfaceSemantics {
             }).chain(contract.failure_outcomes.as_deref().into_iter().flatten().map(|outcome| {
                 (outcome.references.as_ref(), outcome.stored_values.as_ref())
             }));
+
+            // Decoding sorts these sets but does not merge them, so a repeated destination or a
+            // relation repeated with another provenance is a contradiction.
+            for (references, stored_values) in storage_rows.clone() {
+                let origin = |relation: &bray_symbols::DependencyBorrowRelation<_, _>| {
+                    relation.clone().with_provenance(bray_symbols::DependencyReferenceProvenance::Alternatives)
+                };
+
+                if stored_values.windows(2).any(|pair| pair[0].destination() == pair[1].destination())
+                    || references.windows(2).any(|pair| origin(&pair[0]) == origin(&pair[1]))
+                {
+                    return Err(invalid_dependency());
+                }
+            }
 
             for stored in storage_rows.clone().flat_map(|(_, stored)| stored) {
                 for (endpoint, destination) in std::iter::once((stored.destination(), true))
@@ -129,10 +146,6 @@ impl InterfaceSemantics {
                 }
             }
 
-            for relation in storage_rows.flat_map(|(references, _)| references) {
-                relation.source_subject().into_iter().chain([relation.exit()]).try_for_each(validate_subject_shape)?;
-            }
-
             if !contract.cell_changes().all(bray_symbols::DependencyStorageEffect::is_cell_change)
                 || contract.effects.iter().any(bray_symbols::DependencyStorageEffect::is_discharge)
             {
@@ -142,14 +155,6 @@ impl InterfaceSemantics {
             for effect in contract.effects.iter().chain(contract.cell_changes()) {
                 if !effect.is_valid_route() {
                     return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency));
-                }
-
-                effect.subjects().try_for_each(validate_subject_shape)?;
-
-                if let bray_symbols::DependencyStorageEffect::Invocation(invocation) = effect {
-                    for (root, _) in invocation.inputs.iter() {
-                        validate_subject_shape(root)?;
-                    }
                 }
             }
 
@@ -589,9 +594,9 @@ fn validate_cleanup_requirement(
 ) -> Result<(), InterfaceValidationError> {
     match requirement {
         DependencyRequirement::SynchronousCleanup(_)
+        | DependencyRequirement::SynchronousInputCleanup { .. }
         | DependencyRequirement::FinalizerBodyCleanup(_)
         | DependencyRequirement::DefaultCleanup { .. } => Ok(()),
-        DependencyRequirement::SynchronousInputCleanup { subject, .. } => validate_subject_shape(subject),
         DependencyRequirement::ResultCall {
             output: DependencyCallOutput::SynchronousCleanup,
             inputs,
@@ -664,24 +669,9 @@ fn validate_dependency_requirement(
 
             Ok(())
         }
-        DependencyRequirement::Direct { subject, .. } => validate_subject_shape(subject),
-        DependencyRequirement::Guarded(guarded) => {
-            validate_subject_shape(guarded.guard().subject())?;
-
-            nested(guarded.requirements(), scopes)
-        }
+        DependencyRequirement::Direct { .. } => Ok(()),
+        DependencyRequirement::Guarded(guarded) => nested(guarded.requirements(), scopes),
     }
-}
-
-/// An implementation requirement root names a selected witness, which has no projections.
-pub(super) fn validate_subject_shape(subject: &DependencySubject<InterfaceIds>) -> Result<(), InterfaceValidationError> {
-    if matches!(subject.subject_root(), DependencySubjectRoot::ImplementationRequirement(_))
-        && !subject.projections().is_empty()
-    {
-        return Err(invalid_dependency());
-    }
-
-    Ok(())
 }
 
 const fn invalid_dependency() -> InterfaceValidationError {
@@ -842,6 +832,62 @@ mod tests {
 
             if valid { assert_eq!(result, Ok(())); }
             else { assert_eq!(result, Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency))); }
+        }
+    }
+
+    #[test]
+    fn outcomes_reject_contradictory_duplicates() {
+        use bray_symbols::{
+            CapturedReportPayload, CapturedValueTemplate, DependencyBorrowRelation, DependencyOwnedResult,
+            DependencyReferenceKind, DependencyReferenceProvenance,
+        };
+
+        let parameter = |ordinal| DependencySubject::new(Root::Parameter(SymbolOrdinal::new(ordinal)), []);
+        let result = DependencySubject::new(Root::Result, []);
+        let path = |subject| DependencyStoredValuePath::new(subject, 0);
+        let stored = |source| DependencyStoredValue::new(path(result.clone()), [path(parameter(source))], true);
+        let relation = DependencyBorrowRelation::new(Some(parameter(0)), result.clone(), DependencyReferenceKind::Borrow);
+        let payload = |complete| CapturedReportPayload { destination: result.clone(), requirements: [].into(), complete };
+
+        let validate = |outcome: crate::InterfaceNormalOutcome| InterfaceSemantics {
+            dependency_contracts: vec![InterfaceDependencyContract::new([]).with_captured_values([outcome])].into(),
+            ..InterfaceSemantics::default()
+        }.validate_value_graph(0, 0, InterfaceValidationLimits::default());
+
+        let valid = crate::InterfaceNormalOutcome::new(None, [])
+            .with_report_payloads([payload(true)])
+            .with_storage([relation.clone()], [stored(0)]);
+
+        assert_eq!(validate(valid.clone()), Ok(()));
+
+        let mut writes = valid.clone();
+
+        writes.bindings = [
+            (parameter(0), CapturedValueTemplate::Unknown),
+            (parameter(0), CapturedValueTemplate::Deferred { alternatives: [].into(), unknown: true }),
+        ].into();
+
+        let mut payloads = valid.clone();
+
+        payloads.report_payloads = [payload(false), payload(true)].into();
+
+        let mut stored_values = valid.clone();
+
+        stored_values.stored_values = [stored(0), stored(1)].into();
+
+        let mut references = valid.clone();
+
+        references.references = [relation.clone().with_provenance(DependencyReferenceProvenance::Exact), relation].into();
+
+        let mut ownership = valid;
+
+        ownership.ownership = DependencyOwnedResult::Choice([].into());
+
+        for outcome in [writes, payloads, stored_values, references, ownership] {
+            assert_eq!(
+                validate(outcome),
+                Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency)),
+            );
         }
     }
 

@@ -539,22 +539,6 @@ impl<Subject, Projection, Type, Callable, Requirement> DependencyStorageEffect<S
         })
     }
 
-    /// Types required to retain and interpret this effect across semantic boundaries.
-    pub fn referenced_types(&self) -> impl Iterator<Item = &Type> {
-        self.routes().flat_map(|effect| match effect {
-            Self::Direct { access_type, kind, .. }
-            | Self::Indirect { access_type, kind, .. }
-            | Self::UnboundedMutation { access_type, kind, .. } => [
-                access_type.as_ref(),
-                match kind {
-                    DependencyMutationKind::Replace(ty) | DependencyMutationKind::Discharge(ty) => Some(ty),
-                    other => other.cleanup_type(),
-                },
-            ],
-            _ => [None, None],
-        }.into_iter().flatten())
-    }
-
     /// Conservative effects when the callable can have an unknown captured environment.
     pub const fn opaque_call() -> [Self; 2] {
         [Self::Unknown, Self::Escape]

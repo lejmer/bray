@@ -72,6 +72,8 @@ impl SemanticIds for SymbolIds {
 pub enum SemanticFamily {
     /// Dependency requirements and the contract outcomes that refer to them.
     Dependency,
+    /// Constant projections, wherever they appear.
+    Constant,
 }
 
 /// A semantic value with one traversal over the IDs it refers to.

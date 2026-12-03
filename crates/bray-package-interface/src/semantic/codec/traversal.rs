@@ -74,6 +74,7 @@ pub(super) fn decode_optional_values<T: SemanticValue<Ids>>(
 fn family_field(family: Option<SemanticFamily>, fallback: InterfaceValidationField) -> InterfaceValidationField {
     match family {
         Some(SemanticFamily::Dependency) => InterfaceValidationField::Dependency,
+        Some(SemanticFamily::Constant) => InterfaceValidationField::Constant,
         None => fallback,
     }
 }

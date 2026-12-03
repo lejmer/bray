@@ -121,7 +121,8 @@ pub enum CapturedValueTemplate<Input = ConstantTermId, Projection = DependencyPr
     Aggregate {
         /// The evaluated base value, or explicit unknown for a fresh aggregate.
         base: Arc<Self>,
-        /// Actual replacement children.
+        /// Actual replacement children, one per distinct projection.
+        #[semantic(set)]
         fields: Arc<[(Projection, Self)]>,
     },
 }
@@ -184,30 +185,12 @@ impl<Input, Projection, Static, Callee, Variant> CapturedValueTemplate<Input, Pr
         self.nodes().filter_map(|node| match node { Self::Input(input) => Some(input), _ => None })
     }
 
-    /// Visits all term references, retaining the distinction between values and scalar data.
-    pub fn terms(&self) -> impl Iterator<Item = &Input> {
-        self.nodes().flat_map(|node| {
-            let (term, alternatives) = match node {
-                Self::Input(input) | Self::Data(input) => (Some(input), &[][..]),
-                Self::Deferred { alternatives, .. } => (None, alternatives.as_ref()),
-                _ => (None, &[][..]),
-            };
-
-            term.into_iter().chain(alternatives.iter().filter_map(|alternative| alternative.guard.as_ref()))
-        })
-    }
-
     /// Visits selected deferred callables independently from the captured argument terms.
     pub fn callees(&self) -> impl Iterator<Item = &Callee> {
         self.nodes().flat_map(|node| match node {
             Self::Deferred { alternatives, .. } => alternatives.as_ref(),
             _ => &[],
         }).filter_map(|alternative| alternative.call.as_deref())
-    }
-
-    /// Visits exact selected static roots without reducing them to declaration regions.
-    pub fn static_roots(&self) -> impl Iterator<Item = &Static> {
-        self.nodes().filter_map(|node| match node { Self::Static(root) => Some(root), _ => None })
     }
 
     /// Visits the actual union discriminants carried by this value expression.
@@ -325,7 +308,7 @@ pub struct CapturedFailureOutcome<Guard = ConstantTermId, Report = Arc<[super::D
 impl<Guard, Report, Effect, Write, Subject, Projection>
     CapturedFailureOutcome<Guard, Report, Effect, Write, Subject, Projection>
 {
-    /// Restores the canonical storage summary after decoding sets that an encoder did not produce.
+    /// Restores the canonical storage summary after a mapping that can merge distinct values.
     pub fn canonical(self) -> Self
     where
         Subject: Clone + Ord,
@@ -617,7 +600,7 @@ impl<Subject: Ord + Clone, Input: Ord + Clone, Projection: Ord + Clone, Static: 
     CapturedValueOutcome<Subject, Input, Projection, Static, Guard, OwnedProjection, Callee, Variant, Report, Effect, WitnessSubject>
 {
     /// Restores the canonical form after a mapping that can merge distinct values, such as a
-    /// substitution, or after decoding sets that an encoder did not produce.
+    /// substitution.
     pub fn canonical(self) -> Self {
         Self::new(self.guard, self.bindings.iter().cloned())
             .with_report(self.report)
