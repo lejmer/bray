@@ -1,12 +1,12 @@
 use bray_symbols::{
-    CallableInstanceId, ConstantTermId, GenericSubstitutionId, IdMap,
-    ImplementationInstanceId, ImplementationRequirementKey, SemanticValue, SemanticValueStore,
-    StaticReferenceId, SymbolIds, TypeId,
+    CallableInstanceId, ConstantTermId, GenericSubstitutionId, IdMap, ImplementationInstanceId,
+    ImplementationRequirementKey, SemanticValue, SemanticValueStore, StaticReferenceId, SymbolIds,
+    TypeId,
 };
 
 use crate::{
-    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceGenericSubstitutionId, InterfaceIds,
-    InterfaceImplementationInstanceId, InterfaceSemantics, InterfaceStaticReference,
+    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceGenericSubstitutionId,
+    InterfaceIds, InterfaceImplementationInstanceId, InterfaceSemantics, InterfaceStaticReference,
     InterfaceSymbolReference, InterfaceTraitApplicationId, InterfaceTypeId,
 };
 
@@ -81,6 +81,10 @@ impl<R: InterfaceSymbolResolver> IdMap<InterfaceIds, SymbolIds> for InternMap<'_
 
     fn ty(&mut self, id: &InterfaceTypeId) -> InternResult<TypeId> {
         self.state.type_id(*id).ok_or(None)
+    }
+
+    fn constant_value(&mut self, id: &crate::InterfaceConstantValueId) -> InternResult<bray_symbols::ConstantValueId> {
+        self.state.constant_value_id(*id).ok_or(None)
     }
 
     fn constant_term(&mut self, id: &InterfaceConstantTermId) -> InternResult<ConstantTermId> {

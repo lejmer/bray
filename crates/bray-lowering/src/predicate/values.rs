@@ -309,7 +309,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 let mut inputs = Vec::with_capacity(fields.len());
 
                 for field in fields.iter() {
-                    let id = match self.context.predicate_symbol(field.field())? {
+                    let id = match self.context.predicate_symbol(&field.0)? {
                         AnySymbolId::StructField(field) => ConstructionInputId::StructField(field),
                         AnySymbolId::UnionPayloadField(field) => {
                             ConstructionInputId::UnionPayloadField(field)
@@ -319,7 +319,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                         }
                     };
 
-                    let (continued, value) = self.node(block, *field.value())?;
+                    let (continued, value) = self.node(block, field.1)?;
 
                     block = continued;
 

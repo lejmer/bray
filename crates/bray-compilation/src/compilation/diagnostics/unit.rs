@@ -17,7 +17,6 @@ use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, NamedTypeSymbolId};
 
 use super::publication::ordered_diagnostic_collections;
-use crate::compilation::constant::constant_definition_id;
 use crate::compilation::{
     Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure,
     SemanticQueryViolation,
@@ -175,7 +174,7 @@ impl Compilation {
                 return Ok((bound, sources));
             }
 
-            let definition = constant_definition_id(owner).ok_or_else(|| {
+            let definition = bray_symbols::AnyConstantDefinitionId::try_from_any(owner).ok_or_else(|| {
                 FactQueryError::from(SemanticQueryFailure::contract(
                     SemanticQueryContext::Symbol(owner),
                     SemanticQueryViolation::Missing(SemanticDataKind::ConstantDefinition),

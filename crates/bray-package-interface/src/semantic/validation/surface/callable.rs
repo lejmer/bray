@@ -351,7 +351,7 @@ impl InterfaceSemantics {
                 Term::VariantTest { subject, .. } => child(*subject),
                 Term::Tuple(values) | Term::Array(values) => values.iter().copied().for_each(&mut *child),
                 Term::Product(fields) | Term::Union { fields, .. } => {
-                    fields.iter().map(|field| *field.value()).for_each(&mut *child);
+                    fields.iter().map(|field| field.1).for_each(&mut *child);
                 }
                 Term::Call { arguments, .. } => arguments.iter().copied().for_each(&mut *child),
                 Term::PredicateCall {
@@ -359,7 +359,9 @@ impl InterfaceSemantics {
                     arguments,
                     ..
                 } => {
-                    let known = match predicate {
+                    let predicate = predicate.definition();
+
+                    let known = match &predicate {
                         crate::InterfaceSymbolReference::CompilerKnown(reference) => match reference.key().data() {
                             bray_symbols::SymbolKeyData::CompilerKnownDeclaration { key, .. } =>
                                 bray_compiler_known::COMPILER_KNOWN_CATALOG.compiler_known_declaration_by_key(key)
@@ -381,7 +383,7 @@ impl InterfaceSemantics {
                     } else if let Some(definition) = self
                         .predicate_definitions
                         .iter()
-                        .find(|definition| &definition.owner == predicate)
+                        .find(|definition| definition.owner == predicate)
                         && let Some(condition) = definition.condition
                     {
                         child(condition);
@@ -389,9 +391,9 @@ impl InterfaceSemantics {
 
                     arguments.iter().copied().for_each(&mut *child);
                 }
-                Term::Projection { subject, kind } => {
-                    child(*subject);
-                    kind.term_references().for_each(&mut *child);
+                Term::Projection(projection) => {
+                    child(projection.subject());
+                    projection.kind().term_references().for_each(&mut *child);
                 }
                 Term::Value(_)
                 | Term::IntegerLiteral { .. }
@@ -506,6 +508,8 @@ mod tests {
                 .expect("fixture compiler known symbol reference must be valid"),
         );
 
+        let predicate = bray_symbols::PredicateInstanceData::new(predicate, crate::InterfaceGenericSubstitutionId::new(0));
+
         let semantics = crate::InterfaceSemantics::new().with_values(
             [InterfaceDependencyContract::new([])],
             [crate::InterfaceType::Tuple([].into())],
@@ -514,7 +518,6 @@ mod tests {
                 InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(0)),
                 InterfaceConstantTerm::PredicateCall {
                     predicate: predicate.clone(),
-                    substitution: crate::InterfaceGenericSubstitutionId::new(0),
                     arguments: [].into(),
                 },
                 InterfaceConstantTerm::Typed {
@@ -527,7 +530,6 @@ mod tests {
                 },
                 InterfaceConstantTerm::PredicateCall {
                     predicate,
-                    substitution: crate::InterfaceGenericSubstitutionId::new(0),
                     arguments: [InterfaceConstantTermId::new(0)].into(),
                 },
                 InterfaceConstantTerm::Binary {

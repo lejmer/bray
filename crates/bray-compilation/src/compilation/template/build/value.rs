@@ -7,9 +7,9 @@ use bray_bound_tree::{
     SelectedConstruction, SelectedConstructionInput, SelectedOperation, SemanticSelection,
 };
 use bray_symbols::{
-    AnySymbolId, ConstantBinaryOperation, ConstantField, ConstantTermData, ConstantTermId,
-    ConstantUnaryOperation, ConstantValueData, ConstantValueId, ConstantValueKind,
-    GenericSubstitutionId, ImplementationInstanceId, SymbolKey, TypeId,
+    AnySymbolId, ConstantBinaryOperation, ConstantTermData, ConstantTermId, ConstantUnaryOperation,
+    ConstantValueData, ConstantValueId, ConstantValueKind, GenericSubstitutionId,
+    ImplementationInstanceId, SymbolKey, TypeId,
 };
 
 use super::context::{SourceTemplateBuilder, incomplete, index};
@@ -102,7 +102,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             };
 
             if nominal {
-                fields.push(ConstantField::new(self.symbol_key(input.symbol())?, value));
+                fields.push((self.symbol_key(input.symbol())?, value));
             } else {
                 arguments.push(value);
                 ordinals.push(ordinal);
@@ -168,7 +168,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             return Ok(CheckedTemplateOperation::Input(input));
         };
 
-        if crate::compilation::constant::constant_definition_id(symbol).is_some() {
+        if bray_symbols::AnyConstantDefinitionId::try_from_any(symbol).is_some() {
             let term = self.context.compilation().constant_reference_term(symbol)?;
 
             return Ok(CheckedTemplateOperation::Constant {

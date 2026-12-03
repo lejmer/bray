@@ -83,12 +83,7 @@ pub(super) fn integer(value: &IntegerConstant) -> OrderKey {
 }
 
 pub(super) fn real(value: RealConstantBits) -> OrderKey {
-    let (name, mut bits) = match value {
-        RealConstantBits::Binary16(bits) => ("r16", bits.to_be_bytes().to_vec()),
-        RealConstantBits::Binary32(bits) => ("r32", bits.to_be_bytes().to_vec()),
-        RealConstantBits::Binary64(bits) => ("r64", bits.to_be_bytes().to_vec()),
-        RealConstantBits::Binary128(bits) => ("r128", bits.to_vec()),
-    };
+    let mut bits = value.to_be_bytes();
 
     // The sign transform implements IEEE totalOrder, including signed zeros,
     // infinities, signaling/quiet NaNs and the reversed negative NaN payload order.
@@ -98,7 +93,7 @@ pub(super) fn real(value: RealConstantBits) -> OrderKey {
         bits[0] ^= 0x80;
     }
 
-    term(name, [bits.into()])
+    bits.into()
 }
 
 #[cfg(test)]

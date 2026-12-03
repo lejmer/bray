@@ -6,8 +6,8 @@ use bray_bound_tree::{
 use bray_compiler_known::NumericRepresentationKind;
 use bray_diagnostics::DiagnosticConstantOperation;
 use bray_symbols::{
-    AnySymbolId, ConstantField, ConstantProjection, ConstantProjectionKind, ConstantTermData,
-    ConstantTermId, ConstantValueId, ConstantValueKind, SymbolOrdinal, TypeId,
+    AnySymbolId, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId,
+    ConstantValueId, ConstantValueKind, SymbolOrdinal, TypeId,
 };
 
 use crate::CheckerRequestContext;
@@ -531,16 +531,16 @@ where
             (ConstantValueKind::Product(fields), ConstantProjectionKind::ProductField(field)) => {
                 fields
                     .iter()
-                    .find(|entry| *entry.field() == field)
-                    .map(|entry| *entry.value())
+                    .find(|entry| entry.0 == field)
+                    .map(|entry| entry.1)
             }
             (
                 ConstantValueKind::Union { fields, .. },
                 ConstantProjectionKind::UnionPayloadField(field),
             ) => fields
                 .iter()
-                .find(|entry| *entry.field() == field)
-                .map(|entry| *entry.value()),
+                .find(|entry| entry.0 == field)
+                .map(|entry| entry.1),
             _ => None,
         };
 
@@ -611,7 +611,7 @@ where
                 return Err(EvaluationFailure::invalid_expression(expression));
             };
 
-            fields.push(ConstantField::new(field, value));
+            fields.push((field, value));
         }
 
         match self.closed_fields(&fields)? {
@@ -635,7 +635,7 @@ where
                 return Err(EvaluationFailure::invalid_expression(expression));
             };
 
-            fields.push(ConstantField::new(field, value));
+            fields.push((field, value));
         }
 
         match self.closed_fields(&fields)? {
@@ -680,19 +680,19 @@ where
 
     fn closed_fields<I>(
         &self,
-        fields: &[ConstantField<I, ConstantTermId>],
-    ) -> Result<Option<Vec<ConstantField<I, ConstantValueId>>>, EvaluationFailure>
+        fields: &[(I, ConstantTermId)],
+    ) -> Result<Option<Vec<(I, ConstantValueId)>>, EvaluationFailure>
     where
         I: Copy,
     {
         let mut values = Vec::with_capacity(fields.len());
 
         for field in fields {
-            let Some(value) = self.term_value(*field.value()) else {
+            let Some(value) = self.term_value(field.1) else {
                 return Ok(None);
             };
 
-            values.push(ConstantField::new(*field.field(), value));
+            values.push((field.0, value));
         }
 
         Ok(Some(values))

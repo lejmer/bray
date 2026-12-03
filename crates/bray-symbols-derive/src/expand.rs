@@ -401,6 +401,7 @@ fn shape(ty: &Type, ids: Option<&Ident>, set: bool) -> syn::Result<Shape> {
                         }
                     }
                 }
+                ("Arc", Some(Type::Path(text))) if text.path.is_ident("str") => Ok(Shape::Value),
                 ("Arc", Some(inner)) => Ok(Shape::Shared(Box::new(shape(inner, ids, set)?), Pointer::Arc)),
                 _ => Ok(Shape::Value),
             }

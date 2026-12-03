@@ -2,56 +2,15 @@ use std::sync::Arc;
 
 use bray_base::{shared_slice, shared_str};
 
+use bray_symbols_derive::SemanticValue;
+
 use crate::{
-    AnySymbolId, ConstantSymbolId, GenericConstParameterSymbolId, StructFieldSymbolId,
-    SymbolOrdinal, TraitConstantFulfillmentSymbolId, TraitConstantMemberSymbolId,
+    AnyConstantDefinitionId, ConstantSymbolId, GenericConstParameterSymbolId, SemanticIds,
+    StructFieldSymbolId, SymbolIds, SymbolOrdinal, TraitConstantMemberSymbolId,
     UnionPayloadFieldSymbolId, UnionVariantSymbolId,
 };
 
-use super::{
-    CallableInstanceId, ConstantTermId, ConstantValueId, GenericSubstitutionId,
-    ImplementationInstanceId, TypeId,
-};
-
-/// A closed adapter over symbol categories that define compile-time constants.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum AnyConstantDefinitionId {
-    /// An ordinary constant declaration.
-    Constant(ConstantSymbolId),
-    /// A constant required or defaulted by a trait.
-    TraitMember(TraitConstantMemberSymbolId),
-    /// A constant fulfilling a trait requirement.
-    TraitFulfillment(TraitConstantFulfillmentSymbolId),
-}
-
-impl AnyConstantDefinitionId {
-    /// Erases this constant definition while retaining its exact symbol kind.
-    pub fn into_any(self) -> AnySymbolId {
-        match self {
-            Self::Constant(id) => id.into(),
-            Self::TraitMember(id) => id.into(),
-            Self::TraitFulfillment(id) => id.into(),
-        }
-    }
-}
-
-impl From<ConstantSymbolId> for AnyConstantDefinitionId {
-    fn from(id: ConstantSymbolId) -> Self {
-        Self::Constant(id)
-    }
-}
-
-impl From<TraitConstantMemberSymbolId> for AnyConstantDefinitionId {
-    fn from(id: TraitConstantMemberSymbolId) -> Self {
-        Self::TraitMember(id)
-    }
-}
-
-impl From<TraitConstantFulfillmentSymbolId> for AnyConstantDefinitionId {
-    fn from(id: TraitConstantFulfillmentSymbolId) -> Self {
-        Self::TraitFulfillment(id)
-    }
-}
+use super::{CallableInstanceId, ConstantTermId, ConstantValueId, ImplementationInstanceId, TypeId};
 
 /// Sign retained by an arbitrary-width normalized integer constant.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -63,36 +22,14 @@ pub enum IntegerSign {
 }
 
 /// A language-defined integer type whose width comes from the selected target.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum TargetSizedIntegerType {
     /// The signed machine-sized integer type.
+    #[semantic(tag = 1)]
     Isize,
     /// The unsigned machine-sized integer type.
+    #[semantic(tag = 2)]
     Usize,
-}
-
-/// One exact aggregate field and its associated constant payload.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ConstantField<I, V> {
-    field: I,
-    value: V,
-}
-
-impl<I, V> ConstantField<I, V> {
-    /// Creates a field payload with its stable declaration identity.
-    pub const fn new(field: I, value: V) -> Self {
-        Self { field, value }
-    }
-
-    /// Returns the exact field declaration.
-    pub const fn field(&self) -> &I {
-        &self.field
-    }
-
-    /// Returns the payload associated with the field.
-    pub const fn value(&self) -> &V {
-        &self.value
-    }
 }
 
 /// A host-independent arbitrary-width normalized integer constant.
@@ -134,6 +71,16 @@ impl IntegerConstant {
             sign,
             magnitude: shared_slice(magnitude),
         }
+    }
+
+    /// Reads a canonical sign and magnitude, rejecting leading zero bytes and negative zero.
+    pub(super) fn from_canonical(negative: bool, magnitude: Arc<[u8]>) -> Option<Self> {
+        let canonical = magnitude.first().map_or(!negative, |first| *first != 0);
+
+        canonical.then_some(Self {
+            sign: if negative { IntegerSign::Negative } else { IntegerSign::NonNegative },
+            magnitude,
+        })
     }
 
     /// Returns the exact additive inverse, preserving canonical zero.
@@ -201,6 +148,29 @@ pub enum RealConstantBits {
 }
 
 impl RealConstantBits {
+    /// Returns the bits in big-endian byte order. Their length identifies the format.
+    pub fn to_be_bytes(self) -> Vec<u8> {
+        match self {
+            Self::Binary16(bits) => bits.to_be_bytes().to_vec(),
+            Self::Binary32(bits) => bits.to_be_bytes().to_vec(),
+            Self::Binary64(bits) => bits.to_be_bytes().to_vec(),
+            Self::Binary128(bits) => bits.to_vec(),
+        }
+    }
+
+    /// Reads bits that [`Self::to_be_bytes`] wrote.
+    pub(super) fn from_be_bytes(bytes: &[u8]) -> Option<Self> {
+        if let Ok(bits) = bytes.try_into() {
+            Some(Self::Binary16(u16::from_be_bytes(bits)))
+        } else if let Ok(bits) = bytes.try_into() {
+            Some(Self::Binary32(u32::from_be_bytes(bits)))
+        } else if let Ok(bits) = bytes.try_into() {
+            Some(Self::Binary64(u64::from_be_bytes(bits)))
+        } else {
+            bytes.try_into().ok().map(Self::Binary128)
+        }
+    }
+
     /// Encodes raw IEEE bits for the selected real representation, rejecting excess bits.
     pub fn from_bits(role: bray_compiler_known::RepresentationRole, bits: u128) -> Option<Self> {
         use bray_compiler_known::RepresentationRole;
@@ -216,19 +186,26 @@ impl RealConstantBits {
 }
 
 /// The closed payload of one typed constant-evaluation value.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum ConstantValueKind {
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Constant, check = is_portable)]
+pub enum ConstantValueKind<I: SemanticIds = SymbolIds> {
     /// The single canonical recovery value.
+    #[semantic(tag = 1)]
     Error,
     /// A Boolean value.
+    #[semantic(tag = 2)]
     Boolean(bool),
     /// A Unicode scalar value.
+    #[semantic(tag = 3)]
     Character(char),
     /// A normalized arbitrary-width integer value.
+    #[semantic(tag = 4)]
     Integer(IntegerConstant),
     /// A selected-format real value.
+    #[semantic(tag = 5)]
     Real(RealConstantBits),
     /// A selected-format complex value.
+    #[semantic(tag = 6)]
     Complex {
         /// Real component bits.
         real: RealConstantBits,
@@ -236,30 +213,48 @@ pub enum ConstantValueKind {
         imaginary: RealConstantBits,
     },
     /// Canonical string content.
+    #[semantic(tag = 7)]
     String(Arc<str>),
     /// A shared address of one selected static instance in a static initializer.
-    StaticAddress(crate::StaticReferenceSelection),
+    #[semantic(tag = 8)]
+    StaticAddress(I::StaticSelection),
     /// A shared immutable observation used during evaluation, never materialized as stored data.
-    Borrowed(ConstantValueId),
+    #[semantic(tag = 9)]
+    Borrowed(I::ConstantValue),
     /// The unit value.
+    #[semantic(tag = 10)]
     Unit,
     /// Nullable absence.
+    #[semantic(tag = 11)]
     NullableAbsent,
     /// Nullable presence around a constant child value.
-    NullablePresent(ConstantValueId),
+    #[semantic(tag = 12)]
+    NullablePresent(I::ConstantValue),
     /// An ordered tuple value.
-    Tuple(Arc<[ConstantValueId]>),
+    #[semantic(tag = 13)]
+    Tuple(Arc<[I::ConstantValue]>),
     /// An ordered array value.
-    Array(Arc<[ConstantValueId]>),
+    #[semantic(tag = 14)]
+    Array(Arc<[I::ConstantValue]>),
     /// Ordered fields of a product value.
-    Product(Arc<[ConstantField<StructFieldSymbolId, ConstantValueId>]>),
+    #[semantic(tag = 15)]
+    Product(Arc<[(I::Symbol<StructFieldSymbolId>, I::ConstantValue)]>),
     /// An active union variant and its ordered payload values.
+    #[semantic(tag = 16)]
     Union {
         /// Exact active variant.
-        variant: UnionVariantSymbolId,
+        variant: I::Symbol<UnionVariantSymbolId>,
         /// Ordered payload values.
-        fields: Arc<[ConstantField<UnionPayloadFieldSymbolId, ConstantValueId>]>,
+        fields: Arc<[(I::Symbol<UnionPayloadFieldSymbolId>, I::ConstantValue)]>,
     },
+}
+
+impl<I: SemanticIds> ConstantValueKind<I> {
+    /// Returns whether a package interface can hold this value. Recovery values, addresses and
+    /// evaluation-time observations stay inside one compilation.
+    pub const fn is_portable(&self) -> bool {
+        !matches!(self, Self::Error | Self::StaticAddress(_) | Self::Borrowed(_))
+    }
 }
 
 impl ConstantValueKind {
@@ -280,7 +275,7 @@ impl ConstantValueKind {
 
     /// Creates an ordered product constant payload.
     pub fn product(
-        fields: impl IntoIterator<Item = ConstantField<StructFieldSymbolId, ConstantValueId>>,
+        fields: impl IntoIterator<Item = (StructFieldSymbolId, ConstantValueId)>,
     ) -> Self {
         Self::Product(shared_slice(fields))
     }
@@ -288,7 +283,7 @@ impl ConstantValueKind {
     /// Creates an active union variant constant payload.
     pub fn union(
         variant: UnionVariantSymbolId,
-        fields: impl IntoIterator<Item = ConstantField<UnionPayloadFieldSymbolId, ConstantValueId>>,
+        fields: impl IntoIterator<Item = (UnionPayloadFieldSymbolId, ConstantValueId)>,
     ) -> Self {
         Self::Union {
             variant,
@@ -298,102 +293,131 @@ impl ConstantValueKind {
 }
 
 /// One fully evaluated typed constant value, including nonmaterializable shared observations.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ConstantValueData {
-    ty: TypeId,
-    kind: ConstantValueKind,
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Constant)]
+pub struct ConstantValueData<I: SemanticIds = SymbolIds> {
+    ty: I::Ty,
+    kind: ConstantValueKind<I>,
 }
 
-impl ConstantValueData {
+impl<I: SemanticIds> ConstantValueData<I> {
     /// Creates a checked typed constant value.
-    pub const fn new(ty: TypeId, kind: ConstantValueKind) -> Self {
+    pub const fn new(ty: I::Ty, kind: ConstantValueKind<I>) -> Self {
         Self { ty, kind }
     }
 
     /// Returns the value's exact semantic type.
-    pub const fn ty(&self) -> TypeId {
+    pub const fn ty(&self) -> I::Ty {
         self.ty
     }
 
     /// Returns the category-specific constant payload.
-    pub const fn kind(&self) -> &ConstantValueKind {
+    pub const fn kind(&self) -> &ConstantValueKind<I> {
         &self.kind
     }
 
     /// Separates the exact semantic type from the owned constant payload.
-    pub fn into_parts(self) -> (TypeId, ConstantValueKind) {
+    pub fn into_parts(self) -> (I::Ty, ConstantValueKind<I>) {
         (self.ty, self.kind)
     }
 }
 
 /// A selected checked unary operation in an open constant term.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum ConstantUnaryOperation {
     /// Arithmetic identity.
+    #[semantic(tag = 1)]
     Identity,
     /// Arithmetic negation.
+    #[semantic(tag = 2)]
     Negate,
     /// Logical negation.
+    #[semantic(tag = 3)]
     LogicalNot,
     /// Bitwise complement.
+    #[semantic(tag = 4)]
     BitwiseNot,
     /// Retain a predicate's explicit requirement for trusted evidence without changing its Boolean value.
+    #[semantic(tag = 5)]
     PredicateTrust,
     /// Observe the referent of a borrowed predicate argument.
+    #[semantic(tag = 6)]
     BorrowObservation,
     /// Observe immutable descriptor data without observing reached storage.
+    #[semantic(tag = 7)]
     DescriptorObservation,
     /// Read the current value through a view before observing its descriptor data.
+    #[semantic(tag = 8)]
     ValueDescriptorObservation,
     /// Evaluate a conditional guarantee's guard in the callable entry state.
+    #[semantic(tag = 9)]
     EntryCondition,
 }
 
 /// A selected checked binary operation in an open constant term.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum ConstantBinaryOperation {
     /// Addition.
+    #[semantic(tag = 1)]
     Add,
     /// Subtraction.
+    #[semantic(tag = 2)]
     Subtract,
     /// Multiplication.
+    #[semantic(tag = 3)]
     Multiply,
     /// Division.
+    #[semantic(tag = 4)]
     Divide,
     /// Remainder.
+    #[semantic(tag = 5)]
     Remainder,
     /// Exponentiation.
+    #[semantic(tag = 6)]
     Exponentiate,
     /// Logical conjunction.
+    #[semantic(tag = 7)]
     LogicalAnd,
     /// Logical disjunction.
+    #[semantic(tag = 8)]
     LogicalOr,
     /// Bitwise conjunction.
+    #[semantic(tag = 9)]
     BitwiseAnd,
     /// Bitwise disjunction.
+    #[semantic(tag = 10)]
     BitwiseOr,
     /// Bitwise exclusive disjunction.
+    #[semantic(tag = 11)]
     BitwiseXor,
     /// Left shift.
+    #[semantic(tag = 12)]
     ShiftLeft,
     /// Right shift.
+    #[semantic(tag = 13)]
     ShiftRight,
     /// Equality comparison.
+    #[semantic(tag = 14)]
     Equal,
     /// Inequality comparison.
+    #[semantic(tag = 15)]
     NotEqual,
     /// Less-than comparison.
+    #[semantic(tag = 16)]
     Less,
     /// Less-than-or-equal comparison.
+    #[semantic(tag = 17)]
     LessOrEqual,
     /// Greater-than comparison.
+    #[semantic(tag = 18)]
     Greater,
     /// Greater-than-or-equal comparison.
+    #[semantic(tag = 19)]
     GreaterOrEqual,
 }
 
 /// The exact projection applied to an open constant subject.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 #[semantic(instance(Term = I::ConstantTerm, ProductField = I::Symbol<crate::StructFieldSymbolId>, UnionField = I::Symbol<crate::UnionPayloadFieldSymbolId>))]
 #[semantic(family = Constant)]
 pub enum ConstantProjectionKind<
@@ -447,42 +471,50 @@ impl<Term: Copy, ProductField, UnionField> ConstantProjectionKind<Term, ProductF
 }
 
 /// A checked projection from one open constant term.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ConstantProjection {
-    subject: ConstantTermId,
-    kind: ConstantProjectionKind,
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Constant)]
+pub struct ConstantProjection<I: SemanticIds = SymbolIds> {
+    subject: I::ConstantTerm,
+    kind: ConstantProjectionKind<I::ConstantTerm, I::Symbol<StructFieldSymbolId>, I::Symbol<UnionPayloadFieldSymbolId>>,
 }
 
-impl ConstantProjection {
+impl<I: SemanticIds> ConstantProjection<I> {
     /// Creates a checked constant projection.
-    pub const fn new(subject: ConstantTermId, kind: ConstantProjectionKind) -> Self {
+    pub const fn new(
+        subject: I::ConstantTerm,
+        kind: ConstantProjectionKind<I::ConstantTerm, I::Symbol<StructFieldSymbolId>, I::Symbol<UnionPayloadFieldSymbolId>>,
+    ) -> Self {
         Self { subject, kind }
     }
 
     /// Returns the projected subject.
-    pub const fn subject(self) -> ConstantTermId {
+    pub const fn subject(&self) -> I::ConstantTerm {
         self.subject
     }
 
     /// Returns the exact projection operation.
-    pub const fn kind(self) -> ConstantProjectionKind {
-        self.kind
+    pub fn kind(&self) -> ConstantProjectionKind<I::ConstantTerm, I::Symbol<StructFieldSymbolId>, I::Symbol<UnionPayloadFieldSymbolId>> {
+        self.kind.clone()
     }
 }
 
 /// The restricted canonical representation of a checked open constant expression.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum ConstantTermData {
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Constant)]
+pub enum ConstantTermData<I: SemanticIds = SymbolIds> {
     /// A term retained with its exact checked result type.
+    #[semantic(tag = 1)]
     Typed {
         /// Retained term.
-        term: ConstantTermId,
+        term: I::ConstantTerm,
         /// Exact checked result type.
-        ty: TypeId,
+        ty: I::Ty,
     },
     /// A fully evaluated closed value.
-    Value(ConstantValueId),
+    #[semantic(tag = 2)]
+    Value(I::ConstantValue),
     /// A typed integer literal awaiting selected-target representability checking.
+    #[semantic(tag = 3)]
     IntegerLiteral {
         /// The literal's established target-sized integer type.
         ty: TargetSizedIntegerType,
@@ -490,99 +522,117 @@ pub enum ConstantTermData {
         value: IntegerConstant,
     },
     /// A generic constant parameter.
-    Parameter(GenericConstParameterSymbolId),
+    #[semantic(tag = 4)]
+    Parameter(I::Symbol<GenericConstParameterSymbolId>),
     /// A const-callable argument addressed in receiver-first call order.
+    #[semantic(tag = 5)]
     CallableArgument(SymbolOrdinal),
     /// A compiler-known target property represented by its exact constant declaration.
-    TargetProperty(ConstantSymbolId),
+    #[semantic(tag = 6)]
+    TargetProperty(I::Symbol<ConstantSymbolId>),
     /// A selected unary operation.
+    #[semantic(tag = 7)]
     Unary {
         /// Exact checked operation.
         operation: ConstantUnaryOperation,
         /// Operand term.
-        operand: ConstantTermId,
+        operand: I::ConstantTerm,
     },
     /// A selected ordered binary operation.
+    #[semantic(tag = 8)]
     Binary {
         /// Exact checked operation.
         operation: ConstantBinaryOperation,
         /// Left operand.
-        left: ConstantTermId,
+        left: I::ConstantTerm,
         /// Right operand.
-        right: ConstantTermId,
+        right: I::ConstantTerm,
     },
     /// A selected compiler-defined conversion.
+    #[semantic(tag = 9)]
     Conversion {
         /// Converted operand.
-        operand: ConstantTermId,
+        operand: I::ConstantTerm,
         /// Exact conversion target type.
-        target: TypeId,
+        target: I::Ty,
     },
     /// Tests the active variant without observing its payload.
+    #[semantic(tag = 10)]
     VariantTest {
         /// Union value being tested.
-        subject: ConstantTermId,
+        subject: I::ConstantTerm,
         /// Checked variant identity.
-        variant: UnionVariantSymbolId,
+        variant: I::Symbol<UnionVariantSymbolId>,
     },
     /// Nullable presence around an open or closed child term.
-    NullablePresent(ConstantTermId),
+    #[semantic(tag = 11)]
+    NullablePresent(I::ConstantTerm),
     /// An ordered tuple whose elements may remain open.
-    Tuple(Arc<[ConstantTermId]>),
+    #[semantic(tag = 12)]
+    Tuple(Arc<[I::ConstantTerm]>),
     /// An ordered array whose elements may remain open.
-    Array(Arc<[ConstantTermId]>),
+    #[semantic(tag = 13)]
+    Array(Arc<[I::ConstantTerm]>),
     /// Copies one element across a checked constant extent without expanding open terms.
+    #[semantic(tag = 14)]
     RepeatedArray {
         /// Element evaluated once.
-        value: ConstantTermId,
+        value: I::ConstantTerm,
         /// Checked compile-time extent.
-        count: ConstantTermId,
+        count: I::ConstantTerm,
     },
     /// Ordered product fields whose values may remain open.
-    Product(Arc<[ConstantField<StructFieldSymbolId, ConstantTermId>]>),
+    #[semantic(tag = 15)]
+    Product(Arc<[(I::Symbol<StructFieldSymbolId>, I::ConstantTerm)]>),
     /// An active union variant whose payload values may remain open.
+    #[semantic(tag = 16)]
     Union {
         /// Exact active variant.
-        variant: UnionVariantSymbolId,
+        variant: I::Symbol<UnionVariantSymbolId>,
         /// Ordered payload fields.
-        fields: Arc<[ConstantField<UnionPayloadFieldSymbolId, ConstantTermId>]>,
+        fields: Arc<[(I::Symbol<UnionPayloadFieldSymbolId>, I::ConstantTerm)]>,
     },
     /// A trait constant whose implementation is selected after its subject is instantiated.
+    #[semantic(tag = 17)]
     TraitConstant {
         /// Exact subject and applied trait requirement.
-        requirement: crate::ImplementationRequirementKey,
+        requirement: I::ImplementationRequirement,
         /// Constant declared by the trait.
-        member: TraitConstantMemberSymbolId,
+        member: I::Symbol<TraitConstantMemberSymbolId>,
     },
     /// An applied constant definition that can remain open.
+    #[semantic(tag = 18)]
     DefinitionApplication {
         /// Exact constant definition category.
-        definition: AnyConstantDefinitionId,
+        definition: I::Symbol<AnyConstantDefinitionId>,
         /// Ordered generic substitution.
-        substitution: GenericSubstitutionId,
+        substitution: I::Substitution,
         /// Selected implementation witness when trait lookup participates.
-        selected_implementation: Option<ImplementationInstanceId>,
+        selected_implementation: Option<I::ImplementationInstance>,
     },
     /// A checked constant-call operation.
+    #[semantic(tag = 19)]
     Call {
         /// Exact substituted callable.
-        callable: CallableInstanceId,
+        callable: I::CallableInstance,
         /// Selected implementation whose fulfillment supplies the callable, when applicable.
-        selected_implementation: Option<ImplementationInstanceId>,
+        selected_implementation: Option<I::ImplementationInstance>,
         /// Saved implementation choices in lookup priority order.
-        implementation_witnesses: Arc<[ImplementationInstanceId]>,
+        implementation_witnesses: Arc<[I::ImplementationInstance]>,
         /// Ordered argument terms.
-        arguments: Arc<[ConstantTermId]>,
+        arguments: Arc<[I::ConstantTerm]>,
     },
     /// A checked predicate application that can remain open.
+    #[semantic(tag = 20)]
     PredicateCall {
         /// Exact substituted predicate.
-        predicate: crate::PredicateInstanceData,
+        predicate: crate::PredicateInstanceData<I>,
         /// Ordered argument terms.
-        arguments: Arc<[ConstantTermId]>,
+        arguments: Arc<[I::ConstantTerm]>,
     },
     /// A checked projection from another term.
-    Projection(ConstantProjection),
+    #[semantic(tag = 21)]
+    Projection(ConstantProjection<I>),
 }
 
 impl From<crate::ConstantInstanceKey> for ConstantTermData {
@@ -613,7 +663,7 @@ impl ConstantTermData {
 
     /// Creates an ordered product constant term.
     pub fn product(
-        fields: impl IntoIterator<Item = ConstantField<StructFieldSymbolId, ConstantTermId>>,
+        fields: impl IntoIterator<Item = (StructFieldSymbolId, ConstantTermId)>,
     ) -> Self {
         Self::Product(shared_slice(fields))
     }
@@ -621,7 +671,7 @@ impl ConstantTermData {
     /// Creates an active union variant constant term.
     pub fn union(
         variant: UnionVariantSymbolId,
-        fields: impl IntoIterator<Item = ConstantField<UnionPayloadFieldSymbolId, ConstantTermId>>,
+        fields: impl IntoIterator<Item = (UnionPayloadFieldSymbolId, ConstantTermId)>,
     ) -> Self {
         Self::Union {
             variant,

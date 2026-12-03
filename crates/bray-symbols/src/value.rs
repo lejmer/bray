@@ -30,9 +30,9 @@ pub use captured::{
     DependencyFailureKind, FailureOutcome, NormalOutcome, StorageEffect,
 };
 pub use constant::{
-    AnyConstantDefinitionId, ConstantBinaryOperation, ConstantField, ConstantProjection,
-    ConstantProjectionKind, ConstantTermData, ConstantUnaryOperation, ConstantValueData,
-    ConstantValueKind, IntegerConstant, IntegerSign, RealConstantBits, TargetSizedIntegerType,
+    ConstantBinaryOperation, ConstantProjection, ConstantProjectionKind, ConstantTermData,
+    ConstantUnaryOperation, ConstantValueData, ConstantValueKind, IntegerConstant, IntegerSign,
+    RealConstantBits, TargetSizedIntegerType,
 };
 pub use dependency::{
     DependencyBorrowRelation, DependencyCallInput, DependencyCallOutput,

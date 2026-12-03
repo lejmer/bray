@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use bray_base::sorted_unique_shared_slice;
 
-use crate::{SemanticSymbol, SymbolName, SymbolOrdinal};
+use crate::{IntegerConstant, IntegerSign, RealConstantBits, SemanticSymbol, SymbolName, SymbolOrdinal};
 
 /// One identity of a semantic value inside an ID space.
 pub trait SemanticId: Clone + Debug + Eq + Hash + Ord + Send + Sync {}
@@ -19,6 +19,8 @@ impl<T: Clone + Debug + Eq + Hash + Ord + Send + Sync> SemanticId for T {}
 pub trait SemanticIds: 'static + Copy + Debug + Eq + Hash + Ord + Send + Sync {
     /// A type.
     type Ty: SemanticId + Copy;
+    /// A constant value.
+    type ConstantValue: SemanticId + Copy;
     /// A constant term.
     type ConstantTerm: SemanticId + Copy;
     /// A generic substitution.
@@ -52,6 +54,7 @@ pub enum SymbolIds {}
 
 impl SemanticIds for SymbolIds {
     type Ty = crate::TypeId;
+    type ConstantValue = crate::ConstantValueId;
     type ConstantTerm = crate::ConstantTermId;
     type Substitution = crate::GenericSubstitutionId;
     type TraitApplication = crate::TraitApplicationId;
@@ -69,7 +72,7 @@ impl SemanticIds for SymbolIds {
 pub enum SemanticFamily {
     /// Dependency requirements and the contract outcomes that refer to them.
     Dependency,
-    /// Constant projections, wherever they appear.
+    /// Constant values, terms and projections, wherever they appear.
     Constant,
     /// What a predicate's declaration says about it.
     Declaration,
@@ -115,6 +118,8 @@ pub trait IdMap<I: SemanticIds, J: SemanticIds> {
 
     /// Maps a type.
     fn ty(&mut self, id: &I::Ty) -> Result<J::Ty, Self::Error>;
+    /// Maps a constant value.
+    fn constant_value(&mut self, id: &I::ConstantValue) -> Result<J::ConstantValue, Self::Error>;
     /// Maps a constant term.
     fn constant_term(&mut self, id: &I::ConstantTerm) -> Result<J::ConstantTerm, Self::Error>;
     /// Maps a generic substitution.
@@ -161,15 +166,27 @@ pub trait SemanticVisitor<I: SemanticIds> {
     fn word(&mut self, value: u32) -> Result<(), Self::Error>;
     /// Visits the length of a sequence before its items.
     fn count(&mut self, count: usize) -> Result<(), Self::Error>;
-    /// Visits text.
-    fn text(&mut self, text: &str) -> Result<(), Self::Error> {
-        self.count(text.len())?;
+    /// Visits text or other raw data.
+    fn bytes(&mut self, bytes: &[u8]) -> Result<(), Self::Error> {
+        self.count(bytes.len())?;
 
-        text.bytes().try_for_each(|byte| self.word(byte.into()))
+        bytes.iter().try_for_each(|byte| self.word((*byte).into()))
+    }
+    /// Visits an integer. An ordering visitor compares it by value.
+    fn integer(&mut self, value: &IntegerConstant) -> Result<(), Self::Error> {
+        self.word(u32::from(value.sign() == IntegerSign::Negative))?;
+
+        self.bytes(value.magnitude())
+    }
+    /// Visits a real number's bits. An ordering visitor compares them by IEEE `totalOrder`.
+    fn real(&mut self, value: RealConstantBits) -> Result<(), Self::Error> {
+        self.bytes(&value.to_be_bytes())
     }
 
     /// Visits a type.
     fn ty(&mut self, id: &I::Ty) -> Result<(), Self::Error>;
+    /// Visits a constant value.
+    fn constant_value(&mut self, id: &I::ConstantValue) -> Result<(), Self::Error>;
     /// Visits a constant term.
     fn constant_term(&mut self, id: &I::ConstantTerm) -> Result<(), Self::Error>;
     /// Visits a generic substitution.
@@ -213,6 +230,8 @@ pub trait SemanticDecoder<I: SemanticIds> {
     fn word(&mut self) -> Result<u32, Self::Error>;
     /// Reads text.
     fn text(&mut self) -> Result<Arc<str>, Self::Error>;
+    /// Reads raw data.
+    fn bytes(&mut self) -> Result<Arc<[u8]>, Self::Error>;
     /// Reads a sequence length, then each item. A bounded decoder limits the length here.
     fn sequence<T>(
         &mut self,
@@ -225,6 +244,8 @@ pub trait SemanticDecoder<I: SemanticIds> {
 
     /// Reads a type.
     fn ty(&mut self) -> Result<I::Ty, Self::Error>;
+    /// Reads a constant value.
+    fn constant_value(&mut self) -> Result<I::ConstantValue, Self::Error>;
     /// Reads a constant term.
     fn constant_term(&mut self) -> Result<I::ConstantTerm, Self::Error>;
     /// Reads a generic substitution.
@@ -258,22 +279,6 @@ pub trait SemanticDecoder<I: SemanticIds> {
     }
 }
 
-impl<I: SemanticIds> SemanticValue<I> for u32 {
-    type Mapped<J: SemanticIds> = Self;
-
-    fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(&self, _map: &mut M) -> Result<Self, M::Error> {
-        Ok(*self)
-    }
-
-    fn visit<V: SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error> {
-        visitor.word(*self)
-    }
-
-    fn decode<D: SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error> {
-        decoder.word()
-    }
-}
-
 impl<I: SemanticIds, A: SemanticValue<I>, B: SemanticValue<I>> SemanticValue<I> for (A, B) {
     type Mapped<J: SemanticIds> = (A::Mapped<J>, B::Mapped<J>);
 
@@ -292,71 +297,63 @@ impl<I: SemanticIds, A: SemanticValue<I>, B: SemanticValue<I>> SemanticValue<I> 
     }
 }
 
-impl<I: SemanticIds> SemanticValue<I> for bool {
-    type Mapped<J: SemanticIds> = Self;
+/// Implements the traversal of values that hold no IDs.
+macro_rules! plain_values {
+    ($($ty:ty: |$value:ident, $visitor:ident| $visit:expr, |$decoder:ident| $decode:expr;)+) => {
+        $(
+            impl<I: SemanticIds> SemanticValue<I> for $ty {
+                type Mapped<J: SemanticIds> = Self;
 
-    fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(&self, _map: &mut M) -> Result<Self, M::Error> {
-        Ok(*self)
-    }
+                fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(&self, _map: &mut M) -> Result<Self, M::Error> {
+                    Ok(Self::clone(self))
+                }
 
-    fn visit<V: SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error> {
-        visitor.word(u32::from(*self))
-    }
+                fn visit<V: SemanticVisitor<I> + ?Sized>(&self, $visitor: &mut V) -> Result<(), V::Error> {
+                    let $value = self;
 
-    fn decode<D: SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error> {
-        match decoder.word()? {
-            0 => Ok(false),
-            1 => Ok(true),
-            _ => Err(decoder.invalid()),
-        }
-    }
+                    $visit
+                }
+
+                fn decode<D: SemanticDecoder<I> + ?Sized>($decoder: &mut D) -> Result<Self, D::Error> {
+                    $decode
+                }
+            }
+        )+
+    };
 }
 
-impl<I: SemanticIds> SemanticValue<I> for NonZeroU16 {
-    type Mapped<J: SemanticIds> = Self;
+plain_values! {
+    u32: |value, visitor| visitor.word(*value), |decoder| decoder.word();
 
-    fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(&self, _map: &mut M) -> Result<Self, M::Error> {
-        Ok(*self)
-    }
+    bool: |value, visitor| visitor.word(u32::from(*value)), |decoder| match decoder.word()? {
+        0 => Ok(false),
+        1 => Ok(true),
+        _ => Err(decoder.invalid()),
+    };
 
-    fn visit<V: SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error> {
-        visitor.word(self.get().into())
-    }
+    char: |value, visitor| visitor.word(u32::from(*value)), |decoder| {
+        char::from_u32(decoder.word()?).ok_or_else(|| decoder.invalid())
+    };
 
-    fn decode<D: SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error> {
+    NonZeroU16: |value, visitor| visitor.word(value.get().into()), |decoder| {
         u16::try_from(decoder.word()?).ok().and_then(Self::new).ok_or_else(|| decoder.invalid())
-    }
-}
+    };
 
-impl<I: SemanticIds> SemanticValue<I> for SymbolName {
-    type Mapped<J: SemanticIds> = Self;
+    Arc<str>: |value, visitor| visitor.bytes(value.as_bytes()), |decoder| decoder.text();
 
-    fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(&self, _map: &mut M) -> Result<Self, M::Error> {
-        // Names share their text.
-        Ok(self.clone())
-    }
+    IntegerConstant: |value, visitor| visitor.integer(value), |decoder| {
+        let negative = decoder.value::<bool>()?;
 
-    fn visit<V: SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error> {
-        visitor.text(self.as_str())
-    }
+        Self::from_canonical(negative, decoder.bytes()?).ok_or_else(|| decoder.invalid())
+    };
 
-    fn decode<D: SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error> {
+    RealConstantBits: |value, visitor| visitor.real(*value), |decoder| {
+        Self::from_be_bytes(&decoder.bytes()?).ok_or_else(|| decoder.invalid())
+    };
+
+    SymbolName: |value, visitor| visitor.bytes(value.as_str().as_bytes()), |decoder| {
         Self::try_new(decoder.text()?).ok_or_else(|| decoder.invalid())
-    }
-}
+    };
 
-impl<I: SemanticIds> SemanticValue<I> for SymbolOrdinal {
-    type Mapped<J: SemanticIds> = Self;
-
-    fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(&self, _map: &mut M) -> Result<Self, M::Error> {
-        Ok(*self)
-    }
-
-    fn visit<V: SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error> {
-        visitor.word(self.raw())
-    }
-
-    fn decode<D: SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error> {
-        decoder.word().map(Self::new)
-    }
+    SymbolOrdinal: |value, visitor| visitor.word(value.raw()), |decoder| decoder.word().map(Self::new);
 }

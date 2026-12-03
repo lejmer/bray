@@ -253,6 +253,17 @@ impl RenumberIds for InterfaceSemanticIdRemap {
         )
     }
 
+    fn constant_value_id(
+        &self,
+        id: InterfaceConstantValueId,
+    ) -> Result<InterfaceConstantValueId, InterfaceSemanticCommitError> {
+        mapped(
+            &self.constant_values,
+            id.raw(),
+            InterfaceSemanticTableKind::ConstantValue,
+        )
+    }
+
     fn constant_term_id(
         &self,
         id: InterfaceConstantTermId,

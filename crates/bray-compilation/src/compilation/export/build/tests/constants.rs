@@ -6,11 +6,15 @@ use bray_package_interface::{
     InterfaceValidationPolicy, PackageImplementationArtifact, encode_package_interface,
 };
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
-use bray_symbols::{ConstantValueKind, ExternalSymbolKey, ModulePathKey, PackageIdentity, SymbolKind, SymbolName};
+use bray_symbols::{
+    ConstantValueKind, ExternalSymbolKey, ModulePathKey, PackageIdentity, SymbolKind, SymbolName,
+};
 
 use crate::{Compilation, CompilationRequest, DependencyInterfaceInput};
 
-use super::fixtures::{compilation, execution_consumer, export, implementation_dependency, source_constant_value};
+use super::fixtures::{
+    compilation, execution_consumer, export, implementation_dependency, source_constant_value,
+};
 
 #[test]
 fn initialized_protected_storage_round_trips_through_an_interface() {
@@ -294,7 +298,7 @@ fn generic_constant_type_members_export_forwarded_self_results() {
 
     let [field] = fields.as_ref() else { panic!("Container has one field"); };
 
-    assert_eq!(values.constant_value_data(*field.value()).kind(), &ConstantValueKind::NullableAbsent);
+    assert_eq!(values.constant_value_data(field.1).kind(), &ConstantValueKind::NullableAbsent);
 }
 
 #[test]
@@ -412,7 +416,7 @@ fn construction_inputs_preserve_nullable_constant_values_across_imports() {
 
     let [field] = fields.as_ref() else { panic!("Holder has one field"); };
 
-    assert_eq!(values.constant_value_data(*field.value()), optional.as_ref());
+    assert_eq!(values.constant_value_data(field.1), optional.as_ref());
 
     let ConstantValueKind::Union { variant, fields } = chosen.kind() else {
         panic!("choose must construct a union: {chosen:?}");
@@ -427,7 +431,7 @@ fn construction_inputs_preserve_nullable_constant_values_across_imports() {
         .expect("consumer resolves the imported union variant");
 
     assert_eq!(variant_name.map(|name| name.as_str()), Some("Some"));
-    assert_eq!(values.constant_value_data(*field.value()), optional.as_ref());
+    assert_eq!(values.constant_value_data(field.1), optional.as_ref());
 
     let ConstantValueKind::NullablePresent(payload) = optional.kind() else {
         panic!("the nullable argument must remain present: {optional:?}");

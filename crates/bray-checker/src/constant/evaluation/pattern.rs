@@ -221,8 +221,8 @@ where
             (Some(PatternProjection::ProductField(field)), ConstantValueKind::Product(fields)) => {
                 fields
                     .iter()
-                    .find(|entry| *entry.field() == field)
-                    .map(|entry| *entry.value()).unwrap_or_else(|| panic!("project_pattern_subject requires constant pattern field, subject: {subject:?}"))
+                    .find(|entry| entry.0 == field)
+                    .map(|entry| entry.1).unwrap_or_else(|| panic!("project_pattern_subject requires constant pattern field, subject: {subject:?}"))
             }
             (
                 Some(PatternProjection::TupleElement(ordinal)),
@@ -252,8 +252,8 @@ where
                 },
             ) if *active == variant => fields
                 .iter()
-                .find(|entry| *entry.field() == field)
-                .map(|entry| *entry.value()).unwrap_or_else(|| panic!("project_pattern_subject requires constant pattern field, subject: {subject:?}")),
+                .find(|entry| entry.0 == field)
+                .map(|entry| entry.1).unwrap_or_else(|| panic!("project_pattern_subject requires constant pattern field, subject: {subject:?}")),
             (Some(PatternProjection::NullableValue), ConstantValueKind::NullablePresent(value)) => {
                 *value
             }

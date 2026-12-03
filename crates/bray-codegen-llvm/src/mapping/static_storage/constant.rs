@@ -204,12 +204,12 @@ fn static_constant<'context>(
                     .iter()
                     .find(|layout| {
                         layout.reference()
-                            == Some(bray_ir::MirFieldReference::Struct(*field.field()))
+                            == Some(bray_ir::MirFieldReference::Struct(field.0))
                     })
                     .expect("static-storage realization requires an established mapping or value");
 
                 let child = mappings
-                    .constant(*field.value())
+                    .constant(field.1)
                     .expect("static-storage realization requires an established mapping or value");
 
                 let value = static_constant(
@@ -442,10 +442,7 @@ fn static_union<'context>(
     representation: bray_symbols::TypeId,
     owner: &bray_codegen::CodegenInstanceKey,
     selected: bray_symbols::UnionVariantSymbolId,
-    fields: &[bray_symbols::ConstantField<
-        bray_symbols::UnionPayloadFieldSymbolId,
-        bray_symbols::ConstantValueId,
-    >],
+    fields: &[(bray_symbols::UnionPayloadFieldSymbolId, bray_symbols::ConstantValueId)],
     mappings: &CodegenMappings,
     types: &mut LlvmTypeMappings<'context, '_>,
 ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
@@ -476,11 +473,11 @@ fn static_union<'context>(
 
     for field in fields {
         let layout = variant
-            .payload_field(*field.field())
+            .payload_field(field.0)
             .expect("static-storage realization requires an established mapping or value");
 
         let child = mappings
-            .constant(*field.value())
+            .constant(field.1)
             .expect("static-storage realization requires an established mapping or value");
 
         let value = static_constant(

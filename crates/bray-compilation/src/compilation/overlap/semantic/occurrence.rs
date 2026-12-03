@@ -157,7 +157,7 @@ impl SemanticUnifier<'_> {
             }
             ConstantTermData::Product(fields) => {
                 for field in &**fields {
-                    if self.constant_contains_parameter(*field.value(), parameter, visited) {
+                    if self.constant_contains_parameter(field.1, parameter, visited) {
                         return true;
                     }
                 }
@@ -166,7 +166,7 @@ impl SemanticUnifier<'_> {
             }
             ConstantTermData::Union { fields, .. } => {
                 for field in &**fields {
-                    if self.constant_contains_parameter(*field.value(), parameter, visited) {
+                    if self.constant_contains_parameter(field.1, parameter, visited) {
                         return true;
                     }
                 }
@@ -396,8 +396,8 @@ impl SemanticUnifier<'_> {
 mod tests {
     use super::SemanticUnifier;
     use bray_symbols::{
-        ConstantProjection, ConstantProjectionKind, ConstantTermData,
-        GenericConstParameterSymbolId, SemanticValueStore, SymbolId,
+        ConstantProjection, ConstantProjectionKind, ConstantTermData, GenericConstParameterSymbolId,
+        SemanticValueStore, SymbolId,
     };
     use std::collections::BTreeSet;
 

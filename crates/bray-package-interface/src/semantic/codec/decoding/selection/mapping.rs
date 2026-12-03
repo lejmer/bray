@@ -92,6 +92,17 @@ impl RenumberIds for RecordMaps {
         remap_id(&self.types, id.raw(), InterfaceTypeId::new)
     }
 
+    fn constant_value_id(
+        &self,
+        id: InterfaceConstantValueId,
+    ) -> Result<InterfaceConstantValueId, InterfaceValidationError> {
+        remap_id(
+            &self.constant_values,
+            id.raw(),
+            InterfaceConstantValueId::new,
+        )
+    }
+
     fn constant_term_id(
         &self,
         id: InterfaceConstantTermId,
@@ -112,17 +123,6 @@ impl RenumberIds for RecordMaps {
 }
 
 impl RecordMaps {
-    pub(super) fn constant_value_id(
-        &self,
-        id: InterfaceConstantValueId,
-    ) -> Result<InterfaceConstantValueId, InterfaceValidationError> {
-        remap_id(
-            &self.constant_values,
-            id.raw(),
-            InterfaceConstantValueId::new,
-        )
-    }
-
     /// The renumbering of the tables that executable templates reference by slot.
     pub(super) fn template_slots(&self) -> crate::ExecutableTemplateSlots {
         crate::ExecutableTemplateSlots {

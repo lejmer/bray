@@ -285,6 +285,15 @@ define_family_id! {
 }
 
 define_family_id! {
+    /// Identifies a declaration that defines a compile-time constant.
+    AnyConstantDefinitionId {
+        Constant(ConstantSymbolId),
+        TraitMember(TraitConstantMemberSymbolId),
+        TraitFulfillment(TraitConstantFulfillmentSymbolId),
+    }
+}
+
+define_family_id! {
     /// Identifies the semantic owner of a logical module.
     ModuleOwnerId {
         Package(PackageSymbolId),

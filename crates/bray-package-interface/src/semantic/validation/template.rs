@@ -620,9 +620,9 @@ fn validate_operation_references(
             let mut seen = std::collections::BTreeSet::new();
 
             for field in fields.iter() {
-                if validate_template_reference(context, field.field())? != kind
-                    || template_reference_key(context, field.field())?.owner() != Some(owner)
-                    || !seen.insert(field.field())
+                if validate_template_reference(context, &field.0)? != kind
+                    || template_reference_key(context, &field.0)?.owner() != Some(owner)
+                    || !seen.insert(&field.0)
                 {
                     return Err(crate::semantic::codec::invalid_value(
                         crate::InterfaceValidationField::Template,

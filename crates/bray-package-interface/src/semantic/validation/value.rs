@@ -1,5 +1,6 @@
 use bray_symbols::{
-    DependencyCallOutput, DependencyRequirement, DependencySubjectRoot, SemanticValue, SemanticVisitor,
+    DependencyCallOutput, DependencyRequirement, DependencySubjectRoot, SemanticValue,
+    SemanticVisitor,
 };
 
 use crate::{
@@ -38,13 +39,19 @@ impl InterfaceSemantics {
 
         validate_type_depth(self, limits)?;
 
+        self.validate_all_references(&self.constant_values, symbol_count, dependency_count)?;
+        self.validate_all_references(&self.constant_terms, symbol_count, dependency_count)?;
+
         for value in &*self.constant_values {
-            validate_index(value.ty.to_index(), self.types.len())?;
-            self.validate_constant_value(&value.kind, symbol_count, dependency_count, limits)?;
+            if let InterfaceConstantValueKind::String(value) = value.kind() {
+                limits.check(InterfaceLimit::StringLength, saturating_u64(value.len()))?;
+            }
         }
 
         for term in &*self.constant_terms {
-            self.validate_constant_term(term, symbol_count, dependency_count, limits)?;
+            if let InterfaceConstantTerm::IntegerLiteral { value, .. } = term {
+                limits.check(InterfaceLimit::BlobLength, saturating_u64(value.magnitude().len()))?;
+            }
         }
 
         for contract in &*self.dependency_contracts {
@@ -123,208 +130,6 @@ impl InterfaceSemantics {
         Ok(())
     }
 
-    fn validate_constant_value(
-        &self,
-        kind: &InterfaceConstantValueKind,
-        symbol_count: usize,
-        dependency_count: usize,
-        limits: InterfaceValidationLimits,
-    ) -> Result<(), InterfaceValidationError> {
-        match kind {
-            InterfaceConstantValueKind::NullablePresent(id) => {
-                validate_index(id.to_index(), self.constant_values.len())?;
-            }
-            InterfaceConstantValueKind::Tuple(values)
-            | InterfaceConstantValueKind::Array(values) => {
-                for id in &**values {
-                    validate_index(id.to_index(), self.constant_values.len())?;
-                }
-            }
-            InterfaceConstantValueKind::Product(fields) => {
-                for field in fields.iter() {
-                    validate_symbol(field.field(), symbol_count, dependency_count)?;
-                    validate_index(field.value().to_index(), self.constant_values.len())?;
-                }
-            }
-            InterfaceConstantValueKind::Union { variant, fields } => {
-                validate_symbol(variant, symbol_count, dependency_count)?;
-
-                for field in fields.iter() {
-                    validate_symbol(field.field(), symbol_count, dependency_count)?;
-                    validate_index(field.value().to_index(), self.constant_values.len())?;
-                }
-            }
-            InterfaceConstantValueKind::String(value) => {
-                limits.check(InterfaceLimit::StringLength, saturating_u64(value.len()))?;
-            }
-            InterfaceConstantValueKind::Boolean(_)
-            | InterfaceConstantValueKind::Character(_)
-            | InterfaceConstantValueKind::Integer(_)
-            | InterfaceConstantValueKind::Real(_)
-            | InterfaceConstantValueKind::Complex { .. }
-            | InterfaceConstantValueKind::Unit
-            | InterfaceConstantValueKind::NullableAbsent => {}
-        }
-
-        Ok(())
-    }
-
-    fn validate_constant_term(
-        &self,
-        term: &InterfaceConstantTerm,
-        symbol_count: usize,
-        dependency_count: usize,
-        limits: InterfaceValidationLimits,
-    ) -> Result<(), InterfaceValidationError> {
-        match term {
-            InterfaceConstantTerm::Typed { term, ty } => {
-                validate_index(term.to_index(), self.constant_terms.len())?;
-                validate_index(ty.to_index(), self.types.len())?;
-            }
-            InterfaceConstantTerm::Value(id) => {
-                validate_index(id.to_index(), self.constant_values.len())?;
-            }
-            InterfaceConstantTerm::IntegerLiteral { value, .. } => {
-                limits.check(
-                    InterfaceLimit::BlobLength,
-                    saturating_u64(value.magnitude().len()),
-                )?;
-            }
-            InterfaceConstantTerm::CallableArgument(_) => {}
-            InterfaceConstantTerm::Parameter(symbol)
-            | InterfaceConstantTerm::TargetProperty(symbol) => {
-                validate_symbol(symbol, symbol_count, dependency_count)?;
-            }
-            InterfaceConstantTerm::Unary { operand, .. } => {
-                validate_index(operand.to_index(), self.constant_terms.len())?;
-            }
-            InterfaceConstantTerm::RepeatedArray {
-                value: left,
-                count: right,
-            }
-            | InterfaceConstantTerm::Binary { left, right, .. } => {
-                validate_index(left.to_index(), self.constant_terms.len())?;
-                validate_index(right.to_index(), self.constant_terms.len())?;
-            }
-            InterfaceConstantTerm::Conversion { operand, target } => {
-                validate_index(operand.to_index(), self.constant_terms.len())?;
-                validate_index(target.to_index(), self.types.len())?;
-            }
-            InterfaceConstantTerm::VariantTest { subject, variant } => {
-                validate_index(subject.to_index(), self.constant_terms.len())?;
-                validate_symbol(variant, symbol_count, dependency_count)?;
-            }
-            InterfaceConstantTerm::NullablePresent(value) => {
-                validate_index(value.to_index(), self.constant_terms.len())?;
-            }
-            InterfaceConstantTerm::Tuple(values) | InterfaceConstantTerm::Array(values) => {
-                for value in values.iter() {
-                    validate_index(value.to_index(), self.constant_terms.len())?;
-                }
-            }
-            InterfaceConstantTerm::Product(fields) => {
-                for field in fields.iter() {
-                    validate_symbol(field.field(), symbol_count, dependency_count)?;
-                    validate_index(field.value().to_index(), self.constant_terms.len())?;
-                }
-            }
-            InterfaceConstantTerm::Union { variant, fields } => {
-                validate_symbol(variant, symbol_count, dependency_count)?;
-
-                for field in fields.iter() {
-                    validate_symbol(field.field(), symbol_count, dependency_count)?;
-                    validate_index(field.value().to_index(), self.constant_terms.len())?;
-                }
-            }
-            InterfaceConstantTerm::TraitConstant {
-                subject,
-                application,
-                member,
-            } => {
-                validate_index(subject.to_index(), self.types.len())?;
-                validate_index(application.to_index(), self.trait_applications.len())?;
-                validate_symbol(member, symbol_count, dependency_count)?;
-            }
-            InterfaceConstantTerm::DefinitionApplication {
-                definition,
-                substitution,
-                selected_implementation,
-            } => {
-                validate_symbol(definition, symbol_count, dependency_count)?;
-                validate_index(substitution.to_index(), self.substitutions.len())?;
-
-                if let Some(id) = selected_implementation {
-                    validate_index(id.to_index(), self.implementation_instances.len())?;
-                }
-            }
-            InterfaceConstantTerm::Call {
-                callable,
-                selected_implementation,
-                arguments,
-                implementation_witnesses,
-            } => {
-                validate_index(callable.to_index(), self.callable_instances.len())?;
-
-                if let Some(id) = selected_implementation {
-                    validate_index(id.to_index(), self.implementation_instances.len())?;
-                }
-
-                for id in &**implementation_witnesses {
-                    validate_index(id.to_index(), self.implementation_instances.len())?;
-                }
-
-                for id in &**arguments {
-                    validate_index(id.to_index(), self.constant_terms.len())?;
-                }
-            }
-            InterfaceConstantTerm::PredicateCall {
-                predicate,
-                substitution,
-                arguments,
-            } => {
-                validate_symbol(predicate, symbol_count, dependency_count)?;
-                validate_index(substitution.to_index(), self.substitutions.len())?;
-
-                for id in &**arguments {
-                    validate_index(id.to_index(), self.constant_terms.len())?;
-                }
-            }
-            InterfaceConstantTerm::Projection { subject, kind } => {
-                validate_index(subject.to_index(), self.constant_terms.len())?;
-                self.validate_constant_projection(kind, symbol_count, dependency_count)?;
-            }
-        }
-
-        Ok(())
-    }
-
-    fn validate_constant_projection(
-        &self,
-        projection: &InterfaceConstantProjection,
-        symbol_count: usize,
-        dependency_count: usize,
-    ) -> Result<(), InterfaceValidationError> {
-        match projection {
-            InterfaceConstantProjection::ArrayElement(id) => {
-                validate_index(id.to_index(), self.constant_terms.len())?;
-            }
-            InterfaceConstantProjection::ArraySlice { lower, upper } => {
-                for bound in [lower, upper].into_iter().flatten() {
-                    validate_index(bound.to_index(), self.constant_terms.len())?;
-                }
-            }
-            InterfaceConstantProjection::ProductField(symbol)
-            | InterfaceConstantProjection::UnionPayloadField(symbol) => {
-                validate_symbol(symbol, symbol_count, dependency_count)?;
-            }
-            InterfaceConstantProjection::TupleElement(_)
-            | InterfaceConstantProjection::ArrayElementOrdinal(_)
-            | InterfaceConstantProjection::NullableValue => {}
-        }
-
-        Ok(())
-    }
-
     /// Checks that every ID in a semantic value names a record or symbol of this interface.
     pub(in crate::semantic::validation) fn validate_references<T: SemanticValue<InterfaceIds>>(
         &self,
@@ -385,6 +190,10 @@ impl SemanticVisitor<InterfaceIds> for ReferenceValidator<'_> {
 
     fn ty(&mut self, id: &InterfaceTypeId) -> Result<(), InterfaceValidationError> {
         validate_index(id.to_index(), self.semantics.types.len())
+    }
+
+    fn constant_value(&mut self, id: &crate::InterfaceConstantValueId) -> Result<(), InterfaceValidationError> {
+        validate_index(id.to_index(), self.semantics.constant_values.len())
     }
 
     fn constant_term(&mut self, id: &crate::InterfaceConstantTermId) -> Result<(), InterfaceValidationError> {
@@ -651,14 +460,17 @@ fn direct_type_children(ty: &InterfaceType) -> Vec<InterfaceTypeId> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceType, InterfaceTypeId};
-    use bray_symbols::{DependencyWitnessCarrier, IntegerConstant};
     use crate::{
-        InterfaceDependencyContract, InterfaceSemantics,
-        InterfaceValidationLimits,
+        InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId,
+        InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceType,
+        InterfaceTypeId,
     };
+    use bray_symbols::{DependencyWitnessCarrier, IntegerConstant};
+    use crate::{InterfaceDependencyContract, InterfaceSemantics, InterfaceValidationLimits};
     use bray_symbols::{DependencyStoredValue, DependencyStoredValuePath, SymbolOrdinal};
-    use bray_symbols::{DependencyProjection, DependencyRequirement, DependencySubject, DependencySubjectRoot as Root};
+    use bray_symbols::{
+        DependencyProjection, DependencyRequirement, DependencySubject, DependencySubjectRoot as Root,
+    };
 
     #[test]
     fn stored_values_require_physical_input_and_output_roots() {

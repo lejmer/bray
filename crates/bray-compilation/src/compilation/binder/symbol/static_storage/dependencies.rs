@@ -193,6 +193,10 @@ impl SemanticVisitor<SymbolIds> for ContractIds<'_> {
         Ok(())
     }
 
+    fn constant_value(&mut self, _id: &bray_symbols::ConstantValueId) -> Result<(), Infallible> {
+        Ok(())
+    }
+
     fn constant_term(&mut self, _id: &bray_symbols::ConstantTermId) -> Result<(), Infallible> {
         Ok(())
     }

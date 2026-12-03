@@ -1,23 +1,10 @@
-use std::sync::Arc;
-
-use super::common::{decode_real, decode_tag, read_ids, validate_record_count};
-use crate::semantic::codec::common::{
-    SemanticDecodeContext, map_wire_error, read_count, read_optional_u32, read_string,
-    read_symbol_reference, read_u32,
-};
+use super::common::validate_record_count;
+use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error};
 use crate::semantic::codec::record::RecordTable;
 use crate::semantic::codec::traversal::decode_value;
-use crate::semantic::model::{
-    InterfaceCallableInstanceId, InterfaceConstantTerm, InterfaceConstantTermId,
-    InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind,
-    InterfaceGenericSubstitutionId, InterfaceImplementationInstanceId, InterfaceSemantics,
-    InterfaceTraitApplicationId, InterfaceTypeId,
-};
+use crate::semantic::model::InterfaceSemantics;
 use crate::wire::WireReader;
-use crate::{
-    InterfaceLimit, InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection,
-};
-use bray_symbols::{ConstantField, IntegerConstant, IntegerSign};
+use crate::{InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection};
 
 pub(super) struct TypeRecordTables<'bytes> {
     pub(super) substitutions: RecordTable<'bytes>,
@@ -127,11 +114,8 @@ pub(super) fn decode_constants(
 ) -> Result<(), InterfaceValidationError> {
     let tables = decode_constant_tables(section, context)?;
 
-    let values = tables.values.decode_all(context, |reader, context| {
-        decode_constant_value_record(reader, limits, context)
-    })?;
-
-    let terms = tables.terms.decode_all(context, decode_constant_term)?;
+    let values = tables.values.decode_all(context, |reader, context| decode_value(reader, limits, context))?;
+    let terms = tables.terms.decode_all(context, |reader, context| decode_value(reader, limits, context))?;
 
     semantics.constant_values = values.into();
     semantics.constant_terms = terms.into();
@@ -139,251 +123,24 @@ pub(super) fn decode_constants(
     Ok(())
 }
 
-pub(super) fn decode_constant_value_record(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceConstantValue, InterfaceValidationError> {
-    Ok(InterfaceConstantValue::new(
-        InterfaceTypeId::new(read_u32(reader)?),
-        decode_constant_value(reader, limits, context)?,
-    ))
-}
-
-pub(super) fn decode_constant_value(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceConstantValueKind, InterfaceValidationError> {
-    let raw = read_u32(reader)?;
-
-    match raw {
-        1 => {
-            let boolean = read_u32(reader)?;
-
-            match boolean {
-                0 => Ok(InterfaceConstantValueKind::Boolean(false)),
-                1 => Ok(InterfaceConstantValueKind::Boolean(true)),
-                _ => Err(crate::semantic::codec::invalid_discriminant(
-                    crate::InterfaceValidationField::Constant,
-                    boolean,
-                )),
-            }
-        }
-        2 => char::from_u32(read_u32(reader)?)
-            .map(InterfaceConstantValueKind::Character)
-            .ok_or(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Constant,
-            )),
-        3 => decode_integer(reader, limits).map(InterfaceConstantValueKind::Integer),
-        4 => Ok(InterfaceConstantValueKind::Real(decode_real(reader)?)),
-        5 => Ok(InterfaceConstantValueKind::Complex {
-            real: decode_real(reader)?,
-            imaginary: decode_real(reader)?,
-        }),
-        6 => Ok(InterfaceConstantValueKind::String(read_string(
-            reader, context,
-        )?)),
-        7 => Ok(InterfaceConstantValueKind::Unit),
-        8 => Ok(InterfaceConstantValueKind::NullableAbsent),
-        9 => Ok(InterfaceConstantValueKind::NullablePresent(
-            InterfaceConstantValueId::new(read_u32(reader)?),
-        )),
-        10 => Ok(InterfaceConstantValueKind::Tuple(read_ids(
-            reader,
-            context,
-            InterfaceConstantValueId::new,
-        )?)),
-        11 => Ok(InterfaceConstantValueKind::Array(read_ids(
-            reader,
-            context,
-            InterfaceConstantValueId::new,
-        )?)),
-        12 => Ok(InterfaceConstantValueKind::Product(read_constant_fields(
-            reader,
-            context,
-            InterfaceConstantValueId::new,
-        )?)),
-        13 => Ok(InterfaceConstantValueKind::Union {
-            variant: read_symbol_reference(reader, context)?,
-            fields: read_constant_fields(reader, context, InterfaceConstantValueId::new)?,
-        }),
-        _ => Err(crate::semantic::codec::invalid_discriminant(
-            crate::InterfaceValidationField::Constant,
-            raw,
-        )),
-    }
-}
-
-pub(super) fn decode_constant_term(
-    reader: &mut WireReader<'_>,
-    context: &mut SemanticDecodeContext,
-) -> Result<InterfaceConstantTerm, InterfaceValidationError> {
-    let raw = read_u32(reader)?;
-
-    match raw {
-        1 => Ok(InterfaceConstantTerm::Value(InterfaceConstantValueId::new(
-            read_u32(reader)?,
-        ))),
-        2 => Ok(InterfaceConstantTerm::Parameter(read_symbol_reference(
-            reader, context,
-        )?)),
-        3 => Ok(InterfaceConstantTerm::TargetProperty(
-            read_symbol_reference(reader, context)?,
-        )),
-        4 => Ok(InterfaceConstantTerm::Unary {
-            operation: decode_tag(read_u32(reader)?)?,
-            operand: InterfaceConstantTermId::new(read_u32(reader)?),
-        }),
-        5 => Ok(InterfaceConstantTerm::Binary {
-            operation: decode_tag(read_u32(reader)?)?,
-            left: InterfaceConstantTermId::new(read_u32(reader)?),
-            right: InterfaceConstantTermId::new(read_u32(reader)?),
-        }),
-        6 => Ok(InterfaceConstantTerm::DefinitionApplication {
-            definition: read_symbol_reference(reader, context)?,
-            substitution: InterfaceGenericSubstitutionId::new(read_u32(reader)?),
-            selected_implementation: read_optional_u32(reader)?
-                .map(InterfaceImplementationInstanceId::new),
-        }),
-        7 => Ok(InterfaceConstantTerm::Call {
-            callable: InterfaceCallableInstanceId::new(read_u32(reader)?),
-            selected_implementation: read_optional_u32(reader)?
-                .map(InterfaceImplementationInstanceId::new),
-            implementation_witnesses: read_ids(
-                reader,
-                context,
-                InterfaceImplementationInstanceId::new,
-            )?,
-            arguments: read_ids(reader, context, InterfaceConstantTermId::new)?,
-        }),
-        8 => Ok(InterfaceConstantTerm::Projection {
-            subject: InterfaceConstantTermId::new(read_u32(reader)?),
-            kind: decode_value(reader, context.limits(), context)?,
-        }),
-        9 => Ok(InterfaceConstantTerm::IntegerLiteral {
-            ty: decode_tag(read_u32(reader)?)?,
-            value: decode_integer(reader, context.limits())?,
-        }),
-        10 => Ok(InterfaceConstantTerm::Conversion {
-            operand: InterfaceConstantTermId::new(read_u32(reader)?),
-            target: InterfaceTypeId::new(read_u32(reader)?),
-        }),
-        11 => Ok(InterfaceConstantTerm::NullablePresent(
-            InterfaceConstantTermId::new(read_u32(reader)?),
-        )),
-        12 => Ok(InterfaceConstantTerm::Tuple(read_ids(
-            reader,
-            context,
-            InterfaceConstantTermId::new,
-        )?)),
-        13 => Ok(InterfaceConstantTerm::Array(read_ids(
-            reader,
-            context,
-            InterfaceConstantTermId::new,
-        )?)),
-        21 => Ok(InterfaceConstantTerm::TraitConstant {
-            subject: InterfaceTypeId::new(read_u32(reader)?),
-            application: InterfaceTraitApplicationId::new(read_u32(reader)?),
-            member: read_symbol_reference(reader, context)?,
-        }),
-        20 => Ok(InterfaceConstantTerm::RepeatedArray {
-            value: InterfaceConstantTermId::new(read_u32(reader)?),
-            count: InterfaceConstantTermId::new(read_u32(reader)?),
-        }),
-        14 => Ok(InterfaceConstantTerm::Product(read_constant_fields(
-            reader,
-            context,
-            InterfaceConstantTermId::new,
-        )?)),
-        15 => Ok(InterfaceConstantTerm::Union {
-            variant: read_symbol_reference(reader, context)?,
-            fields: read_constant_fields(reader, context, InterfaceConstantTermId::new)?,
-        }),
-        16 => Ok(InterfaceConstantTerm::PredicateCall {
-            predicate: read_symbol_reference(reader, context)?,
-            substitution: InterfaceGenericSubstitutionId::new(read_u32(reader)?),
-            arguments: read_ids(reader, context, InterfaceConstantTermId::new)?,
-        }),
-        17 => Ok(InterfaceConstantTerm::Typed {
-            term: InterfaceConstantTermId::new(read_u32(reader)?),
-            ty: InterfaceTypeId::new(read_u32(reader)?),
-        }),
-        19 => Ok(InterfaceConstantTerm::VariantTest {
-            subject: InterfaceConstantTermId::new(read_u32(reader)?),
-            variant: read_symbol_reference(reader, context)?,
-        }),
-        18 => Ok(InterfaceConstantTerm::CallableArgument(
-            bray_symbols::SymbolOrdinal::new(read_u32(reader)?),
-        )),
-        _ => Err(crate::semantic::codec::invalid_discriminant(
-            crate::InterfaceValidationField::Constant,
-            raw,
-        )),
-    }
-}
-
-fn read_constant_fields<V>(
-    reader: &mut WireReader<'_>,
-    context: &mut SemanticDecodeContext,
-    value: impl Fn(u32) -> V,
-) -> Result<Arc<[ConstantField<crate::InterfaceSymbolReference, V>]>, InterfaceValidationError> {
-    let count = read_count(reader, context.limits(), InterfaceLimit::RecordCount)?;
-    let mut fields = context.allocate_items(reader, count)?;
-
-    for _ in 0..count {
-        fields.push(ConstantField::new(
-            read_symbol_reference(reader, context)?,
-            value(read_u32(reader)?),
-        ));
-    }
-
-    Ok(fields.into())
-}
-
-pub(super) fn decode_integer(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-) -> Result<IntegerConstant, InterfaceValidationError> {
-    let raw = read_u32(reader)?;
-
-    let sign = match raw {
-        1 => IntegerSign::NonNegative,
-        2 => IntegerSign::Negative,
-        _ => {
-            return Err(crate::semantic::codec::invalid_discriminant(
-                crate::InterfaceValidationField::Constant,
-                raw,
-            ));
-        }
-    };
-
-    let length = read_count(reader, limits, InterfaceLimit::BlobLength)?;
-    let magnitude = reader.read_bytes(length).map_err(map_wire_error)?;
-
-    let integer = IntegerConstant::new(sign, magnitude.iter().copied());
-
-    if integer.sign() != sign || integer.magnitude() != magnitude {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Constant,
-        ));
-    }
-
-    Ok(integer)
-}
-
 #[cfg(test)]
 mod tests {
-    use bray_symbols::{DependencyProjection, DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot};
-    use bray_symbols::{DependencyMutationKind, DependencyStorageEffect};
-    use bray_symbols::{CallableContractClause, CallableContractSet, CallableExecutionPromise, CallableExecutionRequirement, CallablePhaseBehavior, CallablePhaseBehaviors, CheckedConstraint, PredicateSemanticSummary};
     use bray_symbols::{
-        CallableAbi, CallableExecution,
-        ConstantField, ConstantSymbolId, ConstantTermData, ConstantValueKind,
+        DependencyProjection, DependencyRequirement, DependencyRequirementKind, DependencySubject,
+        DependencySubjectRoot,
+    };
+    use bray_symbols::{DependencyMutationKind, DependencyStorageEffect};
+    use bray_symbols::{
+        CallableContractClause, CallableContractSet, CallableExecutionPromise,
+        CallableExecutionRequirement, CallablePhaseBehavior, CallablePhaseBehaviors, CheckedConstraint,
+        PredicateSemanticSummary,
+    };
+    use bray_symbols::{
+        CallableAbi, CallableExecution, ConstantSymbolId, ConstantTermData, ConstantValueKind,
         ExternalSymbolKey, FunctionSymbolId, InherentImplementationSymbolId, IntegerConstant,
         IntegerSign, ModuleSymbolId, NamedTypeSymbolId, PackageIdentity, PackageSymbolId,
-        SelfTypeContext, SemanticValueStore, StructFieldSymbolId, StructSymbolId, SymbolId,
-        SymbolKind, SymbolName, SymbolOrdinal, TargetSizedIntegerType, TraitSymbolId, TypeData,
+        SelfTypeContext, SemanticValueStore, StructFieldSymbolId, StructSymbolId, SymbolId, SymbolKind,
+        SymbolName, SymbolOrdinal, TargetSizedIntegerType, TraitSymbolId, TypeData,
         UnionPayloadFieldSymbolId, UnionSymbolId, UnionVariantSymbolId,
     };
 
@@ -396,14 +153,13 @@ mod tests {
     use crate::test_support::{callable_type, module_key as test_module_key, named_key};
     use crate::{
         DependencyInterfaceId, InterfaceAbiDependency, InterfaceCallableContract,
-        InterfaceConstantTerm, InterfaceConstantValue,
-        InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceConstraint,
-        InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceGenericSubstitution,
-        InterfaceGenericSubstitutionId, InterfaceImplementationRecord,
-        InterfaceSemanticInternError, InterfaceSemantics, InterfaceSourceProvenance,
-        InterfaceSymbolReference, InterfaceTargetPropertyDependency, InterfaceTraitApplication,
-        InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId, InterfaceValidationError,
-        InterfaceValidationLimits,
+        InterfaceConstantTerm, InterfaceConstantValue, InterfaceConstantValueId,
+        InterfaceConstantValueKind, InterfaceConstraint, InterfaceDependencyContract,
+        InterfaceDependencyContractId, InterfaceGenericSubstitution, InterfaceGenericSubstitutionId,
+        InterfaceImplementationRecord, InterfaceSemanticInternError, InterfaceSemantics,
+        InterfaceSourceProvenance, InterfaceSymbolReference, InterfaceTargetPropertyDependency,
+        InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId,
+        InterfaceValidationError, InterfaceValidationLimits,
     };
 
     #[test]
@@ -985,10 +741,7 @@ mod tests {
                 InterfaceConstantValue::new(
                     InterfaceTypeId::new(0),
                     InterfaceConstantValueKind::Product(
-                        [ConstantField::new(
-                            structure_field.clone(),
-                            InterfaceConstantValueId::new(0),
-                        )]
+                        [(structure_field.clone(), InterfaceConstantValueId::new(0))]
                         .into(),
                     ),
                 ),
@@ -996,10 +749,7 @@ mod tests {
                     InterfaceTypeId::new(0),
                     InterfaceConstantValueKind::Union {
                         variant: variant.clone(),
-                        fields: [ConstantField::new(
-                            payload_field.clone(),
-                            InterfaceConstantValueId::new(0),
-                        )]
+                        fields: [(payload_field.clone(), InterfaceConstantValueId::new(0))]
                         .into(),
                     },
                 ),
@@ -1007,18 +757,12 @@ mod tests {
             [
                 InterfaceConstantTerm::Value(InterfaceConstantValueId::new(0)),
                 InterfaceConstantTerm::Product(
-                    [ConstantField::new(
-                        structure_field,
-                        crate::InterfaceConstantTermId::new(0),
-                    )]
+                    [(structure_field, crate::InterfaceConstantTermId::new(0))]
                     .into(),
                 ),
                 InterfaceConstantTerm::Union {
                     variant,
-                    fields: [ConstantField::new(
-                        payload_field,
-                        crate::InterfaceConstantTermId::new(0),
-                    )]
+                    fields: [(payload_field, crate::InterfaceConstantTermId::new(0))]
                     .into(),
                 },
             ],
@@ -1051,8 +795,8 @@ mod tests {
 
         assert!(matches!(
             fields.as_ref(),
-            [field] if field.field().kind() == SymbolKind::StructField
-                && *field.value() == imported.constant_values()[0]
+            [field] if field.0.kind() == SymbolKind::StructField
+                && field.1 == imported.constant_values()[0]
         ));
 
         let union = store.constant_term_data(imported.constant_terms()[2]);
@@ -1063,8 +807,8 @@ mod tests {
                 if variant.kind() == SymbolKind::UnionVariant
                     && matches!(
                         fields.as_ref(),
-                        [field] if field.field().kind() == SymbolKind::UnionPayloadField
-                            && *field.value() == imported.constant_terms()[0]
+                        [field] if field.0.kind() == SymbolKind::UnionPayloadField
+                            && field.1 == imported.constant_terms()[0]
                     )
         ));
     }

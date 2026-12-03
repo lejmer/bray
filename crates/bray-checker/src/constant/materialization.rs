@@ -107,10 +107,10 @@ pub(super) fn nonmaterializable_value_tree<C: CheckerRequestContext + ?Sized>(
                 pending.extend(values.iter().copied());
             }
             ConstantValueKind::Product(fields) => {
-                pending.extend(fields.iter().map(|field| *field.value()));
+                pending.extend(fields.iter().map(|field| field.1));
             }
             ConstantValueKind::Union { fields, .. } => {
-                pending.extend(fields.iter().map(|field| *field.value()));
+                pending.extend(fields.iter().map(|field| field.1));
             }
             ConstantValueKind::Error
             | ConstantValueKind::Boolean(_)

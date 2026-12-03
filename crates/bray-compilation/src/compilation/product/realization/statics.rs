@@ -870,10 +870,10 @@ impl Compilation {
                     pending.extend(children.iter().map(|child| (*child, owns_children)));
                 }
                 bray_symbols::ConstantValueKind::Product(fields) => {
-                    pending.extend(fields.iter().map(|field| (*field.value(), owns_children)));
+                    pending.extend(fields.iter().map(|field| (field.1, owns_children)));
                 }
                 bray_symbols::ConstantValueKind::Union { fields, .. } => {
-                    pending.extend(fields.iter().map(|field| (*field.value(), owns_children)));
+                    pending.extend(fields.iter().map(|field| (field.1, owns_children)));
                 }
                 bray_symbols::ConstantValueKind::Error
                 | bray_symbols::ConstantValueKind::Boolean(_)

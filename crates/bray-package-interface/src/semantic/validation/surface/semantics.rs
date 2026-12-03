@@ -52,9 +52,8 @@ impl InterfaceSemantics {
 
         for term in &*self.constant_terms {
             if let crate::InterfaceConstantTerm::TraitConstant {
-                application,
+                requirement: (_, application),
                 member,
-                ..
             } = term
             {
                 self.validate_trait_member_reference(
@@ -636,8 +635,7 @@ mod tests {
                 });
             } else {
                 terms.push(InterfaceConstantTerm::TraitConstant {
-                    subject: InterfaceTypeId::new(0),
-                    application,
+                    requirement: (InterfaceTypeId::new(0), application),
                     member,
                 });
             }

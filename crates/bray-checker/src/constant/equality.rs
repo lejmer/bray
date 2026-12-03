@@ -1,5 +1,5 @@
 use bray_bound_tree::BoundOperator;
-use bray_symbols::{ConstantField, ConstantValueId, ConstantValueKind, SemanticValueStore};
+use bray_symbols::{ConstantValueId, ConstantValueKind, SemanticValueStore};
 
 use super::operation::fold_binary;
 
@@ -99,16 +99,16 @@ fn constant_sequences_equal(
 
 fn constant_fields_equal<I: Eq>(
     values: &SemanticValueStore,
-    left: &[ConstantField<I, ConstantValueId>],
-    right: &[ConstantField<I, ConstantValueId>],
+    left: &[(I, ConstantValueId)],
+    right: &[(I, ConstantValueId)],
 ) -> bool {
     if left.len() != right.len() {
         return false;
     }
 
     for (left, right) in left.iter().zip(right) {
-        if left.field() != right.field()
-            || !constant_values_equal(values, *left.value(), *right.value())
+        if left.0 != right.0
+            || !constant_values_equal(values, left.1, right.1)
         {
             return false;
         }

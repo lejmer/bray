@@ -3,6 +3,7 @@ use crate::semantic::codec::common::{
     SemanticDecodeContext, map_wire_error, read_count, read_symbol_reference, read_u32,
 };
 use crate::semantic::codec::record::RecordTable;
+use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::model::{
     InterfaceCallableParameterDefault, InterfaceCallableReceiver, InterfaceCallableSignature,
     InterfaceDeclaredType, InterfaceGenericDeclaration, InterfacePredicateDefinition,
@@ -165,7 +166,7 @@ pub(super) fn decode_type_representation(
     for _ in 0..count {
         union_tags.push(InterfaceUnionTag::new(
             read_symbol_reference(reader, context)?,
-            super::value::decode_integer(reader, limits)?,
+            decode_value(reader, limits, context)?,
         ));
     }
 
@@ -375,7 +376,7 @@ pub(super) fn decode_predicate_definition(
     let owner = read_symbol_reference(reader, context)?;
     let state = decode_tag(read_u32(reader)?)?;
 
-    let domain = super::super::traversal::decode_value(reader, context.limits(), context)?;
+    let domain = decode_value(reader, context.limits(), context)?;
 
     let count = read_count(reader, context.limits(), InterfaceLimit::RecordCount)?;
     let mut parameters = context.allocate_items(reader, count)?;

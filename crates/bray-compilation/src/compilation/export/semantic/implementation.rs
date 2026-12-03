@@ -4,13 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::CheckedTemplateKind;
 use bray_package_interface::{
-    InterfaceCoherenceRecord, InterfaceImplementationRecord,
-    InterfaceSymbolReference, InterfaceTraitApplicationId, InterfaceTypeId,
+    InterfaceCoherenceRecord, InterfaceImplementationRecord, InterfaceSymbolReference,
+    InterfaceTraitApplicationId, InterfaceTypeId,
 };
 use bray_symbols::{
-    AnySymbolId, ConstantDefinitionState, ImplementationCoherenceQuery,
-    ImplementationSymbolId, PredicateDefinition, PredicateDefinitionState,
-    StaticInstanceTemplateQuery, StaticStorageDuration, SymbolKind, SymbolQueryRequest,
+    AnySymbolId, ConstantDefinitionState, ImplementationCoherenceQuery, ImplementationSymbolId,
+    PredicateDefinition, PredicateDefinitionState, StaticInstanceTemplateQuery,
+    StaticStorageDuration, SymbolKind, SymbolQueryRequest,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -101,7 +101,7 @@ pub(super) fn export_constant_semantics(
         return export_static_semantics(compilation, binder, declaration, export, semantics);
     }
 
-    let Some(definition) = crate::compilation::constant::constant_definition_id(symbol) else {
+    let Some(definition) = bray_symbols::AnyConstantDefinitionId::try_from_any(symbol) else {
         return Ok(());
     };
 

@@ -4,6 +4,7 @@ use super::bundle::section;
 use super::model::EncodedSemanticSection;
 use crate::semantic::codec::common::{write_count, write_symbol_reference};
 use crate::semantic::codec::record::encode_record_table;
+use crate::semantic::codec::traversal::encode_value;
 use crate::tag::WireTag;
 use crate::wire::WireEncoder;
 use crate::{InterfaceSectionTag, InterfaceSemantics, InterfaceStorageShape};
@@ -74,7 +75,7 @@ pub(super) fn encode_declaration_semantics(
             write_symbol_reference(encoder, &definition.owner);
             encoder.write_u32(definition.state.to_wire());
 
-            super::super::traversal::encode_value(encoder, &definition.domain);
+            encode_value(encoder, &definition.domain);
 
             write_count(encoder, definition.parameters.len());
 
@@ -123,7 +124,7 @@ pub(super) fn encode_declaration_semantics(
 
             for tag in &*representation.union_tags {
                 write_symbol_reference(encoder, &tag.variant);
-                super::value::encode_integer(encoder, &tag.value);
+                encode_value(encoder, &tag.value);
             }
 
             match &representation.storage {

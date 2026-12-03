@@ -14,11 +14,10 @@ use crate::semantic::codec::decoding::selection::model::SelectedRecords;
 use crate::semantic::codec::decoding::selection::remap::{
     remap_selected_records, remap_selected_template_values,
 };
-use crate::semantic::codec::decoding::{bundle, contract, declaration, directory, surface, template, value};
+use crate::semantic::codec::decoding::{bundle, contract, declaration, directory, surface, template};
 use crate::semantic::model::{
-    InterfaceConstantTerm, InterfaceConstantValueKind,
-    InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSupportEntity,
-    InterfaceType,
+    InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSemantics,
+    InterfaceSupportEntity, InterfaceType,
 };
 use crate::{
     InterfaceIds, InterfaceSectionTag, InterfaceSymbolReference, InterfaceValidationError,
@@ -125,6 +124,12 @@ impl SemanticVisitor<InterfaceIds> for ReferenceCollector<'_, '_, '_> {
 
     fn ty(&mut self, id: &crate::InterfaceTypeId) -> Result<(), Infallible> {
         self.0.enqueue(PendingRecord::Type(id.raw()));
+
+        Ok(())
+    }
+
+    fn constant_value(&mut self, id: &crate::InterfaceConstantValueId) -> Result<(), Infallible> {
+        self.0.enqueue(PendingRecord::ConstantValue(id.raw()));
 
         Ok(())
     }
@@ -1036,163 +1041,22 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
     }
 
     fn include_constant_value(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
-        let value =
-            self.tables
-                .constants
-                .values
-                .decode(index, &mut self.context, |reader, context| {
-                    value::decode_constant_value_record(reader, context.limits(), context)
-                })?;
+        let value = self.tables.constants.values.decode(index, &mut self.context, |reader, context| {
+            decode_value(reader, context.limits(), context)
+        })?;
 
-        self.enqueue(PendingRecord::Type(value.ty.raw()));
-
-        match &value.kind {
-            InterfaceConstantValueKind::NullablePresent(value) => {
-                self.enqueue(PendingRecord::ConstantValue(value.raw()));
-            }
-            InterfaceConstantValueKind::Tuple(values)
-            | InterfaceConstantValueKind::Array(values) => {
-                for value in &**values {
-                    self.enqueue(PendingRecord::ConstantValue(value.raw()));
-                }
-            }
-            InterfaceConstantValueKind::Product(fields) => {
-                for field in fields.iter() {
-                    self.enqueue(PendingRecord::ConstantValue(field.value().raw()));
-                }
-            }
-            InterfaceConstantValueKind::Union { fields, .. } => {
-                for field in fields.iter() {
-                    self.enqueue(PendingRecord::ConstantValue(field.value().raw()));
-                }
-            }
-            InterfaceConstantValueKind::Boolean(_)
-            | InterfaceConstantValueKind::Character(_)
-            | InterfaceConstantValueKind::Integer(_)
-            | InterfaceConstantValueKind::Real(_)
-            | InterfaceConstantValueKind::Complex { .. }
-            | InterfaceConstantValueKind::String(_)
-            | InterfaceConstantValueKind::Unit
-            | InterfaceConstantValueKind::NullableAbsent => {}
-        }
-
+        self.include_value(&value);
         self.records.constant_values.insert(index, value);
 
         Ok(())
     }
 
     fn include_constant_term(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
-        let term = self.tables.constants.terms.decode(
-            index,
-            &mut self.context,
-            value::decode_constant_term,
-        )?;
+        let term = self.tables.constants.terms.decode(index, &mut self.context, |reader, context| {
+            decode_value(reader, context.limits(), context)
+        })?;
 
-        match &term {
-            InterfaceConstantTerm::Typed { term, ty } => {
-                self.enqueue(PendingRecord::ConstantTerm(term.raw()));
-                self.enqueue(PendingRecord::Type(ty.raw()));
-            }
-            InterfaceConstantTerm::Value(value) => {
-                self.enqueue(PendingRecord::ConstantValue(value.raw()));
-            }
-            InterfaceConstantTerm::Unary { operand, .. } => {
-                self.enqueue(PendingRecord::ConstantTerm(operand.raw()));
-            }
-            InterfaceConstantTerm::RepeatedArray {
-                value: left,
-                count: right,
-            }
-            | InterfaceConstantTerm::Binary { left, right, .. } => {
-                self.enqueue(PendingRecord::ConstantTerm(left.raw()));
-                self.enqueue(PendingRecord::ConstantTerm(right.raw()));
-            }
-            InterfaceConstantTerm::Conversion { operand, target } => {
-                self.enqueue(PendingRecord::ConstantTerm(operand.raw()));
-                self.enqueue(PendingRecord::Type(target.raw()));
-            }
-            InterfaceConstantTerm::VariantTest { subject: value, .. }
-            | InterfaceConstantTerm::NullablePresent(value) => {
-                self.enqueue(PendingRecord::ConstantTerm(value.raw()));
-            }
-            InterfaceConstantTerm::Tuple(values) | InterfaceConstantTerm::Array(values) => {
-                for value in values.iter() {
-                    self.enqueue(PendingRecord::ConstantTerm(value.raw()));
-                }
-            }
-            InterfaceConstantTerm::Product(fields) => {
-                for field in fields.iter() {
-                    self.enqueue(PendingRecord::ConstantTerm(field.value().raw()));
-                }
-            }
-            InterfaceConstantTerm::Union { fields, .. } => {
-                for field in fields.iter() {
-                    self.enqueue(PendingRecord::ConstantTerm(field.value().raw()));
-                }
-            }
-            InterfaceConstantTerm::TraitConstant {
-                subject,
-                application,
-                ..
-            } => {
-                self.enqueue(PendingRecord::Type(subject.raw()));
-                self.enqueue(PendingRecord::TraitApplication(application.raw()));
-            }
-            InterfaceConstantTerm::DefinitionApplication {
-                substitution,
-                selected_implementation,
-                ..
-            } => {
-                self.enqueue(PendingRecord::Substitution(substitution.raw()));
-
-                if let Some(implementation) = selected_implementation {
-                    self.enqueue(PendingRecord::ImplementationInstance(implementation.raw()));
-                }
-            }
-            InterfaceConstantTerm::Call {
-                callable,
-                selected_implementation,
-                arguments,
-                implementation_witnesses,
-            } => {
-                self.enqueue(PendingRecord::CallableInstance(callable.raw()));
-
-                if let Some(implementation) = selected_implementation {
-                    self.enqueue(PendingRecord::ImplementationInstance(implementation.raw()));
-                }
-
-                for witness in &**implementation_witnesses {
-                    self.enqueue(PendingRecord::ImplementationInstance(witness.raw()));
-                }
-
-                for argument in &**arguments {
-                    self.enqueue(PendingRecord::ConstantTerm(argument.raw()));
-                }
-            }
-            InterfaceConstantTerm::PredicateCall {
-                substitution,
-                arguments,
-                ..
-            } => {
-                self.enqueue(PendingRecord::Substitution(substitution.raw()));
-
-                for argument in &**arguments {
-                    self.enqueue(PendingRecord::ConstantTerm(argument.raw()));
-                }
-            }
-            InterfaceConstantTerm::Projection { subject, kind } => {
-                self.enqueue(PendingRecord::ConstantTerm(subject.raw()));
-
-                for term in kind.term_references() {
-                    self.enqueue(PendingRecord::ConstantTerm(term.raw()));
-                }
-            }
-            InterfaceConstantTerm::IntegerLiteral { .. }
-            | InterfaceConstantTerm::CallableArgument(_)
-            | InterfaceConstantTerm::Parameter(_)
-            | InterfaceConstantTerm::TargetProperty(_) => {}
-        }
-
+        self.include_value(&term);
         self.records.constant_terms.insert(index, term);
 
         Ok(())

@@ -28,11 +28,11 @@ use bray_runtime_interface::{
 };
 use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
 use bray_symbols::{
-    AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableInstanceId, CallablePhaseBehaviors,
-    ConstantTermId, DependencyContractTemplateId, ExactSymbolId, GenericOwnerId, GenericSubstitutionId,
-    ImplementationInstanceId, ImplementationRequirementKey, SemanticDecoder, SemanticSymbol,
-    SemanticValue, StaticReferenceId, StaticReferenceSelection, SymbolIds, SymbolOrdinal,
-    TraitApplicationId, TraitConstraintDispatch, TypeId,
+    AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableInstanceId,
+    CallablePhaseBehaviors, ConstantTermId, DependencyContractTemplateId, ExactSymbolId,
+    GenericOwnerId, GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey,
+    SemanticDecoder, SemanticSymbol, SemanticValue, StaticReferenceId, StaticReferenceSelection,
+    SymbolIds, SymbolOrdinal, TraitApplicationId, TraitConstraintDispatch, TypeId,
 };
 
 use crate::implementation::map_wire_error;
@@ -45,8 +45,8 @@ use crate::{
 use bray_target::InlineAssemblyOptions;
 
 use super::support::{
-    ExecutableTemplateReferences, ExecutableTemplateSlots, FORMAT_VERSION, TemplateTable, read_bool,
-    read_count, read_optional, read_u32,
+    ExecutableTemplateReferences, ExecutableTemplateSlots, FORMAT_VERSION, TemplateTable,
+    read_bool, read_count, read_optional, read_u32,
 };
 
 /// Failure while reconstructing one imported executable template.
@@ -648,6 +648,10 @@ impl<R: InterfaceSymbolResolver> SemanticDecoder<SymbolIds> for Decoder<'_, '_, 
         Err(self.invalid())
     }
 
+    fn bytes(&mut self) -> Result<Arc<[u8]>, Self::Error> {
+        Err(self.invalid())
+    }
+
     fn allocate(&mut self, bytes: usize) -> Result<(), Self::Error> {
         Ok(self.semantic.charge_items::<u8>(bytes)?)
     }
@@ -658,6 +662,10 @@ impl<R: InterfaceSymbolResolver> SemanticDecoder<SymbolIds> for Decoder<'_, '_, 
 
     fn ty(&mut self) -> Result<TypeId, Self::Error> {
         self.ty()
+    }
+
+    fn constant_value(&mut self) -> Result<bray_symbols::ConstantValueId, Self::Error> {
+        self.constant_value()
     }
 
     fn constant_term(&mut self) -> Result<ConstantTermId, Self::Error> {
@@ -3234,8 +3242,7 @@ mod tests {
         ProtectedMemoryWrapper, assembly_constant_payload, assembly_options_valid,
         atomic_compare_exchange_result_elements_valid, decoded_atomic_kind,
         decoded_inline_assembly_contract, decoded_inline_assembly_types,
-        decoded_inline_assembly_value_types, nullable_query_types_valid,
-        protected_memory_types_valid,
+        decoded_inline_assembly_value_types, nullable_query_types_valid, protected_memory_types_valid,
     };
 
     #[derive(Clone, Copy)]

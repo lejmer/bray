@@ -26,7 +26,7 @@ use bray_symbols::{
 };
 
 use super::support::{
-    ConcreteReferenceContext, collect_constant_references, constant_definition_id, expression_root,
+    ConcreteReferenceContext, collect_constant_references, expression_root,
     imported_constant_definition, instantiate_expression_types,
     selected_implementation_for_reference,
 };
@@ -320,7 +320,7 @@ impl Compilation {
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<(bray_symbols::TypeId, ConstantReferenceResolution)>, FactQueryError> {
-        let Some(definition) = constant_definition_id(symbol) else {
+        let Some(definition) = AnyConstantDefinitionId::try_from_any(symbol) else {
             return Ok(None);
         };
 
@@ -984,7 +984,7 @@ impl Compilation {
         let values = self.semantic_value_store()?;
 
         let definition =
-            constant_definition_id(symbol).expect("constant reference retains its definition");
+            AnyConstantDefinitionId::try_from_any(symbol).expect("constant reference retains its definition");
 
         let symbols = self.symbol_graph()?;
         let parameters = crate::compilation::binder::visible_generic_parameters(symbols, symbol);
@@ -1063,7 +1063,7 @@ impl Compilation {
                         .map(ConstantReferenceResolution::Term)
                         .map_err(FactQueryError::SemanticValueStore),
                     BoundReferenceTarget::Surface(symbol) => {
-                        let Some(definition) = constant_definition_id(symbol) else {
+                        let Some(definition) = AnyConstantDefinitionId::try_from_any(symbol) else {
                             return Ok(ConstantReferenceResolution::Invalid);
                         };
 
@@ -1307,7 +1307,7 @@ impl Compilation {
                         }
                     }
                     BoundReferenceTarget::Surface(symbol) => {
-                        let Some(definition) = constant_definition_id(symbol) else {
+                        let Some(definition) = AnyConstantDefinitionId::try_from_any(symbol) else {
                             return Err(SemanticQueryFailure::contract(
                                 SemanticQueryContext::Symbol(symbol),
                                 SemanticQueryViolation::Unsupported(
@@ -1462,12 +1462,12 @@ mod tests {
 
     use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticRelatedLocationKind};
     use bray_symbols::{
-        AnyConstantDefinitionId, CallableDefinitionId, CallableInstanceData,
-        ConstantDefinitionState, ConstantField, ConstantInstanceKey, ConstantTermData,
-        ConstantValueData, ConstantValueId, ConstantValueKind, ErrorConstantDefinition,
-        FunctionSymbolId, GenericArgument, GenericOwnerId, GenericParameterSymbolId,
-        GenericSubstitutionData, GenericTypeParameterSymbolId, IntegerConstant, IntegerSign,
-        NamedTypeSymbolId, SymbolId, SymbolOrigin, TypeData, UnionSymbolId,
+        AnyConstantDefinitionId, CallableDefinitionId, CallableInstanceData, ConstantDefinitionState,
+        ConstantInstanceKey, ConstantTermData, ConstantValueData, ConstantValueId, ConstantValueKind,
+        ErrorConstantDefinition, FunctionSymbolId, GenericArgument, GenericOwnerId,
+        GenericParameterSymbolId, GenericSubstitutionData, GenericTypeParameterSymbolId,
+        IntegerConstant, IntegerSign, NamedTypeSymbolId, SymbolId, SymbolOrigin, TypeData,
+        UnionSymbolId,
     };
     use bray_target::{TargetIdentity, TargetProfile};
     use bray_testing::assert_goal_state_diagnostic_kind;
@@ -2876,7 +2876,7 @@ const RESULT: Holder<i32> = Holder<i32>.make();
         values
             .intern_constant_value(ConstantValueData::new(
                 result_type,
-                ConstantValueKind::union(variant, [ConstantField::new(*field, payload)]),
+                ConstantValueKind::union(variant, [(*field, payload)]),
             ))
             .unwrap_or_else(|failure| panic!("Result value must intern: {failure:?}"))
     }

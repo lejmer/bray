@@ -38,14 +38,18 @@ impl SemanticVisitor<SymbolIds> for Encoder<'_, '_> {
         Ok(())
     }
 
-    fn text(&mut self, text: &str) -> Result<(), FactQueryError> {
-        self.bytes(text.as_bytes());
+    fn bytes(&mut self, bytes: &[u8]) -> Result<(), FactQueryError> {
+        Encoder::bytes(self, bytes);
 
         Ok(())
     }
 
     fn ty(&mut self, id: &TypeId) -> Result<(), FactQueryError> {
         Encoder::ty(self, *id)
+    }
+
+    fn constant_value(&mut self, id: &bray_symbols::ConstantValueId) -> Result<(), FactQueryError> {
+        Encoder::constant_value(self, *id)
     }
 
     fn constant_term(&mut self, id: &ConstantTermId) -> Result<(), FactQueryError> {

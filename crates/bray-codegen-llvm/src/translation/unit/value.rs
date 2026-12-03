@@ -328,13 +328,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 let mut value = self.initialize_value(zero, ty, "constant.product")?;
 
                 for field in fields.iter() {
-                    let field_value = self.constant(*field.value())?;
+                    let field_value = self.constant(field.1)?;
 
                     let index = layout
                         .iter()
                         .position(|layout| {
                             layout.reference()
-                                == Some(bray_ir::MirFieldReference::Struct(*field.field()))
+                                == Some(bray_ir::MirFieldReference::Struct(field.0))
                         })
                         .expect("constant product field has its checked layout");
 
@@ -636,10 +636,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &mut self,
         ty: bray_symbols::TypeId,
         variant: bray_symbols::UnionVariantSymbolId,
-        fields: &[bray_symbols::ConstantField<
-            bray_symbols::UnionPayloadFieldSymbolId,
-            ConstantValueId,
-        >],
+        fields: &[(bray_symbols::UnionPayloadFieldSymbolId, ConstantValueId)],
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let mapping = self
             .type_mapping(ty)
@@ -663,11 +660,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         for field in fields {
             let layout = variant
-                .payload_field(*field.field())
+                .payload_field(field.0)
                 .expect("checked MIR value translation requires an established mapping or value");
 
             let destination = self.representation_offset_pointer(storage, layout.offset_bytes())?;
-            let value = self.constant(*field.value())?;
+            let value = self.constant(field.1)?;
 
             self.store_value(destination, value, layout.ty())?;
         }
@@ -764,15 +761,15 @@ mod tests {
     };
     use bray_codegen::{
         CodeGenerator, CodegenCallableSignature, CodegenConstantMapping, CodegenDebugLocation,
-        CodegenFieldLayout, CodegenLinkage, CodegenMappings, CodegenResultMapping,
-        CodegenSourceFile, CodegenSymbolKey, CodegenSymbolMapping, CodegenTarget,
-        CodegenTypeBehavior, CodegenTypeKind, CodegenTypeMapping, CodegenUnionVariantLayout,
-        CodegenUnit, DebugInformationMode, TargetAddressSpaceKind,
+        CodegenFieldLayout, CodegenLinkage, CodegenMappings, CodegenResultMapping, CodegenSourceFile,
+        CodegenSymbolKey, CodegenSymbolMapping, CodegenTarget, CodegenTypeBehavior, CodegenTypeKind,
+        CodegenTypeMapping, CodegenUnionVariantLayout, CodegenUnit, DebugInformationMode,
+        TargetAddressSpaceKind,
     };
     use bray_ir::{
         MirBlockKind, MirImmediateValue, MirNullableQuery, MirNullableQueryKind, MirOperand,
-        MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind, MirStoreKind,
-        MirTargetContract, MirTerminatorKind, MirUnitBuilder, MirUnitKind, reconstruct_reachable,
+        MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTargetContract,
+        MirTerminatorKind, MirUnitBuilder, MirUnitKind, reconstruct_reachable,
     };
     use bray_runtime_interface::{BinarySymbolName, RuntimeAbiVersion};
     use bray_symbols::testing::intern_type;

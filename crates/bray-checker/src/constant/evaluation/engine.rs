@@ -17,9 +17,7 @@ use crate::constant::diagnostic::ConstantDiagnostic;
 use crate::constant::input::{ConstantDestination, ConstantEvaluationRoot};
 use crate::constant::integer::integer_to_usize;
 use crate::constant::limits::EvaluationBudget;
-use crate::constant::literal::{
-    check_byte_string_literal, normalize_integer_literal, parse_literal,
-};
+use crate::constant::literal::{check_byte_string_literal, normalize_integer_literal, parse_literal};
 use crate::constant::operation::negate_real;
 use crate::diagnostic::{diagnostic_id, expression_category, expression_span};
 use crate::representation::type_representation;
@@ -912,13 +910,13 @@ mod tests {
 
     use bray_bound_tree::{
         BoundBinaryExpression, BoundConversionExpression, BoundExpression, BoundExpressionId,
-        BoundLiteralExpression, BoundLiteralKind, BoundNameExpression, BoundNodeOrigin,
-        BoundOperator, BoundReferenceTarget, BoundStructConstructionExpression,
-        BoundStructFieldInitializer, BoundStructuredExpression, BoundStructuredExpressionKind,
-        BoundTreeBuilder, BoundUnaryExpression, BoundUnit, BoundUnitId, BoundUnitKey,
-        BoundUnitRoot, ConstructionInputId, ConstructionTarget, ConversionTarget, OperatorTarget,
-        SelectedConstruction, SelectedConstructionInput, SelectedConversion, SelectedOperation,
-        SemanticSelection, SemanticSelectionEntry,
+        BoundLiteralExpression, BoundLiteralKind, BoundNameExpression, BoundNodeOrigin, BoundOperator,
+        BoundReferenceTarget, BoundStructConstructionExpression, BoundStructFieldInitializer,
+        BoundStructuredExpression, BoundStructuredExpressionKind, BoundTreeBuilder,
+        BoundUnaryExpression, BoundUnit, BoundUnitId, BoundUnitKey, BoundUnitRoot, ConstructionInputId,
+        ConstructionTarget, ConversionTarget, OperatorTarget, SelectedConstruction,
+        SelectedConstructionInput, SelectedConversion, SelectedOperation, SemanticSelection,
+        SemanticSelectionEntry,
     };
     use bray_compiler_known::RepresentationRole;
     use bray_declarations::{DeclarationId, SyntaxAnchor, discover_source_unit_declarations};
@@ -927,11 +925,11 @@ mod tests {
     use bray_source::{SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion};
     use bray_symbols::{
         AnySymbolId, ConstantSymbolId, ConstantTermData, ConstantValueData, ConstantValueKind,
-        GenericConstParameterSymbolId, LocalScopeBoundary, LocalSymbolRegionId,
-        LocalSymbolRegionKey, LocalSymbolRegionRole, LocalSymbolSnapshotBuilder, ModulePathKey,
-        PackageIdentity, RealConstantBits, StructFieldSymbolId, StructSymbolId, SymbolId,
-        SymbolKey, SymbolKind, SymbolQueryKind, SymbolRootKey, TargetSizedIntegerType,
-        TraitCallableFulfillmentSymbolId, TraitCallableMemberSymbolId, TraitSymbolId, TypeId,
+        GenericConstParameterSymbolId, LocalScopeBoundary, LocalSymbolRegionId, LocalSymbolRegionKey,
+        LocalSymbolRegionRole, LocalSymbolSnapshotBuilder, ModulePathKey, PackageIdentity,
+        RealConstantBits, StructFieldSymbolId, StructSymbolId, SymbolId, SymbolKey, SymbolKind,
+        SymbolQueryKind, SymbolRootKey, TargetSizedIntegerType, TraitCallableFulfillmentSymbolId,
+        TraitCallableMemberSymbolId, TraitSymbolId, TypeId,
     };
     use bray_syntax::LiteralExpressionSyntax;
     use bray_target::{
@@ -942,8 +940,8 @@ mod tests {
 
     use crate::representation::representation_type;
     use crate::test_support::{
-        TestCheckerContext, callable_instance, compiler_known_symbol, push_expression,
-        semantic_values, trait_callable_instance, tuple_type,
+        TestCheckerContext, callable_instance, compiler_known_symbol, push_expression, semantic_values,
+        trait_callable_instance, tuple_type,
     };
     use crate::{
         CheckerOutcome, CheckerQueryResult, CheckerUnitView, ConstantCallRequest,
@@ -2275,7 +2273,7 @@ mod tests {
         assert!(matches!(
             value.kind(),
             ConstantValueKind::Product(fields)
-                if matches!(fields.as_ref(), [entry] if *entry.field() == field)
+                if matches!(fields.as_ref(), [entry] if entry.0 == field)
         ));
     }
 

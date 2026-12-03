@@ -113,9 +113,9 @@ pub fn child_constants(kind: &ConstantValueKind) -> impl Iterator<Item = Constan
         }
         ConstantValueKind::NullablePresent(value) => vec![*value],
         ConstantValueKind::Tuple(values) | ConstantValueKind::Array(values) => values.to_vec(),
-        ConstantValueKind::Product(fields) => fields.iter().map(|field| *field.value()).collect(),
+        ConstantValueKind::Product(fields) => fields.iter().map(|field| field.1).collect(),
         ConstantValueKind::Union { fields, .. } => {
-            fields.iter().map(|field| *field.value()).collect()
+            fields.iter().map(|field| field.1).collect()
         }
         ConstantValueKind::Error
         | ConstantValueKind::Boolean(_)
