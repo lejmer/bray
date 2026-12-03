@@ -229,6 +229,12 @@ impl SemanticVisitor<SymbolIds> for ContractIds<'_> {
         Ok(())
     }
 
+    fn static_selection(&mut self, selection: &bray_symbols::StaticReferenceSelection) -> Result<(), Infallible> {
+        self.statics.push(selection.template().declaration());
+
+        Ok(())
+    }
+
     fn struct_field(&mut self, _id: &bray_symbols::StructFieldSymbolId) -> Result<(), Infallible> {
         Ok(())
     }

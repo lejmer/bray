@@ -85,6 +85,13 @@ impl crate::IdMap<crate::SymbolIds, crate::SymbolIds> for SubstitutionMap<'_> {
         self.store.intern_static_reference(selection)
     }
 
+    fn static_selection(
+        &mut self,
+        selection: &crate::StaticReferenceSelection,
+    ) -> Result<crate::StaticReferenceSelection, Self::Error> {
+        self.store.substitute_static_reference(selection, self.substitution)
+    }
+
     fn struct_field(&mut self, id: &crate::StructFieldSymbolId) -> Result<crate::StructFieldSymbolId, Self::Error> {
         Ok(*id)
     }

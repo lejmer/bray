@@ -393,19 +393,25 @@ pub enum ConstantBinaryOperation {
 }
 
 /// The exact projection applied to an open constant subject.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(instance(Term = I::ConstantTerm, ProductField = I::StructField, UnionField = I::UnionPayloadField))]
+#[semantic(family = Constant)]
 pub enum ConstantProjectionKind<
     Term = ConstantTermId,
     ProductField = StructFieldSymbolId,
     UnionField = UnionPayloadFieldSymbolId,
 > {
     /// A tuple element by stable ordinal.
+    #[semantic(tag = 1)]
     TupleElement(SymbolOrdinal),
     /// An array element selected by a checked constant term.
+    #[semantic(tag = 2)]
     ArrayElement(Term),
     /// An array element by its statically checked storage ordinal.
+    #[semantic(tag = 3)]
     ArrayElementOrdinal(SymbolOrdinal),
     /// A half-open array slice with checked optional bounds.
+    #[semantic(tag = 4)]
     ArraySlice {
         /// Inclusive start. Absence means zero.
         lower: Option<Term>,
@@ -413,10 +419,13 @@ pub enum ConstantProjectionKind<
         upper: Option<Term>,
     },
     /// A named product field.
+    #[semantic(tag = 5)]
     ProductField(ProductField),
     /// A named union payload field.
+    #[semantic(tag = 6)]
     UnionPayloadField(UnionField),
     /// The present value of a nullable subject.
+    #[semantic(tag = 7)]
     NullableValue,
 }
 

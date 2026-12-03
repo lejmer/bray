@@ -211,23 +211,33 @@ impl<Subject, Projection, Type, Callable, Requirement> DependencyEffectOutcomes<
 }
 
 /// The storage transition a callable may perform at an invocation or deferred phase.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(instance(Type = I::Ty))]
+#[semantic(family = Dependency)]
 pub enum DependencyMutationKind<Type = super::TypeId> {
     /// Mutate protected atomic payload without replacing any containing value.
+    #[semantic(tag = 1)]
     Atomic,
     /// Publish an address or references reachable through the named storage.
+    #[semantic(tag = 2)]
     Escape,
     /// Replace contents while retaining the storage's initialized lifetime.
+    #[semantic(tag = 3)]
     Write,
     /// Install a value of the stated type, including its owned graceful-cleanup obligations.
+    #[semantic(tag = 4)]
     Replace(Type),
     /// Install an absent payload while retaining initialized containing storage.
+    #[semantic(tag = 5)]
     Clear,
     /// Dispose a value at this location, whose layout is the stated type.
+    #[semantic(tag = 6)]
     Dispose(Type),
     /// Conditional effects of disposing this type on a region with no corresponding layout claim.
+    #[semantic(tag = 7)]
     Cleanup(Type),
     /// Cleanup at a typed captured route with no definite mutation operand.
+    #[semantic(tag = 8)]
     DisposeCaptured {
         /// Type of the selected cleanup value.
         ty: Type,
@@ -235,10 +245,13 @@ pub enum DependencyMutationKind<Type = super::TypeId> {
         include_inline: bool,
     },
     /// Remove initialized contents without retiring the storage.
+    #[semantic(tag = 9)]
     Consume,
     /// A selected cell update has transferred the complete stored value of this type.
+    #[semantic(tag = 10)]
     Discharge(Type),
     /// End the storage lifetime and revoke dependencies on that lifetime.
+    #[semantic(tag = 11)]
     Retire,
 }
 
@@ -276,7 +289,9 @@ impl<Type> DependencyMutationKind<Type> {
 }
 
 /// A possible mutation expressed over entry values, separately from their reference targets.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(instance(Subject = crate::DependencySubject<I>, Projection = crate::DependencyProjection<I>, Type = I::Ty, Callable = I::CallableInstance, Requirement = I::ImplementationRequirement))]
+#[semantic(family = Dependency, recursive)]
 pub enum DependencyStorageEffect<
     Subject = DependencySubject,
     Projection = DependencyProjection,
@@ -286,23 +301,31 @@ pub enum DependencyStorageEffect<
 > {
     /// The transitions of a trait member whose implementation is selected only by the
     /// caller's types. Selection replaces it with that member's effects through these routes.
+    #[semantic(tag = 1)]
     Invocation(Arc<DependencyEffectInvocation<Subject, Projection, Type, Callable, Requirement>>),
     /// A retirement and the typed discharges that precede it.
+    #[semantic(tag = 2)]
     OrderedRetirement {
         /// Actual captured operand, using the same route as other effects.
         retirement: Box<Self>,
         /// Exact typed cell discharges performed before this retirement.
+        #[semantic(set)]
         discharged: Arc<[Self]>,
     },
     /// Protected atomic payloads may change through unresolved aliases.
+    #[semantic(tag = 3)]
     Atomic,
     /// Mutate externally reachable storage without exposing invocation-local inputs.
+    #[semantic(tag = 4)]
     Ambient,
     /// No finite target set has been established.
+    #[semantic(tag = 5)]
     Unknown,
     /// Addresses reachable through any invocation input may be retained externally.
+    #[semantic(tag = 6)]
     Escape,
     /// A known transition whose affected region has no finite entry-relative description.
+    #[semantic(tag = 7)]
     UnboundedMutation {
         /// Possible transition.
         kind: DependencyMutationKind<Type>,
@@ -312,6 +335,7 @@ pub enum DependencyStorageEffect<
         ambient: bool,
     },
     /// Mutate the value slot named by the formal subject.
+    #[semantic(tag = 8)]
     Direct {
         /// Whether the complete route supplies the evaluated operand as well as its footprint.
         addressed: bool,
@@ -324,6 +348,7 @@ pub enum DependencyStorageEffect<
         kind: DependencyMutationKind<Type>,
     },
     /// Mutate storage reached by the reference value held in an entry slot.
+    #[semantic(tag = 9)]
     Indirect {
         /// Whether the complete route supplies the evaluated operand as well as its footprint.
         addressed: bool,
@@ -343,7 +368,9 @@ pub enum DependencyStorageEffect<
 }
 
 /// A trait member call retained until the caller's types select its implementation.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(instance(Subject = crate::DependencySubject<I>, Projection = crate::DependencyProjection<I>, Type = I::Ty, Callable = I::CallableInstance, Requirement = I::ImplementationRequirement))]
+#[semantic(family = Dependency)]
 pub struct DependencyEffectInvocation<
     Subject = DependencySubject,
     Projection = DependencyProjection,
@@ -357,6 +384,7 @@ pub struct DependencyEffectInvocation<
     pub requirement: Requirement,
     /// Each callee input root with the routes through which entry values reach its referent.
     /// A route is the indirect write that a write through the whole referent would perform.
+    #[semantic(set)]
     pub inputs: Arc<[(Subject, Arc<[DependencyStorageEffect<Subject, Projection, Type, Callable, Requirement>]>)]>,
 }
 
@@ -415,81 +443,6 @@ impl<Subject, Projection, Type, Callable, Requirement> DependencyStorageEffect<S
         assert!(discharged.iter().all(Self::is_addressed_discharge), "a discharge prefix requires exact typed discharges");
 
         Self::OrderedRetirement { retirement: Box::new(self), discharged }
-    }
-
-    /// Translates an effect without changing its captured reads, precision or transition kind.
-    pub fn try_map<C, S, P, T, K, R, E>(
-        &self,
-        context: &mut C,
-        mut subject: impl FnMut(&mut C, &Subject) -> Result<S, E>,
-        mut projections: impl FnMut(&mut C, &[Projection]) -> Result<Arc<[P]>, E>,
-        mut ty: impl FnMut(&mut C, Type) -> Result<T, E>,
-        mut callable: impl FnMut(&mut C, &Callable) -> Result<K, E>,
-        mut requirement: impl FnMut(&mut C, &Requirement) -> Result<R, E>,
-    ) -> Result<DependencyStorageEffect<S, P, T, K, R>, E>
-    where Type: Copy {
-        let (effect, discharged) = self.retirement_parts();
-
-        let mut map = |effect: &Self| effect.try_map_route(context, &mut subject, &mut projections, &mut ty, &mut callable, &mut requirement);
-        let mapped = map(effect)?;
-        let discharged = discharged.iter().map(map).collect::<Result<Vec<_>, E>>()?;
-
-        Ok(mapped.with_retirement_discharges(discharged.into()))
-    }
-
-    fn try_map_route<C, S, P, T, K, R, E>(
-        &self,
-        context: &mut C,
-        subject: &mut impl FnMut(&mut C, &Subject) -> Result<S, E>,
-        projections: &mut impl FnMut(&mut C, &[Projection]) -> Result<Arc<[P]>, E>,
-        ty: &mut impl FnMut(&mut C, Type) -> Result<T, E>,
-        callable: &mut impl FnMut(&mut C, &Callable) -> Result<K, E>,
-        requirement: &mut impl FnMut(&mut C, &Requirement) -> Result<R, E>,
-    ) -> Result<DependencyStorageEffect<S, P, T, K, R>, E>
-    where Type: Copy {
-        use DependencyStorageEffect as Effect;
-
-        Ok(match self {
-            Self::OrderedRetirement { .. } => unreachable!("retirement has only one discharge prefix"),
-            Self::Invocation(invocation) => {
-                let inputs = invocation.inputs.iter().map(|(root, routes)| {
-                    let routes = routes.iter()
-                        .map(|route| route.try_map_route(context, subject, projections, ty, callable, requirement))
-                        .collect::<Result<Arc<[_]>, E>>()?;
-
-                    Ok((subject(context, root)?, routes))
-                }).collect::<Result<Arc<[_]>, E>>()?;
-
-                Effect::Invocation(Arc::new(DependencyEffectInvocation {
-                    callable: callable(context, &invocation.callable)?,
-                    requirement: requirement(context, &invocation.requirement)?,
-                    inputs,
-                }))
-            }
-            Self::Atomic => Effect::Atomic,
-            Self::Ambient => Effect::Ambient,
-            Self::Unknown => Effect::Unknown,
-            Self::Escape => Effect::Escape,
-            Self::UnboundedMutation { kind, access_type, ambient } => Effect::UnboundedMutation {
-                kind: kind.try_map_type(|value| ty(context, value))?,
-                access_type: access_type.map(|value| ty(context, value)).transpose()?,
-                ambient: *ambient,
-            },
-            Self::Direct { subject: root, addressed, kind, access_type } => Effect::Direct {
-                subject: subject(context, root)?,
-                addressed: *addressed,
-                kind: kind.try_map_type(|value| ty(context, value))?,
-                access_type: access_type.map(|value| ty(context, value)).transpose()?,
-            },
-            Self::Indirect { reference, addressed, reads, projections: path, kind, access_type } => Effect::Indirect {
-                reference: subject(context, reference)?,
-                addressed: *addressed,
-                reads: Arc::clone(reads),
-                projections: projections(context, path)?,
-                kind: kind.try_map_type(|value| ty(context, value))?,
-                access_type: access_type.map(|value| ty(context, value)).transpose()?,
-            },
-        })
     }
 
     /// Keeps this route as a footprint after losing the actual operand.
@@ -586,22 +539,6 @@ impl<Subject, Projection, Type, Callable, Requirement> DependencyStorageEffect<S
         })
     }
 
-    /// Types required to retain and interpret this effect across semantic boundaries.
-    pub fn referenced_types(&self) -> impl Iterator<Item = &Type> {
-        self.routes().flat_map(|effect| match effect {
-            Self::Direct { access_type, kind, .. }
-            | Self::Indirect { access_type, kind, .. }
-            | Self::UnboundedMutation { access_type, kind, .. } => [
-                access_type.as_ref(),
-                match kind {
-                    DependencyMutationKind::Replace(ty) | DependencyMutationKind::Discharge(ty) => Some(ty),
-                    other => other.cleanup_type(),
-                },
-            ],
-            _ => [None, None],
-        }.into_iter().flatten())
-    }
-
     /// Conservative effects when the callable can have an unknown captured environment.
     pub const fn opaque_call() -> [Self; 2] {
         [Self::Unknown, Self::Escape]
@@ -633,26 +570,6 @@ impl<Type> DependencyMutationKind<Type> {
     /// Whether contents change without ending the containing storage lifetime.
     pub const fn is_write(&self) -> bool {
         matches!(self, Self::Write | Self::Replace(_) | Self::Clear)
-    }
-
-    /// Translates the payload type while preserving the storage transition.
-    pub fn try_map_type<Other, Error>(
-        self,
-        map: impl FnOnce(Type) -> Result<Other, Error>,
-    ) -> Result<DependencyMutationKind<Other>, Error> {
-        Ok(match self {
-            Self::Atomic => DependencyMutationKind::Atomic,
-            Self::Escape => DependencyMutationKind::Escape,
-            Self::Write => DependencyMutationKind::Write,
-            Self::Clear => DependencyMutationKind::Clear,
-            Self::Replace(ty) => DependencyMutationKind::Replace(map(ty)?),
-            Self::Dispose(ty) => DependencyMutationKind::Dispose(map(ty)?),
-            Self::Cleanup(ty) => DependencyMutationKind::Cleanup(map(ty)?),
-            Self::DisposeCaptured { ty, include_inline } => DependencyMutationKind::DisposeCaptured { ty: map(ty)?, include_inline },
-            Self::Consume => DependencyMutationKind::Consume,
-            Self::Discharge(ty) => DependencyMutationKind::Discharge(map(ty)?),
-            Self::Retire => DependencyMutationKind::Retire,
-        })
     }
 }
 

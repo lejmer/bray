@@ -3,35 +3,51 @@ use std::sync::Arc;
 use super::{ConstantTermId, DependencyProjection};
 
 /// A value operation whose operands are evaluated snapshots, not possible regions.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(instance(Projection = crate::DependencyProjection<I>))]
+#[semantic(family = Dependency)]
 pub enum CapturedValueOperation<Projection = DependencyProjection> {
     /// Select current data from an already captured value.
+    #[semantic(tag = 1)]
     Select(Projection),
     /// An initialized prefix owned through the checked descriptor field.
+    #[semantic(tag = 2)]
     OwningStorage(Projection),
     /// Read current contents through an admitted reference at the execution boundary.
+    #[semantic(tag = 3)]
     Read,
     /// A captured reference descriptor and its current reached observation.
+    #[semantic(tag = 4)]
     Reference,
     /// Current data belonging to an actual owned value identity.
+    #[semantic(tag = 5)]
     Owned,
     /// Copied data observed independently of ownership of its source.
+    #[semantic(tag = 6)]
     Scalar,
     /// Retain ordinary inline data while reached and protected observations remain independent.
+    #[semantic(tag = 7)]
     Inline,
     /// An explicitly present nullable containing the same captured payload value.
+    #[semantic(tag = 8)]
     Present,
     /// Ordinary checked scalar addition.
+    #[semantic(tag = 9)]
     Add,
     /// Ordinary checked scalar subtraction.
+    #[semantic(tag = 10)]
     Subtract,
     /// An initialized prefix containing no values or cleanup duties.
+    #[semantic(tag = 11)]
     EmptyPrefix,
     /// Transfer one complete value into the end of an initialized prefix.
+    #[semantic(tag = 12)]
     Append,
     /// Transfer the last initialized value out of a nonempty prefix.
+    #[semantic(tag = 13)]
     Last,
     /// Retain the prefix after its last value has been transferred out.
+    #[semantic(tag = 14)]
     Remainder,
 }
 
@@ -47,7 +63,9 @@ impl<Projection> CapturedValueOperation<Projection> {
 }
 
 /// The checked dispatch selection held by a deferred invocation, independent of its evaluated arguments.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(instance(Callable = I::CallableInstance, Type = I::Ty, Requirement = I::ImplementationRequirement, Witness = I::ImplementationInstance))]
+#[semantic(family = Dependency)]
 pub struct CapturedCallable<Callable = crate::CallableInstanceId, Type = crate::TypeId,
     Requirement = crate::ImplementationRequirementKey, Witness = crate::ImplementationInstanceId> {
     /// Selected declaration and generic substitution.
@@ -66,16 +84,22 @@ pub struct CapturedCallable<Callable = crate::CallableInstanceId, Type = crate::
 
 /// An immutable portable expression for a whole value and its owning children.
 /// Input nodes name actual entry values. They never denote may-dependency bounds.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(instance(Input = I::ConstantTerm, Projection = crate::DependencyProjection<I>, Static = I::StaticSelection, Callee = crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, Variant = I::UnionVariant))]
+#[semantic(family = Dependency, recursive)]
 pub enum CapturedValueTemplate<Input = ConstantTermId, Projection = DependencyProjection, Static = crate::StaticReferenceSelection,
     Callee = CapturedCallable, Variant = crate::UnionVariantSymbolId> {
     /// The actual value bound to a receiver-first formal term.
+    #[semantic(tag = 1)]
     Input(Input),
     /// Ordinary scalar data, with no ownership or cleanup duty from its inputs.
+    #[semantic(tag = 2)]
     Data(Input),
     /// The exact selected static instance, including its substitution, witnesses and target.
+    #[semantic(tag = 3)]
     Static(Static),
     /// Feasible lazy invocations, each retaining its own guard and actual environment.
+    #[semantic(tag = 4)]
     Deferred {
         /// Complete selected environments. Callees do not supply runtime allocation identity.
         alternatives: Arc<[CapturedDeferredInvocation<Input, Projection, Static, Callee, Variant>]>,
@@ -84,22 +108,29 @@ pub enum CapturedValueTemplate<Input = ConstantTermId, Projection = DependencyPr
     },
     /// An independently produced value with no asserted relation to an input.
     /// Unknown contents do not mean an empty initialized prefix.
+    #[semantic(tag = 5)]
     Unknown,
     /// Evaluated whole-value storage operation.
+    #[semantic(tag = 6)]
     Operation(CapturedValueOperation<Projection>, Arc<[Self]>),
     /// A constructed union carries its actual discriminant with its payload.
+    #[semantic(tag = 7)]
     Tagged(Variant, Arc<Self>),
     /// Replace actual children while retaining the rest of the captured base.
+    #[semantic(tag = 8)]
     Aggregate {
         /// The evaluated base value, or explicit unknown for a fresh aggregate.
         base: Arc<Self>,
-        /// Actual replacement children.
+        /// Actual replacement children, one per distinct projection.
+        #[semantic(set)]
         fields: Arc<[(Projection, Self)]>,
     },
 }
 
 /// One guarded latent invocation over the complete values captured at formation.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(instance(Input = I::ConstantTerm, Projection = crate::DependencyProjection<I>, Static = I::StaticSelection, Callee = crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, Variant = I::UnionVariant))]
+#[semantic(family = Dependency)]
 pub struct CapturedDeferredInvocation<Input = ConstantTermId, Projection = DependencyProjection, Static = crate::StaticReferenceSelection,
     Callee = CapturedCallable, Variant = crate::UnionVariantSymbolId> {
     /// Ordinary selection facts in the containing value's entry scope.
@@ -154,30 +185,12 @@ impl<Input, Projection, Static, Callee, Variant> CapturedValueTemplate<Input, Pr
         self.nodes().filter_map(|node| match node { Self::Input(input) => Some(input), _ => None })
     }
 
-    /// Visits all term references, retaining the distinction between values and scalar data.
-    pub fn terms(&self) -> impl Iterator<Item = &Input> {
-        self.nodes().flat_map(|node| {
-            let (term, alternatives) = match node {
-                Self::Input(input) | Self::Data(input) => (Some(input), &[][..]),
-                Self::Deferred { alternatives, .. } => (None, alternatives.as_ref()),
-                _ => (None, &[][..]),
-            };
-
-            term.into_iter().chain(alternatives.iter().filter_map(|alternative| alternative.guard.as_ref()))
-        })
-    }
-
     /// Visits selected deferred callables independently from the captured argument terms.
     pub fn callees(&self) -> impl Iterator<Item = &Callee> {
         self.nodes().flat_map(|node| match node {
             Self::Deferred { alternatives, .. } => alternatives.as_ref(),
             _ => &[],
         }).filter_map(|alternative| alternative.call.as_deref())
-    }
-
-    /// Visits exact selected static roots without reducing them to declaration regions.
-    pub fn static_roots(&self) -> impl Iterator<Item = &Static> {
-        self.nodes().filter_map(|node| match node { Self::Static(root) => Some(root), _ => None })
     }
 
     /// Visits the actual union discriminants carried by this value expression.
@@ -236,12 +249,15 @@ impl<Input, Projection, Static, Callee, Variant> CapturedValueTemplate<Input, Pr
 }
 
 /// The transfer that ends a callable without publishing its normal result.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
 #[repr(u8)]
+#[semantic(family = Dependency)]
 pub enum DependencyFailureKind {
     /// Propagation of a panic report.
+    #[semantic(tag = 1)]
     Panic = 1,
     /// Completion of current-run cancellation.
+    #[semantic(tag = 2)]
     Cancellation = 2,
 }
 
@@ -259,7 +275,9 @@ impl DependencyFailureKind {
 }
 
 /// Performed effects and the report produced together on one abnormal exit.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(instance(Guard = I::ConstantTerm, Report = std::sync::Arc<[crate::DependencyRequirement<I>]>, Effect = crate::DependencyStorageEffect<crate::DependencySubject<I>, crate::DependencyProjection<I>, I::Ty, I::CallableInstance, I::ImplementationRequirement>, Write = (crate::DependencySubject<I>, crate::CapturedValueTemplate<I::ConstantTerm, crate::DependencyProjection<I>, I::StaticSelection, crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, I::UnionVariant>), Subject = crate::DependencySubject<I>, Projection = crate::DependencyProjection<I>))]
+#[semantic(family = Dependency)]
 pub struct CapturedFailureOutcome<Guard = ConstantTermId, Report = Arc<[super::DependencyRequirement]>,
     Effect = super::DependencyStorageEffect, Write = (super::DependencySubject, CapturedValueTemplate),
     Subject = super::DependencySubject, Projection = super::DependencyProjection> {
@@ -268,22 +286,40 @@ pub struct CapturedFailureOutcome<Guard = ConstantTermId, Report = Arc<[super::D
     /// Entry condition for this exit, independent of any normal result.
     pub guard: Option<Guard>,
     /// Performed effect bound. Absence uses the callable's conservative envelope.
+    #[semantic(set)]
     pub effects: Option<Arc<[Effect]>>,
     /// Exact typed cell updates established on this exit.
+    #[semantic(set)]
     pub cell_changes: Option<Arc<[Effect]>>,
     /// Values installed in caller storage before this failure. No normal result is published.
+    #[semantic(set)]
     pub writes: Arc<[Write]>,
     /// Reference descriptors installed by the same abnormal writes.
+    #[semantic(set)]
     pub references: Arc<[super::DependencyBorrowRelation<Subject, Projection>]>,
     /// Remaining physical dependencies installed by the same abnormal writes.
+    #[semantic(set)]
     pub stored_values: Arc<[super::DependencyStoredValue<Subject>]>,
     /// Report dependencies. An empty present list describes an independent report.
+    #[semantic(set)]
     pub report: Option<Report>,
 }
 
 impl<Guard, Report, Effect, Write, Subject, Projection>
     CapturedFailureOutcome<Guard, Report, Effect, Write, Subject, Projection>
 {
+    /// Restores the canonical storage summary after a mapping that can merge distinct values.
+    pub fn canonical(self) -> Self
+    where
+        Subject: Clone + Ord,
+        Projection: Clone + Ord,
+    {
+        let references = self.references.iter().cloned().collect::<Vec<_>>();
+        let stored_values = self.stored_values.iter().cloned().collect::<Vec<_>>();
+
+        self.with_storage(references, stored_values)
+    }
+
     /// An opaque outcome conservatively covers any abnormal exit.
     pub fn covers(&self, kind: DependencyFailureKind) -> bool {
         self.kind.is_none_or(|actual| actual == kind)
@@ -364,59 +400,57 @@ impl CapturedFailureOutcome {
 }
 
 /// The dependencies of a report held in the produced value at a normal exit.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(instance(Subject = crate::DependencySubject<I>, Report = crate::DependencyRequirement<I>))]
+#[semantic(family = Dependency)]
 pub struct CapturedReportPayload<Subject = super::DependencySubject, Report = super::DependencyRequirement> {
     /// Checked storage path of the report in the produced value.
     pub destination: Subject,
     /// Portable requirements retained by that payload.
+    #[semantic(set)]
     pub requirements: Arc<[Report]>,
     /// Every possible dependency of this payload is represented.
     pub complete: bool,
 }
 
-impl<Subject, Report> CapturedReportPayload<Subject, Report> {
-    /// Remaps the produced storage path and its portable requirements together.
-    pub fn try_map<Context, OtherSubject, OtherReport, E>(
-        &self,
-        context: &mut Context,
-        destination: impl FnOnce(&mut Context, &Subject) -> Result<OtherSubject, E>,
-        requirements: impl FnOnce(&mut Context, &[Report]) -> Result<Arc<[OtherReport]>, E>,
-    ) -> Result<CapturedReportPayload<OtherSubject, OtherReport>, E> {
-        Ok(CapturedReportPayload {
-            destination: destination(context, &self.destination)?,
-            requirements: requirements(context, &self.requirements)?,
-            complete: self.complete,
-        })
-    }
-}
-
 /// Values produced together on one feasible normal exit.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(instance(Subject = crate::DependencySubject<I>, Input = I::ConstantTerm, Projection = crate::DependencyProjection<I>, Static = I::StaticSelection, Guard = I::ConstantTerm, OwnedProjection = crate::ConstantProjectionKind<I::ConstantTerm, I::StructField, I::UnionPayloadField>, Callee = crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, Variant = I::UnionVariant, Report = crate::DependencyRequirement<I>, Effect = crate::DependencyStorageEffect<crate::DependencySubject<I>, crate::DependencyProjection<I>, I::Ty, I::CallableInstance, I::ImplementationRequirement>, WitnessSubject = crate::DependencySubject<I>))]
+#[semantic(family = Dependency)]
 pub struct CapturedValueOutcome<Subject = super::DependencySubject, Input = ConstantTermId, Projection = DependencyProjection,
     Static = crate::StaticReferenceSelection, Guard = Input, OwnedProjection = super::ConstantProjectionKind, Callee = CapturedCallable, Variant = crate::UnionVariantSymbolId,
     Report = super::DependencyRequirement, Effect = super::DependencyStorageEffect, WitnessSubject = super::DependencySubject> {
     /// The report produced on this exit, including any storage dependencies it carries.
+    #[semantic(set)]
     pub report: Option<Arc<[Report]>>,
     /// Explicit report payloads held in this exit's produced values.
+    #[semantic(set)]
     pub report_payloads: Arc<[CapturedReportPayload<Subject, Report>]>,
     /// Possible transitions on paths reaching this exit.
+    #[semantic(set)]
     pub effects: Arc<[Effect]>,
     /// Exact typed cell updates established on this exit.
+    #[semantic(set)]
     pub cell_changes: Option<Arc<[Effect]>>,
     /// Checked guarantees and the returned owners supporting them on this exit.
+    #[semantic(set)]
     pub carriers: Arc<[super::DependencyWitnessCarrier<Projection, Guard, WitnessSubject>]>,
     /// Transfers of existing input ownership on this exit, sharing its guard and result.
     pub ownership: super::DependencyOwnedResult<OwnedProjection, Guard>,
     /// Reference descriptors and their actual origins on this exit.
+    #[semantic(set)]
     pub references: Arc<[super::DependencyBorrowRelation<Subject, Projection>]>,
     /// Remaining storage dependencies and their completeness on this exit.
+    #[semantic(set)]
     pub stored_values: Arc<[super::DependencyStoredValue<Subject>]>,
     /// Payload subtrees known to be inactive on this exit.
+    #[semantic(set)]
     pub inactive_payloads: Arc<[Subject]>,
     /// Ordinary entry or result-shape condition. An absent guard is feasible unconditionally.
     pub guard: Option<Guard>,
     /// Writes established on this exit. An unknown value still establishes a write.
     /// An omitted destination supplies no write guarantee.
+    #[semantic(set)]
     pub bindings: Arc<[(Subject, CapturedValueTemplate<Input, Projection, Static, Callee, Variant>)]>,
 }
 
@@ -565,6 +599,20 @@ where Subject: Ord, Input: Eq, Projection: Eq, Static: Eq {
 impl<Subject: Ord + Clone, Input: Ord + Clone, Projection: Ord + Clone, Static: Ord + Clone, Guard: Ord + Copy, OwnedProjection: Ord + Clone, Callee: Ord + Clone, Variant: Ord + Clone, Report: Ord + Clone, Effect: Ord + Clone, WitnessSubject: Ord + Clone>
     CapturedValueOutcome<Subject, Input, Projection, Static, Guard, OwnedProjection, Callee, Variant, Report, Effect, WitnessSubject>
 {
+    /// Restores the canonical form after a mapping that can merge distinct values, such as a
+    /// substitution.
+    pub fn canonical(self) -> Self {
+        Self::new(self.guard, self.bindings.iter().cloned())
+            .with_report(self.report)
+            .with_report_payloads(self.report_payloads.iter().cloned())
+            .with_effects(self.effects.iter().cloned())
+            .with_cell_changes(self.cell_changes)
+            .with_carriers(self.carriers.iter().cloned())
+            .with_ownership(self.ownership.canonical())
+            .with_storage(self.references.iter().cloned(), self.stored_values.iter().cloned())
+            .with_inactive_payloads(self.inactive_payloads.iter().cloned())
+    }
+
     /// Guarantees every listed exit establishes on the same owner.
     pub fn common_carriers(rows: &[Self]) -> Arc<[super::DependencyWitnessCarrier<Projection, Guard, WitnessSubject>]> {
         super::DependencyWitnessCarrier::common(rows.iter().map(|row| &row.carriers))

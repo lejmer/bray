@@ -1,4 +1,4 @@
-use bray_symbols::{DependencyProjection, DependencySubject, IdMap, SemanticValue};
+use bray_symbols::{IdMap, SemanticValue};
 use std::sync::Arc;
 
 use super::mapping::RecordMaps;
@@ -305,227 +305,20 @@ fn remap_support_entity(
     })
 }
 
-fn remap_dependency_storage(
-    borrows: &[bray_symbols::DependencyBorrowRelation<DependencySubject<crate::InterfaceIds>, DependencyProjection<crate::InterfaceIds>>],
-    stored_values: &[bray_symbols::DependencyStoredValue<DependencySubject<crate::InterfaceIds>>],
-    maps: &RecordMaps,
-) -> Result<(
-    Vec<bray_symbols::DependencyBorrowRelation<DependencySubject<crate::InterfaceIds>, DependencyProjection<crate::InterfaceIds>>>,
-    Vec<bray_symbols::DependencyStoredValue<DependencySubject<crate::InterfaceIds>>>,
-), InterfaceValidationError> {
-    let stored_values = stored_values.iter().map(|stored| {
-        let mut subject = stored.destination().subject().clone();
-
-        remap_value(&mut subject, maps)?;
-
-        let destination = bray_symbols::DependencyStoredValuePath::new(subject, stored.destination().dereferences());
-
-        let sources = stored.sources().iter().map(|source| {
-            let mut subject = source.subject().clone();
-
-            remap_value(&mut subject, maps)?;
-
-            Ok(bray_symbols::DependencyStoredValuePath::new(subject, source.dereferences()))
-        }).collect::<Result<Vec<_>, InterfaceValidationError>>()?;
-
-        Ok(bray_symbols::DependencyStoredValue::new(destination, sources, stored.is_complete()))
-    }).collect::<Result<Vec<_>, InterfaceValidationError>>()?;
-
-    let borrows = borrows
-        .iter()
-        .map(|relation| {
-            // The selected record owns remapped paths independently of the decoded table.
-            let mut entry = relation.source_subject().cloned();
-            let mut exit = relation.exit().clone();
-
-            if let Some(entry) = &mut entry {
-                remap_value(entry, maps)?;
-            }
-
-            remap_value(&mut exit, maps)?;
-
-            let mut projections = relation.target_projections().to_vec();
-
-            remap_each(&mut projections, maps)?;
-
-            Ok(
-                relation.remap(entry, exit, projections),
-            )
-        })
-        .collect::<Result<Vec<_>, InterfaceValidationError>>()?;
-
-    Ok((borrows, stored_values))
-}
-
 fn remap_dependency_contract(
     mut contract: crate::InterfaceDependencyContract,
     maps: &RecordMaps,
 ) -> Result<crate::InterfaceDependencyContract, InterfaceValidationError> {
-    for requirements in std::iter::once(&mut contract.requirements)
-        .chain(std::iter::once(&mut contract.synchronous_cleanup))
-    {
-        remap_set(requirements, maps)?;
+    remap_set(&mut contract.requirements, maps)?;
+    remap_set(&mut contract.synchronous_cleanup, maps)?;
+    remap_set(&mut contract.captured_values, maps)?;
+    remap_set(&mut contract.effects, maps)?;
+
+    if let Some(rows) = &mut contract.failure_outcomes {
+        remap_set(rows, maps)?;
     }
 
-    let remap_effect = |effect: &crate::InterfaceStorageEffect| effect.try_map(
-        &mut (),
-        |_, subject| {
-            // The selected artifact owns its remapped subject.
-            let mut subject = subject.clone();
-
-            remap_value(&mut subject, maps)?;
-
-            Ok(subject)
-        },
-        |_, projections| {
-            let mut projections = projections.to_vec();
-
-            remap_each(&mut projections, maps)?;
-
-            Ok(projections.into())
-        },
-        |_, ty| maps.type_id(ty),
-        |_, callable| maps.callable_instance_id(*callable),
-        |_, (subject, application)| Ok((maps.type_id(*subject)?, maps.trait_application_id(*application)?)),
-    );
-
-    let remap_binding = |(destination, value): &crate::InterfaceCapturedBinding| {
-        let mut destination = destination.clone();
-
-        remap_value(&mut destination, maps)?;
-
-        Ok((destination, value.try_map(&mut |input| maps.constant_term_id(*input), &mut |projection| {
-                let mut projection = projection.clone();
-
-                remap_value(&mut projection, maps)?;
-
-                Ok::<_, InterfaceValidationError>(projection)
-            }, &mut |root| {
-                let mut maps = maps;
-
-                maps.static_reference(root)
-            }, &mut |call| Ok(crate::InterfaceCapturedCallable {
-                instance: maps.callable_instance_id(call.instance)?, signature: maps.type_id(call.signature)?,
-                receiver: call.receiver.map(|ty| maps.type_id(ty)).transpose()?,
-                requirement: call.requirement.map(|(ty, app)| Ok((maps.type_id(ty)?, maps.trait_application_id(app)?))).transpose()?,
-                dispatch: call.dispatch.map(|w| maps.implementation_instance_id(w)).transpose()?,
-                witnesses: call.witnesses.iter().map(|w| maps.implementation_instance_id(*w)).collect::<Result<_, _>>()?,
-            }), &mut |variant| Ok(variant.clone()))?))
-    };
-
-    if let Some(rows) = &contract.failure_outcomes {
-        let rows = rows.iter().cloned().map(|mut row| {
-            row.guard = row.guard.map(|term| maps.constant_term_id(term)).transpose()?;
-
-            row.effects = row.effects.as_deref().map(|effects| effects.iter().map(&remap_effect)
-                .collect::<Result<Vec<_>, _>>().map(bray_base::sorted_unique_shared_slice)).transpose()?;
-
-            row.cell_changes = row.cell_changes.as_deref().map(|cells| cells.iter().map(&remap_effect)
-                .collect::<Result<Vec<_>, _>>().map(bray_base::sorted_unique_shared_slice)).transpose()?;
-
-            let (references, stored_values) = remap_dependency_storage(&row.references, &row.stored_values, maps)?;
-
-            row.references = references.into();
-            row.stored_values = stored_values.into();
-
-            row.writes = bray_base::sorted_unique_shared_slice(row.writes.iter().map(&remap_binding)
-                .collect::<Result<Vec<_>, _>>()?);
-
-            if let Some(report) = &mut row.report {
-                remap_set(report, maps)?;
-            }
-
-            Ok(row)
-        }).collect::<Result<Vec<_>, InterfaceValidationError>>()?;
-
-        contract.failure_outcomes = Some(bray_base::sorted_unique_shared_slice(rows));
-    }
-
-    contract.captured_values = contract.captured_values.iter().map(|outcome| {
-        let guard = outcome.guard.map(|term| maps.constant_term_id(term)).transpose()?;
-        let mut report = outcome.report.clone();
-
-        if let Some(requirements) = &mut report {
-            remap_set(requirements, maps)?;
-        }
-
-        let report_payloads = outcome.report_payloads.iter().cloned().map(|mut payload| {
-            remap_value(&mut payload.destination, maps)?;
-            remap_set(&mut payload.requirements, maps)?;
-
-            Ok(payload)
-        }).collect::<Result<Vec<_>, InterfaceValidationError>>()?;
-
-        let bindings = outcome.bindings.iter().map(&remap_binding).collect::<Result<Vec<_>, _>>()?;
-
-        let owned_result = outcome.ownership.try_map(
-        &mut |transfer| {
-            Ok::<_, InterfaceValidationError>(bray_symbols::DependencyOwnedResult::Transfer(
-                bray_symbols::DependencyOwnedTransfer::new(
-                    maps.constant_term_id(transfer.input())?,
-                    transfer.output().iter().cloned(),
-                )
-                .with_preservation(transfer.preservation().clone())
-                .with_condition(
-                    transfer
-                        .condition()
-                        .map(|condition| maps.constant_term_id(condition))
-                        .transpose()?,
-                ),
-            ))
-        },
-        &mut |condition| maps.constant_term_id(*condition).map(Some),
-    )?;
-
-    let carriers = outcome.carriers
-        .iter()
-        .map(|carrier| {
-            // Selected records own their remapped paths independently of the decoded table.
-            let mut path = carrier.path().to_vec();
-
-            remap_each(&mut path, maps)?;
-
-            let support = carrier.support().map(|support| support.try_map(
-                &mut (),
-                |_, owner| {
-                    // A selected artifact owns its remapped support routes.
-                    let mut owner = owner.clone();
-
-                    remap_value(&mut owner, maps)?;
-
-                    Ok(owner)
-                },
-                |_, address| maps.constant_term_id(*address),
-            )).transpose()?;
-
-            Ok(carrier.remap(maps.constant_term_id(carrier.guarantee())?, path).with_support(support))
-        })
-        .collect::<Result<Vec<_>, InterfaceValidationError>>()?;
-
-        let (references, stored_values) = remap_dependency_storage(&outcome.references, &outcome.stored_values, maps)?;
-
-        let mut inactive_payloads = outcome.inactive_payloads.to_vec();
-
-        for payload in &mut inactive_payloads {
-            remap_value(payload, maps)?;
-        }
-
-        let effects = outcome.effects.iter().map(remap_effect).collect::<Result<Vec<_>, _>>()?;
-
-        let cell_changes = outcome.cell_changes.as_deref().map(|cells| cells.iter().map(&remap_effect)
-            .collect::<Result<Vec<_>, _>>().map(bray_base::sorted_unique_shared_slice)).transpose()?;
-
-        Ok(bray_symbols::CapturedValueOutcome::new(guard, bindings).with_effects(effects).with_cell_changes(cell_changes).with_carriers(carriers).with_report(report)
-            .with_report_payloads(report_payloads)
-            .with_ownership(owned_result).with_storage(references, stored_values)
-            .with_inactive_payloads(inactive_payloads))
-    }).collect::<Result<_, InterfaceValidationError>>()?;
-
-    contract.effects = bray_base::sorted_unique_shared_slice(
-        contract.effects.iter().map(remap_effect).collect::<Result<Vec<_>, _>>()?);
-
-    Ok(contract
-)
+    Ok(contract)
 }
 
 fn remap_callable_contract(
@@ -838,16 +631,6 @@ fn remap_constant_term(
     Ok(())
 }
 
-/// Renumbers one selected semantic value in place.
-fn remap_value<T: SemanticValue<InterfaceIds, Mapped<InterfaceIds> = T>>(
-    value: &mut T,
-    mut maps: &RecordMaps,
-) -> Result<(), InterfaceValidationError> {
-    *value = value.map_ids(&mut maps)?;
-
-    Ok(())
-}
-
 /// Renumbers a selected set and restores its order in the selected graph.
 fn remap_set<T: SemanticValue<InterfaceIds, Mapped<InterfaceIds> = T>>(
     values: &mut Arc<[T]>,
@@ -856,13 +639,6 @@ fn remap_set<T: SemanticValue<InterfaceIds, Mapped<InterfaceIds> = T>>(
     *values = maps.set(values)?;
 
     Ok(())
-}
-
-fn remap_each<T: SemanticValue<InterfaceIds, Mapped<InterfaceIds> = T>>(
-    values: &mut [T],
-    maps: &RecordMaps,
-) -> Result<(), InterfaceValidationError> {
-    values.iter_mut().try_for_each(|value| remap_value(value, maps))
 }
 
 fn remap_type_ids(

@@ -4,6 +4,7 @@ use std::sync::Arc;
 use bray_base::sorted_unique_shared_slice;
 
 use super::{ConstantTermId, DependencyProjection, DependencySubject};
+use crate::{IdMap, SemanticDecoder, SemanticIds, SemanticValue, SemanticVisitor};
 
 /// The complete external support of a witness on one established outcome.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -61,8 +62,65 @@ impl<Subject: Ord, Condition: Ord> DependencyWitnessSupport<Subject, Condition> 
     }
 }
 
+/// One address observation of a semantic witness support and the owners it requires.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(family = Dependency)]
+struct SupportAddress<I: SemanticIds> {
+    condition: I::ConstantTerm,
+    #[semantic(set)]
+    owners: Arc<[DependencySubject<I>]>,
+}
+
+type SemanticSupport<I> = DependencyWitnessSupport<DependencySubject<I>, <I as SemanticIds>::ConstantTerm>;
+
+impl<I: SemanticIds> SemanticValue<I> for SemanticSupport<I> {
+    const FAMILY: Option<crate::SemanticFamily> = Some(crate::SemanticFamily::Dependency);
+
+    type Mapped<J: SemanticIds> = SemanticSupport<J>;
+
+    fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(&self, map: &mut M) -> Result<Self::Mapped<J>, M::Error> {
+        let owners = self.owners.iter().map(|owner| owner.map_ids(map)).collect::<Result<Vec<_>, _>>()?;
+        let mut addresses = Vec::with_capacity(self.addresses.len());
+
+        for (condition, owners) in &self.addresses {
+            let condition = map.constant_term(condition)?;
+
+            addresses.push((condition, owners.iter().map(|owner| owner.map_ids(map)).collect::<Result<_, _>>()?));
+        }
+
+        Ok(DependencyWitnessSupport::new(owners, addresses))
+    }
+
+    fn visit<V: SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error> {
+        visitor.set(&self.owners.iter().cloned().collect::<Vec<_>>())?;
+
+        visitor.set(&self.addresses.iter().map(|(condition, owners)| SupportAddress {
+            condition: condition.clone(),
+            owners: owners.iter().cloned().collect(),
+        }).collect::<Vec<_>>())
+    }
+
+    /// Accepts only the canonical form: ordered owners and one entry per address.
+    fn decode<D: SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error> {
+        let owners = decoder.sequence(|decoder| decoder.value::<DependencySubject<I>>())?;
+        let addresses = decoder.sequence(|decoder| decoder.value::<SupportAddress<I>>())?;
+
+        let canonical = owners.windows(2).all(|pair| pair[0] < pair[1])
+            && addresses.windows(2).all(|pair| pair[0].condition < pair[1].condition)
+            && addresses.iter().all(|address| address.owners.windows(2).all(|pair| pair[0] < pair[1]));
+
+        if !canonical {
+            return Err(decoder.invalid());
+        }
+
+        Ok(Self::new(owners, addresses.into_iter().map(|address| (address.condition, address.owners.iter().cloned().collect()))))
+    }
+}
+
 /// A checked trusted condition carried by a complete returned owner.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
+#[semantic(instance(Projection = crate::DependencyProjection<I>, Condition = I::ConstantTerm, Subject = crate::DependencySubject<I>))]
+#[semantic(family = Dependency)]
 pub struct DependencyWitnessCarrier<Projection = DependencyProjection, Condition = ConstantTermId, Subject = DependencySubject> {
     guarantee: Condition,
     path: Arc<[Projection]>,

@@ -1,7 +1,17 @@
-use proc_macro2::{Span, TokenStream};
+use proc_macro2::{Group, Span, TokenStream, TokenTree};
 use quote::{format_ident, quote};
 use syn::spanned::Spanned;
 use syn::{Data, DeriveInput, Fields, GenericArgument, GenericParam, Ident, PathArguments, Type};
+
+/// The generic arguments of a type's semantic instantiation, by parameter name.
+type Instance = Vec<(Ident, TokenStream)>;
+
+/// The owning pointer around a nested value.
+#[derive(Clone, Copy)]
+enum Pointer {
+    Arc,
+    Box,
+}
 
 /// How the traversal reaches the IDs inside one field.
 enum Shape {
@@ -9,6 +19,8 @@ enum Shape {
     Id(Ident),
     Option(Box<Shape>),
     Tuple(Vec<Shape>),
+    /// A shared or boxed value.
+    Shared(Box<Shape>, Pointer),
     /// An ordered slice.
     Sequence(Box<Shape>),
     /// A sorted deduplicated slice of semantic values.
@@ -17,12 +29,33 @@ enum Shape {
     Value,
 }
 
+impl Shape {
+    /// Whether a set marker already applies inside this shape, so the outer slice stays ordered.
+    fn holds_set(&self) -> bool {
+        match self {
+            Self::Set => true,
+            Self::Option(inner) | Self::Shared(inner, _) | Self::Sequence(inner) => inner.holds_set(),
+            Self::Tuple(elements) => elements.iter().any(Self::holds_set),
+            Self::Id(_) | Self::Value => false,
+        }
+    }
+}
+
 pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
     let name = &input.ident;
-    let ids = id_space(input)?;
+    let TypeOptions { instance, family, recursive, check } = type_options(input)?;
+
+    let ids = match &instance {
+        Some(_) => Some(Ident::new("I", Span::call_site())),
+        None => id_space(input)?,
+    };
+
     let space = ids.clone().unwrap_or_else(|| Ident::new("I", Span::call_site()));
 
-    let (family, recursive) = type_options(input)?;
+    let target_type = match &instance {
+        Some(_) => quote!(#name),
+        None => quote!(#name::<J>),
+    };
 
     let mut fresh = 0;
 
@@ -43,8 +76,8 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
                 tags.push(tag);
 
                 let variant_name = &variant.ident;
-                let target = quote!(#name::<J>::#variant_name);
-                let fields = fields(&variant.fields, ids.as_ref())?;
+                let target = quote!(#target_type::#variant_name);
+                let fields = fields(&variant.fields, ids.as_ref(), instance.as_ref())?;
                 let pattern = pattern(&variant.fields, quote!(Self::#variant_name));
 
                 let mapped = construct(&variant.fields, &target, fields.iter().map(|(binding, shape)| {
@@ -65,17 +98,17 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
             (
                 quote!(::core::result::Result::Ok(match self { #(#map)* })),
                 quote!(match self { #(#visit)* }),
-                quote!(::core::result::Result::Ok(match decoder.variant()? {
+                quote!(match decoder.variant()? {
                     #(#decode)*
                     tag => return ::core::result::Result::Err(decoder.unknown_variant(tag)),
-                })),
+                }),
             )
         }
         Data::Struct(data) => {
-            let fields = fields(&data.fields, ids.as_ref())?;
+            let fields = fields(&data.fields, ids.as_ref(), instance.as_ref())?;
             let pattern = pattern(&data.fields, quote!(Self));
 
-            let mapped = construct(&data.fields, &quote!(#name::<J>), fields.iter().map(|(binding, shape)| {
+            let mapped = construct(&data.fields, &target_type, fields.iter().map(|(binding, shape)| {
                 map_expression(shape, &quote!(#binding), &space, &mut fresh)
             }));
 
@@ -87,15 +120,25 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
             (
                 quote!({ let #pattern = self; ::core::result::Result::Ok(#mapped) }),
                 quote!({ let #pattern = self; #(#visits)* }),
-                quote!(::core::result::Result::Ok(#decoded)),
+                quote!(#decoded),
             )
         }
         Data::Union(_) => return Err(syn::Error::new(input.span(), "semantic values cannot be unions")),
     };
 
-    let (self_type, mapped_type, map) = match &ids {
-        Some(ids) => (quote!(#name<#ids>), quote!(#name<J>), map),
-        None => (quote!(#name), quote!(#name), quote!(::core::result::Result::Ok(::core::clone::Clone::clone(self)))),
+    let (self_type, mapped_type, map) = match (&instance, &ids) {
+        (Some(instance), _) => {
+            let arguments = instance.iter().map(|(_, argument)| argument).collect::<Vec<_>>();
+            let target = Ident::new("J", Span::call_site());
+
+            let mapped = arguments.iter()
+                .map(|argument| substitute((*argument).clone(), &[(space.clone(), quote!(#target))]))
+                .collect::<Vec<_>>();
+
+            (quote!(#name<#(#arguments),*>), quote!(#name<#(#mapped),*>), map)
+        }
+        (None, Some(ids)) => (quote!(#name<#ids>), quote!(#name<J>), map),
+        (None, None) => (quote!(#name), quote!(#name), quote!(::core::result::Result::Ok(::core::clone::Clone::clone(self)))),
     };
 
     Ok(quote! {
@@ -126,34 +169,14 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
             fn decode<D: crate::SemanticDecoder<#space> + ?Sized>(
                 decoder: &mut D,
             ) -> ::core::result::Result<Self, D::Error> {
-                #decode
+                let value = #decode;
+
+                #check
+
+                ::core::result::Result::Ok(value)
             }
         }
     })
-}
-
-/// Reads the type's decoding options: the failure family it reports and whether it nests itself.
-fn type_options(input: &DeriveInput) -> syn::Result<(TokenStream, bool)> {
-    let mut family = quote!(::core::option::Option::None);
-    let mut recursive = false;
-
-    for attribute in input.attrs.iter().filter(|attribute| attribute.path().is_ident("semantic")) {
-        attribute.parse_nested_meta(|meta| {
-            if meta.path.is_ident("recursive") {
-                recursive = true;
-            } else if meta.path.is_ident("family") {
-                let name: Ident = meta.value()?.parse()?;
-
-                family = quote!(::core::option::Option::Some(crate::SemanticFamily::#name));
-            } else {
-                return Err(meta.error("expected `family` or `recursive`"));
-            }
-
-            Ok(())
-        })?;
-    }
-
-    Ok((family, recursive))
 }
 
 /// Returns a variant's explicit wire tag. Tags start at 1 and define the format, so
@@ -197,11 +220,113 @@ fn id_space(input: &DeriveInput) -> syn::Result<Option<Ident>> {
     Ok(space)
 }
 
-fn fields(fields: &Fields, ids: Option<&Ident>) -> syn::Result<Vec<(Ident, Shape)>> {
+/// The type-level options of `#[semantic(...)]`.
+struct TypeOptions {
+    /// The semantic instantiation of a type whose parameters are not one ID space.
+    instance: Option<Instance>,
+    /// The failure family decoding reports, as an `Option<SemanticFamily>` expression.
+    family: TokenStream,
+    /// Whether the type nests itself, so decoding counts its depth.
+    recursive: bool,
+    /// Rejects a decoded value whose named method returns false.
+    check: TokenStream,
+}
+
+/// Reads the type-level options.
+///
+/// `instance(Param = Type, ...)` names every type parameter in declaration order.
+/// Arguments refer to the ID space as `I`. `family = Name` sets the failure family,
+/// `recursive` marks a type that nests itself and `check = method` rejects a decoded value
+/// for which the method returns false.
+fn type_options(input: &DeriveInput) -> syn::Result<TypeOptions> {
+    let mut options = TypeOptions {
+        instance: None,
+        family: quote!(::core::option::Option::None),
+        recursive: false,
+        check: TokenStream::new(),
+    };
+
+    for attribute in input.attrs.iter().filter(|attribute| attribute.path().is_ident("semantic")) {
+        attribute.parse_nested_meta(|meta| {
+            if meta.path.is_ident("recursive") {
+                options.recursive = true;
+            } else if meta.path.is_ident("family") {
+                let name: Ident = meta.value()?.parse()?;
+
+                options.family = quote!(::core::option::Option::Some(crate::SemanticFamily::#name));
+            } else if meta.path.is_ident("check") {
+                let method: Ident = meta.value()?.parse()?;
+
+                options.check = quote! {
+                    if !value.#method() {
+                        return ::core::result::Result::Err(decoder.invalid());
+                    }
+                };
+            } else if meta.path.is_ident("instance") {
+                let mut instance = Instance::new();
+
+                meta.parse_nested_meta(|argument| {
+                    let name = argument.path.get_ident().cloned().ok_or_else(|| argument.error("expected a parameter name"))?;
+                    let ty: Type = argument.value()?.parse()?;
+
+                    instance.push((name, quote!(#ty)));
+
+                    Ok(())
+                })?;
+
+                options.instance = Some(instance);
+            } else {
+                return Err(meta.error("expected `instance`, `family`, `recursive` or `check`"));
+            }
+
+            Ok(())
+        })?;
+    }
+
+    if let Some(arguments) = &options.instance {
+        let parameters = input.generics.params.iter().map(|parameter| match parameter {
+            GenericParam::Type(parameter) => Ok(&parameter.ident),
+            parameter => Err(syn::Error::new(parameter.span(), "an instantiated semantic value has only type parameters")),
+        }).collect::<syn::Result<Vec<_>>>()?;
+
+        if parameters.len() != arguments.len() || parameters.iter().zip(arguments).any(|(parameter, (name, _))| *parameter != name) {
+            return Err(syn::Error::new(input.generics.span(), "`instance` names every type parameter in declaration order"));
+        }
+    }
+
+    Ok(options)
+}
+
+/// Replaces every identifier named in `replacements` throughout `tokens`.
+fn substitute(tokens: TokenStream, replacements: &[(Ident, TokenStream)]) -> TokenStream {
+    tokens.into_iter().flat_map(|tree| match tree {
+        TokenTree::Ident(ident) => match replacements.iter().find(|(name, _)| *name == ident) {
+            Some((_, replacement)) => replacement.clone(),
+            None => TokenTree::Ident(ident).into(),
+        },
+        TokenTree::Group(group) => {
+            let mut replaced = Group::new(group.delimiter(), substitute(group.stream(), replacements));
+
+            replaced.set_span(group.span());
+
+            TokenTree::Group(replaced).into()
+        }
+        tree => tree.into(),
+    }).collect()
+}
+
+fn fields(fields: &Fields, ids: Option<&Ident>, instance: Option<&Instance>) -> syn::Result<Vec<(Ident, Shape)>> {
     (0..).zip(fields).map(|(index, field)| {
         let binding = field.ident.clone().unwrap_or_else(|| format_ident!("field_{index}"));
 
-        Ok((binding, shape(&field.ty, ids, is_set(field)?)?))
+        let original = &field.ty;
+
+        let ty = match instance {
+            Some(instance) => syn::parse2(substitute(quote!(#original), instance))?,
+            None => field.ty.clone(),
+        };
+
+        Ok((binding, shape(&ty, ids, is_set(field)?)?))
     }).collect()
 }
 
@@ -242,18 +367,23 @@ fn shape(ty: &Type, ids: Option<&Ident>, set: bool) -> syn::Result<Shape> {
 
             match (last.ident.to_string().as_str(), single_argument(&last.arguments)) {
                 ("Option", Some(inner)) => Ok(Shape::Option(Box::new(shape(inner, ids, set)?))),
+                ("Box", Some(inner)) => Ok(Shape::Shared(Box::new(shape(inner, ids, set)?), Pointer::Box)),
                 ("Arc", Some(Type::Slice(slice))) => {
                     let element = shape(&slice.elem, ids, set)?;
 
                     match element {
-                        Shape::Value if set => Ok(Shape::Set),
+                        Shape::Tuple(_) if element.holds_set() => Ok(Shape::Sequence(Box::new(element))),
+                        Shape::Value | Shape::Tuple(_) if set => Ok(Shape::Set),
                         Shape::Sequence(_) | Shape::Set | Shape::Value => Ok(Shape::Sequence(Box::new(element))),
-                        Shape::Id(_) | Shape::Option(_) | Shape::Tuple(_) if set => {
+                        Shape::Id(_) | Shape::Option(_) | Shape::Shared(..) if set => {
                             Err(syn::Error::new(slice.span(), "a set holds semantic values"))
                         }
-                        Shape::Id(_) | Shape::Option(_) | Shape::Tuple(_) => Ok(Shape::Sequence(Box::new(element))),
+                        Shape::Id(_) | Shape::Option(_) | Shape::Tuple(_) | Shape::Shared(..) => {
+                            Ok(Shape::Sequence(Box::new(element)))
+                        }
                     }
                 }
+                ("Arc", Some(inner)) => Ok(Shape::Shared(Box::new(shape(inner, ids, set)?), Pointer::Arc)),
                 _ => Ok(Shape::Value),
             }
         }
@@ -348,6 +478,12 @@ fn map_expression(shape: &Shape, value: &TokenStream, space: &Ident, fresh: &mut
             quote!(#value.iter().map(|#binding| ::core::result::Result::Ok(#inner))
                 .collect::<::core::result::Result<::std::sync::Arc<[_]>, M::Error>>()?)
         }
+        Shape::Shared(inner, pointer) => {
+            let inner = map_expression(inner, &quote!(&**#value), space, fresh);
+            let pointer = pointer_path(*pointer);
+
+            quote!(#pointer::new(#inner))
+        }
         Shape::Set => quote!(map.set(&#value[..])?),
         Shape::Value => quote!(crate::SemanticValue::<#space>::map_ids(#value, map)?),
     }
@@ -384,6 +520,7 @@ fn visit_statement(shape: &Shape, value: &TokenStream, space: &Ident, fresh: &mu
                 for #binding in #value.iter() { #inner }
             })
         }
+        Shape::Shared(inner, _) => visit_statement(inner, &quote!(&**#value), space, fresh),
         Shape::Set => quote!(visitor.set(&#value[..])?;),
         Shape::Value => quote!(crate::SemanticValue::<#space>::visit(#value, visitor)?;),
     }
@@ -412,7 +549,20 @@ fn decode_expression(shape: &Shape) -> TokenStream {
 
             quote!(::std::sync::Arc::<[_]>::from(decoder.sequence(|decoder| ::core::result::Result::Ok(#inner))?))
         }
+        Shape::Shared(inner, pointer) => {
+            let inner = decode_expression(inner);
+            let pointer = pointer_path(*pointer);
+
+            quote!(#pointer::new(#inner))
+        }
         Shape::Set => quote!(::bray_base::sorted_unique_shared_slice(decoder.sequence(|decoder| decoder.value())?)),
         Shape::Value => quote!(decoder.value()?),
+    }
+}
+
+fn pointer_path(pointer: Pointer) -> TokenStream {
+    match pointer {
+        Pointer::Arc => quote!(::std::sync::Arc),
+        Pointer::Box => quote!(::std::boxed::Box),
     }
 }

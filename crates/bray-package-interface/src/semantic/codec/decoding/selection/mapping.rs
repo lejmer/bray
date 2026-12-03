@@ -226,6 +226,10 @@ impl IdMap<InterfaceIds, InterfaceIds> for &RecordMaps {
         Ok(reference)
     }
 
+    fn static_selection(&mut self, id: &InterfaceStaticReference) -> Result<InterfaceStaticReference, Self::Error> {
+        self.static_reference(id)
+    }
+
     fn struct_field(&mut self, id: &InterfaceSymbolReference) -> Result<InterfaceSymbolReference, Self::Error> {
         Ok(id.clone())
     }

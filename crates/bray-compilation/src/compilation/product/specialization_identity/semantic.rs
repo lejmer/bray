@@ -1,7 +1,7 @@
 use bray_symbols::{
     CallableInstanceId, ConstantTermId, DefaultValueProvider, GenericSubstitutionId,
     ImplementationInstanceId, ImplementationRequirementKey, SelfTypeContext, SemanticValue,
-    SemanticVisitor, StaticReferenceId, StaticSymbolId, StructFieldSymbolId, SymbolIds, TypeId,
+    SemanticVisitor, StaticReferenceId, StaticReferenceSelection, StaticSymbolId, StructFieldSymbolId, SymbolIds, TypeId,
     UnionPayloadFieldSymbolId, UnionVariantSymbolId,
 };
 
@@ -17,13 +17,6 @@ impl Encoder<'_, '_> {
         value: &T,
     ) -> Result<(), FactQueryError> {
         value.visit(self)
-    }
-
-    /// Digests an ordered sequence of semantic values.
-    pub(super) fn values<T: SemanticValue<SymbolIds>>(&mut self, values: &[T]) -> Result<(), FactQueryError> {
-        self.length(values.len());
-
-        values.iter().try_for_each(|value| value.visit(self))
     }
 
     /// Digests a set of semantic values in the order of their structural identities.
@@ -85,6 +78,10 @@ impl SemanticVisitor<SymbolIds> for Encoder<'_, '_> {
         let reference = self.values.static_reference(*id);
 
         super::content::static_reference(self, &reference)
+    }
+
+    fn static_selection(&mut self, selection: &StaticReferenceSelection) -> Result<(), FactQueryError> {
+        super::content::static_reference(self, selection)
     }
 
     fn struct_field(&mut self, id: &StructFieldSymbolId) -> Result<(), FactQueryError> {

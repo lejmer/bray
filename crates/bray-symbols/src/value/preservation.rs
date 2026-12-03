@@ -1,11 +1,54 @@
 use std::collections::BTreeMap;
 
+use crate::{IdMap, SemanticDecoder, SemanticFamily, SemanticIds, SemanticValue, SemanticVisitor};
+
 /// Ordinary inline data and descriptors preserved by an identity transfer, with child overrides.
 /// Actual-type replay keeps protected and reached contents separate.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DependencyValuePreservation<Projection> {
     preserved: bool,
     children: BTreeMap<Projection, Self>,
+}
+
+/// The preservation masks of selected semantic values, over the selector projections.
+type SemanticPreservation<I> = DependencyValuePreservation<SemanticSelector<I>>;
+
+type SemanticSelector<I> = crate::ConstantProjectionKind<
+    <I as SemanticIds>::ConstantTerm,
+    <I as SemanticIds>::StructField,
+    <I as SemanticIds>::UnionPayloadField,
+>;
+
+impl<I: SemanticIds> SemanticValue<I> for SemanticPreservation<I> {
+    const RECURSIVE: bool = true;
+    const FAMILY: Option<SemanticFamily> = Some(SemanticFamily::Dependency);
+
+    type Mapped<J: SemanticIds> = SemanticPreservation<J>;
+
+    fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(&self, map: &mut M) -> Result<Self::Mapped<J>, M::Error> {
+        self.try_map_projections(&mut |projection| projection.map_ids(map))
+    }
+
+    fn visit<V: SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error> {
+        self.preserved.visit(visitor)?;
+
+        visitor.set(&self.children.iter().map(|(projection, child)| (projection.clone(), child.clone())).collect::<Vec<_>>())
+    }
+
+    /// Accepts only the canonical form: ordered selectors and no child equal to its default.
+    fn decode<D: SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error> {
+        let preserved = decoder.value()?;
+        let children = decoder.sequence(|decoder| decoder.value::<(SemanticSelector<I>, Self)>())?;
+
+        let canonical = children.windows(2).all(|pair| pair[0].0 < pair[1].0)
+            && children.iter().all(|(_, child)| child.preserved != preserved || !child.children.is_empty());
+
+        if !canonical {
+            return Err(decoder.invalid());
+        }
+
+        Ok(Self { preserved, children: children.into_iter().collect() })
+    }
 }
 
 #[cfg(test)]

@@ -1,10 +1,8 @@
-use super::super::DependencyStorageEffect;
 use super::context::{Substitution, SubstitutionMap};
-use crate::{IdMap, SemanticValue};
+use crate::{SemanticValue, SymbolIds};
 
 use super::super::{
-    CallableDependencyContracts, ConstantTermData, DependencyProjection,
-    DependencySubject, GenericArgument,
+    CallableDependencyContracts, ConstantTermData, GenericArgument,
     GenericSubstitutionData, GenericSubstitutionId, SemanticValueStore, SemanticValueStoreError,
     TypeData,
 };
@@ -185,198 +183,32 @@ impl SemanticValueStore {
         substitution: &Substitution<'_>,
     ) -> Result<super::super::DependencyContractTemplateId, SemanticValueStoreError> {
         let template = self.dependency_contract_template_data(template);
+        let mut map = SubstitutionMap { store: self, substitution };
 
-        let substituted = template.try_map_requirements(|_, requirements| {
-            requirements
-                .iter()
-                .map(|requirement| requirement.map_ids(&mut SubstitutionMap { store: self, substitution }))
-                .collect::<Result<Vec<_>, _>>()
-        })?;
+        let requirements = map_each(template.requirements(), &mut map)?;
+        let synchronous_cleanup = map_each(template.synchronous_cleanup(), &mut map)?;
+        let effects = map_each(template.effects(), &mut map)?;
 
-        let effect = |effect: &DependencyStorageEffect| effect.try_map(
-            &mut (),
-            |_, subject| self.substitute_dependency_subject(subject, substitution),
-            |_, projections| projections.iter()
-                .map(|projection| self.substitute_dependency_projection(projection, substitution)).collect(),
-            |_, ty| self.substitute_type_data(ty, substitution),
-            |_, callable| self.substitute_callable_instance_data(*callable, substitution),
-            |_, requirement| SubstitutionMap { store: self, substitution }.implementation_requirement(requirement),
-        );
+        // Substitution can make distinct destinations equal, so the constructors merge them again.
+        let captured_values = template.captured_values().iter()
+            .map(|outcome| outcome.map_ids(&mut map).map(super::super::CapturedValueOutcome::canonical))
+            .collect::<Result<Vec<_>, _>>()?;
 
-        let effects = template.effects().iter().map(effect).collect::<Result<Vec<_>, _>>()?;
-
-        let bind_value = |(destination, value): &(DependencySubject, super::super::CapturedValueTemplate)| {
-                        Ok((self.substitute_dependency_subject(destination, substitution)?, value.try_map(
-                            &mut |term| self.substitute_constant_term_data(*term, substitution),
-                            &mut |projection| self.substitute_dependency_projection(projection, substitution),
-                            &mut |root| self.substitute_static_reference(root, substitution), &mut |callee| Ok(super::super::CapturedCallable {
-                                instance: self.substitute_callable_instance_data(callee.instance, substitution)?,
-                                signature: self.substitute_type_data(callee.signature, substitution)?,
-                                receiver: callee.receiver.map(|ty| self.substitute_type_data(ty, substitution)).transpose()?,
-                                requirement: callee.requirement.map(|r| SubstitutionMap { store: self, substitution }.implementation_requirement(&r)).transpose()?,
-                                dispatch: callee.dispatch.map(|w| self.substitute_implementation_instance_data(w, substitution)).transpose()?,
-                                witnesses: callee.witnesses.iter().map(|w| self.substitute_implementation_instance_data(*w, substitution)).collect::<Result<_, _>>()?,
-                            }), &mut |variant| Ok(*variant))?))
-        };
-
-        let captured_values = substituted.captured_values().iter().map(|outcome| {
-                    let guard = outcome.guard.map(|term| self.substitute_constant_term_data(term, substitution)).transpose()?;
-
-                    let bindings = outcome.bindings.iter().map(bind_value).collect::<Result<Vec<_>, _>>()?;
-
-                    let ownership = outcome.ownership.try_map(
-                    &mut |transfer| {
-                        Ok::<_, SemanticValueStoreError>(
-                            super::super::DependencyOwnedResult::Transfer(
-                                super::super::DependencyOwnedTransfer::new(
-                                    self.substitute_constant_term_data(
-                                        transfer.input(),
-                                        substitution,
-                                    )?,
-                                    transfer.output().iter().copied(),
-                                )
-                                .with_preservation(transfer.preservation().clone())
-                                .with_condition(
-                                    transfer
-                                        .condition()
-                                        .map(|condition| {
-                                            self.substitute_constant_term_data(
-                                                condition,
-                                                substitution,
-                                            )
-                                        })
-                                        .transpose()?,
-                                ),
-                            ),
-                        )
-                    },
-                    &mut |condition| {
-                        self.substitute_constant_term_data(*condition, substitution)
-                            .map(Some)
-                    },
-                )?;
-
-        let carriers = outcome.carriers
-            .iter()
-            .map(|carrier| {
-                let support = carrier.support().map(|support| support.try_map(
-                    &mut (),
-                    |_, owner| self.substitute_dependency_subject(owner, substitution),
-                    |_, address| self.substitute_constant_term_data(*address, substitution),
-                )).transpose()?;
-
-                Ok(carrier.remap(
-                    self.substitute_constant_term_data(carrier.guarantee(), substitution)?,
-                    carrier
-                        .path()
-                        .iter()
-                        .map(|projection| {
-                            self.substitute_dependency_projection(projection, substitution)
-                        })
-                        .collect::<Result<Vec<_>, _>>()?,
-                ).with_support(support))
-            })
-            .collect::<Result<Vec<_>, SemanticValueStoreError>>()?;
-
-                    let effects = outcome.effects.iter().map(effect).collect::<Result<Vec<_>, _>>()?;
-
-                    let cell_changes = outcome.cell_changes.as_deref().map(|cells| {
-                        cells.iter().map(effect).collect::<Result<Vec<_>, _>>().map(bray_base::sorted_unique_shared_slice)
-                    }).transpose()?;
-
-                    let report_payloads = outcome.report_payloads.iter().map(|payload| {
-                        Ok(super::super::CapturedReportPayload {
-                            destination: self.substitute_dependency_subject(&payload.destination, substitution)?,
-                            requirements: std::sync::Arc::clone(&payload.requirements),
-                            complete: payload.complete,
-                        })
-                    }).collect::<Result<Vec<_>, SemanticValueStoreError>>()?;
-
-                    Ok(super::super::CapturedValueOutcome::new(guard, bindings).with_effects(effects).with_cell_changes(cell_changes).with_carriers(carriers).with_ownership(ownership).with_report(outcome.report.clone())
-                        .with_report_payloads(report_payloads)
-                        .with_storage(self.substitute_dependency_borrows(&outcome.references, substitution)?,
-                            self.substitute_stored_dependencies(&outcome.stored_values, substitution)?)
-                        .with_inactive_payloads(outcome.inactive_payloads.iter().map(|payload|
-                            self.substitute_dependency_subject(payload, substitution))
-                            .collect::<Result<Vec<_>, _>>()?))
-                }).collect::<Result<Vec<_>, SemanticValueStoreError>>()?;
-
-        let failures = substituted.failure_outcomes().map(|rows| rows.iter().map(|row| {
-            Ok(super::super::CapturedFailureOutcome {
-                kind: row.kind,
-                guard: row.guard.map(|term| self.substitute_constant_term_data(term, substitution)).transpose()?,
-                effects: row.effects.as_deref().map(|effects| effects.iter().map(effect).collect::<Result<_, _>>()).transpose()?,
-                cell_changes: row.cell_changes.as_deref().map(|cells| {
-                    cells.iter().map(effect).collect::<Result<Vec<_>, _>>().map(bray_base::sorted_unique_shared_slice)
-                }).transpose()?,
-                writes: bray_base::sorted_unique_shared_slice(row.writes.iter().map(bind_value).collect::<Result<Vec<_>, _>>()?),
-                references: self.substitute_dependency_borrows(&row.references, substitution)?.into(),
-                stored_values: self.substitute_stored_dependencies(&row.stored_values, substitution)?.into(),
-                report: row.report.clone(),
-            })
-        }).collect::<Result<Vec<_>, SemanticValueStoreError>>()).transpose()?;
+        let failures = template.failure_outcomes().map(|rows| map_each(rows, &mut map)).transpose()?;
 
         self.intern_dependency_contract_template(
-            substituted.with_captured_values(captured_values).with_failure_outcomes(failures)
+            template.with_requirements(requirements).with_synchronous_cleanup(synchronous_cleanup)
+                .with_captured_values(captured_values).with_failure_outcomes(failures)
                 .with_possible_effects(effects),
         )
     }
+}
 
-    fn substitute_dependency_borrows(
-        &self,
-        references: &[super::super::DependencyBorrowRelation],
-        substitution: &Substitution<'_>,
-    ) -> Result<Vec<super::super::DependencyBorrowRelation>, SemanticValueStoreError> {
-        references
-            .iter()
-            .map(|relation| {
-                Ok(relation.remap(
-                    relation
-                        .source_subject()
-                        .map(|entry| self.substitute_dependency_subject(entry, substitution))
-                        .transpose()?,
-                    self.substitute_dependency_subject(relation.exit(), substitution)?,
-                    relation
-                        .target_projections()
-                        .iter()
-                        .map(|projection| {
-                            self.substitute_dependency_projection(projection, substitution)
-                        })
-                        .collect::<Result<Vec<_>, _>>()?,
-                ))
-            })
-            .collect::<Result<Vec<_>, SemanticValueStoreError>>()
-    }
-
-    fn substitute_stored_dependencies(
-        &self,
-        values: &[super::super::DependencyStoredValue],
-        substitution: &Substitution<'_>,
-    ) -> Result<Vec<super::super::DependencyStoredValue>, SemanticValueStoreError> {
-        values.iter().map(|stored| {
-                    Ok(super::super::DependencyStoredValue::new(
-                        super::super::DependencyStoredValuePath::new(self.substitute_dependency_subject(stored.destination().subject(), substitution)?, stored.destination().dereferences()),
-                        stored.sources().iter().map(|source| Ok(super::super::DependencyStoredValuePath::new(self.substitute_dependency_subject(source.subject(), substitution)?, source.dereferences()))).collect::<Result<Vec<_>, SemanticValueStoreError>>()?,
-                        stored.is_complete(),
-                    ))
-                }).collect::<Result<Vec<_>, SemanticValueStoreError>>()
-    }
-
-    fn substitute_dependency_subject(
-        &self,
-        subject: &DependencySubject,
-        substitution: &Substitution<'_>,
-    ) -> Result<DependencySubject, SemanticValueStoreError> {
-        subject.map_ids(&mut SubstitutionMap { store: self, substitution })
-    }
-
-    fn substitute_dependency_projection(
-        &self,
-        projection: &DependencyProjection,
-        substitution: &Substitution<'_>,
-    ) -> Result<DependencyProjection, SemanticValueStoreError> {
-        projection.map_ids(&mut SubstitutionMap { store: self, substitution })
-    }
+fn map_each<T: SemanticValue<SymbolIds, Mapped<SymbolIds> = T>>(
+    values: &[T],
+    map: &mut SubstitutionMap<'_>,
+) -> Result<Vec<T>, SemanticValueStoreError> {
+    values.iter().map(|value| value.map_ids(map)).collect()
 }
 
 #[cfg(test)]
