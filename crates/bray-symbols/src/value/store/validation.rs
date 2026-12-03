@@ -548,7 +548,12 @@ pub(super) fn validate_dependency_template_data(
 
                 true
             }
-            _ => false,
+            DependencyRequirement::ResultCall { .. }
+            | DependencyRequirement::CleanupDependencies { .. }
+            | DependencyRequirement::FixedPoint { .. }
+            | DependencyRequirement::Variable { .. }
+            | DependencyRequirement::Direct { .. }
+            | DependencyRequirement::Guarded(_) => false,
         };
 
         assert_eq!(

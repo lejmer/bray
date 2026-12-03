@@ -1003,7 +1003,14 @@ impl DependencyContractTemplateData {
 
                     return Some(guarded.guard().subject());
                 }
-                _ => {}
+                DependencyRequirement::SynchronousCleanup(_)
+                | DependencyRequirement::SynchronousInputCleanup { .. }
+                | DependencyRequirement::FinalizerBodyCleanup(_)
+                | DependencyRequirement::CleanupDependencies { .. }
+                | DependencyRequirement::DefaultCleanup { .. }
+                | DependencyRequirement::FixedPoint { .. }
+                | DependencyRequirement::Variable { .. }
+                | DependencyRequirement::ResultCall { .. } => {}
             }
         })
     }
