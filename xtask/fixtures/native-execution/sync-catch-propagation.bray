@@ -25,7 +25,7 @@ struct PanickingNumber
 {
 }
 
-internal impl PanickingNumberAdd = PanickingNumber(Add<PanickingNumber>)
+impl PanickingNumberAdd = PanickingNumber(Add<PanickingNumber>)
 {
     type Output = PanickingNumber;
 
@@ -112,10 +112,12 @@ func main()
 
     let owned_argument: Result<unit, PanicReport> = catch
     {
-        panic_with_owned_argument(CleanupProbe
-        {
-            digit = 7,
-        });
+        panic_with_owned_argument(
+            CleanupProbe
+            {
+                digit = 7,
+            }
+        );
 
         yield unit;
     };
@@ -154,8 +156,13 @@ func main()
             digit = 8,
         };
 
-        let left: PanickingNumber = PanickingNumber {};
-        let right: PanickingNumber = PanickingNumber {};
+        let left: PanickingNumber = PanickingNumber
+        {
+        };
+
+        let right: PanickingNumber = PanickingNumber
+        {
+        };
 
         yield left + right;
     };
@@ -170,6 +177,7 @@ func main()
     assert(core.atomic.load<usize, 1>(&CLEANUP_ORDER) == 8, "trait-dispatched panic cleanup was not exact");
 
     let mut source: usize = 1;
+
     let owner: BorrowContext = BorrowContext
     {
         value = &mut source,
@@ -204,10 +212,7 @@ internal func later_default() -> usize
     return 0;
 }
 
-internal func call_with_panicking_default(
-    first: usize = panicking_default(),
-    second: usize = later_default(),
-)
+internal func call_with_panicking_default(first: usize = panicking_default(), second: usize = later_default())
 {
     first;
     second;

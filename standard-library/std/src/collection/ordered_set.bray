@@ -8,7 +8,7 @@ internal struct OrderedSetItem<Value>
     value: Value;
 }
 
-internal impl OrderedSetTreeItem = OrderedSetItem<Value>(OrderedTreeItem<Value>)
+impl OrderedSetTreeItem = OrderedSetItem<Value>(OrderedTreeItem<Value>)
     with(Value: Comparable<Value>)
 {
     func compare_key(pos key: &Value) -> Ordering
@@ -64,10 +64,7 @@ struct OrderedSet<Value>
     func get(pos value: &Value) -> (&Value)?
         with(Value: Comparable<Value>)
     {
-        let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(
-            &self.tree,
-            value,
-        );
+        let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(&self.tree, value);
 
         let index: usize = search.found?;
         let item: &OrderedSetItem<Value> = trusted ordered_tree_item<OrderedSetItem<Value>>(&self.tree, index = index);
@@ -84,10 +81,7 @@ struct OrderedSet<Value>
     func contains(pos value: &Value) -> bool
         with(Value: Comparable<Value>)
     {
-        let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(
-            &self.tree,
-            value,
-        );
+        let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(&self.tree, value);
 
         return search.found.is_present();
     }
@@ -96,10 +90,7 @@ struct OrderedSet<Value>
     trusted mut func insert(pos value: Value) -> Result<bool, std.memory.MemoryLayoutError>
         with(Value: Comparable<Value>)
     {
-        let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(
-            &self.tree,
-            &value,
-        );
+        let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(&self.tree, &value);
 
         match search.found
         {
@@ -123,10 +114,7 @@ struct OrderedSet<Value>
     trusted mut func replace(pos value: Value) -> Result<Value?, std.memory.MemoryLayoutError>
         with(Value: Comparable<Value>)
     {
-        let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(
-            &self.tree,
-            &value,
-        );
+        let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(&self.tree, &value);
 
         match search.found
         {
@@ -177,10 +165,7 @@ struct OrderedSet<Value>
     trusted mut func take(pos value: &Value) -> Value?
         with(Value: Comparable<Value>)
     {
-        let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(
-            &self.tree,
-            value,
-        );
+        let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(&self.tree, value);
 
         let index: usize = search.found?;
 
@@ -200,11 +185,7 @@ struct OrderedSet<Value>
     func lower_bound(pos value: &Value) -> (&Value)?
         with(Value: Comparable<Value>)
     {
-        let index: usize = ordered_tree_bound<OrderedSetItem<Value>, Value>(
-            &self.tree,
-            value,
-            inclusive = true,
-        )?;
+        let index: usize = ordered_tree_bound<OrderedSetItem<Value>, Value>(&self.tree, value, inclusive = true)?;
 
         return ordered_set_reference_at<Value>(&self, index = index);
     }
@@ -213,11 +194,7 @@ struct OrderedSet<Value>
     func upper_bound(pos value: &Value) -> (&Value)?
         with(Value: Comparable<Value>)
     {
-        let index: usize = ordered_tree_bound<OrderedSetItem<Value>, Value>(
-            &self.tree,
-            value,
-            inclusive = false,
-        )?;
+        let index: usize = ordered_tree_bound<OrderedSetItem<Value>, Value>(&self.tree, value, inclusive = false)?;
 
         return ordered_set_reference_at<Value>(&self, index = index);
     }
@@ -242,10 +219,7 @@ struct OrderedSet<Value>
     func range(pos start: Bound<Value>, pos end: Bound<Value>) -> OrderedSetRangeCursor<Value>
         with(Value: Comparable<Value>)
     {
-        let first: usize? = ordered_bound_start<OrderedSetItem<Value>, Value>(
-            &self.tree,
-            start,
-        );
+        let first: usize? = ordered_bound_start<OrderedSetItem<Value>, Value>(&self.tree, start);
 
         let (upper, inclusive) = ordered_bound_end<Value>(end);
 

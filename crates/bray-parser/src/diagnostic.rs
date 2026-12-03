@@ -57,6 +57,19 @@ fn expected_token_at(
         .with_label(DiagnosticLabel::primary(label, span).with_arg(expected_arg))
 }
 
+pub(crate) fn unexpected_token(snapshot: &SourceSnapshot, actual: &SyntaxToken) -> Diagnostic {
+    let span = SourceSpan::new(snapshot.source_id(), actual.range());
+    let actual_arg = DiagnosticArg::actual_syntax_kind(actual.kind());
+
+    diagnostic(span, DiagnosticKind::SyntaxUnexpectedToken)
+        .with_arg(actual_arg.clone())
+        .with_optional_arg(token_text_arg(snapshot, actual))
+        .with_label(
+            DiagnosticLabel::primary(DiagnosticLabelKind::UnexpectedToken, span)
+                .with_arg(actual_arg),
+        )
+}
+
 pub(crate) fn unexpected_eof(
     snapshot: &SourceSnapshot,
     expected: SyntaxKind,

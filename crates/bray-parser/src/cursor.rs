@@ -60,6 +60,10 @@ impl ParserCursorCheckpoint {
 pub(crate) struct ParserCursor {
     token_source: LexerTokenSource,
     syntax_diagnostics: DiagnosticBag,
+    /// Whether an error was reported after the last token that became syntax.
+    ///
+    /// That error also covers the tokens that recovery skips next.
+    recovering: bool,
 }
 
 impl ParserCursor {
@@ -67,6 +71,7 @@ impl ParserCursor {
         Self {
             token_source,
             syntax_diagnostics: DiagnosticBag::new(),
+            recovering: false,
         }
     }
 
@@ -89,14 +94,20 @@ impl ParserCursor {
     }
 
     pub(crate) fn consume(&mut self) -> SyntaxToken {
+        self.recovering = false;
+
         self.token_source.consume()
     }
 
     pub(crate) fn consume_tuple_element_index_after_dot(&mut self) -> SyntaxToken {
+        self.recovering = false;
+
         self.token_source.consume_tuple_element_index_after_dot()
     }
 
     pub(crate) fn consume_type_punctuation(&mut self) -> SyntaxToken {
+        self.recovering = false;
+
         self.token_source.consume_type_punctuation()
     }
 
@@ -253,6 +264,8 @@ impl ParserCursor {
         self.syntax_diagnostics = self
             .syntax_diagnostics
             .merged(&DiagnosticBag::single(diagnostic));
+
+        self.recovering = true;
     }
 
     fn skip_until_tokens(&mut self, recovery_set: RecoverySet<'_>) -> Vec<SyntaxToken> {
@@ -279,6 +292,9 @@ impl ParserCursor {
         skipped_tokens.push(skipped_token);
     }
 
+    /// Consumes a token that will not become syntax.
+    ///
+    /// Reports the token unless an earlier error covers it, so that recovery never drops source text silently.
     fn consume_skipped_token(&mut self) -> Option<SyntaxToken> {
         let token = self.peek();
 
@@ -286,10 +302,16 @@ impl ParserCursor {
             return None;
         }
 
-        match self.consume_if(token.kind()) {
-            Some(token) => Some(token),
-            None => panic!("parser cursor token changed between peek and consume"),
+        // The lexer already reported an invalid token.
+        if !self.recovering && token.kind() != SyntaxKind::InvalidToken {
+            let diagnostic = diagnostic::unexpected_token(self.token_source.source(), &token);
+
+            self.record_syntax_diagnostic(diagnostic);
         }
+
+        self.recovering = true;
+
+        Some(self.token_source.consume())
     }
 }
 
@@ -524,7 +546,10 @@ mod tests {
 
         let diagnostics = cursor.finish();
 
-        assert!(diagnostics.is_empty());
+        assert_eq!(
+            diagnostic_kinds(&diagnostics),
+            [DiagnosticKind::SyntaxUnexpectedToken]
+        );
     }
 
     #[test]
@@ -605,7 +630,10 @@ mod tests {
 
         let diagnostics = cursor.finish();
 
-        assert!(diagnostics.is_empty());
+        assert_eq!(
+            diagnostic_kinds(&diagnostics),
+            [DiagnosticKind::SyntaxUnexpectedToken]
+        );
     }
 
     #[test]
@@ -632,7 +660,10 @@ mod tests {
 
         let diagnostics = cursor.finish();
 
-        assert!(diagnostics.is_empty());
+        assert_eq!(
+            diagnostic_kinds(&diagnostics),
+            [DiagnosticKind::SyntaxUnexpectedToken]
+        );
     }
 
     #[test]
@@ -647,7 +678,7 @@ mod tests {
     }
 
     #[test]
-    fn cursor_skip_one_consumes_one_token_without_syntax_diagnostics() {
+    fn cursor_skip_one_consumes_and_reports_one_token() {
         let mut cursor = cursor("main tail");
 
         let skipped = match cursor.skip_one() {
@@ -660,7 +691,10 @@ mod tests {
 
         let diagnostics = cursor.finish();
 
-        assert!(diagnostics.is_empty());
+        assert_eq!(
+            diagnostic_kinds(&diagnostics),
+            [DiagnosticKind::SyntaxUnexpectedToken]
+        );
     }
 
     #[test]
@@ -676,6 +710,41 @@ mod tests {
         assert_eq!(
             diagnostic_kinds(&diagnostics),
             [DiagnosticKind::LexicalInvalidCharacter]
+        );
+    }
+
+    #[test]
+    fn cursor_reports_skipped_text_once_until_a_token_becomes_syntax() {
+        let mut cursor = cursor("first second ; third");
+
+        cursor.skip_one();
+        cursor.skip_one();
+        cursor.consume();
+        cursor.skip_one();
+
+        let diagnostics = cursor.finish();
+
+        assert_eq!(
+            diagnostic_kinds(&diagnostics),
+            [
+                DiagnosticKind::SyntaxUnexpectedToken,
+                DiagnosticKind::SyntaxUnexpectedToken
+            ]
+        );
+    }
+
+    #[test]
+    fn cursor_does_not_report_skipped_text_that_an_earlier_error_covers() {
+        let mut cursor = cursor("main;");
+
+        cursor.expect(SyntaxKind::FuncKeyword);
+        cursor.skip_until(RecoverySet::new(&[SyntaxKind::SemicolonToken]));
+
+        let diagnostics = cursor.finish();
+
+        assert_eq!(
+            diagnostic_kinds(&diagnostics),
+            [DiagnosticKind::SyntaxExpectedToken]
         );
     }
 

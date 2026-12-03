@@ -117,9 +117,7 @@ impl Parser {
             builder.push_expression(self.parse_expression_until(&mut at_value_boundary));
         }
 
-        self.recover_until_predicate(&mut builder, |parser| {
-            parser.at_block_item_end_or_following_declaration()
-        });
+        self.recover_until_predicate(&mut builder, Parser::at_block_item_end_or_following_item);
 
         builder.push_semicolon_token(self.expect(SyntaxKind::SemicolonToken));
 
@@ -148,9 +146,7 @@ impl Parser {
 
         builder.push_expression(expression);
 
-        self.recover_until_predicate(&mut builder, |parser| {
-            parser.at_block_item_end_or_following_declaration()
-        });
+        self.recover_until_predicate(&mut builder, Parser::at_block_item_end_or_following_item);
 
         builder.push_semicolon_token(self.expect(SyntaxKind::SemicolonToken));
 
@@ -158,18 +154,14 @@ impl Parser {
     }
 
     fn recover_unknown_block_item(&mut self, builder: &mut BlockItemSyntaxBuilder) {
-        let mut skipped_tokens = Vec::new();
+        let mut skipped_tokens = Vec::from_iter(self.skip_one());
 
-        if !self.at(SyntaxKind::EndOfFileToken) {
-            skipped_tokens.push(self.consume());
-        }
-
-        while !self.at_unknown_block_item_boundary() {
-            skipped_tokens.push(self.consume());
+        while !self.at_block_item_end_or_following_declaration() {
+            skipped_tokens.extend(self.skip_one());
         }
 
         if self.at(SyntaxKind::SemicolonToken) {
-            skipped_tokens.push(self.consume());
+            skipped_tokens.extend(self.skip_one());
         }
 
         builder.push_skipped_tokens(skipped_tokens);
@@ -191,8 +183,9 @@ impl Parser {
             || self.at_discard_shorthand()
     }
 
-    fn at_unknown_block_item_boundary(&mut self) -> bool {
-        self.at_block_item_end_or_following_declaration()
+    /// A following expression is a new item, so a missing semicolon does not drop it.
+    fn at_block_item_end_or_following_item(&mut self) -> bool {
+        self.at_block_item_end_or_following_declaration() || self.at_block_expression_item_start()
     }
 
     fn at_discard_shorthand(&mut self) -> bool {
@@ -648,5 +641,57 @@ mod tests {
             diagnostic_kinds(&diagnostics),
             [DiagnosticKind::LexicalInvalidCharacter]
         );
+    }
+
+    #[test]
+    fn missing_semicolon_is_reported_and_keeps_the_following_statement() {
+        for source_text in ["{ first() second(); }", "{ let value = 1 second(); }"] {
+            let sources = source_store([source_text]);
+            let mut parser = Parser::new(source(&sources, 0));
+
+            let block = parser
+                .parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+
+            let diagnostics = parser.finish();
+            let items = block.block_items().collect::<Vec<_>>();
+
+            assert_eq!(
+                diagnostic_kinds(&diagnostics),
+                [DiagnosticKind::SyntaxExpectedToken],
+                "{source_text}"
+            );
+
+            let [_, following] = items.as_slice() else {
+                panic!("expected both statements of {source_text}: {items:?}");
+            };
+
+            let following = following
+                .sequenced_expression()
+                .expect("following statement must be an expression");
+
+            assert_eq!(following.full_text(), "second(); ");
+        }
+    }
+
+    #[test]
+    fn skipped_block_text_is_reported() {
+        for source_text in [
+            "{ *target = value; }",
+            "{ = value; }",
+            "{ if ready ready {} }",
+            "{ while ready ready {} }",
+        ] {
+            let sources = source_store([source_text]);
+            let mut parser = Parser::new(source(&sources, 0));
+
+            parser
+                .parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+
+            assert_eq!(
+                diagnostic_kinds(&parser.finish()),
+                [DiagnosticKind::SyntaxUnexpectedToken],
+                "{source_text}"
+            );
+        }
     }
 }

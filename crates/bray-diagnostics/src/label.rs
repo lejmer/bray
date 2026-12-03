@@ -103,6 +103,8 @@ pub enum DiagnosticLabelKind {
     ExpectedExpression,
     /// Label for syntax that exceeds the supported nesting depth.
     NestingLimitExceeded,
+    /// Label for source text that does not fit the syntax at its position.
+    UnexpectedToken,
     /// Label for an end-of-file position reached before syntax was complete.
     UnexpectedEof,
     /// Label for a name reference rejected during binding.
@@ -249,6 +251,7 @@ impl DiagnosticLabelKind {
             Self::ExpectedTokenInsertionPoint => "expected_token_insertion_point",
             Self::ExpectedExpression => "expected_expression",
             Self::NestingLimitExceeded => "nesting_limit_exceeded",
+            Self::UnexpectedToken => "unexpected_token",
             Self::UnexpectedEof => "unexpected_eof",
             Self::NameReference => "name_reference",
             Self::NameDefinition => "name_definition",

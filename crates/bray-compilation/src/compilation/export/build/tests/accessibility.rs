@@ -1027,7 +1027,7 @@ fn inaccessible_trait_candidates_do_not_make_public_member_selection_ambiguous()
             }
         }
 
-        internal impl HiddenImpl = Value(Hidden)
+        impl HiddenImpl = Value(Hidden)
         {
             func read() -> bool
             {

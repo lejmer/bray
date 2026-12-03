@@ -543,6 +543,10 @@ impl DiagnosticKind {
                 &[ExpectedSyntaxKind, ActualSyntaxKind],
                 primary_components!(&[ExpectedSyntaxKind, ActualSyntaxKind]),
             ),
+            Self::SyntaxUnexpectedToken => Self::quality_source(
+                &[ActualSyntaxKind],
+                primary_components!(&[ActualSyntaxKind]),
+            ),
             Self::SyntaxUnexpectedEof => Self::quality_source(
                 &[ExpectedSyntaxKind],
                 primary_components!(&[ExpectedSyntaxKind]),
