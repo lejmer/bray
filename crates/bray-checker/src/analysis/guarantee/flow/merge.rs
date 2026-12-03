@@ -240,6 +240,7 @@ fn join_observations<'a>(
         .collect::<std::collections::BTreeSet<_>>();
 
     let contents = std::cell::OnceCell::new();
+    let mut names = BTreeMap::new();
     let unknown = ExecutionCondition::unknown();
 
     let slots = predecessor_slots(target, incoming, &observed);
@@ -259,7 +260,12 @@ fn join_observations<'a>(
             &mut joined_facts,
         );
 
-        let joined = slot.value;
+        let joined = match join {
+            // The next iteration reuses the names of this join. A copy that keeps its value needs its own name.
+            ExecutionJoin::LoopHeader(_) => slot.value,
+            _ => share_joined_contents(slot.value, [value, other], &mut names),
+        };
+
         let available = slot.availability;
 
         if left_available != right_available
@@ -760,6 +766,21 @@ pub(super) fn joined_observation(site: ExecutionJoinSite, place: &crate::Executi
     ExecutionCondition::new(crate::ExecutionConditionKind::Joined(site, place.clone()))
 }
 
+/// Copies that receive the same value on both paths share the name of their contents. Each copy keeps its own owner.
+fn share_joined_contents(
+    value: ExecutionCondition,
+    sources: [&ExecutionCondition; 2],
+    names: &mut BTreeMap<[ExecutionCondition; 2], ExecutionCondition>,
+) -> ExecutionCondition {
+    let crate::ExecutionConditionKind::Observation { owner, contents, kind: ObservationKind::Scalar } = value.kind() else { return value; };
+
+    if !matches!(contents.kind(), crate::ExecutionConditionKind::Joined(..)) { return value; }
+
+    let shared = names.entry(sources.map(|source| joined_proof_value(source).clone())).or_insert_with(|| contents.as_ref().clone());
+
+    ExecutionCondition::scalar_observation(owner.as_ref().clone(), shared.clone())
+}
+
 fn join_current_truth(
     left: (&ExecutionCondition, &ExecutionState),
     right: (&ExecutionCondition, &ExecutionState),
@@ -1172,6 +1193,48 @@ mod tests {
         let facts = super::common_join_conditions(&left, &alternate, &published);
 
         assert!(!facts.contains(&(joined, true)));
+    }
+
+    #[test]
+    fn copies_with_shared_contents_keep_their_own_evidence() {
+        use bray_bound_tree::BoundUnitId;
+
+        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+
+        let [first, second] = [0, 1].map(crate::ExecutionPlace::slot);
+
+        let predicate = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidRead");
+        let substitution = crate::test_support::empty_substitution(predicate.into());
+
+        let claim = |value: &ExecutionCondition| ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(
+            std::sync::Arc::new(ExecutionCondition::predicate(predicate.into(), substitution, vec![value.clone().borrowed()])),
+        ));
+
+        let [mut left, right] = [2, 3].map(|contents| {
+            let mut state = ExecutionState::default();
+
+            for (place, owner) in [(&first, 4), (&second, 5)] {
+                state.assign(place.clone(), ExecutionCondition::scalar_observation(input(owner), input(contents)), None);
+            }
+
+            let value = state.current.live_value(&first).expect("the first copy is initialized");
+
+            state.carry_guarantee(value.clone(), claim(&value));
+            state.assume_contract_condition(claim(&value));
+
+            state
+        });
+
+        let block = super::AnalysisBlockId::from_slot(BoundUnitId::new(0), 1);
+
+        super::join_states(&mut left, &right, super::ExecutionJoin::Block(block));
+
+        let [first, second] = [first, second].map(|place| left.current.live_value(&place).expect("both paths initialize the copies"));
+
+        assert_eq!(first.computed_value(), second.computed_value());
+        assert_ne!(first.owner_identity(), second.owner_identity());
+        assert_eq!(left.proof().prove_trusted(&claim(&first)), Some(true));
+        assert_ne!(left.proof().prove_trusted(&claim(&second)), Some(true));
     }
 
     #[test]

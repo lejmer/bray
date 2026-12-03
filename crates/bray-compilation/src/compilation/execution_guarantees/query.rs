@@ -1454,7 +1454,7 @@ mod tests {
         for (body, valid) in [
             ("if flag { x = a; } else { x = b; } small(x);".to_owned(), true),
             ("if flag { x = a; } else { x = 11; } small(x);".to_owned(), false),
-            (format!("{JOIN} small(x); small(y);"), true),
+            (format!("{JOIN} small(x); small(y); {UNEQUAL}"), true),
             (format!("{JOIN} x = 50; small(y);"), true),
             (format!("{JOIN} x = 50; small(x);"), false),
 
