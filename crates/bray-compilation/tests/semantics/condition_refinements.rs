@@ -1,5 +1,6 @@
 use crate::test_support::{compilation, source_callable_body_key, source_function_body_key};
 use bray_bound_tree::{BoundExpression, PatternPredicate, RefinementKind, StorageProjection};
+use bray_diagnostics::DiagnosticKind;
 use bray_symbols::SymbolOrdinal;
 
 #[test]
@@ -159,6 +160,135 @@ fn pattern_conditions_refine_exact_paths_and_preserve_only_common_outcomes() {
 
             assert_eq!(actual, expected, "{condition} at {marker}");
         }
+    }
+}
+
+#[test]
+fn payload_field_access_accepts_a_proven_active_variant() {
+    for body in [
+        "if shape matches Circle(..) { return shape.radius; } return 0;",
+        "if !(shape matches Circle(..)) { return 0; } return shape.radius;",
+        "if shape matches Circle(..) && shape.radius > 2 { return 1; } return 0;",
+        "if shape matches Circle(..) { shape.radius = 3; } return 0;",
+        "return match shape { case Circle(..) { yield shape.radius; } case Square(..) { yield shape.side; } case Cube(..) { yield 0; } };",
+    ] {
+        let source = shape_source(body);
+        let compilation = compilation(&source);
+        let diagnostics = compilation.check_diagnostics();
+
+        assert!(diagnostics.is_empty(), "{source}: {diagnostics:#?}");
+
+        let lowered = compilation
+            .lowered_unit(source_callable_body_key(&compilation))
+            .expect("accepted payload access must lower successfully");
+
+        assert!(lowered.value().is_some(), "{source}: {lowered:?}");
+    }
+}
+
+#[test]
+fn payload_field_access_requires_a_proven_active_variant() {
+    for (body, expected) in [
+        (
+            "if shape matches Square(..) { shape.side = 3; } return 0;",
+            DiagnosticKind::CheckingMissingMutationAuthority,
+        ),
+        (
+            "return shape.radius;",
+            DiagnosticKind::CheckingInactiveUnionPayload,
+        ),
+        (
+            "if shape matches Square(..) { return shape.radius; } return 0;",
+            DiagnosticKind::CheckingInactiveUnionPayload,
+        ),
+        (
+            "if shape matches Circle(..) { shape = Square(side = 1, depth = 1); return shape.radius; } return 0;",
+            DiagnosticKind::CheckingInactiveUnionPayload,
+        ),
+        (
+            "if shape matches Square(..) { return shape.depth; } return 0;",
+            DiagnosticKind::BindingAmbiguousName,
+        ),
+        (
+            "return Shape.radius;",
+            DiagnosticKind::CheckingNoApplicableCandidate,
+        ),
+    ] {
+        let compilation = compilation(&shape_source(body));
+
+        bray_testing::assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), expected);
+    }
+}
+
+fn shape_source(body: &str) -> String {
+    format!(
+        r"
+        module app;
+
+        union Shape
+        {{
+            Circle(mut radius: u32);
+            Square(side: u32, depth: u32);
+            Cube(depth: u32);
+        }}
+
+        func main(mut shape: Shape) -> u32
+        {{
+            {body}
+        }}
+        "
+    )
+}
+
+#[test]
+fn payload_field_access_supports_borrows_moves_and_constants() {
+    for declarations in [
+        "trait Reader { func value() -> u32; } union Other { Some(value: bool); } impl OtherReader = Other(Reader) { func value() -> u32 { return 1; } } func read(pos input: &Other) -> u32 { return input.value(); }",
+        "func read(pos input: &Maybe<u32>) -> u32 { if input matches Some(..) { return input.value; } return 0; }",
+        "func borrow(pos input: &Maybe<Item>) -> &u32 { return match input { case Some(..) { yield &input.value.count; } case Empty { panic(\"empty\"); } }; }",
+        "func take(pos input: Maybe<Item>) -> Item { if input matches Some(..) { return input.value; } return Item { count = 0 }; }",
+        r"
+        const func read(pos input: Maybe<usize>) -> usize
+        {
+            if input matches Some(..)
+            {
+                return input.value;
+            }
+
+            return 0;
+        }
+
+        const COUNT: usize = read(.Some(value = 2));
+
+        func pair() -> [u8; COUNT]
+        {
+            return [1, 2];
+        }
+        ",
+    ] {
+        let source = format!(
+            r"
+            module app;
+
+            struct Item
+            {{
+                count: u32;
+            }}
+
+            union Maybe<T>
+            {{
+                Some(value: T);
+                Empty;
+            }}
+
+            {declarations}
+            "
+        );
+
+        let compilation = compilation(&source);
+        let diagnostics = compilation.check_diagnostics();
+
+        assert!(diagnostics.is_empty(), "{source}: {diagnostics:#?}");
     }
 }
 
@@ -598,7 +728,7 @@ fn replacing_a_borrowed_nullable_invalidates_total_call_evidence() {
             .check_diagnostics()
             .iter()
             .any(|diagnostic| diagnostic.kind()
-                == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                == DiagnosticKind::CheckingExecutionGuaranteeNotProven),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -620,7 +750,7 @@ fn compound_completion_refinements_do_not_prune_effectful_entry_paths() {
 
             bray_testing::assert_goal_state_diagnostic_kind(
                 compilation.check_diagnostics(),
-                bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
             );
         }
     }
@@ -642,7 +772,7 @@ fn compound_completion_refinements_do_not_prune_effectful_entry_paths() {
 
     bray_testing::assert_goal_state_diagnostic_kind(
         compilation.check_diagnostics(),
-        bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+        DiagnosticKind::CheckingExecutionGuaranteeNotProven,
     );
 }
 
@@ -738,6 +868,6 @@ fn inexact_nullable_replacement_invalidates_possibly_aliased_presence() {
 
     bray_testing::assert_goal_state_diagnostic_kind(
         compilation.check_diagnostics(),
-        bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+        DiagnosticKind::CheckingExecutionGuaranteeNotProven,
     );
 }

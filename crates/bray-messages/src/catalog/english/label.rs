@@ -398,6 +398,11 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::MissingStorageOwnership => {
             MessageTemplate::new(MISSING_STORAGE_OWNERSHIP)
         }
+        DiagnosticLabelKind::InactiveUnionPayload => {
+            MessageTemplate::new(&[MessageTemplatePart::Text(
+                "match this variant before using its fields",
+            )])
+        }
         DiagnosticLabelKind::EscapingStorageDependency => {
             MessageTemplate::new(ESCAPING_STORAGE_DEPENDENCY)
         }

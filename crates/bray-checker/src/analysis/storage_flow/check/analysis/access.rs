@@ -1,7 +1,7 @@
 use bray_bound_tree::{
     AnyBoundNodeId, BorrowCapabilityId, Refinement, StorageAccessId, StorageAccessPlan,
     StorageAccessPurpose, StorageAccessRoot, StorageIdentity, StorageIdentityId,
-    StorageRelationship,
+    StorageOperationStatus, StorageProjection, StorageRelationship,
 };
 use bray_symbols::BorrowKind;
 
@@ -288,14 +288,15 @@ where
         matches!(data, bray_symbols::TypeData::Borrow { .. })
     }
 
-    pub(super) fn refinements_allow_access<'refinements>(
+    /// Returns why the refinements do not prove that the accessed storage is active.
+    pub(super) fn inactive_access_status<'refinements>(
         &self,
         state: &StorageFlowState,
         access: StorageAccessId,
         refinements: impl Iterator<Item = &'refinements Refinement> + Clone,
-    ) -> bool {
+    ) -> Option<StorageOperationStatus> {
         let Some(projections) = self.storage.resolved_projections(access) else {
-            return false;
+            return Some(StorageOperationStatus::InactiveProjection);
         };
 
         for (depth, projection) in projections.iter().enumerate() {
@@ -307,11 +308,16 @@ where
                 refinements.clone(),
             ) && !self.borrow_establishes_projection(state, access, depth)
             {
-                return false;
+                return Some(match projection {
+                    StorageProjection::ActiveUnionPayloadField { .. } => {
+                        StorageOperationStatus::InactiveUnionPayload
+                    }
+                    _ => StorageOperationStatus::InactiveProjection,
+                });
             }
         }
 
-        true
+        None
     }
 
     fn borrow_establishes_projection(

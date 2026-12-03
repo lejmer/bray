@@ -339,7 +339,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         range.is_some_and(|(lower, upper)| lower >= minimum && upper <= maximum)
     }
 
-    pub(in crate::analysis::guarantee) fn predicate_operation_is_valid(
+    pub(in crate::analysis::guarantee) fn operation_is_valid(
         &self,
         state: &ExecutionState,
         expression: BoundExpressionId,
@@ -383,8 +383,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     ranges,
                 )
             }
-            Some(SemanticSelection::Operation(SelectedOperation::Index { .. })) => {
-                self.index_in_bounds(state, expression).unwrap_or(false)
+            Some(SemanticSelection::Operation(operation @ SelectedOperation::Index { .. })) => {
+                operation.has_restricted_domain() && self.index_in_bounds(state, expression)
             }
             _ => true,
         }
@@ -457,7 +457,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 _,
             ) if machine => true,
             (BoundOperator::Divide | BoundOperator::Remainder, [_, denominator]) => {
-                self.nonzero_value(state, *denominator, ranges)
+                self.valid_denominator(state, *denominator, ranges)
             }
             (
                 BoundOperator::ShiftLeft | BoundOperator::ShiftRight | BoundOperator::Exponentiate,
@@ -573,7 +573,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
     }
 
-    fn nonzero_value(
+    fn valid_denominator(
         &self,
         state: &ExecutionState,
         expression: BoundExpressionId,
@@ -593,6 +593,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let integer_zero = bray_symbols::IntegerConstant::from_u64(0);
 
         let kind = match role.numeric_kind() {
+            // Only constant evaluation rejects a real or complex division by zero.
+            Some(
+                bray_compiler_known::NumericRepresentationKind::Real
+                | bray_compiler_known::NumericRepresentationKind::Complex,
+            ) if !self.certify_predicate => return true,
             Some(bray_compiler_known::NumericRepresentationKind::Integer) => {
                 bray_symbols::ConstantValueKind::Integer(integer_zero)
             }

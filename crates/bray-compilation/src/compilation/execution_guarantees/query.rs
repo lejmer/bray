@@ -1445,6 +1445,157 @@ mod tests {
     }
 
     #[test]
+    fn joined_copies_keep_the_facts_that_hold_on_every_path() {
+        const JOIN: &str = "if flag { x = a; y = a; } else { x = b; y = b; }";
+
+        // This call needs a false requirement, so it must be unreachable.
+        const UNEQUAL: &str = "if x < 5 { if y >= 5 { small(40); } }";
+
+        for (body, valid) in [
+            ("if flag { x = a; } else { x = b; } small(x);".to_owned(), true),
+            ("if flag { x = a; } else { x = 11; } small(x);".to_owned(), false),
+            (format!("{JOIN} small(x); small(y); {UNEQUAL}"), true),
+            (format!("{JOIN} x = 50; small(y);"), true),
+            (format!("if flag {{ x = 1; y = 1; }} else {{ x = 20; y = 20; }} {UNEQUAL} if x < 5 {{ small(y); }}"), true),
+            (format!("{JOIN} x = 50; small(x);"), false),
+
+            // The copies differ after one of them changes in a loop.
+            (format!("{JOIN} while index < 3 {{ if index == 1 {{ x = 1; }} index += 1; }} small(x); small(y);"), true),
+            (format!("{JOIN} while index < 3 {{ if index == 1 {{ x = 1; }} index += 1; }} {UNEQUAL}"), false),
+
+            // The copies are equal only in the first iteration.
+            ("while index < 3 { if flag { x = a; y = other; } else { x = b; y = b; } small(x); small(y); other = 9; index += 1; }".to_owned(), true),
+            (format!("while index < 3 {{ if flag {{ x = a; y = other; }} else {{ x = b; y = b; }} {UNEQUAL} other = 9; index += 1; }}"), false),
+
+            // The third path gives the copies different values.
+            ("if flag { x = a; y = a; } else if a < 3 { x = b; y = b; } else { x = 3; y = 4; } small(x); small(y);".to_owned(), true),
+            (format!("if flag {{ x = a; y = a; }} else if a < 3 {{ x = b; y = b; }} else {{ x = 3; y = 7; }} {UNEQUAL}"), false),
+        ] {
+            let source = format!(r#"
+                module app;
+
+                func small(pos value: u32)
+                    requires(value < 10)
+                    executes(pure, total)
+                {{
+                }}
+
+                func run(flag: bool, a: u32, b: u32)
+                    requires(a < 10, b < 10)
+                    executes(pure, total)
+                {{
+                    let mut x: u32 = 0;
+                    let mut y: u32 = 0;
+                    let mut other: u32 = a;
+                    let mut index: u8 = 0;
+
+                    {body}
+                }}
+            "#);
+
+            let application = compilation(&source);
+            let diagnostics = application.check_diagnostics();
+
+            assert_eq!(!diagnostics.has_errors(), valid, "{source}: {diagnostics:#?}");
+
+            if !valid {
+                assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
+                    == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven), "{diagnostics:#?}");
+            }
+        }
+    }
+
+    #[test]
+    fn loops_keep_the_facts_of_every_variable() {
+        // Together, the variables have more facts than the work limit of a single condition.
+        for (variables, requirement) in [(150, "value < 10"), (2, "value == 0 || value > 5")] {
+            let declarations = (0..variables)
+                .map(|index| format!("let mut x{index}: u32 = a;"))
+                .collect::<String>();
+
+            let assignments = (0..variables).map(|index| format!("x{index} = b;")).collect::<String>();
+            let calls = (0..variables).map(|index| format!("accept(x{index});")).collect::<String>();
+
+            let [a, b] = ["a", "b"].map(|name| requirement.replace("value", name));
+
+            let source = format!(r#"
+                module app;
+
+                func accept(pos value: u32)
+                    requires({requirement})
+                    executes(pure, total)
+                {{
+                }}
+
+                func run(flag: bool, a: u32, b: u32)
+                    requires({a}, {b})
+                    executes(pure, total)
+                {{
+                    {declarations}
+                    let mut index: u8 = 0;
+
+                    while index < 3
+                    {{
+                        if flag {{ {assignments} }}
+
+                        index += 1;
+                    }}
+
+                    {calls}
+                }}
+            "#);
+
+            let application = compilation(&source);
+            let diagnostics = application.check_diagnostics();
+
+            assert!(!diagnostics.has_errors(), "{requirement}: {diagnostics:#?}");
+        }
+    }
+
+    #[test]
+    fn loops_forget_the_facts_of_replaced_values() {
+        // The `continue` gives the loop two ways back to its start. Only the first one keeps the requirement.
+        for body in [
+            "let mut value: u32 = 0;
+             while value < 2 { if value == 0 { value = 1; continue; } value = 2; }
+             accept(value < 2);",
+            "let mut pair: Pair = { left = 0, right = 0 };
+             while pair.left < 2 { if pair.left == 0 { pair.left = 1; continue; } pair.left = 2; }
+             accept(pair.left < 2);",
+            "let mut valid: bool = true;
+             let mut index: u32 = 0;
+             while index < 9 { index += 1; if valid { if index < 4 { valid = known; continue; } valid = false; } }
+             accept(valid);",
+        ] {
+            let source = format!(r#"
+                module app;
+
+                struct Pair {{ mut left: u32; mut right: u32; }}
+
+                func accept(pos value: bool)
+                    requires(value)
+                    executes(pure, total)
+                {{
+                }}
+
+                func run(known: bool)
+                    requires(known)
+                    executes(pure, total)
+                {{
+                    {body}
+                }}
+            "#);
+
+            let application = compilation(&source);
+            let diagnostics = application.check_diagnostics();
+
+            assert!(diagnostics.iter().any(|diagnostic| {
+                diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven
+            }), "{body}: {diagnostics:#?}");
+        }
+    }
+
+    #[test]
     fn produced_copyable_components_transfer_witnesses_without_permitting_stored_copies() {
         use bray_diagnostics::DiagnosticKind;
 

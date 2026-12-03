@@ -710,6 +710,24 @@ impl SelectedOperation {
         }
     }
 
+    /// Returns whether this built-in operation is only defined for some of its operands' values.
+    pub const fn has_restricted_domain(&self) -> bool {
+        match self {
+            Self::Operator { target, .. }
+            | Self::CompoundAssignment(SelectedCompoundAssignment { target, .. }) => {
+                matches!(target, OperatorTarget::BuiltIn(operator) if operator.builtin_may_panic())
+            }
+            Self::Index { target, .. } => matches!(
+                target,
+                IndexTarget::ArrayElement
+                    | IndexTarget::SliceElement
+                    | IndexTarget::ArraySlice
+                    | IndexTarget::Slice
+            ),
+            _ => false,
+        }
+    }
+
     /// Returns whether this operation can panic directly or through a selected implementation.
     pub fn may_propagate_synchronous_panic(&self, expression: &BoundExpression) -> bool {
         match self {

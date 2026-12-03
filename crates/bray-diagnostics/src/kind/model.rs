@@ -451,6 +451,8 @@ define_diagnostic_kinds! {
     CheckingMissingMutationAuthority,
     /// An operation requires ownership of storage reached only through a borrow.
     CheckingMissingStorageOwnership,
+    /// An operation reaches a union payload whose variant is not proven to be active.
+    CheckingInactiveUnionPayload,
     /// A value leaving a scope retains a dependency on storage owned by that scope.
     CheckingEscapingStorageDependency,
     /// A trait implementation omits a required member fulfillment.
@@ -929,6 +931,7 @@ impl DiagnosticKind {
             Self::CheckingConflictingBorrow => 7036,
             Self::CheckingMissingMutationAuthority => 7037,
             Self::CheckingMissingStorageOwnership => 7039,
+            Self::CheckingInactiveUnionPayload => 7141,
             Self::CheckingEscapingStorageDependency => 7113,
             Self::CheckingMissingTraitFulfillment => 7040,
             Self::CheckingExtraTraitFulfillment => 7041,
@@ -1372,6 +1375,7 @@ impl DiagnosticKind {
             Self::CheckingConflictingBorrow => "checking_conflicting_borrow",
             Self::CheckingMissingMutationAuthority => "checking_missing_mutation_authority",
             Self::CheckingMissingStorageOwnership => "checking_missing_storage_ownership",
+            Self::CheckingInactiveUnionPayload => "checking_inactive_union_payload",
             Self::CheckingEscapingStorageDependency => "checking_escaping_storage_dependency",
             Self::CheckingMissingTraitFulfillment => "checking_missing_trait_fulfillment",
             Self::CheckingExtraTraitFulfillment => "checking_extra_trait_fulfillment",

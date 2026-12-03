@@ -273,39 +273,20 @@ fn check_operation(
         occurrence: expression.into(),
     }));
 
+    let restricted = operation.has_restricted_domain();
+
+    if restricted && property != ExecutionProperty::Pure && !operation_domain_proven {
+        return false;
+    }
+
     match operation {
-        SelectedOperation::Operator {
-            target: OperatorTarget::BuiltIn(operator),
-            ..
-        } => {
-            property == ExecutionProperty::Pure
-                || !operator.builtin_may_panic()
-                || operation_domain_proven
-        }
         // Field providers contribute their own selected execution dependencies.
         SelectedOperation::Construction(_) => true,
         SelectedOperation::CompoundAssignment(selection) => {
             (property != ExecutionProperty::Pure || confined_mutation)
-                && match selection.target() {
-                    OperatorTarget::BuiltIn(operator) => {
-                        property == ExecutionProperty::Pure
-                            || !operator.builtin_may_panic()
-                            || operation_domain_proven
-                    }
-                    OperatorTarget::Trait { .. } | OperatorTarget::TraitConstraint { .. } => {
-                        !calls.is_empty()
-                    }
-                }
+                && (matches!(selection.target(), OperatorTarget::BuiltIn(_)) || !calls.is_empty())
         }
-        SelectedOperation::Index {
-            target:
-                bray_bound_tree::IndexTarget::ArrayElement
-                | bray_bound_tree::IndexTarget::SliceElement
-                | bray_bound_tree::IndexTarget::ArraySlice
-                | bray_bound_tree::IndexTarget::Slice,
-            ..
-        } => property == ExecutionProperty::Pure || operation_domain_proven,
-        SelectedOperation::Index { .. } => !calls.is_empty(),
+        SelectedOperation::Index { .. } => restricted || !calls.is_empty(),
         _ => true,
     }
 }

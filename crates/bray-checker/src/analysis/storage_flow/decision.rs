@@ -13,6 +13,9 @@ pub(super) const fn diagnostic_kind(status: StorageOperationStatus) -> Option<Di
         StorageOperationStatus::MissingOwnership => {
             Some(DiagnosticKind::CheckingMissingStorageOwnership)
         }
+        StorageOperationStatus::InactiveUnionPayload => {
+            Some(DiagnosticKind::CheckingInactiveUnionPayload)
+        }
         StorageOperationStatus::Unreachable
         | StorageOperationStatus::Valid
         | StorageOperationStatus::Recovered
@@ -42,9 +45,10 @@ const fn status_rank(status: StorageOperationStatus) -> u8 {
         StorageOperationStatus::Moved => 4,
         StorageOperationStatus::MissingMutationAuthority => 5,
         StorageOperationStatus::MissingOwnership => 6,
-        StorageOperationStatus::InactiveProjection => 7,
-        StorageOperationStatus::NotCopyable => 8,
-        StorageOperationStatus::ConflictingBorrow => 9,
+        StorageOperationStatus::InactiveUnionPayload => 7,
+        StorageOperationStatus::InactiveProjection => 8,
+        StorageOperationStatus::NotCopyable => 9,
+        StorageOperationStatus::ConflictingBorrow => 10,
     }
 }
 
@@ -73,6 +77,10 @@ mod tests {
             (
                 StorageOperationStatus::MissingOwnership,
                 DiagnosticKind::CheckingMissingStorageOwnership,
+            ),
+            (
+                StorageOperationStatus::InactiveUnionPayload,
+                DiagnosticKind::CheckingInactiveUnionPayload,
             ),
         ];
 

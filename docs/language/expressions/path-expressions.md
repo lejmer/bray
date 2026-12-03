@@ -270,6 +270,10 @@ The result of each component becomes the left-hand side for the next component.
 
 Field access through a union payload requires active-variant refinement proving that the selected payload exists.
 
+A payload field can be accessed by name only when a single variant of the union declares a field with that name. If
+several variants declare it, the name is ambiguous, even when the active variant is known. Use a
+[union variant pattern](../patterns/union-variant-patterns.md) to access such a field.
+
 Field access through `box` or another type form follows the access and projection rules of that type form.
 
 ---

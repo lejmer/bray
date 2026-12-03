@@ -1047,7 +1047,9 @@ impl DiagnosticKind {
                     DiagnosticRelatedLocationKind::InitializationOrigin
                 ),
             ),
-            Self::CheckingMissingMutationAuthority | Self::CheckingMissingStorageOwnership => {
+            Self::CheckingMissingMutationAuthority
+            | Self::CheckingMissingStorageOwnership
+            | Self::CheckingInactiveUnionPayload => {
                 Self::quality_source(&[StorageAccess], primary_components!(&[StorageAccess]))
             }
             Self::CheckingConflictingBorrow => Self::quality_source(

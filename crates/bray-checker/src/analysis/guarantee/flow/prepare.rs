@@ -192,7 +192,7 @@ pub(crate) fn prepare_execution_flow<'a, 'view, C: CheckerRequestContext + ?Size
 
                 bray_symbols::CallableInstanceData::new(definition, substitution)
             }),
-        has_bounds_checks: prepared.has_bounds_checks,
+        has_restricted_operations: prepared.has_restricted_operations,
         certify_predicate: false,
         observed_types: &prepared.observed_types,
         value_types: &prepared.value_types,

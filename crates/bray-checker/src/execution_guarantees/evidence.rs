@@ -12,13 +12,21 @@ pub struct UnprovenExecutionCondition {
 }
 
 impl UnprovenExecutionCondition {
-    pub(crate) fn new(
+    /// Names the joined values in the actual condition after the passed values that hold them.
+    pub(crate) fn new<'a>(
         required: super::ExecutionCondition,
-        actual: super::ExecutionCondition,
+        actual: &super::ExecutionCondition,
+        passed: impl IntoIterator<Item = &'a super::ExecutionCondition>,
     ) -> Self {
+        let sources = passed.into_iter().filter_map(super::ExecutionCondition::joined_source)
+            .map(|(value, source)| (value.clone(), source.clone()))
+            .collect();
+
+        let owners = std::collections::BTreeMap::new();
+
         Self {
             required: Arc::new(required),
-            actual: Arc::new(actual),
+            actual: Arc::new(super::ExecutionSubstitution::new(&sources, &owners).value(actual)),
         }
     }
 

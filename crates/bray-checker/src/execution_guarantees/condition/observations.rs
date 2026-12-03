@@ -523,6 +523,17 @@ impl ExecutionCondition {
         })
     }
 
+    /// Whether every identified value in this condition is the same one.
+    pub(crate) fn observes_one_value(&self) -> bool {
+        // Different values can share a root bit, so one bit is not enough.
+        self.roots().count_ones() <= 1 && {
+            let mut values = self.observations().filter(|value| value.kind().root_bit() != 0);
+            let first = values.next();
+
+            values.all(|value| Some(value) == first)
+        }
+    }
+
     pub(crate) fn observes(&self, value: &Self) -> bool {
         self.observations()
             .any(|condition| condition == value || condition.overlaps_observation(value))

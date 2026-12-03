@@ -321,6 +321,42 @@ mod diagnostic_tests {
     }
 
     #[test]
+    fn failing_call_preconditions_name_the_passed_copy() {
+        let checked = crate::test_support::compilation(r#"
+            module app;
+
+            func checked(pos value: u32)
+                requires(value > 3)
+                executes(total)
+            {
+            }
+
+            func forward(flag: bool, a: u32, b: u32)
+                executes(total)
+            {
+                let mut x: u32 = 0;
+                let mut y: u32 = 0;
+
+                if flag { x = a; y = a; } else { x = b; y = b; }
+
+                checked(y);
+            }
+        "#);
+
+        let diagnostics = checked.check_diagnostics();
+
+        let operands = diagnostics.iter().flat_map(|diagnostic| diagnostic.args()).find_map(|argument| match argument.value() {
+            bray_diagnostics::DiagnosticArgValue::ContractObligation(obligation) => match &obligation.actual {
+                bray_diagnostics::DiagnosticCondition::Operation { operands, .. } => Some(operands),
+                _ => None,
+            },
+            _ => None,
+        }).unwrap_or_else(|| panic!("{diagnostics:#?}"));
+
+        assert_eq!(operands[0], bray_diagnostics::DiagnosticCondition::Source("y".to_owned()));
+    }
+
+    #[test]
     fn execution_failures_identify_the_operation_and_preserve_its_cause() {
         for (body, expected) in [
             (r#"while forever

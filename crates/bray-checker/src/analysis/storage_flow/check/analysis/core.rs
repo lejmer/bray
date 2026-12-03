@@ -2680,6 +2680,7 @@ where
         if matches!(
             status,
             StorageOperationStatus::Uninitialized
+                | StorageOperationStatus::InactiveUnionPayload
                 | StorageOperationStatus::InactiveProjection
                 | StorageOperationStatus::NotCopyable
         ) {
@@ -2687,7 +2688,7 @@ where
                 // Recovery has cleared these guarantees. Other established storage
                 // facts still participate in borrow and authority checking.
                 status = StorageOperationStatus::Recovered;
-            } else {
+            } else if status != StorageOperationStatus::InactiveUnionPayload {
                 panic!(
                     "Storage-flow analysis produced a state forbidden for one exact planned source operation. in apply_plan, unit: {:?}, origin: {:?}, expression: {:?}, access: {:?}, purpose: {:?}, status: {:?}, root: {:?}, initialized: {:?}, root id: {:?}, projections: {:?}, borrow chain: {:?}, active borrows: {:?}, refinements: {:?}",
                     self.request.unit().key(),
@@ -2786,9 +2787,10 @@ where
         }
 
         if !self.pattern_establishes_projection(plan.access())
-            && !self.refinements_allow_access(state, plan.access(), refinements.clone())
+            && let Some(status) =
+                self.inactive_access_status(state, plan.access(), refinements.clone())
         {
-            return StorageOperationOutcome::status(StorageOperationStatus::InactiveProjection);
+            return StorageOperationOutcome::status(status);
         }
 
         let Some(root) = self.storage.root_identity(plan.access()) else {
@@ -3624,6 +3626,7 @@ fn storage_diagnostic_label(kind: DiagnosticKind) -> DiagnosticLabelKind {
         DiagnosticKind::CheckingMissingStorageOwnership => {
             DiagnosticLabelKind::MissingStorageOwnership
         }
+        DiagnosticKind::CheckingInactiveUnionPayload => DiagnosticLabelKind::InactiveUnionPayload,
         _ => unreachable!("storage-flow diagnostics must describe a storage operation"),
     }
 }
