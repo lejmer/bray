@@ -6,7 +6,7 @@ use bray_bound_tree::{AnalysisOperationId, AnyBoundNodeId, BoundExecutionSite, B
 use bray_symbols::DependencyFailureKind;
 
 use super::id::AnalysisEdgeId;
-use super::model::{AnalysisEdge, AnalysisEdgeKind, AnalysisOperationKind, AnalysisRefinement, AnalysisResultPhase, ControlFlowGraph};
+use super::model::{AnalysisCaughtResult, AnalysisEdge, AnalysisEdgeKind, AnalysisOperationKind, AnalysisRefinement, AnalysisResultPhase, ControlFlowGraph};
 use bray_bound_tree::StorageDeferredProducer;
 
 /// Distinguishes a reached fault from a continuation admitted to perform its suffix.
@@ -248,6 +248,8 @@ pub(super) enum OutcomeStep {
     Production(AnalysisEdgeId),
     NormalCall(BoundExecutionSite, usize),
     InvocationFailure(AnalysisEdgeId, usize),
+    /// Holds whether the catch caught a panic.
+    Catch(BoundExpressionId, bool),
     Frame(BoundExecutionSite, Option<StorageDeferredProducer>),
     TaskCompletion(BoundExecutionSite, bray_bound_tree::StorageTaskOutcome),
 }
@@ -288,6 +290,17 @@ pub(super) fn edge_path(
     }
 
     path.cloned()
+}
+
+/// Returns the path that keeps the result of a catch apart from the panic it caught.
+pub(super) fn catch_path(edge: &AnalysisEdge, path: Option<&OutcomePath>) -> Option<OutcomePath> {
+    let Some(AnalysisRefinement::CaughtResult { expression, outcome }) = edge.refinement() else { return None; };
+
+    // Code after a caught panic does not depend on which operation failed.
+    let steps = path.map(|path| path.as_ref()).unwrap_or_default();
+    let failure = steps.iter().position(|step| matches!(step, OutcomeStep::InvocationFailure(..))).unwrap_or(steps.len());
+
+    Some(extend_path(Some(&Arc::from(&steps[..failure])), OutcomeStep::Catch(expression, outcome == AnalysisCaughtResult::Panicked)))
 }
 
 pub(super) fn result_production_edges(graph: &ControlFlowGraph, storage: &bray_bound_tree::StoragePlan) -> std::collections::BTreeSet<AnalysisEdgeId> {

@@ -1,4 +1,5 @@
 use bray_bound_tree::{SelectedArgument, SelectedCall};
+use bray_compiler_known::CompilerKnownOperationRole;
 use bray_symbols::{
     DependencyCallInput, DependencyContractTemplateData, DependencyContractTemplateId,
     DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot,
@@ -120,6 +121,19 @@ pub(super) fn selected_callable<C: CheckerRequestContext + ?Sized>(
         .context()
         .witness_callable(callable, requirement, &witnesses)?
         .map(|(selected, context, _)| (selected, context)))
+}
+
+/// Returns the built-in operation behind a trait requirement that no implementation fulfills.
+/// Its outputs retain nothing, except that a conversion passes its operand through.
+pub(super) fn built_in_operation<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    requirement: bray_symbols::ImplementationRequirementKey,
+) -> Option<CompilerKnownOperationRole> {
+    crate::built_in_trait_operation(
+        request.context(),
+        requirement.subject(),
+        requirement.trait_application(),
+    )
 }
 
 pub(in crate::dependency) fn deferred_outputs<C: CheckerRequestContext + ?Sized>(
@@ -499,8 +513,20 @@ impl<C: CheckerRequestContext + ?Sized> ResultResolver<'_, C> {
                                     .context()
                                     .witness_callable(*callable, *requirement, &[])?
                             else {
-                                // The enclosing contract retains the unresolved selection.
-                                result.push(item.clone());
+                                match built_in_operation(request, *requirement) {
+                                    // The enclosing contract retains the unresolved selection.
+                                    None => result.push(item.clone()),
+                                    // A built-in conversion passes its operand through.
+                                    Some(CompilerKnownOperationRole::PlainConversion)
+                                        if *output == bray_symbols::DependencyCallOutput::Value =>
+                                    {
+                                        for input in inputs.iter() {
+                                            result.extend(self.requirements(input.values())?);
+                                        }
+                                    }
+                                    Some(_) => {}
+                                }
+
                                 continue;
                             };
 

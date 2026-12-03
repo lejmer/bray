@@ -46,6 +46,8 @@ pub fn with_execution_candidate_checker<C: CheckerRequestContext + ?Sized, R>(
 
     let graph = &prepared.graph;
 
+    let catches = prepared.catches_panics();
+
     let checked_exclusions: BTreeSet<_> = body.storage_flow().excluded_edges().iter().copied().collect();
 
     let mut previous = None::<ExecutionFlow<'_, '_, C>>;
@@ -71,7 +73,9 @@ pub fn with_execution_candidate_checker<C: CheckerRequestContext + ?Sized, R>(
         excluded.extend(graph.edges().iter().filter(|edge| {
             // Pre-entry abandonment belongs to ownership and unwind analysis.
             edge.kind() == AnalysisEdgeKind::EntryCancellation
-                || (property != Some(ExecutionProperty::Pure) && edge.is_dependency_failure())
+                // A failed callee continues in this body only if it is caught. A total callee never fails.
+                || (property != Some(ExecutionProperty::Pure) && edge.is_dependency_failure()
+                    && (!catches || matches!(obligation, Some(crate::ExecutionObligation::Property(ExecutionProperty::Total, _)))))
                 // Template observation removes materialization failures for checked producers.
                 || (predicate || internal)
                     && matches!(edge.refinement(), Some(AnalysisRefinement::GeneratorStorageFailure(producer))
@@ -151,7 +155,7 @@ fn check_execution_candidate<C: CheckerRequestContext + ?Sized>(
                     AnalysisEdgeKind::LoopBack | AnalysisEdgeKind::LoopContinue
                 )
             })
-            .filter_map(|edge| reachable.edge_output(edge.id()).map(|state| (edge, state)))
+            .flat_map(|edge| reachable.edge_outputs(edge).into_iter().map(move |state| (edge, state)))
             .collect::<Vec<_>>()
     } else {
         Vec::new()

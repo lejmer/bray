@@ -123,11 +123,12 @@ impl Compilation {
                 )?,
             );
 
-            if bray_checker::built_in_trait_constraint_outcome(
+            if bray_checker::built_in_trait_operation(
                 &context,
                 requirement.subject(),
                 requirement.trait_application(),
-            ) == Some(bray_symbols::ProofOutcome::Proven)
+            )
+            .is_some()
             {
                 continue;
             }

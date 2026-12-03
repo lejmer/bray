@@ -60,8 +60,12 @@ impl<C: CheckerRequestContext + ?Sized> Resolver<'_, C> {
         let request = self.request;
 
         let Some((selected, context, _)) = request.context().witness_callable(invocation.callable, invocation.requirement, &[])? else {
-            // The enclosing contract retains the unresolved selection.
-            return Ok(vec![effect.clone()]);
+            return Ok(match super::witness::built_in_operation(request, invocation.requirement) {
+                // A built-in operation only reads its operands.
+                Some(_) => Vec::new(),
+                // The enclosing contract retains the unresolved selection.
+                None => vec![effect.clone()],
+            });
         };
 
         let key = ResultKey {

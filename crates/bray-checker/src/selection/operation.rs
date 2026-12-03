@@ -7,7 +7,7 @@ mod validation;
 
 pub(crate) use built_in::representation_supports_operator;
 pub use built_in::{
-    built_in_operation_result_type, built_in_operator_supported, built_in_trait_constraint_outcome,
+    built_in_operation_result_type, built_in_operator_supported, built_in_trait_operation,
 };
 pub(crate) use conversion::c_variadic_promotion_target;
 pub(super) use conversion::implicit_input_conversion;

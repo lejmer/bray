@@ -320,6 +320,155 @@ mod diagnostic_tests {
                     && matches!(obligation.actual, bray_diagnostics::DiagnosticCondition::Operation { .. }))), "{failure:#?}");
     }
 
+    /// Code after a caught panic runs, so it must meet the same guarantees as other paths.
+    #[test]
+    fn code_after_a_caught_panic_keeps_its_guarantees() {
+        use bray_diagnostics::DiagnosticKind;
+
+        for (result, steps, expected) in [
+            ("0", "", None),
+            ("0", "count();", None),
+            ("42", "", Some(DiagnosticKind::CheckingPostconditionNotProven)),
+            ("0", "loop { }", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven)),
+            ("0", "loop_after_failure();", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven)),
+        ] {
+            let source = format!(r#"
+                module app;
+
+                func fail() {{ panic("failed"); }}
+
+                func loop_after_failure()
+                {{
+                    _ = catch {{ fail(); return; }};
+
+                    loop {{ }}
+                }}
+
+                func stop(pos code: u32, pos at: u32) {{ if code == at {{ panic("stopped"); }} }}
+
+                func pick(pos code: u32) -> u32
+                {{
+                    if code == 3 {{ return 1; }}
+
+                    return 40;
+                }}
+
+                func count()
+                {{
+                    let mut index: u32 = 0;
+
+                    while index < 10
+                    {{
+                        _ = catch stop(index, 3);
+                        index += 1;
+                    }}
+                }}
+
+                func first(pos code: u32, pos other: u32) -> u32
+                    ensures(result < 10)
+                {{
+                    let found = pick(code);
+
+                    _ = catch
+                    {{
+                        if other == 0 {{ panic("failed"); }}
+                        if other == 1 {{ panic("failed"); }}
+                        if other == 2 {{ panic("failed"); }}
+                        if other == 3 {{ panic("failed"); }}
+                    }};
+
+                    if code == 3 {{ return found; }}
+
+                    return 0;
+                }}
+
+                func last_digit(pos value: u32) -> u32
+                    ensures(result < 10)
+                {{
+                    let mut index: u32 = 0;
+
+                    while index < 3 {{ index += 1; }}
+
+                    let caught = catch value % 10;
+
+                    match consume caught
+                    {{
+                        case Ok(digit) {{ return digit; }}
+                        case Error(_) {{ return 0; }}
+                    }}
+                }}
+
+                func zero(pos code: u32) -> u32
+                    ensures(result < 1)
+                {{
+                    let caught = catch
+                    {{
+                        stop(code, 1); stop(code, 2); stop(code, 3); stop(code, 4); stop(code, 5);
+                        stop(code, 6); stop(code, 7); stop(code, 8); stop(code, 9); stop(code, 10);
+                        yield code * 0;
+                    }};
+
+                    match consume caught
+                    {{
+                        case Ok(value) {{ return value; }}
+                        case Error(_) {{ return 0; }}
+                    }}
+                }}
+
+                func small() -> u32
+                    ensures(result < 1)
+                {{
+                    _ = catch fail();
+
+                    return {result};
+                }}
+
+                struct Countdown {{ mut left: u32; }}
+
+                impl CountdownIterator = Countdown(Iterator)
+                {{
+                    type Element = u32;
+
+                    mut func next() -> u32?
+                    {{
+                        if self.left == 0 {{ return none; }}
+
+                        self.left = self.left - 1;
+
+                        _ = catch fail();
+                        {steps}
+
+                        return self.left;
+                    }}
+                }}
+
+                struct Countdowns {{ left: u32; }}
+
+                impl CountdownsIterable = Countdowns(Iterable)
+                {{
+                    type Element = u32;
+                    type Cursor = Countdown;
+
+                    consume func iterate() -> Countdown {{ return {{ left = self.left }}; }}
+                }}
+
+                func drain(pos values: Countdowns)
+                    executes(total)
+                {{
+                    for value in move values {{ _ = value; }}
+                }}
+            "#);
+
+            let application = crate::test_support::compilation(&source);
+            let diagnostics = application.check_diagnostics();
+
+            let kinds = diagnostics.iter().filter(|diagnostic| diagnostic.severity() == bray_diagnostics::SeverityKind::Error)
+                .map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>();
+
+            assert_eq!(kinds, Vec::from_iter(expected), "{source}: {diagnostics:#?}");
+        }
+    }
+
     #[test]
     fn failing_call_preconditions_name_the_passed_copy() {
         let checked = crate::test_support::compilation(r#"

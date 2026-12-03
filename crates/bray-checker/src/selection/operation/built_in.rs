@@ -3,7 +3,7 @@ use bray_compiler_known::{
     CompilerKnownOperationRole, NumericRepresentationKind, RepresentationRole,
 };
 use bray_symbols::{
-    GenericArgument, ProofOutcome, TraitApplicationId, TraitTypeMemberSymbolId, TypeId,
+    GenericArgument, TraitApplicationId, TraitTypeMemberSymbolId, TypeId,
 };
 
 use crate::CheckerRequestContext;
@@ -11,14 +11,14 @@ use crate::representation::type_representation_for_context;
 
 use super::conversion::built_in_conversion_plan_for_context;
 
-/// Returns a proof when one trait application is satisfied by a compiler-defined operation.
+/// Returns the compiler-defined operation that satisfies one trait application.
 ///
 /// `None` leaves the requirement available for ordinary implementation selection.
-pub fn built_in_trait_constraint_outcome<C>(
+pub fn built_in_trait_operation<C>(
     request: &C,
     subject: TypeId,
     application: TraitApplicationId,
-) -> Option<ProofOutcome>
+) -> Option<CompilerKnownOperationRole>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -42,19 +42,19 @@ where
     if contract.role() == CompilerKnownOperationRole::PlainConversion {
         let [binding] = substitution.bindings() else {
             panic!(
-                "Canonical semantic value construction or lookup failed without an available store cause. in built_in_trait_constraint_outcome"
+                "Canonical semantic value construction or lookup failed without an available store cause. in built_in_trait_operation"
             );
         };
 
         let GenericArgument::Type(target) = binding.argument() else {
             panic!(
-                "Canonical semantic value construction or lookup failed without an available store cause. in built_in_trait_constraint_outcome"
+                "Canonical semantic value construction or lookup failed without an available store cause. in built_in_trait_operation"
             );
         };
 
         let conversion = built_in_conversion_plan_for_context(request, subject, target);
 
-        return conversion.map(|_| ProofOutcome::Proven);
+        return conversion.map(|_| contract.role());
     }
 
     let role = type_representation_for_context(request, subject);
@@ -69,7 +69,7 @@ where
 
     (operands_match
         && role.is_some_and(|role| representation_supports_operation(role, contract.role())))
-    .then_some(ProofOutcome::Proven)
+    .then_some(contract.role())
 }
 
 /// Returns whether the target representation supplies one source operator directly.
@@ -105,8 +105,7 @@ where
         .find(|contract| contract.trait_definition() == application_data.definition())?;
 
     if contract.result_type_member() != Some(member)
-        || built_in_trait_constraint_outcome(request, subject, application)
-            != Some(ProofOutcome::Proven)
+        || built_in_trait_operation(request, subject, application).is_none()
     {
         return None;
     }

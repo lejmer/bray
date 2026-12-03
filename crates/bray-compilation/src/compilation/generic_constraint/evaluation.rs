@@ -524,11 +524,10 @@ impl Compilation {
 
         let context = CompilationCheckerContext::new(self.binding_context(cancellation)?);
 
-        let built_in =
-            bray_checker::built_in_trait_constraint_outcome(&context, subject, application);
+        let built_in = bray_checker::built_in_trait_operation(&context, subject, application);
 
-        let outcome = if let Some(outcome) = built_in {
-            outcome
+        let outcome = if built_in.is_some() {
+            ProofOutcome::Proven
         } else if self.is_copyable_trait(application_data.definition())? {
             self.evaluate_copyable_constraint(
                 unit,
