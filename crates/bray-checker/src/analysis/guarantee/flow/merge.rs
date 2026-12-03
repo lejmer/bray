@@ -260,10 +260,12 @@ fn join_observations<'a>(
             &mut joined_facts,
         );
 
-        let joined = match join {
-            // The next iteration reuses the names of this join. A copy that keeps its value needs its own name.
-            ExecutionJoin::LoopHeader(_) => slot.value,
-            _ => share_joined_contents(slot.value, [value, other], &mut names),
+        let joined = match join.observation_site() {
+            // The next iteration reuses the names of a loop header. A copy that keeps its value needs its own name.
+            Some(site) if !matches!(join, ExecutionJoin::LoopHeader(_))
+                && left_available != ValueAvailability::Absent && right_available != ValueAvailability::Absent =>
+                share_joined_contents(slot.value, [value, other], &joined_observation(site, place), &mut names),
+            _ => slot.value,
         };
 
         let available = slot.availability;
@@ -398,10 +400,12 @@ fn join_observations<'a>(
             }
         }
 
-        joined_facts.extend(common_join_conditions(target, incoming, &joined_values));
-
         let left_substitution = ExecutionSubstitution::new(&left, &left_identities);
         let right_substitution = ExecutionSubstitution::new(&right, &right_identities);
+
+        joined_facts.extend(common_join_conditions(
+            (target, &left_substitution), (incoming, &right_substitution), &joined_values,
+        ));
 
         let conditional = super::witnesses::conditional_facts(
             (target, &left_substitution),
@@ -766,15 +770,23 @@ pub(super) fn joined_observation(site: ExecutionJoinSite, place: &crate::Executi
     ExecutionCondition::new(crate::ExecutionConditionKind::Joined(site, place.clone()))
 }
 
-/// Copies that receive the same value on both paths share the name of their contents. Each copy keeps its own owner.
+/// Copies that receive the same value on both paths share the name that this join creates for their contents.
+/// Each copy keeps its own owner.
 fn share_joined_contents(
     value: ExecutionCondition,
     sources: [&ExecutionCondition; 2],
+    created: &ExecutionCondition,
     names: &mut BTreeMap<[ExecutionCondition; 2], ExecutionCondition>,
 ) -> ExecutionCondition {
     let crate::ExecutionConditionKind::Observation { owner, contents, kind: ObservationKind::Scalar } = value.kind() else { return value; };
 
-    if !matches!(contents.kind(), crate::ExecutionConditionKind::Joined(..)) { return value; }
+    let name = match contents.kind() {
+        crate::ExecutionConditionKind::ScalarValue(name) => name,
+        _ => contents,
+    };
+
+    // Any other name can already describe the contents of another place.
+    if name.as_ref() != created { return value; }
 
     let shared = names.entry(sources.map(|source| joined_proof_value(source).clone())).or_insert_with(|| contents.as_ref().clone());
 
@@ -826,8 +838,8 @@ fn current_replacements(
 }
 
 fn common_join_conditions(
-    left: &ExecutionState,
-    right: &ExecutionState,
+    (left, left_renames): (&ExecutionState, &ExecutionSubstitution<'_>),
+    (right, right_renames): (&ExecutionState, &ExecutionSubstitution<'_>),
     joined: &BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
 ) -> Vec<(ExecutionCondition, bool)> {
     let mut left_inputs = BTreeMap::new();
@@ -882,17 +894,39 @@ fn common_join_conditions(
     for (state, proposals) in [(left, left_candidates), (right, right_candidates)] {
         // Several joined values can have received one value. Its facts apply to each of them.
         let alternatives = proposals.values().map(Vec::len).max().unwrap_or(1);
-        let limit = candidates.len() + ExecutionCondition::WORK_LIMIT;
 
-        for alternative in 0..alternatives {
-            let values = proposals.iter()
+        let names = (0..alternatives).map(|alternative| {
+            proposals.iter()
                 .map(|(input, joined)| (input.clone(), joined.get(alternative).unwrap_or(&joined[0]).clone()))
-                .collect();
+                .collect::<BTreeMap<_, _>>()
+        }).collect::<Vec<_>>();
 
-            let substitution = ExecutionSubstitution::new(&values, &no_owners);
+        let substitutions = names.iter()
+            .map(|names| ExecutionSubstitution::new(names, &no_owners))
+            .collect::<Vec<_>>();
 
-            for (condition, holds) in &state.assumptions {
-                if candidates.len() < limit { candidates.insert((substitution.value(condition), *holds)); }
+        for (condition, holds) in &state.assumptions {
+            // A disjunction between values records which branches this predecessor took.
+            if matches!(condition.kind(), crate::ExecutionConditionKind::Operation(bray_bound_tree::BoundOperator::LogicalOr, _))
+                && !condition.observes_one_value() { continue; }
+
+            let mut first = None;
+
+            for substitution in &substitutions {
+                let proposed = substitution.value(condition);
+
+                // No value in this fact has another joined name.
+                if first.as_ref() == Some(&proposed) { break; }
+
+                first.get_or_insert_with(|| proposed.clone());
+
+                let proposal = (proposed, *holds);
+
+                // The join keeps a fact that both predecessors hold and no rename changes.
+                let kept = [(left, left_renames), (right, right_renames)].into_iter().all(|(state, renames)|
+                    state.assumptions.contains(&proposal) && renames.value(&proposal.0) == proposal.0);
+
+                if !kept { candidates.insert(proposal); }
             }
         }
     }
@@ -1184,13 +1218,15 @@ mod tests {
             (place(1), left_value.clone()),
         ]);
 
-        let facts = super::common_join_conditions(&left, &right, &published);
+        let empty = BTreeMap::new();
+        let unchanged = super::ExecutionSubstitution::new(&empty, &empty);
+        let facts = super::common_join_conditions((&left, &unchanged), (&right, &unchanged), &published);
 
         assert!(facts.contains(&(joined.clone(), true)));
         assert!(facts.contains(&(left_value, false)));
 
         let alternate = predecessor(&right_value, &right_other, false);
-        let facts = super::common_join_conditions(&left, &alternate, &published);
+        let facts = super::common_join_conditions((&left, &unchanged), (&alternate, &unchanged), &published);
 
         assert!(!facts.contains(&(joined, true)));
     }
@@ -1235,6 +1271,42 @@ mod tests {
         assert_ne!(first.owner_identity(), second.owner_identity());
         assert_eq!(left.proof().prove_trusted(&claim(&first)), Some(true));
         assert_ne!(left.proof().prove_trusted(&claim(&second)), Some(true));
+    }
+
+    #[test]
+    fn copies_do_not_share_a_name_that_already_exists() {
+        use crate::ExecutionPlace;
+        use super::{AnalysisBlockId, ExecutionJoin, joined_observation};
+
+        let block = ExecutionJoin::Block(AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 1));
+
+        let [retired, copy, other] = [0, 1, 2].map(ExecutionPlace::slot);
+
+        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+
+        // An earlier iteration of this join created the name.
+        let existing = joined_observation(block.observation_site().expect("a block names its joins"), &retired);
+
+        let predecessor = |contents: [&ExecutionCondition; 3]| {
+            let mut state = ExecutionState::default();
+
+            for ((place, owner), contents) in [(&retired, 3), (&copy, 4), (&other, 5)].into_iter().zip(contents) {
+                state.assign(place.clone(), ExecutionCondition::scalar_observation(input(owner), contents.clone()), None);
+            }
+
+            state
+        };
+
+        let mut left = predecessor([&input(6), &input(6), &existing]);
+        let right = predecessor([&existing; 3]);
+
+        left.current.retire(&retired);
+
+        super::join_states(&mut left, &right, block);
+
+        let [copy, other] = [copy, other].map(|place| left.current.live_value(&place).expect("both paths initialize the copies"));
+
+        assert_ne!(copy.computed_value(), other.computed_value());
     }
 
     #[test]
@@ -1285,7 +1357,9 @@ mod tests {
         let right = predecessor(0, &[(0, false), (2, true)]);
         let published = BTreeMap::from([(place(0), integer(0))]);
 
-        let facts = super::common_join_conditions(&left, &right, &published);
+        let empty = BTreeMap::new();
+        let unchanged = super::ExecutionSubstitution::new(&empty, &empty);
+        let facts = super::common_join_conditions((&left, &unchanged), (&right, &unchanged), &published);
 
         assert!(!facts.contains(&(first.clone(), false)), "{facts:?}");
         assert!(!facts.contains(&(first, true)), "{facts:?}");

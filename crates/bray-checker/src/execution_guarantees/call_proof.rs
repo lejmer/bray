@@ -162,7 +162,7 @@ impl<'entry> ExecutionCallProof<'entry> {
             if proof.prove_mixed(&condition, &mut {
                 ExecutionCondition::WORK_LIMIT
             }) != Some(true) {
-                return Err(UnprovenExecutionCondition::new(required.clone(), condition));
+                return Err(UnprovenExecutionCondition::new(required.clone(), &condition, self.arguments.values()));
             }
         }
 

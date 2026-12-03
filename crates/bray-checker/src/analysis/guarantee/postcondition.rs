@@ -101,8 +101,9 @@ pub(in crate::analysis::guarantee) fn check_postconditions<C: CheckerRequestCont
         if !super::integer::unsigned_arithmetic_is_bounded(
             &normalized_condition, &inputs.ordinary, &|value| domain.unsigned_value(value),
         ) {
+            let result = domain.returned_value(state);
 
-            *failed = Some(crate::UnprovenExecutionCondition::new(required.clone(), condition));
+            *failed = Some(crate::UnprovenExecutionCondition::new(required.clone(), &condition, [&result]));
         }
     }
 }

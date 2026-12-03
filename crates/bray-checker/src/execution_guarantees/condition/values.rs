@@ -573,6 +573,17 @@ impl ExecutionCondition {
         }
     }
 
+    /// A joined value and the source that uses it here. Copies can share a joined name, which
+    /// can belong to another variable than the one in the source.
+    pub(crate) fn joined_source(&self) -> Option<(&Self, &Self)> {
+        let (owner, contents) = self.storage_contents()?;
+
+        contents.observations().any(|value| matches!(value.kind(), K::Joined(..))).then(|| (contents, match owner.kind() {
+            K::PostState(_, source) => source,
+            _ => owner,
+        }))
+    }
+
     /// The immutable data retained by a scalar copy, independent of its source slot.
     pub(crate) fn retained_scalar_data(&self) -> Option<Self> {
         let (_, contents) = self.storage_contents()?;

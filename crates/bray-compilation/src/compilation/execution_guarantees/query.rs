@@ -1456,6 +1456,7 @@ mod tests {
             ("if flag { x = a; } else { x = 11; } small(x);".to_owned(), false),
             (format!("{JOIN} small(x); small(y); {UNEQUAL}"), true),
             (format!("{JOIN} x = 50; small(y);"), true),
+            (format!("if flag {{ x = 1; y = 1; }} else {{ x = 20; y = 20; }} {UNEQUAL} if x < 5 {{ small(y); }}"), true),
             (format!("{JOIN} x = 50; small(x);"), false),
 
             // The copies differ after one of them changes in a loop.
@@ -1501,6 +1502,53 @@ mod tests {
                 assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
                     == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven), "{diagnostics:#?}");
             }
+        }
+    }
+
+    #[test]
+    fn loops_keep_the_facts_of_every_variable() {
+        // Together, the variables have more facts than the work limit of a single condition.
+        for (variables, requirement) in [(150, "value < 10"), (2, "value == 0 || value > 5")] {
+            let declarations = (0..variables)
+                .map(|index| format!("let mut x{index}: u32 = a;"))
+                .collect::<String>();
+
+            let assignments = (0..variables).map(|index| format!("x{index} = b;")).collect::<String>();
+            let calls = (0..variables).map(|index| format!("accept(x{index});")).collect::<String>();
+
+            let [a, b] = ["a", "b"].map(|name| requirement.replace("value", name));
+
+            let source = format!(r#"
+                module app;
+
+                func accept(pos value: u32)
+                    requires({requirement})
+                    executes(pure, total)
+                {{
+                }}
+
+                func run(flag: bool, a: u32, b: u32)
+                    requires({a}, {b})
+                    executes(pure, total)
+                {{
+                    {declarations}
+                    let mut index: u8 = 0;
+
+                    while index < 3
+                    {{
+                        if flag {{ {assignments} }}
+
+                        index += 1;
+                    }}
+
+                    {calls}
+                }}
+            "#);
+
+            let application = compilation(&source);
+            let diagnostics = application.check_diagnostics();
+
+            assert!(!diagnostics.has_errors(), "{requirement}: {diagnostics:#?}");
         }
     }
 
