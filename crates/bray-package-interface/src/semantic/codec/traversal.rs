@@ -1,6 +1,6 @@
 use std::convert::Infallible;
 
-use bray_symbols::{SemanticDecoder, SemanticValue, SemanticVisitor};
+use bray_symbols::{SemanticDecoder, SemanticFamily, SemanticValue, SemanticVisitor};
 
 use super::captured::{decode_static_reference, encode_static_reference};
 use super::common::{
@@ -46,7 +46,7 @@ pub(super) fn decode_value<T: SemanticValue<Ids>>(
     limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<T, InterfaceValidationError> {
-    WireValueDecoder { reader, limits, context, depth: 0 }.value()
+    WireValueDecoder { reader, limits, context, depth: 0, family: None }.value()
 }
 
 /// Reads a counted sequence written by [`encode_values`].
@@ -55,7 +55,7 @@ pub(super) fn decode_values<T: SemanticValue<Ids>>(
     limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<Vec<T>, InterfaceValidationError> {
-    WireValueDecoder { reader, limits, context, depth: 0 }.sequence(|decoder| decoder.value())
+    WireValueDecoder { reader, limits, context, depth: 0, family: None }.sequence(|decoder| decoder.value())
 }
 
 /// Reads a sequence written by [`encode_optional_values`].
@@ -67,7 +67,15 @@ pub(super) fn decode_optional_values<T: SemanticValue<Ids>>(
     match read_u32(reader)? {
         0 => Ok(None),
         1 => decode_values(reader, limits, context).map(Some),
-        raw => Err(invalid_discriminant(InterfaceValidationField::Discriminant, raw)),
+        raw => Err(invalid_discriminant(family_field(T::FAMILY, InterfaceValidationField::Discriminant), raw)),
+    }
+}
+
+/// Returns the field that reports a failure inside a value of `family`.
+fn family_field(family: Option<SemanticFamily>, fallback: InterfaceValidationField) -> InterfaceValidationField {
+    match family {
+        Some(SemanticFamily::Dependency) => InterfaceValidationField::Dependency,
+        None => fallback,
     }
 }
 
@@ -168,20 +176,21 @@ struct WireValueDecoder<'a, 'bytes> {
     reader: &'a mut WireReader<'bytes>,
     limits: InterfaceValidationLimits,
     context: &'a mut SemanticDecodeContext,
+    /// Nesting of recursive values, as validation counts it.
     depth: u64,
+    /// The family of the innermost value being read that names one.
+    family: Option<SemanticFamily>,
 }
 
 impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
     type Error = InterfaceValidationError;
 
-    fn variant(&mut self, variants: u32) -> Result<u32, InterfaceValidationError> {
-        let index = self.word()?;
+    fn variant(&mut self) -> Result<u32, InterfaceValidationError> {
+        self.word()
+    }
 
-        if index < variants {
-            Ok(index)
-        } else {
-            Err(invalid_discriminant(InterfaceValidationField::Discriminant, index))
-        }
+    fn unknown_variant(&mut self, tag: u32) -> InterfaceValidationError {
+        invalid_discriminant(family_field(self.family, InterfaceValidationField::Discriminant), tag)
     }
 
     fn word(&mut self) -> Result<u32, InterfaceValidationError> {
@@ -203,7 +212,7 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
     }
 
     fn invalid(&mut self) -> InterfaceValidationError {
-        invalid_value(InterfaceValidationField::Value)
+        invalid_value(family_field(self.family, InterfaceValidationField::Value))
     }
 
     fn ty(&mut self) -> Result<InterfaceTypeId, InterfaceValidationError> {
@@ -263,12 +272,18 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
     }
 
     fn value<T: SemanticValue<Ids>>(&mut self) -> Result<T, InterfaceValidationError> {
-        self.limits.check(InterfaceLimit::SemanticTypeDepth, self.depth)?;
-        self.depth += 1;
+        let (depth, family) = (self.depth, self.family);
+
+        if T::RECURSIVE {
+            self.limits.check(InterfaceLimit::SemanticTypeDepth, depth)?;
+            self.depth += 1;
+        }
+
+        self.family = T::FAMILY.or(family);
 
         let value = T::decode(self);
 
-        self.depth -= 1;
+        (self.depth, self.family) = (depth, family);
 
         value
     }
@@ -419,23 +434,121 @@ mod tests {
 
         assert_eq!(decode(encoder.bytes(), InterfaceValidationLimits::default()), Ok(requirements));
 
+        // Only nested requirements count toward the limit, as validation counts them.
+        assert!(decode(encoder.bytes(), InterfaceValidationLimits::default().with_semantic_type_depth(1)).is_ok());
+
         assert!(matches!(
-            decode(encoder.bytes(), InterfaceValidationLimits::default().with_semantic_type_depth(2)),
+            decode(encoder.bytes(), InterfaceValidationLimits::default().with_semantic_type_depth(0)),
             Err(InterfaceValidationError::ResourceLimitExceeded { limit: InterfaceLimit::SemanticTypeDepth, .. })
         ));
     }
 
     #[test]
-    fn unknown_requirement_variants_are_rejected() {
+    fn requirement_nesting_decodes_up_to_the_validation_limit() {
+        let nested = |levels: u32| {
+            (0..levels).fold(Requirement::SynchronousCleanup(InterfaceTypeId::new(0)), |requirement, _| {
+                Requirement::guarded(
+                    DependencyGuard::NullablePresent(subject(DependencySubjectRoot::Receiver)),
+                    [requirement],
+                )
+            })
+        };
+
+        let limits = InterfaceValidationLimits::default().with_semantic_type_depth(200);
+
+        for (levels, accepted) in [(200, true), (201, false)] {
+            let mut encoder = WireEncoder::new();
+
+            encode_values(&mut encoder, &[nested(levels)]);
+
+            assert_eq!(decode(encoder.bytes(), limits).is_ok(), accepted, "{levels} nested levels");
+        }
+    }
+
+    #[test]
+    fn unknown_requirement_variants_report_the_dependency_field() {
         let mut encoder = WireEncoder::new();
 
         encode_values(&mut encoder, &[Requirement::SynchronousCleanup(InterfaceTypeId::new(0))]);
 
-        let mut bytes = encoder.bytes().to_vec();
+        for tag in [0, 11] {
+            let mut bytes = encoder.bytes().to_vec();
 
-        // The first word is the count. The second selects the variant.
-        bytes[4..8].copy_from_slice(&10_u32.to_le_bytes());
+            // The first word is the count. The second is the variant's tag.
+            bytes[4..8].copy_from_slice(&u32::to_le_bytes(tag));
 
-        assert!(decode(&bytes, InterfaceValidationLimits::default()).is_err());
+            assert_eq!(
+                decode(&bytes, InterfaceValidationLimits::default()),
+                Err(crate::semantic::codec::invalid_discriminant(crate::InterfaceValidationField::Dependency, tag)),
+            );
+        }
+    }
+
+    fn words<T: bray_symbols::SemanticValue<InterfaceIds>>(value: &T) -> Vec<u32> {
+        let mut encoder = WireEncoder::new();
+
+        super::encode_value(&mut encoder, value);
+
+        encoder.bytes().chunks_exact(4).map(|word| u32::from_le_bytes(word.try_into().expect("a word"))).collect()
+    }
+
+    /// Wire tags define the format, so each one is pinned here. Changing one needs a format revision.
+    #[test]
+    fn every_variant_keeps_its_wire_tag() {
+        let ty = InterfaceTypeId::new(1);
+        let receiver = subject(DependencySubjectRoot::Receiver);
+
+        let tags = |values: Vec<Vec<u32>>| values.iter().map(|words| words[0]).collect::<Vec<_>>();
+
+        let roots = every_requirement().into_iter().filter_map(|requirement| match requirement {
+            Requirement::Direct { subject, .. } => Some(words(&subject.subject_root())),
+            _ => None,
+        }).collect::<Vec<_>>();
+
+        assert_eq!(tags(roots), [1, 3, 4, 5, 6, 7, 8, 9, 10]);
+        assert_eq!(words(&DependencySubjectRoot::<InterfaceIds>::Parameter(SymbolOrdinal::new(4))), [2, 4]);
+
+        let Requirement::SynchronousInputCleanup { subject: projected, .. } = &every_requirement()[1] else {
+            unreachable!("the fixture's second requirement is an input cleanup")
+        };
+
+        assert_eq!(tags(projected.projections().iter().map(words).collect()), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+
+        assert_eq!(tags(every_requirement().iter().take(10).map(words).collect()), [1, 2, 3, 4, 5, 6, 9, 9, 10, 10]);
+        assert_eq!(words(&Requirement::variable(1, SymbolOrdinal::new(2))), [7, 1, 2]);
+        assert_eq!(words(&Requirement::direct(receiver.clone(), DependencyRequirementKind::StorageAlive))[0], 8);
+
+        assert_eq!(tags([
+            DependencyRequirementKind::ValueDependencies,
+            DependencyRequirementKind::StorageAlive,
+            DependencyRequirementKind::StorageInitialized,
+            DependencyRequirementKind::BorrowCapabilityActive(BorrowKind::Shared),
+            DependencyRequirementKind::ExclusiveMutationAuthority,
+            DependencyRequirementKind::ScopedCapabilityLive,
+            DependencyRequirementKind::LifecycleObligation(LifecycleObligationKind::Destruction),
+        ].iter().map(words).collect()), [1, 2, 3, 4, 5, 6, 7]);
+
+        assert_eq!(words(&DependencyGuard::NullablePresent(receiver.clone()))[0], 1);
+        assert_eq!(words(&DependencyGuard::ActiveUnionVariant { subject: receiver, variant: symbol(0) })[0], 2);
+
+        assert_eq!(tags([
+            DependencyCallOutput::Value,
+            DependencyCallOutput::CompletionReport,
+            DependencyCallOutput::AbnormalReport,
+            DependencyCallOutput::SynchronousCleanup,
+        ].iter().map(words).collect()), [1, 2, 3, 4]);
+
+        assert_eq!(tags([BorrowKind::Shared, BorrowKind::Mutable].iter().map(words).collect()), [1, 2]);
+
+        assert_eq!(tags([
+            LifecycleObligationKind::Destruction,
+            LifecycleObligationKind::Finalization,
+            LifecycleObligationKind::Cancellation,
+            LifecycleObligationKind::Joining,
+        ].iter().map(words).collect()), [1, 2, 3, 4]);
+
+        assert_eq!(tags([StaticStorageDuration::Product, StaticStorageDuration::ExactThread].iter().map(words).collect()), [1, 2]);
+
+        assert_eq!(words(&Requirement::SynchronousCleanup(ty)), [1, 1]);
     }
 }

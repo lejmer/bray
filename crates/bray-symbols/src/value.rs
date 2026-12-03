@@ -42,7 +42,7 @@ pub use id::{
     StaticReferenceId, TraitApplicationId, TypeId,
 };
 pub use store::SemanticValueStore;
-pub use traversal::{IdMap, SemanticDecoder, SemanticId, SemanticIds, SemanticValue, SemanticVisitor, SymbolIds};
+pub use traversal::{IdMap, SemanticDecoder, SemanticFamily, SemanticId, SemanticIds, SemanticValue, SemanticVisitor, SymbolIds};
 pub use substitution::{
     GenericArgument, GenericArgumentKind, GenericBinding, GenericOwnerId, GenericSubstitutionData,
     GenericSubstitutionShapeError,

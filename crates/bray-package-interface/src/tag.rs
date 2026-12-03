@@ -1,9 +1,9 @@
 use bray_bound_tree::{CheckedTemplateKind, CheckedTemplateShortCircuitKind};
 use bray_runtime_interface::{ExecutionLaneRequirement, RuntimeCapability};
 use bray_symbols::{
-    BorrowKind, CallableAbi, CallableConstness, CallableExecution, CallableParameterMode,
+    CallableAbi, CallableConstness, CallableExecution, CallableParameterMode,
     CallablePosition, CallableTrust, ConstantBinaryOperation, ConstantUnaryOperation,
-    CurrentRunCancellation, DependencyReferenceKind, LifecycleObligationKind, ReceiverMode,
+    CurrentRunCancellation, DependencyReferenceKind, ReceiverMode,
     SymbolKind, SynthesizedSymbolRole, TargetSizedIntegerType,
 };
 
@@ -144,11 +144,6 @@ wire_tags!(DependencyReferenceKind {
     2 => DependencyReferenceKind::Address,
 });
 
-wire_tags!(BorrowKind {
-    1 => BorrowKind::Shared,
-    2 => BorrowKind::Mutable,
-});
-
 wire_tags!(CallablePosition {
     1 => CallablePosition::NamedOnly,
     2 => CallablePosition::PositionalOrNamed,
@@ -281,13 +276,6 @@ wire_tags!(CheckedTemplateShortCircuitKind {
     2 => CheckedTemplateShortCircuitKind::Or,
 });
 
-wire_tags!(LifecycleObligationKind {
-    1 => LifecycleObligationKind::Destruction,
-    2 => LifecycleObligationKind::Finalization,
-    3 => LifecycleObligationKind::Cancellation,
-    4 => LifecycleObligationKind::Joining,
-});
-
 wire_tags!(CurrentRunCancellation {
     1 => CurrentRunCancellation::NotEntered,
     2 => CurrentRunCancellation::MayEnter,
@@ -297,7 +285,7 @@ wire_tags!(CurrentRunCancellation {
 mod tests {
     use bray_bound_tree::{CheckedTemplateKind, CheckedTemplateShortCircuitKind};
     use bray_symbols::{
-        CurrentRunCancellation, DependencyReferenceKind, LifecycleObligationKind, SymbolKind,
+        CurrentRunCancellation, DependencyReferenceKind, SymbolKind,
     };
 
     use super::WireTag;
@@ -394,26 +382,6 @@ mod tests {
 
         assert_eq!(InterfacePredicateDefinitionState::from_wire(0), None);
         assert_eq!(InterfacePredicateDefinitionState::from_wire(4), None);
-    }
-
-    #[test]
-    fn lifecycle_obligation_tags_are_shared_by_contracts_and_templates() {
-        let obligations = [
-            LifecycleObligationKind::Destruction,
-            LifecycleObligationKind::Finalization,
-            LifecycleObligationKind::Cancellation,
-            LifecycleObligationKind::Joining,
-        ];
-
-        for (index, obligation) in obligations.into_iter().enumerate() {
-            let wire = index_u32(index + 1);
-
-            assert_eq!(LifecycleObligationKind::from_wire(wire), Some(obligation));
-            assert_eq!(obligation.to_wire(), wire);
-        }
-
-        assert_eq!(LifecycleObligationKind::from_wire(0), None);
-        assert_eq!(LifecycleObligationKind::from_wire(5), None);
     }
 
     #[test]

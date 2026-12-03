@@ -104,11 +104,7 @@ fn encode_template(encoder: &mut WireEncoder, template: &InterfaceCheckedTemplat
     write_symbol_references(encoder, behavior.trusted_obligations());
     write_symbol_references(encoder, behavior.execution_requirements());
 
-    write_count(encoder, behavior.lifecycle_obligations().len());
-
-    for obligation in behavior.lifecycle_obligations() {
-        encoder.write_u32(obligation.to_wire());
-    }
+    super::super::traversal::encode_values(encoder, behavior.lifecycle_obligations());
 
     encoder.write_u32(behavior.dependency_contract().raw());
     encoder.write_u32(behavior.result_dependencies().raw());
@@ -262,7 +258,7 @@ fn encode_operation(encoder: &mut WireEncoder, operation: &InterfaceCheckedTempl
         }
         InterfaceCheckedTemplateOperation::Borrow { kind, operand } => {
             encoder.write_u32(14);
-            encoder.write_u32(kind.to_wire());
+            super::super::traversal::encode_value(encoder, kind);
             encoder.write_u32(operand.raw());
         }
         InterfaceCheckedTemplateOperation::Declaration {
@@ -472,7 +468,7 @@ fn encode_index_call(
     encode_template_reference(encoder, &call.callable);
 
     encoder.write_u32(call.substitution.raw());
-    encoder.write_u32(call.borrow_kind.to_wire());
+    super::super::traversal::encode_value(encoder, &call.borrow_kind);
 
     encode_template_dispatch(encoder, &call.dispatch);
 }

@@ -15,8 +15,10 @@ use super::{
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
 pub enum BorrowKind {
     /// Shared observation through the borrow.
+    #[semantic(tag = 1)]
     Shared,
     /// Exclusive mutation authority through the borrow.
+    #[semantic(tag = 2)]
     Mutable,
 }
 

@@ -207,7 +207,7 @@ pub(super) fn decode_type(
             reader,
         )?))),
         8 => Ok(InterfaceType::Borrow {
-            kind: decode_tag(read_u32(reader)?)?,
+            kind: super::super::traversal::decode_value(reader, limits, context)?,
             target: InterfaceTypeId::new(read_u32(reader)?),
         }),
         9 => Ok(InterfaceType::TraitView(InterfaceTraitApplicationId::new(

@@ -557,12 +557,7 @@ pub(super) fn decode_callable_behavior(
         ));
     }
 
-    let lifecycle_count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-    let mut lifecycle_obligations = context.allocate_items(reader, lifecycle_count)?;
-
-    for _ in 0..lifecycle_count {
-        lifecycle_obligations.push(decode_tag(read_u32(reader)?)?);
-    }
+    let lifecycle_obligations = super::super::traversal::decode_values(reader, limits, context)?;
 
     let dependency_contract = InterfaceDependencyContractId::new(read_u32(reader)?);
     let current_run_cancellation = decode_tag(read_u32(reader)?)?;
@@ -919,7 +914,7 @@ mod tests {
     fn synchronous_cleanup_types_decode_with_bounded_counts() {
         let limits = InterfaceValidationLimits::default();
 
-        let decoded = decode_words(&[1, 0, 3, 1, 0, 0, 0, 2, 0, 5], limits)
+        let decoded = decode_words(&[1, 1, 3, 1, 0, 0, 0, 2, 0, 5], limits)
             .expect("fixture encoded words must decode");
 
         assert_eq!(
@@ -947,15 +942,15 @@ mod tests {
                 0, 1, 0, // No synchronous cleanup or explicit result dependencies.
                 1, 1, // Known failure outcomes with one row.
                 0, 0, // Unspecified failure kind and guard.
-                1, 1, 7, 1, 3, 0, 0, // An abnormal report borrowing parameter three.
+                1, 1, 8, 2, 3, 0, 1, // An abnormal report borrowing parameter three.
                 0, // Opaque failure effects.
                 1, 0, // An explicit empty set of typed cell updates.
-                1, 65, 1, 3, 0, 1, 3, 0, 0, 0, // One exact borrowed reference written to parameter three.
-                1, 1, 3, 0, 0, 1, 1, 1, 3, 0, 0, // Its complete stored-value dependency.
-                1, 1, 3, 0, 0, 7, // One write to parameter three from captured term seven.
+                1, 65, 2, 3, 0, 2, 3, 0, 0, 0, // One exact borrowed reference written to parameter three.
+                1, 2, 3, 0, 0, 1, 1, 2, 3, 0, 0, // Its complete stored-value dependency.
+                1, 2, 3, 0, 0, 7, // One write to parameter three from captured term seven.
                 1, // One normal outcome.
                 1, 0, // An independent normal report.
-                1, 2, 0, 1, 1, 7, 1, 4, 0, 0, // Complete result payload borrowing parameter four.
+                1, 3, 0, 1, 1, 8, 2, 4, 0, 1, // Complete result payload borrowing parameter four.
                 2, 0, 5, // Normal effects.
                 0, // No normal typed cell updates.
                 1, 0, // Empty ownership layout.
@@ -1033,10 +1028,10 @@ mod tests {
             0, // No synchronous cleanup obligations.
             1, // Normal completion is possible.
             1, // One result requirement.
-            9, 0, 2, 1, 3, 4, 1, // Value-output witness call and one input.
-            0, // Receiver input.
-            1, 7, 1, 5, 0, 0, // Values carried by parameter five.
-            1, 7, 3, 0, 1, // Evaluation-owned storage.
+            10, 1, 2, 1, 3, 4, 1, // Value-output witness call and one input.
+            1, // Receiver input.
+            1, 8, 2, 5, 0, 1, // Values carried by parameter five.
+            1, 8, 4, 0, 2, // Evaluation-owned storage.
             0, // No abnormal report output.
             0, // No normal outcome rows.
             2, 0, 5, // Unknown effects and input escapes.
@@ -1090,7 +1085,7 @@ mod tests {
     fn witness_dependencies_reject_unbounded_counts() {
         assert!(matches!(
             decode_storage_words(
-                &[0, 1, 2, 0, u32::MAX],
+                &[0, 1, 3, 0, u32::MAX],
                 InterfaceValidationLimits::default(),
             ),
             Err(InterfaceValidationError::ResourceLimitExceeded { limit: InterfaceLimit::SemanticTypeDepth, .. }),
@@ -1099,7 +1094,7 @@ mod tests {
         // Two stored-value records may not name the same destination on the wire.
         assert_eq!(
             decode_storage_words(
-                &[0, 2, 2, 0, 0, 1, 0, 2, 0, 0, 1, 0],
+                &[0, 2, 3, 0, 0, 1, 0, 3, 0, 0, 1, 0],
                 InterfaceValidationLimits::default(),
             ),
             Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency)),
@@ -1107,7 +1102,7 @@ mod tests {
 
         assert!(matches!(
             decode_words(
-                &[0, 1, 1, 9, 0, 2, 1, 3, 4, u32::MAX],
+                &[0, 1, 1, 10, 1, 2, 1, 3, 4, u32::MAX],
                 InterfaceValidationLimits::default()
             ),
             Err(InterfaceValidationError::ResourceLimitExceeded {
@@ -1119,7 +1114,7 @@ mod tests {
     #[test]
     fn dependency_equations_decode_with_bounded_nesting() {
         let words = [
-            0, 1, 1, 5, 1, 1, 6, 0, 0, 1, 6, 0, 0, 0, 0, 2, 0, 5,
+            0, 1, 1, 6, 1, 1, 7, 0, 0, 1, 7, 0, 0, 0, 0, 2, 0, 5,
         ];
 
         let variable = DependencyRequirement::variable(0, SymbolOrdinal::new(0));
@@ -1148,7 +1143,7 @@ mod tests {
 
         assert!(matches!(
             decode_words(
-                &[0, 1, 1, 5, u32::MAX],
+                &[0, 1, 1, 6, u32::MAX],
                 InterfaceValidationLimits::default()
             ),
             Err(InterfaceValidationError::ResourceLimitExceeded {

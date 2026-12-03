@@ -242,11 +242,7 @@ pub(super) fn encode_callable_behavior(
         write_symbol_reference(encoder, &requirement.capability);
     }
 
-    write_count(encoder, behavior.lifecycle_obligations.len());
-
-    for obligation in &*behavior.lifecycle_obligations {
-        encoder.write_u32(obligation.to_wire());
-    }
+    super::super::traversal::encode_values(encoder, &behavior.lifecycle_obligations);
 
     encoder.write_u32(behavior.dependency_contract.raw());
     encoder.write_u32(behavior.current_run_cancellation.to_wire());

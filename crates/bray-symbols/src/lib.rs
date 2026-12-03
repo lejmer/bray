@@ -219,7 +219,7 @@ pub use value::{
     GenericSubstitutionId, GenericSubstitutionShapeError, GuardedDependencyRequirement,
     ImplementationInstanceData, ImplementationInstanceId, IntegerConstant, IntegerSign,
     LifecycleObligationKind, NumericTruncation, PredicateInstanceData, RealConstantBits,
-    IdMap, SelfTypeContext, SemanticDecoder, SemanticId, SemanticIds, SemanticValue, SemanticValueKind,
+    IdMap, SelfTypeContext, SemanticDecoder, SemanticFamily, SemanticId, SemanticIds, SemanticValue, SemanticValueKind,
     SemanticValueStore, SemanticValueStoreCreateError, SemanticVisitor, SymbolIds,
     SemanticValueStoreError, SemanticValueStoreId, TargetSizedIntegerType, TraitApplicationData,
     StaticReferenceId, TraitApplicationId, TypeData, TypeId,

@@ -64,12 +64,26 @@ impl SemanticIds for SymbolIds {
     type SelfContext = crate::SelfTypeContext;
 }
 
+/// A group of semantic value types whose decoding failures report one field.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SemanticFamily {
+    /// Dependency requirements and the contract outcomes that refer to them.
+    Dependency,
+}
+
 /// A semantic value with one traversal over the IDs it refers to.
 ///
 /// Derive it with `#[derive(SemanticValue)]`. Every conversion between ID spaces, every
 /// encoding and every structural identity goes through this one traversal, so a new
 /// variant needs no hand-written arm in any of them.
 pub trait SemanticValue<I: SemanticIds>: Clone + Debug + Eq + Hash + Ord {
+    /// Whether the value nests values of its own type. A bounded decoder counts only
+    /// these levels toward its nesting limit, the same way validation counts them.
+    const RECURSIVE: bool = false;
+    /// The family whose field reports a decoding failure inside this value. A value
+    /// without one reports failures in the family of the value that contains it.
+    const FAMILY: Option<SemanticFamily> = None;
+
     /// The same value in another ID space.
     type Mapped<J: SemanticIds>: SemanticValue<J>;
 
@@ -137,8 +151,8 @@ pub trait SemanticVisitor<I: SemanticIds> {
     /// The failure that stops the visit.
     type Error;
 
-    /// Visits an enum discriminant, in declaration order.
-    fn variant(&mut self, index: u32) -> Result<(), Self::Error>;
+    /// Visits a variant's explicit wire tag.
+    fn variant(&mut self, tag: u32) -> Result<(), Self::Error>;
     /// Visits plain data or an optional value's presence.
     fn word(&mut self, value: u32) -> Result<(), Self::Error>;
     /// Visits the length of a sequence before its items.
@@ -185,8 +199,10 @@ pub trait SemanticDecoder<I: SemanticIds> {
     /// The failure that stops decoding.
     type Error;
 
-    /// Reads an enum discriminant. It must be below `variants`.
-    fn variant(&mut self, variants: u32) -> Result<u32, Self::Error>;
+    /// Reads a variant's wire tag.
+    fn variant(&mut self) -> Result<u32, Self::Error>;
+    /// Reports a wire tag that names no variant of the value being read.
+    fn unknown_variant(&mut self, tag: u32) -> Self::Error;
     /// Reads plain data or an optional value's presence.
     fn word(&mut self) -> Result<u32, Self::Error>;
     /// Reads a sequence length, then each item. A bounded decoder limits the length here.

@@ -21,18 +21,27 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
     let name = &input.ident;
     let ids = id_space(input)?;
     let space = ids.clone().unwrap_or_else(|| Ident::new("I", Span::call_site()));
+
+    let (family, recursive) = type_options(input)?;
+
     let mut fresh = 0;
 
     let (map, visit, decode) = match &input.data {
         Data::Enum(data) => {
-            let count = u32::try_from(data.variants.len())
-                .map_err(|_| syn::Error::new(input.span(), "too many variants"))?;
-
             let mut map = Vec::new();
             let mut visit = Vec::new();
             let mut decode = Vec::new();
+            let mut tags = Vec::new();
 
-            for (index, variant) in (0_u32..).zip(&data.variants) {
+            for variant in &data.variants {
+                let tag = variant_tag(variant)?;
+
+                if tags.contains(&tag) {
+                    return Err(syn::Error::new(variant.span(), format!("wire tag {tag} is used twice")));
+                }
+
+                tags.push(tag);
+
                 let variant_name = &variant.ident;
                 let target = quote!(#name::<J>::#variant_name);
                 let fields = fields(&variant.fields, ids.as_ref())?;
@@ -49,16 +58,16 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
                     fields.iter().map(|(_, shape)| decode_expression(shape)));
 
                 map.push(quote!(#pattern => #mapped,));
-                visit.push(quote!(#pattern => { visitor.variant(#index)?; #(#visits)* }));
-                decode.push(quote!(#index => #decoded,));
+                visit.push(quote!(#pattern => { visitor.variant(#tag)?; #(#visits)* }));
+                decode.push(quote!(#tag => #decoded,));
             }
 
             (
                 quote!(::core::result::Result::Ok(match self { #(#map)* })),
                 quote!(match self { #(#visit)* }),
-                quote!(::core::result::Result::Ok(match decoder.variant(#count)? {
+                quote!(::core::result::Result::Ok(match decoder.variant()? {
                     #(#decode)*
-                    index => ::core::panic!("semantic decoder accepted variant {index} of {}", #count),
+                    tag => return ::core::result::Result::Err(decoder.unknown_variant(tag)),
                 })),
             )
         }
@@ -91,6 +100,9 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
 
     Ok(quote! {
         impl<#space: crate::SemanticIds> crate::SemanticValue<#space> for #self_type {
+            const RECURSIVE: bool = #recursive;
+            const FAMILY: ::core::option::Option<crate::SemanticFamily> = #family;
+
             type Mapped<J: crate::SemanticIds> = #mapped_type;
 
             #[allow(unused_variables)]
@@ -118,6 +130,54 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
             }
         }
     })
+}
+
+/// Reads the type's decoding options: the failure family it reports and whether it nests itself.
+fn type_options(input: &DeriveInput) -> syn::Result<(TokenStream, bool)> {
+    let mut family = quote!(::core::option::Option::None);
+    let mut recursive = false;
+
+    for attribute in input.attrs.iter().filter(|attribute| attribute.path().is_ident("semantic")) {
+        attribute.parse_nested_meta(|meta| {
+            if meta.path.is_ident("recursive") {
+                recursive = true;
+            } else if meta.path.is_ident("family") {
+                let name: Ident = meta.value()?.parse()?;
+
+                family = quote!(::core::option::Option::Some(crate::SemanticFamily::#name));
+            } else {
+                return Err(meta.error("expected `family` or `recursive`"));
+            }
+
+            Ok(())
+        })?;
+    }
+
+    Ok((family, recursive))
+}
+
+/// Returns a variant's explicit wire tag. Tags start at 1 and define the format, so
+/// reordering or inserting variants does not change how existing values encode.
+fn variant_tag(variant: &syn::Variant) -> syn::Result<u32> {
+    let mut tag = None;
+
+    for attribute in variant.attrs.iter().filter(|attribute| attribute.path().is_ident("semantic")) {
+        attribute.parse_nested_meta(|meta| {
+            if meta.path.is_ident("tag") {
+                tag = Some(meta.value()?.parse::<syn::LitInt>()?.base10_parse::<u32>()?);
+
+                Ok(())
+            } else {
+                Err(meta.error("expected `tag`"))
+            }
+        })?;
+    }
+
+    match tag {
+        Some(0) => Err(syn::Error::new(variant.span(), "wire tags start at 1")),
+        Some(tag) => Ok(tag),
+        None => Err(syn::Error::new(variant.span(), "each variant needs `#[semantic(tag = N)]`")),
+    }
 }
 
 /// Returns the type's ID-space parameter, if it has one.

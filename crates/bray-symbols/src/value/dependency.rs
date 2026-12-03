@@ -12,26 +12,37 @@ use super::BorrowKind;
 
 /// A formal source-independent root referenced by a dependency contract.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Dependency)]
 pub enum DependencySubjectRoot<I: SemanticIds = SymbolIds> {
     /// The callable receiver.
+    #[semantic(tag = 1)]
     Receiver,
     /// A callable parameter by stable declaration ordinal.
+    #[semantic(tag = 2)]
     Parameter(SymbolOrdinal),
     /// The callable result.
+    #[semantic(tag = 3)]
     Result,
     /// Storage owned by the evaluation whose returned contract is being inferred.
+    #[semantic(tag = 4)]
     EvaluationStorage,
     /// A scoped declaration capability by stable ordinal.
+    #[semantic(tag = 5)]
     ScopedCapability(SymbolOrdinal),
     /// A required selected implementation witness.
+    #[semantic(tag = 6)]
     ImplementationWitness(I::ImplementationInstance),
     /// An implementation witness selected when its generic subject becomes concrete.
+    #[semantic(tag = 7)]
     ImplementationRequirement(I::ImplementationRequirement),
     /// Declaration-wide region for a product static.
+    #[semantic(tag = 8)]
     ProductStatic(I::StaticDeclaration),
     /// Declaration-wide region for a native-thread static.
+    #[semantic(tag = 9)]
     ExactThreadStatic(I::StaticDeclaration),
     /// Exact selected storage in the product or thread domain.
+    #[semantic(tag = 10)]
     StaticInstance(I::StaticReference, StaticStorageDuration),
 }
 
@@ -77,24 +88,34 @@ impl DependencySubjectRoot {
 
 /// One source-independent projection from a formal dependency subject.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Dependency)]
 pub enum DependencyProjection<I: SemanticIds = SymbolIds> {
     /// A named product field.
+    #[semantic(tag = 1)]
     ProductField(I::StructField),
     /// A tuple element by stable ordinal.
+    #[semantic(tag = 2)]
     TupleElement(SymbolOrdinal),
     /// An array or slice element selected by a checked constant term.
+    #[semantic(tag = 3)]
     Element(I::ConstantTerm),
     /// A region in an unspecified array or slice element, without an exact address.
+    #[semantic(tag = 4)]
     AnyElement,
     /// The value reached through a raw data address. Establishes no access or ownership.
+    #[semantic(tag = 5)]
     AddressTarget,
     /// The present value of a nullable subject.
+    #[semantic(tag = 6)]
     NullableValue,
     /// A named union payload field.
+    #[semantic(tag = 7)]
     UnionPayloadField(I::UnionPayloadField),
     /// The target owned through an indirection layer.
+    #[semantic(tag = 8)]
     OwnedTarget,
     /// Inline protected storage. This projection establishes neither initialization nor access authority.
+    #[semantic(tag = 9)]
     UninitPayload,
 }
 
@@ -102,6 +123,7 @@ impl Copy for DependencyProjection {}
 
 /// A formal root plus its ordered source-independent projection path.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Dependency)]
 pub struct DependencySubject<I: SemanticIds = SymbolIds> {
     root: DependencySubjectRoot<I>,
     projections: Arc<[DependencyProjection<I>]>,
@@ -213,40 +235,55 @@ impl<Subject> DependencyStoredValue<Subject> {
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum LifecycleObligationKind {
     /// Destruction must remain attached.
+    #[semantic(tag = 1)]
     Destruction,
     /// Finalization must remain attached.
+    #[semantic(tag = 2)]
     Finalization,
     /// Cancellation must remain attached.
+    #[semantic(tag = 3)]
     Cancellation,
     /// Joining must remain attached.
+    #[semantic(tag = 4)]
     Joining,
 }
 
 /// The exact requirement attached to one formal dependency subject.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Dependency)]
 pub enum DependencyRequirementKind {
     /// The dependencies carried by the value must remain valid after it transfers.
+    #[semantic(tag = 1)]
     ValueDependencies,
     /// Reached storage must remain alive.
+    #[semantic(tag = 2)]
     StorageAlive,
     /// Reached storage must remain initialized.
+    #[semantic(tag = 3)]
     StorageInitialized,
     /// A borrow capability of the exact kind must remain active.
+    #[semantic(tag = 4)]
     BorrowCapabilityActive(BorrowKind),
     /// Exclusive mutation authority must remain active.
+    #[semantic(tag = 5)]
     ExclusiveMutationAuthority,
     /// A scoped capability must remain live.
+    #[semantic(tag = 6)]
     ScopedCapabilityLive,
     /// A lifecycle obligation must remain attached.
+    #[semantic(tag = 7)]
     LifecycleObligation(LifecycleObligationKind),
 }
 
 /// A semantic condition guarding nested dependency requirements.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Dependency)]
 pub enum DependencyGuard<I: SemanticIds = SymbolIds> {
     /// The nullable subject is present.
+    #[semantic(tag = 1)]
     NullablePresent(DependencySubject<I>),
     /// The union subject has the exact active variant.
+    #[semantic(tag = 2)]
     ActiveUnionVariant {
         /// The guarded union subject.
         subject: DependencySubject<I>,
@@ -266,6 +303,7 @@ impl<I: SemanticIds> DependencyGuard<I> {
 
 /// A normalized guarded set of dependency requirements.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Dependency)]
 pub struct GuardedDependencyRequirement<I: SemanticIds = SymbolIds> {
     guard: DependencyGuard<I>,
     #[semantic(set)]
@@ -297,11 +335,14 @@ impl<I: SemanticIds> GuardedDependencyRequirement<I> {
 
 /// One portable value, report, or cleanup requirement.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Dependency, recursive)]
 pub enum DependencyRequirement<I: SemanticIds = SymbolIds> {
     /// The type's remaining cleanup must execute synchronously.
+    #[semantic(tag = 1)]
     SynchronousCleanup(I::Ty),
     /// The value supplied at one formal input must end synchronously. A call checks its actual
     /// value, such as an inactive future's captures. Without one, it requires `SynchronousCleanup(ty)`.
+    #[semantic(tag = 2)]
     SynchronousInputCleanup {
         /// Formal input carrying the value.
         subject: DependencySubject<I>,
@@ -309,8 +350,10 @@ pub enum DependencyRequirement<I: SemanticIds = SymbolIds> {
         ty: I::Ty,
     },
     /// A pending finalizer body must satisfy its synchronous callee obligations.
+    #[semantic(tag = 3)]
     FinalizerBodyCleanup(I::Ty),
     /// Report dependencies retained only for capture types with cleanup work.
+    #[semantic(tag = 4)]
     CleanupDependencies {
         /// The capture type selected by generic specialization.
         ty: I::Ty,
@@ -319,6 +362,7 @@ pub enum DependencyRequirement<I: SemanticIds = SymbolIds> {
         requirements: Arc<[DependencyRequirement<I>]>,
     },
     /// Cleanup performed while evaluating one exact declaration-owned default.
+    #[semantic(tag = 5)]
     DefaultCleanup {
         /// The selected parameter or field provider.
         provider: I::DefaultProvider,
@@ -328,6 +372,7 @@ pub enum DependencyRequirement<I: SemanticIds = SymbolIds> {
         contextual_self: Option<(I::SelfContext, I::Ty)>,
     },
     /// Finite equations for dependencies carried around a local control-flow cycle.
+    #[semantic(tag = 6)]
     FixedPoint {
         /// Equation values, addressed by variable ordinal.
         #[semantic(set)]
@@ -337,6 +382,7 @@ pub enum DependencyRequirement<I: SemanticIds = SymbolIds> {
         result: Arc<[DependencyRequirement<I>]>,
     },
     /// A reference to an enclosing finite equation group.
+    #[semantic(tag = 7)]
     Variable {
         /// Number of intervening equation groups.
         depth: u32,
@@ -344,6 +390,7 @@ pub enum DependencyRequirement<I: SemanticIds = SymbolIds> {
         ordinal: SymbolOrdinal,
     },
     /// An unconditional requirement on one formal subject.
+    #[semantic(tag = 8)]
     Direct {
         /// Formal subject carrying the dependency.
         subject: DependencySubject<I>,
@@ -351,8 +398,10 @@ pub enum DependencyRequirement<I: SemanticIds = SymbolIds> {
         kind: DependencyRequirementKind,
     },
     /// Requirements active only while a semantic guard holds.
+    #[semantic(tag = 9)]
     Guarded(GuardedDependencyRequirement<I>),
     /// A deferred callable result, optionally awaiting implementation selection.
+    #[semantic(tag = 10)]
     ResultCall {
         /// The selected value or owned report output.
         output: DependencyCallOutput,
@@ -368,19 +417,25 @@ pub enum DependencyRequirement<I: SemanticIds = SymbolIds> {
 
 /// The output selected from one checked callable summary.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Dependency)]
 pub enum DependencyCallOutput {
     /// The ordinary returned value.
+    #[semantic(tag = 1)]
     Value,
     /// Reports accompanying normal completion.
+    #[semantic(tag = 2)]
     CompletionReport,
     /// Reports accompanying panic or cancellation.
+    #[semantic(tag = 3)]
     AbnormalReport,
     /// Cleanup requirements imposed by synchronous bodies in the selected call graph.
+    #[semantic(tag = 4)]
     SynchronousCleanup,
 }
 
 /// The storage and value dependencies supplied to one symbolic result call.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Dependency)]
 pub struct DependencyCallInput<I: SemanticIds = SymbolIds> {
     root: DependencySubjectRoot<I>,
     #[semantic(set)]

@@ -12,8 +12,10 @@ use crate::{
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
 pub enum StaticStorageDuration {
     /// One instance belongs to each exact product instance.
+    #[semantic(tag = 1)]
     Product,
     /// One instance belongs to each exact native-thread attachment.
+    #[semantic(tag = 2)]
     ExactThread,
 }
 
