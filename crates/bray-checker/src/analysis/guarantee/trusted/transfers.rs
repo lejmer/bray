@@ -217,7 +217,7 @@ pub(super) fn independent_result_owner<C: CheckerRequestContext + ?Sized>(
     // A possible new carrier cannot justify moving a component of a complete owner.
     let subjects = domain.possible_completion_carriers(entry, carriers, declared);
 
-    let path = crate::storage::owned_storage_projections(domain.dependencies, transfer.output());
+    let path = crate::storage::owned_storage_projections(transfer.output());
     let output = path.iter().copied().fold(crate::ExecutionCondition::result(), |value, projection| value.project(projection));
 
     if !subjects.iter().any(|(_, subject)| subject.observes_completion_result()

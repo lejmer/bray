@@ -98,7 +98,7 @@ impl ExecutionCondition {
                     for _ in 0..=relation.dereferences() { origin = origin.into_referent(); }
                 }
 
-                for projection in crate::storage::storage_projections(values, dependencies, path)? {
+                for projection in crate::storage::storage_projections(values, path)? {
                     if let bray_bound_tree::StorageProjection::ActiveUnionPayloadField { variant, .. } = projection
                         && ordinary.is_some_and(|ordinary| origin.clone().matches_variant(variant)
                             .prove(ordinary, &mut { Self::WORK_LIMIT }) == Some(false)) {

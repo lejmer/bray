@@ -32,8 +32,8 @@ impl super::ValueInputs {
 
             let projection = selection
                 .success()
-                .map_or(DependencyProjection::NullableValue, |(_, field)| {
-                    DependencyProjection::UnionPayloadField(field)
+                .map_or(DependencyProjection::NullableValue, |(variant, field)| {
+                    DependencyProjection::UnionPayloadField { variant, field }
                 });
 
             self.expressions.remove(&entry.expression());
@@ -46,7 +46,7 @@ impl super::ValueInputs {
             let SemanticSelection::Propagation(SelectedPropagation::Result {
                 boundary,
                 error_conversion,
-                error: (_, field),
+                error: (variant, field),
                 ..
             }) = entry.selection()
             else {
@@ -57,7 +57,7 @@ impl super::ValueInputs {
                 continue;
             }
 
-            let projection = DependencyProjection::UnionPayloadField(*field);
+            let projection = DependencyProjection::UnionPayloadField { variant: *variant, field: *field };
 
             self.error_exits
                 .insert(entry.expression(), (operand, projection, error_conversion.source_type()));

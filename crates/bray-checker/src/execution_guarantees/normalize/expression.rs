@@ -172,12 +172,9 @@ pub(crate) fn expression_condition(
                 return value.clone();
             }
 
-            if !matches!(
-                target.member(),
-                AnySymbolId::StructField(_) | AnySymbolId::UnionPayloadField(_)
-            ) {
+            let Some(projection) = target.projection() else {
                 return ExecutionCondition::unknown();
-            }
+            };
 
             let receiver = expression_condition(
                 unit,
@@ -194,7 +191,7 @@ pub(crate) fn expression_condition(
                 predicates,
             );
 
-            ExecutionCondition::field(target.member(), receiver)
+            receiver.project(projection)
         }
         BoundExpression::Unary(_) | BoundExpression::Binary(_) => {
             let (operator, operands) = match bound {
@@ -328,20 +325,7 @@ pub(crate) fn expression_place(
                     return None;
                 };
 
-                if !matches!(
-                    target.member(),
-                    AnySymbolId::StructField(_) | AnySymbolId::UnionPayloadField(_)
-                ) {
-                    return None;
-                }
-
-                projections.push(match target.member() {
-                    AnySymbolId::StructField(field) => ConstantProjectionKind::ProductField(field),
-                    AnySymbolId::UnionPayloadField(field) => {
-                        ConstantProjectionKind::UnionPayloadField(field)
-                    }
-                    _ => return None,
-                });
+                projections.push(crate::ExecutionPlace::projection_kind(target.projection()?)?);
 
                 expression = member.receiver();
             }

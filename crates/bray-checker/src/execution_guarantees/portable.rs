@@ -1,6 +1,6 @@
 use bray_bound_tree::BoundReferenceTarget;
 use bray_symbols::{
-    ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId,
+    ConstantProjection, ConstantTermData, ConstantTermId,
     ConstantValueData, ConstantValueKind, SemanticValueStore, SemanticValueStoreError,
     SymbolOrdinal, TypeId,
 };
@@ -257,28 +257,13 @@ fn encode_input(
     };
 
     for field in &*name.projections {
-        let kind = match *field {
-            ConstantProjectionKind::ProductField(field) => {
-                ConstantProjectionKind::ProductField(field)
-            }
-            ConstantProjectionKind::UnionPayloadField(field) => {
-                ConstantProjectionKind::UnionPayloadField(field)
-            }
-            ConstantProjectionKind::NullableValue => ConstantProjectionKind::NullableValue,
-            ConstantProjectionKind::TupleElement(index) => {
-                ConstantProjectionKind::TupleElement(index)
-            }
-            ConstantProjectionKind::ArrayElementOrdinal(index) => {
-                ConstantProjectionKind::ArrayElementOrdinal(index)
-            }
-            _ => return Ok(None),
-        };
+        if crate::ExecutionPlace::storage_projection(*field).is_none() {
+            return Ok(None);
+        }
 
-        let projected = values.intern_constant_term(ConstantTermData::Projection(
-            ConstantProjection::new(term, kind),
+        term = values.intern_constant_term(ConstantTermData::Projection(
+            ConstantProjection::new(term, *field),
         ))?;
-
-        term = projected;
     }
 
     Ok(Some(term))

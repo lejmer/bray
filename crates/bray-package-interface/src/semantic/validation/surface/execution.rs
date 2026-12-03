@@ -594,7 +594,7 @@ fn invalid() -> InterfaceValidationError {
     crate::semantic::codec::invalid_value(InterfaceValidationField::Reference)
 }
 
-fn validate_projection(
+pub(super) fn validate_projection(
     kind: &crate::InterfaceConstantProjection,
     surface: &PackageInterfaceSurface,
 ) -> Result<(), InterfaceValidationError> {
@@ -604,8 +604,9 @@ fn validate_projection(
                 return Err(invalid());
             }
         }
-        crate::InterfaceConstantProjection::UnionPayloadField(field) => {
+        crate::InterfaceConstantProjection::UnionPayloadField { variant, field } => {
             if validate_symbol_kind(field, surface)? != bray_symbols::SymbolKind::UnionPayloadField
+                || !super::reference_has_owner(field, variant, surface)?
             {
                 return Err(invalid());
             }
@@ -697,6 +698,33 @@ mod tests {
                     .is_ok(),
                 valid
             );
+        }
+    }
+    #[test]
+    fn payload_projections_name_the_variant_that_declares_the_field() {
+        use bray_symbols::{PackageIdentity, SymbolKind};
+
+        let package = PackageIdentity::try_new("example.payloads").unwrap();
+        let module = crate::test_support::module_key(package.clone(), "api");
+        let union = crate::test_support::named_key(module, SymbolKind::Union, "Message");
+        let text = crate::test_support::named_key(union.clone(), SymbolKind::UnionVariant, "Text");
+        let empty = crate::test_support::named_key(union.clone(), SymbolKind::UnionVariant, "Empty");
+        let body = crate::test_support::named_key(text.clone(), SymbolKind::UnionPayloadField, "body");
+
+        let surface = crate::test_support::identity_surface(
+            package, crate::InterfaceProductIdentity::try_new("library").unwrap(),
+            [union, text.clone(), empty.clone(), body.clone()], [],
+        );
+
+        let symbol = |key| crate::InterfaceSymbolReference::Local(surface.symbol_by_external_key(key).unwrap());
+
+        for (variant, valid) in [(&text, true), (&empty, false)] {
+            let projection = crate::InterfaceConstantProjection::UnionPayloadField {
+                variant: symbol(variant),
+                field: symbol(&body),
+            };
+
+            assert_eq!(super::validate_projection(&projection, &surface).is_ok(), valid);
         }
     }
 }

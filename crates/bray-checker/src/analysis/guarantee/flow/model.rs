@@ -638,7 +638,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                     let subject = super::super::trusted::static_carrier(
                         self.request.semantic_values(),
-                        self.dependencies,
                         carrier.path(),
                     )
                     .substitute(

@@ -10,8 +10,4 @@ pub type InterfaceConstantValueKind = bray_symbols::ConstantValueKind<InterfaceI
 pub type InterfaceConstantTerm = bray_symbols::ConstantTermData<InterfaceIds>;
 
 /// Durable constant projection using interface-local semantic references.
-pub type InterfaceConstantProjection = bray_symbols::ConstantProjectionKind<
-    super::InterfaceConstantTermId,
-    crate::InterfaceSymbolReference,
-    crate::InterfaceSymbolReference,
->;
+pub type InterfaceConstantProjection = bray_symbols::ConstantProjectionKind<InterfaceIds>;

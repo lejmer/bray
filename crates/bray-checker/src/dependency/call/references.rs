@@ -295,7 +295,7 @@ pub(crate) fn prepare_effect_paths<'a, C: CheckerRequestContext + ?Sized>(
 
         if (projections.is_empty() && reads.is_empty()) || paths.contains_key(effect) { continue; }
 
-        let Some(projections) = crate::storage::resolve_effect_projections(request, projections)? else { continue; };
+        let Some(projections) = crate::storage::effect_projections(request.semantic_values(), projections) else { continue; };
 
         if reads.is_empty() && bray_bound_tree::StorageProjection::remains_in_allocation(&projections)
             && !projections.contains(&bray_bound_tree::StorageProjection::AddressTarget)
@@ -375,7 +375,7 @@ fn prepare_reference<C: CheckerRequestContext + ?Sized>(
     } else {
         let Some(target) = crate::representation::reference_target_type(request, ty) else { return Ok(None); };
 
-        let Some(projections) = crate::storage::resolve_storage_projections(request, relation.target_projections())?
+        let Some(projections) = crate::storage::storage_projections(request.semantic_values(), relation.target_projections())
         else { return Ok(None); };
 
         let Some((projected, path)) = crate::storage::effect_reference_path(request, target, projections.into(), &[])?
@@ -440,7 +440,7 @@ pub(crate) fn reference_subject_path<C: CheckerRequestContext + ?Sized>(
     CheckerQueryError<C::UpstreamError>,
 > {
     let Some(projections) =
-        crate::storage::resolve_storage_projections(request, subject.projections())?
+        crate::storage::storage_projections(request.semantic_values(), subject.projections())
     else {
         return Ok(None);
     };
@@ -536,7 +536,7 @@ fn returned_input_path<C: CheckerRequestContext + ?Sized>(
 
     projections.reverse();
 
-    let path = crate::storage::resolve_owned_storage_projections(request, &projections)?;
+    let path = crate::storage::owned_storage_projections(&projections);
 
     let (_, input_path) = crate::storage::reference_path(request, ty, path.into(), reached_type)?
         .expect("checked owning return retains its physical input route");

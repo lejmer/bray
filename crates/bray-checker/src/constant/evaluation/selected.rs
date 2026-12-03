@@ -6,7 +6,7 @@ use bray_bound_tree::{
 use bray_compiler_known::NumericRepresentationKind;
 use bray_diagnostics::DiagnosticConstantOperation;
 use bray_symbols::{
-    AnySymbolId, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId,
+    ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId,
     ConstantValueId, ConstantValueKind, SymbolOrdinal, TypeId,
 };
 
@@ -496,20 +496,13 @@ where
         {
             ConstantProjectionKind::TupleElement(SymbolOrdinal::new(*ordinal))
         } else {
-            let selected_member = match self.input.semantic_selections().expression(expression) {
-                Some(SemanticSelection::Operation(SelectedOperation::Member(target))) => {
-                    target.member()
-                }
-                _ => return Err(EvaluationFailure::invalid_expression(expression)),
-            };
-
-            match selected_member {
-                AnySymbolId::StructField(field) => ConstantProjectionKind::ProductField(field),
-                AnySymbolId::UnionPayloadField(field) => {
-                    ConstantProjectionKind::UnionPayloadField(field)
-                }
-                _ => return Err(EvaluationFailure::invalid_expression(expression)),
+            match self.input.semantic_selections().expression(expression) {
+                Some(SemanticSelection::Operation(SelectedOperation::Member(target))) => target
+                    .projection()
+                    .and_then(crate::ExecutionPlace::projection_kind),
+                _ => None,
             }
+            .ok_or_else(|| EvaluationFailure::invalid_expression(expression))?
         };
 
         let receiver = self.evaluate(member.receiver())?;
@@ -536,7 +529,7 @@ where
             }
             (
                 ConstantValueKind::Union { fields, .. },
-                ConstantProjectionKind::UnionPayloadField(field),
+                ConstantProjectionKind::UnionPayloadField { field, .. },
             ) => fields
                 .iter()
                 .find(|entry| entry.0 == field)

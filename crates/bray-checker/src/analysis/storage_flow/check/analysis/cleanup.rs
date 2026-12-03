@@ -660,11 +660,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             };
 
             // A value that holds another variant has no such payload to end.
-            if let bray_symbols::DependencyProjection::UnionPayloadField(field) = *projection
+            if let bray_symbols::DependencyProjection::UnionPayloadField { variant, .. } = *projection
                 && let Some(active) = value.as_ref().and_then(crate::ExecutionCondition::known_variant)
-                && active != self.request.union_payload_field(field)?
-                    .expect("checked field projection retains its declaration")
-                    .variant()
+                && active != variant
             {
                 return Ok(Vec::new());
             }

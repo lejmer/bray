@@ -322,8 +322,8 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
 
             let projection = selection
                 .success()
-                .map_or(DependencyProjection::NullableValue, |(_, field)| {
-                    DependencyProjection::UnionPayloadField(field)
+                .map_or(DependencyProjection::NullableValue, |(variant, field)| {
+                    DependencyProjection::UnionPayloadField { variant, field }
                 });
 
             return self.projected_sources(operand, Some(projection));
@@ -550,7 +550,7 @@ fn source_path(
         // This includes its nested dependencies and gives inference a finite set of storage paths.
         if matches!(
             projection,
-            DependencyProjection::ProductField(_) | DependencyProjection::UnionPayloadField(_)
+            DependencyProjection::ProductField(_) | DependencyProjection::UnionPayloadField { .. }
         ) && let Some(index) = path.iter().position(|existing| *existing == projection)
         {
             path.truncate(index + 1);

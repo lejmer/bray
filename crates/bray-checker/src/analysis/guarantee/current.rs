@@ -233,17 +233,13 @@ impl CurrentValues {
             })
     }
 
-    pub(super) fn set_slot(&mut self, place: ExecutionPlace, value: CurrentValue) {
-        self.write(place, value, None);
-    }
-
     /// Publishes the assembled root once. Component values are already in it.
     pub(super) fn publish_joined_slot(&mut self, place: ExecutionPlace, slot: CurrentValue) -> bool {
         if place.projections.is_empty() {
             let changed = self.slot(&place).as_ref() != Some(&slot);
 
             if changed {
-                self.set_slot(place, slot);
+                self.write(place, slot);
             }
 
             return changed;
@@ -253,7 +249,7 @@ impl CurrentValues {
 
         let Some(root) = self.roots.get_mut(&root_place(&place)) else {
             if changed {
-                self.set_slot(place, slot);
+                self.write(place, slot);
             }
 
             return changed;
@@ -266,8 +262,7 @@ impl CurrentValues {
         changed
     }
 
-    pub(super) fn write(&mut self, place: ExecutionPlace, value: CurrentValue,
-        storage: Option<&[bray_bound_tree::StorageProjection]>) {
+    pub(super) fn write(&mut self, place: ExecutionPlace, value: CurrentValue) {
         let root_key = root_place(&place);
 
         let availability = missing_availability(&self.absent_at_entry, &root_key);
@@ -288,14 +283,13 @@ impl CurrentValues {
             root.value = value.value;
             root.availability = value.availability;
         } else {
-            root.value = root.value.with_component(&place.projections, value.value, storage);
+            root.value = root.value.with_component(&place.projections, value.value);
             root.components.insert(place, value.availability);
         }
     }
 
     /// Checked replacement also replaces initialization of its whole subtree.
-    pub(super) fn replace(&mut self, place: ExecutionPlace, value: CurrentValue,
-        storage: Option<&[bray_bound_tree::StorageProjection]>) {
+    pub(super) fn replace(&mut self, place: ExecutionPlace, value: CurrentValue) {
         if value.availability == ValueAvailability::Absent && value.value.is_unknown()
             && self.roots.get(&place).is_none_or(|root| root.observed_components.is_empty())
             && self.clear_planned_root(&place)
@@ -307,7 +301,7 @@ impl CurrentValues {
             CurrentRoot::edit(root).components.retain(|component, _| !place.contains(component));
         }
 
-        self.write(place, value, storage);
+        self.write(place, value);
     }
 
     /// Direct lookup is for complete retained roots. Component reads use the
@@ -321,7 +315,7 @@ impl CurrentValues {
     }
 
     pub(super) fn insert(&mut self, place: ExecutionPlace, value: ExecutionCondition) {
-        self.replace(place, CurrentValue { value, availability: ValueAvailability::Present }, None);
+        self.replace(place, CurrentValue { value, availability: ValueAvailability::Present });
     }
 
     /// Terminal formal observations outlive their local storage for contract
@@ -838,7 +832,7 @@ mod tests {
 
         assert!(values.live_values().next().is_none());
 
-        values.set_slot(first.clone(), super::CurrentValue {
+        values.write(first.clone(), super::CurrentValue {
             value: ExecutionCondition::new(crate::ExecutionConditionKind::Input(source.clone())), availability: ValueAvailability::Present,
         });
 
@@ -872,7 +866,7 @@ mod tests {
 
         let mut state = ExecutionState::default();
 
-        state.assign(place.clone(), owner.clone(), None);
+        state.assign(place.clone(), owner.clone());
         state.carry_guarantee(owner, claim.clone());
         state.trusted_assumptions.insert((claim.clone(), true));
 
@@ -890,11 +884,11 @@ mod tests {
         let mut state = ExecutionState::default();
 
         state.assign(root.clone(), ExecutionCondition::constructed(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&root))),
-            [(left, old), (right, sibling.clone())].into()), None);
+            [(left, old), (right, sibling.clone())].into()));
 
         let field = root.clone().project(&[left]).expect("tuple field");
 
-        state.assign(field.clone(), replacement.clone(), Some(&[left]));
+        state.assign(field.clone(), replacement.clone());
         assert_eq!(state.current.iter().count(), 1);
         assert_eq!(field.value_in(&state.current), Some(replacement.clone()));
         state.current.retire(&field);
@@ -986,7 +980,7 @@ mod tests {
 
         let mut unknown = ExecutionState::default();
 
-        unknown.assign(place.clone(), ExecutionCondition::unknown(), None);
+        unknown.assign(place.clone(), ExecutionCondition::unknown());
 
         let mut joined = Some(present);
 

@@ -318,7 +318,7 @@ impl PreparedBodyAnalysis {
             ) {
                 let ty = match semantics.selections().expression(expression) {
                     Some(bray_bound_tree::SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Member(member)))
-                        if matches!(member.member(), bray_symbols::AnySymbolId::StructField(_) | bray_symbols::AnySymbolId::UnionPayloadField(_)) =>
+                        if member.projection().is_some() =>
                         Some(member.result_type()),
                     _ => semantics.types().expression(expression)
                         .map(|entry| request.semantic_values().unborrowed_type(entry.ty())),

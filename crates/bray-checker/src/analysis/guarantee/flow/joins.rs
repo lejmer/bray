@@ -470,8 +470,8 @@ mod tests {
     fn repeated_loan_join_stabilizes_without_acquiring_ownership() {
         let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
         let field = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
-        let before = owner.with_component(&[field], ExecutionCondition::boolean(true), None).borrowed();
-        let after = before.with_referent(owner.with_component(&[field], ExecutionCondition::boolean(false), None));
+        let before = owner.with_component(&[field], ExecutionCondition::boolean(true)).borrowed();
+        let after = before.with_referent(owner.with_component(&[field], ExecutionCondition::boolean(false)));
         let joined = join_components(&before, &after);
 
         assert_eq!(join_components(&joined, &after), joined);
@@ -483,9 +483,9 @@ mod tests {
     fn refreshing_and_joining_a_loan_preserves_its_context_without_owning_contents() {
         let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
         let field = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
-        let original = owner.with_component(&[field], ExecutionCondition::boolean(true), None);
+        let original = owner.with_component(&[field], ExecutionCondition::boolean(true));
         let loan = original.clone().borrowed();
-        let changed = original.with_component(&[field], ExecutionCondition::boolean(false), None);
+        let changed = original.with_component(&[field], ExecutionCondition::boolean(false));
         let refreshed = loan.with_referent(changed.clone());
 
         assert_eq!(refreshed.owner_identity(), loan.owner_identity());
@@ -784,18 +784,16 @@ mod tests {
         left.assign(
             owner.clone(),
             ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1))),
-            None,
         );
 
-        left.assign(marker_place.clone(), shared.clone(), None);
+        left.assign(marker_place.clone(), shared.clone());
 
         right.assign(
             owner.clone(),
             ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2))),
-            None,
         );
 
-        right.assign(marker_place.clone(), shared.clone(), None);
+        right.assign(marker_place.clone(), shared.clone());
 
         let mut merged = Some(left);
 
@@ -986,16 +984,16 @@ mod nested_guard_tests {
         let mut left = ExecutionState::default();
 
         left.assign(ExecutionPlace::slot(2),
-            ExecutionCondition::constructed(parent.clone(), [(marker, ExecutionCondition::unknown())].into()), None);
+            ExecutionCondition::constructed(parent.clone(), [(marker, ExecutionCondition::unknown())].into()));
 
-        left.assign(ExecutionPlace::slot(5), support.clone(), None);
+        left.assign(ExecutionPlace::slot(5), support.clone());
 
         if let Some(alias) = detailed {
             let field = StorageProjection::TupleElement(SymbolOrdinal::new(1));
             let data = ExecutionCondition::constructed(support.clone(), [(field, support.clone().project(field))].into());
 
             left.assign(ExecutionPlace::slot(alias),
-                ExecutionCondition::reference_value(support.clone().borrowed(), data), None);
+                ExecutionCondition::reference_value(support.clone().borrowed(), data));
         }
 
         let mut right = left.clone();
@@ -1006,8 +1004,8 @@ mod nested_guard_tests {
 
         let place = ExecutionPlace::slot(7);
 
-        left.assign(place.clone(), input(0).present(), None);
-        right.assign(place.clone(), absent.clone(), None);
+        left.assign(place.clone(), input(0).present());
+        right.assign(place.clone(), absent.clone());
 
         let mut merged = Some(left);
 

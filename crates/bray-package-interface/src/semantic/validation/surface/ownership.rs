@@ -270,15 +270,13 @@ impl InterfaceSemantics {
 
                 Ok(*element)
             }
-            (InterfaceType::Named { definition, substitution }, InterfaceConstantProjection::ProductField(field))
-            | (InterfaceType::Named { definition, substitution }, InterfaceConstantProjection::UnionPayloadField(field)) => {
-                self.preservation_named_projection_type(definition, Some(*substitution), field, projection, bindings, surface)
+            (InterfaceType::Named { definition, substitution }, InterfaceConstantProjection::ProductField(_) | InterfaceConstantProjection::UnionPayloadField { .. }) => {
+                self.preservation_named_projection_type(definition, Some(*substitution), projection, bindings, surface)
             }
-            (InterfaceType::ContextualSelf(definition), InterfaceConstantProjection::ProductField(field))
-            | (InterfaceType::ContextualSelf(definition), InterfaceConstantProjection::UnionPayloadField(field))
+            (InterfaceType::ContextualSelf(definition), InterfaceConstantProjection::ProductField(_) | InterfaceConstantProjection::UnionPayloadField { .. })
                 if matches!(super::reference::validate_symbol_kind(definition, surface)?, bray_symbols::SymbolKind::Struct | bray_symbols::SymbolKind::Union) =>
             {
-                self.preservation_named_projection_type(definition, None, field, projection, bindings, surface)
+                self.preservation_named_projection_type(definition, None, projection, bindings, surface)
             }
             _ => Err(invalid()),
         }
@@ -288,31 +286,20 @@ impl InterfaceSemantics {
         &self,
         definition: &InterfaceSymbolReference,
         substitution: Option<crate::InterfaceGenericSubstitutionId>,
-        field: &InterfaceSymbolReference,
         projection: &InterfaceConstantProjection,
         bindings: &mut Bindings,
         surface: &PackageInterfaceSurface,
     ) -> Result<InterfaceTypeId, InterfaceValidationError> {
-                let kind = super::reference::validate_symbol_kind(field, surface)?;
-
-                let expected = if matches!(projection, InterfaceConstantProjection::ProductField(_)) {
-                    bray_symbols::SymbolKind::StructField
-                } else {
-                    bray_symbols::SymbolKind::UnionPayloadField
-                };
-
-                if kind != expected {
-                    return Err(invalid());
-                }
+                super::execution::validate_projection(projection, surface)?;
 
                 let representation = self.type_representations.iter()
                     .find(|representation| representation.subject() == *definition).ok_or_else(invalid)?;
 
                 let ty = match (representation.storage(), projection) {
-                    (DeclaredStorageShape::Structure(members), InterfaceConstantProjection::ProductField(_)) => {
+                    (DeclaredStorageShape::Structure(members), InterfaceConstantProjection::ProductField(field)) => {
                         members.iter().find(|member| member.field().as_ref() == Some(field)).map(|member| *member.ty())
                     }
-                    (DeclaredStorageShape::Union(variants), InterfaceConstantProjection::UnionPayloadField(_)) => {
+                    (DeclaredStorageShape::Union(variants), InterfaceConstantProjection::UnionPayloadField { field, .. }) => {
                         variants
                             .iter()
                             .flat_map(|variant| variant.members())

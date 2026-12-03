@@ -906,7 +906,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 if let DependencySubjectRoot::StaticInstance(id, _) = root {
                     let path = crate::storage::storage_projections(
                         values,
-                        self.dependencies,
                         subject.projections(),
                     )?;
 
@@ -921,7 +920,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 if root == DependencySubjectRoot::Result {
                     let path = crate::storage::storage_projections(
                         values,
-                        self.dependencies,
                         subject.projections(),
                     )?;
 

@@ -746,7 +746,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         for (path, place, value) in aliases {
             if let Some(place) = place {
-                state.observe(place, value, Some(&path.projections));
+                state.observe(place, value);
             } else if let Some(bray_bound_tree::StorageIdentity::Temporary(expression)) =
                 self.storage.identity(path.root)
             {
@@ -770,7 +770,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         continue;
                     };
 
-                    previous.with_component(&projections, value, Some(&path.projections))
+                    previous.with_component(&projections, value)
                 };
 
                 *previous = value;
@@ -889,9 +889,9 @@ mod tests {
             let mut state = ExecutionState::default();
 
             guard.clone().assume(false, &mut state.assumptions);
-            state.assign(place(0), current.clone(), None);
-            state.current.set_slot(place(1), CurrentValue { value: owner.clone(), availability: absent });
-            state.current.set_slot(place(2), CurrentValue { value: unknown.clone(), availability: ValueAvailability::Unknown });
+            state.assign(place(0), current.clone());
+            state.current.write(place(1), CurrentValue { value: owner.clone(), availability: absent });
+            state.current.write(place(2), CurrentValue { value: unknown.clone(), availability: ValueAvailability::Unknown });
 
             let child = place(2).project(&[field]).expect("tuple child");
 
@@ -910,7 +910,7 @@ mod tests {
                 let moved = state.extracted_input_snapshots(mutation, None);
                 let next = ValuePreservation::default().frame(&mut state, &value, &[], Some(&place), mutation, &moved);
 
-                state.observe(place, next, None);
+                state.observe(place, next);
             }
 
             let result = place(0).value_in(&state.current).expect("live return");

@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundUnit, CheckedExpressionSemantics, SelectedOperation,
-    SemanticSelection,
+    BoundExpression, BoundExpressionId, BoundUnit, CheckedExpressionSemantics, ConstructionInputId,
+    ConstructionTarget, SelectedOperation, SemanticSelection, StorageProjection,
 };
 use bray_symbols::{ConstantValueKind, SemanticValueStore};
 
@@ -24,23 +24,12 @@ pub(crate) fn construction_condition(
                 input: identity, ..
             }) = input;
 
-            let field = match identity {
-                bray_bound_tree::ConstructionInputId::StructField(field) => {
-                    bray_bound_tree::StorageProjection::ProductField(*field)
+            let field = match (construction.target(), identity) {
+                (_, ConstructionInputId::StructField(field)) => StorageProjection::ProductField(*field),
+                (ConstructionTarget::UnionVariant(variant), ConstructionInputId::UnionPayloadField(field)) => {
+                    StorageProjection::ActiveUnionPayloadField { variant, field: *field }
                 }
-                bray_bound_tree::ConstructionInputId::UnionPayloadField(field) => {
-                    let bray_bound_tree::ConstructionTarget::UnionVariant(variant) =
-                        construction.target()
-                    else {
-                        unreachable!("checked union payload input selects its union variant");
-                    };
-
-                    bray_bound_tree::StorageProjection::ActiveUnionPayloadField {
-                        variant,
-                        field: *field,
-                    }
-                }
-                bray_bound_tree::ConstructionInputId::CallableParameter(_) => return None,
+                _ => return None,
             };
 
             Some((field, input_value(input)))

@@ -28,7 +28,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             let path = route.input_path();
             let input = path.projections();
-            let mut output = crate::storage::owned_storage_projections(self.dependencies, transfer.output());
+            let mut output = crate::storage::owned_storage_projections(transfer.output());
 
             let wrapping = if matches!(invocation, InvocationOutputs::Call { .. }) {
                 self.invocation_wrapping(occurrence, root)
@@ -96,7 +96,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         output: &Target,
         adaptation: &[bray_bound_tree::StorageProjection],
     ) {
-        let preservation = crate::storage::owned_storage_preservation(self.dependencies, transfer.preservation());
+        let preservation = crate::storage::owned_storage_preservation(transfer.preservation());
         let preservation = preservation.subtree(adaptation);
 
         for source in sources {

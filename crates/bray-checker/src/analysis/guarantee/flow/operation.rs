@@ -692,7 +692,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             } => {
                 if let Some(value) = state.pending_results.remove(&expression) {
                     if let Some(private) = self.private_operator_result(expression) {
-                        state.assign(private, value, None);
+                        state.assign(private, value);
                     } else {
                         self.publish_expression(state, expression, value);
                     }
@@ -745,7 +745,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let result = self.complete_trusted_call(state, (invocation, invocation), None, self.invocation_result_place(invocation).as_ref(), result, observations);
 
-            state.assign(place, result, None);
+            state.assign(place, result);
 
             return;
         }
@@ -774,7 +774,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let value = state.expressions.remove(&expression).unwrap_or_else(ExecutionCondition::unknown);
 
-            state.assign(private, value, None);
+            state.assign(private, value);
 
             return;
         }
@@ -822,7 +822,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             let place = crate::ExecutionPlace::storage_identity(self.storage, identity)
                 .expect("planned expression value slot has an execution place");
 
-            state.assign(place, value.clone(), None);
+            state.assign(place, value.clone());
         }
 
         self.assume_produced_variant(state, expression, &value);
@@ -958,7 +958,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         state.current.write(place, super::super::current::CurrentValue {
                             value: ExecutionCondition::unknown(),
                             availability: super::super::current::ValueAvailability::Unknown,
-                        }, None);
+                        });
                     }
                 } else if let Some(target) = self.yield_targets.get(&expression) {
                     let destination = self.storage.scoped_result_payload(expression);
@@ -1037,7 +1037,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             // Named and discarded owners retain the same committed value and cleanup evidence.
 
-            state.assign(place, value, None);
+            state.assign(place, value);
         }
     }
 }

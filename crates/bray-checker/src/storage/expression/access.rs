@@ -142,34 +142,15 @@ where
         &self,
         expression: BoundExpressionId,
     ) -> Result<MemberStorage, PlanError<C::UpstreamError>> {
-        let member = match self.selections.expression(expression) {
+        match self.selections.expression(expression) {
             Some(SemanticSelection::Operation(SelectedOperation::Member(target))) => {
-                target.member()
+                Ok(target.projection().map_or(MemberStorage::Value, MemberStorage::Projection))
             }
             Some(_) => panic!(
                 "Storage-planning inputs or constructed records violate the requested unit contract. in selected_member_projection"
             ),
-            None => return self.member_from_checked_receiver(expression),
-        };
-
-        Ok(match member {
-            AnySymbolId::StructField(field) => {
-                MemberStorage::Projection(StorageProjection::ProductField(field))
-            }
-            AnySymbolId::UnionPayloadField(field) => {
-                let Some(field) = self.request.union_payload_field(field)? else {
-                    panic!(
-                        "Storage-planning inputs or constructed records violate the requested unit contract. in selected_member_projection"
-                    );
-                };
-
-                MemberStorage::Projection(StorageProjection::ActiveUnionPayloadField {
-                    variant: field.variant(),
-                    field: field.id(),
-                })
-            }
-            _ => MemberStorage::Value,
-        })
+            None => self.member_from_checked_receiver(expression),
+        }
     }
 
     fn member_from_checked_receiver(

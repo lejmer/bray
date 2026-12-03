@@ -123,7 +123,7 @@ fn captured_data<C: CheckerRequestContext + ?Sized>(domain: &ExecutionFlowDomain
         K::Input(crate::ValueName { root: ValueOrigin::Initial(PlaceRoot::Static(selection)), projections }) => {
             let mut value = Value::Static(selection.as_ref().clone());
 
-            for projection in crate::storage::owned_storage_projections(domain.dependencies, projections) {
+            for projection in crate::storage::owned_storage_projections(projections) {
                 let Some(projection) = value_projection(domain, projection) else { return Value::Unknown; };
 
                 value = Value::Operation(Op::Select(projection), [value].into());
@@ -271,7 +271,7 @@ fn captured_input<C: CheckerRequestContext + ?Sized>(domain: &ExecutionFlowDomai
 
     let mut value_expression = Value::Operation(Op::Read, [Value::Input(root)].into());
 
-    for projection in crate::storage::owned_storage_projections(domain.dependencies, &name.projections) {
+    for projection in crate::storage::owned_storage_projections(&name.projections) {
         let Some(projection) = value_projection(domain, projection) else { return Value::Unknown; };
 
         value_expression = Value::Operation(Op::Select(projection), [value_expression].into());

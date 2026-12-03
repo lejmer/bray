@@ -67,8 +67,6 @@ pub struct CheckedDependencyContracts {
         bray_symbols::StaticReferenceSelection,
         Arc<[bray_symbols::DependencyWitnessCarrier]>,
     >,
-    projection_variants:
-        BTreeMap<bray_symbols::UnionPayloadFieldSymbolId, bray_symbols::UnionVariantSymbolId>,
     unit: BoundUnitId,
     kind: BoundUnitKind,
     contracts: Arc<[BoundDependencyContract]>,
@@ -119,30 +117,6 @@ impl CheckedDependencyContracts {
         Arc<[bray_symbols::DependencyWitnessCarrier]>,
     > {
         &self.static_carriers
-    }
-
-    /// Retains declaration relationships resolved before dependency flow.
-    pub fn with_projection_variants(
-        mut self,
-        variants: BTreeMap<
-            bray_symbols::UnionPayloadFieldSymbolId,
-            bray_symbols::UnionVariantSymbolId,
-        >,
-    ) -> Self {
-        self.projection_variants = variants;
-
-        self
-    }
-
-    /// Returns the checked variant owning a projected payload field.
-    pub fn projection_variant(
-        &self,
-        field: bray_symbols::UnionPayloadFieldSymbolId,
-    ) -> bray_symbols::UnionVariantSymbolId {
-        *self
-            .projection_variants
-            .get(&field)
-            .expect("dependency preparation retains every projected union field")
     }
 
     /// Validates and creates one normalized per-unit dependency table.
@@ -211,7 +185,6 @@ impl CheckedDependencyContracts {
         )?;
 
         Ok(Self {
-            projection_variants: BTreeMap::new(),
             static_carriers: BTreeMap::new(),
             unit: unit.unit(),
             kind: unit.key().kind(),

@@ -91,7 +91,7 @@ impl ExecutionCondition {
             K::Input(name) if name.projections.last().is_some_and(|projection| matches!(
                 projection,
                 bray_symbols::ConstantProjectionKind::ProductField(_)
-                    | bray_symbols::ConstantProjectionKind::UnionPayloadField(_)
+                    | bray_symbols::ConstantProjectionKind::UnionPayloadField { .. }
             )) => {
                 let mut owner = name.clone();
 
@@ -101,7 +101,7 @@ impl ExecutionCondition {
             }
             K::Projection(
                 bray_symbols::ConstantProjectionKind::ProductField(_)
-                    | bray_symbols::ConstantProjectionKind::UnionPayloadField(_),
+                    | bray_symbols::ConstantProjectionKind::UnionPayloadField { .. },
                 parent,
             ) => parent.as_ref().clone(),
             _ => subject,
@@ -740,22 +740,6 @@ impl ExecutionCondition {
         matches!(value.kind(), K::Call(_, _, _, _, Some(_)))
     }
 
-    pub(crate) fn field(field: bray_symbols::AnySymbolId, value: Self) -> Self {
-        let projection = match field {
-            bray_symbols::AnySymbolId::StructField(field) => {
-                bray_symbols::ConstantProjectionKind::ProductField(field)
-            }
-            bray_symbols::AnySymbolId::UnionPayloadField(field) => {
-                bray_symbols::ConstantProjectionKind::UnionPayloadField(field)
-            }
-            _ => panic!(
-                "checked execution field identifies a product or union payload field: {field:?}"
-            ),
-        };
-
-        value.component(projection)
-    }
-
     pub(crate) fn project(self, projection: bray_bound_tree::StorageProjection) -> Self {
         use bray_bound_tree::StorageProjection;
 
@@ -807,67 +791,34 @@ impl ExecutionCondition {
             return value.as_ref().clone().project(projection).borrowed();
         }
 
-        let projection = match projection {
-            StorageProjection::NullableValue => bray_symbols::ConstantProjectionKind::NullableValue,
-            StorageProjection::ProductField(field) => {
-                bray_symbols::ConstantProjectionKind::ProductField(field)
-            }
-            StorageProjection::ActiveUnionPayloadField { field, .. } => {
-                bray_symbols::ConstantProjectionKind::UnionPayloadField(field)
-            }
-            StorageProjection::TupleElement(index) => {
-                bray_symbols::ConstantProjectionKind::TupleElement(index)
-            }
-            StorageProjection::ElementFromStart(index) => {
-                bray_symbols::ConstantProjectionKind::ArrayElementOrdinal(index)
-            }
-            _ => {
-                return match self.kind() {
-                    K::Constructed(_, fields) => fields
-                        .iter()
-                        .find(|(candidate, _)| *candidate == projection)
-                        .map(|(_, value)| value.clone())
-                        .unwrap_or_else(ExecutionCondition::unknown),
-                    _ => ExecutionCondition::unknown(),
-                };
-            }
-        };
+        if let Some(component) = crate::ExecutionPlace::projection_kind(projection) {
+            return self.component(component);
+        }
 
-        self.component(projection)
+        match self.kind() {
+            K::Constructed(_, fields) => fields
+                .iter()
+                .find(|(candidate, _)| *candidate == projection)
+                .map(|(_, value)| value.clone())
+                .unwrap_or_else(ExecutionCondition::unknown),
+            _ => ExecutionCondition::unknown(),
+        }
     }
 
     pub(crate) fn component(self, projection: bray_symbols::ConstantProjectionKind) -> Self {
         use bray_bound_tree::StorageProjection;
         use bray_symbols::ConstantProjectionKind;
 
-        if !matches!(
-            projection,
-            ConstantProjectionKind::NullableValue
-                | ConstantProjectionKind::ProductField(_)
-                | ConstantProjectionKind::UnionPayloadField(_)
-                | ConstantProjectionKind::TupleElement(_)
-                | ConstantProjectionKind::ArrayElementOrdinal(_)
-        ) {
+        let Some(field) = crate::ExecutionPlace::storage_projection(projection) else {
             return ExecutionCondition::unknown();
-        }
+        };
 
         match self.kind() {
             K::CapturedValue { value, storage } => {
                 let selected = value.as_ref().clone().component(projection);
 
-                let field = match projection {
-                    ConstantProjectionKind::ProductField(field) => Some(StorageProjection::ProductField(field)),
-                    ConstantProjectionKind::TupleElement(index) => Some(StorageProjection::TupleElement(index)),
-                    ConstantProjectionKind::ArrayElementOrdinal(index) => Some(StorageProjection::ElementFromStart(index)),
-                    ConstantProjectionKind::NullableValue => Some(StorageProjection::NullableValue),
-                    ConstantProjectionKind::UnionPayloadField(field) => storage.component_projections().find(|projection|
-                        matches!(projection, StorageProjection::ActiveUnionPayloadField { field: candidate, .. } if *candidate == field)),
-                    _ => None,
-                };
-
                 return if selected.captured_storage().is_some() { selected }
-                    else if let Some(field) = field { selected.captured_value(storage.project(field)) }
-                    else { selected };
+                    else { selected.captured_value(storage.project(field)) };
             }
             K::StorageValue(bray_symbols::CapturedValueOperation::Inline, values) => Self::storage_value(
                 bray_symbols::CapturedValueOperation::Inline, vec![values[0].clone().component(projection)].into()),
@@ -904,27 +855,7 @@ impl ExecutionCondition {
             }
             K::Constructed(base, fields) => fields
                 .iter()
-                .find(|(candidate, _)| match (candidate, projection) {
-                    (
-                        StorageProjection::ProductField(candidate),
-                        ConstantProjectionKind::ProductField(field),
-                    ) => *candidate == field,
-                    (
-                        StorageProjection::ActiveUnionPayloadField {
-                            field: candidate, ..
-                        },
-                        ConstantProjectionKind::UnionPayloadField(field),
-                    ) => *candidate == field,
-                    (
-                        StorageProjection::TupleElement(candidate),
-                        ConstantProjectionKind::TupleElement(index),
-                    )
-                    | (
-                        StorageProjection::ElementFromStart(candidate),
-                        ConstantProjectionKind::ArrayElementOrdinal(index),
-                    ) => *candidate == index,
-                    _ => false,
-                })
+                .find(|(candidate, _)| *candidate == field)
                 .map(|(_, value)| value.clone())
                 .unwrap_or_else(|| {
                     base.as_ref().clone().component(projection)
@@ -938,64 +869,11 @@ impl ExecutionCondition {
         &self,
         path: &[bray_symbols::ConstantProjectionKind],
         value: Self,
-        storage: Option<&[bray_bound_tree::StorageProjection]>,
     ) -> Self {
-        use bray_bound_tree::StorageProjection;
-        use bray_symbols::ConstantProjectionKind;
-
-        let mut current = self.clone();
-        let mut projections = Vec::with_capacity(path.len());
-
-        for component in path {
-            let projection = match component {
-                ConstantProjectionKind::ProductField(field) => StorageProjection::ProductField(*field),
-                ConstantProjectionKind::TupleElement(index) => StorageProjection::TupleElement(*index),
-                ConstantProjectionKind::ArrayElementOrdinal(index) => {
-                    StorageProjection::ElementFromStart(*index)
-                }
-                ConstantProjectionKind::NullableValue => StorageProjection::NullableValue,
-                ConstantProjectionKind::UnionPayloadField(field) => {
-                    // A typed path retains the variant even before its payload is observed.
-                    let projection = storage.into_iter().flatten().find(|projection|
-                        matches!(projection, StorageProjection::ActiveUnionPayloadField { field: candidate, .. } if candidate == field)
-                    ).copied().or_else(|| {
-                        let mut observed = &current;
-
-                        loop {
-                            if let K::CapturedValue { value: contents, .. } | K::DeferredValue { value: contents, .. } | K::Observation { contents, .. } = observed.kind() {
-                                observed = contents;
-                            } else if let Some(payload) = observed.nullable_payload_snapshot() {
-                                observed = payload;
-                            } else {
-                                break;
-                            }
-                        }
-
-                        let K::Constructed(_, fields) = observed.kind() else { return None; };
-
-                        fields.iter().find_map(|(projection, _)|
-                            matches!(projection, StorageProjection::ActiveUnionPayloadField { field: candidate, .. } if candidate == field).then_some(*projection)
-                        )
-                    });
-
-                    // Without its variant the payload cannot be framed. The value keeps only its owner.
-                    let Some(projection) = projection else {
-                        return match self.ownership_identity() {
-                            Some((ObservationKind::Owned, owner)) => Self::owned_value(owner.clone(), ExecutionCondition::unknown()),
-                            _ => ExecutionCondition::unknown(),
-                        };
-                    };
-
-                    projection
-                }
-                _ => return ExecutionCondition::unknown(),
-            };
-
-            projections.push(projection);
-            current = current.component(*component);
+        match path.iter().copied().map(crate::ExecutionPlace::storage_projection).collect::<Option<Vec<_>>>() {
+            Some(path) => self.with_storage_component(&path, value),
+            None => ExecutionCondition::unknown(),
         }
-
-        self.with_storage_component(&projections, value)
     }
 
     /// Update retained data along a checked storage path without losing its selectors.

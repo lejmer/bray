@@ -109,7 +109,6 @@ pub(super) fn update_parent_observations(
     observations: &mut impl crate::execution_guarantees::ExecutionValues,
     place: &crate::ExecutionPlace,
     value: &ExecutionCondition,
-    storage: Option<&[bray_bound_tree::StorageProjection]>,
 ) {
     for length in 0..place.projections.len() {
         let mut parent = place.clone();
@@ -118,7 +117,7 @@ pub(super) fn update_parent_observations(
 
         if let Some(snapshot) = observations.get_value_mut(&parent) {
             *snapshot =
-                snapshot.with_component(&place.projections[length..], value.clone(), storage);
+                snapshot.with_component(&place.projections[length..], value.clone());
         }
     }
 }
@@ -1195,7 +1194,6 @@ impl ExecutionState {
         &mut self,
         place: crate::ExecutionPlace,
         value: ExecutionCondition,
-        storage: Option<&[bray_bound_tree::StorageProjection]>,
     ) {
         self.current.replace(
             place,
@@ -1203,7 +1201,6 @@ impl ExecutionState {
                 value,
                 availability: super::current::ValueAvailability::Present,
             },
-            storage,
         );
     }
 
@@ -1211,7 +1208,6 @@ impl ExecutionState {
         &mut self,
         place: crate::ExecutionPlace,
         value: ExecutionCondition,
-        storage: Option<&[bray_bound_tree::StorageProjection]>,
     ) {
         let availability = self.current.availability(&place);
 
@@ -1221,7 +1217,6 @@ impl ExecutionState {
                 value,
                 availability,
             },
-            storage,
         );
     }
 
@@ -1232,7 +1227,6 @@ impl ExecutionState {
                 value: ExecutionCondition::unknown(),
                 availability: super::current::ValueAvailability::Absent,
             },
-            None,
         );
     }
 }
@@ -3049,7 +3043,7 @@ mod tests {
         assert_eq!(current.clone().project(marker), unchanged);
         assert_eq!(current.project(payload), ExecutionCondition::unknown());
 
-        state.assign(place.clone(), old.clone(), None);
+        state.assign(place.clone(), old.clone());
 
         assert!(!state.owns_witness(&old));
         assert!(!state.trusted_assumptions.contains(&(old, true)));

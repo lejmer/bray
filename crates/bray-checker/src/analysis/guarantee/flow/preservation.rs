@@ -594,9 +594,9 @@ mod tests {
 
             state.carry_guarantee(value.clone().project(scope).project(operation).project(payload), guarantee.clone());
             guarantee.assume(true, &mut state.trusted_assumptions);
-            state.assign(place.clone(), value.clone(), None);
-            state.assign(alias_place.clone(), alias, None);
-            state.assign(ExecutionPlace::slot(2), retained_marker.clone(), None);
+            state.assign(place.clone(), value.clone());
+            state.assign(alias_place.clone(), alias);
+            state.assign(ExecutionPlace::slot(2), retained_marker.clone());
         }
 
         for (state, is_absent) in [(&mut left, true), (&mut right, false)] {
@@ -688,7 +688,7 @@ mod tests {
             state.assumptions.clear();
             assert!(state.owned_result(&source).is_empty(), "the original selected snapshot cannot revive after its selector expires");
             assert!(state.owned_result(&value).is_empty(), "a retained inactive child is no ownership proof");
-            state.assign(place.clone(), value.clone(), None);
+            state.assign(place.clone(), value.clone());
             states.push((state, value));
         }
 

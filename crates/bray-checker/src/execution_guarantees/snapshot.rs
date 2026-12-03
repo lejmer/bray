@@ -237,32 +237,8 @@ fn common_data_components(
     let fields = projections
         .into_iter()
         .map(|projection| {
-            let inactive =
-                |value: &ExecutionCondition, conditions: &ExecutionProof<'_>| {
-                    match projection {
-                        bray_bound_tree::StorageProjection::NullableValue => {
-                            value.known_presence() == Some(false)
-                                || conditions.ordinary_facts().any(|(condition, holds)| {
-                                    condition.nullable_absence(*holds).is_some_and(
-                                        |(subject, _)| {
-                                            subject == value || subject == value.owner_identity()
-                                        },
-                                    )
-                                })
-                        }
-                        bray_bound_tree::StorageProjection::ActiveUnionPayloadField {
-                            variant,
-                            ..
-                        } => {
-                            conditions.prove_mixed(&value.clone().matches_variant(variant), &mut { ExecutionCondition::WORK_LIMIT })
-                                == Some(false)
-                        }
-                        _ => false,
-                    }
-                };
-
-            let left_inactive = inactive(left, conditions.0);
-            let right_inactive = inactive(right, conditions.1);
+            let left_inactive = inactive_component(left, projection, conditions.0);
+            let right_inactive = inactive_component(right, projection, conditions.1);
 
             if left_inactive != right_inactive {
                 // Only the active predecessor initializes this payload. Retain
@@ -308,6 +284,29 @@ fn common_data_components(
     match discriminant.or_else(|| left.common_known_discriminant(right)) {
         Some(tag) => tagged_join(identity, tag, fields),
         None => ExecutionCondition::constructed(identity, fields),
+    }
+}
+
+/// Whether the proven tag of a value rules out this component.
+pub(crate) fn inactive_component(
+    value: &ExecutionCondition,
+    projection: bray_bound_tree::StorageProjection,
+    conditions: &ExecutionProof<'_>,
+) -> bool {
+    match projection {
+        bray_bound_tree::StorageProjection::NullableValue => {
+            value.known_presence() == Some(false)
+                || conditions.ordinary_facts().any(|(condition, holds)| {
+                    condition.nullable_absence(*holds).is_some_and(|(subject, _)| {
+                        subject == value || subject == value.owner_identity()
+                    })
+                })
+        }
+        bray_bound_tree::StorageProjection::ActiveUnionPayloadField { variant, .. } => {
+            conditions.prove_mixed(&value.clone().matches_variant(variant), &mut { ExecutionCondition::WORK_LIMIT })
+                == Some(false)
+        }
+        _ => false,
     }
 }
 

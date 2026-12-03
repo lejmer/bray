@@ -1374,9 +1374,9 @@ fn repeated_component_observation_keeps_the_original_snapshot() {
         let path = [first, nested];
         let value = original.clone().component(first).component(nested);
 
-        assert_eq!(original.with_component(&path, value, None), original);
+        assert_eq!(original.with_component(&path, value), original);
 
-        let changed = original.with_component(&path, ExecutionCondition::boolean(true), None);
+        let changed = original.with_component(&path, ExecutionCondition::boolean(true));
 
         assert_ne!(changed, original);
 
@@ -1385,8 +1385,8 @@ fn repeated_component_observation_keeps_the_original_snapshot() {
             ExecutionCondition::boolean(true)
         );
 
-        let updated = changed.with_component(&path, ExecutionCondition::boolean(false), None);
-        let expected = original.with_component(&path, ExecutionCondition::boolean(false), None);
+        let updated = changed.with_component(&path, ExecutionCondition::boolean(false));
+        let expected = original.with_component(&path, ExecutionCondition::boolean(false));
 
         assert_eq!(updated, expected);
 
@@ -1394,7 +1394,7 @@ fn repeated_component_observation_keeps_the_original_snapshot() {
             let payload = changed.component(first);
 
             let updated =
-                payload.with_component(&[nested], ExecutionCondition::boolean(false), None);
+                payload.with_component(&[nested], ExecutionCondition::boolean(false));
 
             assert_eq!(updated.present(), expected);
         }

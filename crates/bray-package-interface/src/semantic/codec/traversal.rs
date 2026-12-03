@@ -328,7 +328,7 @@ mod tests {
                 DependencyProjection::AnyElement,
                 DependencyProjection::AddressTarget,
                 DependencyProjection::NullableValue,
-                DependencyProjection::UnionPayloadField(symbol(8)),
+                DependencyProjection::UnionPayloadField { variant: symbol(12), field: symbol(8) },
                 DependencyProjection::OwnedTarget,
                 DependencyProjection::UninitPayload,
             ],
@@ -1001,7 +1001,7 @@ mod tests {
             Constant::ArrayElementOrdinal(SymbolOrdinal::new(0)),
             Constant::ArraySlice { lower: None, upper: None },
             Constant::ProductField(symbol(8)),
-            Constant::UnionPayloadField(symbol(9)),
+            Constant::UnionPayloadField { variant: symbol(12), field: symbol(9) },
             Constant::NullableValue,
         ].iter().map(words).collect()), [1, 2, 3, 4, 5, 6, 7]);
 

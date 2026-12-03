@@ -218,7 +218,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                     ConstantProjectionKind::ProductField(field) => {
                         MirProjectionKind::Field(MirFieldReference::Struct(field))
                     }
-                    ConstantProjectionKind::UnionPayloadField(field) => {
+                    ConstantProjectionKind::UnionPayloadField { field, .. } => {
                         MirProjectionKind::Field(MirFieldReference::UnionPayload(field))
                     }
                     ConstantProjectionKind::NullableValue => MirProjectionKind::NullableValue,

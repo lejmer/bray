@@ -113,7 +113,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         for (transfer, _) in self.feasible_owned_transfers(entry, &state.assumptions, result, None, ownership) {
             if fields.contains_key(transfer) { continue; }
 
-            let path = crate::storage::owned_storage_projections(self.dependencies, transfer.output());
+            let path = crate::storage::owned_storage_projections(transfer.output());
             let actual = path.iter().copied().fold(result.clone(), ExecutionCondition::project);
 
             let borrowed = storage.expect("selected owned transfer retains its checked storage contract")
@@ -362,7 +362,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 // A checked preserved reference names caller-owned storage. Consuming
                 // its containing value retires the descriptor, not the referent.
                 let path = crate::storage::storage_projections(
-                    self.request.semantic_values(), self.dependencies, subject.projections(),
+                    self.request.semantic_values(), subject.projections(),
                 )?;
 
                 ValueName::argument(ordinal).project(&path)?.value_in(arguments)
@@ -402,7 +402,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 let Some(returned) = returned.get(transfer) else { return Some(result); };
 
                 if !returned.source.is_reference() && !returned.value.is_reference() {
-                    let preservation = crate::storage::owned_storage_preservation(self.dependencies, transfer.preservation());
+                    let preservation = crate::storage::owned_storage_preservation(transfer.preservation());
 
                     state.preserve_owned_result(&returned.source, &returned.value, returned.extracted,
                         |path| preservation.subtree(path).into_owned());

@@ -417,8 +417,8 @@ impl ExecutionPlace {
 
         let projection = match projection {
             StorageProjection::ProductField(field) => ConstantProjectionKind::ProductField(field),
-            StorageProjection::ActiveUnionPayloadField { field, .. } => {
-                ConstantProjectionKind::UnionPayloadField(field)
+            StorageProjection::ActiveUnionPayloadField { variant, field } => {
+                ConstantProjectionKind::UnionPayloadField { variant, field }
             }
             StorageProjection::NullableValue => ConstantProjectionKind::NullableValue,
             StorageProjection::TupleElement(index) => ConstantProjectionKind::TupleElement(index),
@@ -429,6 +429,25 @@ impl ExecutionPlace {
         };
 
         Some(projection)
+    }
+
+    pub(crate) fn storage_projection(
+        projection: ConstantProjectionKind,
+    ) -> Option<bray_bound_tree::StorageProjection> {
+        use bray_bound_tree::StorageProjection;
+
+        Some(match projection {
+            ConstantProjectionKind::ProductField(field) => StorageProjection::ProductField(field),
+            ConstantProjectionKind::UnionPayloadField { variant, field } => {
+                StorageProjection::ActiveUnionPayloadField { variant, field }
+            }
+            ConstantProjectionKind::NullableValue => StorageProjection::NullableValue,
+            ConstantProjectionKind::TupleElement(index) => StorageProjection::TupleElement(index),
+            ConstantProjectionKind::ArrayElementOrdinal(index) => {
+                StorageProjection::ElementFromStart(index)
+            }
+            ConstantProjectionKind::ArrayElement(_) | ConstantProjectionKind::ArraySlice { .. } => return None,
+        })
     }
 }
 
