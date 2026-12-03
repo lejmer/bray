@@ -893,17 +893,19 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             && let [_, source] = assignment.operands()
             && let Some((destination, destination_ty)) = assignment_target
         {
-            assert_eq!(assignment.operator(), BoundAssignmentOperator::Assign,
-                "a compound assignment installs the completed operator result");
+            let value = if assignment.operator() == BoundAssignmentOperator::Assign {
+                let types = self.semantics.types();
 
-            let types = self.semantics.types();
-
-            let value = self.operand_value(state, *source).coerce(
-                self.request.semantic_values(),
-                types.expression(*source)
-                    .expect("assignment source retains its checked type").ty(),
-                destination_ty,
-            );
+                self.operand_value(state, *source).coerce(
+                    self.request.semantic_values(),
+                    types.expression(*source)
+                        .expect("assignment source retains its checked type").ty(),
+                    destination_ty,
+                )
+            } else {
+                // A compound assignment only gets here when its operands have no matching operator.
+                ExecutionCondition::unknown()
+            };
 
             Some((destination, destination_ty, value))
         } else {
