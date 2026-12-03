@@ -4,7 +4,7 @@ use std::sync::Arc;
 use bray_symbols::{CapturedValueOutcome, CapturedValueOperation as Op, CapturedValueTemplate as Value, DependencySubject, DependencySubjectRoot};
 
 use super::super::{flow::ExecutionFlowDomain, state::ExecutionState};
-use crate::{CheckerRequestContext, ExecutionCondition, ExecutionConditionKind as K};
+use crate::{CheckerRequestContext, ExecutionCondition, ExecutionConditionKind as K, PlaceRoot, ValueOrigin};
 
 pub(super) fn captured_outcome<C: CheckerRequestContext + ?Sized>(
     domain: &ExecutionFlowDomain<'_, '_, C>, state: &ExecutionState, result: &ExecutionCondition,
@@ -120,12 +120,10 @@ fn captured_data<C: CheckerRequestContext + ?Sized>(domain: &ExecutionFlowDomain
             && matches!(value.computed_value().kind(), K::Input(name) if name.is_callable_input()) =>
             captured_data(domain, state, value, descriptor, memo),
         K::DeferredValue { frame, .. } => captured_deferred(domain, state, frame, memo),
-        K::Input(place) if matches!(place.root, crate::execution_guarantees::PlaceRoot::Static(_)) => {
-            let crate::execution_guarantees::PlaceRoot::Static(selection) = &place.root else { unreachable!(); };
-
+        K::Input(crate::ValueName { root: ValueOrigin::Initial(PlaceRoot::Static(selection)), projections }) => {
             let mut value = Value::Static(selection.as_ref().clone());
 
-            for projection in crate::storage::owned_storage_projections(domain.dependencies, &place.projections) {
+            for projection in crate::storage::owned_storage_projections(domain.dependencies, projections) {
                 let Some(projection) = value_projection(domain, projection) else { return Value::Unknown; };
 
                 value = Value::Operation(Op::Select(projection), [value].into());
@@ -145,7 +143,8 @@ fn captured_data<C: CheckerRequestContext + ?Sized>(domain: &ExecutionFlowDomain
             captured(domain, state, contents, memo)].into()),
         K::Borrowed(contents) => {
             let descriptor = match contents.kind() {
-                K::Input(place) if domain.borrowed_inputs.contains(place) && place.projections.is_empty() =>
+                K::Input(name) if name.projections.is_empty()
+                    && name.reference().is_some_and(|input| domain.borrowed_inputs.contains(&input)) =>
                     captured_data(domain, state, contents, true, memo),
                 _ => Value::Unknown,
             };
@@ -261,7 +260,7 @@ fn captured_input<C: CheckerRequestContext + ?Sized>(domain: &ExecutionFlowDomai
 
     root.projections = Arc::new([]);
 
-    let borrowed = domain.borrowed_inputs.contains(&root);
+    let borrowed = name.reference().is_some_and(|input| domain.borrowed_inputs.contains(&input));
     let root = ExecutionCondition::new(K::Input(root));
 
     if descriptor || !borrowed

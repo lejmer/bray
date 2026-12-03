@@ -245,7 +245,7 @@ impl ExecutionState {
 
         // Address support follows a retired place. Its current contents can
         // hold data from a separately retired owner.
-        let retired_places = if kind.is_write() {
+        let retired_names = if kind.is_write() {
             BTreeSet::new()
         } else {
             invalidated_owners.iter().filter_map(|(_, owner)| match owner.kind() {
@@ -262,9 +262,11 @@ impl ExecutionState {
 
         let observes = memoize_observations(|observed| invalidated_observations.overlaps(observed), &retained_data);
 
+        let changed_names = places.iter().map(crate::ValueName::initial).collect::<BTreeSet<_>>();
+
         // A stored copy can retain data after its source stops selecting a frame.
         let observes_changed_selector = memoize_observations(|observed| {
-            observed.selector_place().is_some_and(|place| place.overlaps_any(places))
+            observed.selector_name().is_some_and(|name| name.overlaps_any(&changed_names))
         }, |_| false);
 
         let observes_selection = |condition: &ExecutionCondition| {
@@ -283,8 +285,8 @@ impl ExecutionState {
             let owner = value.owner_identity();
 
             match owner.kind() {
-                crate::ExecutionConditionKind::Input(place) => place.overlaps_any(places),
-                _ => owner.selector_place().is_some_and(|place| place.overlaps_any(places)),
+                crate::ExecutionConditionKind::Input(name) => name.overlaps_any(&changed_names),
+                _ => owner.selector_name().is_some_and(|name| name.overlaps_any(&changed_names)),
             }
         }, &retained_data);
 
@@ -349,9 +351,10 @@ impl ExecutionState {
                 let memo = &queries(condition);
                 let retained_clause = retains_clause(carrier, condition, guarantee);
 
-                let address_expired = !retired_places.is_empty()
+                let address_expired = !retired_names.is_empty()
                     && guarantee.addresses.values().flatten()
-                        .any(|owner| retired_places.iter().any(|expired| expired.contains(owner)));
+                        .map(crate::ValueName::initial)
+                        .any(|owner| retired_names.iter().any(|expired| expired.contains(&owner)));
 
                 // Explicitly preserved components still belong to this live
                 // carrier. Only replacement or retirement can end their owner.
@@ -360,30 +363,27 @@ impl ExecutionState {
                     && (directly_changed.contains(carrier.owner_identity()) || !stable(condition, memo))
                     && !retained_clause;
 
-                if loses_owner
+                let expired = loses_owner
                     || revokes_guarantee(condition, memo)
                         && !retained_clause
                     || address_expired
-                    || availability_expired(condition)
-                {
+                    || availability_expired(condition);
 
+                if expired {
                     condition.clone().assume(true, &mut retired_conditions);
-
-                    false
-                } else {
-                    true
                 }
+
+                !expired
             });
 
             if !kind.is_write()
                 && retired
                 && witness.conditions.is_empty()
+                && !witness.dependencies.is_empty()
                 && (stable_predicates.is_empty()
                     || directly_changed.contains(carrier.owner_identity()))
             {
-                if !witness.dependencies.is_empty() {
-                    std::sync::Arc::make_mut(witness).dependencies.clear();
-                }
+                std::sync::Arc::make_mut(witness).dependencies.clear();
             }
 
             !witness.conditions.is_empty() || !witness.dependencies.is_empty()
@@ -845,7 +845,7 @@ impl ExecutionState {
         }
 
         let observes_root = memoize_observations(
-            |value| matches!(value.kind(), crate::ExecutionConditionKind::Input(place) if roots.contains(&place.root)),
+            |value| matches!(value.kind(), crate::ExecutionConditionKind::Input(name) if name.initial_root().is_some_and(|root| roots.contains(root))),
             |_| false,
         );
 

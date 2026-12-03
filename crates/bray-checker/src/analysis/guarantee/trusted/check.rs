@@ -80,10 +80,8 @@ impl TrustedChecks {
                     .flat_map(crate::TrustedContractInputs::proof_guarantees)
                     .map(|(condition, span)| {
                         let condition = condition.capture_entry(
-                            &|place| {
-                                place
-                                    .value_in(&boundary.current)
-                                    .unwrap_or_else(ExecutionCondition::unknown)
+                            &|input| {
+                                boundary.current.entry_value(input).unwrap_or_else(ExecutionCondition::unknown)
                             },
                             &boundary.trusted_assumptions,
                             &boundary.assumptions,

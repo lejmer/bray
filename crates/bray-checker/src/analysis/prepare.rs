@@ -24,8 +24,9 @@ pub struct PreparedBodyAnalysis {
     pub(crate) cleanup: super::guarantee::CleanupPlan,
     pub(crate) has_bounds_checks: bool,
     pub(crate) observed_types: Arc<BTreeMap<crate::ExecutionPlace, Option<TypeId>>>,
+    pub(crate) value_types: BTreeMap<crate::ValueName, TypeId>,
     pub(in crate::analysis) absent_at_entry: Arc<BTreeSet<crate::ExecutionPlace>>,
-    pub(crate) borrowed_inputs: BTreeSet<crate::ExecutionPlace>,
+    pub(crate) borrowed_inputs: BTreeSet<bray_bound_tree::BoundReferenceTarget>,
     pub(crate) input_invariants: Vec<crate::ExecutionCondition>,
     pub(crate) union_variants: BTreeMap<TypeId, Arc<[bray_symbols::UnionVariantSymbolId]>>,
     pub(crate) scope_places: BTreeMap<
@@ -223,6 +224,7 @@ pub fn prepare_body_analysis<C: CheckerRequestContext + ?Sized>(
         kind: request.unit().key().kind(),
         has_bounds_checks: false,
         observed_types: Arc::default(),
+        value_types: BTreeMap::new(),
         absent_at_entry: Arc::new(storage.identity_entries()
             .filter(|(_, identity)| crate::ExecutionPlace::tracks_local_storage(identity))
             .filter_map(|(identity, _)| crate::ExecutionPlace::storage_identity(storage, identity))
@@ -254,6 +256,10 @@ pub fn prepare_body_analysis<C: CheckerRequestContext + ?Sized>(
             return CheckerOutcome::UpstreamFailure(error);
         }
     }
+
+    prepared.value_types = prepared.observed_types.iter()
+        .filter_map(|(place, ty)| Some((crate::ValueName::initial(place), (*ty)?)))
+        .collect();
 
     prepared.prepare_scope_places(request, storage);
 
@@ -503,7 +509,7 @@ impl PreparedBodyAnalysis {
                 && let Some(place) = crate::ExecutionPlace::binding(storage, *target)
                 && place.is_callable_input()
             {
-                self.borrowed_inputs.insert(place);
+                self.borrowed_inputs.extend(place.reference());
             }
 
             // A borrowed input ends its local binding at return, while its caller retains
@@ -542,7 +548,7 @@ impl PreparedBodyAnalysis {
         for (scope, identities) in self.cleanup.requirements.retiring_scopes() {
             for &identity in identities {
                 if let Some(place) = crate::ExecutionPlace::storage_identity(storage, identity)
-                    && !self.borrowed_inputs.contains(&place)
+                    && place.reference().is_none_or(|input| !self.borrowed_inputs.contains(&input))
                 {
                     self.scope_places.entry(scope).or_default().push((place, identity));
                 }

@@ -134,7 +134,13 @@ impl CurrentValues {
         self.entry_borrows.range(owner.clone()..).take_while(move |place| owner.contains(place))
             .filter_map(|place| self.live_value(place))
             .filter(|value| value.is_reference() && matches!(value.referent_owner_identity().kind(),
-                crate::ExecutionConditionKind::Input(origin) if self.entry_borrows.contains(origin)))
+                crate::ExecutionConditionKind::Input(origin)
+                    if self.entry_borrows.iter().any(|entry| ValueName::initial(entry) == *origin)))
+    }
+
+    /// Reads the place that an entry contract's input names.
+    pub(super) fn entry_value(&self, input: &ValueName) -> Option<ExecutionCondition> {
+        input.initial_place()?.value_in(self)
     }
 
     pub(super) fn slot(&self, place: &ExecutionPlace) -> Option<CurrentValue> {
@@ -347,7 +353,7 @@ impl CurrentValues {
     }
 
     pub(super) fn retire_availability(&mut self, mutation: bray_bound_tree::StorageMutation) {
-        self.roots.retain(|place, _| !place.depends_on(mutation));
+        self.roots.retain(|place, _| !place.root.depends_on(mutation));
 
         let stale = |availability: &ValueAvailability| {
             matches!(availability, ValueAvailability::Guarded(guard) if guard.depends_on(mutation))
@@ -780,7 +786,7 @@ mod tests {
 
         assert!(state.current.get(&place).is_none(), "a genuine new producer must not inherit consumed contents");
         assert!(observation.without_evaluation(mutation).is_unknown());
-        assert!(crate::execution_guarantees::ExecutionValues::formal_input(&std::collections::BTreeMap::new(), &place).is_none());
+        assert!(crate::execution_guarantees::ExecutionValues::formal_input(&std::collections::BTreeMap::<ExecutionPlace, _>::new(), &place).is_none());
     }
 
     #[test]

@@ -46,7 +46,7 @@ pub(crate) fn common_components(
             return common_data_components(left, right, result, conditions, facts, budget);
         }
 
-        let holder = result.as_ref().and_then(ExecutionCondition::selector_place);
+        let holder = result.as_ref().and_then(ExecutionCondition::selector_name);
 
         let split = |value: &ExecutionCondition, proof: &ExecutionProof<'_>, other: &ExecutionProof<'_>| {
             let guard = proof.distinguishing_facts(other);
@@ -452,7 +452,7 @@ fn owned_snapshot_with_proof(
 
     match source.kind() {
         crate::ExecutionConditionKind::DeferredValue { value, frame } => {
-            let frame = identity.selector_place().map_or_else(|| std::sync::Arc::clone(frame), |holder| {
+            let frame = identity.selector_name().map_or_else(|| std::sync::Arc::clone(frame), |holder| {
                 frame.rebase_inputs(holder, proof)
             });
 

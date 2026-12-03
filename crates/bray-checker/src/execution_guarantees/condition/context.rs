@@ -468,7 +468,6 @@ mod tests {
     use std::sync::Arc;
 
     use bray_bound_tree::BoundOperator::{Less, LogicalAnd, LogicalNot, LogicalOr};
-    
 
     use super::{ExecutionCondition, ExecutionProofCache};
     use crate::execution_guarantees::{ExecutionProofInputDomain, NormalizedProofInputs};

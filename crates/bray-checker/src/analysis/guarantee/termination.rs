@@ -188,10 +188,7 @@ pub(super) fn finite_step<C: CheckerRequestContext + ?Sized>(
         .current
         .keys()
         .filter(|place| {
-            flow.domain
-                .borrowed_inputs
-                .iter()
-                .any(|input| input.contains(place))
+            place.reference().is_some_and(|input| flow.domain.borrowed_inputs.contains(&input))
         })
         .any(|place| {
             let base = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(place)));
@@ -307,11 +304,7 @@ pub(super) fn finite_step<C: CheckerRequestContext + ?Sized>(
                 continue;
             };
 
-            if !flow
-                .domain
-                .borrowed_inputs
-                .iter()
-                .any(|input| input.contains(&place))
+            if !place.reference().is_some_and(|input| flow.domain.borrowed_inputs.contains(&input))
             {
                 continue;
             }
@@ -578,11 +571,7 @@ fn finite_prefix<C: CheckerRequestContext + ?Sized>(
         .iter()
         .filter(|(_, (phase, direction))| {
             *direction == Ordering::Less
-                && flow
-                    .domain
-                    .borrowed_inputs
-                    .iter()
-                    .any(|input| input.contains(phase))
+                && phase.reference().is_some_and(|input| flow.domain.borrowed_inputs.contains(&input))
         })
         .any(|(header, (phase, _))| {
             let ty = flow

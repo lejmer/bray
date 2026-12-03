@@ -53,7 +53,7 @@ pub(crate) use normalize::{
 pub use normalize::{execution_conditions, predicate_conditions, predicate_conditions_with_inputs};
 pub(crate) use place::ExecutionValues;
 pub(crate) use place::ExecutionStorageSelection;
-pub use place::{ExecutionPlace, PlaceRoot, ValueName, ValueOrigin};
+pub use place::{ComponentPath, ExecutionPlace, PlaceRoot, ValueName, ValueOrigin};
 
 pub use portable::{
     execution_condition_from_term, execution_condition_from_type_term, execution_condition_term,

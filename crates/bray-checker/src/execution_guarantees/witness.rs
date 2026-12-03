@@ -500,7 +500,6 @@ impl super::ExecutionCallEvidence {
 mod tests {
     use super::ExecutionWitness;
     use crate::{ExecutionCondition, ExecutionPlace, ValueName};
-    
     use std::collections::BTreeSet;
 
     #[test]

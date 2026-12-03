@@ -2,7 +2,7 @@ use super::model::ExecutionFlowDomain;
 
 use bray_bound_tree::{AnyBoundNodeId, BoundExpressionId};
 
-use crate::{CheckerRequestContext, ValueName};
+use crate::{CheckerRequestContext, PlaceRoot, ValueName, ValueOrigin};
 use crate::execution_guarantees::{ExecutionCondition, expression_condition};
 
 use super::super::state::ExecutionState;
@@ -126,11 +126,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     ) -> ExecutionCondition {
         condition
             .substitute(
-                &|input| {
-                    input
-                        .value_in(&state.current)
-                        .unwrap_or_else(ExecutionCondition::unknown)
-                },
+                &|input| state.current.entry_value(input).unwrap_or_else(ExecutionCondition::unknown),
                 result,
                 &mut { ExecutionCondition::WORK_LIMIT },
             )
@@ -347,28 +343,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     .then(|| self.storage.storage_type(identity)).flatten()
             }),
             crate::ExecutionConditionKind::ScalarValue(identity) | crate::ExecutionConditionKind::PostState(_, identity) => self.observation_type(identity),
-            crate::ExecutionConditionKind::Input(place)
-            | crate::ExecutionConditionKind::Joined(_, place) => self
-                .observed_types
-                .get(place)
-                .copied()
-                .flatten()
-                .map(|ty| self.request.semantic_values().unborrowed_type(ty))
-                .or_else(|| match place.root {
-                    crate::execution_guarantees::PlaceRoot::Storage(identity)
-                        if place.projections.is_empty() =>
-                    {
-                        self.storage.storage_type(identity)
-                    }
-                    crate::execution_guarantees::PlaceRoot::FrameInput { ref source, .. }
-                        if place.projections.is_empty() => self.observation_type(source),
-                    crate::execution_guarantees::PlaceRoot::Pointee { ty, .. }
-                        if place.projections.is_empty() => Some(ty),
-                    _ => None,
-                }),
-            crate::ExecutionConditionKind::Projection(_, _) => value.selector_place()
-                .and_then(|place| self.observed_types.get(&place).copied().flatten())
-                .map(|ty| self.request.semantic_values().unborrowed_type(ty)),
+            crate::ExecutionConditionKind::Input(name) => self.value_type(name),
+            crate::ExecutionConditionKind::Joined(_, place) => self.value_type(&ValueName::initial(place)),
+            crate::ExecutionConditionKind::Projection(_, _) => value.selector_name()
+                .and_then(|name| self.value_types.get(&name))
+                .map(|ty| self.request.semantic_values().unborrowed_type(*ty)),
             crate::ExecutionConditionKind::Call(instance, _, _, _, _)
                 if self.sequence_length.is_some_and(|length| length.definition() == instance.definition()) =>
             {
@@ -383,6 +362,21 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 .expression(*expression)
                 .map(|entry| entry.ty()),
             crate::ExecutionConditionKind::Literal(value) => Some(value.ty()),
+            _ => None,
+        }
+    }
+
+    fn value_type(&self, name: &ValueName) -> Option<bray_symbols::TypeId> {
+        if let Some(ty) = self.value_types.get(name) {
+            return Some(self.request.semantic_values().unborrowed_type(*ty));
+        }
+
+        if !name.projections.is_empty() { return None; }
+
+        match &name.root {
+            ValueOrigin::Initial(PlaceRoot::Storage(identity)) => self.storage.storage_type(*identity),
+            ValueOrigin::Initial(PlaceRoot::Pointee { ty, .. }) => Some(*ty),
+            ValueOrigin::FrameInput { source, .. } => self.observation_type(source),
             _ => None,
         }
     }

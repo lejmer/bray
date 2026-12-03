@@ -1156,7 +1156,7 @@ impl ExecutionState {
                 matches!(
                     observed.kind(),
                     crate::ExecutionConditionKind::ScalarValue(_)
-                ) && observed.selector_place().is_some_and(|place| {
+                ) && observed.selector_name().and_then(|name| name.initial_place()).is_some_and(|place| {
                     current
                         .live_value(&place)
                         .is_none_or(|value| value.copied_value() != observed)
@@ -3278,7 +3278,8 @@ mod tests {
     }
     #[test]
     fn retiring_a_container_preserves_only_its_transferred_child_value() {
-        let root = ExecutionPlace::argument(SymbolOrdinal::new(0));
+        let place = ExecutionPlace::slot(0);
+        let root = ValueName::initial(&place);
 
         let left = root
             .clone()
@@ -3328,9 +3329,9 @@ mod tests {
 
         // Retaining a value cannot extend the storage required by its witness.
         Arc::make_mut(state.witnesses.entry(child).or_default()).dependencies =
-            BTreeSet::from([root.clone()]);
+            BTreeSet::from([place.clone()]);
 
-        state.invalidate_trusted_roots(&BTreeSet::from([root.root.clone()]));
+        state.invalidate_trusted_roots(&BTreeSet::from([place.root]));
 
         state.retire_trusted_values(
             [ExecutionCondition::new(

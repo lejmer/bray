@@ -79,8 +79,8 @@ fn condition<C: CheckerRequestContext + ?Sized>(
         },
         crate::ExecutionConditionKind::Boolean(value) => Condition::Boolean(*value),
         crate::ExecutionConditionKind::Literal(value) => literal(domain, value.kind(), budget)?,
-        crate::ExecutionConditionKind::Input(value)
-            | crate::ExecutionConditionKind::Joined(_, value) => place(domain, value, budget)?,
+        crate::ExecutionConditionKind::Input(value) => named_value(domain, value, budget)?,
+        crate::ExecutionConditionKind::Joined(_, value) => named_value(domain, &ValueName::initial(value), budget)?,
         crate::ExecutionConditionKind::Result => Condition::Result,
         crate::ExecutionConditionKind::Expression(value) | crate::ExecutionConditionKind::ScopedCapability(value) => expression(domain, *value, budget)?,
         crate::ExecutionConditionKind::Present(value) => Condition::Present(Box::new(condition(domain, value, budget)?)),
@@ -189,7 +189,7 @@ fn expression<C: CheckerRequestContext + ?Sized>(
     domain: &ExecutionFlowDomain<'_, '_, C>, value: BoundExpressionId, budget: &mut usize,
 ) -> Outcome<C> {
     if let Some(bray_bound_tree::BoundExpression::Name(name)) = domain.request.view().expression(value) {
-        return place(domain, &ExecutionPlace::from(name.target()), budget);
+        return named_value(domain, &ValueName::from(name.target()), budget);
     }
 
     if let Some(selection @ bray_bound_tree::SemanticSelection::Call(call)) = domain.semantics.selections().expression(value)
@@ -204,12 +204,12 @@ fn expression<C: CheckerRequestContext + ?Sized>(
     Ok(Condition::Source(crate::diagnostic::expression_text(domain.request, value)))
 }
 
-fn place<C: CheckerRequestContext + ?Sized>(
+fn named_value<C: CheckerRequestContext + ?Sized>(
     domain: &ExecutionFlowDomain<'_, '_, C>, value: &ValueName, budget: &mut usize,
 ) -> Outcome<C> {
     let mut result = match &value.root {
-        PlaceRoot::Binding(BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(_))) => Condition::Source("self".to_owned()),
-        PlaceRoot::Binding(BoundReferenceTarget::Surface(symbol)) => {
+        ValueOrigin::Initial(PlaceRoot::Binding(BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(_)))) => Condition::Source("self".to_owned()),
+        ValueOrigin::Initial(PlaceRoot::Binding(BoundReferenceTarget::Surface(symbol))) => {
             let context = domain.request.context();
             let name = context.member_name(*symbol)?;
 
@@ -228,7 +228,7 @@ fn place<C: CheckerRequestContext + ?Sized>(
                 },
             }
         }
-        PlaceRoot::Binding(BoundReferenceTarget::Local(local)) => {
+        ValueOrigin::Initial(PlaceRoot::Binding(BoundReferenceTarget::Local(local))) => {
             let locals = domain.request.unit().local_symbols();
 
             match local {
@@ -245,17 +245,19 @@ fn place<C: CheckerRequestContext + ?Sized>(
         }
         ValueOrigin::Argument(ordinal) => Condition::Argument(ordinal.raw()),
         ValueOrigin::FrameInput { source, .. } => condition(domain, source, budget)?,
-        PlaceRoot::Constant(term) => term_value(domain, *term, budget)?,
-        PlaceRoot::Static(selection) => Condition::Source(symbol_path(domain, selection.template().declaration().into())?.join(".")),
-        PlaceRoot::Pointee { producer, .. } => match producer {
+        ValueOrigin::Initial(PlaceRoot::Constant(term)) => term_value(domain, *term, budget)?,
+        ValueOrigin::Initial(PlaceRoot::Static(selection)) => Condition::Source(symbol_path(domain, selection.template().declaration().into())?.join(".")),
+        ValueOrigin::Initial(PlaceRoot::Pointee { producer, .. }) => match producer {
             Some(producer) => occurrence(domain, *producer, budget)?,
             None => Condition::Unknown,
         },
-        PlaceRoot::Storage(storage) => {
+        ValueOrigin::Initial(PlaceRoot::Storage(storage)) => {
             let identity = domain.storage.identity(*storage).expect("condition storage is planned");
 
-            if let Some(rebound) = ExecutionPlace::storage_identity(domain.storage, *storage).filter(|other| other.root != value.root) {
-                place(domain, &rebound, budget)?
+            if let Some(rebound) = ExecutionPlace::storage_identity(domain.storage, *storage)
+                .map(|place| ValueName::initial(&place)).filter(|other| other.root != value.root)
+            {
+                named_value(domain, &rebound, budget)?
             } else if let Some(producer) = identity.definition_occurrence() {
                 occurrence(domain, producer, budget)?
             } else {

@@ -5,10 +5,11 @@ use super::retention::Set;
 use std::collections::HashSet;
 
 impl ExecutionCondition {
-    pub(crate) fn selector_place(&self) -> Option<crate::ExecutionPlace> {
+    /// Names what the place that this value was selected from held initially.
+    pub(crate) fn selector_name(&self) -> Option<crate::ValueName> {
         match self.kind() {
             crate::ExecutionConditionKind::CapturedValue { value: origin, .. } | crate::ExecutionConditionKind::DeferredValue { value: origin, .. }
-            | crate::ExecutionConditionKind::ScalarValue(origin) => return origin.selector_place(),
+            | crate::ExecutionConditionKind::ScalarValue(origin) => return origin.selector_name(),
             crate::ExecutionConditionKind::Joined(..)
             | crate::ExecutionConditionKind::PostState(..)
             | crate::ExecutionConditionKind::Projection(..) => {}
@@ -17,23 +18,21 @@ impl ExecutionCondition {
 
         let (root, projections) = self.observation_path()?;
 
-        let place = match root.kind() {
-            crate::ExecutionConditionKind::Joined(_, place) => place,
+        let mut name = match root.kind() {
+            crate::ExecutionConditionKind::Joined(_, place) => crate::ValueName::initial(place),
             crate::ExecutionConditionKind::PostState(_, origin) => match origin.kind() {
-                crate::ExecutionConditionKind::Input(place) => place,
+                // The selector owns its combined path, while the underlying root stays immutable.
+                crate::ExecutionConditionKind::Input(name) => name.clone(),
                 _ => return None,
             },
             _ => return None,
         };
 
-        // The selector owns its combined path, while the underlying root stays immutable.
-        let mut place = place.clone();
-
         if !projections.is_empty() {
-            place.projections = place.projections.iter().chain(&projections).copied().collect();
+            name.projections = name.projections.iter().chain(&projections).copied().collect();
         }
 
-        Some(place)
+        Some(name)
     }
 
     /// Reading a stored reference preserves its own referent instead of rebasing it on the container.

@@ -1159,7 +1159,6 @@ mod tests {
 
     #[test]
     fn joined_ordinary_facts_read_each_predecessor_snapshot_once() {
-        
         use crate::ExecutionPlace;
         use crate::ExecutionConditionKind::Input;
 
@@ -1254,7 +1253,6 @@ mod tests {
 
     #[test]
     fn a_join_reports_changed_current_storage_before_it_stabilizes() {
-        
         use crate::ExecutionPlace;
         use crate::ExecutionConditionKind::Input;
 

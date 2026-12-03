@@ -52,7 +52,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             complement
         };
 
-        if left_type != right_type || left.selector_place().is_none() || right.selector_place().is_none()
+        if left_type != right_type || left.selector_name().is_none() || right.selector_name().is_none()
             || !matches!(self.semantics.selections().expression(expression), Some(SemanticSelection::Operation(
                 SelectedOperation::Operator { target: OperatorTarget::BuiltIn(Less | LessEqual | Greater | GreaterEqual), .. }
             )))

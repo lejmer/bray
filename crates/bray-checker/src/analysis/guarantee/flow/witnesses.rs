@@ -416,7 +416,6 @@ mod tests {
     use std::sync::Arc;
 
     use bray_bound_tree::BoundOperator;
-    
 
     use super::conditional_facts;
     use crate::analysis::guarantee::state::ExecutionState;

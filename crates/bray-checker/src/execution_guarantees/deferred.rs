@@ -141,7 +141,7 @@ fn rebased_frame_entry(
     if let Some(proof) = proof && !copies.is_empty() {
         // Import only premises about the immutable data being detached here.
         // An already retained input keeps the facts in its own capture.
-        let captured = |value: &ExecutionCondition| value.selector_place().is_some() && copies.contains_key(value);
+        let captured = |value: &ExecutionCondition| value.selector_name().is_some() && copies.contains_key(value);
 
         for (condition, holds) in proof.ordinary_premises() {
             if !condition.contains_trusted() && condition.observes_only(&captured)
@@ -251,7 +251,7 @@ fn frame_input_copies(entry: &ExecutionCallEvidence, holder: &Arc<ValueName>, re
             let Kind::ScalarValue(origin) = observed.kind() else { continue; };
 
             let source = frame_input_source(origin).map(Arc::clone)
-                .or_else(|| (reached && origin.selector_place().is_some()).then(|| Arc::clone(origin)));
+                .or_else(|| (reached && origin.selector_name().is_some()).then(|| Arc::clone(origin)));
 
             let Some(source) = source else { continue; };
 

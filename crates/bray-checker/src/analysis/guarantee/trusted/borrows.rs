@@ -2,9 +2,7 @@ use crate::execution_guarantees::ExecutionAssumptions;
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{BoundExecutionSite, BoundExpressionId, StorageProjection};
-use bray_symbols::{
-    DependencyReferenceKind, DependencySubject,
-};
+use bray_symbols::DependencyReferenceKind;
 
 use super::super::flow::ExecutionFlowDomain;
 use crate::{CheckerRequestContext, ExecutionCondition, ExecutionPlace, ValueName};
@@ -363,7 +361,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 // A checked preserved reference names caller-owned storage. Consuming
                 // its containing value retires the descriptor, not the referent.
-                project_place(self.request.semantic_values(), self.dependencies, ExecutionPlace::argument(ordinal), subject)?.value_in(arguments)
+                let path = crate::storage::storage_projections(
+                    self.request.semantic_values(), self.dependencies, subject.projections(),
+                )?;
+
+                ValueName::argument(ordinal).project(&path)?.value_in(arguments)
             })
     }
 
@@ -525,13 +527,4 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         result
     }
-}
-
-fn project_place(
-    values: &bray_symbols::SemanticValueStore,
-    dependencies: &bray_bound_tree::CheckedDependencyContracts,
-    place: ExecutionPlace,
-    subject: &DependencySubject,
-) -> Option<ExecutionPlace> {
-    place.project(&crate::storage::storage_projections(values, dependencies, subject.projections())?)
 }

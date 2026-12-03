@@ -178,7 +178,7 @@ impl super::ExecutionConditionKind {
 
     /// The bits of every mutation that `depends_on` can match at this node.
     pub(super) fn mutation_bits(&self) -> u64 {
-        let pointee = |place: &crate::ExecutionPlace| match &place.root {
+        let pointee = |root: &crate::PlaceRoot| match root {
             crate::PlaceRoot::Pointee { producer: Some(producer), .. } => mutation_bit(*producer),
             _ => 0,
         };
@@ -188,12 +188,13 @@ impl super::ExecutionConditionKind {
                 mutation_bit(StorageMutation::Operation((*expression).into()).occurrence()),
             // An installed assignment shares its expression with the operation it installs.
             K::PostState(site, _) => mutation_bit(site.occurrence()),
-            K::Joined(site, place) => pointee(place) | match site {
+            K::Joined(site, place) => pointee(&place.root) | match site {
                 super::ExecutionJoinSite::Publication(expression) =>
                     mutation_bit(bray_bound_tree::BoundExecutionSite::Node((*expression).into())),
                 _ => 0,
             },
-            K::Input(place) | K::InitializedSnapshot(place, _, _) => pointee(place),
+            K::Input(name) => name.initial_root().map_or(0, pointee),
+            K::InitializedSnapshot(place, _, _) => pointee(&place.root),
             _ => 0,
         }
     }
@@ -272,8 +273,9 @@ impl ExecutionCondition {
                 K::PostState(site, _) => *site == mutation
                     || matches!(site, StorageMutation::AssignmentInstall(expression) if mutation == StorageMutation::Operation((*expression).into())),
                 K::Joined(site, place) => matches!(site, super::ExecutionJoinSite::Publication(expression)
-                    if mutation.occurrence().expression() == Some(*expression)) || place.depends_on(mutation),
-                K::Input(place) | K::InitializedSnapshot(place, _, _) => place.depends_on(mutation),
+                    if mutation.occurrence().expression() == Some(*expression)) || place.root.depends_on(mutation),
+                K::Input(name) => name.initial_root().is_some_and(|root| root.depends_on(mutation)),
+                K::InitializedSnapshot(place, _, _) => place.root.depends_on(mutation),
                 _ => false,
             };
 

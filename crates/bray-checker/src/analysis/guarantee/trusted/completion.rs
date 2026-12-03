@@ -421,6 +421,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .chain(
                 self.borrowed_inputs
                     .iter()
+                    .map(|input| ExecutionPlace::from(*input))
                     .filter(|place| expired_roots.contains(&place.root))
                     .filter_map(|place| place.value_in(&state.current)),
             )
