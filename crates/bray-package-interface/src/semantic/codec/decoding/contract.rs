@@ -399,6 +399,37 @@ mod tests {
     }
 
     #[test]
+    fn reference_origins_that_break_their_invariants_are_rejected() {
+        use bray_symbols::{DependencyBorrowRelation, DependencyReferenceKind};
+
+        let relation = DependencyBorrowRelation::new(None, DependencySubject::new(DependencySubjectRoot::Result, []),
+            DependencyReferenceKind::Borrow);
+
+        let contract = InterfaceDependencyContract::new([])
+            .with_captured_values([crate::InterfaceNormalOutcome::new(None, []).with_storage([relation.clone()], [])]);
+
+        let mut encoder = crate::wire::WireEncoder::new();
+
+        crate::semantic::codec::traversal::encode_value(&mut encoder, &relation);
+
+        let relation_bytes = encoder.bytes().to_vec();
+        let mut bytes = encode(&contract);
+
+        let start = bytes.windows(relation_bytes.len()).position(|window| window == relation_bytes)
+            .expect("the outcome encodes its relation");
+
+        // The provenance is the relation's last word. An independent origin cannot claim an exact input address.
+        let provenance = start + relation_bytes.len() - 4;
+
+        bytes[provenance..provenance + 4].copy_from_slice(&1u32.to_le_bytes());
+
+        assert_eq!(
+            decode(&bytes, InterfaceValidationLimits::default()),
+            Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency)),
+        );
+    }
+
+    #[test]
     fn pending_invocation_effects_round_trip_with_their_input_routes() {
         let route = bray_symbols::DependencyStorageEffect::Indirect {
             addressed: false,

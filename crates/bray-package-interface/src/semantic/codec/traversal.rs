@@ -17,7 +17,7 @@ use crate::{
 type Ids = InterfaceIds;
 
 /// Writes one semantic value in its traversal order.
-pub(super) fn encode_value<T: SemanticValue<Ids>>(encoder: &mut WireEncoder, value: &T) {
+pub(in crate::semantic::codec) fn encode_value<T: SemanticValue<Ids>>(encoder: &mut WireEncoder, value: &T) {
     let Ok(()) = value.visit(&mut WireValueEncoder(encoder));
 }
 

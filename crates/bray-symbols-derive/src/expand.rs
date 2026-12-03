@@ -43,7 +43,7 @@ impl Shape {
 
 pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
     let name = &input.ident;
-    let TypeOptions { instance, family, recursive } = type_options(input)?;
+    let TypeOptions { instance, family, recursive, check } = type_options(input)?;
 
     let ids = match &instance {
         Some(_) => Some(Ident::new("I", Span::call_site())),
@@ -98,10 +98,10 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
             (
                 quote!(::core::result::Result::Ok(match self { #(#map)* })),
                 quote!(match self { #(#visit)* }),
-                quote!(::core::result::Result::Ok(match decoder.variant()? {
+                quote!(match decoder.variant()? {
                     #(#decode)*
                     tag => return ::core::result::Result::Err(decoder.unknown_variant(tag)),
-                })),
+                }),
             )
         }
         Data::Struct(data) => {
@@ -120,7 +120,7 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
             (
                 quote!({ let #pattern = self; ::core::result::Result::Ok(#mapped) }),
                 quote!({ let #pattern = self; #(#visits)* }),
-                quote!(::core::result::Result::Ok(#decoded)),
+                quote!(#decoded),
             )
         }
         Data::Union(_) => return Err(syn::Error::new(input.span(), "semantic values cannot be unions")),
@@ -169,7 +169,11 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
             fn decode<D: crate::SemanticDecoder<#space> + ?Sized>(
                 decoder: &mut D,
             ) -> ::core::result::Result<Self, D::Error> {
-                #decode
+                let value = #decode;
+
+                #check
+
+                ::core::result::Result::Ok(value)
             }
         }
     })
@@ -224,15 +228,23 @@ struct TypeOptions {
     family: TokenStream,
     /// Whether the type nests itself, so decoding counts its depth.
     recursive: bool,
+    /// Rejects a decoded value whose named method returns false.
+    check: TokenStream,
 }
 
 /// Reads the type-level options.
 ///
 /// `instance(Param = Type, ...)` names every type parameter in declaration order.
-/// Arguments refer to the ID space as `I`. `family = Name` sets the failure family and
-/// `recursive` marks a type that nests itself.
+/// Arguments refer to the ID space as `I`. `family = Name` sets the failure family,
+/// `recursive` marks a type that nests itself and `check = method` rejects a decoded value
+/// for which the method returns false.
 fn type_options(input: &DeriveInput) -> syn::Result<TypeOptions> {
-    let mut options = TypeOptions { instance: None, family: quote!(::core::option::Option::None), recursive: false };
+    let mut options = TypeOptions {
+        instance: None,
+        family: quote!(::core::option::Option::None),
+        recursive: false,
+        check: TokenStream::new(),
+    };
 
     for attribute in input.attrs.iter().filter(|attribute| attribute.path().is_ident("semantic")) {
         attribute.parse_nested_meta(|meta| {
@@ -242,6 +254,14 @@ fn type_options(input: &DeriveInput) -> syn::Result<TypeOptions> {
                 let name: Ident = meta.value()?.parse()?;
 
                 options.family = quote!(::core::option::Option::Some(crate::SemanticFamily::#name));
+            } else if meta.path.is_ident("check") {
+                let method: Ident = meta.value()?.parse()?;
+
+                options.check = quote! {
+                    if !value.#method() {
+                        return ::core::result::Result::Err(decoder.invalid());
+                    }
+                };
             } else if meta.path.is_ident("instance") {
                 let mut instance = Instance::new();
 
@@ -256,7 +276,7 @@ fn type_options(input: &DeriveInput) -> syn::Result<TypeOptions> {
 
                 options.instance = Some(instance);
             } else {
-                return Err(meta.error("expected `instance`, `family` or `recursive`"));
+                return Err(meta.error("expected `instance`, `family`, `recursive` or `check`"));
             }
 
             Ok(())

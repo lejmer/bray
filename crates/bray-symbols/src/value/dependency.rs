@@ -598,7 +598,7 @@ enum ReferenceSource<Subject> {
 /// independent origins establish no freshness. None grants access authority.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
 #[semantic(instance(Subject = crate::DependencySubject<I>, Projection = crate::DependencyProjection<I>))]
-#[semantic(family = Dependency)]
+#[semantic(family = Dependency, check = is_well_formed)]
 pub struct DependencyBorrowRelation<Subject = DependencySubject, Projection = DependencyProjection>
 {
     source: ReferenceSource<Subject>,
@@ -753,7 +753,7 @@ impl<Subject, Projection> DependencyBorrowRelation<Subject, Projection> {
     }
 
     /// Whether the relation satisfies the invariants its constructors assert.
-    /// Decoded relations are checked here because decoding builds them field by field.
+    /// Decoding builds relations field by field and rejects any that fail this check.
     pub fn is_well_formed(&self) -> bool {
         match &self.source {
             ReferenceSource::Input(_) => true,

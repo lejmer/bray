@@ -130,10 +130,6 @@ impl InterfaceSemantics {
             }
 
             for relation in storage_rows.flat_map(|(references, _)| references) {
-                if !relation.is_well_formed() {
-                    return Err(invalid_dependency());
-                }
-
                 relation.source_subject().into_iter().chain([relation.exit()]).try_for_each(validate_subject_shape)?;
             }
 
