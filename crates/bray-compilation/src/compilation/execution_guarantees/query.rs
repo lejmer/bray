@@ -433,7 +433,7 @@ mod tests {
 
             async func ready() {{}}
 
-            func run()
+            async func run()
             {{
                 let values: [Future<unit>?; {length}] = [each item in 0..{length} {{ yield none; }}];
             }}
