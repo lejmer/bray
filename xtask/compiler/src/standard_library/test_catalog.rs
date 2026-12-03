@@ -5,7 +5,7 @@ use bray_base::lowercase_hex;
 use bray_compilation::{Compilation, CompilationOptions, SelectedTarget, WorkerBudget};
 use bray_declarations::{DeclarationKind, DeclarationName, SyntaxAnchor};
 use bray_project::ProjectProduct;
-use bray_source::SourceSpan;
+use bray_source::{LineIndex, SourceSpan};
 use bray_symbols::{
     CallableExecution, ModulePathKey, ProductIdentity, SymbolName, TestExecutionConstraint,
 };
@@ -29,6 +29,32 @@ struct SourceTest {
     source: TestSourceAnchor,
     execution: CallableExecution,
     constraint: TestExecutionConstraint,
+}
+
+/// Renders a product source declaration as a workspace-relative `path:line:column`.
+fn declaration_location(compilation: &Compilation, workspace: &Path, span: SourceSpan) -> String {
+    let source = compilation
+        .source(span.source_id())
+        .expect("declaring source must exist");
+
+    let path = source
+        .origin()
+        .file_path()
+        .expect("product sources are loaded from files")
+        .strip_prefix(workspace)
+        .expect("product sources lie beneath the workspace");
+
+    let start = LineIndex::new(source.text())
+        .expect("loaded source must fit text offsets")
+        .line_column(span.start())
+        .expect("declaration span must lie inside its source");
+
+    format!(
+        "{}:{}:{}",
+        path.display(),
+        start.line(),
+        start.column()
+    )
 }
 
 /// A published catalog whose identities and source metadata match source facts.
@@ -79,7 +105,8 @@ impl SourceTestInventory {
 
         for (identity, source) in &inventory.excluded {
             println!(
-                "  excluded source declaration {identity} at {source:?} on {}",
+                "  excluded source declaration {identity} at {} on {}",
+                declaration_location(&compilation, workspace, *source),
                 target.as_str()
             );
         }
@@ -207,7 +234,7 @@ impl SourceTestInventory {
 
         if tests.is_empty() {
             return Err(failure(format!(
-                "{} has no applicable declared tests on {}, excluded {:?}",
+                "{} has no applicable declared tests on {}, excluded {}",
                 product,
                 compilation
                     .selected_target()
@@ -217,8 +244,9 @@ impl SourceTestInventory {
                     .as_str(),
                 excluded
                     .iter()
-                    .map(|(identity, source)| format!("{identity} at {source:?}"))
+                    .map(|(identity, _)| identity.to_string())
                     .collect::<Vec<_>>()
+                    .join(", ")
             )));
         }
 
