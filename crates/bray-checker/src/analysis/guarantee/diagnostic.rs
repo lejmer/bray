@@ -1,9 +1,9 @@
 use bray_bound_tree::{BoundExpressionId, BoundReferenceTarget, StorageProjection};
 use bray_diagnostics::{DiagnosticCondition as Condition, DiagnosticConditionProjection as Projection, DiagnosticTypeArgument};
-use bray_symbols::{AnyLocalSymbolId, AnySymbolId, ConstantValueKind, GenericArgument, SelfTypeContext, TypeData};
-use bray_syntax::SyntaxKind;
+use bray_symbols::{AnyLocalSymbolId, AnySymbolId, ConstantValueKind, GenericArgument, TypeData};
 
 use crate::analysis::guarantee::flow::ExecutionFlowDomain;
+use crate::diagnostic::declaration_path;
 use crate::{
     CheckerQueryResult, CheckerRequestContext, ExecutionCondition, ExecutionPlace, PlaceRoot, ValueName, ValueOrigin,
 };
@@ -95,22 +95,30 @@ fn condition<C: CheckerRequestContext + ?Sized>(
         crate::ExecutionConditionKind::Call(callable, _, _, arguments, _) => {
             application(domain, callable.definition().symbol(), callable.substitution(), arguments, budget)?
         }
-        crate::ExecutionConditionKind::Operation(operation, operands) => Condition::Operation {
-            operation: crate::constant::diagnostic_operation(*operation),
-            operands: operands.iter().map(|value| condition(domain, value, budget)).collect::<Result<_, _>>()?,
-        },
+        crate::ExecutionConditionKind::Operation(operation, operands) => {
+            // An equality of floating-point numbers is shown as it was written.
+            let (operation, operands) = match value.floating_equality_operands() {
+                Some(operands) => (bray_bound_tree::BoundOperator::Equal, operands),
+                None => (*operation, operands),
+            };
+
+            Condition::Operation {
+                operation: crate::constant::diagnostic_operation(operation),
+                operands: operands.iter().map(|value| condition(domain, value, budget)).collect::<Result<_, _>>()?,
+            }
+        }
         crate::ExecutionConditionKind::Projection(projection, value) => Condition::Projection {
             value: Box::new(condition(domain, value, budget)?),
             projection: projection_value(domain, *projection)?,
         },
-        crate::ExecutionConditionKind::Variant(variant) => Condition::Source(symbol_path(domain, (*variant).into())?.join(".")),
+        crate::ExecutionConditionKind::Variant(variant) => Condition::Source(declaration_path(domain.request.context(), (*variant).into())?.join(".")),
         crate::ExecutionConditionKind::Tagged(variant, value) => Condition::Application {
-            path: symbol_path(domain, (*variant).into())?, types: Vec::new(),
+            path: declaration_path(domain.request.context(), (*variant).into())?, types: Vec::new(),
             arguments: vec![condition(domain, value, budget)?],
         },
         crate::ExecutionConditionKind::VariantTest(variant, value) => Condition::VariantTest {
             value: Box::new(condition(domain, value, budget)?),
-            variant: symbol_path(domain, (*variant).into())?.join("."),
+            variant: declaration_path(domain.request.context(), (*variant).into())?.join("."),
         },
         crate::ExecutionConditionKind::Unknown => Condition::Unknown,
         crate::ExecutionConditionKind::Discriminant(value) | crate::ExecutionConditionKind::Descriptor(_, value) => condition(domain, value, budget)?,
@@ -130,65 +138,20 @@ fn application<C: CheckerRequestContext + ?Sized>(
     }).collect::<Result<_, _>>()?;
 
     Ok(Condition::Application {
-        path: symbol_path(domain, symbol)?, types,
+        path: declaration_path(domain.request.context(), symbol)?, types,
         arguments: arguments.iter().map(|value| condition(domain, value, budget)).collect::<Result<_, _>>()?,
     })
-}
-
-fn symbol_path<C: CheckerRequestContext + ?Sized>(domain: &ExecutionFlowDomain<'_, '_, C>, symbol: AnySymbolId) -> CheckerQueryResult<Vec<String>, C::UpstreamError> {
-    let context = domain.request.context();
-
-    let lifecycle = match symbol {
-        AnySymbolId::Constructor(_) => Some(None),
-        AnySymbolId::Finalizer(_) | AnySymbolId::TraitFinalizerRequirement(_) => Some(Some(SyntaxKind::FinalizeKeyword)),
-        AnySymbolId::Destructor(_) | AnySymbolId::TraitDestructorRequirement(_) => Some(Some(SyntaxKind::DestructKeyword)),
-        AnySymbolId::ScopeEnter(_) | AnySymbolId::TraitScopeEnterRequirement(_) | AnySymbolId::TraitScopeEnterFulfillment(_) => Some(Some(SyntaxKind::EnterKeyword)),
-        AnySymbolId::ScopeExit(_) | AnySymbolId::TraitScopeExitRequirement(_) | AnySymbolId::TraitScopeExitFulfillment(_) => Some(Some(SyntaxKind::ExitKeyword)),
-        _ => None,
-    };
-
-    if let Some(keyword) = lifecycle {
-        let owner = context.enclosing_self_type_context(symbol)?
-            .unwrap_or_else(|| panic!("condition lifecycle {symbol:?} retains its source/imported Self context"));
-
-        let owner = match owner {
-            SelfTypeContext::Implementation(implementation) => {
-                let subject = context.implementation_subject_type(implementation)?;
-
-                assert!(!subject.diagnostics().has_errors(), "checked lifecycle belongs to valid implementation {implementation:?}");
-
-                let subject = context.semantic_values().unborrowed_type(*subject.value());
-
-                let TypeData::Named { definition, .. } = *context.semantic_values().type_data(subject) else {
-                    panic!("checked implementation {implementation:?} retains a named subject");
-                };
-
-                definition.into_any()
-            }
-            owner => owner.symbol(),
-        };
-
-        let mut path = symbol_path(domain, owner)?;
-
-        if let Some(keyword) = keyword {
-            path.push(keyword.fixed_text().expect("lifecycle keyword has source spelling").to_owned());
-        }
-
-        return Ok(path);
-    }
-
-    let name = context.member_name(symbol)?
-        .unwrap_or_else(|| panic!("checked named condition symbol {symbol:?} retains its name"));
-
-    let key = context.symbol_key(symbol)?.expect("checked named condition symbol retains its key");
-
-    Ok(crate::diagnostic::diagnostic_symbol_path(key, name.as_str()))
 }
 
 fn expression<C: CheckerRequestContext + ?Sized>(
     domain: &ExecutionFlowDomain<'_, '_, C>, value: BoundExpressionId, budget: &mut usize,
 ) -> Outcome<C> {
-    if let Some(bray_bound_tree::BoundExpression::Name(name)) = domain.request.view().expression(value) {
+    let Some(bound) = domain.request.view().expression(value) else {
+        // The expression belongs to the contract, and the error already points at its clause.
+        return Ok(Condition::Elided);
+    };
+
+    if let bray_bound_tree::BoundExpression::Name(name) = bound {
         return named_value(domain, &ValueName::from(name.target()), budget);
     }
 
@@ -224,7 +187,7 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
                 (symbol, Some(name)) => match symbol {
                 AnySymbolId::CallableParameter(_) | AnySymbolId::GenericConstParameter(_) => Condition::Source(name.as_str().to_owned()),
                 AnySymbolId::StructField(_) | AnySymbolId::UnionPayloadField(_) => Condition::Source(format!("self.{}", name.as_str())),
-                _ => Condition::Source(symbol_path(domain, *symbol)?.join(".")),
+                _ => Condition::Source(declaration_path(domain.request.context(), *symbol)?.join(".")),
                 },
             }
         }
@@ -246,7 +209,7 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
         ValueOrigin::Argument(ordinal) => Condition::Argument(ordinal.raw()),
         ValueOrigin::FrameInput { source, .. } => condition(domain, source, budget)?,
         ValueOrigin::Initial(PlaceRoot::Constant(term)) => term_value(domain, *term, budget)?,
-        ValueOrigin::Initial(PlaceRoot::Static(selection)) => Condition::Source(symbol_path(domain, selection.template().declaration().into())?.join(".")),
+        ValueOrigin::Initial(PlaceRoot::Static(selection)) => Condition::Source(declaration_path(domain.request.context(), selection.template().declaration().into())?.join(".")),
         ValueOrigin::Initial(PlaceRoot::Pointee { producer, .. }) => match producer {
             Some(producer) => occurrence(domain, *producer, budget)?,
             None => Condition::Unknown,
@@ -335,7 +298,7 @@ fn literal<C: CheckerRequestContext + ?Sized>(
 
     Ok(match value {
         ConstantValueKind::Unit => Condition::Literal("()".to_owned()),
-        ConstantValueKind::StaticAddress(selection) => Condition::StaticAddress(symbol_path(domain, selection.template().declaration().into())?),
+        ConstantValueKind::StaticAddress(selection) => Condition::StaticAddress(declaration_path(domain.request.context(), selection.template().declaration().into())?),
         ConstantValueKind::Borrowed(value) => {
             let value = domain.request.semantic_values().constant_value_data(*value);
 

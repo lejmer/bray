@@ -198,18 +198,18 @@ pub(super) fn resolve_declaration_candidate<C>(
     request: crate::CheckerUnitView<'_, C>,
     template: &CallableDeclarationCandidateTemplate,
     diagnostics: &mut DiagnosticBag,
-) -> CheckerQueryResult<TemplateResolution<CallableCandidate>, C::UpstreamError>
+) -> CheckerQueryResult<Option<TemplateResolution<CallableCandidate>>, C::UpstreamError>
 where
     C: crate::CheckerRequestContext + ?Sized,
 {
     if template.generic_arguments().len() != template.generic().parameters().len() {
-        return Ok(TemplateResolution::Unsupported);
+        return Ok(Some(TemplateResolution::Unsupported));
     }
 
     let arguments =
         match resolve_generic_arguments(request, template.generic_arguments(), diagnostics)? {
             TemplateResolution::Resolved(arguments) => arguments,
-            TemplateResolution::Unsupported => return Ok(TemplateResolution::Unsupported),
+            TemplateResolution::Unsupported => return Ok(Some(TemplateResolution::Unsupported)),
         };
 
     resolve_declaration_candidate_with_arguments(request, template, arguments, diagnostics)
@@ -220,29 +220,23 @@ pub(super) fn resolve_open_declaration_candidate<C>(
     template: &CallableDeclarationCandidateTemplate,
     explicit: &[GenericArgument],
     diagnostics: &mut DiagnosticBag,
-) -> CheckerQueryResult<CallableCandidate, C::UpstreamError>
+) -> CheckerQueryResult<Option<TemplateResolution<CallableCandidate>>, C::UpstreamError>
 where
     C: crate::CheckerRequestContext + ?Sized,
 {
     let arguments =
         open_generic_arguments_with_prefix(request, explicit, template.generic().parameters());
 
-    match resolve_declaration_candidate_with_arguments(request, template, arguments, diagnostics)? {
-        TemplateResolution::Resolved(candidate) => Ok(candidate),
-        TemplateResolution::Unsupported => {
-            panic!(
-                "Semantic-selection inputs do not describe the requested bound unit or operation category. in resolve_open_declaration_candidate"
-            )
-        }
-    }
+    resolve_declaration_candidate_with_arguments(request, template, arguments, diagnostics)
 }
 
+/// Returns `None` if the declaration belongs to an implementation for other type arguments.
 pub(super) fn resolve_declaration_candidate_with_arguments<C>(
     request: crate::CheckerUnitView<'_, C>,
     template: &CallableDeclarationCandidateTemplate,
     arguments: Vec<GenericArgument>,
     diagnostics: &mut DiagnosticBag,
-) -> CheckerQueryResult<TemplateResolution<CallableCandidate>, C::UpstreamError>
+) -> CheckerQueryResult<Option<TemplateResolution<CallableCandidate>>, C::UpstreamError>
 where
     C: crate::CheckerRequestContext + ?Sized,
 {
@@ -268,13 +262,13 @@ where
     diagnostics.add_range(inherited.diagnostics().iter().cloned());
 
     let Some(substitution) = *inherited.value() else {
-        return Ok(TemplateResolution::Unsupported);
+        return Ok(None);
     };
 
     let mut signature =
         match resolve_signature(request, template.signature(), substitution, diagnostics)? {
             TemplateResolution::Resolved(signature) => signature,
-            TemplateResolution::Unsupported => return Ok(TemplateResolution::Unsupported),
+            TemplateResolution::Unsupported => return Ok(Some(TemplateResolution::Unsupported)),
         };
 
     let callable_type = values.type_data(signature.callable_type());
@@ -336,7 +330,7 @@ where
     // Selection owns Arc-backed candidate data while binder templates remain reusable.
     let key = template.key().clone();
 
-    Ok(TemplateResolution::Resolved(
+    Ok(Some(TemplateResolution::Resolved(
         CallableCandidate::new(
             key,
             resolution,
@@ -362,7 +356,7 @@ where
         )
         .with_contract(template.contract().clone())
         .with_generic_constraints(template.generic().constraints().iter().cloned()),
-    ))
+    )))
 }
 
 pub(crate) fn resolve_type_template<C>(

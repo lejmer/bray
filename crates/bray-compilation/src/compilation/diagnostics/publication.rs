@@ -13,8 +13,8 @@ use bray_symbols::{
 use super::unit::unit_order_key;
 use crate::compilation::Compilation;
 use crate::fact::{
-    BatchWork, CancellationToken, CompilationFactKey, DiagnosticPublicationOrder, FactQueryError,
-    OrderedDiagnosticCollection, SymbolQueryKey, publish_diagnostics,
+    BatchWork, CancellationToken, CompilationFactKey, DiagnosticPublicationOrder, FactCycle,
+    FactQueryError, OrderedDiagnosticCollection, SymbolQueryKey, publish_diagnostics,
 };
 
 #[derive(Hash)]
@@ -40,9 +40,44 @@ impl Compilation {
             CompilationFactKey::SemanticDiagnostics,
             &self.state.semantic_diagnostics,
             cancellation,
-            |cancellation| self.compute_semantic_diagnostics(cancellation),
+            |cancellation| match self.compute_semantic_diagnostics(cancellation) {
+                Err(FactQueryError::Cycle(cycle)) => self.recursive_conditions(cycle, cancellation),
+                result => result,
+            },
         )
         .map(|publication| &publication.diagnostics)
+    }
+
+    /// Reports the conditions that can't be checked because they depend on themselves.
+    fn recursive_conditions(
+        &self,
+        cycle: FactCycle,
+        cancellation: &CancellationToken,
+    ) -> Result<SemanticDiagnosticPublication, FactQueryError> {
+        let mut diagnostics = DiagnosticBag::new();
+
+        for key in self.declared_unit_keys()?.iter() {
+            if !matches!(key.kind(), BoundUnitKind::ContractClause | BoundUnitKind::PredicateDefinition) {
+                continue;
+            }
+
+            match self.body_semantics_with_cancellation(key.clone(), cancellation) {
+                Err(FactQueryError::Cycle(cycle)) if cycle.facts().iter().any(|fact| fact.bound_unit_key() == Some(key)) => {
+                    diagnostics.add(self.recursive_condition_diagnostic(key, cancellation)?);
+                }
+                Ok(_) | Err(FactQueryError::Cycle(_)) => {}
+                Err(error) => return Err(error),
+            }
+        }
+
+        if diagnostics.is_empty() {
+            return Err(FactQueryError::Cycle(cycle));
+        }
+
+        Ok(SemanticDiagnosticPublication {
+            diagnostics,
+            callable_contracts: BTreeMap::new(),
+        })
     }
 
     pub(in crate::compilation) fn published_callable_contract(

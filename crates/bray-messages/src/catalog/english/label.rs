@@ -57,6 +57,14 @@ const EXPECTED_EXPRESSION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" here"),
 ];
 
+const RECURSIVE_CONDITION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this condition is needed to check itself",
+)];
+
+const PREDICATE_NESTING_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the predicates used here nest too deeply",
+)];
+
 const CLEANUP_RECURSION_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "recursive cleanup exceeds the configured limit here",
 )];
@@ -306,6 +314,10 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         }
         DiagnosticLabelKind::UnsupportedTargetRequirement => {
             MessageTemplate::new(UNSUPPORTED_TARGET_REQUIREMENT)
+        }
+        DiagnosticLabelKind::RecursiveCondition => MessageTemplate::new(RECURSIVE_CONDITION),
+        DiagnosticLabelKind::PredicateNestingLimitExceeded => {
+            MessageTemplate::new(PREDICATE_NESTING_LIMIT_EXCEEDED)
         }
         DiagnosticLabelKind::CleanupRecursionLimitExceeded => {
             MessageTemplate::new(CLEANUP_RECURSION_LIMIT_EXCEEDED)

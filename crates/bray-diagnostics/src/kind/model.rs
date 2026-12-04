@@ -425,6 +425,10 @@ define_diagnostic_kinds! {
     CheckingRecursiveTypeRepresentation,
     /// Type-representation analysis exceeded its deterministic recursion limit.
     CheckingTypeRepresentationRecursionLimitExceeded,
+    /// A predicate or contract condition depends on itself.
+    CheckingRecursiveCondition,
+    /// Predicates nest deeper than the recursion limit.
+    CheckingPredicateNestingLimitExceeded,
     /// Cleanup analysis exceeded its deterministic recursion limit.
     CheckingCleanupRecursionLimitExceeded,
     /// A layout directive does not describe a valid source-level layout contract.
@@ -918,6 +922,8 @@ impl DiagnosticKind {
             Self::CheckingInvalidStoredType => 7028,
             Self::CheckingRecursiveTypeRepresentation => 7029,
             Self::CheckingTypeRepresentationRecursionLimitExceeded => 7078,
+            Self::CheckingPredicateNestingLimitExceeded => 7142,
+            Self::CheckingRecursiveCondition => 7143,
             Self::CheckingCleanupRecursionLimitExceeded => 7132,
             Self::CheckingInvalidLayoutDirective => 7030,
             Self::CheckingInvalidCopyContract => 7031,
@@ -1358,6 +1364,8 @@ impl DiagnosticKind {
             Self::CheckingTypeRepresentationRecursionLimitExceeded => {
                 "checking_type_representation_recursion_limit_exceeded"
             }
+            Self::CheckingRecursiveCondition => "checking_recursive_condition",
+            Self::CheckingPredicateNestingLimitExceeded => "checking_predicate_nesting_limit_exceeded",
             Self::CheckingCleanupRecursionLimitExceeded => {
                 "checking_cleanup_recursion_limit_exceeded"
             }

@@ -17,6 +17,29 @@ pub(super) type DomainPostcondition = (
     SourceSpan,
 );
 
+pub(in crate::compilation) fn selected_predicates(
+    semantics: &bray_bound_tree::CheckedExpressionSemantics,
+) -> std::collections::BTreeSet<bray_symbols::PredicateInstanceData> {
+    semantics
+        .selections()
+        .entries()
+        .iter()
+        .filter_map(|entry| match entry.selection() {
+            bray_bound_tree::SemanticSelection::Call(call) => match call.target() {
+                bray_bound_tree::BoundCallableTarget::Predicate(predicate) => Some(predicate),
+                _ => None,
+            },
+            bray_bound_tree::SemanticSelection::Predicate(predicate) => {
+                Some(bray_symbols::PredicateInstanceData::new(
+                    predicate.predicate(),
+                    predicate.substitution(),
+                ))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 impl Compilation {
     pub(in crate::compilation) fn execution_predicate_inputs(
         &self,
@@ -30,28 +53,9 @@ impl Compilation {
         >,
         FactQueryError,
     > {
-        let selected = semantics
-            .selections()
-            .entries()
-            .iter()
-            .filter_map(|entry| match entry.selection() {
-                bray_bound_tree::SemanticSelection::Call(call) => match call.target() {
-                    bray_bound_tree::BoundCallableTarget::Predicate(predicate) => Some(predicate),
-                    _ => None,
-                },
-                bray_bound_tree::SemanticSelection::Predicate(predicate) => {
-                    Some(bray_symbols::PredicateInstanceData::new(
-                        predicate.predicate(),
-                        predicate.substitution(),
-                    ))
-                }
-                _ => None,
-            })
-            .collect::<std::collections::BTreeSet<_>>();
-
         let mut meanings = std::collections::BTreeMap::new();
 
-        for predicate in selected {
+        for predicate in selected_predicates(semantics) {
             let definition =
                 self.predicate_definition_with_cancellation(predicate.definition(), cancellation)?;
 
@@ -1679,6 +1683,184 @@ mod tests {
                 valid,
                 "{source}: {:?}",
                 compilation.check_diagnostics()
+            );
+        }
+    }
+
+    #[test]
+    fn predicates_report_recursion_and_deep_nesting() {
+        let chain = |levels: usize| {
+            let nested = (1..levels)
+                .map(|level| format!("predicate p{level}(value: u32) = p{}(value);
+", level - 1))
+                .collect::<String>();
+
+            format!("predicate p0(value: u32) = value < 100;
+{nested}predicate used(value: u32) = p{}(value);", levels - 1)
+        };
+
+        let limit = crate::SemanticAnalysisLimits::default().recursion_depth();
+
+        let deep = DiagnosticKind::CheckingPredicateNestingLimitExceeded;
+        let recursive = DiagnosticKind::CheckingRecursiveCondition;
+
+        for (predicates, kind, reports) in [
+            (chain(limit - 1), deep, 0),
+            (chain(limit), deep, 1),
+            (chain(limit + 20), deep, 1),
+            ("predicate used(value: u32) = value == 0 || used(value - 1);".to_owned(), recursive, 1),
+            ("predicate used(value: u32) = value == 0 || other(value - 1);
+predicate other(value: u32) = used(value);".to_owned(), recursive, 2),
+        ] {
+            let source = format!("module app;
+{predicates}
+func checked(pos value: u32) requires(used(value)) {{}}");
+
+            let checked = compilation(&source);
+
+            assert_eq!(
+                checked.check_diagnostics().iter().map(bray_diagnostics::Diagnostic::kind).collect::<Vec<_>>(),
+                vec![kind; reports],
+                "{source}",
+            );
+
+            if reports > 0 && kind == deep {
+                bray_testing::assert_goal_state_diagnostic_kind(
+                    checked.check_diagnostics(), DiagnosticKind::CheckingPredicateNestingLimitExceeded);
+            }
+        }
+    }
+
+    #[test]
+    fn contracts_report_conditions_that_depend_on_themselves() {
+        for (declarations, expected) in [
+            ("const func f(pos x: u32) -> u32 requires(f(x) > 0) { return x; }", vec!["f"]),
+            ("const func f(pos x: u32) -> u32 ensures(f(x) == result) { return x; }", vec!["f"]),
+            ("const func f(pos x: u32) -> u32 requires(g(x) > 0) { return x; }
+              const func g(pos x: u32) -> u32 requires(f(x) > 0) { return x; }", vec!["f", "g"]),
+            // The body of `g` uses `f`.
+            ("const func f(pos x: u32) -> u32 requires(g(x) > 0) { return x; }
+              const func g(pos x: u32) -> u32 { return f(x); }", vec!["f"]),
+            ("const func f(pos x: u32) -> u32 requires(valid(x)) { return x; }
+              predicate valid(x: u32) = f(x) > 0;", vec!["f", "valid"]),
+            ("const func f(pos x: u32) -> u32 { return Owner(x).value; }
+              struct Owner
+              {
+                  value: u32;
+
+                  construct(pos value: u32) -> Self requires(f(value) > 0) { return { value = value }; }
+              }", vec!["Owner"]),
+            ("const func f(pos x: u32) -> u32 requires(g(x) > 0 && h(x) > 0) { return x; }
+              const func g(pos x: u32) -> u32 requires(f(x) > 0) { return x; }
+              const func h(pos x: u32) -> u32 requires(g(x) > 0) { return x; }", vec!["f", "g"]),
+        ] {
+            let source = format!("module app;
+{declarations}
+func other(pos x: u32) {{ let y = f(x); }}");
+
+            let checked = compilation(&source);
+
+            let reports = checked.check_diagnostics().iter()
+                .map(|diagnostic| (diagnostic.kind(), diagnostic.args().to_vec()))
+                .collect::<Vec<_>>();
+
+            let expected = expected.into_iter()
+                .map(|name| (DiagnosticKind::CheckingRecursiveCondition, vec![bray_diagnostics::DiagnosticArg::declaration_name(format!("app.{name}"))]))
+                .collect::<Vec<_>>();
+
+            assert_eq!(reports, expected, "{source}");
+
+            bray_testing::assert_goal_state_diagnostic_kind(
+                checked.check_diagnostics(), DiagnosticKind::CheckingRecursiveCondition);
+        }
+    }
+
+    #[test]
+    fn equal_floating_point_numbers_can_still_differ() {
+        for (ty, test, first, second, valid) in [
+            ("u32", "left == right", "left / 2 == 3", "right / 2 == 3", true),
+            ("char", "left == right", "left > other", "right > other", true),
+            ("r64", "left == right", "left > 1.0", "right > 1.0", true),
+            ("r64", "left == right", "left == 1.0", "right == 1.0", true),
+            ("r64", "!(left != right)", "left == 1.0", "right == 1.0", true),
+            ("r64", "left != right", "true", "left == right", false),
+            ("r64", "left == right", "power(left, other) > 0.0", "power(left, other) > 0.0", true),
+            ("c64", "left == right", "left == other", "right == other", true),
+            // Neither comparison holds for NaN.
+            ("u32", "!(left < right)", "true", "left >= right", true),
+            ("r64", "!(left < right)", "true", "left >= right", false),
+            ("r64", "!(left <= 1.0)", "true", "left > 1.0", false),
+            ("r64", "true", "true", "left == left", false),
+            ("r64", "true", "true", "left <= left", false),
+            // Both zeros are equal, but their powers can have opposite signs.
+            ("r64", "left == right", "power(left, other) > 0.0", "power(right, other) > 0.0", false),
+            ("r64", "left == 0.0", "power(0.0, other) > 0.0", "power(left, other) > 0.0", false),
+            ("r64", "match left { case 0.0 { yield true; } case _ { yield false; } }", "power(0.0, other) > 0.0", "power(left, other) > 0.0", false),
+            ("c64", "left == right", "power(left, other) == other", "power(right, other) == other", false),
+        ] {
+            let body = if ["r64", "c64"].contains(&ty) { "value ** exponent" } else { "value" };
+
+            let source = format!(r#"
+                module app;
+
+                const func power(pos value: {ty}, pos exponent: {ty}) -> {ty}
+                    executes(pure, total)
+                {{
+                    return {body};
+                }}
+
+                func checked(pos left: {ty}, pos right: {ty}, pos other: {ty})
+                    requires({first})
+                    ensures({second})
+                {{
+                    if {test} {{ return; }}
+
+                    panic("the condition doesn't hold");
+                }}
+            "#);
+
+            let checked = compilation(&source);
+
+            let expected = (!valid).then_some(DiagnosticKind::CheckingPostconditionNotProven);
+
+            assert_eq!(
+                checked.check_diagnostics().iter().map(bray_diagnostics::Diagnostic::kind).collect::<Vec<_>>(),
+                expected.into_iter().collect::<Vec<_>>(),
+                "{source}",
+            );
+        }
+    }
+
+    #[test]
+    fn contracts_report_calls_that_are_not_const() {
+        for (clause, expected) in [
+            ("requires", &[DiagnosticKind::CheckingExecutionGuaranteeNotProven][..]),
+            ("ensures", &[
+                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+                DiagnosticKind::CheckingPostconditionNotProven,
+            ]),
+        ] {
+            let source = format!(r#"
+                module app;
+
+                func double(pos value: u32) -> u32
+                    executes(pure, total)
+                {{
+                    return value;
+                }}
+
+                func checked(pos value: u32)
+                    {clause}(double(value) > 3)
+                {{
+                }}
+            "#);
+
+            let checked = compilation(&source);
+
+            assert_eq!(
+                checked.check_diagnostics().iter().map(bray_diagnostics::Diagnostic::kind).collect::<Vec<_>>(),
+                expected,
+                "{source}",
             );
         }
     }

@@ -72,7 +72,7 @@ pub use context::{
     CheckerSource, GenericConstraintScope, ImplementationHookResolution,
 };
 pub use dependency::generator_result_dependencies;
-pub use diagnostic::{diagnostic_borrow_kind, diagnostic_type};
+pub use diagnostic::{declaration_path, diagnostic_borrow_kind, diagnostic_type};
 pub use execution_guarantees::{
     DeclaredExecutionProperty, ExecutionCallEvidence, ExecutionCallProof, ExecutionCandidate, ExecutionCandidates, UnprovenExecutionCondition,
     ExecutionCertification, ExecutionClauseId, ExecutionCleanup, ExecutionCompletionContract,
