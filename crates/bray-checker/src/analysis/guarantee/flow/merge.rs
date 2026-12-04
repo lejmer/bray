@@ -660,12 +660,13 @@ fn join_current_value<'contents>(
         }
     };
 
-    let value = match (value.kind(), join.observation_site()) {
-        // A slot that one path leaves empty would keep its contents, which can describe values from an earlier iteration.
-        (crate::ExecutionConditionKind::Observation { owner, kind: ObservationKind::Scalar, .. }, Some(site))
-            if matches!(join, ExecutionJoin::LoopHeader(_))
-                && (*left.2 == ValueAvailability::Absent) != (*right.2 == ValueAvailability::Absent) =>
-            ExecutionCondition::scalar_observation(owner.as_ref().clone(), joined_observation(site, place)),
+    let value = match (join, site) {
+        (ExecutionJoin::LoopHeader(_), Some(site)) => {
+            let sources = [left, right].map(|(state, value, availability)| (state, value.clone(),
+                *availability == ValueAvailability::Absent || inactive_place(state, place)));
+
+            name_retained_data(value, sources, joined_observation(site, place))
+        }
         _ => value,
     };
 
@@ -694,6 +695,47 @@ fn join_current_value<'contents>(
     };
 
     CurrentValue { value, availability }
+}
+
+/// A loop header keeps data that only one path has. An earlier iteration can have stored that data, and it would
+/// describe the values of that iteration with names that now belong to other values. It gets a name of its own instead.
+fn name_retained_data(
+    value: ExecutionCondition,
+    sources: [(&ExecutionState, ExecutionCondition, bool); 2],
+    name: ExecutionCondition,
+) -> ExecutionCondition {
+    let retained = sources[0].2 != sources[1].2;
+
+    if !retained && sources[0].1 == sources[1].1 { return value; }
+
+    let projections = value.component_projections();
+
+    if projections.is_empty() {
+        let data = value.nullable_payload_snapshot().unwrap_or(&value);
+
+        // Constants don't describe other values.
+        if !retained || data.computed_value().roots() == 0 { return value; }
+
+        return match data.storage_contents() {
+            Some((owner, _)) => ExecutionCondition::scalar_observation(owner.clone(), name),
+            None if data.ownership_identity().is_none() => ExecutionCondition::opaque_scalar(name),
+            None => value,
+        };
+    }
+
+    projections.into_iter().fold(value, |value, field| {
+        let sources = sources.clone().map(|(state, source, missing)| {
+            let missing = missing || crate::execution_guarantees::inactive_component(
+                &source, field, &state.proofs.ordinary_proof(&state.assumptions));
+
+            (state, source.project(field), missing)
+        });
+
+        let component = value.clone().project(field);
+        let named = name_retained_data(component.clone(), sources, name.clone().project(field));
+
+        if named == component { value } else { value.with_component(&[field], named) }
+    })
 }
 
 /// Whether an owner of this place holds another variant, so the place contributes no value.
@@ -1465,43 +1507,66 @@ mod tests {
 
     #[test]
     fn loop_headers_forget_conditions_about_earlier_iterations() {
+        use bray_bound_tree::StorageProjection;
+        use bray_symbols::ConstantValueKind;
+
         let value = crate::ExecutionPlace::slot(0);
-        let small = crate::ExecutionPlace::slot(1);
+        let stored = crate::ExecutionPlace::slot(1);
 
-        let integer = |value| {
-            ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(bray_symbols::ConstantValueData::new(
-                crate::test_support::error_type(),
-                bray_symbols::ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(value)),
-            ))))
-        };
+        let literal = |kind| ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(
+            bray_symbols::ConstantValueData::new(crate::test_support::error_type(), kind))));
 
+        let integer = |value| literal(ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(value)));
         let below = |value: ExecutionCondition| ExecutionCondition::operation(bray_bound_tree::BoundOperator::Less, vec![value, integer(2)]);
-        let scalar = |ordinal, contents| ExecutionCondition::scalar_observation(ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal))), contents);
-
+        let owner = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
         let header = super::AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 1);
-        let join = super::ExecutionJoin::LoopHeader(header);
+        let element = StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0));
 
-        let mut joined = ExecutionState::default();
+        // The entry leaves the slot empty, or stores a value without a payload.
+        let cases = [
+            (None, None),
+            (None, Some(element)),
+            (Some(literal(ConstantValueKind::NullableAbsent)), Some(StorageProjection::NullableValue)),
+        ];
 
-        joined.assign(value.clone(), scalar(4, integer(5)));
-        joined.vacate(small.clone());
+        for ((entry, field), observed) in cases.into_iter().flat_map(|case| [(case.clone(), false), (case, true)]) {
+            let mut joined = ExecutionState::default();
 
-        for number in [6, 7] {
-            let mut next = joined.clone();
-            let before = joined.current.live_value(&value).expect("the value is initialized").computed_value().clone();
+            joined.assign(value.clone(), ExecutionCondition::scalar_observation(owner(4), integer(5)));
 
-            next.assign(value.clone(), scalar(4, integer(number)));
+            match entry {
+                Some(entry) => joined.assign(stored.clone(), entry),
+                None => joined.vacate(stored.clone()),
+            }
 
-            // The entry never sets the second slot, so the join keeps what the last iteration stored there.
-            if number == 7 { next.assign(small.clone(), scalar(5, below(before))); }
+            for number in [6, 7] {
+                let mut next = joined.clone();
+                let before = joined.current.live_value(&value).expect("the value is initialized").computed_value().clone();
 
-            super::join_states(&mut joined, &next, join);
+                next.assign(value.clone(), ExecutionCondition::scalar_observation(owner(4), integer(number)));
+
+                if number == 7 {
+                    let condition = |owner| if observed { ExecutionCondition::scalar_observation(owner, below(before)) } else { below(before) };
+
+                    next.assign(stored.clone(), match field {
+                        None => condition(owner(5)),
+                        Some(StorageProjection::NullableValue) => ExecutionCondition::new(crate::ExecutionConditionKind::Present(
+                            std::sync::Arc::new(condition(owner(5).project(StorageProjection::NullableValue))))),
+                        Some(field) => ExecutionCondition::constructed(owner(5), [(field, condition(owner(5).project(field)))].into()),
+                    });
+                }
+
+                super::join_states(&mut joined, &next, super::ExecutionJoin::LoopHeader(header));
+            }
+
+            let current = joined.current.live_value(&value).expect("the value is initialized").computed_value().clone();
+            let kept = stored.value_in(&joined.current).expect("the loop stored a condition");
+            let kept = field.map_or(kept.clone(), |field| kept.project(field));
+
+            let kept = kept.nullable_payload_snapshot().unwrap_or(&kept).computed_value();
+
+            assert!(!kept.is_unknown() && kept != &below(current), "{field:?}: {kept:?}");
         }
-
-        let current = joined.current.live_value(&value).expect("the value is initialized").computed_value().clone();
-        let stored = small.value_in(&joined.current).expect("the loop stored a condition");
-
-        assert_ne!(stored.computed_value(), &below(current));
     }
 
     #[test]
