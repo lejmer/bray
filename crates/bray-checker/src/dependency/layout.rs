@@ -150,6 +150,10 @@ impl<C: CheckerRequestContext + ?Sized> Layouts<'_, C> {
                     Some(ConstantValueKind::Boolean(value)) => Some(ConstantValueKind::Boolean(!value)),
                     _ => None,
                 },
+            // A shift by at least the operand's width has no defined result.
+            ConstantTermData::Binary {
+                operation: ConstantBinaryOperation::ShiftLeft | ConstantBinaryOperation::ShiftRight, ..
+            } => None,
             ConstantTermData::Binary { operation, left, right } => {
                 let left = self.value(*left, facts)?;
                 let right = self.value(*right, facts)?;
@@ -260,6 +264,7 @@ mod tests {
             (ConstantBinaryOperation::Add, 3, 2, 5, Some(true)),
             (ConstantBinaryOperation::Multiply, 64, 2, 128, None),
             (ConstantBinaryOperation::Subtract, 1, 2, 0, None),
+            (ConstantBinaryOperation::ShiftRight, 1, 64, 0, None),
         ];
 
         for (operation, left, right, expected, settled) in cases {
