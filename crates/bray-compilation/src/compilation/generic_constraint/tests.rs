@@ -247,3 +247,27 @@ fn members_of_generic_types_come_from_their_constraints() {
         );
     }
 }
+
+#[test]
+fn generic_parameters_without_a_name_only_report_syntax_errors() {
+    let compilation = compilation(
+        r#"
+            module app;
+
+            func read<T: Limit>(pos value: T) -> T
+            {
+                return value;
+            }
+        "#,
+    );
+
+    assert!(
+        diagnostic_kinds(compilation.check_diagnostics())
+            .iter()
+            .all(|kind| *kind == DiagnosticKind::SyntaxExpectedToken),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+
+    assert!(!compilation.check_diagnostics().is_empty());
+}

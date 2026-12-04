@@ -60,7 +60,10 @@ fn type_parameter_bindings(
         };
 
         for parameter in parameters {
-            let name = type_parameter_name(context, owner, *parameter)?;
+            // A parameter without a name already has a syntax error.
+            let Some(name) = type_parameter_name(context, owner, *parameter)? else {
+                continue;
+            };
 
             bindings.push(TypeParameterBinding::new(name, *parameter));
         }
@@ -122,7 +125,7 @@ fn type_parameter_name(
     context: &CompilationBindingContext<'_>,
     owner: AnySymbolId,
     parameter: GenericTypeParameterSymbolId,
-) -> BindingQueryResult<SymbolName> {
+) -> BindingQueryResult<Option<SymbolName>> {
     let record = context
         .symbols
         .generic_type_parameter(parameter)
@@ -135,7 +138,7 @@ fn type_parameter_name(
 
     if let Some(name) = record.inferred_name() {
         // Binder environments retain their own cheaply shared semantic name handle.
-        return Ok(name.clone());
+        return Ok(Some(name.clone()));
     }
 
     parameter_name(
@@ -155,7 +158,7 @@ fn parameter_name(
     declaration: Option<bray_declarations::DeclarationId>,
     ordinal: u32,
     kind: CatalogGenericParameterKind,
-) -> BindingQueryResult<SymbolName> {
+) -> BindingQueryResult<Option<SymbolName>> {
     match origin {
         SymbolOrigin::Source => {
             let declaration = declaration.ok_or_else(|| {
@@ -176,16 +179,10 @@ fn parameter_name(
                         )
                     })?;
 
-            declaration_record
+            Ok(declaration_record
                 .name()
                 .and_then(bray_declarations::DeclarationName::as_identifier)
-                .and_then(SymbolName::try_new)
-                .ok_or_else(|| {
-                    binding_contract(
-                        SemanticQueryContext::Declaration(declaration),
-                        SemanticQueryViolation::Unsupported(SemanticDataKind::MemberName),
-                    )
-                })
+                .and_then(SymbolName::try_new))
         }
         SymbolOrigin::CompilerKnown | SymbolOrigin::CompilerProvided => {
             let semantics = context
@@ -234,7 +231,7 @@ fn parameter_name(
                 ));
             }
 
-            SymbolName::try_new(parameter.name()).ok_or_else(|| {
+            SymbolName::try_new(parameter.name()).map(Some).ok_or_else(|| {
                 binding_contract(
                     SemanticQueryContext::Symbol(owner),
                     SemanticQueryViolation::Unsupported(SemanticDataKind::MemberName),
