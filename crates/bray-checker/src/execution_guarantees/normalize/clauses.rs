@@ -135,7 +135,6 @@ pub fn predicate_conditions_with_inputs(
             inputs,
             &|expression| references.get(&expression).cloned(),
             root,
-            &mut { crate::ExecutionCondition::WORK_LIMIT },
             predicates,
         );
 

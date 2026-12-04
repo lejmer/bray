@@ -1116,9 +1116,9 @@ fn abandoned_propagated_errors_retain_only_the_error_dependencies() {
             return Ok({ units = units });
         }
 
-        func reject(pos units: &[u8]) -> Result<u8, Borrowed>
+        func reject(pos units: &[u8], rejected: bool) -> Result<u8, Borrowed>
         {
-            if units.length() == 0 { return Error({ units = units }); }
+            if rejected { return Error({ units = units }); }
 
             return Ok(1);
         }
@@ -1164,10 +1164,10 @@ fn abandoned_propagated_errors_retain_only_the_error_dependencies() {
         r#"
         {declarations}
 
-        func caller() -> Result<unit, Borrowed>
+        func caller(rejected: bool) -> Result<unit, Borrowed>
         {{
             let valid: [u8; 2] = [65, 0];
-            let first: u8 = try reject(&valid[..]);
+            let first: u8 = try reject(&valid[..], rejected = rejected);
             let text: string = "x";
 
             return Ok(unit);
@@ -1195,7 +1195,7 @@ fn abandoned_propagated_errors_retain_only_the_error_dependencies() {
     let span = diagnostic.primary_span().expect("an escape names its exit");
     let range = span.range().start().bytes() as usize..span.range().end().bytes() as usize;
 
-    assert_eq!(&source[range], "try reject(&valid[..])", "{diagnostic:#?}");
+    assert_eq!(&source[range], "try reject(&valid[..], rejected = rejected)", "{diagnostic:#?}");
 }
 
 #[test]

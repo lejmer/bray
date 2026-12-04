@@ -153,8 +153,6 @@ pub enum ExecutionConditionKind {
 #[derive(Clone)]
 pub struct ExecutionCondition(Arc<ConditionNode>);
 
-type ComparisonForms = [[OnceLock<Box<PreparedCondition>>; 2]; 6];
-
 pub(in crate::execution_guarantees) struct ConditionNode {
     kind: ExecutionConditionKind,
     hash: u64,
@@ -169,13 +167,11 @@ pub(in crate::execution_guarantees) struct ConditionNode {
     // Each storage mutation that can invalidate a subterm sets one bit. A
     // mutation whose bit is absent cannot invalidate this condition.
     mutations: u64,
-    // Nodes in the expanded tree, saturating. Bounded work cannot exhaust its
-    // budget on a condition whose tree fits that budget.
-    size: u32,
+    depth: u32,
     // A stripped value is a rebuilt descendant tree, so retaining it here cannot
     // form a cycle. None records that stripping leaves this node unchanged.
     without_storage: OnceLock<Option<ExecutionCondition>>,
-    comparisons: OnceLock<Box<ComparisonForms>>,
+    values: OnceLock<Box<[u64]>>,
     // Only a published canonical node owns an interner entry.
     interned: bool,
 }
@@ -211,7 +207,7 @@ impl ConditionNode {
 
         let mut roots = kind.root_bit();
         let mut mutations = kind.mutation_bits();
-        let mut size = 1_u32;
+        let mut depth = 1;
 
         // One pass keeps node construction to a single child iterator.
         let _ = kind.try_for_each_structural_child(&mut |child| {
@@ -220,7 +216,7 @@ impl ConditionNode {
             contains_redundant_reference_context |= child.contains_redundant_reference_context();
             roots |= child.0.roots;
             mutations |= child.0.mutations;
-            size = size.saturating_add(child.0.size);
+            depth = depth.max(child.0.depth + 1);
 
             std::ops::ControlFlow::Continue(())
         });
@@ -233,7 +229,7 @@ impl ConditionNode {
             _ => false,
         };
 
-        Self { kind, hash, contains_deferred, contains_storage, contains_redundant_reference_context, may_observe_live_value, prefix_starts_empty, roots, mutations, size, without_storage: OnceLock::new(), comparisons: OnceLock::new(), interned: false }
+        Self { kind, hash, contains_deferred, contains_storage, contains_redundant_reference_context, may_observe_live_value, prefix_starts_empty, roots, mutations, depth, without_storage: OnceLock::new(), values: OnceLock::new(), interned: false }
     }
 
     #[cfg(test)]
@@ -271,49 +267,6 @@ impl ConditionNode {
     }
 }
 
-/// A condition prepared for exact lookup without allocating its root handle.
-pub(in crate::execution_guarantees) enum PreparedCondition {
-    Retained(ExecutionCondition),
-    Unpublished(ConditionNode),
-}
-
-impl PreparedCondition {
-    pub(in crate::execution_guarantees) fn new(kind: ExecutionConditionKind) -> Self {
-        Self::Unpublished(ConditionNode::new(kind))
-    }
-
-    pub(in crate::execution_guarantees) fn finish(self) -> ExecutionCondition {
-        match self {
-            Self::Retained(value) => value,
-            Self::Unpublished(node) => ExecutionCondition(super::interning::intern(node)),
-        }
-    }
-
-    fn node(&self) -> &ConditionNode {
-        match self {
-            Self::Retained(value) => &value.0,
-            Self::Unpublished(node) => node,
-        }
-    }
-
-    pub(super) fn cached_hash(&self) -> u64 { self.node().hash }
-
-    #[cfg(test)]
-    pub(super) fn with_test_hash(kind: ExecutionConditionKind, hash: u64) -> Self {
-        Self::Unpublished(ConditionNode::with_test_hash(kind, hash))
-    }
-}
-
-impl From<ExecutionCondition> for PreparedCondition {
-    fn from(value: ExecutionCondition) -> Self { Self::Retained(value) }
-}
-
-impl hashbrown::Equivalent<ExecutionCondition> for PreparedCondition {
-    fn equivalent(&self, key: &ExecutionCondition) -> bool {
-        compare_nodes(self.node(), &key.0).is_eq()
-    }
-}
-
 impl ExecutionCondition {
     /// Creates a condition from its checked structural kind.
     pub fn new(kind: ExecutionConditionKind) -> Self {
@@ -322,6 +275,29 @@ impl ExecutionCondition {
 
     /// Returns the condition's structural kind.
     pub fn kind(&self) -> &ExecutionConditionKind { &self.0.kind }
+
+    /// How many operations are nested in the condition.
+    pub(in crate::execution_guarantees) fn depth(&self) -> u32 { self.0.depth }
+
+    pub(in crate::execution_guarantees) fn address(&self) -> usize { Arc::as_ptr(&self.0).addr() }
+
+    /// Hashes of the values in this condition. Conditions without a common value say nothing about each other.
+    pub(in crate::execution_guarantees) fn values(&self) -> &[u64] {
+        self.0.values.get_or_init(|| {
+            let mut values = self.0.kind.root_hash().into_iter().collect::<Vec<_>>();
+
+            for child in self.children() { values.extend_from_slice(child.values()); }
+
+            values.sort_unstable();
+            values.dedup();
+
+            if values.is_empty() && matches!(self.kind(), ExecutionConditionKind::Call(..) | ExecutionConditionKind::Predicate(..)) {
+                values.push(self.0.hash);
+            }
+
+            values.into()
+        })
+    }
 
     pub(super) fn contains_deferred(&self) -> bool { self.0.contains_deferred }
 
@@ -344,9 +320,6 @@ impl ExecutionCondition {
     /// Whether a subterm can equal a condition with exactly these root bits. A
     /// condition without identified roots can equal any subterm.
     pub(super) fn may_contain_all(&self, roots: u64) -> bool { roots & !self.0.roots == 0 }
-
-    /// Whether a bounded walk of the complete tree stays within the work limit.
-    pub(super) fn fits_work_limit(&self) -> bool { self.0.size as usize <= Self::WORK_LIMIT }
 
     pub(super) fn may_depend_on(&self, mutation: bray_bound_tree::StorageMutation) -> bool {
         self.0.mutations & super::traversal::mutation_bit(mutation.occurrence()) != 0
@@ -380,36 +353,6 @@ impl ExecutionCondition {
         static RESULT: std::sync::LazyLock<ExecutionCondition> = std::sync::LazyLock::new(|| ExecutionCondition::new(ExecutionConditionKind::Result));
 
         RESULT.clone()
-    }
-
-    /// Derived syntax belongs to the immutable operands, while proof truth belongs to its evidence scope.
-    pub(in crate::execution_guarantees) fn comparison_form(&self, operator: BoundOperator, reversed: bool) -> &PreparedCondition {
-        let index = match operator {
-            BoundOperator::Equal => 0,
-            BoundOperator::NotEqual => 1,
-            BoundOperator::Less => 2,
-            BoundOperator::LessEqual => 3,
-            BoundOperator::Greater => 4,
-            BoundOperator::GreaterEqual => 5,
-            _ => panic!("comparison form requires a comparison operator, found {operator:?}"),
-        };
-
-        let ExecutionConditionKind::Operation(_, operands) = self.kind() else {
-            panic!("comparison form requires operation operands, found {:?}", self.kind());
-        };
-
-        let [left, right] = operands.as_ref() else {
-            panic!("comparison form requires two operands, found {}", operands.len());
-        };
-
-        let forms = self.0.comparisons.get_or_init(|| Box::new(Default::default()));
-
-        forms[index][usize::from(reversed)].get_or_init(|| {
-            let (left, right) = if reversed { (right, left) } else { (left, right) };
-
-            // Fresh operand storage keeps this derived form from retaining its owning table.
-            Box::new(Self::prepare_operation(operator, vec![left.clone(), right.clone()]))
-        })
     }
 
     pub(super) fn cached_hash(&self) -> u64 { self.0.hash }

@@ -546,7 +546,7 @@ impl ExecutionState {
             let mut resumed = false;
 
             for condition in witness.conditions.keys() {
-                if proof.prove_trusted(condition) == Some(true) {
+                if proof.decide(condition) == Some(true) {
                     resumed = true;
 
                     condition
@@ -574,7 +574,7 @@ impl ExecutionState {
         }
 
         for (condition, owner) in &entry.witness_allocations {
-            if resumed_owners.contains(owner) && proof.prove_trusted(condition) == Some(true) {
+            if resumed_owners.contains(owner) && proof.decide(condition) == Some(true) {
                 self.allocation_owners
                     .insert(condition.clone(), owner.clone());
             }
@@ -779,7 +779,7 @@ impl ExecutionState {
 
                     // Certify the actual observed clause once, after finding an address it supports.
                     if !*established
-                        .get_or_insert_with(|| proof.prove_trusted(condition) == Some(true))
+                        .get_or_insert_with(|| proof.decide(condition) == Some(true))
                     {
                         break;
                     }
@@ -950,7 +950,7 @@ impl ExecutionState {
             // Availability says the carrier can be used, not that every possible
             // clause was proved on this path. Preserve only established truth.
             for condition in witness.conditions.keys().filter(|condition| {
-                witness.available && proof.prove_trusted(condition) == Some(true)
+                witness.available && proof.decide(condition) == Some(true)
             }) {
                 condition.clone().assume(true, &mut retained);
             }
@@ -3012,25 +3012,12 @@ mod tests {
         state.entries.insert(
             occurrence,
             crate::ExecutionCallEvidence {
-                failure_rows: None,
-                outputs: Default::default(),
-                implementation_witnesses: Default::default(),
-                witness_inputs: Default::default(),
-                witness_allocations: Default::default(),
-                extracted_values: Default::default(),
-                owned_inputs: Default::default(),
-                input_borrow_kinds: Default::default(),
-                input_ordinals: Default::default(),
-                borrow_owners: Default::default(),
-                addresses: Default::default(),
-                anonymous_target: None,
                 trusted_boundary: true,
                 pending_execution: true,
-                storage_unchanged: false,
-                memory_access: None,
                 arguments: [(ValueName::initial(&place), old.clone())].into(),
                 assumptions: [(old.clone(), true)].into(),
                 trusted_assumptions: [(old.clone(), true)].into(),
+                ..Default::default()
             }
             .into(),
         );
@@ -3557,7 +3544,7 @@ mod tests {
 
         state.trusted_assumptions = ExecutionAssumptions::from([(
             ExecutionCondition::new(crate::ExecutionConditionKind::Entry {
-                condition: Arc::new(parent.clone()),
+                condition: Arc::new(parent.clone().borrowed()),
                 captured: true,
             }),
             true,

@@ -187,7 +187,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let mut integer_maximum = None;
 
         let proven = self.operation_is_valid(
-            state, expression, &mut super::super::integer::IntegerRanges::new(), &mut integer_maximum,
+            state, expression, &mut integer_maximum,
         );
 
         Some(OperationDomainEvidence { proven, integer_maximum })

@@ -120,8 +120,32 @@ impl ExecutionCondition {
         Self::construct_retaining(base, updated, Some(self))
     }
 
-    pub(super) fn children(&self) -> impl Iterator<Item = &Self> { self.kind().children() }
+    pub(in crate::execution_guarantees) fn children(&self) -> impl Iterator<Item = &Self> { self.kind().children() }
 
+    /// Whether the written out condition has at most this many operations and values.
+    pub(crate) fn fits(&self, mut size: usize) -> bool {
+        let mut pending = vec![self];
+
+        while let Some(condition) = pending.pop() {
+            let Some(remaining) = size.checked_sub(1) else { return false; };
+
+            size = remaining;
+            pending.extend(condition.children());
+        }
+
+        true
+    }
+
+    /// Adds the components that the condition selects from its values.
+    pub(crate) fn collect_components(&self, components: &mut std::collections::BTreeSet<bray_bound_tree::StorageProjection>) {
+        match self.kind() {
+            K::Input(name) => components.extend(name.projections.iter()),
+            K::Projection(component, _) => { components.insert(*component); }
+            _ => {}
+        }
+
+        for child in self.children() { child.collect_components(components); }
+    }
 }
 
 impl super::ExecutionConditionKind {
@@ -159,7 +183,9 @@ impl super::ExecutionConditionKind {
 
     /// One bit for an identified value or storage root. Input paths share their
     /// root bit with every prefix, because rewriting also matches input prefixes.
-    pub(super) fn root_bit(&self) -> u64 {
+    pub(super) fn root_bit(&self) -> u64 { self.root_hash().map_or(0, |hash| 1 << (hash % 64)) }
+
+    pub(super) fn root_hash(&self) -> Option<u64> {
         let mut hash = std::hash::DefaultHasher::new();
 
         match self {
@@ -170,10 +196,10 @@ impl super::ExecutionConditionKind {
             K::ScopedCapability(expression) => (3_u8, expression).hash(&mut hash),
             K::PostState(mutation, _) => (4_u8, mutation).hash(&mut hash),
             K::Result => 5_u8.hash(&mut hash),
-            _ => return 0,
+            _ => return None,
         }
 
-        1 << (hash.finish() % 64)
+        Some(hash.finish())
     }
 
     /// The bits of every mutation that `depends_on` can match at this node.
@@ -281,12 +307,6 @@ impl ExecutionCondition {
 
             if depends { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
         }).is_break()
-    }
-
-    pub(super) fn contains_equivalence(&self) -> bool {
-        self.visit(|condition| if matches!(condition.kind(), K::ValueAlias(_, _) | K::Operation(bray_bound_tree::BoundOperator::Equal | bray_bound_tree::BoundOperator::NotEqual, _)) {
-            ControlFlow::Break(())
-        } else { ControlFlow::Continue(()) }).is_break()
     }
 
     /// Mutations already retained by the current values, without reconstructing invalidation history.

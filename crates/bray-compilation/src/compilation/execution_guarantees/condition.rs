@@ -1788,6 +1788,8 @@ func other(pos x: u32) {{ let y = f(x); }}");
             ("c64", "left == right", "left == other", "right == other", true),
             // Neither comparison holds for NaN.
             ("u32", "!(left < right)", "true", "left >= right", true),
+            ("char", "!(left < right)", "true", "left >= right", true),
+            ("char", "left > 'b' && right <= 'a'", "true", "left > right", true),
             ("r64", "!(left < right)", "true", "left >= right", false),
             ("r64", "!(left <= 1.0)", "true", "left > 1.0", false),
             ("r64", "true", "true", "left == left", false),
@@ -1828,6 +1830,62 @@ func other(pos x: u32) {{ let y = f(x); }}");
                 expected.into_iter().collect::<Vec<_>>(),
                 "{source}",
             );
+        }
+    }
+
+    #[test]
+    fn proofs_can_follow_any_number_of_operations() {
+        for (requirement, valid) in [("value > 200", true), ("value > 201", false)] {
+            let source = format!(r#"
+                module app;
+
+                func required(pos value: i32)
+                    requires({requirement})
+                    executes(total)
+                {{
+                }}
+
+                func caller(pos start: i32)
+                    requires(start > 0 && start < 10)
+                    executes(total)
+                {{
+                    let mut value = start;
+                    {}
+                    required(value);
+                }}
+            "#, "value = value + 1;
+".repeat(200));
+
+            assert_eq!(compilation(&source).check_diagnostics().is_empty(), valid, "{requirement}");
+        }
+    }
+
+    #[test]
+    fn requirements_use_the_types_of_fields_that_only_contracts_mention() {
+        for (ty, valid) in [("u32", true), ("i32", false)] {
+            let source = format!(r#"
+                module app;
+
+                struct Span
+                {{
+                    length: {ty};
+                }}
+
+                func required(pos span: &Span)
+                    requires(span.length > 0)
+                    executes(total)
+                {{
+                }}
+
+                func caller(pos span: &Span)
+                    requires(span.length != 0)
+                    executes(total)
+                {{
+                    required(span);
+                }}
+            "#);
+
+            assert_eq!(compilation(&source).check_diagnostics().is_empty(), valid, "{ty}");
         }
     }
 

@@ -1380,8 +1380,8 @@ mod tests {
 
         assert_eq!(first.computed_value(), second.computed_value());
         assert_ne!(first.owner_identity(), second.owner_identity());
-        assert_eq!(left.proof().prove_trusted(&claim(&first)), Some(true));
-        assert_ne!(left.proof().prove_trusted(&claim(&second)), Some(true));
+        assert_eq!(left.proof().decide(&claim(&first)), Some(true));
+        assert_ne!(left.proof().decide(&claim(&second)), Some(true));
     }
 
     #[test]
@@ -1620,7 +1620,7 @@ mod tests {
 
             let joined = left.current.live_value(&place).expect("both edges initialize the owner");
 
-            assert_eq!(left.proof().prove_trusted(&claim(&joined)) == Some(true), holds_on_backedge);
+            assert_eq!(left.proof().decide(&claim(&joined)) == Some(true), holds_on_backedge);
         }
     }
 
@@ -1772,7 +1772,7 @@ mod tests {
 
                 let joined = place.value_in(&left.current).expect("both edges retain the value");
 
-                assert_eq!(left.proof().prove_trusted(&held(joined)) == Some(true), valid,
+                assert_eq!(left.proof().decide(&held(joined)) == Some(true), valid,
                     "a sibling change must neither lose nor invent the marker");
             }
         }
@@ -1815,7 +1815,7 @@ mod tests {
 
                 let joined = place.value_in(&candidate.current).expect("repeated join retains the value");
 
-                assert_eq!(candidate.proof().prove_trusted(&held(joined)) == Some(true), valid,
+                assert_eq!(candidate.proof().decide(&held(joined)) == Some(true), valid,
                     "a repeated join must preserve only the marker held by both predecessors");
             }
         }
@@ -1842,10 +1842,10 @@ mod tests {
         let incoming = Some(evaluated);
 
         assert!(super::merge(&mut joined, &incoming, super::ExecutionJoin::Boundary));
-        assert!(!rejected.can_assume(true, &joined.as_ref().expect("reachable join").assumptions));
+        assert_eq!(joined.as_ref().expect("reachable join").ordinary_proof().decide(&rejected), Some(false));
         assert!(!super::merge(&mut joined, &incoming, super::ExecutionJoin::Boundary));
         assert!(super::merge(&mut joined, &Some(ExecutionState::default()), super::ExecutionJoin::Boundary));
-        assert!(rejected.can_assume(true, &joined.as_ref().expect("reachable join").assumptions));
+        assert_eq!(joined.as_ref().expect("reachable join").ordinary_proof().decide(&rejected), None);
         assert!(!super::merge(&mut joined, &incoming, super::ExecutionJoin::Boundary));
     }
 

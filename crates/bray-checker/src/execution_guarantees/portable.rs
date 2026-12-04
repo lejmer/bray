@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use bray_bound_tree::BoundReferenceTarget;
 use bray_symbols::{
     ConstantProjection, ConstantTermData, ConstantTermId,
@@ -10,7 +12,7 @@ use crate::constant::operator::{
     binary_operator, binary_term_operation, unary_operator, unary_term_operation,
 };
 
-/// Encodes bounded execution conditions using the existing portable constant-term representation.
+/// Encodes execution conditions using the existing portable constant-term representation.
 /// Inputs use receiver-first ordinals, with the result following the last input.
 /// Unsupported or runtime-dependent meaning cannot become portable evidence.
 pub fn execution_condition_term(
@@ -19,26 +21,35 @@ pub fn execution_condition_term(
     inputs: &[BoundReferenceTarget],
     boolean_type: TypeId,
 ) -> Result<Option<ConstantTermId>, SemanticValueStoreError> {
-    encode(values, condition, inputs, boolean_type, &mut {
-        ExecutionCondition::WORK_LIMIT
-    })
+    encode(values, condition, inputs, boolean_type, &mut HashMap::new())
 }
 
+/// Encodes each part once, even when the condition uses it many times.
 fn encode(
     values: &SemanticValueStore,
     condition: &ExecutionCondition,
     inputs: &[BoundReferenceTarget],
     boolean_type: TypeId,
-    budget: &mut usize,
+    terms: &mut HashMap<ExecutionCondition, Option<ConstantTermId>>,
 ) -> Result<Option<ConstantTermId>, SemanticValueStoreError> {
-    let Some(remaining) = budget.checked_sub(1) else {
-        return Ok(None);
-    };
+    if let Some(term) = terms.get(condition) { return Ok(*term); }
 
-    *budget = remaining;
+    let term = encode_part(values, condition, inputs, boolean_type, terms)?;
 
+    terms.insert(condition.clone(), term);
+
+    Ok(term)
+}
+
+fn encode_part(
+    values: &SemanticValueStore,
+    condition: &ExecutionCondition,
+    inputs: &[BoundReferenceTarget],
+    boolean_type: TypeId,
+    parts: &mut HashMap<ExecutionCondition, Option<ConstantTermId>>,
+) -> Result<Option<ConstantTermId>, SemanticValueStoreError> {
     let data = match condition.kind() {
-        K::CapturedValue { value, .. } | K::DeferredValue { value, .. } => return encode(values, value, inputs, boolean_type, budget),
+        K::CapturedValue { value, .. } | K::DeferredValue { value, .. } => return encode(values, value, inputs, boolean_type, parts),
         K::Boolean(value) => {
             ConstantTermData::Value(values.intern_constant_value(ConstantValueData::new(
                 boolean_type,
@@ -58,7 +69,7 @@ fn encode(
             ConstantTermData::CallableArgument(SymbolOrdinal::new(ordinal))
         }
         K::VariantTest(variant, subject) => {
-            let Some(subject) = encode(values, subject, inputs, boolean_type, budget)? else {
+            let Some(subject) = encode(values, subject, inputs, boolean_type, parts)? else {
                 return Ok(None);
             };
 
@@ -68,14 +79,14 @@ fn encode(
             }
         }
         K::Present(value) => {
-            let Some(value) = encode(values, value, inputs, boolean_type, budget)? else {
+            let Some(value) = encode(values, value, inputs, boolean_type, parts)? else {
                 return Ok(None);
             };
 
             ConstantTermData::NullablePresent(value)
         }
         K::Descriptor(kind, value) => {
-            let Some(operand) = encode(values, value, inputs, boolean_type, budget)? else {
+            let Some(operand) = encode(values, value, inputs, boolean_type, parts)? else {
                 return Ok(None);
             };
 
@@ -88,7 +99,7 @@ fn encode(
             }
         }
         K::Borrowed(value) => {
-            let Some(operand) = encode(values, value, inputs, boolean_type, budget)? else {
+            let Some(operand) = encode(values, value, inputs, boolean_type, parts)? else {
                 return Ok(None);
             };
 
@@ -101,7 +112,7 @@ fn encode(
             condition,
             captured: false,
         } => {
-            let Some(operand) = encode(values, condition, inputs, boolean_type, budget)? else {
+            let Some(operand) = encode(values, condition, inputs, boolean_type, parts)? else {
                 return Ok(None);
             };
 
@@ -112,7 +123,7 @@ fn encode(
         }
         K::Entry { captured: true, .. } => return Ok(None),
         K::Trusted(value) => {
-            let Some(operand) = encode(values, value, inputs, boolean_type, budget)? else {
+            let Some(operand) = encode(values, value, inputs, boolean_type, parts)? else {
                 return Ok(None);
             };
 
@@ -124,7 +135,7 @@ fn encode(
         K::Operation(operator, operands) => {
             let terms = operands
                 .iter()
-                .map(|operand| encode(values, operand, inputs, boolean_type, budget))
+                .map(|operand| encode(values, operand, inputs, boolean_type, parts))
                 .collect::<Result<Option<Vec<_>>, _>>()?;
 
             let Some(terms) = terms else {
@@ -159,7 +170,7 @@ fn encode(
         K::Call(callable, implementation, witnesses, arguments, reference_type) => {
             let Some(arguments) = arguments
                 .iter()
-                .map(|argument| encode(values, argument, inputs, boolean_type, budget))
+                .map(|argument| encode(values, argument, inputs, boolean_type, parts))
                 .collect::<Result<Option<Vec<_>>, _>>()?
             else {
                 return Ok(None);
@@ -188,7 +199,7 @@ fn encode(
         K::Predicate(predicate, substitution, arguments) => {
             let terms = arguments
                 .iter()
-                .map(|argument| encode(values, argument, inputs, boolean_type, budget))
+                .map(|argument| encode(values, argument, inputs, boolean_type, parts))
                 .collect::<Result<Option<Vec<_>>, _>>()?;
 
             let Some(arguments) = terms else {
@@ -201,7 +212,7 @@ fn encode(
             }
         }
         K::Projection(field, value) => {
-            let Some(value) = encode(values, value, inputs, boolean_type, budget)? else {
+            let Some(value) = encode(values, value, inputs, boolean_type, parts)? else {
                 return Ok(None);
             };
 
@@ -270,7 +281,7 @@ fn encode_input(
 }
 
 /// Restores a portable condition using the supplied callable's semantic input identities.
-/// Unknown forms and exhausted traversal retain no proof meaning.
+/// Unknown forms retain no proof meaning.
 pub fn execution_condition_from_term(
     values: &SemanticValueStore,
     term: ConstantTermId,
@@ -282,9 +293,7 @@ pub fn execution_condition_from_term(
         .map(|input| ExecutionCondition::new(crate::ExecutionConditionKind::Input(super::ValueName::from(input))))
         .collect::<Vec<_>>();
 
-    decode(values, term, &inputs, &mut {
-        ExecutionCondition::WORK_LIMIT
-    })
+    decode(values, term, &inputs)
 }
 
 /// Restores predicates carried by an opaque callable type using positional input identities.
@@ -301,26 +310,42 @@ pub fn execution_condition_from_type_term(
         })
         .collect::<Vec<_>>();
 
-    decode(values, term, &inputs, &mut {
-        ExecutionCondition::WORK_LIMIT
-    })
+    decode(values, term, &inputs)
 }
 
 pub(crate) fn decode(
     values: &SemanticValueStore,
     term: ConstantTermId,
     inputs: &[ExecutionCondition],
-    budget: &mut usize,
 ) -> Result<ExecutionCondition, SemanticValueStoreError> {
-    let Some(remaining) = budget.checked_sub(1) else {
-        return Ok(ExecutionCondition::unknown());
-    };
+    decode_part(values, term, inputs, &mut HashMap::new())
+}
 
-    *budget = remaining;
+/// Decodes each part once, even when the term uses it many times.
+fn decode_part(
+    values: &SemanticValueStore,
+    term: ConstantTermId,
+    inputs: &[ExecutionCondition],
+    parts: &mut HashMap<ConstantTermId, ExecutionCondition>,
+) -> Result<ExecutionCondition, SemanticValueStoreError> {
+    if let Some(condition) = parts.get(&term) { return Ok(condition.clone()); }
 
+    let condition = decode_term(values, term, inputs, parts)?;
+
+    parts.insert(term, condition.clone());
+
+    Ok(condition)
+}
+
+fn decode_term(
+    values: &SemanticValueStore,
+    term: ConstantTermId,
+    inputs: &[ExecutionCondition],
+    parts: &mut HashMap<ConstantTermId, ExecutionCondition>,
+) -> Result<ExecutionCondition, SemanticValueStoreError> {
     Ok(match values.constant_term_data(term) {
         ConstantTermData::Typed { term, ty } => {
-            let condition = decode(values, *term, inputs, budget)?;
+            let condition = decode_part(values, *term, inputs, parts)?;
 
             if matches!(values.type_data(*ty), bray_symbols::TypeData::Borrow { .. })
                 && let K::Call(callable, implementation, witnesses, operands, reference_type) = condition.kind()
@@ -348,10 +373,10 @@ pub(crate) fn decode(
             }
         }
         ConstantTermData::VariantTest { subject, variant } => {
-            decode(values, *subject, inputs, budget)?.matches_variant(*variant)
+            decode_part(values, *subject, inputs, parts)?.matches_variant(*variant)
         }
         ConstantTermData::NullablePresent(value) => {
-            ExecutionCondition::new(crate::ExecutionConditionKind::Present(std::sync::Arc::new(decode(values, *value, inputs, budget)?)))
+            ExecutionCondition::new(crate::ExecutionConditionKind::Present(std::sync::Arc::new(decode_part(values, *value, inputs, parts)?)))
         }
         ConstantTermData::CallableArgument(ordinal) => {
             let index = usize::try_from(ordinal.raw()).ok();
@@ -368,31 +393,31 @@ pub(crate) fn decode(
         ConstantTermData::Unary {
             operation: bray_symbols::ConstantUnaryOperation::PredicateTrust,
             operand,
-        } => ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(decode(
-            values, *operand, inputs, budget,
+        } => ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(decode_part(
+            values, *operand, inputs, parts,
         )?))),
         ConstantTermData::Unary {
             operation: bray_symbols::ConstantUnaryOperation::BorrowObservation,
             operand,
-        } => decode(values, *operand, inputs, budget)?.borrowed(),
+        } => decode_part(values, *operand, inputs, parts)?.borrowed(),
         ConstantTermData::Unary {
             operation: bray_symbols::ConstantUnaryOperation::DescriptorObservation,
             operand,
-        } => decode(values, *operand, inputs, budget)?.descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference),
+        } => decode_part(values, *operand, inputs, parts)?.descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference),
         ConstantTermData::Unary {
             operation: bray_symbols::ConstantUnaryOperation::ValueDescriptorObservation,
             operand,
-        } => decode(values, *operand, inputs, budget)?.descriptor(super::ExecutionDescriptorKind::Value),
+        } => decode_part(values, *operand, inputs, parts)?.descriptor(super::ExecutionDescriptorKind::Value),
         ConstantTermData::Unary {
             operation: bray_symbols::ConstantUnaryOperation::EntryCondition,
             operand,
         } => ExecutionCondition::new(crate::ExecutionConditionKind::Entry {
-            condition: std::sync::Arc::new(decode(values, *operand, inputs, budget)?),
+            condition: std::sync::Arc::new(decode_part(values, *operand, inputs, parts)?),
             captured: false,
         }),
         ConstantTermData::Unary { operation, operand } => ExecutionCondition::operation(
             unary_operator(*operation),
-            vec![decode(values, *operand, inputs, budget)?],
+            vec![decode_part(values, *operand, inputs, parts)?],
         ),
         ConstantTermData::Binary {
             operation,
@@ -401,8 +426,8 @@ pub(crate) fn decode(
         } => ExecutionCondition::operation(
             binary_operator(*operation),
             vec![
-                decode(values, *left, inputs, budget)?,
-                decode(values, *right, inputs, budget)?,
+                decode_part(values, *left, inputs, parts)?,
+                decode_part(values, *right, inputs, parts)?,
             ],
         ),
         ConstantTermData::Call {
@@ -418,7 +443,7 @@ pub(crate) fn decode(
                 .map(|witness| *values.implementation_instance_data(*witness)),
             arguments
                 .iter()
-                .map(|argument| decode(values, *argument, inputs, budget))
+                .map(|argument| decode_part(values, *argument, inputs, parts))
                 .collect::<Result<_, _>>()?,
             None,
         ),
@@ -430,11 +455,11 @@ pub(crate) fn decode(
             predicate.substitution(),
             arguments
                 .iter()
-                .map(|argument| decode(values, *argument, inputs, budget))
+                .map(|argument| decode_part(values, *argument, inputs, parts))
                 .collect::<Result<Vec<_>, _>>()?,
         ),
         ConstantTermData::Projection(projection) => {
-            let subject = decode(values, projection.subject(), inputs, budget)?;
+            let subject = decode_part(values, projection.subject(), inputs, parts)?;
 
             crate::storage::constant_storage_projection(projection.kind())
                 .map_or_else(ExecutionCondition::unknown, |projection| subject.project(projection))
@@ -482,8 +507,7 @@ mod tests {
         let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::argument(bray_symbols::SymbolOrdinal::new(0))));
         let actual = ExecutionCondition::reference_value(owner.clone().borrowed(), ExecutionCondition::unknown());
 
-        let substituted = decoded.substitute(&|_| actual.clone(), &ExecutionCondition::unknown(),
-            &mut { ExecutionCondition::WORK_LIMIT });
+        let substituted = decoded.substitute(&|_| actual.clone(), &ExecutionCondition::unknown(),);
 
         assert_eq!(substituted, ExecutionCondition::call(callable, None, [], vec![owner.descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference)], None));
 
@@ -496,8 +520,7 @@ mod tests {
 
         assert_eq!(decoded, raw);
 
-        assert_eq!(decoded.substitute(&|_| actual.clone(), &ExecutionCondition::unknown(),
-            &mut { ExecutionCondition::WORK_LIMIT }), ExecutionCondition::unknown(),
+        assert_eq!(decoded.substitute(&|_| actual.clone(), &ExecutionCondition::unknown(),), ExecutionCondition::unknown(),
             "a known view descriptor cannot invent the unknown raw pointer stored through it");
     }
 
@@ -550,12 +573,9 @@ mod tests {
 
         assert_eq!(decoded, condition);
 
-        let mut budget = ExecutionCondition::WORK_LIMIT;
-
         let substituted = decoded.substitute(
             &|_| ExecutionCondition::boolean(true),
             &ExecutionCondition::unknown(),
-            &mut budget,
         );
 
         let expected = ExecutionCondition::call(

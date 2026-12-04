@@ -170,8 +170,7 @@ impl RetainedSnapshots {
         index.paths.get(&root).into_iter().flatten().any(|(prefix, id)| {
             let (snapshot, reached) = &index.nodes[*id];
 
-            if !observe_referents && *reached || !path.starts_with(prefix)
-                || path.len() - prefix.len() > ExecutionCondition::WORK_LIMIT { return false; }
+            if !observe_referents && *reached || !path.starts_with(prefix) { return false; }
 
             let mut selected = snapshot.clone();
 

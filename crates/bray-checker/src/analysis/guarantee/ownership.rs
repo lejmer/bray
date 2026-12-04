@@ -402,7 +402,7 @@ fn applicable_owned_cases(
 
     match layout {
         DependencyOwnedResult::Case { condition, result } => {
-            let known = proof.prove_mixed(condition, &mut { ExecutionCondition::WORK_LIMIT });
+            let known = proof.decide(condition);
 
             if known == Some(false) { return None; }
 
@@ -479,7 +479,7 @@ fn layout_preservation(
         DependencyOwnedResult::Transfer(transfer) => (transfer.output().is_empty()
             && transfer.input() == *source
             && transfer.condition().is_none_or(|condition| {
-                proof.prove_mixed(&condition, &mut { ExecutionCondition::WORK_LIMIT }) == Some(true)
+                proof.decide(&condition) == Some(true)
             })).then(|| transfer.preservation().clone()),
         DependencyOwnedResult::All(values) => values.iter()
             .filter_map(|value| layout_preservation(value, source, proof, budget))
@@ -496,7 +496,7 @@ fn layout_preservation(
             preserved
         }
         DependencyOwnedResult::Case { condition, result }
-            if proof.prove_mixed(condition, &mut { ExecutionCondition::WORK_LIMIT }) == Some(true) =>
+            if proof.decide(condition) == Some(true) =>
         {
             layout_preservation(result, source, proof, budget)
         }

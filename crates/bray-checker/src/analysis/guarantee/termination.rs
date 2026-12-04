@@ -26,11 +26,6 @@ pub(super) fn bounded_loop_ranks<C: CheckerRequestContext + ?Sized>(
         .filter_map(|(header, ends)| {
             let initial = flow.entry(header)?;
 
-            let ends = ends
-                .into_iter()
-                .map(|end| (end, end.proofs.equalities(&end.assumptions, None)))
-                .collect::<Vec<_>>();
-
             initial.current.keys().find_map(|place| {
                 let start = place.value_in(&initial.current)?;
 
@@ -43,11 +38,9 @@ pub(super) fn bounded_loop_ranks<C: CheckerRequestContext + ?Sized>(
 
                 let mut direction = None;
 
-                for (end, equalities) in &ends {
+                for end in &ends {
                     let value = place.value_in(&end.current)?;
-                    let step = flow.domain.strict_integer_step(end, &value, &start, equalities);
-
-                    let step = step?;
+                    let step = flow.domain.strict_integer_step(end, &value, &start)?;
 
                     if direction.is_some_and(|previous| previous != step) {
                         return None;
@@ -63,105 +56,19 @@ pub(super) fn bounded_loop_ranks<C: CheckerRequestContext + ?Sized>(
 }
 
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
+    /// Whether the value is always greater or always less than it was.
     fn strict_integer_step(
         &self,
         state: &ExecutionState,
         value: &ExecutionCondition,
         base: &ExecutionCondition,
-        equalities: &BTreeMap<ExecutionCondition, ExecutionCondition>,
     ) -> Option<Ordering> {
-        let value = value.computed_value();
-        let base = base.computed_value();
-
-        if value == base {
-            return None;
-        }
-
-        strict_step(value, base, equalities).or_else(|| {
-            // Exact arithmetic can fold to a literal on a refined back edge.
-            // Its progress still follows from the observed pre-step value.
-            if !matches!(value.kind(), crate::ExecutionConditionKind::Literal(_)) {
-                return None;
-            }
-
-            let mut ranges = super::integer::IntegerRanges::new();
-
-            let (minimum, maximum) = self.observed_integer_range(state, base, &mut ranges, &mut { ExecutionCondition::WORK_LIMIT })?;
-
-            let (value, _) = self.observed_integer_range(state, value, &mut ranges, &mut { ExecutionCondition::WORK_LIMIT })?;
-
-            if value > maximum {
-                Some(Ordering::Greater)
-            } else if value < minimum {
-                Some(Ordering::Less)
-            } else {
-                None
-            }
-        })
+        [(Ordering::Greater, BoundOperator::Greater), (Ordering::Less, BoundOperator::Less)].into_iter()
+            .find(|(_, operator)| {
+                state.ordinary_proof().proves(&ExecutionCondition::operation(*operator, vec![value.clone(), base.clone()]))
+            })
+            .map(|(direction, _)| direction)
     }
-}
-
-/// Returns the direction of a nonzero constant displacement in an established exact value.
-fn strict_step(
-    value: &ExecutionCondition,
-    base: &ExecutionCondition,
-    equalities: &BTreeMap<ExecutionCondition, ExecutionCondition>,
-) -> Option<Ordering> {
-    let step = |value: &ExecutionCondition, base: &ExecutionCondition| {
-        displacement(value, base, &mut { ExecutionCondition::WORK_LIMIT })
-            .map(|delta| delta.cmp(&num_bigint::BigInt::from(0)))
-            .filter(|direction| *direction != Ordering::Equal)
-    };
-
-    step(value, base).or_else(|| step(&value.with_equalities(equalities), &base.with_equalities(equalities)))
-}
-
-fn displacement(
-    value: &ExecutionCondition,
-    base: &ExecutionCondition,
-    remaining: &mut usize,
-) -> Option<num_bigint::BigInt> {
-    if *remaining == 0 {
-        return None;
-    }
-
-    *remaining -= 1;
-
-    let value = value.computed_value();
-    let base = base.computed_value();
-
-    if value == base {
-        return Some(num_bigint::BigInt::from(0));
-    }
-
-    let crate::ExecutionConditionKind::Operation(
-        operator @ (BoundOperator::Add | BoundOperator::Subtract),
-        operands,
-    ) = value.kind()
-    else {
-        return None;
-    };
-
-    let [subject, amount] = operands.as_ref() else {
-        return None;
-    };
-
-    let crate::ExecutionConditionKind::Literal(amount) = amount.kind() else {
-        return None;
-    };
-
-    let bray_symbols::ConstantValueKind::Integer(amount) = amount.kind() else {
-        return None;
-    };
-
-    let amount = crate::constant::to_big_integer(amount);
-    let delta = displacement(subject, base, remaining)?;
-
-    Some(if *operator == BoundOperator::Add {
-        delta + amount
-    } else {
-        delta - amount
-    })
 }
 
 /// A successful step either advances one bounded input value or a retained finite cursor.
@@ -204,9 +111,7 @@ pub(super) fn finite_step<C: CheckerRequestContext + ?Sized>(
                     return false;
                 };
 
-                let equalities = state.proofs.equalities(&state.assumptions, None);
-
-                let Some(step) = flow.domain.strict_integer_step(state, &value, &base, &equalities) else {
+                let Some(step) = flow.domain.strict_integer_step(state, &value, &base) else {
                     return false;
                 };
 
@@ -576,7 +481,8 @@ fn finite_prefix<C: CheckerRequestContext + ?Sized>(
         .any(|(header, (phase, _))| {
             let ty = flow
                 .domain
-                .observation_type(&ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(phase))))
+                .value_types
+                .type_of(&ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(phase))))
                 .expect("bounded input rank retains its scalar type");
 
             let values = flow.domain.request.semantic_values();
@@ -639,10 +545,9 @@ fn finite_prefix<C: CheckerRequestContext + ?Sized>(
 
                     let (_, condition, _) = flow.domain.condition_evidence(&entry, expression);
 
-                    if condition
-                        .with_equalities(&BTreeMap::from([(current, zero.clone())]))
-                        .prove(&Default::default(), &mut { ExecutionCondition::WORK_LIMIT })
-                        != Some(!value)
+                    let condition = condition.with_equalities(&BTreeMap::from([(current, zero.clone())]));
+
+                    if flow.domain.proofs.ordinary_proof(&Default::default()).decide(&condition) != Some(!value)
                     {
                         return false;
                     }

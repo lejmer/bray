@@ -284,18 +284,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 target,
             )
             .is_some()
-            && let Some((minimum, maximum)) = self.integer_type_range(target)
         {
             let argument = ValueName::argument(SymbolOrdinal::new(0))
                 .value_in(&entry.arguments)
                 .expect("integer truncation retains its evaluated source");
 
-            if self
-                .observed_integer_range(state, &argument, &mut Default::default(), &mut {
-                    ExecutionCondition::WORK_LIMIT
-                })
-                .is_some_and(|(lower, upper)| lower >= minimum && upper <= maximum)
-            {
+            if self.fits_type(state, &argument, target) {
                 return Some(argument);
             }
         }
@@ -309,7 +303,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 .map(|inputs| &inputs.predicates),
             expression,
             call,
-            |_| {
+            || {
                 (0..count)
                     .map(|ordinal| {
                         ValueName::argument(SymbolOrdinal::new(
@@ -320,7 +314,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     })
                     .collect()
             },
-            &mut { ExecutionCondition::WORK_LIMIT },
         );
 
         if matches!(result.kind(), crate::ExecutionConditionKind::Call(..))
@@ -571,30 +564,18 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             self.call_trusted_assumptions(state, invocation, &arguments, &BTreeSet::new());
 
         ExecutionCallEvidence {
-            failure_rows: None,
-            outputs: Default::default(),
+            types: std::sync::Arc::clone(self.value_types),
             implementation_witnesses: match selection {
                 SemanticSelection::Call(call) => {
                     call.resolution().implementation_witnesses().into()
                 }
                 _ => Default::default(),
             },
-            witness_inputs: Default::default(),
-            witness_allocations: Default::default(),
-            extracted_values: Default::default(),
-            owned_inputs: Default::default(),
-            input_borrow_kinds: Default::default(),
-            input_ordinals: Default::default(),
-            borrow_owners: Default::default(),
-            addresses: Default::default(),
-            anonymous_target: None,
             trusted_boundary: !state.trust_boundaries.is_empty(),
-            pending_execution: false,
-            storage_unchanged: false,
-            memory_access: None,
             arguments,
             assumptions: state.assumptions.clone(),
             trusted_assumptions,
+            ..Default::default()
         }
     }
 

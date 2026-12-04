@@ -614,8 +614,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         let ty = self.observed_types.get(place).copied().flatten()
                             .map(|ty| self.request.semantic_values().unborrowed_type(ty))
                             .or_else(|| if place.projections.is_empty() { self.storage.identity_type(path.root) } else { None })
-                            .or_else(|| actual.as_ref().and_then(|value| self.observation_type(value)))
-                            .or_else(|| actual.as_ref().and_then(|value| self.observation_type(value.owner_identity())))?;
+                            .or_else(|| actual.as_ref().and_then(|value| self.value_types.type_of(value)))
+                            .or_else(|| actual.as_ref().and_then(|value| self.value_types.type_of(value.owner_identity())))?;
 
                         let length = crate::constant::known_array_length(self.request.semantic_values(), ty)?;
                         let index = length.checked_sub(usize::try_from(offset.raw()).ok()?.checked_add(1)?)?;
@@ -625,7 +625,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     bray_bound_tree::StorageProjection::Element(expression) => {
                         let mut actual = self.value(state, expression);
 
-                        for _ in 0..ExecutionCondition::WORK_LIMIT {
+                        loop {
                             match actual.kind() {
                                 crate::ExecutionConditionKind::Observation { contents, kind: crate::execution_guarantees::ExecutionObservationKind::Owned | crate::execution_guarantees::ExecutionObservationKind::Scalar, .. } => actual = contents.as_ref().clone(),
                                 crate::ExecutionConditionKind::Literal(value) => {
@@ -638,8 +638,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                                 _ => return None,
                             }
                         }
-
-                        None
                     }
                     _ => None,
                 },
@@ -793,8 +791,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         if let Some(target) = write_target {
             self.complete_memory_write(state, expression, target);
         }
-
-        self.preserve_integer_value(state, expression);
 
         let value = self.value(state, expression);
 

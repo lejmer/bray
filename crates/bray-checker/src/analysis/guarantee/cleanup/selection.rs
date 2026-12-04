@@ -238,7 +238,7 @@ mod tests {
             };
 
             assert_eq!(moments.into_inner(), expected);
-            assert_eq!(fact.prove(&state.assumptions, &mut { ExecutionCondition::WORK_LIMIT }), definite.then_some(true));
+            assert_eq!(fact.prove(&state.assumptions), definite.then_some(true));
             assert_eq!(state.current.availability(&place) == ValueAvailability::Absent, definite);
         }
     }
@@ -381,7 +381,7 @@ mod tests {
             true
         });
 
-        assert_ne!(state.proof().prove_trusted(&claim), Some(true));
+        assert_ne!(state.proof().decide(&claim), Some(true));
 
         for selected in [false, true] {
             let mut branch = state.clone();
@@ -389,7 +389,7 @@ mod tests {
             selector.clone().assume(selected, &mut branch.assumptions);
             branch.refine_witnesses();
 
-            assert_eq!(branch.proof().prove_trusted(&claim) == Some(true), selected);
+            assert_eq!(branch.proof().decide(&claim) == Some(true), selected);
         }
     }
 }

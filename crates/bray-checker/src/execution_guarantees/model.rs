@@ -403,7 +403,7 @@ mod tests {
 
             let component = entry.arguments[&input].clone().into_referent().project(field);
 
-            assert_eq!(component.prove(&entry.assumptions, &mut { ExecutionCondition::WORK_LIMIT }), None);
+            assert_eq!(component.prove(&entry.assumptions), None);
             assert_eq!(entry.owned_arguments().count(), usize::from(!borrowed));
             assert!(!entry.intersect(&incoming, &Default::default()));
         }

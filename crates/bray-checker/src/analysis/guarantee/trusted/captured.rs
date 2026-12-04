@@ -62,13 +62,10 @@ pub(super) fn exit_guards<C: CheckerRequestContext + ?Sized>(
 
                     super::carriers::portable(domain.request, &mapped)?;
 
-                    // Mapping each atom keeps one clause's unrelated local terms
-                    // from consuming the current-snapshot rewrite budget.
-                    let actual = mapped.substitute(&|name| ExecutionCondition::new(crate::ExecutionConditionKind::Input(name.clone())), result,
-                        &mut { ExecutionCondition::WORK_LIMIT });
+                    let actual = mapped.substitute(&|name| ExecutionCondition::new(crate::ExecutionConditionKind::Input(name.clone())), result);
 
                     (actual == *atom).then_some(mapped)
-                }, &mut { ExecutionCondition::WORK_LIMIT });
+                });
 
                 if matches!(mapped.kind(), K::Boolean(_) | K::Unknown) { continue; }
 

@@ -1,5 +1,5 @@
 use crate::execution_guarantees::ExecutionAssumptions;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use super::super::flow::ExecutionFlowDomain;
 use super::super::state::ExecutionState;
@@ -97,36 +97,17 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return Ok(());
         }
 
-        let equalities = self.proofs.equalities(&entry.assumptions, None);
+        let normalize = |condition: &ExecutionCondition| condition
+            .with_reference_origins(self.request.semantic_values(), self.dependencies, &entry.assumptions)
+            .pointer_observations(&self.pointer_predicates);
 
-        let normalize = |conditions: &BTreeSet<(ExecutionCondition, bool)>| {
-            crate::ExecutionCallEvidence::proof_facts(conditions)
-                .map(|(condition, value)| {
-                    (
-                        condition.with_equalities(&equalities).with_reference_origins(
-                            self.request.semantic_values(), self.dependencies, &entry.assumptions)
-                            .pointer_observations(&self.pointer_predicates),
-                        value,
-                    )
-                })
-                .collect::<BTreeSet<_>>()
-        };
+        let facts = self.proofs.rewritten(&entry.trusted_assumptions, &entry.assumptions,
+            |condition| normalize(&condition.without_captured_storage()));
 
-        let normalized = self.proofs.normalized_inputs(
-            crate::execution_guarantees::ExecutionProofInputDomain::TrustedCall,
-            &entry.trusted_assumptions,
-            &entry.assumptions,
-            || crate::execution_guarantees::NormalizedProofInputs::prepare(
-                normalize(&entry.trusted_assumptions),
-                normalize(&entry.assumptions).into(),
-            ),
-        );
+        let [known, ordinary] = facts.as_ref();
 
-        let proof = self.proofs.proof(&normalized.trusted, &normalized.ordinary);
-        let known = &normalized.trusted;
-        let ordinary = &normalized.ordinary;
-
-        let mut ranges = None;
+        let proof = self.proofs.proof(known, ordinary);
+        let ordinary = self.proofs.ordinary_proof(ordinary);
 
         let storage_initialized = (entry.memory_access == Some(crate::execution_guarantees::MemoryAccessProof::ProtectedCellInitialized))
             .then(|| self.initialization_requirement(["UninitInitialized"]));
@@ -135,32 +116,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .iter()
             .filter(|required| !storage_initialized.as_ref().is_some_and(|initialized| initialized(required)))
             .map(|requirement| {
-                let condition = entry.bind_entry_condition(requirement, &equalities);
-
-                (requirement, condition.with_reference_origins(self.request.semantic_values(), self.dependencies, &entry.assumptions)
-                    .pointer_observations(&self.pointer_predicates))
+                (requirement, normalize(&entry.bind_condition(requirement, &ExecutionCondition::unknown())))
             });
 
         let mut prove_condition = |condition: &ExecutionCondition| {
-            if proof.prove_mixed(condition, &mut { ExecutionCondition::WORK_LIMIT })
-                == Some(true)
-            {
-                return true;
-            }
-
-            // Unsigned representations establish their zero lower bound even when
-            // caller evidence does not otherwise constrain the current value.
-            if let crate::ExecutionConditionKind::Operation(
-                bray_bound_tree::BoundOperator::LessEqual,
-                operands,
-            ) = condition.kind()
-                && let [lower, value] = operands.as_ref()
-                && let crate::ExecutionConditionKind::Literal(lower) = lower.kind()
-                && matches!(lower.kind(), bray_symbols::ConstantValueKind::Integer(integer) if integer.to_u64() == Some(0))
-                && self.unsigned_value(value)
-            {
-                return true;
-            }
+            if proof.proves(condition) { return true; }
 
             let crate::ExecutionConditionKind::Trusted(condition) = condition.kind() else {
                 return false;
@@ -180,50 +140,22 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 return false;
             }
 
-            let (ranges, lower_bounds) = ranges.get_or_insert_with(|| {
-                let mut ranges = std::collections::BTreeMap::<_, Vec<_>>::new();
+            // Evidence about a range also covers a shorter range.
+            known.iter().filter(|(_, holds)| *holds).any(|(known, _)| {
+                let crate::ExecutionConditionKind::Trusted(known) = known.kind() else { return false; };
 
-                for (condition, value) in known.iter().take(ExecutionCondition::WORK_LIMIT) {
-                    if !value {
-                        continue;
-                    }
+                let crate::ExecutionConditionKind::Predicate(other, arguments, operands) = known.kind() else { return false; };
 
-                    let crate::ExecutionConditionKind::Trusted(condition) = condition.kind() else {
-                        continue;
-                    };
+                let [start, extent] = operands.as_ref() else { return false; };
 
-                    let crate::ExecutionConditionKind::Predicate(predicate, substitution, arguments) =
-                        condition.as_ref().kind()
-                    else {
-                        continue;
-                    };
-
-                    if let [pointer, count] = arguments.as_ref() {
-                        ranges
-                            .entry((predicate, substitution, pointer))
-                            .or_default()
-                            .push(count);
-                    }
-                }
-
-                (ranges, constant_extent_lower_bounds(ordinary))
-            });
-
-            ranges
-                .get(&(predicate, substitution, pointer))
-                .is_some_and(|extents| {
-                    extents.iter().any(|extent| {
-                        range_count_follows(count, extent, ordinary, lower_bounds, &|value| {
-                            self.unsigned_value(value)
-                        })
-                    })
-                })
+                (predicate, substitution, pointer) == (other, arguments, start)
+                    && ordinary.proves(&ExecutionCondition::operation(
+                        bray_bound_tree::BoundOperator::LessEqual, vec![count.clone(), extent.clone()]))
+            })
         };
 
         for (required, actual) in instantiated {
-            if let Err(failed) = prove_requirement(&actual, known, &mut prove_condition, &mut {
-                ExecutionCondition::WORK_LIMIT
-            }) {
+            if let Err(failed) = prove_requirement(&actual, known, &mut prove_condition, &mut HashMap::new()) {
                 return Err(crate::UnprovenExecutionCondition::new(required.clone(), failed, entry.arguments.values()));
             }
         }
@@ -238,35 +170,33 @@ fn prove_requirement<'a>(
     condition: &'a ExecutionCondition,
     known: &BTreeSet<(ExecutionCondition, bool)>,
     prove_condition: &mut impl FnMut(&ExecutionCondition) -> bool,
-    budget: &mut usize,
+    answers: &mut HashMap<&'a ExecutionCondition, bool>,
 ) -> Result<(), &'a ExecutionCondition> {
-    let Some(remaining) = budget.checked_sub(1) else {
-        return Err(condition);
-    };
-
-    *budget = remaining;
+    if let Some(proven) = answers.get(condition) {
+        return proven.then_some(()).ok_or(condition);
+    }
 
     // Preserve conditional evidence as a whole without proving each subtree again.
     if known.contains(&(condition.clone(), true)) {
         return Ok(());
     }
 
-    match condition.kind() {
+    let result = match condition.kind() {
         crate::ExecutionConditionKind::Operation(bray_bound_tree::BoundOperator::LogicalAnd, operands) => {
-            for operand in operands.iter() {
-                prove_requirement(operand, known, prove_condition, budget)?;
-            }
-
-            Ok(())
+            operands.iter().try_for_each(|operand| prove_requirement(operand, known, prove_condition, answers))
         }
         crate::ExecutionConditionKind::Operation(bray_bound_tree::BoundOperator::LogicalOr, operands) => {
             if prove_condition(condition)
-                || operands.iter().any(|operand| prove_requirement(operand, known, prove_condition, budget).is_ok()) {
+                || operands.iter().any(|operand| prove_requirement(operand, known, prove_condition, answers).is_ok()) {
                 Ok(())
             } else { Err(condition) }
         }
         _ => prove_condition(condition).then_some(()).ok_or(condition),
-    }
+    };
+
+    answers.insert(condition, result.is_ok());
+
+    result
 }
 
 #[cfg(test)]
@@ -275,7 +205,7 @@ mod tests {
     use crate::{ExecutionCondition, ValueName};
     use bray_bound_tree::BoundOperator;
     use bray_symbols::SymbolOrdinal;
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeSet, HashMap};
 
     #[test]
     fn disjunction_requirements_use_whole_clause_proof_before_selecting_alternatives() {
@@ -286,11 +216,10 @@ mod tests {
         let required = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![established.clone(), extra]);
         let known = BTreeSet::from([(established, true)]);
 
-        let mut prove = |condition: &ExecutionCondition| condition.prove_mixed(&known, &BTreeSet::new(),
-            &mut { ExecutionCondition::WORK_LIMIT }) == Some(true);
+        let mut prove = |condition: &ExecutionCondition| condition.prove_trusted(&known, &BTreeSet::new()) == Some(true);
 
         assert_eq!(prove_requirement(&required, &known, &mut prove,
-            &mut { ExecutionCondition::WORK_LIMIT }), Ok(()));
+            &mut HashMap::new()), Ok(()));
     }
 
     #[test]
@@ -303,7 +232,7 @@ mod tests {
             vec![first, second.clone()]);
 
         assert_eq!(prove_requirement(&condition, &known, &mut |_| false,
-            &mut { ExecutionCondition::WORK_LIMIT }), Err(&second));
+            &mut HashMap::new()), Err(&second));
     }
 
     #[test]
@@ -313,176 +242,6 @@ mod tests {
         let condition = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![first, second]);
 
         assert_eq!(prove_requirement(&condition, &BTreeSet::new(), &mut |_| false,
-            &mut { ExecutionCondition::WORK_LIMIT }), Err(&condition));
+            &mut HashMap::new()), Err(&condition));
     }
-}
-
-fn range_count_follows(
-    count: &ExecutionCondition,
-    extent: &ExecutionCondition,
-    assumptions: &BTreeSet<(ExecutionCondition, bool)>,
-    lower_bounds: &std::collections::BTreeMap<&ExecutionCondition, u64>,
-    unsigned: &impl Fn(&ExecutionCondition) -> bool,
-) -> bool {
-    use bray_bound_tree::BoundOperator;
-
-    let bound = ExecutionCondition::operation(
-        BoundOperator::LessEqual,
-        vec![count.clone(), extent.clone()],
-    );
-
-    if bound.prove(assumptions, &mut { ExecutionCondition::WORK_LIMIT }) == Some(true)
-        || super::super::integer::unsigned_arithmetic_is_bounded(&bound, assumptions, unsigned)
-    {
-        return true;
-    }
-
-    for (forward, reverse, holds) in [
-        (BoundOperator::Less, BoundOperator::Greater, true),
-        (BoundOperator::LessEqual, BoundOperator::GreaterEqual, true),
-        (BoundOperator::Greater, BoundOperator::Less, false),
-        (BoundOperator::GreaterEqual, BoundOperator::LessEqual, false),
-    ] {
-        if assumptions.contains(&(
-            ExecutionCondition::operation(forward, vec![count.clone(), extent.clone()]),
-            holds,
-        )) || assumptions.contains(&(
-            ExecutionCondition::operation(reverse, vec![extent.clone(), count.clone()]),
-            holds,
-        )) {
-            return true;
-        }
-    }
-
-    if let crate::ExecutionConditionKind::Operation(BoundOperator::Add, operands) = count.kind()
-        && let [left, right] = operands.as_ref()
-        && let crate::ExecutionConditionKind::Literal(left) = left.kind()
-        && let crate::ExecutionConditionKind::Literal(right) = right.kind()
-        && let Ok(value) = crate::constant::fold_binary(
-            BoundOperator::Add,
-            left.kind(),
-            right.kind(),
-            crate::ConstantEvaluationLimits::default().integer_bits(),
-        )
-    {
-        let count = ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(
-            bray_symbols::ConstantValueData::new(left.ty(), value),
-        )));
-
-        return range_count_follows(&count, extent, assumptions, lower_bounds, unsigned);
-    }
-
-    if let crate::ExecutionConditionKind::Operation(BoundOperator::Add, operands) = count.kind()
-        && let [index, step] = operands.as_ref()
-        && let crate::ExecutionConditionKind::Literal(step) = step.kind()
-        && matches!(step.kind(), bray_symbols::ConstantValueKind::Integer(integer) if integer.to_u64() == Some(1))
-    {
-        return assumptions.contains(&(
-            ExecutionCondition::operation(BoundOperator::Less, vec![index.clone(), extent.clone()]),
-            true,
-        )) || assumptions.contains(&(
-            ExecutionCondition::operation(
-                BoundOperator::GreaterEqual,
-                vec![index.clone(), extent.clone()],
-            ),
-            false,
-        ));
-    }
-
-    let crate::ExecutionConditionKind::Literal(value) = count.kind() else {
-        return false;
-    };
-
-    let bray_symbols::ConstantValueKind::Integer(integer) = value.kind() else {
-        return false;
-    };
-
-    let Some(count) = integer.to_u64() else {
-        return false;
-    };
-
-    if lower_bounds
-        .get(extent)
-        .is_some_and(|lower| count <= *lower)
-    {
-        return true;
-    }
-
-    if count == 1
-        && let crate::ExecutionConditionKind::Operation(BoundOperator::Subtract, operands) = extent.kind()
-        && let [end, start] = operands.as_ref()
-    {
-        return ExecutionCondition::operation(
-            BoundOperator::Less,
-            vec![start.clone(), end.clone()],
-        )
-        .prove(assumptions, &mut { ExecutionCondition::WORK_LIMIT })
-            == Some(true)
-            || assumptions.contains(&(
-                ExecutionCondition::operation(
-                    BoundOperator::GreaterEqual,
-                    vec![start.clone(), end.clone()],
-                ),
-                false,
-            ));
-    }
-
-    false
-}
-
-// Keep the strongest constant bound per extent rather than rescanning conditions for each requirement.
-fn constant_extent_lower_bounds(
-    assumptions: &BTreeSet<(ExecutionCondition, bool)>,
-) -> std::collections::BTreeMap<&ExecutionCondition, u64> {
-    use bray_bound_tree::BoundOperator;
-
-    let mut bounds = std::collections::BTreeMap::<_, u64>::new();
-
-    for (condition, holds) in assumptions {
-        let crate::ExecutionConditionKind::Operation(operator, operands) = condition.kind() else {
-            continue;
-        };
-
-        let [left, right] = operands.as_ref() else {
-            continue;
-        };
-
-        let (lower, extent, strict) = match (*operator, *holds) {
-            (BoundOperator::Less, true) | (BoundOperator::GreaterEqual, false) => {
-                (left, right, true)
-            }
-            (BoundOperator::LessEqual, true) | (BoundOperator::Greater, false) => {
-                (left, right, false)
-            }
-            (BoundOperator::Greater, true) | (BoundOperator::LessEqual, false) => {
-                (right, left, true)
-            }
-            (BoundOperator::GreaterEqual, true) | (BoundOperator::Less, false) => {
-                (right, left, false)
-            }
-            _ => continue,
-        };
-
-        let crate::ExecutionConditionKind::Literal(value) = lower.kind() else {
-            continue;
-        };
-
-        let bray_symbols::ConstantValueKind::Integer(integer) = value.kind() else {
-            continue;
-        };
-
-        let Some(lower) = integer
-            .to_u64()
-            .and_then(|lower| lower.checked_add(u64::from(strict)))
-        else {
-            continue;
-        };
-
-        bounds
-            .entry(extent)
-            .and_modify(|prior| *prior = (*prior).max(lower))
-            .or_insert(lower);
-    }
-
-    bounds
 }

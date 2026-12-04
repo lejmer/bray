@@ -119,8 +119,7 @@ pub(super) fn conditional_facts<'value>(
                     let proof = state.proofs.proof(&trusted, &ordinary);
 
                     witness.conditions.keys().filter_map(|condition| {
-                        (!witness.available || proof.prove_mixed(condition,
-                            &mut { ExecutionCondition::WORK_LIMIT }) == Some(true))
+                        (!witness.available || proof.decide(condition) == Some(true))
                         .then(|| substitution.value(condition))
                     }).flat_map(|condition| {
                         // Repeated joins may qualify the same underlying claim with
@@ -178,13 +177,13 @@ pub(super) fn conditional_facts<'value>(
 
         let proved = |clause: &ExecutionCondition| {
             predecessors.iter().zip(&proofs).all(|((_, inputs, _, _, _), proof)| {
-                proof.prove_trusted(&inputs.apply(clause)) == Some(true)
+                proof.decide(&inputs.apply(clause)) == Some(true)
             })
         };
 
         let owned = |clause: &ExecutionCondition| {
             predecessors.iter().zip(&owning_proofs).all(|((_, inputs, _, _, _), proof)| {
-                proof.prove_trusted(&inputs.apply(clause)) == Some(true)
+                proof.decide(&inputs.apply(clause)) == Some(true)
             })
         };
 
@@ -235,8 +234,8 @@ pub(super) fn conditional_facts<'value>(
                 if let Some(index) = selected {
                     let actual = predecessors[index].1.apply(&condition);
 
-                    if proofs[index].prove_trusted(&actual) == Some(true) {
-                        let owning = owning_proofs[index].prove_trusted(&actual) == Some(true);
+                    if proofs[index].decide(&actual) == Some(true) {
+                        let owning = owning_proofs[index].decide(&actual) == Some(true);
 
                         clauses.push((condition.clone(), clause, owning));
                     }
@@ -272,7 +271,7 @@ fn predecessor_evidence(
         available &= witness.available;
 
         for (condition, guarantee) in witness.conditions.iter().filter(|(condition, _)| {
-            !witness.available || proof.prove_trusted(condition) == Some(true)
+            !witness.available || proof.decide(condition) == Some(true)
         }) {
             condition.clone().assume(true, &mut evidence);
 
@@ -344,7 +343,7 @@ fn inactive_guards<'guard>(
         let negated = ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard.clone()]);
 
         if proofs.iter().zip(inputs).all(|(proof, inputs)| {
-            proof.prove_trusted(&inputs.apply(&negated)) == Some(true)
+            proof.decide(&inputs.apply(&negated)) == Some(true)
         }) {
             // Both actual predecessors establish the ordinary fact, independently of any owner.
             // Keeping it once avoids manufacturing every vacuously guarded carrier promise.
@@ -372,7 +371,7 @@ fn conditional_aliases(
     let mut aliases = BTreeSet::new();
 
     let proved = |condition: &ExecutionCondition| proofs.iter().zip(inputs).all(|(proof, inputs)| {
-        proof.prove_trusted(&inputs.apply(condition)) == Some(true)
+        proof.decide(&inputs.apply(condition)) == Some(true)
     });
 
     for value in stable.into_iter().take(ExecutionCondition::WORK_LIMIT) {

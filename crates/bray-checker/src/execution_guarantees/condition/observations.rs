@@ -180,7 +180,7 @@ impl ExecutionCondition {
         let identity = self.owner_identity();
         let mut role = ObservationKind::Owned;
 
-        for _ in 0..Self::WORK_LIMIT {
+        loop {
             match value.kind() {
                 crate::ExecutionConditionKind::Observation { kind: ObservationKind::Scalar, .. } => return None,
                 crate::ExecutionConditionKind::CapturedValue { value: captured, .. } | crate::ExecutionConditionKind::DeferredValue { value: captured, .. } => value = captured,
@@ -207,8 +207,6 @@ impl ExecutionCondition {
                 _ => return None,
             }
         }
-
-        None
     }
 
     /// Whether current observations belong to the same owned value or loan.

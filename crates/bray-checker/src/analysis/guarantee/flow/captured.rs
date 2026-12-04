@@ -376,7 +376,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                             .unwrap_or_else(ExecutionCondition::unknown)
                     },
                     &result,
-                    &mut { ExecutionCondition::WORK_LIMIT },
                 ),
         };
 
@@ -1514,6 +1513,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         arguments,
                         owned_inputs: std::sync::Arc::clone(&invocation.owned_inputs),
                         pending_execution: true,
+                        types: std::sync::Arc::clone(self.value_types),
                         ..Default::default()
                     };
 

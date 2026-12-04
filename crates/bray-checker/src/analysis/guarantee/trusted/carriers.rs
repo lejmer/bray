@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::super::state::ExecutionState;
-use crate::execution_guarantees::{ExecutionGuarantee, ExecutionSubstitution, ExecutionWitness};
+use crate::execution_guarantees::{ExecutionAssumptions, ExecutionGuarantee, ExecutionSubstitution, ExecutionWitness};
 use crate::{ExecutionCondition, ExecutionPlace};
 use bray_bound_tree::StorageProjection;
 use bray_symbols::{
@@ -290,11 +290,16 @@ impl super::check::TrustedChecks {
     }
 }
 
+/// The condition as part of the function's published results.
 pub(in crate::analysis) fn portable<C: crate::CheckerRequestContext + ?Sized>(
     request: crate::CheckerUnitView<'_, C>,
     condition: &ExecutionCondition,
 ) -> Option<bray_symbols::ConstantTermId> {
     let inputs = request.trusted_contracts()?;
+
+    // The results of a recursive function depend on themselves. Without a limit,
+    // their conditions would grow with every round of the analysis.
+    if !condition.fits(ExecutionCondition::WORK_LIMIT) { return None; }
 
     crate::execution_condition_term(
         request.semantic_values(),
@@ -327,7 +332,7 @@ fn inferred_carriers<C: crate::CheckerRequestContext + ?Sized>(
         }
 
         for (condition, support) in witness.conditions.iter().filter(|(condition, guarantee)| {
-            guarantee.witness && proof.prove_trusted(condition) == Some(true)
+            guarantee.witness && proof.decide(condition) == Some(true)
         }) {
             // Rename actual returned storage identities, never ordinary field equalities.
             let path = if let Some((StorageProjection::NullableValue, parent)) = path.split_last() {
@@ -423,13 +428,13 @@ fn checked_declared_carriers<C: crate::CheckerRequestContext + ?Sized>(
             continue;
         }
 
-        let mut evidence = BTreeSet::new();
-        let mut independent_evidence = BTreeSet::new();
+        let mut evidence = ExecutionAssumptions::default();
+        let mut independent_evidence = ExecutionAssumptions::default();
         let mut supports = Vec::new();
 
         for (condition, support) in witness.conditions.iter().filter(|(condition, guarantee)| {
             (guarantee.witness || !declared_paths.is_empty())
-                && proof.prove_trusted(condition) == Some(true)
+                && proof.decide(condition) == Some(true)
         }) {
             // An authored result owner can adopt a checked address fact. Without
             // that result subject, only an existing owning witness can publish.
@@ -443,14 +448,10 @@ fn checked_declared_carriers<C: crate::CheckerRequestContext + ?Sized>(
 
         // Each published owner must independently support the entire clause.
         // Combining unrelated owners here would let either one outlive the other.
-        if guarantee.prove_mixed(&evidence, &state.assumptions, &mut {
-            ExecutionCondition::WORK_LIMIT
-        }) == Some(true)
+        if domain.proofs.proof(&evidence, &state.assumptions).proves(&guarantee)
         {
             let independent = witness.dependencies.is_empty()
-                && guarantee.prove_mixed(&independent_evidence, &state.assumptions, &mut {
-                    ExecutionCondition::WORK_LIMIT
-                }) == Some(true);
+                && domain.proofs.proof(&independent_evidence, &state.assumptions).proves(&guarantee);
 
             let support = if independent {
                 Some(DependencyWitnessSupport::new([], []))

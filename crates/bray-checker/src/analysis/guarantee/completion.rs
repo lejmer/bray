@@ -220,12 +220,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 if matches!(scoped.invocation(invocation).2, bray_bound_tree::BoundCallResult::LazyFuture(_)));
 
         Some(crate::ExecutionCallEvidence {
-            failure_rows: None,
-            outputs: Default::default(),
-            implementation_witnesses: Default::default(),
-            witness_inputs: Default::default(),
-            witness_allocations: Default::default(),
-            extracted_values: Default::default(),
+            types: std::sync::Arc::clone(self.value_types),
             owned_inputs: if self.storage.effective_purpose(plan)
                 == bray_bound_tree::StorageAccessPurpose::Move
             {
@@ -235,16 +230,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             },
             input_borrow_kinds: self.input_borrow_kinds(selection),
             input_ordinals: self.input_ordinals(selection),
-            addresses: Default::default(),
-            borrow_owners: Default::default(),
-            anonymous_target: None,
             trusted_boundary: !state.trust_boundaries.is_empty(),
             pending_execution,
-            storage_unchanged: false,
-            memory_access: None,
             arguments,
             assumptions: state.assumptions.clone(),
             trusted_assumptions,
+            ..Default::default()
         })
     }
 
@@ -331,25 +322,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         Some(crate::ExecutionCallEvidence {
-            failure_rows: None,
-            outputs: Default::default(),
-            implementation_witnesses: Default::default(),
-            witness_inputs: Default::default(),
-            witness_allocations: Default::default(),
-            extracted_values: Default::default(),
-            owned_inputs: Default::default(),
+            types: std::sync::Arc::clone(self.value_types),
             input_borrow_kinds: self.input_borrow_kinds(selection),
             input_ordinals: self.input_ordinals(selection),
-            addresses: Default::default(),
-            borrow_owners: Default::default(),
-            anonymous_target: None,
             trusted_boundary: !state.trust_boundaries.is_empty(),
-            pending_execution: false,
-            storage_unchanged: false,
-            memory_access: None,
             arguments,
             assumptions: state.assumptions.clone(),
             trusted_assumptions: state.call_trusted_assumptions([]),
+            ..Default::default()
         })
     }
 
@@ -387,14 +367,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .filter(|(_, owner)| entry.witness_inputs.contains_key(*owner))
             .map(|(condition, owner)| (condition.clone(), owner.clone()))
             .collect();
-
-        if let Some(contract) = self
-            .request
-            .trusted_contracts()
-            .and_then(|contracts| contracts.calls.get(&invocation))
-        {
-            self.preserve_integer_entry_conditions(state, &contract.preconditions, &mut entry);
-        }
 
         entry.addresses = entry
             .arguments
@@ -605,20 +577,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let owned_inputs = self.owned_input_ordinals(selection);
 
         Some(crate::ExecutionCallEvidence {
-            failure_rows: None,
-            outputs: Default::default(),
+            types: std::sync::Arc::clone(self.value_types),
             implementation_witnesses: call.resolution().implementation_witnesses().into(),
-            witness_inputs: Default::default(),
-            witness_allocations: Default::default(),
-            extracted_values: Default::default(),
             owned_inputs,
             input_borrow_kinds: self.input_borrow_kinds(selection),
             input_ordinals: self.input_ordinals(selection),
-            addresses: Default::default(),
-            borrow_owners: Default::default(),
             anonymous_target: self.anonymous_call_target(state, expression, call),
-            storage_unchanged: false,
-            memory_access: None,
             trusted_boundary: !state.trust_boundaries.is_empty(),
             pending_execution: matches!(
                 call.resolution().result(),
@@ -627,6 +591,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             arguments,
             assumptions: state.assumptions.clone(),
             trusted_assumptions,
+            ..Default::default()
         })
     }
 
@@ -701,7 +666,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                             .unwrap_or_else(ExecutionCondition::unknown)
                     },
                     result,
-                    &mut { ExecutionCondition::WORK_LIMIT },
                 );
 
                 if condition == ExecutionCondition::unknown() {

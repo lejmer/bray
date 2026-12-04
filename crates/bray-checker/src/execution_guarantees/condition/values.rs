@@ -1,6 +1,5 @@
 use crate::execution_guarantees::ExecutionObservationKind as ObservationKind;
 use super::{ExecutionCondition, ExecutionConditionKind as K};
-use super::model::PreparedCondition;
 use bray_bound_tree::BoundOperator;
 use std::sync::Arc;
 
@@ -927,34 +926,16 @@ impl ExecutionCondition {
 
     fn boolean_operation(operator: BoundOperator, operands: Vec<Self>) -> Self {
         let conjunction = operator == BoundOperator::LogicalAnd;
-        let mut remaining = Self::WORK_LIMIT;
         let mut pending = operands;
         let mut terms = std::collections::BTreeSet::new();
 
         while let Some(operand) = pending.pop() {
-            let Some(next) = remaining.checked_sub(1) else {
-                return ExecutionCondition::unknown();
-            };
-
-            remaining = next;
-
             match operand.kind() {
                 K::Boolean(value) if *value != conjunction => return ExecutionCondition::boolean(*value),
                 K::Boolean(_) => {}
-                K::Operation(inner, children) if *inner == operator => {
-                    if children.len() > remaining {
-                        return ExecutionCondition::unknown();
-                    }
-
-                    pending.extend(children.iter().cloned());
-                }
+                K::Operation(inner, children) if *inner == operator => pending.extend(children.iter().cloned()),
                 _ => { terms.insert(operand); }
             }
-        }
-
-        // Folding must not bypass the work limit of the original binary rebuild.
-        if terms.len().saturating_sub(1) > remaining {
-            return ExecutionCondition::unknown();
         }
 
         if terms.iter().any(|term| term.has_ordinary_complement(&terms)) {
@@ -975,15 +956,7 @@ impl ExecutionCondition {
 
             while let Some(left) = values.next() {
                 next.push(match values.next() {
-                    Some(right) => {
-                        let Some(next_remaining) = remaining.checked_sub(1) else {
-                            return ExecutionCondition::unknown();
-                        };
-
-                        remaining = next_remaining;
-
-                        ExecutionCondition::new(K::Operation(operator, vec![left, right].into()))
-                    }
+                    Some(right) => ExecutionCondition::new(K::Operation(operator, vec![left, right].into())),
                     None => left,
                 });
             }
@@ -994,8 +967,120 @@ impl ExecutionCondition {
         level.pop().expect("nonempty Boolean terms retain their result")
     }
 
-    pub(crate) fn operation(operator: BoundOperator, operands: Vec<Self>) -> Self {
-        Self::prepare_operation(operator, operands).finish()
+    pub(crate) fn operation(operator: BoundOperator, mut operands: Vec<Self>) -> Self {
+        for operand in &mut operands {
+            *operand = operand.computed_value().clone();
+        }
+
+        if matches!(operator, BoundOperator::LogicalAnd | BoundOperator::LogicalOr) {
+            return Self::boolean_operation(operator, operands);
+        }
+
+        if matches!(operator, BoundOperator::Equal | BoundOperator::NotEqual)
+            && let [left, right] = operands.as_slice()
+        {
+            let nullable = match (left.kind(), right.kind()) {
+                (_, K::Literal(absent)) => Some((left, absent)),
+                (K::Literal(absent), _) => Some((right, absent)),
+                _ => None,
+            };
+
+            if let Some((value, absent)) = nullable
+                && matches!(absent.kind(), bray_symbols::ConstantValueKind::NullableAbsent)
+            {
+                if let Some(present) = value.known_presence() {
+                    return Self::boolean(present == (operator == BoundOperator::NotEqual));
+                }
+
+                let tag = match value.kind() {
+                    K::Discriminant(base) | K::Constructed(base, _) => Some(base),
+                    _ => None,
+                };
+
+                if let Some(tag) = tag {
+                    return Self::operation(operator, vec![(**tag).clone(), Self::new(K::Literal(Arc::clone(absent)))]);
+                }
+            }
+        }
+
+        if !matches!(
+            operator,
+            BoundOperator::LogicalNot | BoundOperator::LogicalAnd | BoundOperator::LogicalOr
+        ) && operands.iter().any(Self::contains_unknown)
+        {
+            return Self::unknown();
+        }
+
+        if let [value] = operands.as_slice()
+            && let K::Literal(value) = value.kind()
+            && let Some(kind) = crate::constant::fold_numeric_sign(operator, value.kind())
+        {
+            return Self::new(K::Literal(Arc::new(bray_symbols::ConstantValueData::new(
+                value.ty(), kind,
+            ))));
+        }
+
+        if let [left, right] = operands.as_slice()
+            && let (K::Literal(left), K::Literal(right)) = (left.kind(), right.kind())
+            && matches!(operator, BoundOperator::Equal | BoundOperator::NotEqual | BoundOperator::Less
+                | BoundOperator::LessEqual | BoundOperator::Greater | BoundOperator::GreaterEqual)
+            && let Ok(bray_symbols::ConstantValueKind::Boolean(value)) = crate::constant::fold_binary(
+                // Complex numbers are only ordered by `floating_equality`.
+                if matches!(left.kind(), bray_symbols::ConstantValueKind::Complex { .. })
+                    && operator != BoundOperator::NotEqual { BoundOperator::Equal } else { operator },
+                left.kind(), right.kind(), crate::ConstantEvaluationLimits::default().integer_bits(),
+            )
+        {
+            return Self::boolean(value);
+        }
+
+        if let [left, right] = operands.as_slice()
+            && matches!(operator, BoundOperator::Equal | BoundOperator::NotEqual)
+            && (left.is_floating_literal() || right.is_floating_literal())
+        {
+            return Self::floating_equality(operator, operands);
+        }
+
+        if operator == BoundOperator::LogicalNot
+            && let [value] = operands.as_slice()
+            && let K::Operation(comparison, inner) = value.kind()
+            && let Some(complement) = comparison.equality_complement()
+        {
+            return Self::operation(complement, inner.to_vec());
+        }
+
+        match (operator, operands.as_slice()) {
+            // Strict self-ordering is false even for NaN. Equality and weak ordering
+            // require value-domain evidence that this untyped normalization does not carry.
+            (BoundOperator::Less | BoundOperator::Greater, [left, right]) if left == right => {
+                Self::boolean(false)
+            }
+            (BoundOperator::Equal | BoundOperator::NotEqual, [left, right]) => {
+                let boolean = match (left.kind(), right.kind()) {
+                    (_, K::Boolean(expected)) => Some((left, *expected)),
+                    (K::Boolean(expected), _) => Some((right, *expected)),
+                    _ => None,
+                };
+
+                if let Some((condition, expected)) = boolean {
+                    if expected == (operator == BoundOperator::Equal) {
+                        return condition.clone();
+                    }
+
+                    return Self::operation(BoundOperator::LogicalNot, vec![condition.clone()]);
+                }
+
+                Self::new(K::Operation(operator, operands.into()))
+            }
+            (BoundOperator::LogicalNot, [value]) => match value.kind() {
+                K::Boolean(value) => Self::boolean(!*value),
+                K::Operation(BoundOperator::LogicalNot, inner) => {
+                    inner.first().cloned().unwrap_or_else(Self::unknown)
+                }
+                _ => Self::new(K::Operation(operator, operands.into())),
+            },
+            _ => Self::new(K::Operation(operator, operands.into())),
+        }
     }
 
     fn is_floating_literal(&self) -> bool {
@@ -1028,122 +1113,6 @@ impl ExecutionCondition {
             _ => None,
         }
     }
-
-    pub(in crate::execution_guarantees) fn prepare_operation(operator: BoundOperator, mut operands: Vec<Self>) -> PreparedCondition {
-        for operand in &mut operands {
-            *operand = operand.computed_value().clone();
-        }
-
-        if matches!(operator, BoundOperator::LogicalAnd | BoundOperator::LogicalOr) {
-            return Self::boolean_operation(operator, operands).into();
-        }
-
-        if matches!(operator, BoundOperator::Equal | BoundOperator::NotEqual)
-            && let [left, right] = operands.as_slice()
-        {
-            let nullable = match (left.kind(), right.kind()) {
-                (_, K::Literal(absent)) => Some((left, absent)),
-                (K::Literal(absent), _) => Some((right, absent)),
-                _ => None,
-            };
-
-            if let Some((value, absent)) = nullable
-                && matches!(absent.kind(), bray_symbols::ConstantValueKind::NullableAbsent)
-            {
-                if let Some(present) = value.known_presence() {
-                    return ExecutionCondition::boolean(present == (operator == BoundOperator::NotEqual)).into();
-                }
-
-                let tag = match value.kind() {
-                    K::Discriminant(base) | K::Constructed(base, _) => Some(base),
-                    _ => None,
-                };
-
-                if let Some(tag) = tag {
-                    return Self::prepare_operation(operator, vec![(**tag).clone(), ExecutionCondition::new(K::Literal(Arc::clone(absent)))]);
-                }
-            }
-        }
-
-        if !matches!(
-            operator,
-            BoundOperator::LogicalNot | BoundOperator::LogicalAnd | BoundOperator::LogicalOr
-        ) && operands.iter().any(Self::contains_unknown)
-        {
-            return ExecutionCondition::unknown().into();
-        }
-
-        if let [value] = operands.as_slice()
-            && let K::Literal(value) = value.kind()
-            && let Some(kind) = crate::constant::fold_numeric_sign(operator, value.kind())
-        {
-            return PreparedCondition::new(K::Literal(Arc::new(bray_symbols::ConstantValueData::new(
-                value.ty(), kind,
-            ))));
-        }
-
-        if let [left, right] = operands.as_slice()
-            && let (K::Literal(left), K::Literal(right)) = (left.kind(), right.kind())
-            && matches!(operator, BoundOperator::Equal | BoundOperator::NotEqual | BoundOperator::Less
-                | BoundOperator::LessEqual | BoundOperator::Greater | BoundOperator::GreaterEqual)
-            && let Ok(bray_symbols::ConstantValueKind::Boolean(value)) = crate::constant::fold_binary(
-                // Complex numbers are only ordered by `floating_equality`.
-                if matches!(left.kind(), bray_symbols::ConstantValueKind::Complex { .. })
-                    && operator != BoundOperator::NotEqual { BoundOperator::Equal } else { operator },
-                left.kind(), right.kind(), crate::ConstantEvaluationLimits::default().integer_bits(),
-            )
-        {
-            return ExecutionCondition::boolean(value).into();
-        }
-
-        if let [left, right] = operands.as_slice()
-            && matches!(operator, BoundOperator::Equal | BoundOperator::NotEqual)
-            && (left.is_floating_literal() || right.is_floating_literal())
-        {
-            return Self::floating_equality(operator, operands).into();
-        }
-
-        if operator == BoundOperator::LogicalNot
-            && let [value] = operands.as_slice()
-            && let K::Operation(comparison, inner) = value.kind()
-            && let Some(complement) = comparison.equality_complement()
-        {
-            return Self::prepare_operation(complement, inner.to_vec());
-        }
-
-        match (operator, operands.as_slice()) {
-            // Strict self-ordering is false even for NaN. Equality and weak ordering
-            // require value-domain evidence that this untyped normalization does not carry.
-            (BoundOperator::Less | BoundOperator::Greater, [left, right]) if left == right => {
-                ExecutionCondition::boolean(false).into()
-            }
-            (BoundOperator::Equal | BoundOperator::NotEqual, [left, right]) => {
-                let boolean = match (left.kind(), right.kind()) {
-                    (_, K::Boolean(expected)) => Some((left, *expected)),
-                    (K::Boolean(expected), _) => Some((right, *expected)),
-                    _ => None,
-                };
-
-                if let Some((condition, expected)) = boolean {
-                    if expected == (operator == BoundOperator::Equal) {
-                        return condition.clone().into();
-                    }
-
-                    return Self::prepare_operation(BoundOperator::LogicalNot, vec![condition.clone()]);
-                }
-
-                PreparedCondition::new(K::Operation(operator, operands.into()))
-            }
-            (BoundOperator::LogicalNot, [value]) => match value.kind() {
-                K::Boolean(value) => ExecutionCondition::boolean(!*value).into(),
-                K::Operation(BoundOperator::LogicalNot, inner) => {
-                    inner.first().cloned().unwrap_or_else(ExecutionCondition::unknown).into()
-                }
-                _ => PreparedCondition::new(K::Operation(operator, operands.into())),
-            },
-            _ => PreparedCondition::new(K::Operation(operator, operands.into())),
-        }
-    }
 }
 
 #[cfg(test)]
@@ -1171,7 +1140,7 @@ mod tests {
             let inputs: std::collections::BTreeMap<_, _> = [(root.clone(), actual)].into();
 
             let observed = template.substitute(&|place| place.value_in(&inputs).expect("selected input"),
-                &ExecutionCondition::unknown(), &mut { ExecutionCondition::WORK_LIMIT });
+                &ExecutionCondition::unknown());
 
             assert_eq!(observed, current.descriptor(Kind::Value));
             assert_eq!(observed == original.descriptor(Kind::Value), current == original);
@@ -1191,8 +1160,7 @@ mod tests {
             assert_eq!(copied.clone().borrowed(), view);
 
             for actual in [view, copied.clone(), copied.borrowed()] {
-                let observed = template.substitute(&|_| actual.clone(), &ExecutionCondition::unknown(),
-                    &mut { ExecutionCondition::WORK_LIMIT });
+                let observed = template.substitute(&|_| actual.clone(), &ExecutionCondition::unknown(),);
 
                 assert_eq!(observed, owner.descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference));
                 assert_eq!(observed.descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference), observed);
@@ -1275,7 +1243,7 @@ mod tests {
             for predicate_value in [false, true] {
                 let facts = BTreeSet::from([(guard.clone(), guard_value), (predicate.clone(), predicate_value)]);
 
-                assert_eq!(repeated.prove(&facts, &mut { ExecutionCondition::WORK_LIMIT }),
+                assert_eq!(repeated.prove(&facts),
                     Some(!guard_value || predicate_value));
             }
         }
@@ -1299,10 +1267,9 @@ mod tests {
             let unknown_complement = combine(ExecutionCondition::unknown(),
                 ExecutionCondition::operation(BoundOperator::LogicalNot, vec![ExecutionCondition::unknown()]));
 
-            assert_eq!(unknown_complement.prove(&BTreeSet::new(), &mut { ExecutionCondition::WORK_LIMIT }), None);
+            assert_eq!(unknown_complement.prove(&BTreeSet::new()), None);
 
-            assert_eq!(ExecutionCondition::operation(operator,
-                vec![first.clone(); ExecutionCondition::WORK_LIMIT + 1]), ExecutionCondition::unknown());
+            assert_eq!(ExecutionCondition::operation(operator, vec![first.clone(); 300]), first);
         }
     }
 
@@ -1341,14 +1308,11 @@ mod tests {
                     K::Boolean(_)), "qualified, unknown and unordered pairs need evidence");
             }
 
-            let mut terms = (0..ExecutionCondition::WORK_LIMIT / 2)
-                .map(|ordinal| input(u32::try_from(ordinal).unwrap()))
-                .collect::<Vec<_>>();
+            let mut terms = (0..300).map(input).collect::<Vec<_>>();
 
             terms.push(negate(input(0)));
 
-            assert_eq!(ExecutionCondition::operation(operator, terms), ExecutionCondition::unknown(),
-                "a complement cannot bypass the original binary rebuild budget");
+            assert_eq!(ExecutionCondition::operation(operator, terms), absorbing);
         }
     }
 
@@ -1399,24 +1363,4 @@ mod tests {
         assert_ne!(before, after);
         assert_eq!(before.into_referent().project(StorageProjection::NullableValue).matches_variant(variant), ExecutionCondition::boolean(true));
     }
-
-    #[test]
-    fn prepared_boolean_normalization_preserves_exhaustion() {
-        use bray_bound_tree::BoundOperator::LogicalAnd;
-
-        let terms = (0..ExecutionCondition::WORK_LIMIT / 2)
-            .map(|ordinal| ExecutionCondition::new(K::Input(ValueName::argument(
-                SymbolOrdinal::new(u32::try_from(ordinal).expect("test ordinal fits")),
-            ))))
-            .collect::<Vec<_>>();
-
-        let balanced = ExecutionCondition::prepare_operation(LogicalAnd, terms).finish();
-
-        let K::Operation(LogicalAnd, operands) = balanced.kind() else {
-            panic!("the flat input fits the Boolean normalization budget");
-        };
-
-        assert_eq!(ExecutionCondition::prepare_operation(LogicalAnd, operands.to_vec()).finish(), ExecutionCondition::unknown());
-    }
-
 }

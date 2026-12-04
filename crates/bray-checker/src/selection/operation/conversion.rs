@@ -256,7 +256,7 @@ fn phase_guarantees_are_compatible(
             decode(candidate).assume(true, &mut known);
         }
 
-        decode(condition).prove(&known, &mut { bray_symbols::EXECUTION_CONDITION_WORK_LIMIT }) == Some(true)
+        decode(condition).prove(&known) == Some(true)
     });
 
     let promised = |entry: &[bray_symbols::PredicateSemanticSummary], property| {
@@ -273,9 +273,7 @@ fn phase_guarantees_are_compatible(
         source.execution_promises().iter().any(|promise| {
             promise.properties().contains(&property)
                 && promise.entry().iter().all(|predicate| {
-                    decode(predicate).prove(&known, &mut {
-                        bray_symbols::EXECUTION_CONDITION_WORK_LIMIT
-                    }) == Some(true)
+                    decode(predicate).prove(&known) == Some(true)
                 })
         })
     };
@@ -289,7 +287,6 @@ fn phase_guarantees_are_compatible(
             &|_| ExecutionCondition::unknown(),
             &entry_facts,
             &entry_facts,
-            &mut { bray_symbols::EXECUTION_CONDITION_WORK_LIMIT },
         )
     };
 
@@ -311,9 +308,7 @@ fn phase_guarantees_are_compatible(
             completion(candidate).assume(true, &mut known);
         }
 
-        completion(condition).prove(&known, &mut {
-            bray_symbols::EXECUTION_CONDITION_WORK_LIMIT
-        }) == Some(true)
+        completion(condition).prove(&known) == Some(true)
     });
 
     requirements && postconditions

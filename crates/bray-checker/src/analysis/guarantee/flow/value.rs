@@ -2,7 +2,7 @@ use super::model::ExecutionFlowDomain;
 
 use bray_bound_tree::{AnyBoundNodeId, BoundExpressionId};
 
-use crate::{CheckerRequestContext, PlaceRoot, ValueName, ValueOrigin};
+use crate::{CheckerRequestContext, ValueName};
 use crate::execution_guarantees::{ExecutionCondition, expression_condition};
 
 use super::super::state::ExecutionState;
@@ -128,7 +128,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .substitute(
                 &|input| state.current.entry_value(input).unwrap_or_else(ExecutionCondition::unknown),
                 result,
-                &mut { ExecutionCondition::WORK_LIMIT },
             )
             .with_reference_origins(
                 self.request.semantic_values(),
@@ -204,7 +203,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             &state.current,
             &|source| (source != expression).then(|| self.value(state, source)),
             expression,
-            &mut { ExecutionCondition::WORK_LIMIT },
             self.request.trusted_contracts().map(|input| &input.predicates),
         )
     }
@@ -332,70 +330,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
     }
 
-    pub(in crate::analysis::guarantee) fn observation_type(
-        &self,
-        value: &ExecutionCondition,
-    ) -> Option<bray_symbols::TypeId> {
-        match value.kind() {
-            crate::ExecutionConditionKind::CapturedValue { value, .. } | crate::ExecutionConditionKind::DeferredValue { value, .. } => self.observation_type(value),
-            crate::ExecutionConditionKind::Result => self.storage.identity_entries().find_map(|(identity, storage)| {
-                matches!(storage, bray_bound_tree::StorageIdentity::PostconditionResult(_))
-                    .then(|| self.storage.storage_type(identity)).flatten()
-            }),
-            crate::ExecutionConditionKind::ScalarValue(identity) | crate::ExecutionConditionKind::PostState(_, identity) => self.observation_type(identity),
-            crate::ExecutionConditionKind::Input(name) => self.value_type(name),
-            crate::ExecutionConditionKind::Joined(_, place) => self.value_type(&ValueName::initial(place)),
-            crate::ExecutionConditionKind::Projection(_, _) => value.selector_name()
-                .and_then(|name| self.value_types.get(&name))
-                .map(|ty| self.request.semantic_values().unborrowed_type(*ty)),
-            crate::ExecutionConditionKind::Call(instance, _, _, _, _)
-                if self.sequence_length.is_some_and(|length| length.definition() == instance.definition()) =>
-            {
-                Some(crate::representation::representation_type(
-                    self.request,
-                    bray_compiler_known::RepresentationRole::ScalarUsize,
-                ))
-            }
-            crate::ExecutionConditionKind::Expression(expression) => self
-                .semantics
-                .types()
-                .expression(*expression)
-                .map(|entry| entry.ty()),
-            crate::ExecutionConditionKind::Literal(value) => Some(value.ty()),
-            _ => None,
-        }
-    }
-
-    fn value_type(&self, name: &ValueName) -> Option<bray_symbols::TypeId> {
-        if let Some(ty) = self.value_types.get(name) {
-            return Some(self.request.semantic_values().unborrowed_type(*ty));
-        }
-
-        if !name.projections.is_empty() { return None; }
-
-        match &name.root {
-            ValueOrigin::Initial(PlaceRoot::Storage(identity)) => self.storage.storage_type(*identity),
-            ValueOrigin::Initial(PlaceRoot::Pointee { ty, .. }) => Some(*ty),
-            ValueOrigin::FrameInput { source, .. } => self.observation_type(source),
-            _ => None,
-        }
-    }
-
-    pub(in crate::analysis::guarantee) fn unsigned_value(
-        &self,
-        value: &ExecutionCondition,
-    ) -> bool {
-        let ty = self.observation_type(value);
-
-        ty.and_then(|ty| crate::representation::type_representation(self.request, ty))
-            .and_then(bray_compiler_known::RepresentationRole::integer_representation)
-            .is_some_and(|representation| {
-                matches!(
-                    representation,
-                    bray_compiler_known::IntegerRepresentation::Unsigned(_)
-                        | bray_compiler_known::IntegerRepresentation::TargetUnsigned
-                )
-            })
+    pub(in crate::analysis::guarantee) fn unsigned_value(&self, value: &ExecutionCondition) -> bool {
+        self.value_types.range(value).is_some_and(|range| range.minimum == Some(num_bigint::BigInt::ZERO))
     }
 
     pub(in crate::analysis::guarantee) fn storage_identity_value(

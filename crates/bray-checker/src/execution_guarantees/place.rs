@@ -492,7 +492,7 @@ impl<Root: Clone> ComponentPath<Root> {
 }
 
 fn literal_array_extent(mut value: &super::ExecutionCondition) -> Option<usize> {
-    for _ in 0..super::ExecutionCondition::WORK_LIMIT {
+    loop {
         match value.kind() {
             super::ExecutionConditionKind::CapturedValue { value: contents, .. } | super::ExecutionConditionKind::DeferredValue { value: contents, .. } => value = contents,
             super::ExecutionConditionKind::Observation { contents, kind: super::ExecutionObservationKind::Owned | super::ExecutionObservationKind::Scalar, .. } => value = contents,
@@ -504,6 +504,4 @@ fn literal_array_extent(mut value: &super::ExecutionCondition) -> Option<usize> 
             _ => return None,
         }
     }
-
-    None
 }

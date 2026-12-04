@@ -1,6 +1,6 @@
 use bray_bound_tree::{BoundExpressionId, BoundReferenceTarget, StorageProjection};
 use bray_diagnostics::{DiagnosticCondition as Condition, DiagnosticConditionProjection as Projection, DiagnosticTypeArgument};
-use bray_symbols::{AnyLocalSymbolId, AnySymbolId, ConstantValueKind, GenericArgument, TypeData};
+use bray_symbols::{AnyLocalSymbolId, AnySymbolId, ConstantValueKind, GenericArgument};
 
 use crate::analysis::guarantee::flow::ExecutionFlowDomain;
 use crate::diagnostic::declaration_path;

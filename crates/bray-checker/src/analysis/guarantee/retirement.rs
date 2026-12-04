@@ -95,7 +95,7 @@ impl ExecutionState {
             .filter(|observed| ended_snapshot(observed))
             .collect::<BTreeSet<_>>()
             .into_iter()
-            .filter_map(|guard| proof.prove_mixed(guard, &mut { ExecutionCondition::WORK_LIMIT })
+            .filter_map(|guard| proof.decide(guard)
                 .map(|holds| (guard, ExecutionCondition::boolean(holds))))
             .collect::<Vec<_>>();
 
@@ -910,7 +910,7 @@ fn retain_ordinary_facts(
     let proof = proofs.ordinary_proof(facts);
 
     let known = guards.into_iter().filter_map(|guard| {
-        proof.prove_mixed(guard, &mut { ExecutionCondition::WORK_LIMIT })
+        proof.decide(guard)
             .map(|holds| (guard, ExecutionCondition::boolean(holds)))
     }).collect::<Vec<_>>();
 

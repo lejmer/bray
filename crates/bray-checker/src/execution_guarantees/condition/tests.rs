@@ -29,7 +29,7 @@ fn nonidentity_rewrites_keep_unchanged_structure_and_selected_subtrees_shared() 
         choice.with_joined_values(&unrelated, &unrelated),
         choice.pointer_observations(&BTreeMap::new()),
         choice.capture_entry(&|name| ExecutionCondition::new(crate::ExecutionConditionKind::Input(name.clone())),
-            &BTreeSet::new(), &BTreeSet::new(), &mut { ExecutionCondition::WORK_LIMIT }),
+            &BTreeSet::new(), &BTreeSet::new()),
     ] {
         assert_eq!(unchanged, choice);
 
@@ -60,12 +60,12 @@ fn nonidentity_rewrites_keep_unchanged_structure_and_selected_subtrees_shared() 
 fn many_equalities_never_replace_unknown_values() {
     let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
 
-    for count in 1..ExecutionCondition::WORK_LIMIT as u32 {
-        let facts = (1..=count)
+    for count in 1..300 {
+        let facts: BTreeSet<_> = (1..=count)
             .map(|ordinal| (ExecutionCondition::operation(bray_bound_tree::BoundOperator::Equal, vec![input(0), input(ordinal)]), true))
             .collect();
 
-        let equalities = ExecutionCondition::equalities(&facts, None);
+        let equalities = ExecutionCondition::equalities(facts.iter(), None);
 
         assert_eq!(ExecutionCondition::unknown().with_equalities(&equalities), ExecutionCondition::unknown(), "{count}");
 
@@ -421,7 +421,7 @@ fn predicate_reference_arguments_keep_referents_owners_and_changed_contents_dist
     let symbolic = condition(loan(2, computed(Some(reference_type))));
 
     assert_eq!(symbolic.substitute(&|name| ExecutionCondition::new(crate::ExecutionConditionKind::Input(name.clone())),
-        &ExecutionCondition::unknown(), &mut { ExecutionCondition::WORK_LIMIT }), symbolic);
+        &ExecutionCondition::unknown()), symbolic);
 
     assert!(condition(loan(2, ExecutionCondition::unknown())).is_unknown());
     assert!(condition(loan(3, ExecutionCondition::unknown())).is_unknown());
@@ -445,13 +445,16 @@ fn retained_disjunctions_reject_only_incompatible_branches() {
     let alternative = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![first.clone(), second.clone()]);
     let assumptions = BTreeSet::from([(alternative, true)]);
 
-    assert!(first.can_assume(true, &assumptions));
-    assert!(second.can_assume(true, &assumptions));
-    assert!(!third.can_assume(true, &assumptions));
-    assert!(third.can_assume(false, &assumptions));
-    assert!(input(1).matches_variant(variant(912)).can_assume(true, &assumptions));
-    assert!(ExecutionCondition::unknown().can_assume(true, &assumptions));
-    assert!(ExecutionCondition::unknown().can_assume(false, &assumptions));
+    let can_assume = |condition: &ExecutionCondition, value: bool, facts: &BTreeSet<(ExecutionCondition, bool)>|
+        condition.prove_trusted(&BTreeSet::new(), facts) != Some(!value);
+
+    assert!(can_assume(&first, true, &assumptions));
+    assert!(can_assume(&second, true, &assumptions));
+    assert!(!can_assume(&third, true, &assumptions));
+    assert!(can_assume(&third, false, &assumptions));
+    assert!(can_assume(&input(1).matches_variant(variant(912)), true, &assumptions));
+    assert!(can_assume(&ExecutionCondition::unknown(), true, &assumptions));
+    assert!(can_assume(&ExecutionCondition::unknown(), false, &assumptions));
 
     let unavailable = ExecutionCondition::operation(BoundOperator::LogicalAnd, vec![
         ExecutionCondition::operation(BoundOperator::LogicalNot, vec![first.clone()]),
@@ -460,16 +463,16 @@ fn retained_disjunctions_reject_only_incompatible_branches() {
 
     let assumptions = BTreeSet::from([(unavailable, false)]);
 
-    assert!(first.can_assume(true, &assumptions));
-    assert!(!third.can_assume(true, &assumptions));
+    assert!(can_assume(&first, true, &assumptions));
+    assert!(!can_assume(&third, true, &assumptions));
 
     let qualified = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(1))));
     let untrusted_alternative = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![input(0), qualified]);
     let assumptions = BTreeSet::from([(untrusted_alternative, true), (input(0), false)]);
 
-    assert!(input(1).can_assume(true, &assumptions));
+    assert!(can_assume(&input(1), true, &assumptions));
 
-    assert!(input(1).can_assume(false, &assumptions),
+    assert!(can_assume(&input(1), false, &assumptions),
         "ordinary qualified clauses cannot establish their predicate's truth");
 }
 
@@ -550,7 +553,7 @@ fn predicate_substitution_distinguishes_value_reads_from_explicit_loans() {
     let arguments = BTreeMap::from([(ValueName::argument(SymbolOrdinal::new(0)), input(1).borrowed())]);
 
     let instantiated = condition.substitute(&|name| name.value_in(&arguments).unwrap(),
-        &ExecutionCondition::unknown(), &mut { ExecutionCondition::WORK_LIMIT });
+        &ExecutionCondition::unknown());
 
     let expected = input(1).project(projection);
 
@@ -563,7 +566,7 @@ fn predicate_substitution_distinguishes_value_reads_from_explicit_loans() {
     let copied = ExecutionCondition::scalar_observation(input(2), input(1).borrowed());
 
     let instantiated = condition.substitute(&|_| copied.clone(),
-        &ExecutionCondition::unknown(), &mut { ExecutionCondition::WORK_LIMIT });
+        &ExecutionCondition::unknown());
 
     assert_eq!(instantiated, ExecutionCondition::predicate(predicate.into(), callable.substitution(),
         vec![input(1), copied.borrowed()]));
@@ -844,7 +847,7 @@ fn aggregate_contents_refresh_does_not_introduce_a_scalar_storage_context() {
 fn data_aliases_preserve_identity_without_assuming_numeric_equality() {
     let input = |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(id))));
     let alias = ExecutionCondition::value_alias(input(0), input(1));
-    let numeric = ExecutionCondition::operation(bray_bound_tree::BoundOperator::Equal, vec![input(0), input(1)]);
+    let numeric = ExecutionCondition::floating_equality(bray_bound_tree::BoundOperator::Equal, vec![input(0), input(1)]);
     let mut ordinary = BTreeSet::new();
 
     numeric.clone().assume(true, &mut ordinary);
@@ -863,15 +866,17 @@ fn data_aliases_preserve_identity_without_assuming_numeric_equality() {
 
         ordinary.clear();
         guarded.assume(true, &mut ordinary);
-        assert!(ExecutionCondition::equalities(&ordinary, None).is_empty());
+
+        let equalities = |facts: &BTreeSet<_>| super::ExecutionProofCache::default().equalities(&facts.iter().cloned().collect(), None);
+
+        assert!(equalities(&ordinary).is_empty());
         selected.assume(true, &mut ordinary);
 
-        let bindings = ExecutionCondition::equalities(&ordinary, None);
+        let bindings = equalities(&ordinary);
 
-        assert_eq!(input(0).with_equalities(&bindings), input(1).with_equalities(&bindings));
+        assert_eq!(input(0).with_equalities(&bindings) == input(1).with_equalities(&bindings), condition == alias);
         assert_eq!(alias.prove_trusted(&BTreeSet::new(), &ordinary), (condition == alias).then_some(true));
     }
-
 }
 
 #[test]
@@ -1136,7 +1141,7 @@ fn qualified_unknown_conditions_cannot_be_assumed_or_proven() {
         assert_eq!(condition.prove_trusted(&facts, &BTreeSet::new()), None);
 
         assert_eq!(
-            condition.prove(&facts, &mut { ExecutionCondition::WORK_LIMIT }),
+            condition.prove(&facts),
             None
         );
     }
@@ -1300,12 +1305,12 @@ fn boolean_proofs_keep_decisive_operands_without_equating_unknowns() {
                 let facts = BTreeSet::new();
 
                 assert_eq!(
-                    condition.prove(&facts, &mut { ExecutionCondition::WORK_LIMIT }),
+                    condition.prove(&facts),
                     expected
                 );
 
                 assert_eq!(
-                    condition.prove_mixed(&facts, &facts, &mut { ExecutionCondition::WORK_LIMIT }),
+                    condition.prove_trusted(&facts, &facts),
                     expected
                 );
             }
@@ -1333,7 +1338,7 @@ fn boolean_proofs_keep_decisive_operands_without_equating_unknowns() {
         captured[0].clone().assume(truth, &mut facts);
 
         for value in [&known, &captured[0], &captured[1]] {
-            assert_eq!(value.prove(&facts, &mut { ExecutionCondition::WORK_LIMIT }), Some(truth),
+            assert_eq!(value.prove(&facts), Some(truth),
                 "physical capture coordinates do not change the same Boolean data");
         }
     }
@@ -1346,20 +1351,8 @@ fn boolean_proofs_keep_decisive_operands_without_equating_unknowns() {
         let decisive = ExecutionCondition::operation(operator, vec![known.clone(), other]);
         let evidence = BTreeSet::from([(known.clone(), truth)]);
 
-        let crate::ExecutionConditionKind::Operation(_, operands) = decisive.kind() else { unreachable!(); };
-
-        // The root and each operand through the decisive one consume one unit.
-        let remaining = 1 - operands.iter().position(|operand| *operand == known).expect("decisive operand remains");
-        let mut budget = 3;
-
-        assert_eq!(decisive.prove(&evidence, &mut budget), Some(truth));
-        assert_eq!(budget, remaining, "a decisive operand preserves work for subsequent proofs");
-
-        let mut budget = 3;
-
-        // Mixed proof inspects both direct operands before descending.
-        assert_eq!(decisive.prove_mixed(&evidence, &evidence, &mut budget), Some(truth));
-        assert_eq!(budget, 1);
+        assert_eq!(decisive.prove(&evidence), Some(truth));
+        assert_eq!(decisive.prove_trusted(&evidence, &evidence), Some(truth));
 
         let condition = ExecutionCondition::operation(
             operator,
@@ -1373,12 +1366,12 @@ fn boolean_proofs_keep_decisive_operands_without_equating_unknowns() {
         facts.insert((condition.clone(), truth));
 
         assert_eq!(
-            condition.prove(&facts, &mut { ExecutionCondition::WORK_LIMIT }),
+            condition.prove(&facts),
             None
         );
 
         assert_eq!(
-            condition.prove_mixed(&facts, &facts, &mut { ExecutionCondition::WORK_LIMIT }),
+            condition.prove_trusted(&facts, &facts),
             None
         );
     }
@@ -1470,9 +1463,7 @@ fn ordinary_compound_evidence_cannot_supply_a_trusted_occurrence() {
         let ordinary = BTreeSet::from([(condition.clone(), true)]);
 
         assert_eq!(
-            condition.prove_mixed(&BTreeSet::new(), &ordinary, &mut {
-                ExecutionCondition::WORK_LIMIT
-            }),
+            condition.prove_trusted(&BTreeSet::new(), &ordinary),
             (!qualified).then_some(true)
         );
     }
@@ -1495,7 +1486,7 @@ fn captured_value_evidence_matches_unwrapped_proof_inputs() {
         assert_eq!(assumptions, BTreeSet::from([(input.clone(), value)]));
 
         assert_eq!(
-            captured.prove(&assumptions, &mut { ExecutionCondition::WORK_LIMIT }),
+            captured.prove(&assumptions),
             Some(value)
         );
     }
@@ -1522,7 +1513,7 @@ fn entry_evidence_preserves_authority_and_live_observation_boundaries() {
         assert_eq!(assumptions, BTreeSet::from([(entry, true)]));
 
         assert_eq!(
-            condition.prove(&assumptions, &mut { ExecutionCondition::WORK_LIMIT }),
+            condition.prove(&assumptions),
             None
         );
     }
@@ -1668,17 +1659,17 @@ fn carrier_implication_preserves_trusted_provenance_through_negated_guards() {
     let proof = super::ExecutionProof::new(&evidence, &empty);
 
     for _ in 0..2 {
-        assert_eq!(proof.prove_trusted(&declared), Some(true));
-        assert_eq!(proof.prove_trusted(&published), Some(true));
-        assert_eq!(proof.prove_trusted(&trusted), None, "unknown guard cannot release its evidence");
-        assert_eq!(proof.prove_trusted(&ExecutionCondition::unknown()), None);
+        assert_eq!(proof.decide(&declared), Some(true));
+        assert_eq!(proof.decide(&published), Some(true));
+        assert_eq!(proof.decide(&trusted), None, "unknown guard cannot release its evidence");
+        assert_eq!(proof.decide(&ExecutionCondition::unknown()), None);
     }
 
     let ordinary_only = BTreeSet::from([(ordinary.clone(), true)]);
     let replaced = super::ExecutionProof::new(&empty, &ordinary_only);
 
-    assert_eq!(replaced.prove_trusted(&trusted), None, "another context cannot retain prior authority");
-    assert_eq!(replaced.prove_trusted(&declared), None);
+    assert_eq!(replaced.decide(&trusted), None, "another context cannot retain prior authority");
+    assert_eq!(replaced.decide(&declared), None);
 
     let unresolved = or(ordinary, ExecutionCondition::unknown());
 
@@ -1712,7 +1703,7 @@ fn boolean_publication_forgets_local_atoms_under_both_polarities() {
         (local.clone(), true, ExecutionCondition::boolean(true)),
         (not(local.clone()), true, ExecutionCondition::boolean(true)),
     ] {
-        let projected = condition.boolean_consequence(holds, &mut { retain }, &mut { ExecutionCondition::WORK_LIMIT });
+        let projected = condition.boolean_consequence(holds, &mut { retain });
 
         assert_eq!(projected, expected);
 
@@ -1721,12 +1712,10 @@ fn boolean_publication_forgets_local_atoms_under_both_polarities() {
         assert!(premise.implies(&projected), "{premise:?} must imply {projected:?}");
         assert_eq!(projected.prove_trusted(&BTreeSet::new(), &BTreeSet::from([(premise, true)])), Some(true));
     }
-
-    assert_eq!(left.boolean_consequence(true, &mut { retain }, &mut 0), ExecutionCondition::boolean(true));
 }
 
 #[test]
-fn boolean_publication_bounds_unique_terms_instead_of_repeated_occurrences() {
+fn boolean_publication_visits_a_repeated_part_once() {
     use bray_bound_tree::BoundOperator::{LogicalAnd, LogicalOr};
 
     let atom = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
@@ -1741,12 +1730,9 @@ fn boolean_publication_bounds_unique_terms_instead_of_repeated_occurrences() {
             vec![relation.clone(), relation].into()));
     }
 
-    let mut budget = ExecutionCondition::WORK_LIMIT;
-
     let projected = relation.boolean_consequence(true, &mut |condition|
-        matches!(condition.kind(), crate::ExecutionConditionKind::Input(_)).then(|| condition.clone()), &mut budget);
+        matches!(condition.kind(), crate::ExecutionConditionKind::Input(_)).then(|| condition.clone()));
 
-    assert!(budget > 0, "repeated subformulas cannot exhaust the unique-term bound");
     assert_eq!(projected, atom, "forgetting the local conjunct retains the portable consequence");
 }
 
