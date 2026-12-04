@@ -660,6 +660,15 @@ fn join_current_value<'contents>(
         }
     };
 
+    let value = match (value.kind(), join.observation_site()) {
+        // A slot that one path leaves empty would keep its contents, which can describe values from an earlier iteration.
+        (crate::ExecutionConditionKind::Observation { owner, kind: ObservationKind::Scalar, .. }, Some(site))
+            if matches!(join, ExecutionJoin::LoopHeader(_))
+                && (*left.2 == ValueAvailability::Absent) != (*right.2 == ValueAvailability::Absent) =>
+            ExecutionCondition::scalar_observation(owner.as_ref().clone(), joined_observation(site, place)),
+        _ => value,
+    };
+
     let availability = if left.2 == right.2 {
         left.2.clone()
     } else if matches!(left.2, ValueAvailability::Unknown) || matches!(right.2, ValueAvailability::Unknown) {
@@ -1452,6 +1461,47 @@ mod tests {
         assert!(super::join_states(&mut left, &right, join));
         assert_ne!(left.current.live_value(&place), before);
         assert!(!super::join_states(&mut left, &right, join));
+    }
+
+    #[test]
+    fn loop_headers_forget_conditions_about_earlier_iterations() {
+        let value = crate::ExecutionPlace::slot(0);
+        let small = crate::ExecutionPlace::slot(1);
+
+        let integer = |value| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(bray_symbols::ConstantValueData::new(
+                crate::test_support::error_type(),
+                bray_symbols::ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(value)),
+            ))))
+        };
+
+        let below = |value: ExecutionCondition| ExecutionCondition::operation(bray_bound_tree::BoundOperator::Less, vec![value, integer(2)]);
+        let scalar = |ordinal, contents| ExecutionCondition::scalar_observation(ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal))), contents);
+
+        let header = super::AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 1);
+        let join = super::ExecutionJoin::LoopHeader(header);
+
+        let mut joined = ExecutionState::default();
+
+        joined.assign(value.clone(), scalar(4, integer(5)));
+        joined.vacate(small.clone());
+
+        for number in [6, 7] {
+            let mut next = joined.clone();
+            let before = joined.current.live_value(&value).expect("the value is initialized").computed_value().clone();
+
+            next.assign(value.clone(), scalar(4, integer(number)));
+
+            // The entry never sets the second slot, so the join keeps what the last iteration stored there.
+            if number == 7 { next.assign(small.clone(), scalar(5, below(before))); }
+
+            super::join_states(&mut joined, &next, join);
+        }
+
+        let current = joined.current.live_value(&value).expect("the value is initialized").computed_value().clone();
+        let stored = small.value_in(&joined.current).expect("the loop stored a condition");
+
+        assert_ne!(stored.computed_value(), &below(current));
     }
 
     #[test]
