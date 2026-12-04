@@ -95,10 +95,18 @@ fn condition<C: CheckerRequestContext + ?Sized>(
         crate::ExecutionConditionKind::Call(callable, _, _, arguments, _) => {
             application(domain, callable.definition().symbol(), callable.substitution(), arguments, budget)?
         }
-        crate::ExecutionConditionKind::Operation(operation, operands) => Condition::Operation {
-            operation: crate::constant::diagnostic_operation(*operation),
-            operands: operands.iter().map(|value| condition(domain, value, budget)).collect::<Result<_, _>>()?,
-        },
+        crate::ExecutionConditionKind::Operation(operation, operands) => {
+            // An equality of floating-point numbers is shown as it was written.
+            let (operation, operands) = match value.floating_equality_operands() {
+                Some(operands) => (bray_bound_tree::BoundOperator::Equal, operands),
+                None => (*operation, operands),
+            };
+
+            Condition::Operation {
+                operation: crate::constant::diagnostic_operation(operation),
+                operands: operands.iter().map(|value| condition(domain, value, budget)).collect::<Result<_, _>>()?,
+            }
+        }
         crate::ExecutionConditionKind::Projection(projection, value) => Condition::Projection {
             value: Box::new(condition(domain, value, budget)?),
             projection: projection_value(domain, *projection)?,

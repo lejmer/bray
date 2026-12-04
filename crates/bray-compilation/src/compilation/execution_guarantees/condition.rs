@@ -1684,6 +1684,62 @@ mod tests {
     }
 
     #[test]
+    fn equal_floating_point_numbers_can_still_differ() {
+        for (ty, test, first, second, valid) in [
+            ("u32", "left == right", "left / 2 == 3", "right / 2 == 3", true),
+            ("char", "left == right", "left > other", "right > other", true),
+            ("r64", "left == right", "left > 1.0", "right > 1.0", true),
+            ("r64", "left == right", "left == 1.0", "right == 1.0", true),
+            ("r64", "!(left != right)", "left == 1.0", "right == 1.0", true),
+            ("r64", "left != right", "true", "left == right", false),
+            ("r64", "left == right", "power(left, other) > 0.0", "power(left, other) > 0.0", true),
+            ("c64", "left == right", "left == other", "right == other", true),
+            // Neither comparison holds for NaN.
+            ("u32", "!(left < right)", "true", "left >= right", true),
+            ("r64", "!(left < right)", "true", "left >= right", false),
+            ("r64", "!(left <= 1.0)", "true", "left > 1.0", false),
+            ("r64", "true", "true", "left == left", false),
+            ("r64", "true", "true", "left <= left", false),
+            // Both zeros are equal, but their powers can have opposite signs.
+            ("r64", "left == right", "power(left, other) > 0.0", "power(right, other) > 0.0", false),
+            ("r64", "left == 0.0", "power(0.0, other) > 0.0", "power(left, other) > 0.0", false),
+            ("r64", "match left { case 0.0 { yield true; } case _ { yield false; } }", "power(0.0, other) > 0.0", "power(left, other) > 0.0", false),
+            ("c64", "left == right", "power(left, other) == other", "power(right, other) == other", false),
+        ] {
+            let body = if ["r64", "c64"].contains(&ty) { "value ** exponent" } else { "value" };
+
+            let source = format!(r#"
+                module app;
+
+                const func power(pos value: {ty}, pos exponent: {ty}) -> {ty}
+                    executes(pure, total)
+                {{
+                    return {body};
+                }}
+
+                func checked(pos left: {ty}, pos right: {ty}, pos other: {ty})
+                    requires({first})
+                    ensures({second})
+                {{
+                    if {test} {{ return; }}
+
+                    panic("the condition doesn't hold");
+                }}
+            "#);
+
+            let checked = compilation(&source);
+
+            let expected = (!valid).then_some(DiagnosticKind::CheckingPostconditionNotProven);
+
+            assert_eq!(
+                checked.check_diagnostics().iter().map(bray_diagnostics::Diagnostic::kind).collect::<Vec<_>>(),
+                expected.into_iter().collect::<Vec<_>>(),
+                "{source}",
+            );
+        }
+    }
+
+    #[test]
     fn contracts_report_calls_that_are_not_const() {
         for (clause, expected) in [
             ("requires", &[DiagnosticKind::CheckingExecutionGuaranteeNotProven][..]),

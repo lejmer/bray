@@ -11,6 +11,19 @@ use crate::ExecutionCondition;
 use super::calls::selected_condition;
 use super::values::{constructed_condition, conversion_condition, pattern_condition};
 
+fn is_floating_point(
+    semantics: &CheckedExpressionSemantics,
+    values: &SemanticValueStore,
+    known: &bray_symbols::AvailableCompilerKnownSymbols,
+    expression: BoundExpressionId,
+) -> bool {
+    use bray_compiler_known::NumericRepresentationKind::{Complex, Real};
+
+    semantics.types().expression(expression)
+        .and_then(|entry| known.type_representation(values, entry.ty()))
+        .is_some_and(|role| matches!(role.numeric_kind(), Some(Real | Complex)))
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "expression normalization consumes independent path, pattern, evaluation and predicate facts"
@@ -224,6 +237,9 @@ pub(crate) fn expression_condition(
                 return ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression));
             }
 
+            let floating = operator.equality_complement().is_some() && operands.first()
+                .is_some_and(|operand| is_floating_point(semantics, values, known, *operand));
+
             let operands = operands
                 .iter()
                 .map(|operand| {
@@ -234,7 +250,9 @@ pub(crate) fn expression_condition(
                 })
                 .collect();
 
-            ExecutionCondition::operation(operator, operands)
+            let operation = if floating { ExecutionCondition::floating_equality } else { ExecutionCondition::operation };
+
+            operation(operator, operands)
         }
         BoundExpression::Structured(operation) => super::values::structured_condition(
             unit,

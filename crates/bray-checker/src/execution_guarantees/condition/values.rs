@@ -998,6 +998,37 @@ impl ExecutionCondition {
         Self::prepare_operation(operator, operands).finish()
     }
 
+    fn is_floating_literal(&self) -> bool {
+        matches!(self.kind(), K::Literal(value) if matches!(value.kind(),
+            bray_symbols::ConstantValueKind::Real(_) | bray_symbols::ConstantValueKind::Complex { .. }))
+    }
+
+    /// Compares real or complex numbers. Equal ones can still differ, because `0.0 == -0.0`. So the
+    /// condition only orders them, and neither number can replace the other.
+    pub(crate) fn floating_equality(operator: BoundOperator, operands: Vec<Self>) -> Self {
+        let equal = Self::operation(BoundOperator::LogicalAnd, vec![
+            Self::operation(BoundOperator::LessEqual, operands.clone()),
+            Self::operation(BoundOperator::GreaterEqual, operands),
+        ]);
+
+        if operator == BoundOperator::Equal { equal } else { Self::operation(BoundOperator::LogicalNot, vec![equal]) }
+    }
+
+    /// The two numbers of a [`Self::floating_equality`].
+    pub(crate) fn floating_equality_operands(&self) -> Option<&super::ExecutionOperands> {
+        let K::Operation(BoundOperator::LogicalAnd, orders) = self.kind() else { return None; };
+
+        match orders.as_ref() {
+            [left, right] => match (left.kind(), right.kind()) {
+                (K::Operation(BoundOperator::LessEqual, operands), K::Operation(BoundOperator::GreaterEqual, others))
+                    | (K::Operation(BoundOperator::GreaterEqual, operands), K::Operation(BoundOperator::LessEqual, others))
+                    if operands == others => Some(operands),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
     pub(in crate::execution_guarantees) fn prepare_operation(operator: BoundOperator, mut operands: Vec<Self>) -> PreparedCondition {
         for operand in &mut operands {
             *operand = operand.computed_value().clone();
@@ -1056,10 +1087,20 @@ impl ExecutionCondition {
             && matches!(operator, BoundOperator::Equal | BoundOperator::NotEqual | BoundOperator::Less
                 | BoundOperator::LessEqual | BoundOperator::Greater | BoundOperator::GreaterEqual)
             && let Ok(bray_symbols::ConstantValueKind::Boolean(value)) = crate::constant::fold_binary(
-                operator, left.kind(), right.kind(), crate::ConstantEvaluationLimits::default().integer_bits(),
+                // Complex numbers are only ordered by `floating_equality`.
+                if matches!(left.kind(), bray_symbols::ConstantValueKind::Complex { .. })
+                    && operator != BoundOperator::NotEqual { BoundOperator::Equal } else { operator },
+                left.kind(), right.kind(), crate::ConstantEvaluationLimits::default().integer_bits(),
             )
         {
             return ExecutionCondition::boolean(value).into();
+        }
+
+        if let [left, right] = operands.as_slice()
+            && matches!(operator, BoundOperator::Equal | BoundOperator::NotEqual)
+            && (left.is_floating_literal() || right.is_floating_literal())
+        {
+            return Self::floating_equality(operator, operands).into();
         }
 
         if operator == BoundOperator::LogicalNot
