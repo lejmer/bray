@@ -121,7 +121,7 @@ impl Compilation {
         Ok(diagnostics)
     }
 
-    fn execution_root_diagnostics(
+    pub(in crate::compilation) fn execution_root_diagnostics(
         &self,
         root: &bray_bound_tree::BoundUnitKey,
         cancellation: &crate::fact::CancellationToken,

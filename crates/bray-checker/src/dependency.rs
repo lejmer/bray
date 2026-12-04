@@ -9,6 +9,7 @@ mod copying;
 mod equations;
 mod implementation;
 mod invocation;
+mod layout;
 mod operation;
 mod parameters;
 mod projection;

@@ -268,7 +268,7 @@ impl TrustedChecks {
 
         bray_symbols::CapturedFailureOutcome {
             kind: Some(kind),
-            guard: super::captured::conjunction(domain.request.semantic_values(), guards),
+            guard: domain.request.semantic_values().intern_conjunction(guards),
             effects: None,
             cell_changes: None,
             writes: super::captured::captured_bindings(domain, state, None, writes).into_iter().collect(),

@@ -11,7 +11,7 @@ pub(super) fn captured_outcome<C: CheckerRequestContext + ?Sized>(
     writes: &crate::analysis::storage_flow::ReachedInputWrites,
     guards: &[bray_symbols::ConstantTermId],
 ) -> CapturedValueOutcome {
-    CapturedValueOutcome::new(conjunction(domain.request.semantic_values(), guards.iter().copied()),
+    CapturedValueOutcome::new(domain.request.semantic_values().intern_conjunction(guards.iter().copied()),
         captured_bindings(domain, state, Some(result), writes))
 }
 
@@ -212,14 +212,6 @@ fn captured_data<C: CheckerRequestContext + ?Sized>(domain: &ExecutionFlowDomain
     encoded
 }
 
-pub(super) fn conjunction(values: &bray_symbols::SemanticValueStore, terms: impl IntoIterator<Item = bray_symbols::ConstantTermId>)
-    -> Option<bray_symbols::ConstantTermId>
-{
-    terms.into_iter().reduce(|left, right| values.intern_constant_term(bray_symbols::ConstantTermData::Binary {
-        operation: bray_symbols::ConstantBinaryOperation::LogicalAnd, left, right,
-    }).expect("checked outcome guards belong to their semantic store"))
-}
-
 fn captured_deferred<C: CheckerRequestContext + ?Sized>(domain: &ExecutionFlowDomain<'_, '_, C>, state: &ExecutionState,
     frame: &crate::execution_guarantees::ExecutionDeferredValue, memo: &mut HashMap<(ExecutionCondition, bool), Value>,
 ) -> Value {
@@ -231,7 +223,7 @@ fn captured_deferred<C: CheckerRequestContext + ?Sized>(domain: &ExecutionFlowDo
             let entry = &producer.entry;
             let call = producer.callee.clone();
 
-            let guard = conjunction(values, producer.selection.iter().filter_map(|(condition, holds)| {
+            let guard = values.intern_conjunction(producer.selection.iter().filter_map(|(condition, holds)| {
                 let condition = if *holds { condition.clone() } else {
                     ExecutionCondition::operation(bray_bound_tree::BoundOperator::LogicalNot, vec![condition.clone()])
                 };
