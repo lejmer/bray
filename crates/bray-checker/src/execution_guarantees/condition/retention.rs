@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
-use bray_symbols::ConstantProjectionKind;
+use bray_bound_tree::StorageProjection;
 
 use super::{ExecutionCondition, RetainedSnapshots};
 use super::memo::{ConditionMemo, cached_condition};
 
-type ObservationPaths = BTreeMap<ExecutionCondition, BTreeSet<Vec<ConstantProjectionKind>>>;
+type ObservationPaths = BTreeMap<ExecutionCondition, BTreeSet<Vec<StorageProjection>>>;
 
 /// Indexed changed values and their observed component paths.
 #[derive(Default)]
@@ -151,7 +151,7 @@ impl Set {
         value: &ExecutionCondition,
     ) -> Option<(
         ExecutionCondition,
-        Vec<ConstantProjectionKind>,
+        Vec<StorageProjection>,
     )> {
         match value.kind() {
             // Retaining a borrow preserves that view and its projections. It

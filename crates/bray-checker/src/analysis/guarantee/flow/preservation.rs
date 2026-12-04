@@ -243,7 +243,7 @@ impl ValuePreservation {
         {
             // A lifted nullable owns its payload, with no independent wrapper owner.
             // Retain its actual data under the tag instead of adopting the payload's identity.
-            source.discriminant().with_storage_component(&[StorageProjection::NullableValue],
+            source.discriminant().with_component(&[StorageProjection::NullableValue],
                 source.clone().project(StorageProjection::NullableValue))
         } else if retained { source.clone() }
         else if self.inline { ExecutionCondition::storage_value(bray_symbols::CapturedValueOperation::Inline, vec![source.clone()].into()) }
@@ -268,7 +268,7 @@ impl ValuePreservation {
             let child_place = place.and_then(|place| place.clone().project(&[*projection]));
             let next = preservation.apply_bounded(&child, child_place.as_ref(), mutation, in_place, moved, budget);
 
-            contents = contents.with_storage_component(&[*projection], next);
+            contents = contents.with_component(&[*projection], next);
         }
 
         // An in-place contents update retains its existing owned context.
@@ -594,9 +594,9 @@ mod tests {
 
             state.carry_guarantee(value.clone().project(scope).project(operation).project(payload), guarantee.clone());
             guarantee.assume(true, &mut state.trusted_assumptions);
-            state.assign(place.clone(), value.clone(), None);
-            state.assign(alias_place.clone(), alias, None);
-            state.assign(ExecutionPlace::slot(2), retained_marker.clone(), None);
+            state.assign(place.clone(), value.clone());
+            state.assign(alias_place.clone(), alias);
+            state.assign(ExecutionPlace::slot(2), retained_marker.clone());
         }
 
         for (state, is_absent) in [(&mut left, true), (&mut right, false)] {
@@ -688,7 +688,7 @@ mod tests {
             state.assumptions.clear();
             assert!(state.owned_result(&source).is_empty(), "the original selected snapshot cannot revive after its selector expires");
             assert!(state.owned_result(&value).is_empty(), "a retained inactive child is no ownership proof");
-            state.assign(place.clone(), value.clone(), None);
+            state.assign(place.clone(), value.clone());
             states.push((state, value));
         }
 

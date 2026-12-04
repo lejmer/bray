@@ -160,7 +160,7 @@ pub(super) fn validate_dependency_template_data(
             transfer.output().iter().all(|projection| matches!(
                 projection,
                 super::super::ConstantProjectionKind::ProductField(_)
-                    | super::super::ConstantProjectionKind::UnionPayloadField(_)
+                    | super::super::ConstantProjectionKind::UnionPayloadField { .. }
                     | super::super::ConstantProjectionKind::TupleElement(_)
                     | super::super::ConstantProjectionKind::ArrayElementOrdinal(_)
                     | super::super::ConstantProjectionKind::NullableValue

@@ -33,7 +33,7 @@ impl<C: crate::CheckerRequestContext + ?Sized> super::super::flow::ExecutionFlow
                 return Some(value);
             }
 
-            value = value.component(projection);
+            value = value.project(projection);
         }
 
         value.is_reference().then_some(value)
@@ -99,7 +99,7 @@ impl<C: crate::CheckerRequestContext + ?Sized> super::super::flow::ExecutionFlow
                     break;
                 }
 
-                value = value.component(*projection);
+                value = value.project(*projection);
             }
 
             if value.is_reference()
@@ -363,10 +363,9 @@ fn inferred_carriers<C: crate::CheckerRequestContext + ?Sized>(
 
 pub(in crate::analysis::guarantee) fn result_projection(
     values: &bray_symbols::SemanticValueStore,
-    dependencies: &bray_bound_tree::CheckedDependencyContracts,
     path: &[DependencyProjection],
 ) -> ExecutionCondition {
-    crate::storage::storage_projections(values, dependencies, path)
+    crate::storage::storage_projections(values, path)
         .expect("checked result carrier retains its projection")
         .into_iter()
         .fold(ExecutionCondition::result(), |value, projection| {

@@ -945,7 +945,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let projections = crate::storage::storage_projections(
             self.request.semantic_values(),
-            self.dependencies,
             subject.projections(),
         )?;
 

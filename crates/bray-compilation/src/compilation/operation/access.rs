@@ -97,12 +97,12 @@ fn member_call_generic_arguments(
         .collect()
 }
 
-/// Finds the payload fields with this name in every variant of a union.
+/// Finds the payload fields with this name in every variant of a union, each with its variant.
 fn payload_fields(
     context: &CompilationBindingContext<'_>,
     union: bray_symbols::UnionSymbolId,
     name: &str,
-) -> Result<Vec<bray_symbols::UnionPayloadFieldSymbolId>, FactQueryError> {
+) -> Result<Vec<(bray_symbols::UnionVariantSymbolId, bray_symbols::UnionPayloadFieldSymbolId)>, FactQueryError> {
     let record = context
         .union(union)
         .map_err(binding_query_error)?
@@ -115,7 +115,7 @@ fn payload_fields(
             .lookup_member((*variant).into(), name)
             .map_err(binding_query_error)?
         {
-            fields.push(field);
+            fields.push((*variant, field));
         }
     }
 
@@ -357,12 +357,15 @@ impl Compilation {
         context: &CompilationBindingContext<'_>,
         unit: &bray_bound_tree::BoundUnit,
         expression: BoundExpressionId,
-        (union, fields): (bray_symbols::UnionSymbolId, &[bray_symbols::UnionPayloadFieldSymbolId]),
+        (union, fields): (
+            bray_symbols::UnionSymbolId,
+            &[(bray_symbols::UnionVariantSymbolId, bray_symbols::UnionPayloadFieldSymbolId)],
+        ),
         substitution: bray_symbols::GenericSubstitutionId,
         qualifier: bool,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
-        let field = match fields {
+        let (variant, field) = match fields {
             [field] if !qualifier => *field,
             _ => {
                 // Selection precedes flow analysis, so the active variant cannot choose between fields.
@@ -401,7 +404,7 @@ impl Compilation {
         )?;
 
         Ok(ty.map(|ty| {
-            let target = MemberTarget::new(field.into(), ty, []);
+            let target = MemberTarget::new(field.into(), ty, []).with_payload_variant(variant);
 
             SemanticResolution::new(expression, ty, [], Some(SelectedOperation::Member(target)))
         }))

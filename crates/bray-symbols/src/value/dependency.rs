@@ -108,9 +108,14 @@ pub enum DependencyProjection<I: SemanticIds = SymbolIds> {
     /// The present value of a nullable subject.
     #[semantic(tag = 6)]
     NullableValue,
-    /// A named union payload field.
+    /// A named payload field of one union variant.
     #[semantic(tag = 7)]
-    UnionPayloadField(I::Symbol<crate::UnionPayloadFieldSymbolId>),
+    UnionPayloadField {
+        /// The variant that declares the field.
+        variant: I::Symbol<crate::UnionVariantSymbolId>,
+        /// The selected payload field.
+        field: I::Symbol<crate::UnionPayloadFieldSymbolId>,
+    },
     /// The target owned through an indirection layer.
     #[semantic(tag = 8)]
     OwnedTarget,

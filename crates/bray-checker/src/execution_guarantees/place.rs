@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use bray_bound_tree::BoundReferenceTarget;
-use bray_symbols::{AnySymbolId, ConstantProjectionKind};
+use bray_bound_tree::{BoundReferenceTarget, StorageProjection};
+use bray_symbols::AnySymbolId;
 
 /// Value observations used by construction and read-only normalization.
 pub(crate) trait ExecutionValues<Root = PlaceRoot> {
@@ -20,7 +20,7 @@ pub(crate) trait ExecutionValues<Root = PlaceRoot> {
 
             if let Some(value) = self.get_value(&prefix) {
                 return Some(place.projections[length..].iter().copied()
-                    .fold(value.clone(), super::ExecutionCondition::component));
+                    .fold(value.clone(), super::ExecutionCondition::project));
             }
         }
 
@@ -52,7 +52,7 @@ impl<Root: Ord> ExecutionValues<Root> for std::collections::BTreeMap<ComponentPa
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ComponentPath<Root> {
     pub(crate) root: Root,
-    pub(crate) projections: Arc<[ConstantProjectionKind]>,
+    pub(crate) projections: Arc<[StorageProjection]>,
 }
 
 /// A place that holds a value, such as a parameter, a local or a static.
@@ -243,10 +243,8 @@ impl ExecutionPlace {
         storage: &bray_bound_tree::StoragePlan,
         path: &bray_bound_tree::StoragePath,
         values: &(impl ExecutionValues + ?Sized),
-        mut index: impl FnMut(&Self, bray_bound_tree::StorageProjection) -> Option<bray_symbols::SymbolOrdinal>,
+        mut index: impl FnMut(&Self, StorageProjection) -> Option<bray_symbols::SymbolOrdinal>,
     ) -> Option<ExecutionStorageSelection> {
-        use bray_bound_tree::StorageProjection;
-
         if path.projections.contains(&StorageProjection::OwnedTarget) {
             return Some(ExecutionStorageSelection::Reached);
         }
@@ -262,8 +260,10 @@ impl ExecutionPlace {
                 return Some(ExecutionStorageSelection::Reached);
             }
 
-            let projection = Self::projection_kind(projection).or_else(|| {
-                let ordinal = match projection {
+            let projection = if projection.names_component() {
+                Some(projection)
+            } else {
+                match projection {
                     StorageProjection::ElementFromEnd(offset) => actual.as_ref()
                         .and_then(literal_array_extent)
                         .and_then(|length| length.checked_sub(usize::try_from(offset.raw()).ok()?.checked_add(1)?))
@@ -272,10 +272,8 @@ impl ExecutionPlace {
                         .or_else(|| index(&place, projection)),
                     StorageProjection::Element(_) => index(&place, projection),
                     _ => None,
-                }?;
-
-                Some(ConstantProjectionKind::ArrayElementOrdinal(ordinal))
-            });
+                }.map(StorageProjection::ElementFromStart)
+            };
 
             let Some(projection) = projection else {
                 return Some(ExecutionStorageSelection::UnresolvedInline(place));
@@ -409,27 +407,6 @@ impl ExecutionPlace {
                 | bray_bound_tree::StorageIdentity::ScopedResultReplacement(_)
         )
     }
-
-    pub(crate) fn projection_kind(
-        projection: bray_bound_tree::StorageProjection,
-    ) -> Option<ConstantProjectionKind> {
-        use bray_bound_tree::StorageProjection;
-
-        let projection = match projection {
-            StorageProjection::ProductField(field) => ConstantProjectionKind::ProductField(field),
-            StorageProjection::ActiveUnionPayloadField { field, .. } => {
-                ConstantProjectionKind::UnionPayloadField(field)
-            }
-            StorageProjection::NullableValue => ConstantProjectionKind::NullableValue,
-            StorageProjection::TupleElement(index) => ConstantProjectionKind::TupleElement(index),
-            StorageProjection::ElementFromStart(index) => {
-                ConstantProjectionKind::ArrayElementOrdinal(index)
-            }
-            _ => return None,
-        };
-
-        Some(projection)
-    }
 }
 
 impl<Root: Clone> ComponentPath<Root> {
@@ -442,7 +419,7 @@ impl<Root: Clone> ComponentPath<Root> {
 
     pub(crate) fn project(
         self,
-        projections: &[bray_bound_tree::StorageProjection],
+        projections: &[StorageProjection],
     ) -> Option<Self> {
         let (place, observed) = self.project_observation(projections);
 
@@ -452,20 +429,22 @@ impl<Root: Clone> ComponentPath<Root> {
     /// Selects the nearest observable prefix of a checked physical path.
     pub(crate) fn project_observation<'path>(
         self,
-        path: &'path [bray_bound_tree::StorageProjection],
-    ) -> (Self, &'path [bray_bound_tree::StorageProjection]) {
+        path: &'path [StorageProjection],
+    ) -> (Self, &'path [StorageProjection]) {
         if path.is_empty() {
             return (self, path);
         }
 
-        let mut length = 0;
-        let components = path.iter().copied().map_while(ExecutionPlace::projection_kind).inspect(|_| length += 1);
-        let projections = self.projections.iter().copied().chain(components).collect();
+        let length = path.iter().take_while(|projection| projection.names_component()).count();
+        let path = &path[..length];
+        let projections = self.projections.iter().chain(path).copied().collect();
 
-        (Self { root: self.root, projections }, &path[..length])
+        (Self { root: self.root, projections }, path)
     }
 
-    pub(crate) fn component(mut self, projection: ConstantProjectionKind) -> Self {
+    pub(crate) fn component(mut self, projection: StorageProjection) -> Self {
+        assert!(projection.names_component(), "{projection:?} does not name one component");
+
         self.projections = self
             .projections
             .iter()

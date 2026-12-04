@@ -62,7 +62,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         );
 
         if let Some(place) = place {
-            state.assign(place, result, None);
+            state.assign(place, result);
         }
     }
 
@@ -251,7 +251,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             let observed =
                 result
                     .clone()
-                    .component(bray_symbols::ConstantProjectionKind::TupleElement(
+                    .project(bray_bound_tree::StorageProjection::TupleElement(
                         SymbolOrdinal::new(0),
                     ));
 
@@ -663,7 +663,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             value
         };
 
-        state.assign(place, value, None);
+        state.assign(place, value);
 
         input.inline_materialization_path().is_some()
     }

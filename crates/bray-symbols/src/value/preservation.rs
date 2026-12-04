@@ -11,13 +11,7 @@ pub struct DependencyValuePreservation<Projection> {
 }
 
 /// The preservation masks of selected semantic values, over the selector projections.
-type SemanticPreservation<I> = DependencyValuePreservation<SemanticSelector<I>>;
-
-type SemanticSelector<I> = crate::ConstantProjectionKind<
-    <I as SemanticIds>::ConstantTerm,
-    <I as SemanticIds>::Symbol<crate::StructFieldSymbolId>,
-    <I as SemanticIds>::Symbol<crate::UnionPayloadFieldSymbolId>,
->;
+type SemanticPreservation<I> = DependencyValuePreservation<crate::ConstantProjectionKind<I>>;
 
 impl<I: SemanticIds> SemanticValue<I> for SemanticPreservation<I> {
     const RECURSIVE: bool = true;
@@ -38,7 +32,7 @@ impl<I: SemanticIds> SemanticValue<I> for SemanticPreservation<I> {
     /// Accepts only the canonical form: ordered selectors and no child equal to its default.
     fn decode<D: SemanticDecoder<I> + ?Sized>(decoder: &mut D) -> Result<Self, D::Error> {
         let preserved = decoder.value()?;
-        let children = decoder.sequence(|decoder| decoder.value::<(SemanticSelector<I>, Self)>())?;
+        let children = decoder.sequence(|decoder| decoder.value::<(crate::ConstantProjectionKind<I>, Self)>())?;
 
         let canonical = children.windows(2).all(|pair| pair[0].0 < pair[1].0)
             && children.iter().all(|(_, child)| child.preserved != preserved || !child.children.is_empty());

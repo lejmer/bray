@@ -142,8 +142,6 @@ enum ProjectionJson {
     Field(String),
     TupleElement(u32),
     ArrayElement(u32),
-    Index(Box<ConditionJson>),
-    Slice { lower: Option<Box<ConditionJson>>, upper: Option<Box<ConditionJson>> },
     NullableValue,
 }
 
@@ -153,10 +151,6 @@ impl ProjectionJson {
             Projection::Field(value) => Self::Field(value.to_owned()),
             Projection::TupleElement(value) => Self::TupleElement(*value),
             Projection::ArrayElement(value) => Self::ArrayElement(*value),
-            Projection::Index(value) => Self::Index(ConditionJson::boxed(value)),
-            Projection::Slice { lower, upper } => Self::Slice {
-                lower: lower.as_deref().map(ConditionJson::boxed), upper: upper.as_deref().map(ConditionJson::boxed),
-            },
             Projection::NullableValue => Self::NullableValue,
         }
     }

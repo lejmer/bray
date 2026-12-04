@@ -138,7 +138,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 InvocationOutputs::Call { .. } => self.invocation_logical_path(occurrence, subject),
                 InvocationOutputs::Frame { result, .. } => {
                     let result = (*result)?;
-                    let projections = storage_projections(self.request.semantic_values(), self.dependencies, subject.projections())?;
+                    let projections = storage_projections(self.request.semantic_values(), subject.projections())?;
 
                     Some(Place { root: result.root, projections: result.projections.iter().chain(&projections).copied().collect() })
                 }
@@ -321,7 +321,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             let allocation = self.output_logical_path(occurrence, invocation, allocation, path)?;
 
             let projections = storage_projections(
-                self.request.semantic_values(), self.dependencies, relation.target_projections(),
+                self.request.semantic_values(), relation.target_projections(),
             ).expect("prepared allocation projections remain available");
 
             Some((allocation, projections))

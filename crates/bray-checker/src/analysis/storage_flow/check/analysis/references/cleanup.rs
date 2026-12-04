@@ -80,7 +80,7 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                     continue;
                 };
 
-                let Some(projections) = crate::storage::resolve_storage_projections(request, subject.projections())? else {
+                let Some(projections) = crate::storage::storage_projections(request.semantic_values(), subject.projections()) else {
                     continue;
                 };
 

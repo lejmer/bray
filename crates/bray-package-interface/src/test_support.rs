@@ -289,6 +289,7 @@ pub(crate) fn identity_surface(
                 SymbolKind::Module,
                 SymbolKind::Function
                 | SymbolKind::Struct
+                | SymbolKind::Union
                 | SymbolKind::Trait
                 | SymbolKind::InherentImplementation
                 | SymbolKind::NamedTraitImplementation
@@ -296,6 +297,8 @@ pub(crate) fn identity_surface(
                 | SymbolKind::Predicate,
             ) => SymbolRelationshipKind::ModuleMember,
             (SymbolKind::Struct, SymbolKind::StructField) => SymbolRelationshipKind::StructField,
+            (SymbolKind::Union, SymbolKind::UnionVariant) => SymbolRelationshipKind::UnionVariant,
+            (SymbolKind::UnionVariant, SymbolKind::UnionPayloadField) => SymbolRelationshipKind::UnionPayloadField,
             (SymbolKind::Struct | SymbolKind::Union, member)
                 if SymbolRelationshipKind::TypeMember.supports(owner.kind(), member) =>
             {

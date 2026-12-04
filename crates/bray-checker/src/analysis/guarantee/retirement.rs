@@ -942,7 +942,7 @@ mod tests {
     use crate::ExecutionCondition;
     use crate::{ExecutionPlace, ValueName};
     use bray_bound_tree::StorageProjection;
-    use bray_symbols::{ConstantProjectionKind, SymbolOrdinal};
+    use bray_symbols::SymbolOrdinal;
 
     #[test]
     fn ending_a_storage_lifetime_keeps_only_live_consequences_of_its_availability() {
@@ -1083,8 +1083,8 @@ mod tests {
             }), ..Default::default()
         })));
 
-        let field = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
-        let sibling = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1));
+        let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
+        let sibling = StorageProjection::TupleElement(SymbolOrdinal::new(1));
 
         let root = ExecutionCondition::post_state(bray_bound_tree::StorageMutation::Operation(expressions[0].into()),
             ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place))));
@@ -1093,7 +1093,7 @@ mod tests {
 
         let claim = |projection| ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(
             ExecutionCondition::predicate(symbol.into(), crate::test_support::empty_substitution(symbol.into()),
-                vec![root.clone().component(projection).borrowed()]))));
+                vec![root.clone().project(projection).borrowed()]))));
 
         let field_claim = claim(field);
         let sibling_claim = claim(sibling);
@@ -1218,7 +1218,7 @@ mod tests {
 
         for (returned, preserved) in [
             (old.clone(), true),
-            (old.with_storage_component(&[field], ExecutionCondition::scalar_observation(
+            (old.with_component(&[field], ExecutionCondition::scalar_observation(
                 ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2))),
                 old.clone().project(field),
             )), true),
@@ -1344,9 +1344,9 @@ mod tests {
     #[test]
     fn retained_aggregate_identity_does_not_retain_its_replaced_child() {
         let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
-        let field = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
-        let left = root.clone().component(field);
-        let right = root.clone().component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1)));
+        let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
+        let left = root.clone().project(field);
+        let right = root.clone().project(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
         let replacement = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
         let mut state = ExecutionState::default();
 
@@ -1376,8 +1376,8 @@ mod tests {
     #[test]
     fn retained_owner_and_retained_projected_contents_are_distinct() {
         let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
-        let field = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
-        let child = root.clone().component(field);
+        let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
+        let child = root.clone().project(field);
         let before = ExecutionCondition::owned_value(child.clone(), ExecutionCondition::boolean(true));
         let after = ExecutionCondition::owned_value(child, ExecutionCondition::boolean(false));
 

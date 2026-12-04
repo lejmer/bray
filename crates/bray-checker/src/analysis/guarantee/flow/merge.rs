@@ -290,7 +290,7 @@ fn join_observations<'a>(
         joins |= left_value.as_ref() != Some(&joined) || right_value.as_ref() != Some(&joined);
 
         // A place sorts after its ancestors. Complete those snapshots before renaming predicates.
-        super::super::state::update_parent_observations(&mut joined_values, place, &joined, None);
+        super::super::state::update_parent_observations(&mut joined_values, place, &joined);
         joined_values.insert(place.clone(), joined);
     }
 
@@ -635,7 +635,7 @@ fn join_current_value<'contents>(
             && published.contains(place)
         {
             return place.projections[published.projections.len()..].iter().copied()
-                .fold(root.clone(), ExecutionCondition::component);
+                .fold(root.clone(), ExecutionCondition::project);
         }
 
         if let Some((_, owner)) = super::joins::common_current_owner(left.1, right.1) {
@@ -652,8 +652,12 @@ fn join_current_value<'contents>(
     } else if *right.2 == ValueAvailability::Absent || left.1 == right.1 {
         left.1.clone()
     } else {
-        common_components(left.1, right.1, result(), (&left.0.proofs.ordinary_proof(&left.0.assumptions), &right.0.proofs.ordinary_proof(&right.0.assumptions)), facts,
-            &mut { ExecutionCondition::WORK_LIMIT })
+        match (inactive_place(left.0, place), inactive_place(right.0, place)) {
+            (true, false) => right.1.clone(),
+            (false, true) => left.1.clone(),
+            _ => common_components(left.1, right.1, result(), (&left.0.proofs.ordinary_proof(&left.0.assumptions), &right.0.proofs.ordinary_proof(&right.0.assumptions)), facts,
+                &mut { ExecutionCondition::WORK_LIMIT }),
+        }
     };
 
     let availability = if left.2 == right.2 {
@@ -681,6 +685,16 @@ fn join_current_value<'contents>(
     };
 
     CurrentValue { value, availability }
+}
+
+/// Whether an owner of this place holds another variant, so the place contributes no value.
+fn inactive_place(state: &ExecutionState, place: &crate::ExecutionPlace) -> bool {
+    place.projections.iter().enumerate().any(|(length, projection)| {
+        let owner = crate::ExecutionPlace { projections: place.projections[..length].into(), ..place.clone() };
+
+        owner.value_in(&state.current).is_some_and(|owner| crate::execution_guarantees::inactive_component(
+            &owner, *projection, &state.proofs.ordinary_proof(&state.assumptions)))
+    })
 }
 
 /// Only independently live objects can prevent rebasing a moved result. Retired
@@ -1248,8 +1262,8 @@ mod tests {
         let predecessor = |first: &ExecutionCondition, second: &ExecutionCondition, holds| {
             let mut state = ExecutionState::default();
 
-            state.assign(place(0), first.clone(), None);
-            state.assign(place(1), second.clone(), None);
+            state.assign(place(0), first.clone());
+            state.assign(place(1), second.clone());
             first.clone().assume(holds, &mut state.assumptions);
             second.clone().assume(false, &mut state.assumptions);
 
@@ -1296,7 +1310,7 @@ mod tests {
             let mut state = ExecutionState::default();
 
             for (place, owner) in [(&first, 4), (&second, 5)] {
-                state.assign(place.clone(), ExecutionCondition::scalar_observation(input(owner), input(contents)), None);
+                state.assign(place.clone(), ExecutionCondition::scalar_observation(input(owner), input(contents)));
             }
 
             let value = state.current.live_value(&first).expect("the first copy is initialized");
@@ -1337,7 +1351,7 @@ mod tests {
             let mut state = ExecutionState::default();
 
             for ((place, owner), contents) in [(&retired, 3), (&copy, 4), (&other, 5)].into_iter().zip(contents) {
-                state.assign(place.clone(), ExecutionCondition::scalar_observation(input(owner), contents.clone()), None);
+                state.assign(place.clone(), ExecutionCondition::scalar_observation(input(owner), contents.clone()));
             }
 
             state
@@ -1390,7 +1404,7 @@ mod tests {
                 availability: super::ValueAvailability::Absent,
             };
 
-            state.current.replace(place(0), retired, None);
+            state.current.replace(place(0), retired);
 
             for (value, holds) in facts {
                 equals(*value).assume(*holds, &mut state.assumptions);
@@ -1424,7 +1438,7 @@ mod tests {
             let value = ExecutionCondition::opaque_scalar(identity);
 
             state.owned_results.insert(value.clone(), Default::default());
-            state.assign(place.clone(), value, None);
+            state.assign(place.clone(), value);
 
             state
         };
@@ -1475,7 +1489,7 @@ mod tests {
             let mut right = ExecutionState::default();
 
             for ((state, has_witness), owner) in [(&mut left, true), (&mut right, holds_on_backedge)].into_iter().zip(&owners) {
-                state.assign(place.clone(), owner.clone(), None);
+                state.assign(place.clone(), owner.clone());
 
                 if has_witness {
                     let condition = claim(owner);
@@ -1514,12 +1528,12 @@ mod tests {
                 state.owned_results.insert(value.clone(), layout.clone());
             }
 
-            left.current.set_slot(place.clone(), CurrentValue {
+            left.current.write(place.clone(), CurrentValue {
                 value: ExecutionCondition::unknown(),
                 availability: ValueAvailability::Absent,
             });
 
-            right.current.set_slot(place.clone(), CurrentValue { value: value.clone(), availability });
+            right.current.write(place.clone(), CurrentValue { value: value.clone(), availability });
 
             let mut joined = Some(left);
 
@@ -1564,7 +1578,7 @@ mod tests {
             let mut right = ExecutionState::default();
 
             for (state, value, established) in [(&mut left, &loan, true), (&mut right, &refreshed, valid)] {
-                state.assign(place.clone(), value.clone(), None);
+                state.assign(place.clone(), value.clone());
 
                 if established {
                     let guarantee = held(value.clone());
@@ -1629,7 +1643,7 @@ mod tests {
                 let mut right = ExecutionState::default();
 
                 for (state, value, established) in [(&mut left, first, true), (&mut right, second, valid)] {
-                    state.assign(place.clone(), value.clone(), None);
+                    state.assign(place.clone(), value.clone());
 
                     if established {
                         let guarantee = held(value.clone());
@@ -1659,7 +1673,7 @@ mod tests {
             let mut right = ExecutionState::default();
 
             for (state, value) in [(&mut left, first), (&mut right, second)] {
-                state.assign(place.clone(), value.clone(), None);
+                state.assign(place.clone(), value.clone());
 
                 let guarantee = held(value.clone());
 
@@ -1673,7 +1687,7 @@ mod tests {
                 let mut candidate = left.clone();
                 let mut incoming = ExecutionState::default();
 
-                incoming.assign(place.clone(), third.clone(), None);
+                incoming.assign(place.clone(), third.clone());
 
                 if valid {
                     let guarantee = held(third.clone());
@@ -1775,7 +1789,7 @@ mod tests {
         let marker = source.clone().project(field).project(field).project(field);
 
         let data = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(9)))
-            .with_component(&[bray_symbols::ConstantProjectionKind::TupleElement(bray_symbols::SymbolOrdinal::new(0)); 3], marker.clone(), None);
+            .with_component(&[bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0)); 3], marker.clone());
 
         let joined = ExecutionCondition::owned_value(source.clone(), data);
         let mut values = BTreeMap::new();

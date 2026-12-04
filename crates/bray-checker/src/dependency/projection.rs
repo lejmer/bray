@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind,
     BoundUnit, CheckedPatterns, CheckedSemanticSelections, ConstructionInputId,
-    SelectedConstructionInput, SelectedOperation, SemanticSelection,
+    ConstructionTarget, SelectedConstructionInput, SelectedOperation, SemanticSelection,
 };
 use bray_symbols::{AnyLocalSymbolId, DependencyProjection, LocalBindingSymbolId, SymbolOrdinal};
 
@@ -109,14 +109,14 @@ impl ValueInputs {
                         ..
                     } = input
                     {
-                        let projection = match input {
-                            ConstructionInputId::StructField(field) => {
+                        let projection = match (construction.target(), input) {
+                            (_, ConstructionInputId::StructField(field)) => {
                                 DependencyProjection::ProductField(*field)
                             }
-                            ConstructionInputId::UnionPayloadField(field) => {
-                                DependencyProjection::UnionPayloadField(*field)
+                            (ConstructionTarget::UnionVariant(variant), ConstructionInputId::UnionPayloadField(field)) => {
+                                DependencyProjection::UnionPayloadField { variant, field: *field }
                             }
-                            ConstructionInputId::CallableParameter(_) => continue,
+                            _ => continue,
                         };
 
                         let suffix = match conversion.target() {
@@ -385,8 +385,8 @@ pub(super) fn pattern_projection(
     match projection {
         PatternProjection::ProductField(field) => Some(DependencyProjection::ProductField(field)),
         PatternProjection::TupleElement(index) => Some(DependencyProjection::TupleElement(index)),
-        PatternProjection::ActiveUnionPayloadField { field, .. } => {
-            Some(DependencyProjection::UnionPayloadField(field))
+        PatternProjection::ActiveUnionPayloadField { variant, field } => {
+            Some(DependencyProjection::UnionPayloadField { variant, field })
         }
         PatternProjection::NullableValue => Some(DependencyProjection::NullableValue),
         PatternProjection::OwnedTarget => Some(DependencyProjection::OwnedTarget),
@@ -404,231 +404,4 @@ pub(super) fn binding_projection(
     } else {
         binding.projection()
     }
-}
-
-/// Resolve source and imported declaration relationships once, before fixed-point flow.
-pub(super) fn prepare_variants<C: crate::CheckerRequestContext + ?Sized>(
-    request: crate::CheckerUnitView<'_, C>,
-    contracts: &bray_bound_tree::CheckedDependencyContracts,
-    storage: &bray_bound_tree::StoragePlan,
-    values: &ValueInputs,
-    selections: &CheckedSemanticSelections,
-) -> crate::CheckerQueryResult<
-    BTreeMap<bray_symbols::UnionPayloadFieldSymbolId, bray_symbols::UnionVariantSymbolId>,
-    C::UpstreamError,
-> {
-    let mut fields = BTreeSet::new();
-
-    let mut retain = |projections: &[DependencyProjection]| {
-        fields.extend(
-            projections
-                .iter()
-                .filter_map(|projection| match projection {
-                    DependencyProjection::UnionPayloadField(field) => Some(*field),
-                    _ => None,
-                }),
-        );
-    };
-
-    for call in contracts.calls().values() {
-        for (destination, value) in call.captured_values().iter().flat_map(|outcome| outcome.bindings.iter()) {
-            retain(destination.projections());
-            retain(&value.projections().copied().collect::<Vec<_>>());
-        }
-
-        for (subject, _, _) in call.storage().subjects() {
-            retain(subject.projections());
-        }
-
-        for reference in call.references() {
-            let relation = reference.relation();
-
-            if let Some(entry) = relation.source_subject() {
-                retain(entry.projections());
-            }
-
-            retain(relation.exit().projections());
-            retain(relation.target_projections());
-        }
-
-        for carrier in call.captured_values().iter().flat_map(|row| row.carriers.iter()) {
-            retain(carrier.path());
-        }
-
-        for effect in call
-            .effects()
-            .iter()
-            .chain(call.deferred_effects().into_iter().flatten())
-            .chain(call.deferred_capture_cleanup().into_iter().flatten())
-            .chain(call.deferred_result_cleanup().into_iter().flatten())
-            .chain(call.cell_changes())
-        {
-            for subject in effect.subjects() {
-                retain(subject.projections());
-            }
-
-            for projections in effect.projection_paths() {
-                retain(projections);
-            }
-        }
-    }
-
-    for (_, relations) in contracts.condition_references().values() {
-        for relation in relations.iter() {
-            if let Some(entry) = relation.source_subject() {
-                retain(entry.projections());
-            }
-
-            retain(relation.exit().projections());
-            retain(relation.target_projections());
-        }
-    }
-
-    let frame_bodies = contracts.frame_callees().values().map(|callee| callee.summary.as_ref());
-
-    for contract in contracts.lifecycle_dependencies().values().chain(frame_bodies) {
-        for carrier in contract.captured_values().iter().flat_map(|row| row.carriers.iter()) { retain(carrier.path()); }
-
-        for (destination, value) in contract.captured_values().iter().flat_map(|outcome| outcome.bindings.iter()) {
-            retain(destination.projections());
-            retain(&value.projections().copied().collect::<Vec<_>>());
-        }
-
-        for subject in contract.reference_subjects() {
-            retain(subject.projections());
-        }
-
-        for relation in contract.captured_values().iter().flat_map(|row| row.references.iter()) {
-            retain(relation.target_projections());
-        }
-
-        for effect in contract.effects().iter().chain(contract.cell_changes()) {
-            for subject in effect.subjects() {
-                retain(subject.projections());
-            }
-
-            for projections in effect.projection_paths() {
-                retain(projections);
-            }
-        }
-    }
-
-    for carrier in contracts
-        .static_carriers()
-        .values()
-        .flat_map(|carriers| carriers.iter())
-    {
-        retain(carrier.path());
-    }
-
-    for projections in values.projections.values() {
-        for projection in projections.keys() {
-            retain(std::slice::from_ref(projection));
-        }
-    }
-
-    for inputs in values.projected.values().chain(values.borrowed.values()) {
-        for (_, projections) in inputs {
-            retain(projections);
-        }
-    }
-
-    for (_, projection, _) in values.error_exits.values() {
-        retain(std::slice::from_ref(projection));
-    }
-
-    for call in contracts.calls().values() {
-        for transfer in call.captured_values().iter().flat_map(|row| row.ownership.transfers()) {
-            let condition = crate::execution_condition_from_type_term(
-                request.semantic_values(),
-                transfer.input(),
-                call.input_count(),
-            )
-            .expect("checked ownership source decodes in the same semantic store");
-
-            let crate::ExecutionConditionKind::Input(input) = condition.kind() else {
-                unreachable!("checked ownership source contains only input projections");
-            };
-
-            fields.extend(
-                input
-                    .projections
-                    .iter()
-                    .chain(transfer.output())
-                    .filter_map(|projection| match projection {
-                        bray_symbols::ConstantProjectionKind::UnionPayloadField(field) => {
-                            Some(*field)
-                        }
-                        _ => None,
-                    }),
-            );
-
-            let mut masks = vec![transfer.preservation()];
-
-            while let Some(mask) = masks.pop() {
-                fields.extend(mask.children().keys().filter_map(|projection| match projection {
-                    bray_symbols::ConstantProjectionKind::UnionPayloadField(field) => Some(*field),
-                    _ => None,
-                }));
-
-                masks.extend(mask.children().values());
-            }
-        }
-    }
-
-    let mut variants = BTreeMap::new();
-
-    for entry in selections.entries() {
-        if let SemanticSelection::Operation(SelectedOperation::Construction(construction)) =
-            entry.selection()
-            && let bray_bound_tree::ConstructionTarget::UnionVariant(variant) =
-                construction.target()
-        {
-            for input in construction.inputs() {
-                let (SelectedConstructionInput::Explicit { input, .. }
-                | SelectedConstructionInput::Default { input, .. }) = input;
-
-                if let ConstructionInputId::UnionPayloadField(field) = input {
-                    variants.insert(*field, variant);
-                }
-            }
-        }
-
-        if let SemanticSelection::Propagation(selection) = entry.selection() {
-            if let Some((variant, field)) = selection.success() {
-                variants.insert(field, variant);
-            }
-
-            if let bray_bound_tree::SelectedPropagation::Result {
-                error: (variant, field),
-                ..
-            } = selection
-            {
-                variants.insert(*field, *variant);
-            }
-        }
-    }
-
-    for (access, _) in storage.access_entries() {
-        for projection in storage.resolved_projections(access).into_iter().flatten() {
-            if let bray_bound_tree::StorageProjection::ActiveUnionPayloadField { variant, field } =
-                projection
-            {
-                variants.insert(*field, *variant);
-            }
-        }
-    }
-
-    for field in fields {
-        if let std::collections::btree_map::Entry::Vacant(entry) = variants.entry(field) {
-            entry.insert(
-                request
-                    .union_payload_field(field)?
-                    .expect("checked dependency field retains its declaration")
-                    .variant(),
-            );
-        }
-    }
-
-    Ok(variants)
 }

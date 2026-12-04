@@ -646,7 +646,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         for (index, projection) in projections.iter().enumerate() {
             // A part that the value cannot select, such as any element of an array of generic
             // length, stays with the input that supplied the value. Otherwise its type is checked.
-            let Some(component) = crate::storage::dependency_value_projection(values, *projection) else {
+            let Some(component) = crate::storage::storage_projection(values, *projection)
+                .filter(|component| component.names_component())
+            else {
                 return Ok(match value.as_ref().and_then(|value| self.input_subject(value)) {
                     Some(subject) => vec![DependencyRequirement::SynchronousInputCleanup {
                         subject: bray_symbols::DependencySubject::new(
@@ -660,16 +662,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             };
 
             // A value that holds another variant has no such payload to end.
-            if let bray_symbols::DependencyProjection::UnionPayloadField(field) = *projection
+            if let bray_symbols::DependencyProjection::UnionPayloadField { variant, .. } = *projection
                 && let Some(active) = value.as_ref().and_then(crate::ExecutionCondition::known_variant)
-                && active != self.request.union_payload_field(field)?
-                    .expect("checked field projection retains its declaration")
-                    .variant()
+                && active != variant
             {
                 return Ok(Vec::new());
             }
 
-            value = value.map(|value| value.component(component));
+            value = value.map(|value| value.project(component));
         }
 
         let future = crate::representation::type_representation(self.request, ty)
@@ -719,7 +719,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let root = crate::dependency::parameter_root(self.request, place.reference()?)?;
 
         let projections = place.projections.iter().chain(components.iter().rev())
-            .map(|projection| crate::storage::value_dependency_projection(self.request, *projection))
+            .map(|projection| crate::storage::dependency_projection(self.request, *projection))
             .collect::<Option<Vec<_>>>()?;
 
         Some(bray_symbols::DependencySubject::new(root, projections))

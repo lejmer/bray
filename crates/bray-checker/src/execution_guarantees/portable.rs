@@ -1,6 +1,6 @@
 use bray_bound_tree::BoundReferenceTarget;
 use bray_symbols::{
-    ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId,
+    ConstantProjection, ConstantTermData, ConstantTermId,
     ConstantValueData, ConstantValueKind, SemanticValueStore, SemanticValueStoreError,
     SymbolOrdinal, TypeId,
 };
@@ -205,9 +205,11 @@ fn encode(
                 return Ok(None);
             };
 
+            let Some(field) = crate::storage::constant_projection(*field) else { return Ok(None); };
+
             return values
                 .intern_constant_term(ConstantTermData::Projection(ConstantProjection::new(
-                    value, *field,
+                    value, field,
                 )))
                 .map(Some);
         }
@@ -257,28 +259,11 @@ fn encode_input(
     };
 
     for field in &*name.projections {
-        let kind = match *field {
-            ConstantProjectionKind::ProductField(field) => {
-                ConstantProjectionKind::ProductField(field)
-            }
-            ConstantProjectionKind::UnionPayloadField(field) => {
-                ConstantProjectionKind::UnionPayloadField(field)
-            }
-            ConstantProjectionKind::NullableValue => ConstantProjectionKind::NullableValue,
-            ConstantProjectionKind::TupleElement(index) => {
-                ConstantProjectionKind::TupleElement(index)
-            }
-            ConstantProjectionKind::ArrayElementOrdinal(index) => {
-                ConstantProjectionKind::ArrayElementOrdinal(index)
-            }
-            _ => return Ok(None),
-        };
+        let Some(field) = crate::storage::constant_projection(*field) else { return Ok(None); };
 
-        let projected = values.intern_constant_term(ConstantTermData::Projection(
-            ConstantProjection::new(term, kind),
+        term = values.intern_constant_term(ConstantTermData::Projection(
+            ConstantProjection::new(term, field),
         ))?;
-
-        term = projected;
     }
 
     Ok(Some(term))
@@ -449,7 +434,10 @@ pub(crate) fn decode(
                 .collect::<Result<Vec<_>, _>>()?,
         ),
         ConstantTermData::Projection(projection) => {
-            decode(values, projection.subject(), inputs, budget)?.component(projection.kind())
+            let subject = decode(values, projection.subject(), inputs, budget)?;
+
+            crate::storage::constant_storage_projection(projection.kind())
+                .map_or_else(ExecutionCondition::unknown, |projection| subject.project(projection))
         }
         _ => ExecutionCondition::unknown(),
     })

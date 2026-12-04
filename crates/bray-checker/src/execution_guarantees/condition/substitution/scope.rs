@@ -188,7 +188,8 @@ mod tests {
     use std::sync::Arc;
 
     use bray_bound_tree::BoundOperator::{LogicalAnd, LogicalOr};
-    use bray_symbols::{ConstantProjectionKind, SymbolOrdinal};
+    use bray_bound_tree::StorageProjection;
+    use bray_symbols::SymbolOrdinal;
 
     use super::ExecutionSubstitution;
     use crate::{ExecutionCondition, ValueName};
@@ -203,8 +204,8 @@ mod tests {
         let payload = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
             ValueName::argument(SymbolOrdinal::new(1))));
 
-        let nullable = result.clone().component(ConstantProjectionKind::NullableValue);
-        let selected = nullable.clone().component(ConstantProjectionKind::NullableValue);
+        let nullable = result.clone().project(StorageProjection::NullableValue);
+        let selected = nullable.clone().project(StorageProjection::NullableValue);
 
         let source = ExecutionCondition::constructed(owner, [
             (bray_bound_tree::StorageProjection::NullableValue, payload.clone()),

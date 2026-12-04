@@ -154,11 +154,16 @@ where
             incoming.failure_entry = None;
         }
 
+        // Patterns read their subject before the edge drops values that its successor does not use.
+        let patterns = edge.refinement()
+            .filter(|_| edge.kind() != AnalysisEdgeKind::Recovery)
+            .into_iter()
+            .flat_map(|refinement| self.refinements.edge_facts(refinement));
+
         if !incoming.reachable
-            || !incoming
-                .execution
-                .as_mut()
-                .is_some_and(|state| self.execution.refine_edge(state, edge))
+            || !incoming.execution.as_mut().is_some_and(|state| {
+                self.execution.assume_patterns(state, patterns) && self.execution.refine_edge(state, edge)
+            })
         {
             return None;
         }
@@ -171,14 +176,6 @@ where
 
             self.refinements
                 .insert_refinement(&mut incoming.refinements, refinement);
-
-            if let Some(execution) = incoming.execution.as_mut()
-                && !self
-                    .execution
-                    .assume_patterns(execution, self.refinements.edge_facts(refinement))
-            {
-                return None;
-            }
         }
 
         use crate::analysis::model::AnalysisPropagationOutcome;

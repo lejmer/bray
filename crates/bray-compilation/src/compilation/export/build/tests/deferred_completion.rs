@@ -1842,7 +1842,7 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
         let mut carried = std::collections::BTreeSet::new();
 
         for payload in summary.captured_values().iter().flat_map(|row| &*row.report_payloads) {
-            let [bray_symbols::DependencyProjection::Element(term), bray_symbols::DependencyProjection::UnionPayloadField(_)] =
+            let [bray_symbols::DependencyProjection::Element(term), bray_symbols::DependencyProjection::UnionPayloadField { .. }] =
                 payload.destination.projections() else { panic!("report retains its precise array component: {payload:?}"); };
 
             let index = values.constant_term_integer(*term).and_then(|value| value.to_u64())

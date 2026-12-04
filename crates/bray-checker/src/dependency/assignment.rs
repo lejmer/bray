@@ -2,9 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind,
-    BoundUnit, CheckedSemanticSelections, SelectedOperation, SemanticSelection,
+    BoundUnit, CheckedSemanticSelections, SelectedOperation, SemanticSelection, StorageProjection,
 };
-use bray_symbols::{AnyLocalSymbolId, AnySymbolId, DependencyProjection, SymbolOrdinal};
+use bray_symbols::{AnyLocalSymbolId, DependencyProjection, SymbolOrdinal};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(super) struct AssignmentInputs {
@@ -261,10 +261,10 @@ pub(super) fn member_projection(
     if let Some(SemanticSelection::Operation(SelectedOperation::Member(member))) =
         selections.expression(expression)
     {
-        return match member.member() {
-            AnySymbolId::StructField(field) => Some(DependencyProjection::ProductField(field)),
-            AnySymbolId::UnionPayloadField(field) => {
-                Some(DependencyProjection::UnionPayloadField(field))
+        return match member.projection()? {
+            StorageProjection::ProductField(field) => Some(DependencyProjection::ProductField(field)),
+            StorageProjection::ActiveUnionPayloadField { variant, field } => {
+                Some(DependencyProjection::UnionPayloadField { variant, field })
             }
             _ => None,
         };

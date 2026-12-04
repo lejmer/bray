@@ -70,7 +70,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                             })
                             .map(|reference| {
                                 super::carriers::result_projection(
-                                    self.request.semantic_values(), self.dependencies,
+                                    self.request.semantic_values(),
                                     reference.relation().exit().projections(),
                                 )
                             })
@@ -102,7 +102,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                                 && subject
                                     == super::carriers::result_projection(
                                         self.request.semantic_values(),
-                                        self.dependencies,
                                         reference.relation().exit().projections(),
                                     )
                         })
@@ -179,7 +178,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             for reference in references {
                 let address = super::carriers::result_projection(
                     self.request.semantic_values(),
-                    self.dependencies,
                     reference.relation().exit().projections(),
                 );
 
@@ -193,7 +191,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         arguments,
                         &reference_subject(
                             self.request.semantic_values(),
-                            self.dependencies,
                             call,
                             entry,
                         ),
@@ -233,7 +230,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 && subject
                     == &super::carriers::result_projection(
                         self.request.semantic_values(),
-                        self.dependencies,
                         reference.relation().exit().projections(),
                     )
         }) {
@@ -249,7 +245,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let source = reference_subject(
                 self.request.semantic_values(),
-                self.dependencies,
                 call,
                 entry,
             );
@@ -409,7 +404,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             relation.kind() == bray_symbols::DependencyReferenceKind::Address
                 && reference_subject(
                     self.request.semantic_values(),
-                    self.dependencies,
                     call,
                     relation.exit(),
                 ) == *subject
@@ -421,7 +415,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 .or_default()
                 .insert(reference_subject(
                     self.request.semantic_values(),
-                    self.dependencies,
                     call,
                     entry,
                 ));
@@ -447,7 +440,6 @@ pub(super) fn carry_address_guarantee(
 /// Express a checked formal reference path in receiver-first argument order.
 fn reference_subject(
     values: &bray_symbols::SemanticValueStore,
-    dependencies: &bray_bound_tree::CheckedDependencyContracts,
     call: &bray_bound_tree::SelectedCall,
     subject: &bray_symbols::DependencySubject,
 ) -> ExecutionCondition {
@@ -460,7 +452,7 @@ fn reference_subject(
         )))
     };
 
-    super::carriers::result_projection(values, dependencies, subject.projections()).substitute(
+    super::carriers::result_projection(values, subject.projections()).substitute(
         &|_| ExecutionCondition::unknown(),
         &root,
         &mut { ExecutionCondition::WORK_LIMIT },

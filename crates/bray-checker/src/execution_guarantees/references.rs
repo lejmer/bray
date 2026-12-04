@@ -51,7 +51,7 @@ impl ExecutionCondition {
                     pending.extend(origins.into_iter().map(|origin| (origin, projections.clone())));
                 }
                 _ => {
-                    let value = projections.into_iter().rev().fold(subject.clone(), Self::component)
+                    let value = projections.into_iter().rev().fold(subject.clone(), Self::project)
                         .witness_carrier(containing_value);
 
                     carriers.extend(value.inputs().into_iter().cloned());
@@ -98,7 +98,7 @@ impl ExecutionCondition {
                     for _ in 0..=relation.dereferences() { origin = origin.into_referent(); }
                 }
 
-                for projection in crate::storage::storage_projections(values, dependencies, path)? {
+                for projection in crate::storage::storage_projections(values, path)? {
                     if let bray_bound_tree::StorageProjection::ActiveUnionPayloadField { variant, .. } = projection
                         && ordinary.is_some_and(|ordinary| origin.clone().matches_variant(variant)
                             .prove(ordinary, &mut { Self::WORK_LIMIT }) == Some(false)) {

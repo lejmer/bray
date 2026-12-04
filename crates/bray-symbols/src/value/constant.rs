@@ -417,20 +417,15 @@ pub enum ConstantBinaryOperation {
 }
 
 /// The exact projection applied to an open constant subject.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-#[semantic(instance(Term = I::ConstantTerm, ProductField = I::Symbol<crate::StructFieldSymbolId>, UnionField = I::Symbol<crate::UnionPayloadFieldSymbolId>))]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 #[semantic(family = Constant)]
-pub enum ConstantProjectionKind<
-    Term = ConstantTermId,
-    ProductField = StructFieldSymbolId,
-    UnionField = UnionPayloadFieldSymbolId,
-> {
+pub enum ConstantProjectionKind<I: SemanticIds = SymbolIds> {
     /// A tuple element by stable ordinal.
     #[semantic(tag = 1)]
     TupleElement(SymbolOrdinal),
     /// An array element selected by a checked constant term.
     #[semantic(tag = 2)]
-    ArrayElement(Term),
+    ArrayElement(I::ConstantTerm),
     /// An array element by its statically checked storage ordinal.
     #[semantic(tag = 3)]
     ArrayElementOrdinal(SymbolOrdinal),
@@ -438,31 +433,38 @@ pub enum ConstantProjectionKind<
     #[semantic(tag = 4)]
     ArraySlice {
         /// Inclusive start. Absence means zero.
-        lower: Option<Term>,
+        lower: Option<I::ConstantTerm>,
         /// Exclusive end. Absence means the subject length.
-        upper: Option<Term>,
+        upper: Option<I::ConstantTerm>,
     },
     /// A named product field.
     #[semantic(tag = 5)]
-    ProductField(ProductField),
-    /// A named union payload field.
+    ProductField(I::Symbol<StructFieldSymbolId>),
+    /// A named payload field of one union variant.
     #[semantic(tag = 6)]
-    UnionPayloadField(UnionField),
+    UnionPayloadField {
+        /// The variant that declares the field.
+        variant: I::Symbol<UnionVariantSymbolId>,
+        /// The selected payload field.
+        field: I::Symbol<UnionPayloadFieldSymbolId>,
+    },
     /// The present value of a nullable subject.
     #[semantic(tag = 7)]
     NullableValue,
 }
 
-impl<Term: Copy, ProductField, UnionField> ConstantProjectionKind<Term, ProductField, UnionField> {
+impl Copy for ConstantProjectionKind {}
+
+impl<I: SemanticIds> ConstantProjectionKind<I> {
     /// Visits checked selector terms in evaluation order. Omitted bounds have no dependency.
-    pub fn term_references(&self) -> impl Iterator<Item = Term> {
+    pub fn term_references(&self) -> impl Iterator<Item = I::ConstantTerm> {
         match self {
             Self::ArrayElement(index) => [Some(*index), None],
             Self::ArraySlice { lower, upper } => [*lower, *upper],
             Self::TupleElement(_)
             | Self::ArrayElementOrdinal(_)
             | Self::ProductField(_)
-            | Self::UnionPayloadField(_)
+            | Self::UnionPayloadField { .. }
             | Self::NullableValue => [None, None],
         }
         .into_iter()
@@ -471,18 +473,20 @@ impl<Term: Copy, ProductField, UnionField> ConstantProjectionKind<Term, ProductF
 }
 
 /// A checked projection from one open constant term.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 #[semantic(family = Constant)]
 pub struct ConstantProjection<I: SemanticIds = SymbolIds> {
     subject: I::ConstantTerm,
-    kind: ConstantProjectionKind<I::ConstantTerm, I::Symbol<StructFieldSymbolId>, I::Symbol<UnionPayloadFieldSymbolId>>,
+    kind: ConstantProjectionKind<I>,
 }
+
+impl Copy for ConstantProjection {}
 
 impl<I: SemanticIds> ConstantProjection<I> {
     /// Creates a checked constant projection.
     pub const fn new(
         subject: I::ConstantTerm,
-        kind: ConstantProjectionKind<I::ConstantTerm, I::Symbol<StructFieldSymbolId>, I::Symbol<UnionPayloadFieldSymbolId>>,
+        kind: ConstantProjectionKind<I>,
     ) -> Self {
         Self { subject, kind }
     }
@@ -493,7 +497,7 @@ impl<I: SemanticIds> ConstantProjection<I> {
     }
 
     /// Returns the exact projection operation.
-    pub fn kind(&self) -> ConstantProjectionKind<I::ConstantTerm, I::Symbol<StructFieldSymbolId>, I::Symbol<UnionPayloadFieldSymbolId>> {
+    pub fn kind(&self) -> ConstantProjectionKind<I> {
         self.kind.clone()
     }
 }

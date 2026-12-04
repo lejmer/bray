@@ -76,10 +76,6 @@ fn format_condition(condition: &DiagnosticCondition) -> String {
                 DiagnosticConditionProjection::Field(field) => format!("{value}.{}", format_code_snippet(field)),
                 DiagnosticConditionProjection::TupleElement(index) => format!("{value}.{index}"),
                 DiagnosticConditionProjection::ArrayElement(index) => format!("{value}[{index}]"),
-                DiagnosticConditionProjection::Index(index) => format!("{value}[{}]", format_condition(index)),
-                DiagnosticConditionProjection::Slice { lower, upper } => format!("{value}[{}..{}]",
-                    lower.as_deref().map(format_condition).unwrap_or_default(),
-                    upper.as_deref().map(format_condition).unwrap_or_default()),
                 DiagnosticConditionProjection::NullableValue => format!("present_value({value})"),
             }
         }

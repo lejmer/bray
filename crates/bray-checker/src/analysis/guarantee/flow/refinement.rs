@@ -132,7 +132,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             }
             AnalysisRefinement::InvocationBoolean(invocation, value) => Some((
                 self.invocation_value(state, invocation)
-                    .component(bray_symbols::ConstantProjectionKind::NullableValue),
+                    .project(bray_bound_tree::StorageProjection::NullableValue),
                 value,
             )),
             AnalysisRefinement::InvocationVariant(invocation, variant) => {

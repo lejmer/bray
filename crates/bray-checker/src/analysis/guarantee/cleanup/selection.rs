@@ -201,7 +201,7 @@ mod tests {
         for condition in [ExecutionCondition::boolean(false), ExecutionCondition::boolean(true), ExecutionCondition::unknown()] {
             let mut state = ExecutionState::default();
 
-            state.assign(place.clone(), value.clone(), None);
+            state.assign(place.clone(), value.clone());
 
             let mut calls = 0;
             let moments = std::cell::RefCell::new(Vec::new());
@@ -253,7 +253,7 @@ mod tests {
             let mut state = ExecutionState::default();
             let mut calls = 0;
 
-            state.assign(place.clone(), ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place))), None);
+            state.assign(place.clone(), ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place))));
             prior.clone().assume(active, &mut state.assumptions);
             ExecutionCondition::value_alias(prior.clone(), current.clone()).assume(true, &mut state.assumptions);
 
@@ -332,7 +332,7 @@ mod tests {
         let unrelated = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(3))));
         let mut state = ExecutionState::default();
 
-        state.assign(place.clone(), owner.clone(), None);
+        state.assign(place.clone(), owner.clone());
         state.carry_guarantee(owner.clone(), claim.clone());
         claim.clone().assume(true, &mut state.trusted_assumptions);
 
@@ -372,7 +372,7 @@ mod tests {
         let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(2))));
         let mut state = ExecutionState::default();
 
-        state.assign(owner, input(0), None);
+        state.assign(owner, input(0));
         state.carry_guarantee(input(0), claim.clone());
 
         select_cleanup(&mut state, selector.clone().into(), &mut None, |chosen, _| {

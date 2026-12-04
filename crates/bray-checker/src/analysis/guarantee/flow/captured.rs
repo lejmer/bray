@@ -233,7 +233,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .map(|carrier| {
                 let path = crate::storage::storage_projections(
                     self.request.semantic_values(),
-                    self.dependencies,
                     carrier.path(),
                 )
                 .expect("checked result carrier retains its selected projections");
@@ -253,7 +252,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 &mut |projection| {
                     crate::storage::storage_projections(
                         self.request.semantic_values(),
-                        self.dependencies,
                         &[*projection],
                     )
                     .and_then(|values| values.into_iter().next())
@@ -297,12 +295,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 )) = invocation
                 {
                     if let Some(private) = self.private_operator_result(expression) {
-                        state.assign(private, value.clone(), None);
+                        state.assign(private, value.clone());
                     } else {
                         self.publish_expression(state, expression, value.clone());
                     }
                 } else if let Some(place) = self.invocation_result_place(invocation) {
-                    state.assign(place, value.clone(), None);
+                    state.assign(place, value.clone());
                 }
             }
             StorageValueDestination::Current { target, ty, .. } => {
@@ -331,7 +329,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             _ => value,
         };
 
-        state.assign(place, value, Some(target.projections()));
+        state.assign(place, value);
     }
 
     pub(in crate::analysis) fn bind_cleanup_receiver_outputs(
@@ -766,7 +764,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     }
                     .captured_value(bounds.clone());
 
-                    value.with_storage_component(
+                    value.with_component(
                         &[bray_bound_tree::StorageProjection::OwnedTarget],
                         ExecutionCondition::storage_value(
                             bray_symbols::CapturedValueOperation::OwningStorage(*pointer),
@@ -1665,7 +1663,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             if descriptor.current_referent() != Some(&reached) {
                 refreshed =
-                    refreshed.with_storage_component(&path, descriptor.with_referent(reached));
+                    refreshed.with_component(&path, descriptor.with_referent(reached));
             }
         }
 

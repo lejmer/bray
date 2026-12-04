@@ -245,13 +245,14 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                         | bray_bound_tree::SelectedConstructionInput::Default { input, ordinal, .. } => (input, *ordinal),
                     };
 
-                    let projection = match field {
-                        bray_bound_tree::ConstructionInputId::StructField(field) => bray_symbols::DependencyProjection::ProductField(*field),
-                        bray_bound_tree::ConstructionInputId::UnionPayloadField(field) => bray_symbols::DependencyProjection::UnionPayloadField(*field),
-                        bray_bound_tree::ConstructionInputId::CallableParameter(_) => continue,
+                    let projection = match (construction.target(), field) {
+                        (_, bray_bound_tree::ConstructionInputId::StructField(field)) => StorageProjection::ProductField(*field),
+                        (bray_bound_tree::ConstructionTarget::UnionVariant(variant), bray_bound_tree::ConstructionInputId::UnionPayloadField(field)) =>
+                            StorageProjection::ActiveUnionPayloadField { variant, field: *field },
+                        _ => continue,
                     };
 
-                    let Some(path) = project(request, Place::root(identity), &[projection])? else { continue; };
+                    let path = Place { root: identity, projections: [projection].into() };
 
                     let (source, source_type) = if selection.stages_inputs() {
                         (bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal: bray_symbols::SymbolOrdinal::new(ordinal) }, input.ty())
@@ -272,7 +273,7 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
             }
 
             for (projection, operand, suffix) in values.constructed_fields(expression) {
-                let Some(path) = project(request, Place::root(identity), &[projection])? else {
+                let Some(path) = project(request.semantic_values(), Place::root(identity), &[projection]) else {
                     continue;
                 };
 
@@ -282,7 +283,7 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                     continue;
                 };
 
-                let Some(path) = project(request, path, suffix)? else {
+                let Some(path) = project(request.semantic_values(), path, suffix) else {
                     continue;
                 };
 
@@ -346,18 +347,16 @@ impl<C: CheckerRequestContext + ?Sized> super::super::core::StorageFlowCollector
     }
 }
 
-pub(super) fn project<C: CheckerRequestContext + ?Sized>(
-    request: crate::CheckerUnitView<'_, C>,
+fn project(
+    values: &bray_symbols::SemanticValueStore,
     mut path: Place,
     projections: &[bray_symbols::DependencyProjection],
-) -> crate::CheckerQueryResult<Option<Place>, C::UpstreamError> {
-    let Some(suffix) = crate::storage::resolve_storage_projections(request, projections)? else {
-        return Ok(None);
-    };
+) -> Option<Place> {
+    let suffix = crate::storage::storage_projections(values, projections)?;
 
     path.projections = path.projections.iter().copied().chain(suffix).collect();
 
-    Ok(Some(path))
+    Some(path)
 }
 
 impl<C: CheckerRequestContext + ?Sized> super::super::core::StorageFlowCollector<'_, C> {

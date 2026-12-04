@@ -31,7 +31,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 let destination = crate::ExecutionPlace::storage_identity(self.storage, identity)
                     .expect("scoped entry selection retains its capability place");
 
-                state.assign(destination, payload, None);
+                state.assign(destination, payload);
             }
             ScopedResultDestination::Region { slot, displaced } => {
                 let region = transfer.invocation.expression().expect("scoped result retains its region expression");
@@ -45,7 +45,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     let temporary = crate::ExecutionPlace::storage_identity(self.storage, displaced)
                         .expect("displaced result retains its cleanup storage");
 
-                    state.assign(temporary, previous, None);
+                    state.assign(temporary, previous);
 
                     // The displaced value keeps the region's identity and its variant facts.
                     // The replacement is a new value, so its variant facts need their own owner.
@@ -146,7 +146,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let place = crate::ExecutionPlace::storage_identity(self.storage, identity)
             .expect("callable result storage has a current value place");
 
-        state.assign(place, value, None);
+        state.assign(place, value);
     }
 
     pub(super) fn produce_region_result(
@@ -161,7 +161,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .expect("result storage has a current value slot");
 
         self.assume_produced_variant(state, expression, &value);
-        state.assign(place, value, None);
+        state.assign(place, value);
     }
 
     pub(in crate::analysis::guarantee) fn assume_produced_variant(
@@ -532,7 +532,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return;
         };
 
-        state.assign(place, value, None);
+        state.assign(place, value);
     }
 
     pub(in crate::analysis) fn started_future(

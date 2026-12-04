@@ -202,7 +202,7 @@ mod tests {
 
         let original = input(0);
 
-        let updated = original.with_storage_component(
+        let updated = original.with_component(
             &[StorageProjection::NullableValue], ExecutionCondition::boolean(true),
         );
 

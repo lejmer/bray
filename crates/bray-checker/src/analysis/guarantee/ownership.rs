@@ -224,7 +224,7 @@ impl ExecutionState {
                             let mut preserved = preservation.preserves_value();
 
                             for (field, value) in fields.iter() {
-                                if crate::ExecutionPlace::projection_kind(*field).is_none() {
+                                if !field.names_component() {
                                     preserved = false;
                                     continue;
                                 }
@@ -244,20 +244,9 @@ impl ExecutionState {
 
                 let inherited = without_empty_guards(inherited, budget);
 
-                DependencyOwnedResult::all(std::iter::once(inherited).chain(fields.iter().filter_map(|(field, value)| {
-                    if !matches!(
-                        field,
-                        StorageProjection::ProductField(_)
-                            | StorageProjection::ActiveUnionPayloadField { .. }
-                            | StorageProjection::TupleElement(_)
-                            | StorageProjection::ElementFromStart(_)
-                            | StorageProjection::NullableValue
-                    ) {
-                        return None;
-                    }
-
-                    Some(self.prefixed_owned_result(value, *field, extraction, budget))
-                })))
+                DependencyOwnedResult::all(std::iter::once(inherited).chain(fields.iter()
+                    .filter(|(field, _)| field.names_component())
+                    .map(|(field, value)| self.prefixed_owned_result(value, *field, extraction, budget))))
             }
             crate::ExecutionConditionKind::Projection(field, parent) => project_owned_result(
                 self.owned_result_bounded(parent, extraction, budget), *field,
@@ -353,7 +342,7 @@ impl ExecutionState {
                 let mut preserved = base.preserves_value();
 
                 for (field, value) in fields.iter() {
-                    if crate::ExecutionPlace::projection_kind(*field).is_none() {
+                    if !field.names_component() {
                         preserved = false;
                         continue;
                     }
@@ -437,21 +426,19 @@ fn applicable_owned_cases(
 
 fn project_owned_result(
     ownership: DependencyOwnedResult<StorageProjection, ExecutionCondition>,
-    field: bray_symbols::ConstantProjectionKind,
+    field: StorageProjection,
 ) -> DependencyOwnedResult<StorageProjection, ExecutionCondition> {
     ownership
         .try_map(
             &mut |transfer| {
                 let Some((first, rest)) = transfer.output().split_first() else {
-                    let preservation = transfer.preservation().children().iter()
-                        .find(|(projection, _)| crate::ExecutionPlace::projection_kind(**projection) == Some(field))
-                        .map(|(_, preservation)| preservation.clone())
+                    let preservation = transfer.preservation().children().get(&field).cloned()
                         .unwrap_or_else(|| DependencyValuePreservation::new(
                             transfer.preservation().preserves_value(), Default::default()));
 
                     return Ok::<_, std::convert::Infallible>(
                         DependencyOwnedResult::Transfer(DependencyOwnedTransfer::new(
-                            transfer.input().component(field),
+                            transfer.input().project(field),
                             [],
                         ).with_preservation(preservation)
                             .with_condition(transfer.condition())),
@@ -459,7 +446,7 @@ fn project_owned_result(
                 };
 
                 Ok(
-                    if crate::ExecutionPlace::projection_kind(*first) == Some(field) {
+                    if *first == field {
                         DependencyOwnedResult::Transfer(
                             DependencyOwnedTransfer::new(
                                 transfer.input(),
@@ -651,7 +638,7 @@ mod tests {
     fn canonical_input_projections_reuse_only_the_recorded_owner_layout() {
         let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
         let field = StorageProjection::NullableValue;
-        let projection = bray_symbols::ConstantProjectionKind::NullableValue;
+        let projection = bray_bound_tree::StorageProjection::NullableValue;
         let selected = root.clone().project(field);
         let explicit = ExecutionCondition::new(crate::ExecutionConditionKind::Projection(projection, std::sync::Arc::new(root.clone())));
         let mut state = ExecutionState::default();
@@ -691,7 +678,7 @@ mod tests {
 
         let state = ExecutionState::default();
         let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
-        let current = original.clone().with_storage_component(&[field], ExecutionCondition::unknown());
+        let current = original.clone().with_component(&[field], ExecutionCondition::unknown());
 
         assert!(state.owned_result(&original).is_empty(), "borrowing a formal never grants ownership");
         assert!(state.extracted_result(&original.clone().borrowed()).is_empty(), "returning a loan cannot extract its referent");
@@ -767,7 +754,7 @@ mod tests {
         let mut current = original.clone();
 
         for field in [first, second].into_iter().cycle().take(16) {
-            current = current.with_storage_component(&[field], ExecutionCondition::unknown());
+            current = current.with_component(&[field], ExecutionCondition::unknown());
 
             let captured = state.owned_result(&current);
 
@@ -814,7 +801,7 @@ mod tests {
         assert_eq!(state.owned_result(&captures[1]), original_layout,
             "formal lineage follows the same logical value through distinct physical captures");
 
-        let changed = original.with_storage_component(&[field], ExecutionCondition::unknown());
+        let changed = original.with_component(&[field], ExecutionCondition::unknown());
         let changed_layout = state.owned_result(&changed);
 
         state.owned_results.insert(changed.clone(), changed_layout.clone());

@@ -22,7 +22,7 @@ mod witness;
 
 pub(crate) use assumptions::ExecutionAssumptions;
 
-pub(crate) use snapshot::common_components;
+pub(crate) use snapshot::{common_components, inactive_component};
 #[cfg(test)]
 pub(crate) use snapshot::owned_snapshot;
 

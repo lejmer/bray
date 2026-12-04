@@ -1002,6 +1002,151 @@ mod tests {
     }
 
     #[test]
+    fn payload_field_access_and_pattern_bindings_share_facts() {
+        for (condition, argument, valid) in [
+            ("shape.radius > 2", "radius", true),
+            ("radius > 2", "shape.radius", true),
+            ("shape.radius > 1", "radius", false),
+            ("other > 2", "shape.radius", false),
+        ] {
+            let source = format!(
+                r"
+                module app;
+
+                union Shape
+                {{
+                    Circle(radius: u32);
+                    Empty;
+                }}
+
+                func need(pos value: u32)
+                    requires(value > 2)
+                    executes(pure, total)
+                {{
+                }}
+
+                func caller(pos shape: Shape, pos other: u32)
+                    executes(pure, total)
+                {{
+                    match shape
+                    {{
+                        case Circle(radius = radius)
+                        {{
+                            if {condition}
+                            {{
+                                need({argument});
+                            }}
+                        }}
+                        case Empty {{}}
+                    }}
+                }}
+            "
+            );
+
+            let checked = compilation(&source);
+
+            assert_eq!(
+                !checked.check_diagnostics().has_errors(),
+                valid,
+                "{source}: {:#?}",
+                checked.check_diagnostics()
+            );
+        }
+    }
+
+    #[test]
+    fn failed_patterns_exclude_their_variant_after_a_temporary_subject_ends() {
+        for (subject, valid) in [("shape", true), ("other", false)] {
+            let source = format!(
+                r"
+                module app;
+
+                union Shape
+                {{
+                    Circle;
+                    Square;
+                }}
+
+                func need(pos shape: &Shape)
+                    requires(shape matches .Square)
+                    executes(pure, total)
+                {{
+                }}
+
+                func caller(pos shape: Shape, pos other: Shape)
+                    executes(total)
+                {{
+                    if let Shape.Circle = &{subject}
+                    {{
+                        return;
+                    }}
+
+                    need(&shape);
+                }}
+            "
+            );
+
+            let checked = compilation(&source);
+
+            assert_eq!(
+                !checked.check_diagnostics().has_errors(),
+                valid,
+                "{source}: {:#?}",
+                checked.check_diagnostics()
+            );
+        }
+    }
+
+    #[test]
+    fn joined_payload_fields_ignore_branches_with_another_variant() {
+        for (condition, valid) in [
+            ("shape matches Circle(..)", true),
+            ("ready && shape matches Circle(..)", false),
+        ] {
+            let source = format!(
+                r"
+                module app;
+
+                union Shape
+                {{
+                    Circle(mut radius: u32);
+                    Empty;
+                }}
+
+                func need(pos value: u32)
+                    requires(value > 2)
+                    executes(pure, total)
+                {{
+                }}
+
+                func caller(mut shape: Shape, ready: bool)
+                    executes(total)
+                {{
+                    if {condition}
+                    {{
+                        shape.radius = 3;
+                    }}
+
+                    if shape matches Circle(..)
+                    {{
+                        need(shape.radius);
+                    }}
+                }}
+            "
+            );
+
+            let checked = compilation(&source);
+
+            assert_eq!(
+                !checked.check_diagnostics().has_errors(),
+                valid,
+                "{source}: {:#?}",
+                checked.check_diagnostics()
+            );
+        }
+    }
+
+    #[test]
     fn slice_bounds_keep_their_captured_values_across_later_argument_evaluation() {
         let checked = compilation(
             r#"

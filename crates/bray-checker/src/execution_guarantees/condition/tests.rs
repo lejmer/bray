@@ -1,7 +1,8 @@
 use super::ExecutionCondition;
 
 use crate::{ExecutionPlace, ValueName};
-use bray_symbols::{ConstantProjectionKind, SymbolOrdinal};
+use bray_bound_tree::StorageProjection;
+use bray_symbols::SymbolOrdinal;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -52,6 +53,27 @@ fn nonidentity_rewrites_keep_unchanged_structure_and_selected_subtrees_shared() 
         let crate::ExecutionConditionKind::Trusted(current) = rewritten.kind() else { unreachable!(); };
 
         assert!(Arc::ptr_eq(original, &current), "normalization must keep the selected unchanged claim shared");
+    }
+}
+
+#[test]
+fn many_equalities_never_replace_unknown_values() {
+    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
+
+    for count in 1..ExecutionCondition::WORK_LIMIT as u32 {
+        let facts = (1..=count)
+            .map(|ordinal| (ExecutionCondition::operation(bray_bound_tree::BoundOperator::Equal, vec![input(0), input(ordinal)]), true))
+            .collect();
+
+        let equalities = ExecutionCondition::equalities(&facts, None);
+
+        assert_eq!(ExecutionCondition::unknown().with_equalities(&equalities), ExecutionCondition::unknown(), "{count}");
+
+        let representative = input(0).with_equalities(&equalities);
+
+        for ordinal in 1..=count {
+            assert_eq!(input(ordinal).with_equalities(&equalities), representative, "{count}");
+        }
     }
 }
 
@@ -293,7 +315,7 @@ fn predicate_reference_arguments_keep_referents_owners_and_changed_contents_dist
         .captured_value(captured(1).captured_storage().unwrap().clone());
 
     let selected = ExecutionCondition::new(crate::ExecutionConditionKind::Projection(
-        bray_symbols::ConstantProjectionKind::TupleElement(index), Arc::new(aggregate)));
+        bray_bound_tree::StorageProjection::TupleElement(index), Arc::new(aggregate)));
 
     let selected = ExecutionCondition::new(crate::ExecutionConditionKind::Borrowed(Arc::new(selected)));
 
@@ -456,26 +478,26 @@ fn projecting_a_stored_reference_preserves_its_independent_referent() {
     let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
     let field = bray_symbols::StructFieldSymbolId::from_symbol_id(bray_symbols::SymbolId::new(900));
     let physical = bray_bound_tree::StorageProjection::ProductField(field);
-    let logical = ConstantProjectionKind::ProductField(field);
+    let logical = StorageProjection::ProductField(field);
 
     for selected in [input(1).borrowed(), ExecutionCondition::reference_value(input(2).borrowed(), input(1))] {
         let contents = ExecutionCondition::constructed(input(0), Arc::from([(physical, selected.clone())]));
         let container = ExecutionCondition::reference_value(input(0).borrowed(), contents);
 
         assert_eq!(container.clone().project(physical), selected);
-        assert_eq!(container.component(logical), selected);
+        assert_eq!(container.project(logical), selected);
         assert_eq!(selected.ownership_identity().map(|(kind, _)| kind), Some(crate::execution_guarantees::ExecutionObservationKind::Reference));
     }
 
     let owned = ExecutionCondition::constructed(input(0), Arc::from([(physical, input(1))]));
     let view = ExecutionCondition::reference_value(input(0).borrowed(), owned);
 
-    assert_eq!(view.component(logical).ownership_identity().map(|(kind, _)| kind), Some(crate::execution_guarantees::ExecutionObservationKind::Reference));
+    assert_eq!(view.project(logical).ownership_identity().map(|(kind, _)| kind), Some(crate::execution_guarantees::ExecutionObservationKind::Reference));
 
     let scalar = ExecutionCondition::scalar_observation(input(3), input(1));
     let contents = ExecutionCondition::constructed(input(0), Arc::from([(physical, scalar)]));
     let view = ExecutionCondition::reference_value(input(0).borrowed(), contents);
-    let projected = view.component(logical);
+    let projected = view.project(logical);
 
     assert_eq!(projected.observation_kind(), Some(crate::execution_guarantees::ExecutionObservationKind::Scalar));
     assert_eq!(projected.copied_value(), &input(1));
@@ -516,11 +538,11 @@ fn retained_scalar_data_does_not_preserve_its_original_storage_loan_or_owner() {
 fn predicate_substitution_distinguishes_value_reads_from_explicit_loans() {
     let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
     let field = bray_symbols::StructFieldSymbolId::from_symbol_id(bray_symbols::SymbolId::new(900));
-    let projection = ConstantProjectionKind::ProductField(field);
+    let projection = StorageProjection::ProductField(field);
     let definition = bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(901));
     let callable = crate::test_support::callable_instance(definition.into());
     let predicate = bray_symbols::PredicateSymbolId::from_symbol_id(bray_symbols::SymbolId::new(902));
-    let field_value = input(0).component(projection);
+    let field_value = input(0).project(projection);
 
     let condition = ExecutionCondition::predicate(predicate.into(), callable.substitution(),
         vec![field_value.clone(), field_value.borrowed()]);
@@ -530,7 +552,7 @@ fn predicate_substitution_distinguishes_value_reads_from_explicit_loans() {
     let instantiated = condition.substitute(&|name| name.value_in(&arguments).unwrap(),
         &ExecutionCondition::unknown(), &mut { ExecutionCondition::WORK_LIMIT });
 
-    let expected = input(1).component(projection);
+    let expected = input(1).project(projection);
 
     assert_eq!(instantiated, ExecutionCondition::predicate(predicate.into(), callable.substitution(),
         vec![expected.clone(), expected.borrowed()]));
@@ -770,10 +792,10 @@ fn aggregate_contents_refresh_does_not_introduce_a_scalar_storage_context() {
     let allocated = ExecutionCondition::constructed(inline.clone(),
         [(bray_bound_tree::StorageProjection::OwnedTarget, backing.clone())].into());
 
-    let field = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
+    let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
 
     assert_eq!(allocated.clone().project(bray_bound_tree::StorageProjection::OwnedTarget), backing);
-    assert_eq!(allocated.clone().component(field), inline.clone().component(field));
+    assert_eq!(allocated.clone().project(field), inline.clone().project(field));
 
     let borrowed = allocated.clone().borrowed();
     let stored = ExecutionCondition::owned_value(inline, allocated);
@@ -897,7 +919,7 @@ fn structural_rewrites_preserve_initialized_nullable_contents() {
         .expect("the formal argument belongs to the test store");
 
     let payload = values.intern_constant_term(bray_symbols::ConstantTermData::Projection(
-        bray_symbols::ConstantProjection::new(argument, ConstantProjectionKind::NullableValue),
+        bray_symbols::ConstantProjection::new(argument, bray_symbols::ConstantProjectionKind::NullableValue),
     )).expect("the payload belongs to the test store");
 
     let term = values.intern_constant_term(bray_symbols::ConstantTermData::NullablePresent(payload))
@@ -948,20 +970,20 @@ fn republishing_a_nullable_payload_keeps_one_parent_snapshot() {
 
     assert_eq!(extraction.owner_identity(), payload.owner_identity());
     assert_eq!(extraction.clone().present(), snapshot);
-    assert_eq!(snapshot.with_storage_component(&[field], extraction), snapshot);
+    assert_eq!(snapshot.with_component(&[field], extraction), snapshot);
 
     let scalar = ExecutionCondition::scalar_observation(payload, snapshot.clone());
-    let observed = scalar.with_storage_component(&[field], scalar.clone().project(field));
+    let observed = scalar.with_component(&[field], scalar.clone().project(field));
 
-    assert_eq!(observed.with_storage_component(&[field], observed.clone().project(field)), observed);
+    assert_eq!(observed.with_component(&[field], observed.clone().project(field)), observed);
 
     let inline = |value: ExecutionCondition| ExecutionCondition::storage_value(
         bray_symbols::CapturedValueOperation::Inline, vec![value.project(field)].into(),
     );
 
-    let retained = snapshot.with_storage_component(&[field], inline(snapshot.clone()));
+    let retained = snapshot.with_component(&[field], inline(snapshot.clone()));
 
-    assert_eq!(retained.with_storage_component(&[field], inline(retained.clone())), retained);
+    assert_eq!(retained.with_component(&[field], inline(retained.clone())), retained);
 }
 
 #[test]
@@ -995,18 +1017,18 @@ fn republishing_a_captured_nullable_payload_keeps_its_reference() {
     });
 
     let selected = enclosing.clone().project(field).captured_value(capture);
-    let published = enclosing.with_storage_component(&[field], selected);
+    let published = enclosing.with_component(&[field], selected);
     let projected = published.clone().project(field);
     let stored = projected.nullable_payload_snapshot().expect("the projection selects the stored payload");
 
     assert_eq!(stored.owner_identity(), payload.owner_identity());
     assert_eq!(stored.captured_storage().and_then(StorageCapturedValue::known_address), Some(&reached));
-    assert_eq!(published.with_storage_component(&[field], projected.clone()), published);
+    assert_eq!(published.with_component(&[field], projected.clone()), published);
 
     let destination = ExecutionCondition::constructed(input(2), [(field, input(3))].into())
         .captured_value(StorageCapturedValue::new(target(2), StorageCapturedTransition::default()));
 
-    let copied = destination.with_storage_component(&[field], projected);
+    let copied = destination.with_component(&[field], projected);
     let capture = copied.captured_storage().expect("destination retains its independent capture").project(field);
 
     assert_eq!(capture.known_address(), Some(&reached));
@@ -1019,7 +1041,7 @@ fn nullable_extraction_keeps_the_payload_owner_across_snapshots() {
 
     let payload = identity
         .clone()
-        .component(ConstantProjectionKind::NullableValue);
+        .project(StorageProjection::NullableValue);
 
     let snapshot = ExecutionCondition::constructed(identity.clone(),
         [(
@@ -1030,7 +1052,7 @@ fn nullable_extraction_keeps_the_payload_owner_across_snapshots() {
     );
 
     let extraction = ExecutionCondition::new(crate::ExecutionConditionKind::Projection(
-        ConstantProjectionKind::NullableValue,
+        StorageProjection::NullableValue,
         Arc::new(snapshot.clone()),
     ));
 
@@ -1043,7 +1065,7 @@ fn nullable_extraction_keeps_the_payload_owner_across_snapshots() {
 fn changed_contents_do_not_reuse_unlisted_components_from_carrier_identity() {
     let identity = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
     let contents = ExecutionCondition::result();
-    let first = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
+    let first = StorageProjection::TupleElement(SymbolOrdinal::new(0));
     let marker = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
 
     let value = ExecutionCondition::owned_value(
@@ -1059,24 +1081,24 @@ fn changed_contents_do_not_reuse_unlisted_components_from_carrier_identity() {
     assert_eq!(value.owner_identity(), &identity);
 
     assert_eq!(
-        value.clone().component(first),
-        contents.clone().component(first)
+        value.clone().project(first),
+        contents.clone().project(first)
     );
 
     assert_eq!(
         value
             .clone()
-            .component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1))),
+            .project(StorageProjection::TupleElement(SymbolOrdinal::new(1))),
         marker
     );
 
     assert_eq!(
         value
-            .component(ConstantProjectionKind::NullableValue)
-            .component(first),
+            .project(StorageProjection::NullableValue)
+            .project(first),
         contents
-            .component(ConstantProjectionKind::NullableValue)
-            .component(first)
+            .project(StorageProjection::NullableValue)
+            .project(first)
     );
 }
 
@@ -1084,14 +1106,14 @@ fn changed_contents_do_not_reuse_unlisted_components_from_carrier_identity() {
 fn partial_aggregate_snapshots_keep_unlisted_component_identity() {
     let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
     let first = bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(0));
-    let second = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1));
+    let second = StorageProjection::TupleElement(SymbolOrdinal::new(1));
 
     let value = ExecutionCondition::constructed(root.clone(),
         [(first, ExecutionCondition::unknown())].into(),
     );
 
     assert_eq!(value.clone().project(first), ExecutionCondition::unknown());
-    assert_eq!(value.component(second), root.component(second));
+    assert_eq!(value.project(second), root.project(second));
 }
 
 #[test]
@@ -1128,17 +1150,17 @@ fn observation_paths_distinguish_contents_from_containing_identity() {
     ] {
         let left = root
             .clone()
-            .component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)));
+            .project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
         let right = root
             .clone()
-            .component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1)));
+            .project(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
 
         let child = left
             .clone()
-            .component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)));
+            .project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
-        let right_child = right.clone().component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)));
+        let right_child = right.clone().project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
         let mut changed = super::ObservationSet::default();
 
@@ -1195,7 +1217,7 @@ fn retained_borrow_paths_do_not_retain_the_referents_ownership() {
 
     let field = owner
         .clone()
-        .component(ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)));
+        .project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
     let mut retained = super::ObservationSet::default();
 
@@ -1365,36 +1387,36 @@ fn boolean_proofs_keep_decisive_operands_without_equating_unknowns() {
 #[test]
 fn repeated_component_observation_keeps_the_original_snapshot() {
     let original = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
-    let nested = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1));
+    let nested = StorageProjection::TupleElement(SymbolOrdinal::new(1));
 
     for first in [
-        ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)),
-        ConstantProjectionKind::NullableValue,
+        StorageProjection::TupleElement(SymbolOrdinal::new(0)),
+        StorageProjection::NullableValue,
     ] {
         let path = [first, nested];
-        let value = original.clone().component(first).component(nested);
+        let value = original.clone().project(first).project(nested);
 
-        assert_eq!(original.with_component(&path, value, None), original);
+        assert_eq!(original.with_component(&path, value), original);
 
-        let changed = original.with_component(&path, ExecutionCondition::boolean(true), None);
+        let changed = original.with_component(&path, ExecutionCondition::boolean(true));
 
         assert_ne!(changed, original);
 
         assert_eq!(
-            changed.clone().component(first).component(nested),
+            changed.clone().project(first).project(nested),
             ExecutionCondition::boolean(true)
         );
 
-        let updated = changed.with_component(&path, ExecutionCondition::boolean(false), None);
-        let expected = original.with_component(&path, ExecutionCondition::boolean(false), None);
+        let updated = changed.with_component(&path, ExecutionCondition::boolean(false));
+        let expected = original.with_component(&path, ExecutionCondition::boolean(false));
 
         assert_eq!(updated, expected);
 
-        if first == ConstantProjectionKind::NullableValue {
-            let payload = changed.component(first);
+        if first == StorageProjection::NullableValue {
+            let payload = changed.project(first);
 
             let updated =
-                payload.with_component(&[nested], ExecutionCondition::boolean(false), None);
+                payload.with_component(&[nested], ExecutionCondition::boolean(false));
 
             assert_eq!(updated.present(), expected);
         }
@@ -1542,25 +1564,25 @@ fn boolean_constants_normalize_symbolic_completion_implications() {
 #[test]
 fn owned_renaming_reaches_compact_input_fields_without_equating_borrows() {
     let root = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
-    let first = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
-    let second = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1));
-    let replacement = ExecutionCondition::result().component(first);
-    let specific = ExecutionCondition::result().component(second);
+    let first = StorageProjection::TupleElement(SymbolOrdinal::new(0));
+    let second = StorageProjection::TupleElement(SymbolOrdinal::new(1));
+    let replacement = ExecutionCondition::result().project(first);
+    let specific = ExecutionCondition::result().project(second);
 
     let replacements = [
         (root.clone(), replacement.clone()),
-        (root.clone().component(first), specific.clone()),
+        (root.clone().project(first), specific.clone()),
     ]
     .into();
 
     for (subject, expected) in [
         (
-            root.clone().component(second).borrowed(),
-            replacement.component(second).borrowed(),
+            root.clone().project(second).borrowed(),
+            replacement.project(second).borrowed(),
         ),
         (
-            root.component(first).component(second).borrowed(),
-            specific.component(second).borrowed(),
+            root.project(first).project(second).borrowed(),
+            specific.project(second).borrowed(),
         ),
     ] {
         assert_eq!(
@@ -1585,9 +1607,9 @@ fn owned_renaming_reaches_compact_input_fields_without_equating_borrows() {
 #[test]
 fn predecessor_snapshots_do_not_expand_their_surviving_owner_recursively() {
     let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
-    let first = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
-    let second = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1));
-    let unchanged = owner.clone().component(second);
+    let first = StorageProjection::TupleElement(SymbolOrdinal::new(0));
+    let second = StorageProjection::TupleElement(SymbolOrdinal::new(1));
+    let unchanged = owner.clone().project(second);
 
     let snapshot = ExecutionCondition::constructed(owner.clone(),
         [
@@ -1608,7 +1630,7 @@ fn predecessor_snapshots_do_not_expand_their_surviving_owner_recursively() {
     assert_eq!(owner.clone().with_snapshots(&snapshots), snapshot);
 
     assert_eq!(
-        owner.component(first).with_snapshots(&snapshots),
+        owner.project(first).with_snapshots(&snapshots),
         ExecutionCondition::boolean(true)
     );
 
@@ -1737,23 +1759,23 @@ fn mutated_fields_share_their_owner_epoch_without_equating_other_fields_or_epoch
         ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expressions[0])),
     ];
 
-    let first = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0));
-    let second = ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1));
+    let first = StorageProjection::TupleElement(SymbolOrdinal::new(0));
+    let second = StorageProjection::TupleElement(SymbolOrdinal::new(1));
     let mutation = bray_bound_tree::StorageMutation::Operation(expressions[0].into());
     let later = bray_bound_tree::StorageMutation::Operation(expressions[1].into());
 
     for owner in owners {
-        let field = owner.clone().component(first);
+        let field = owner.clone().project(first);
         let changed = ExecutionCondition::post_state(mutation, field.clone());
 
-        assert_eq!(changed, ExecutionCondition::post_state(mutation, owner.clone()).component(first));
+        assert_eq!(changed, ExecutionCondition::post_state(mutation, owner.clone()).project(first));
         assert_eq!(changed, ExecutionCondition::post_state(mutation, changed.clone()));
-        assert_eq!(changed.clone().component(second), ExecutionCondition::post_state(mutation, field.clone().component(second)));
+        assert_eq!(changed.clone().project(second), ExecutionCondition::post_state(mutation, field.clone().project(second)));
         assert_ne!(changed, field);
-        assert_ne!(changed, ExecutionCondition::post_state(later, owner.clone()).component(first));
-        assert_ne!(changed, ExecutionCondition::post_state(mutation, owner.clone()).component(second));
+        assert_ne!(changed, ExecutionCondition::post_state(later, owner.clone()).project(first));
+        assert_ne!(changed, ExecutionCondition::post_state(mutation, owner.clone()).project(second));
 
-        assert_ne!(ExecutionCondition::post_state(mutation, owner.clone().borrowed()).component(first),
-            ExecutionCondition::post_state(mutation, owner.component(first).borrowed()));
+        assert_ne!(ExecutionCondition::post_state(mutation, owner.clone().borrowed()).project(first),
+            ExecutionCondition::post_state(mutation, owner.project(first).borrowed()));
     }
 }

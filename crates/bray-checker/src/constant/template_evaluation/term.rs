@@ -587,7 +587,7 @@ where
             .map(|entry| entry.1),
         (
             ConstantValueKind::Union { fields, .. },
-            ConstantProjectionKind::UnionPayloadField(field),
+            ConstantProjectionKind::UnionPayloadField { field, .. },
         ) => fields
             .iter()
             .find(|entry| entry.0 == field)

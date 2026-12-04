@@ -52,6 +52,7 @@ impl SelectionKind {
 pub struct MemberTarget {
     member: AnySymbolId,
     result_type: TypeId,
+    payload_variant: Option<UnionVariantSymbolId>,
     callable_instance: Option<CallableInstanceData>,
     constant_reference: Option<bray_symbols::ConstantTermId>,
     callable_signature: Option<CallableSignature>,
@@ -77,6 +78,7 @@ impl MemberTarget {
         Self {
             member,
             result_type,
+            payload_variant: None,
             callable_instance: None,
             constant_reference: None,
             callable_signature: None,
@@ -85,6 +87,29 @@ impl MemberTarget {
             trait_dispatch: None,
             trait_view_dispatch: None,
             witnesses: sorted_unique_shared_slice(witnesses),
+        }
+    }
+
+    /// Retains the variant that declares the selected payload field.
+    pub const fn with_payload_variant(mut self, variant: UnionVariantSymbolId) -> Self {
+        self.payload_variant = Some(variant);
+
+        self
+    }
+
+    /// Returns the component that this member selects, if it is a stored field.
+    pub fn projection(&self) -> Option<crate::StorageProjection> {
+        match self.member {
+            AnySymbolId::StructField(field) => Some(crate::StorageProjection::ProductField(field)),
+            AnySymbolId::UnionPayloadField(field) => {
+                Some(crate::StorageProjection::ActiveUnionPayloadField {
+                    variant: self
+                        .payload_variant
+                        .expect("selected payload field retains its variant"),
+                    field,
+                })
+            }
+            _ => None,
         }
     }
 

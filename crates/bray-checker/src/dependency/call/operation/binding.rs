@@ -178,7 +178,7 @@ pub(crate) fn selected_operation_contracts<C: CheckerRequestContext + ?Sized>(
             }
 
             let Some(projections) =
-                crate::storage::resolve_storage_projections(request, projections)?
+                crate::storage::storage_projections(request.semantic_values(), projections)
             else {
                 return Ok(None);
             };

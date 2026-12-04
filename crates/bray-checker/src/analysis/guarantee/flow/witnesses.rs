@@ -490,7 +490,7 @@ mod tests {
         let mut right = ExecutionState::default();
 
         for state in [&mut left, &mut right] {
-            state.assign(place.clone(), owner.clone(), None);
+            state.assign(place.clone(), owner.clone());
         }
 
         guard.clone().assume(false, &mut left.assumptions);
@@ -530,7 +530,7 @@ mod tests {
         let mut right = ExecutionState::default();
 
         for state in [&mut left, &mut right] {
-            state.assign(place.clone(), owner.clone(), None);
+            state.assign(place.clone(), owner.clone());
         }
 
         guard.clone().assume(true, &mut left.assumptions);
@@ -568,7 +568,7 @@ mod tests {
         let mut right = ExecutionState::default();
 
         for state in [&mut left, &mut right] {
-            state.assign(place.clone(), owner.clone(), None);
+            state.assign(place.clone(), owner.clone());
             guard.clone().assume(false, &mut state.assumptions);
         }
 

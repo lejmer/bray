@@ -80,7 +80,7 @@ impl ExecutionCondition {
             K::Tagged(variant, value) => self.map_wrapped_child(value, &mut map, |value| K::Tagged(*variant, value)),
             K::VariantTest(variant, value) => map(value).matches_variant(*variant),
             K::Entry { condition, captured } => self.map_wrapped_child(condition, &mut map, |condition| K::Entry { condition, captured: *captured }),
-            K::Projection(field, value) => map(value).component(*field),
+            K::Projection(field, value) => map(value).project(*field),
             K::Observation { owner, contents, kind } => Self::observe_retaining(map(owner), map(contents), *kind, Some(self)),
             K::Constructed(base, fields) => self.map_constructed(base, fields, |_, value| map(value)),
             K::Operation(operator, operands) => Self::operation(*operator, operands.iter().map(&mut map).collect()),

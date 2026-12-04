@@ -253,8 +253,8 @@ fn portable_projection(projection: StorageProjection) -> Option<DependencyProjec
     Some(match projection {
         StorageProjection::ProductField(field) => DependencyProjection::ProductField(field),
         StorageProjection::TupleElement(ordinal) => DependencyProjection::TupleElement(ordinal),
-        StorageProjection::ActiveUnionPayloadField { field, .. } => {
-            DependencyProjection::UnionPayloadField(field)
+        StorageProjection::ActiveUnionPayloadField { variant, field } => {
+            DependencyProjection::UnionPayloadField { variant, field }
         }
         StorageProjection::NullableValue => DependencyProjection::NullableValue,
         StorageProjection::OwnedTarget => DependencyProjection::OwnedTarget,

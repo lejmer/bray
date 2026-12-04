@@ -543,7 +543,7 @@ where
                 return Ok(direct(BoundDependencySubject::StorageAccess(base)));
             }
 
-            let projections = resolve_projections(self.request, prefix, projections)?
+            let projections = resolve_projections(self.request.semantic_values(), prefix, projections)
                 .expect("checked value dependency retains its selected projections");
 
             let (ty, path) =
@@ -563,7 +563,7 @@ where
         let access = if frame_access.is_some() {
             base
         } else {
-            resolve_projections(self.request, prefix, projections)?
+            resolve_projections(self.request.semantic_values(), prefix, projections)
                 .and_then(|path| self.storage.projected_access(base, &path)).unwrap_or(base)
         };
 
@@ -624,14 +624,12 @@ pub(super) fn identity_access(
     storage.root_access(identity)
 }
 
-fn resolve_projections<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
+fn resolve_projections(
+    values: &bray_symbols::SemanticValueStore,
     prefix: &[StorageProjection],
     projections: &[DependencyProjection],
-) -> CheckerQueryResult<Option<Vec<StorageProjection>>, C::UpstreamError> {
-    let Some(projected) = crate::storage::resolve_storage_projections(request, projections)? else {
-        return Ok(None);
-    };
+) -> Option<Vec<StorageProjection>> {
+    let projected = crate::storage::storage_projections(values, projections)?;
 
-    Ok(Some(if prefix.is_empty() { projected } else { [prefix, &projected].concat() }))
+    Some(if prefix.is_empty() { projected } else { [prefix, &projected].concat() })
 }

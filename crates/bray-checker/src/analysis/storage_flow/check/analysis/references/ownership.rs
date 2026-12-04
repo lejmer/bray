@@ -28,7 +28,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             let path = route.input_path();
             let input = path.projections();
-            let mut output = crate::storage::owned_storage_projections(self.dependencies, transfer.output());
+            let mut output = crate::storage::owned_storage_projections(transfer.output());
 
             let wrapping = if matches!(invocation, InvocationOutputs::Call { .. }) {
                 self.invocation_wrapping(occurrence, root)
@@ -96,7 +96,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         output: &Target,
         adaptation: &[bray_bound_tree::StorageProjection],
     ) {
-        let preservation = crate::storage::owned_storage_preservation(self.dependencies, transfer.preservation());
+        let preservation = crate::storage::owned_storage_preservation(transfer.preservation());
         let preservation = preservation.subtree(adaptation);
 
         for source in sources {
@@ -178,7 +178,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 // A checked extraction owns the referent, not the loan descriptor.
                 ty = self.request.semantic_values().unborrowed_type(ty);
 
-                for projection in projections.into_iter().rev() {
+                for projection in crate::storage::owned_storage_projections(&projections).into_iter().rev() {
                     ty = self.owned_projection_type(ty, projection)?;
                 }
 
@@ -219,12 +219,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                         bray_symbols::DependencyOwnedTransfer::new(
                             transfer.input(),
                             transfer.output().iter().map(|projection| {
-                                crate::ExecutionPlace::projection_kind(*projection)
+                                crate::storage::constant_projection(*projection)
                                     .expect("owned result retains a portable output projection")
                             }),
                         )
                         .with_preservation(transfer.preservation().try_map_projections(&mut |projection| {
-                            Ok::<_, std::convert::Infallible>(crate::ExecutionPlace::projection_kind(*projection)
+                            Ok::<_, std::convert::Infallible>(crate::storage::constant_projection(*projection)
                                 .expect("owned retained data has a portable projection"))
                         }).expect("checked owned data projection mapping is infallible")),
                     );
@@ -253,9 +253,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     fn owned_projection_type(
         &mut self,
         ty: bray_symbols::TypeId,
-        projection: bray_symbols::ConstantProjectionKind,
+        projection: bray_bound_tree::StorageProjection,
     ) -> crate::CheckerQueryResult<bray_symbols::TypeId, C::UpstreamError> {
-        let projected = crate::storage::projected_owned_type(self.request, ty, projection)?;
+        let projected = crate::storage::projected_storage_type(self.request, ty, projection)?;
 
         let (projected, diagnostics) = projected.into_parts();
 
@@ -335,13 +335,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 });
             }
 
-            ty = self.owned_projection_type(
-                ty, crate::ExecutionPlace::projection_kind(projection)
-                    .unwrap_or_else(|| panic!(
-                        "owned result retains an owning output projection: unit {:?}, path {path:?}, projection {projection:?}",
-                        self.request.unit().key(),
-                    )),
-            )?;
+            ty = self.owned_projection_type(ty, projection)?;
 
             subject = subject.project(projection);
         }

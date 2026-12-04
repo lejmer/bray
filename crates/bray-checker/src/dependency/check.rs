@@ -308,17 +308,8 @@ where
         prepare_static_carriers(request, contracts.with_condition_references(references))
     }).and_then(|contracts| {
         let callees = frame_callees(request, &contracts)?;
-        let contracts = contracts.with_frame_callees(callees);
 
-        let variants = super::projection::prepare_variants(
-            request,
-            &contracts,
-            storage,
-            value_inputs,
-            selections,
-        )?;
-
-        Ok(contracts.with_projection_variants(variants))
+        Ok(contracts.with_frame_callees(callees))
     });
 
     match prepared {
