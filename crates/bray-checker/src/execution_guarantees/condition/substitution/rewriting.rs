@@ -129,7 +129,6 @@ impl ExecutionCondition {
         derive: impl FnOnce() -> std::borrow::Cow<'a, BTreeSet<(Self, bool)>>,
     ) -> BTreeMap<Self, Self> {
         let mut replacements = BTreeMap::new();
-        let mut budget = Self::WORK_LIMIT;
 
         let derived = assumptions.iter().any(|(condition, _)| matches!(condition.kind(), K::Operation(
             BoundOperator::LogicalAnd | BoundOperator::LogicalOr | BoundOperator::LogicalNot, _)) && condition.contains_equivalence())
@@ -153,8 +152,8 @@ impl ExecutionCondition {
                 continue;
             }
 
-            let left = resolve_equality(left, &replacements, &mut budget);
-            let right = resolve_equality(right, &replacements, &mut budget);
+            let left = resolve_equality(left, &replacements);
+            let right = resolve_equality(right, &replacements);
 
             // An explicit exit transfer must name the surviving value rather than an alias
             // whose scoped authority is ending. Keep the same bounded equality solver.
@@ -221,10 +220,10 @@ pub(super) fn snapshot_value(
     None
 }
 
+/// Follows replacements to the value that stands for all its equals. Replacements never form a cycle.
 fn resolve_equality(
     value: &ExecutionCondition,
     replacements: &std::collections::BTreeMap<ExecutionCondition, ExecutionCondition>,
-    budget: &mut usize,
 ) -> ExecutionCondition {
     let mut value = value.clone();
 
@@ -233,11 +232,6 @@ fn resolve_equality(
             break;
         }
 
-        let Some(next) = budget.checked_sub(1) else {
-            return ExecutionCondition::unknown();
-        };
-
-        *budget = next;
         value = replacement.clone();
     }
 
@@ -343,7 +337,7 @@ fn rewrite_equalities_inner(
 
         value.clone()
     } else {
-        resolve_equality(value, replacements, budget)
+        resolve_equality(value, replacements)
     };
 
     let value = match value.kind() {
@@ -476,5 +470,5 @@ fn rewrite_equalities_inner(
         _ => value.clone(),
     };
 
-    if identities.is_some() { value } else { resolve_equality(&value, replacements, budget) }
+    if identities.is_some() { value } else { resolve_equality(&value, replacements) }
 }

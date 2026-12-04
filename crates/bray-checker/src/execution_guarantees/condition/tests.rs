@@ -57,6 +57,27 @@ fn nonidentity_rewrites_keep_unchanged_structure_and_selected_subtrees_shared() 
 }
 
 #[test]
+fn many_equalities_never_replace_unknown_values() {
+    let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
+
+    for count in 1..ExecutionCondition::WORK_LIMIT as u32 {
+        let facts = (1..=count)
+            .map(|ordinal| (ExecutionCondition::operation(bray_bound_tree::BoundOperator::Equal, vec![input(0), input(ordinal)]), true))
+            .collect();
+
+        let equalities = ExecutionCondition::equalities(&facts, None);
+
+        assert_eq!(ExecutionCondition::unknown().with_equalities(&equalities), ExecutionCondition::unknown(), "{count}");
+
+        let representative = input(0).with_equalities(&equalities);
+
+        for ordinal in 1..=count {
+            assert_eq!(input(ordinal).with_equalities(&equalities), representative, "{count}");
+        }
+    }
+}
+
+#[test]
 fn observation_walks_visit_shared_nodes_without_expanding_the_tree() {
     use bray_bound_tree::BoundOperator::LogicalAnd;
     use std::cell::Cell;
