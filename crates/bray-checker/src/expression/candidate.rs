@@ -176,6 +176,10 @@ where
                                 }
                             };
 
+                            let Some(materialized) = materialized else {
+                                continue;
+                            };
+
                             defer_call |= prepare_resolved_candidate(
                                 request,
                                 materialized,
@@ -1026,13 +1030,9 @@ where
         .filter(|_| member_template.is_none())
         .chain(member_template.iter())
     {
-        let explicit = match template {
-            CallableCandidateTemplate::Declaration(template) => {
-                resolve_generic_arguments(request, template.generic_arguments(), &mut diagnostics)?
-            }
-            CallableCandidateTemplate::Predicate(template) => {
-                resolve_generic_arguments(request, template.generic_arguments(), &mut diagnostics)?
-            }
+        let arguments = match template {
+            CallableCandidateTemplate::Declaration(template) => template.generic_arguments(),
+            CallableCandidateTemplate::Predicate(template) => template.generic_arguments(),
             CallableCandidateTemplate::Value(_) => {
                 panic!(
                     "Semantic-selection inputs do not describe the requested bound unit or operation category. in materialize_call_candidates"
@@ -1040,15 +1040,23 @@ where
             }
         };
 
-        let TemplateResolution::Resolved(mut explicit) = explicit else {
+        let TemplateResolution::Resolved(mut explicit) =
+            resolve_generic_arguments(request, arguments, &mut diagnostics)?
+        else {
             continue;
         };
 
         let (parameters, open) = match template {
-            CallableCandidateTemplate::Declaration(template) => (
-                template.generic().parameters(),
-                resolve_open_declaration_candidate(request, template, &explicit, &mut diagnostics)?,
-            ),
+            CallableCandidateTemplate::Declaration(template) => {
+                // A member of `impl Owner<u32>` doesn't exist for every `Owner<T>`.
+                let Some(TemplateResolution::Resolved(open)) =
+                    resolve_open_declaration_candidate(request, template, &explicit, &mut diagnostics)?
+                else {
+                    continue;
+                };
+
+                (template.generic().parameters(), open)
+            }
             CallableCandidateTemplate::Predicate(template) => (
                 template.generic().parameters(),
                 resolve_open_predicate_candidate(request, template, &explicit, &mut diagnostics)?,
@@ -1084,12 +1092,12 @@ where
                 )?
             }
             CallableCandidateTemplate::Predicate(template) => {
-                resolve_predicate_candidate_with_arguments(
+                Some(resolve_predicate_candidate_with_arguments(
                     request,
                     template,
                     explicit,
                     &mut diagnostics,
-                )?
+                )?)
             }
             CallableCandidateTemplate::Value(_) => {
                 panic!(
@@ -1098,7 +1106,7 @@ where
             }
         };
 
-        let TemplateResolution::Resolved(candidate) = resolved else {
+        let Some(TemplateResolution::Resolved(candidate)) = resolved else {
             continue;
         };
 

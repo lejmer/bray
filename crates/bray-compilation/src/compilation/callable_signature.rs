@@ -471,4 +471,31 @@ mod tests {
             compilation.check_diagnostics()
         );
     }
+
+    #[test]
+    fn members_for_one_type_argument_are_not_available_for_others() {
+        let make = "static func make(pos value: u32) -> u32 { return value; }";
+        let construct = "construct(pos value: u32) -> Self { return { value = value }; }";
+        let get = "func get() -> u32 { return self.value; }";
+
+        for (member, call, available) in [
+            (make, "Owner<u32>.make(1)", true),
+            (make, "Owner<bool>.make(1)", false),
+            (make, "Owner.make(1)", false),
+            (construct, "Owner<u32>(1)", true),
+            (construct, "Owner<bool>(1)", false),
+            (construct, "Owner(1)", false),
+            (get, "number.get()", true),
+            (get, "flag.get()", false),
+        ] {
+            let source = format!("module app;
+struct Owner<T> {{ value: u32; }}
+impl Owner<u32> {{ {member} }}
+func f(number: &Owner<u32>, flag: &Owner<bool>) {{ let result = {call}; }}");
+
+            let checked = compilation(&source);
+
+            assert_eq!(checked.check_diagnostics().is_empty(), available, "{source}: {:?}", checked.check_diagnostics());
+        }
+    }
 }
