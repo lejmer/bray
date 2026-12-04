@@ -1286,7 +1286,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let referent = publication.expression()
             .and_then(|expression| self.observed_call_result(state, expression))
             .and_then(|observed| observed.current_referent().cloned())
-            .filter(|referent| matches!(referent.kind(), crate::ExecutionConditionKind::Call(_, _, _, _, Some(_))));
+            .filter(|referent| matches!(referent.kind(), crate::ExecutionConditionKind::Call(_, _, _, _, Some(returned))
+                if returned.is_reference));
 
         let mut complete = |branch: &mut ExecutionState,
                             (row, guard): (
@@ -1304,7 +1305,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             // A const computation describes the data of its result, or of the referent
             // of its returned reference. The completed row supplies that same data.
-            let computed = if matches!(computation.kind(), crate::ExecutionConditionKind::Call(_, _, _, _, None))
+            let computed = if matches!(computation.kind(), crate::ExecutionConditionKind::Call(_, _, _, _, returned)
+                if returned.is_none_or(|returned| !returned.is_reference))
                 && (result == computation
                     || result.observation_kind() == Some(crate::execution_guarantees::ExecutionObservationKind::Scalar))
             {

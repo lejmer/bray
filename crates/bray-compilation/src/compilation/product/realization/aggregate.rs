@@ -344,7 +344,7 @@ impl Compilation {
         .map(|mapping| mapping.with_behavior(Some(bray_codegen::CodegenTypeBehavior::String)))
     }
 
-    pub(super) fn compiler_known_type(
+    pub(in crate::compilation) fn compiler_known_type(
         &self,
         role: RepresentationRole,
     ) -> Result<TypeId, FactQueryError> {

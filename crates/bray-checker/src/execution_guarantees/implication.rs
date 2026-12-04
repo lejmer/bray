@@ -62,7 +62,7 @@ pub fn map_execution_condition_references<E>(
         Option<bray_symbols::ImplementationInstanceData>,
         Vec<bray_symbols::ImplementationInstanceData>,
         Vec<ExecutionCondition>,
-        Option<bray_symbols::TypeId>,
+        Option<super::ExecutionCallResult>,
     ) -> Result<ExecutionCondition, E>,
 ) -> Result<ExecutionCondition, E> {
     Ok(match condition.kind() {
@@ -125,7 +125,7 @@ pub fn map_execution_condition_references<E>(
                 })
                 .collect::<Result<_, _>>()?,
         ),
-        crate::ExecutionConditionKind::Call(callable, implementation, witnesses, operands, reference_type) => {
+        crate::ExecutionConditionKind::Call(callable, implementation, witnesses, operands, returned) => {
             let callable = bray_symbols::CallableInstanceData::new(
                 callable.definition(),
                 map(callable.substitution())?,
@@ -157,7 +157,7 @@ pub fn map_execution_condition_references<E>(
                 })
                 .collect::<Result<Vec<_>, E>>()?;
 
-            call(callable, implementation, witnesses, operands, *reference_type)?
+            call(callable, implementation, witnesses, operands, *returned)?
         }
         crate::ExecutionConditionKind::Projection(field, value) => {
             map_execution_condition_references(value, map, input, literal, call)?.project(*field)
@@ -244,13 +244,14 @@ pub fn substitute_execution_condition(
 
             Ok(values.shared_constant_value_data(value))
         },
-        &mut |callable, implementation, witnesses, operands, reference_type| {
+        &mut |callable, implementation, witnesses, operands, returned| {
             Ok(ExecutionCondition::call(
                 callable,
                 implementation,
                 witnesses,
                 operands,
-                reference_type.map(|ty| values.substitute_type(ty, substitution)).transpose()?,
+                returned.map(|returned| returned.map(values, |ty| values.substitute_type(ty, substitution)))
+                    .transpose()?,
             ))
         },
     )

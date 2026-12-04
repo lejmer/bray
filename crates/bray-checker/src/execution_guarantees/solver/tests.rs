@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_bound_tree::BoundOperator::{
-    self as Operator, Add, Divide, Equal, Greater, GreaterEqual, Less, LessEqual, LogicalAnd, LogicalNot, LogicalOr,
+    self as Operator, Add, BitwiseNot, Divide, Equal, Greater, GreaterEqual, Less, LessEqual, LogicalAnd, LogicalNot, LogicalOr,
     Multiply, NotEqual, Remainder, Subtract,
 };
 use bray_symbols::{ConstantValueData, ConstantValueKind, SymbolId, UnionVariantSymbolId};
@@ -15,7 +15,7 @@ use crate::test_support::{error_type, nullable_type, tuple_type};
 
 /// An integer from 0 to 4.
 const SMALL: u32 = 0;
-/// An integer from 0 to 1000.
+/// An integer from 0 to 1023.
 const LARGE: u32 = 10;
 const BOOLEAN: u32 = 20;
 /// A value whose type the rules don't know, such as a real number.
@@ -49,7 +49,7 @@ fn types() -> Arc<ValueTypes> {
             .flat_map(|(first, ty)| (first..first + 10).map(move |slot| (ValueName::slot(slot), ty))).collect(),
         scalars: types.into_iter().zip([
             ScalarType::Integer(Range::new(BigInt::ZERO, BigInt::from(4))),
-            ScalarType::Integer(Range::new(BigInt::ZERO, BigInt::from(1000))),
+            ScalarType::Integer(Range::new(BigInt::ZERO, BigInt::from(1023))),
             ScalarType::Boolean,
         ]).collect(),
         ..ValueTypes::default()
@@ -246,6 +246,17 @@ fn a_copy_has_the_value_of_its_original() {
     assert_eq!(decide(&[is(Less, &original, &integer(10))], &is(Less, &copy, &integer(10))), Some(true));
     assert_eq!(decide(&[free(&original)], &fits), Some(true));
     assert_eq!(decide(&[free(&value(LARGE + 3))], &fits), None);
+}
+
+#[test]
+fn the_complement_of_an_unsigned_integer_keeps_its_width() {
+    let a = value(LARGE);
+
+    let complement = Condition::operation(BitwiseNot, vec![a.clone()]);
+
+    assert_eq!(decide(&[], &is(GreaterEqual, &complement, &integer(0))), Some(true));
+    assert_eq!(decide(&[is(LessEqual, &a, &integer(1))], &is(GreaterEqual, &complement, &integer(1022))), Some(true));
+    assert_eq!(decide(&[is(LessEqual, &a, &integer(1))], &is(Equal, &complement, &integer(1023))), None);
 }
 
 #[test]

@@ -411,14 +411,15 @@ fn predicate_reference_arguments_keep_referents_owners_and_changed_contents_dist
         kind: bray_symbols::BorrowKind::Shared, target: crate::test_support::error_type(),
     }).expect("checked reference type");
 
-    let computed = |reference_type| ExecutionCondition::call(callable, None, [], vec![input(0)], reference_type);
+    let reference = super::ExecutionCallResult::new(crate::test_support::semantic_values(), reference_type);
+    let computed = |returned| ExecutionCondition::call(callable, None, [], vec![input(0)], returned);
 
-    assert_eq!(condition(loan(2, computed(Some(reference_type)))), condition(loan(3, computed(Some(reference_type)))));
+    assert_eq!(condition(loan(2, computed(Some(reference)))), condition(loan(3, computed(Some(reference)))));
     assert_ne!(condition(loan(2, computed(None))), condition(loan(3, computed(None))));
-    assert_eq!(computed(Some(reference_type)).ownership_identity(), None);
-    assert_eq!(computed(Some(reference_type)).borrowed().ownership_identity(), None);
+    assert_eq!(computed(Some(reference)).ownership_identity(), None);
+    assert_eq!(computed(Some(reference)).borrowed().ownership_identity(), None);
 
-    let symbolic = condition(loan(2, computed(Some(reference_type))));
+    let symbolic = condition(loan(2, computed(Some(reference))));
 
     assert_eq!(symbolic.substitute(&|name| ExecutionCondition::new(crate::ExecutionConditionKind::Input(name.clone())),
         &ExecutionCondition::unknown()), symbolic);

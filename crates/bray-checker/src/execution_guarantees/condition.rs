@@ -17,7 +17,7 @@ mod storage;
 #[cfg(test)]
 mod tests;
 
-pub use model::{ExecutionCondition, ExecutionConditionKind, ExecutionDescriptorKind, ExecutionJoinSite, ExecutionObservationKind};
+pub use model::{ExecutionCallResult, ExecutionCondition, ExecutionConditionKind, ExecutionDescriptorKind, ExecutionJoinSite, ExecutionObservationKind};
 
 pub(crate) use retention::Set as ObservationSet;
 pub(crate) use retained::RetainedSnapshots;

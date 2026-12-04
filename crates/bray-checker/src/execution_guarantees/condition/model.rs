@@ -36,6 +36,30 @@ pub enum ExecutionJoinSite {
     Publication(bray_bound_tree::BoundExpressionId),
 }
 
+/// The type that a call returns.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ExecutionCallResult {
+    pub(crate) ty: bray_symbols::TypeId,
+    /// A returned reference identifies its referent without owning it.
+    pub(crate) is_reference: bool,
+}
+
+impl ExecutionCallResult {
+    /// Describes a result of the given type.
+    pub fn new(values: &bray_symbols::SemanticValueStore, ty: bray_symbols::TypeId) -> Self {
+        Self { ty, is_reference: matches!(values.type_data(ty), bray_symbols::TypeData::Borrow { .. }) }
+    }
+
+    /// Replaces the type.
+    pub fn map<E>(
+        self,
+        values: &bray_symbols::SemanticValueStore,
+        map: impl FnOnce(bray_symbols::TypeId) -> Result<bray_symbols::TypeId, E>,
+    ) -> Result<Self, E> {
+        Ok(Self::new(values, map(self.ty)?))
+    }
+}
+
 /// A bounded, source-independent value used to compare entry and completion conditions.
 #[derive(Clone, Debug, Eq, Hash, PartialEq, PartialOrd)]
 pub enum ExecutionConditionKind {
@@ -128,8 +152,7 @@ pub enum ExecutionConditionKind {
         Option<bray_symbols::ImplementationInstanceData>,
         Arc<[bray_symbols::ImplementationInstanceData]>,
         ExecutionOperands,
-        // A checked borrowed result type identifies a reference computation without granting ownership.
-        Option<bray_symbols::TypeId>,
+        Option<ExecutionCallResult>,
     ),
     /// One component of an observed immutable value.
     Projection(
@@ -424,9 +447,9 @@ impl ConditionNode {
                 operator.cmp(other_operator).then_with(|| compare_operands(operands, other_operands, child)),
             (C::Predicate(predicate, substitution, operands), C::Predicate(other_predicate, other_substitution, other_operands)) =>
                 (predicate, substitution).cmp(&(other_predicate, other_substitution)).then_with(|| compare_operands(operands, other_operands, child)),
-            (C::Call(callable, implementation, witnesses, operands, reference_type), C::Call(other_callable, other_implementation, other_witnesses, other_operands, other_reference_type)) =>
+            (C::Call(callable, implementation, witnesses, operands, returned), C::Call(other_callable, other_implementation, other_witnesses, other_operands, other_returned)) =>
                 (callable, implementation, witnesses).cmp(&(other_callable, other_implementation, other_witnesses))
-                    .then_with(|| compare_operands(operands, other_operands, child)).then_with(|| reference_type.cmp(other_reference_type)),
+                    .then_with(|| compare_operands(operands, other_operands, child)).then_with(|| returned.cmp(other_returned)),
             (C::Projection(field, value), C::Projection(other_field, other_value)) => field.cmp(other_field).then_with(|| child(value, other_value)),
             (C::Entry { condition, captured }, C::Entry { condition: other_condition, captured: other_captured }) =>
                 child(condition, other_condition).then_with(|| captured.cmp(other_captured)),

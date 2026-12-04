@@ -196,8 +196,8 @@ pub(crate) fn selected_call_condition(
                 .map(|witness| *values.implementation_instance_data(*witness)),
             arguments,
             match call.resolution().result() {
-                bray_bound_tree::BoundCallResult::Immediate(ty)
-                    if matches!(values.type_data(ty), bray_symbols::TypeData::Borrow { .. }) => Some(ty),
+                bray_bound_tree::BoundCallResult::Immediate(ty) =>
+                    Some(crate::execution_guarantees::ExecutionCallResult::new(values, ty)),
                 _ => None,
             },
         );

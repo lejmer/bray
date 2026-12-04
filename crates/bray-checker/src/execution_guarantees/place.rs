@@ -156,6 +156,12 @@ impl ValueName {
         self.initial_root().and_then(PlaceRoot::constant_term)
     }
 
+    /// Whether this is a constant whose value is only known for each instance.
+    pub(crate) fn is_constant(&self) -> bool {
+        self.constant_term().is_some()
+            || matches!(self.reference(), Some(BoundReferenceTarget::Surface(AnySymbolId::GenericConstParameter(_))))
+    }
+
     pub(crate) fn reference(&self) -> Option<BoundReferenceTarget> {
         self.initial_root().and_then(PlaceRoot::reference)
     }

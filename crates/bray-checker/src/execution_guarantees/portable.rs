@@ -167,7 +167,7 @@ fn encode_part(
                 _ => return Ok(None),
             }
         }
-        K::Call(callable, implementation, witnesses, arguments, reference_type) => {
+        K::Call(callable, implementation, witnesses, arguments, returned) => {
             let Some(arguments) = arguments
                 .iter()
                 .map(|argument| encode(values, argument, inputs, boolean_type, parts))
@@ -188,10 +188,10 @@ fn encode_part(
                 arguments,
             );
 
-            if let Some(ty) = reference_type {
+            if let Some(returned) = returned {
                 let term = values.intern_constant_term(call)?;
 
-                return values.intern_constant_term(ConstantTermData::Typed { term, ty: *ty }).map(Some);
+                return values.intern_constant_term(ConstantTermData::typed(term, returned.ty)).map(Some);
             }
 
             call
@@ -347,12 +347,9 @@ fn decode_term(
         ConstantTermData::Typed { term, ty } => {
             let condition = decode_part(values, *term, inputs, parts)?;
 
-            if matches!(values.type_data(*ty), bray_symbols::TypeData::Borrow { .. })
-                && let K::Call(callable, implementation, witnesses, operands, reference_type) = condition.kind()
-                && *reference_type != Some(*ty)
-            {
-                ExecutionCondition::new(K::Call(*callable, *implementation,
-                    std::sync::Arc::clone(witnesses), operands.clone(), Some(*ty)))
+            if let K::Call(callable, implementation, witnesses, operands, _) = condition.kind() {
+                ExecutionCondition::new(K::Call(*callable, *implementation, std::sync::Arc::clone(witnesses),
+                    operands.clone(), Some(super::ExecutionCallResult::new(values, *ty))))
             } else {
                 condition
             }
@@ -593,7 +590,7 @@ mod tests {
         }).expect("checked borrowed result type");
 
         let borrowed = ExecutionCondition::call(callable, Some(witnesses[0]), [witnesses[1]],
-            vec![ExecutionCondition::new(crate::ExecutionConditionKind::Input(parameter.into()))], Some(reference_type)).borrowed();
+            vec![ExecutionCondition::new(crate::ExecutionConditionKind::Input(parameter.into()))], Some(crate::execution_guarantees::ExecutionCallResult::new(values, reference_type))).borrowed();
 
         let term = execution_condition_term(values, &borrowed, &[parameter], boolean_type)
             .expect("typed reference computation encodes").expect("typed reference computation is portable");

@@ -76,7 +76,7 @@ pub use diagnostic::{declaration_path, diagnostic_borrow_kind, diagnostic_type};
 pub use execution_guarantees::{
     DeclaredExecutionProperty, ExecutionCallEvidence, ExecutionCallProof, ExecutionCandidate, ExecutionCandidates, UnprovenExecutionCondition,
     ExecutionCertification, ExecutionClauseId, ExecutionCleanup, ExecutionCompletionContract,
-    ExecutionCompletionDependency, ExecutionCondition, ExecutionConditionKind, ExecutionJoinSite, ExecutionOperands, ExecutionDeclaration, ExecutionDependency,
+    ExecutionCallResult, ExecutionCompletionDependency, ExecutionCondition, ExecutionConditionKind, ExecutionJoinSite, ExecutionOperands, ExecutionDeclaration, ExecutionDependency,
     ExecutionDependencyTarget, ExecutionDeferredInvocation, ExecutionDeferredValue, ExecutionDomain, ExecutionObligation, ExecutionVerificationFailure, ExecutionPlace, ComponentPath, PlaceRoot, ValueName, ValueOrigin,
     ExecutionProperty, declared_execution_properties, execution_condition_from_term,
     execution_condition_from_type_term, execution_condition_is_implied, execution_condition_term,

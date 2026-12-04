@@ -28,7 +28,7 @@ pub struct PreparedBodyAnalysis {
     pub(crate) observed_types: Arc<BTreeMap<crate::ExecutionPlace, Option<TypeId>>>,
     pub(crate) value_types: Arc<ValueTypes>,
     /// The compiler-known function that returns the length of a slice.
-    pub(crate) sequence_length: Option<bray_symbols::CallableInstanceData>,
+    pub(crate) sequence_length: Option<(bray_symbols::CallableInstanceData, crate::execution_guarantees::ExecutionCallResult)>,
     pub(in crate::analysis) absent_at_entry: Arc<BTreeSet<crate::ExecutionPlace>>,
     pub(crate) borrowed_inputs: BTreeSet<bray_bound_tree::BoundReferenceTarget>,
     pub(crate) input_invariants: Vec<crate::ExecutionCondition>,
@@ -277,7 +277,7 @@ pub fn prepare_body_analysis<C: CheckerRequestContext + ?Sized>(
 
 fn sequence_length<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
-) -> Option<bray_symbols::CallableInstanceData> {
+) -> Option<(bray_symbols::CallableInstanceData, crate::execution_guarantees::ExecutionCallResult)> {
     let key = bray_compiler_known::CompilerKnownDeclarationKey::try_new("SequenceLength")
         .expect("closed sequence length key must be valid");
 
@@ -295,14 +295,20 @@ fn sequence_length<C: CheckerRequestContext + ?Sized>(
     let substitution = request.semantic_values().intern_generic_substitution(substitution)
         .expect("the sequence length substitution belongs to this semantic store");
 
-    Some(bray_symbols::CallableInstanceData::new(definition, substitution))
+    let length = crate::representation::representation_type(request, RepresentationRole::ScalarUsize);
+
+    Some((
+        bray_symbols::CallableInstanceData::new(definition, substitution),
+        crate::execution_guarantees::ExecutionCallResult::new(request.semantic_values(), length),
+    ))
 }
 
-/// Adds the components that the contract of a call mentions.
-fn collect_contract_components(
+/// Adds the components that the contract of a call mentions, and the types of the calls in it.
+fn collect_contract_types(
     values: &bray_symbols::SemanticValueStore,
     call: &bray_bound_tree::SelectedCall,
     components: &mut BTreeSet<bray_bound_tree::StorageProjection>,
+    types: &mut BTreeSet<bray_symbols::TypeId>,
 ) {
     let phases = call.phase_behaviors();
     let completion = phases.deferred_execution().unwrap_or(phases.invocation());
@@ -313,7 +319,7 @@ fn collect_contract_components(
     {
         crate::execution_condition_from_type_term(values, term, inputs)
             .expect("checked contract conditions belong to this semantic store")
-            .collect_components(components);
+            .collect_types(components, types);
     }
 }
 
@@ -332,9 +338,6 @@ impl PreparedBodyAnalysis {
                 .collect(),
             // The table shares its entries.
             expressions: Some(expressions.types().clone()),
-            calls: self.sequence_length.into_iter().map(|length| {
-                (length, crate::representation::representation_type(request, RepresentationRole::ScalarUsize))
-            }).collect(),
             ..ValueTypes::default()
         };
 
@@ -349,16 +352,12 @@ impl PreparedBodyAnalysis {
         let mut components = storage.accesses().iter().flat_map(|access| access.projections()).copied()
             .collect::<BTreeSet<_>>();
 
+        let mut known = self.sequence_length.iter().map(|(_, returned)| returned.ty).collect::<BTreeSet<_>>();
+
         for (expression, _) in request.unit().tree().expressions() {
             match expressions.selections().expression(expression) {
                 Some(SemanticSelection::Call(call)) => {
-                    if let Some(callable) = call.resolution().declaration_source()
-                        && let bray_bound_tree::BoundCallResult::Immediate(ty) = call.resolution().result()
-                    {
-                        types.calls.insert(callable, ty);
-                    }
-
-                    collect_contract_components(values, call, &mut components);
+                    collect_contract_types(values, call, &mut components, &mut known);
                 }
                 Some(SemanticSelection::Operation(SelectedOperation::Operator { target: OperatorTarget::BuiltIn(_), .. }))
                     if !self.kind.uses_machine_arithmetic() =>
@@ -369,9 +368,8 @@ impl PreparedBodyAnalysis {
             }
         }
 
-        let known = types.names.values().chain(types.calls.values()).chain(&types.result).copied()
-            .chain(expressions.types().entries().iter().map(|entry| entry.result().ty()))
-            .collect::<BTreeSet<_>>();
+        known.extend(types.names.values().chain(&types.result).copied()
+            .chain(expressions.types().entries().iter().map(|entry| entry.result().ty())));
 
         types.add_parts(request, known, components)?;
 

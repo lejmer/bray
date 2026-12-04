@@ -176,12 +176,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let Some(variants) = self.union_variants.get(&ty) else { return; };
 
-        let owner = std::sync::Arc::new(value.owner_identity().clone());
+        let owner = value.owner_identity();
 
         // Record every inactive case while the constructor owns this knowledge.
         // Pairwise joins can then preserve exclusions across arbitrarily nested choices.
         for variant in variants.iter().copied() {
-            state.assumptions.insert((ExecutionCondition::new(crate::ExecutionConditionKind::VariantTest(variant, owner.clone())), variant == active));
+            owner.clone().matches_variant(variant).assume(variant == active, &mut state.assumptions);
         }
     }
 
@@ -192,6 +192,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &ExecutionState,
         expression: BoundExpressionId,
     ) -> ExecutionCondition {
+        if let Some(value) = self.constant_value(expression) {
+            return value.clone();
+        }
+
         expression_condition(
             self.request.unit(),
             self.semantics,
@@ -205,6 +209,21 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             expression,
             self.request.trusted_contracts().map(|input| &input.predicates),
         )
+    }
+
+    /// The value of a constant. Like a literal, it has no storage that a call can change.
+    fn constant_value(&self, expression: BoundExpressionId) -> Option<&ExecutionCondition> {
+        let constants = &self.request.trusted_contracts()?.constants;
+
+        if constants.is_empty() || !matches!(self.request.view().expression(expression),
+            Some(bray_bound_tree::BoundExpression::Name(_) | bray_bound_tree::BoundExpression::MemberAccess(_)))
+        {
+            return None;
+        }
+
+        constants.get(&crate::execution_guarantees::expression_place(
+            self.request.unit(), self.semantics, self.request.semantic_values(), expression,
+        )?)
     }
 
     /// A checked copy forms immutable data with its own evaluation identity.

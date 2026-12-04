@@ -151,8 +151,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         // Indexing and the selected sequence call observe the same borrow descriptor.
         let view = value.clone().argument_value(true);
 
-        let length = ExecutionCondition::call(self.sequence_length?, None, [],
-            vec![view.descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference)], None);
+        let (length, returned) = self.sequence_length?;
+
+        let length = ExecutionCondition::call(length, None, [],
+            vec![view.descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference)], Some(returned));
 
         (!length.is_unknown()).then_some(length)
     }

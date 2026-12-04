@@ -185,18 +185,32 @@ impl Terms {
                     (BoundOperator::Subtract, [operand]) => self.add(&Self::constant(BigInt::ZERO), operand, -1),
                     (BoundOperator::Add, [left, right]) => self.add(left, right, 1),
                     (BoundOperator::Subtract, [left, right]) => self.add(left, right, -1),
+                    (BoundOperator::BitwiseNot, _) => {
+                        let range = types.operation_range(value);
+                        let result = self.operation(*operator, operands);
+
+                        match range.map(|range| (&range.minimum, &range.maximum)) {
+                            // An unsigned type has no sign bit that could change.
+                            Some((Some(minimum), Some(maximum))) if *minimum == BigInt::ZERO =>
+                                self.operation(BoundOperator::BitwiseAnd, vec![result, Self::constant(maximum.clone())]),
+                            Some(_) => result,
+                            None => self.value(value, None),
+                        }
+                    }
                     _ => self.operation(*operator, operands),
                 }
             }
-            _ => {
-                // The table outlives the question.
-                let (part, new) = self.parts.insert(Part::Value(value.clone()));
-
-                if new { self.ranges.push(types.range(value).cloned()); }
-
-                Term { sum: self.part(part), constant: BigInt::ZERO }
-            }
+            _ => self.value(value, types.range(value)),
         }
+    }
+
+    fn value(&mut self, value: &ExecutionCondition, range: Option<&Range>) -> Term {
+        // The table outlives the question.
+        let (part, new) = self.parts.insert(Part::Value(value.clone()));
+
+        if new { self.ranges.push(range.cloned()); }
+
+        Term { sum: self.part(part), constant: BigInt::ZERO }
     }
 
     /// Everything that follows from comparisons. Returns nothing when they contradict each other.

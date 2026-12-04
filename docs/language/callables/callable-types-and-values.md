@@ -217,9 +217,10 @@ not vary parameter or result types. Each corresponding invocation or deferred-ex
 and other caller-visible behavior.
 
 Every source precondition must occur in the target requirements with the same condition and predicate domain. The
-source must establish every target postcondition, either as a matching guarantee in the same domain or through
-supported bounded implication from source completion guarantees in that domain. Completion facts do not prove an
-entry-state guard.
+source must establish every target postcondition, either as a matching guarantee in the same domain or as a conclusion
+from source completion guarantees in that domain, under the rules in
+[contract reasoning](../contracts-and-trust/contract-reasoning.md#required-evidence-and-proof-limits). Completion facts
+do not prove an entry-state guard.
 
 The source must establish every target execution-property promise on the target's promised input domain. The source
 can have stronger guarantees and fewer preconditions. It cannot add a possible unwind when the target forbids unwind.

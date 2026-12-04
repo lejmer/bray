@@ -1014,6 +1014,9 @@ fn insert_snapshot(
         return;
     }
 
+    // The name of a changed value still stands for what the value held before the change.
+    if source.owner_identity() == joined && !describes(source, joined) { return; }
+
     // Predicates already observe the logical value. Physical capture coordinates
     // belong to storage transport and cannot make two proof operands disagree.
     let source = if source == joined { None } else { Some(source.without_captured_storage()) };
@@ -1030,6 +1033,23 @@ fn insert_snapshot(
             *previous = ExecutionCondition::unknown();
         }
     }).or_insert(source);
+}
+
+/// Whether a value is the one with this name, possibly with more known about it. Otherwise, it changed and kept its owner.
+fn describes(value: &ExecutionCondition, name: &ExecutionCondition) -> bool {
+    use crate::ExecutionConditionKind as Kind;
+
+    let component = |field, value: &ExecutionCondition| describes(value, &name.clone().project(field));
+
+    match value.kind() {
+        _ if value == name => true,
+        Kind::CapturedValue { value, .. } | Kind::DeferredValue { value, .. } | Kind::Tagged(_, value) => describes(value, name),
+        Kind::Present(payload) => component(bray_bound_tree::StorageProjection::NullableValue, payload),
+        Kind::Constructed(base, fields) => describes(base, name) && fields.iter().all(|(field, value)| component(*field, value)),
+        Kind::Observation { owner, contents, .. } => owner.as_ref() == name
+            && !contents.observation_path().is_some_and(|(root, _)| matches!(root.kind(), Kind::PostState(..) | Kind::Joined(..))),
+        _ => false,
+    }
 }
 
 fn insert_guard(

@@ -219,6 +219,8 @@ impl Compilation {
                 .map_err(binding_query_error)?
                 .expect("selected storage owner belongs to its recognized module");
 
+            let usize = self.compiler_known_type(bray_compiler_known::RepresentationRole::ScalarUsize)?;
+
             let layout_query = |name: &str| -> Result<_, FactQueryError> {
                 let bray_symbols::MemberLookupResult::Found(symbol) = context
                     .lookup_member(owner, name)
@@ -237,7 +239,7 @@ impl Compilation {
                     None,
                     std::sync::Arc::new([]),
                     [].into(),
-                    None,
+                    Some(bray_checker::ExecutionCallResult::new(values, usize)),
                 )))
             };
 

@@ -112,7 +112,7 @@ impl ExecutionCondition {
         implementation: Option<bray_symbols::ImplementationInstanceData>,
         witnesses: impl IntoIterator<Item = bray_symbols::ImplementationInstanceData>,
         mut arguments: Vec<Self>,
-        reference_type: Option<bray_symbols::TypeId>,
+        returned: Option<super::ExecutionCallResult>,
     ) -> Self {
         for argument in &mut arguments {
             // Const calls compute from current values, independently of the
@@ -129,7 +129,7 @@ impl ExecutionCondition {
             implementation,
             bray_base::shared_slice(witnesses),
             arguments.into(),
-            reference_type,
+            returned,
         ))
     }
 
@@ -736,7 +736,7 @@ impl ExecutionCondition {
             value = parent;
         }
 
-        matches!(value.kind(), K::Call(_, _, _, _, Some(_)))
+        matches!(value.kind(), K::Call(_, _, _, _, Some(returned)) if returned.is_reference)
     }
 
     pub(crate) fn project(self, projection: bray_bound_tree::StorageProjection) -> Self {

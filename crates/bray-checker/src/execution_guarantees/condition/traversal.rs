@@ -68,8 +68,8 @@ impl ExecutionCondition {
             K::InitializedSnapshot(place, identity, extent) => Self::new(K::InitializedSnapshot(
                 place.clone(), Arc::new(map(identity)), Arc::new(map(extent)),
             )),
-            K::Call(callable, implementation, witnesses, operands, reference_type) => Self::call(
-                *callable, *implementation, witnesses.iter().copied(), operands.iter().map(&mut map).collect(), *reference_type,
+            K::Call(callable, implementation, witnesses, operands, returned) => Self::call(
+                *callable, *implementation, witnesses.iter().copied(), operands.iter().map(&mut map).collect(), *returned,
             ),
             K::Predicate(predicate, substitution, operands) => Self::predicate(
                 *predicate, *substitution, operands.iter().map(&mut map).collect(),
@@ -136,15 +136,20 @@ impl ExecutionCondition {
         true
     }
 
-    /// Adds the components that the condition selects from its values.
-    pub(crate) fn collect_components(&self, components: &mut std::collections::BTreeSet<bray_bound_tree::StorageProjection>) {
+    /// Adds the components that the condition selects from its values, and the types of its calls.
+    pub(crate) fn collect_types(
+        &self,
+        components: &mut std::collections::BTreeSet<bray_bound_tree::StorageProjection>,
+        types: &mut std::collections::BTreeSet<bray_symbols::TypeId>,
+    ) {
         match self.kind() {
             K::Input(name) => components.extend(name.projections.iter()),
             K::Projection(component, _) => { components.insert(*component); }
+            K::Call(_, _, _, _, returned) => types.extend(returned.map(|returned| returned.ty)),
             _ => {}
         }
 
-        for child in self.children() { child.collect_components(components); }
+        for child in self.children() { child.collect_types(components, types); }
     }
 }
 

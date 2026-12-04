@@ -72,7 +72,7 @@ pub(crate) struct ExecutionFlowDomain<'a, 'view, C: CheckerRequestContext + ?Siz
         &'a bray_bound_tree::CheckedDependencyContracts,
     pub(in crate::analysis::guarantee) has_restricted_operations: bool,
     pub(in crate::analysis::guarantee) certify_predicate: bool,
-    pub(in crate::analysis::guarantee) sequence_length: Option<bray_symbols::CallableInstanceData>,
+    pub(in crate::analysis::guarantee) sequence_length: Option<(bray_symbols::CallableInstanceData, crate::execution_guarantees::ExecutionCallResult)>,
     pub(super) observed_types: &'a Arc<BTreeMap<crate::ExecutionPlace, Option<bray_symbols::TypeId>>>,
     pub(in crate::analysis::guarantee) value_types: &'a Arc<crate::execution_guarantees::ValueTypes>,
     pub(super) absent_at_entry: &'a Arc<BTreeSet<crate::ExecutionPlace>>,
@@ -536,10 +536,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             for place in condition.inputs().into_iter().filter_map(crate::ValueName::initial_place) {
                 state.current.observe_input(&place);
             }
-        }
-
-        if let Some(contracts) = contracts {
-            state.current.extend(contracts.constants.iter().map(|(place, value)| (place.clone(), value.clone())));
         }
 
         // Bind the declaration to the current entry tree once. Its facts

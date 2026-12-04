@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use bray_bound_tree::{BoundExpressionId, BoundOperator, CheckedExpressionTypes, StorageProjection};
 use bray_compiler_known::RepresentationRole;
-use bray_symbols::{CallableInstanceData, ConstantValueData, ConstantValueKind, TypeData, TypeId};
+use bray_symbols::{ConstantValueData, ConstantValueKind, TypeData, TypeId};
 use num_bigint::BigInt;
 
 use super::super::place::{PlaceRoot, ValueOrigin};
@@ -26,7 +26,6 @@ pub(crate) struct ValueTypes {
     pub(crate) expressions: Option<CheckedExpressionTypes>,
     /// Operations with exact integers. Their results can be outside their type's range.
     pub(crate) exact: BTreeSet<BoundExpressionId>,
-    pub(crate) calls: BTreeMap<CallableInstanceData, TypeId>,
     pub(crate) result: Option<TypeId>,
     /// The types of components by the type that has them.
     pub(crate) parts: BTreeMap<(TypeId, StorageProjection), TypeId>,
@@ -37,7 +36,7 @@ pub(crate) struct ValueTypes {
 impl Ord for ValueTypes {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         fn parts(types: &ValueTypes) -> impl Ord {
-            (&types.names, &types.expressions, &types.exact, &types.calls, types.result, &types.parts, &types.scalars)
+            (&types.names, &types.expressions, &types.exact, types.result, &types.parts, &types.scalars)
         }
 
         if std::ptr::eq(self, other) { std::cmp::Ordering::Equal } else { parts(self).cmp(&parts(other)) }
@@ -123,7 +122,7 @@ impl ValueTypes {
             K::Joined(_, place) => self.named(&ValueName::initial(place)),
             K::Projection(part, owner) => value.selector_name().and_then(|name| self.names.get(&name).copied())
                 .or_else(|| self.part(self.type_of(owner)?, *part)),
-            K::Call(instance, ..) => self.calls.get(instance).copied(),
+            K::Call(_, _, _, _, returned) => returned.map(|returned| returned.ty),
             K::Expression(expression) => self.expressions.as_ref()?.expression(*expression).map(|result| result.ty()),
             K::Literal(value) => Some(value.ty()),
             _ => None,
@@ -170,6 +169,19 @@ impl ValueTypes {
             K::Operation(operator, operands) => is_arithmetic(*operator)
                 && operands.iter().rev().any(|operand| self.is_integer(operand)),
             _ => matches!(self.scalar(value), Some(ScalarType::Integer(_))),
+        }
+    }
+
+    /// The integers of the type in which an operation calculates.
+    pub(super) fn operation_range(&self, value: &ExecutionCondition) -> Option<&Range> {
+        match value.computed_value().kind() {
+            K::Operation(BoundOperator::Exponentiate | BoundOperator::ShiftLeft | BoundOperator::ShiftRight, operands) =>
+                self.operation_range(&operands[0]),
+            K::Operation(_, operands) => operands.iter().rev().find_map(|operand| self.operation_range(operand)),
+            _ => match self.scalar(value)? {
+                ScalarType::Integer(range) => Some(range),
+                ScalarType::Boolean => None,
+            },
         }
     }
 

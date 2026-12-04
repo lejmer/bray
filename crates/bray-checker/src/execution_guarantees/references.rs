@@ -14,8 +14,8 @@ impl ExecutionCondition {
         let result = super::map_execution_condition_references(self,
             &Ok::<_, std::convert::Infallible>,
             &|name| Ok(Self::new(K::Input(name.clone()))), &|value| Ok(Arc::clone(value)),
-            &mut |callable, dispatch, witnesses, operands, reference_type| {
-                let call = Self::new(K::Call(callable, dispatch, witnesses.into(), operands.into(), reference_type));
+            &mut |callable, dispatch, witnesses, operands, returned| {
+                let call = Self::new(K::Call(callable, dispatch, witnesses.into(), operands.into(), returned));
 
                 let selected = call.reference_origins(values, dependencies, Some(ordinary))
                     .and_then(|(mut origins, complete)| (complete && origins.len() == 1)
