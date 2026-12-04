@@ -1743,6 +1743,13 @@ func checked(pos value: u32) requires(used(value)) {{}}");
               const func g(pos x: u32) -> u32 { return f(x); }", vec!["f"]),
             ("const func f(pos x: u32) -> u32 requires(valid(x)) { return x; }
               predicate valid(x: u32) = f(x) > 0;", vec!["f", "valid"]),
+            ("const func f(pos x: u32) -> u32 { return Owner(x).value; }
+              struct Owner
+              {
+                  value: u32;
+
+                  construct(pos value: u32) -> Self requires(f(value) > 0) { return { value = value }; }
+              }", vec!["Owner"]),
             ("const func f(pos x: u32) -> u32 requires(g(x) > 0 && h(x) > 0) { return x; }
               const func g(pos x: u32) -> u32 requires(f(x) > 0) { return x; }
               const func h(pos x: u32) -> u32 requires(g(x) > 0) { return x; }", vec!["f", "g"]),
@@ -1758,7 +1765,7 @@ func other(pos x: u32) {{ let y = f(x); }}");
                 .collect::<Vec<_>>();
 
             let expected = expected.into_iter()
-                .map(|name| (DiagnosticKind::CheckingRecursiveCondition, vec![bray_diagnostics::DiagnosticArg::declaration_name(name)]))
+                .map(|name| (DiagnosticKind::CheckingRecursiveCondition, vec![bray_diagnostics::DiagnosticArg::declaration_name(format!("app.{name}"))]))
                 .collect::<Vec<_>>();
 
             assert_eq!(reports, expected, "{source}");

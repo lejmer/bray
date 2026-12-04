@@ -11,9 +11,10 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AvailableCompilerKnownSymbols, ExternalSymbolKey, ExternalSymbolKeyData, GenericArgument,
-    GenericSubstitutionId, NamedTypeSymbolId, SymbolKey, SymbolKeyData, TypeData, TypeId,
+    AnySymbolId, AvailableCompilerKnownSymbols, ExternalSymbolKey, ExternalSymbolKeyData, GenericArgument,
+    GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext, SymbolKey, SymbolKeyData, TypeData, TypeId,
 };
+use bray_syntax::SyntaxKind;
 
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
@@ -292,6 +293,58 @@ where
     Ok(DiagnosticType::Named(DiagnosticNamedType::new(
         path, arguments,
     )))
+}
+
+/// The path that names a declaration in a message. Constructors and lifecycle members are named after their type.
+pub fn declaration_path<C: CheckerRequestContext + ?Sized>(
+    context: &C,
+    symbol: AnySymbolId,
+) -> Result<Vec<String>, CheckerQueryError<C::UpstreamError>> {
+    let lifecycle = match symbol {
+        AnySymbolId::Constructor(_) => Some(None),
+        AnySymbolId::Finalizer(_) | AnySymbolId::TraitFinalizerRequirement(_) => Some(Some(SyntaxKind::FinalizeKeyword)),
+        AnySymbolId::Destructor(_) | AnySymbolId::TraitDestructorRequirement(_) => Some(Some(SyntaxKind::DestructKeyword)),
+        AnySymbolId::ScopeEnter(_) | AnySymbolId::TraitScopeEnterRequirement(_) | AnySymbolId::TraitScopeEnterFulfillment(_) => Some(Some(SyntaxKind::EnterKeyword)),
+        AnySymbolId::ScopeExit(_) | AnySymbolId::TraitScopeExitRequirement(_) | AnySymbolId::TraitScopeExitFulfillment(_) => Some(Some(SyntaxKind::ExitKeyword)),
+        _ => None,
+    };
+
+    if let Some(keyword) = lifecycle {
+        let owner = context.enclosing_self_type_context(symbol)?
+            .unwrap_or_else(|| panic!("condition lifecycle {symbol:?} retains its source/imported Self context"));
+
+        let owner = match owner {
+            SelfTypeContext::Implementation(implementation) => {
+                let subject = context.implementation_subject_type(implementation)?;
+
+                assert!(!subject.diagnostics().has_errors(), "checked lifecycle belongs to valid implementation {implementation:?}");
+
+                let subject = context.semantic_values().unborrowed_type(*subject.value());
+
+                let TypeData::Named { definition, .. } = *context.semantic_values().type_data(subject) else {
+                    panic!("checked implementation {implementation:?} retains a named subject");
+                };
+
+                definition.into_any()
+            }
+            owner => owner.symbol(),
+        };
+
+        let mut path = declaration_path(context, owner)?;
+
+        if let Some(keyword) = keyword {
+            path.push(keyword.fixed_text().expect("lifecycle keyword has source spelling").to_owned());
+        }
+
+        return Ok(path);
+    }
+
+    let name = context.member_name(symbol)?
+        .unwrap_or_else(|| panic!("checked named condition symbol {symbol:?} retains its name"));
+
+    let key = context.symbol_key(symbol)?.expect("checked named condition symbol retains its key");
+
+    Ok(diagnostic_symbol_path(key, name.as_str()))
 }
 
 pub(crate) fn diagnostic_symbol_path(key: &SymbolKey, name: &str) -> Vec<String> {

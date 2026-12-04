@@ -133,7 +133,7 @@ impl Compilation {
         while let Some((predicate, used, depth)) = active.last_mut() {
             if let Some(next) = used.next() {
                 if next == owner {
-                    return self.recursive_condition_diagnostic(key).map(Some);
+                    return self.recursive_condition_diagnostic(key, cancellation).map(Some);
                 }
 
                 if let Some(nested) = depths.get(&next) {
@@ -165,6 +165,7 @@ impl Compilation {
                     key,
                     DiagnosticKind::CheckingPredicateNestingLimitExceeded,
                     DiagnosticLabelKind::PredicateNestingLimitExceeded,
+                    cancellation,
                 )
                 .map(|diagnostic| Some(diagnostic.with_arg(DiagnosticArg::maximum_count(maximum))));
         }
@@ -194,8 +195,9 @@ impl Compilation {
     pub(in crate::compilation) fn recursive_condition_diagnostic(
         &self,
         key: &BoundUnitKey,
+        cancellation: &CancellationToken,
     ) -> Result<Diagnostic, FactQueryError> {
-        self.condition_diagnostic(key, DiagnosticKind::CheckingRecursiveCondition, DiagnosticLabelKind::RecursiveCondition)
+        self.condition_diagnostic(key, DiagnosticKind::CheckingRecursiveCondition, DiagnosticLabelKind::RecursiveCondition, cancellation)
     }
 
     fn condition_diagnostic(
@@ -203,17 +205,19 @@ impl Compilation {
         key: &BoundUnitKey,
         kind: DiagnosticKind,
         label: DiagnosticLabelKind,
+        cancellation: &CancellationToken,
     ) -> Result<Diagnostic, FactQueryError> {
         let anchor = key.source().syntax();
         let span = SourceSpan::new(anchor.source_id(), anchor.range());
         let symbols = self.symbol_graph()?;
         let owner = symbols.symbol_for_key(key.declared_owner()).expect("a condition has an owner");
-        let name = symbols.member_name(owner).expect("a declaration with conditions has a name");
+        let context = self.checker_context(cancellation)?;
+        let name = bray_checker::declaration_path(&context, owner)?.join(".");
 
         Ok(Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(label, span))
-            .with_arg(DiagnosticArg::declaration_name(name.as_str())))
+            .with_arg(DiagnosticArg::declaration_name(name)))
     }
 
     pub(in crate::compilation) fn check_predicate_eligibility(

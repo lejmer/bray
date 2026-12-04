@@ -63,7 +63,7 @@ impl Compilation {
 
             match self.body_semantics_with_cancellation(key.clone(), cancellation) {
                 Err(FactQueryError::Cycle(cycle)) if cycle.facts().iter().any(|fact| fact.bound_unit_key() == Some(key)) => {
-                    diagnostics.add(self.recursive_condition_diagnostic(key)?);
+                    diagnostics.add(self.recursive_condition_diagnostic(key, cancellation)?);
                 }
                 Ok(_) | Err(FactQueryError::Cycle(_)) => {}
                 Err(error) => return Err(error),
