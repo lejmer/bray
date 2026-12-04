@@ -354,7 +354,7 @@ pub(crate) fn resolved_result_template<C: CheckerRequestContext + ?Sized>(
         )]));
     }
 
-    Ok(result)
+    super::layout::settle_layout_conditions(request, result)
 }
 
 fn input_cleanup<C: CheckerRequestContext + ?Sized>(

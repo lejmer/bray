@@ -330,6 +330,12 @@ mod tests {
             assert_eq!(profile.machine().pointer_width_bits().get(), 64);
             assert_eq!(profile.machine().pointer_alignment_bytes().get(), 8);
             assert_eq!(profile.machine().stack_alignment_bytes().get(), 16);
+
+            // The checker relies on this to settle layout conditions in portable contracts.
+            for scalar in [TargetScalarKind::I8, TargetScalarKind::U8] {
+                assert_eq!(profile.properties().scalars().alignment(scalar).get(), 1);
+            }
+
             assert!(profile.properties().operations().raw_memory());
             assert!(profile.properties().operations().allocation());
             assert!(profile.properties().dynamic_loading());

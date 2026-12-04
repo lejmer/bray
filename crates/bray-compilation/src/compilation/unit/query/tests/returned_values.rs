@@ -1399,3 +1399,82 @@ fn built_in_conversions_in_generic_callees_keep_operand_borrows() {
 
     assert_eq!(kinds, [DiagnosticKind::CheckingConflictingBorrow], "{diagnostics:#?}");
 }
+
+/// A caller that knows the element type knows which branch of a layout check runs. A contract can
+/// be used on another target, so it keeps both branches when the layout depends on the target.
+#[test]
+fn known_layouts_leave_only_possible_outcomes_in_a_callers_contract() {
+    let compilation = crate::compilation::trusted_contracts::production_host_compilation(
+        r#"
+            module app;
+
+            using std.memory;
+
+            func pick<T>(pos first: u32, pos second: u32) -> u32
+                executes(pure, total)
+            {
+                if std.memory.size_of<T>() == 1 && std.memory.align_of<T>() == 1
+                {
+                    return first;
+                }
+
+                return second;
+            }
+
+            func bytes(pos first: u32, pos second: u32) -> u32
+            {
+                return pick<u8>(first, second);
+            }
+
+            func wide(pos first: u32, pos second: u32) -> u32
+            {
+                return pick<u32>(first, second);
+            }
+
+            func target_sized(pos first: u32, pos second: u32) -> u32
+            {
+                return pick<usize>(first, second);
+            }
+
+            func small(pos value: u32)
+                requires(value < 10)
+                executes(pure, total)
+            {
+            }
+
+            func selected()
+                executes(pure, total)
+            {
+                small(pick<u8>(1, 40));
+                small(pick<u32>(40, 1));
+
+                if std.memory.size_of<usize>() == 1 && std.memory.align_of<usize>() == 1
+                {
+                    small(pick<usize>(1, 40));
+                }
+            }
+
+            func rejected()
+                executes(pure, total)
+            {
+                small(pick<u8>(40, 1));
+            }
+
+            func unknown()
+                executes(pure, total)
+            {
+                small(pick<usize>(40, 1));
+            }
+        "#,
+    );
+
+    let outcomes = |name| returned_contract(&compilation, name).captured_values().len();
+
+    let accepted = |name| !compilation
+        .execution_root_diagnostics(&source_function_body_key(&compilation, name), &crate::CancellationToken::new())
+        .expect("fixture callable must complete its execution checks")
+        .has_errors();
+
+    assert_eq!(["pick", "bytes", "wide", "target_sized"].map(outcomes), [2, 1, 1, 2]);
+    assert_eq!(["selected", "rejected", "unknown"].map(accepted), [true, false, false]);
+}

@@ -9,6 +9,7 @@ mod copying;
 mod equations;
 mod implementation;
 mod invocation;
+mod layout;
 mod operation;
 mod parameters;
 mod projection;
@@ -25,6 +26,7 @@ pub(crate) use cleanup::cleanup_callees;
 pub(crate) use cleanup::call_checks_input;
 pub use implementation::generator_result_dependencies;
 pub(crate) use implementation::implementation_dependency_source;
+pub(crate) use layout::conjunction;
 pub(crate) use result::{ReportCandidates, State as ResultState, Transfer as ResultTransfer};
 pub(crate) use returned::{
     callee_result_template, invocation_result_template, opaque_result, parameter_root,
