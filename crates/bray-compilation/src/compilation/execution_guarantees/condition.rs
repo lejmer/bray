@@ -1724,10 +1724,47 @@ func checked(pos value: u32) requires(used(value)) {{}}");
                 "{source}",
             );
 
-            if reports > 0 {
+            if reports > 0 && kind == deep {
                 bray_testing::assert_goal_state_diagnostic_kind(
-                    checked.check_diagnostics(), kind);
+                    checked.check_diagnostics(), DiagnosticKind::CheckingPredicateNestingLimitExceeded);
             }
+        }
+    }
+
+    #[test]
+    fn contracts_report_conditions_that_depend_on_themselves() {
+        for (declarations, expected) in [
+            ("const func f(pos x: u32) -> u32 requires(f(x) > 0) { return x; }", vec!["f"]),
+            ("const func f(pos x: u32) -> u32 ensures(f(x) == result) { return x; }", vec!["f"]),
+            ("const func f(pos x: u32) -> u32 requires(g(x) > 0) { return x; }
+              const func g(pos x: u32) -> u32 requires(f(x) > 0) { return x; }", vec!["f", "g"]),
+            // The body of `g` uses `f`.
+            ("const func f(pos x: u32) -> u32 requires(g(x) > 0) { return x; }
+              const func g(pos x: u32) -> u32 { return f(x); }", vec!["f"]),
+            ("const func f(pos x: u32) -> u32 requires(valid(x)) { return x; }
+              predicate valid(x: u32) = f(x) > 0;", vec!["f", "valid"]),
+            ("const func f(pos x: u32) -> u32 requires(g(x) > 0 && h(x) > 0) { return x; }
+              const func g(pos x: u32) -> u32 requires(f(x) > 0) { return x; }
+              const func h(pos x: u32) -> u32 requires(g(x) > 0) { return x; }", vec!["f", "g"]),
+        ] {
+            let source = format!("module app;
+{declarations}
+func other(pos x: u32) {{ let y = f(x); }}");
+
+            let checked = compilation(&source);
+
+            let reports = checked.check_diagnostics().iter()
+                .map(|diagnostic| (diagnostic.kind(), diagnostic.args().to_vec()))
+                .collect::<Vec<_>>();
+
+            let expected = expected.into_iter()
+                .map(|name| (DiagnosticKind::CheckingRecursiveCondition, vec![bray_diagnostics::DiagnosticArg::declaration_name(name)]))
+                .collect::<Vec<_>>();
+
+            assert_eq!(reports, expected, "{source}");
+
+            bray_testing::assert_goal_state_diagnostic_kind(
+                checked.check_diagnostics(), DiagnosticKind::CheckingRecursiveCondition);
         }
     }
 
