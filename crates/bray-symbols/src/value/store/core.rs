@@ -235,6 +235,20 @@ impl SemanticValueStore {
         self.tables.constant_terms.intern(self.id, data)
     }
 
+    /// Interns a condition that holds when all of the given ones do, or none for no conditions.
+    pub fn intern_conjunction(
+        &self,
+        conditions: impl IntoIterator<Item = ConstantTermId>,
+    ) -> Option<ConstantTermId> {
+        conditions.into_iter().reduce(|left, right| {
+            self.intern_constant_term(ConstantTermData::Binary {
+                operation: crate::ConstantBinaryOperation::LogicalAnd,
+                left,
+                right,
+            }).expect("joined conditions belong to this store")
+        })
+    }
+
     /// Returns immutable data for a constant term issued by this store.
     pub fn constant_term_data(&self, id: ConstantTermId) -> &ConstantTermData {
         self.tables.constant_terms.get(self.id, id)

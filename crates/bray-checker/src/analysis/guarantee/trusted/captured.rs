@@ -11,7 +11,7 @@ pub(super) fn captured_outcome<C: CheckerRequestContext + ?Sized>(
     writes: &crate::analysis::storage_flow::ReachedInputWrites,
     guards: &[bray_symbols::ConstantTermId],
 ) -> CapturedValueOutcome {
-    CapturedValueOutcome::new(crate::dependency::conjunction(domain.request.semantic_values(), guards.iter().copied()),
+    CapturedValueOutcome::new(domain.request.semantic_values().intern_conjunction(guards.iter().copied()),
         captured_bindings(domain, state, Some(result), writes))
 }
 
@@ -223,7 +223,7 @@ fn captured_deferred<C: CheckerRequestContext + ?Sized>(domain: &ExecutionFlowDo
             let entry = &producer.entry;
             let call = producer.callee.clone();
 
-            let guard = crate::dependency::conjunction(values, producer.selection.iter().filter_map(|(condition, holds)| {
+            let guard = values.intern_conjunction(producer.selection.iter().filter_map(|(condition, holds)| {
                 let condition = if *holds { condition.clone() } else {
                     ExecutionCondition::operation(bray_bound_tree::BoundOperator::LogicalNot, vec![condition.clone()])
                 };
