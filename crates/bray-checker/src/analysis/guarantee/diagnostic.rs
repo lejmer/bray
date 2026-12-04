@@ -188,7 +188,12 @@ fn symbol_path<C: CheckerRequestContext + ?Sized>(domain: &ExecutionFlowDomain<'
 fn expression<C: CheckerRequestContext + ?Sized>(
     domain: &ExecutionFlowDomain<'_, '_, C>, value: BoundExpressionId, budget: &mut usize,
 ) -> Outcome<C> {
-    if let Some(bray_bound_tree::BoundExpression::Name(name)) = domain.request.view().expression(value) {
+    let Some(bound) = domain.request.view().expression(value) else {
+        // The expression belongs to the contract, and the error already points at its clause.
+        return Ok(Condition::Elided);
+    };
+
+    if let bray_bound_tree::BoundExpression::Name(name) = bound {
         return named_value(domain, &ValueName::from(name.target()), budget);
     }
 

@@ -1684,6 +1684,40 @@ mod tests {
     }
 
     #[test]
+    fn contracts_report_calls_that_are_not_const() {
+        for (clause, expected) in [
+            ("requires", &[DiagnosticKind::CheckingExecutionGuaranteeNotProven][..]),
+            ("ensures", &[
+                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+                DiagnosticKind::CheckingPostconditionNotProven,
+            ]),
+        ] {
+            let source = format!(r#"
+                module app;
+
+                func double(pos value: u32) -> u32
+                    executes(pure, total)
+                {{
+                    return value;
+                }}
+
+                func checked(pos value: u32)
+                    {clause}(double(value) > 3)
+                {{
+                }}
+            "#);
+
+            let checked = compilation(&source);
+
+            assert_eq!(
+                checked.check_diagnostics().iter().map(bray_diagnostics::Diagnostic::kind).collect::<Vec<_>>(),
+                expected,
+                "{source}",
+            );
+        }
+    }
+
+    #[test]
     fn numeric_entry_guards_use_checked_values() {
         for (argument, valid) in [("4", true), ("0", false)] {
             let source = r#"
