@@ -133,7 +133,7 @@ impl Compilation {
         while let Some((predicate, used, depth)) = active.last_mut() {
             if let Some(next) = used.next() {
                 if next == owner {
-                    return self.nested_predicate_diagnostic(owner, key, DiagnosticLabelKind::RecursivePredicate, maximum).map(Some);
+                    return self.recursive_condition_diagnostic(key).map(Some);
                 }
 
                 if let Some(nested) = depths.get(&next) {
@@ -158,7 +158,15 @@ impl Compilation {
 
         // A deeper predicate uses one that already reports this.
         if depths[&owner] == maximum + 1 {
-            return self.nested_predicate_diagnostic(owner, key, DiagnosticLabelKind::PredicateNestingLimitExceeded, maximum).map(Some);
+            let maximum = u64::try_from(maximum).expect("the recursion limit fits a diagnostic count");
+
+            return self
+                .condition_diagnostic(
+                    key,
+                    DiagnosticKind::CheckingPredicateNestingLimitExceeded,
+                    DiagnosticLabelKind::PredicateNestingLimitExceeded,
+                )
+                .map(|diagnostic| Some(diagnostic.with_arg(DiagnosticArg::maximum_count(maximum))));
         }
 
         for predicate in order {
@@ -183,23 +191,29 @@ impl Compilation {
             .collect())
     }
 
-    fn nested_predicate_diagnostic(
+    pub(in crate::compilation) fn recursive_condition_diagnostic(
         &self,
-        predicate: PredicateDefinitionSymbolId,
         key: &BoundUnitKey,
+    ) -> Result<Diagnostic, FactQueryError> {
+        self.condition_diagnostic(key, DiagnosticKind::CheckingRecursiveCondition, DiagnosticLabelKind::RecursiveCondition)
+    }
+
+    fn condition_diagnostic(
+        &self,
+        key: &BoundUnitKey,
+        kind: DiagnosticKind,
         label: DiagnosticLabelKind,
-        maximum: usize,
     ) -> Result<Diagnostic, FactQueryError> {
         let anchor = key.source().syntax();
         let span = SourceSpan::new(anchor.source_id(), anchor.range());
         let symbols = self.symbol_graph()?;
-        let name = symbols.member_name(predicate.into_any()).expect("a predicate has a name");
+        let owner = symbols.symbol_for_key(key.declared_owner()).expect("a condition has an owner");
+        let name = symbols.member_name(owner).expect("a declaration with conditions has a name");
 
-        Ok(Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::CheckingPredicateNestingLimitExceeded, SeverityKind::Error)
+        Ok(Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(label, span))
-            .with_arg(DiagnosticArg::declaration_name(name.as_str()))
-            .with_arg(DiagnosticArg::maximum_count(u64::try_from(maximum).expect("the recursion limit fits a diagnostic count"))))
+            .with_arg(DiagnosticArg::declaration_name(name.as_str())))
     }
 
     pub(in crate::compilation) fn check_predicate_eligibility(

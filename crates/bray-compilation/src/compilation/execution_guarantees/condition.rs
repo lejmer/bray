@@ -1701,13 +1701,16 @@ mod tests {
 
         let limit = crate::SemanticAnalysisLimits::default().recursion_depth();
 
-        for (predicates, reports) in [
-            (chain(limit - 1), 0),
-            (chain(limit), 1),
-            (chain(limit + 20), 1),
-            ("predicate used(value: u32) = value == 0 || used(value - 1);".to_owned(), 1),
+        let deep = DiagnosticKind::CheckingPredicateNestingLimitExceeded;
+        let recursive = DiagnosticKind::CheckingRecursiveCondition;
+
+        for (predicates, kind, reports) in [
+            (chain(limit - 1), deep, 0),
+            (chain(limit), deep, 1),
+            (chain(limit + 20), deep, 1),
+            ("predicate used(value: u32) = value == 0 || used(value - 1);".to_owned(), recursive, 1),
             ("predicate used(value: u32) = value == 0 || other(value - 1);
-predicate other(value: u32) = used(value);".to_owned(), 2),
+predicate other(value: u32) = used(value);".to_owned(), recursive, 2),
         ] {
             let source = format!("module app;
 {predicates}
@@ -1717,13 +1720,13 @@ func checked(pos value: u32) requires(used(value)) {{}}");
 
             assert_eq!(
                 checked.check_diagnostics().iter().map(bray_diagnostics::Diagnostic::kind).collect::<Vec<_>>(),
-                vec![DiagnosticKind::CheckingPredicateNestingLimitExceeded; reports],
+                vec![kind; reports],
                 "{source}",
             );
 
             if reports > 0 {
                 bray_testing::assert_goal_state_diagnostic_kind(
-                    checked.check_diagnostics(), DiagnosticKind::CheckingPredicateNestingLimitExceeded);
+                    checked.check_diagnostics(), kind);
             }
         }
     }

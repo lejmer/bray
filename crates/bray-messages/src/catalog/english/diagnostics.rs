@@ -2489,6 +2489,11 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingTypeRepresentationRecursionLimitExceeded => {
             MessageTemplate::new(CHECKING_TYPE_REPRESENTATION_RECURSION_LIMIT_EXCEEDED)
         }
+        DiagnosticKind::CheckingRecursiveCondition => MessageTemplate::new(&[
+            MessageTemplatePart::Text("a condition of "),
+            MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+            MessageTemplatePart::Text(" depends on itself"),
+        ]),
         DiagnosticKind::CheckingPredicateNestingLimitExceeded => {
             MessageTemplate::new(CHECKING_PREDICATE_NESTING_LIMIT_EXCEEDED)
         }

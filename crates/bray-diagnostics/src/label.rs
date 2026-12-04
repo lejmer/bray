@@ -155,8 +155,8 @@ pub enum DiagnosticLabelKind {
     RefinementCapacityExceeded,
     /// This declaration or expression exceeds a compiler representation limit.
     CompilerCapacityExceeded,
-    /// The body of a predicate that uses itself.
-    RecursivePredicate,
+    /// A condition that depends on itself.
+    RecursiveCondition,
     /// The body whose predicates nest deeper than the recursion limit.
     PredicateNestingLimitExceeded,
     /// Recursive cleanup calls exceeded the configured analysis limit.
@@ -283,7 +283,7 @@ impl DiagnosticLabelKind {
             Self::UnsupportedTargetRequirement => "unsupported_target_requirement",
             Self::RefinementCapacityExceeded => "refinement_capacity_exceeded",
             Self::CompilerCapacityExceeded => "compiler_capacity_exceeded",
-            Self::RecursivePredicate => "recursive_predicate",
+            Self::RecursiveCondition => "recursive_condition",
             Self::PredicateNestingLimitExceeded => "predicate_nesting_limit_exceeded",
             Self::CleanupRecursionLimitExceeded => "cleanup_recursion_limit_exceeded",
             Self::MemoryOperationFailure => "memory_operation_failure",

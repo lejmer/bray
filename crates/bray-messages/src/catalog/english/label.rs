@@ -57,8 +57,8 @@ const EXPECTED_EXPRESSION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" here"),
 ];
 
-const RECURSIVE_PREDICATE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "this condition uses the predicate itself",
+const RECURSIVE_CONDITION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this condition is needed to check itself",
 )];
 
 const PREDICATE_NESTING_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -315,7 +315,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::UnsupportedTargetRequirement => {
             MessageTemplate::new(UNSUPPORTED_TARGET_REQUIREMENT)
         }
-        DiagnosticLabelKind::RecursivePredicate => MessageTemplate::new(RECURSIVE_PREDICATE),
+        DiagnosticLabelKind::RecursiveCondition => MessageTemplate::new(RECURSIVE_CONDITION),
         DiagnosticLabelKind::PredicateNestingLimitExceeded => {
             MessageTemplate::new(PREDICATE_NESTING_LIMIT_EXCEEDED)
         }

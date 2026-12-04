@@ -763,6 +763,9 @@ impl DiagnosticKind {
                 &[ActualCount, MaximumCount],
                 primary_components!(&[ActualCount, MaximumCount]),
             ),
+            Self::CheckingRecursiveCondition => {
+                Self::quality_source(&[DeclarationName], primary_components!(&[DeclarationName]))
+            }
             Self::CheckingPredicateNestingLimitExceeded => Self::quality_source(
                 &[DeclarationName, MaximumCount],
                 primary_components!(&[DeclarationName, MaximumCount]),
