@@ -5,7 +5,7 @@ use bray_bound_tree::BoundReferenceTarget;
 use super::ExecutionCondition;
 
 /// Checks whether entry assumptions establish a condition after matching callable inputs.
-/// Unmapped inputs and exhausted reasoning remain unknown and cannot establish a guarantee.
+/// Unmapped inputs remain unknown and cannot establish a guarantee.
 pub fn execution_condition_is_implied(
     condition: &ExecutionCondition,
     assumptions: &[ExecutionCondition],

@@ -104,6 +104,7 @@ and no others, so the same program is accepted everywhere.
    parts of them.
 4. **Comparisons.** Comparisons of integers combine in chains, also with constants. `a < b` and `b + 2 <= c` give
    `a + 3 <= c`. When `a <= b` and `a != b` hold, `a < b` holds. Nothing else follows from `!=`.
+   Comparisons of `char` values combine like those of integers, by their code points.
 
    For real numbers, `a == b` means `a <= b && b <= a`. Their comparisons combine in chains with values and literals,
    but nothing is added to them. `a < b` being false doesn't mean that `b <= a` is true, because both are false for NaN.
@@ -125,6 +126,9 @@ and no others, so the same program is accepted everywhere.
      3. **Chains again.** The new comparisons combine in chains with those from step 1. Nothing is added to them.
      4. **Ranges.** Each operation of the next level gets the smallest range that contains its results, for all operands
         in the ranges known after step 3. The next level starts with these ranges and the known comparisons.
+        When a remainder's divisor can have several values, its range depends only on the sizes of the operands, without
+        their signs. For dividends of 0 or more, it goes from 0 to the smaller of the largest dividend and the largest
+        divisor minus 1. For negative dividends, it is the same range below 0.
 
      When a rule establishes another condition, the levels are calculated again with that condition.
 
