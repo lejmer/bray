@@ -17,6 +17,29 @@ pub(super) type DomainPostcondition = (
     SourceSpan,
 );
 
+pub(in crate::compilation) fn selected_predicates(
+    semantics: &bray_bound_tree::CheckedExpressionSemantics,
+) -> std::collections::BTreeSet<bray_symbols::PredicateInstanceData> {
+    semantics
+        .selections()
+        .entries()
+        .iter()
+        .filter_map(|entry| match entry.selection() {
+            bray_bound_tree::SemanticSelection::Call(call) => match call.target() {
+                bray_bound_tree::BoundCallableTarget::Predicate(predicate) => Some(predicate),
+                _ => None,
+            },
+            bray_bound_tree::SemanticSelection::Predicate(predicate) => {
+                Some(bray_symbols::PredicateInstanceData::new(
+                    predicate.predicate(),
+                    predicate.substitution(),
+                ))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 impl Compilation {
     pub(in crate::compilation) fn execution_predicate_inputs(
         &self,
@@ -30,28 +53,9 @@ impl Compilation {
         >,
         FactQueryError,
     > {
-        let selected = semantics
-            .selections()
-            .entries()
-            .iter()
-            .filter_map(|entry| match entry.selection() {
-                bray_bound_tree::SemanticSelection::Call(call) => match call.target() {
-                    bray_bound_tree::BoundCallableTarget::Predicate(predicate) => Some(predicate),
-                    _ => None,
-                },
-                bray_bound_tree::SemanticSelection::Predicate(predicate) => {
-                    Some(bray_symbols::PredicateInstanceData::new(
-                        predicate.predicate(),
-                        predicate.substitution(),
-                    ))
-                }
-                _ => None,
-            })
-            .collect::<std::collections::BTreeSet<_>>();
-
         let mut meanings = std::collections::BTreeMap::new();
 
-        for predicate in selected {
+        for predicate in selected_predicates(semantics) {
             let definition =
                 self.predicate_definition_with_cancellation(predicate.definition(), cancellation)?;
 
@@ -1680,6 +1684,47 @@ mod tests {
                 "{source}: {:?}",
                 compilation.check_diagnostics()
             );
+        }
+    }
+
+    #[test]
+    fn predicates_report_recursion_and_deep_nesting() {
+        let chain = |levels: usize| {
+            let nested = (1..levels)
+                .map(|level| format!("predicate p{level}(value: u32) = p{}(value);
+", level - 1))
+                .collect::<String>();
+
+            format!("predicate p0(value: u32) = value < 100;
+{nested}predicate used(value: u32) = p{}(value);", levels - 1)
+        };
+
+        let limit = crate::SemanticAnalysisLimits::default().recursion_depth();
+
+        for (predicates, reports) in [
+            (chain(limit - 1), 0),
+            (chain(limit), 1),
+            (chain(limit + 20), 1),
+            ("predicate used(value: u32) = value == 0 || used(value - 1);".to_owned(), 1),
+            ("predicate used(value: u32) = value == 0 || other(value - 1);
+predicate other(value: u32) = used(value);".to_owned(), 2),
+        ] {
+            let source = format!("module app;
+{predicates}
+func checked(pos value: u32) requires(used(value)) {{}}");
+
+            let checked = compilation(&source);
+
+            assert_eq!(
+                checked.check_diagnostics().iter().map(bray_diagnostics::Diagnostic::kind).collect::<Vec<_>>(),
+                vec![DiagnosticKind::CheckingPredicateNestingLimitExceeded; reports],
+                "{source}",
+            );
+
+            if reports > 0 {
+                bray_testing::assert_goal_state_diagnostic_kind(
+                    checked.check_diagnostics(), DiagnosticKind::CheckingPredicateNestingLimitExceeded);
+            }
         }
     }
 

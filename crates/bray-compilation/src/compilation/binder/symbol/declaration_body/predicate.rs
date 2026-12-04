@@ -92,6 +92,18 @@ fn predicate_definition(
         ));
     };
 
+    let nesting = context
+        .compilation()
+        .evaluate_nested_predicates(owner, &key, context.cancellation)
+        .map_err(super::super::binding::binder_error)?;
+
+    if let Some(diagnostic) = nesting {
+        return Ok(DiagnosticResult::new(
+            PredicateDefinitionState::Error,
+            bray_diagnostics::DiagnosticBag::merged_all([signature.diagnostics(), &[diagnostic].into_iter().collect()]),
+        ));
+    }
+
     let parser_diagnostics = syntax_diagnostics(context, key.source().syntax());
     let checked = checked_source_predicate_sequence(context, key)?;
 

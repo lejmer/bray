@@ -1,7 +1,10 @@
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::{ExecutionObligation, ExecutionProperty};
-use bray_diagnostics::DiagnosticBag;
+use bray_diagnostics::{
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
+};
 use bray_source::SourceSpan;
+use bray_symbols::PredicateDefinitionSymbolId;
 
 use crate::compilation::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -111,6 +114,92 @@ impl Compilation {
         }
 
         Ok(diagnostics)
+    }
+
+    /// Evaluates the predicates that a predicate uses, starting with the innermost ones, so that a long chain
+    /// doesn't exhaust the stack. Returns a diagnostic when the predicate uses itself or nests too deeply.
+    pub(in crate::compilation) fn evaluate_nested_predicates(
+        &self,
+        owner: PredicateDefinitionSymbolId,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Diagnostic>, FactQueryError> {
+        let maximum = self.semantic_recursion_limit();
+        let mut seen = std::collections::BTreeSet::from([owner]);
+        let mut depths = std::collections::BTreeMap::<_, usize>::new();
+        let mut order = Vec::new();
+        let mut active = vec![(owner, self.used_predicates(owner, cancellation)?.into_iter(), 1)];
+
+        while let Some((predicate, used, depth)) = active.last_mut() {
+            if let Some(next) = used.next() {
+                if next == owner {
+                    return self.nested_predicate_diagnostic(owner, key, DiagnosticLabelKind::RecursivePredicate, maximum).map(Some);
+                }
+
+                if let Some(nested) = depths.get(&next) {
+                    *depth = (nested + 1).max(*depth);
+                } else if seen.insert(next) {
+                    active.push((next, self.used_predicates(next, cancellation)?.into_iter(), 1));
+                }
+
+                continue;
+            }
+
+            let (predicate, depth) = (*predicate, *depth);
+
+            active.pop();
+            depths.insert(predicate, depth);
+
+            if let Some((_, _, parent)) = active.last_mut() {
+                *parent = (depth + 1).max(*parent);
+                order.push(predicate);
+            }
+        }
+
+        // A deeper predicate uses one that already reports this.
+        if depths[&owner] == maximum + 1 {
+            return self.nested_predicate_diagnostic(owner, key, DiagnosticLabelKind::PredicateNestingLimitExceeded, maximum).map(Some);
+        }
+
+        for predicate in order {
+            self.predicate_definition_with_cancellation(predicate, cancellation)?;
+        }
+
+        Ok(None)
+    }
+
+    fn used_predicates(
+        &self,
+        predicate: PredicateDefinitionSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<std::collections::BTreeSet<PredicateDefinitionSymbolId>, FactQueryError> {
+        let Some(key) = self.predicate_definition_key(predicate)? else { return Ok(Default::default()); };
+
+        let semantics = self.expression_semantics_with_cancellation(key, cancellation)?;
+
+        Ok(super::condition::selected_predicates(semantics.result().value())
+            .into_iter()
+            .map(|predicate| predicate.definition())
+            .collect())
+    }
+
+    fn nested_predicate_diagnostic(
+        &self,
+        predicate: PredicateDefinitionSymbolId,
+        key: &BoundUnitKey,
+        label: DiagnosticLabelKind,
+        maximum: usize,
+    ) -> Result<Diagnostic, FactQueryError> {
+        let anchor = key.source().syntax();
+        let span = SourceSpan::new(anchor.source_id(), anchor.range());
+        let symbols = self.symbol_graph()?;
+        let name = symbols.member_name(predicate.into_any()).expect("a predicate has a name");
+
+        Ok(Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::CheckingPredicateNestingLimitExceeded, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(label, span))
+            .with_arg(DiagnosticArg::declaration_name(name.as_str()))
+            .with_arg(DiagnosticArg::maximum_count(u64::try_from(maximum).expect("the recursion limit fits a diagnostic count"))))
     }
 
     pub(in crate::compilation) fn check_predicate_eligibility(

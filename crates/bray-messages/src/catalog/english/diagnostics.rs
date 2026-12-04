@@ -995,6 +995,14 @@ const CHECKING_TYPE_REPRESENTATION_RECURSION_LIMIT_EXCEEDED: &[MessageTemplatePa
     MessageTemplatePart::Arg(DiagnosticArgName::MaximumCount),
 ];
 
+const CHECKING_PREDICATE_NESTING_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("predicate "),
+    MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+    MessageTemplatePart::Text(" nests more than "),
+    MessageTemplatePart::Arg(DiagnosticArgName::MaximumCount),
+    MessageTemplatePart::Text(" levels of predicates"),
+];
+
 const CHECKING_CLEANUP_RECURSION_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("cleanup checking for "),
     MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
@@ -2480,6 +2488,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         }
         DiagnosticKind::CheckingTypeRepresentationRecursionLimitExceeded => {
             MessageTemplate::new(CHECKING_TYPE_REPRESENTATION_RECURSION_LIMIT_EXCEEDED)
+        }
+        DiagnosticKind::CheckingPredicateNestingLimitExceeded => {
+            MessageTemplate::new(CHECKING_PREDICATE_NESTING_LIMIT_EXCEEDED)
         }
         DiagnosticKind::CheckingCleanupRecursionLimitExceeded => {
             MessageTemplate::new(CHECKING_CLEANUP_RECURSION_LIMIT_EXCEEDED)
