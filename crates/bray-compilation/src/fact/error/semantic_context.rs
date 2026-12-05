@@ -719,7 +719,7 @@ mod tests {
 
         assert_eq!(
             fields[1].value(),
-            &DiagnosticFailureValue::Name(bray_testing::diagnostic_name("source_unit_syntax"))
+            &DiagnosticFailureValue::Key("source_unit_syntax")
         );
 
         assert_eq!(fields[2].name(), "source");

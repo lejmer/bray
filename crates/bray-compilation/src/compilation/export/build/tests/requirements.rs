@@ -70,7 +70,7 @@ fn imported_requirement_diagnostics_retain_actual_fields_and_arguments() {
         assert_eq!(path.last().map(bray_diagnostics::DiagnosticName::as_str), Some("live"));
 
         let owner = if operand == "actual_owner" {
-            bray_diagnostics::DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new(&operand))
+            bray_diagnostics::DiagnosticCondition::Named(vec![bray_testing::diagnostic_name(&operand)])
         } else {
             bray_diagnostics::DiagnosticCondition::Application {
                 path: vec![bray_testing::diagnostic_name("example.package"), bray_testing::diagnostic_name("api"), bray_testing::diagnostic_name("Owner")], types: Vec::new(), arguments: Vec::new(),

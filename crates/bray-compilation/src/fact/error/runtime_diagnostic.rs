@@ -269,6 +269,7 @@ mod tests {
         name: &str,
     ) -> &'a str {
         match field(diagnostic, name) {
+            DiagnosticFailureValue::Key(value) => value,
             DiagnosticFailureValue::Name(value) => value.as_str(),
             DiagnosticFailureValue::Foreign(value) => value.as_str(),
             _ => panic!("diagnostic field {name} must contain text"),

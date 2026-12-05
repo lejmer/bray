@@ -125,7 +125,7 @@ mod tests {
         assert_eq!(failure.as_str(), "product_query_generic_substitution");
 
         assert!(failure.context().iter().any(|field| matches!(field.value(),
-            bray_diagnostics::DiagnosticFailureValue::Name(value) if value == "generic_substitution_ordinal_overflow"
+            bray_diagnostics::DiagnosticFailureValue::Key("generic_substitution_ordinal_overflow")
         )));
     }
 }

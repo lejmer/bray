@@ -233,7 +233,7 @@ fn failed_conditions_name_the_complete_producer_call() {
         assert_eq!(inputs.len(), input_count);
 
         if input_count != 0 {
-            assert_eq!(inputs[0], DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new("factory")));
+            assert_eq!(inputs[0], DiagnosticCondition::Named(vec![bray_testing::diagnostic_name("factory")]));
         }
     }
 }
@@ -275,8 +275,8 @@ fn failed_conditions_distinguish_staged_owned_arguments() {
     };
 
     assert_eq!(arguments, &[
-        DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new("first")),
-        DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new("second")),
+        DiagnosticCondition::Named(vec![bray_testing::diagnostic_name("first")]),
+        DiagnosticCondition::Named(vec![bray_testing::diagnostic_name("second")]),
     ]);
     }
 }
@@ -374,10 +374,10 @@ fn trusted_obligation_diagnostics_retain_the_condition_and_its_role() {
 
         match role {
             DiagnosticContractObligationKind::CallRequirement => {
-                assert_eq!(arguments[0], DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new("actual_owner")));
+                assert_eq!(arguments[0], DiagnosticCondition::Named(vec![bray_testing::diagnostic_name("actual_owner")]));
             }
             DiagnosticContractObligationKind::Postcondition => {
-                assert_eq!(arguments[0], DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new("owner")));
+                assert_eq!(arguments[0], DiagnosticCondition::Named(vec![bray_testing::diagnostic_name("owner")]));
             }
             DiagnosticContractObligationKind::CleanupRequirement => {
                 let DiagnosticCondition::Source(subject) = &arguments[0] else {
@@ -524,5 +524,5 @@ fn failed_call_diagnostics_preserve_arguments_before_later_writes() {
         panic!("{obligation:#?}");
     };
 
-    assert_eq!(arguments, &[DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new("source"))]);
+    assert_eq!(arguments, &[DiagnosticCondition::Named(vec![bray_testing::diagnostic_name("source")])]);
 }

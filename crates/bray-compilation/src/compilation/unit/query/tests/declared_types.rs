@@ -566,7 +566,7 @@ fn self_dependent_type_member_bindings_report_one_cycle_at_the_reference() {
 
         assert!(diagnostic.args().iter().any(|argument| {
             argument.name() == DiagnosticArgName::ReferencedName
-                && argument.value() == &DiagnosticArgValue::ReferencedName(bray_testing::diagnostic_name("Cursor"))
+                && argument.value() == &DiagnosticArgValue::TokenText(bray_diagnostics::DiagnosticSnippet::new("Cursor"))
         }));
     }
 }

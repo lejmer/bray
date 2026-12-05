@@ -502,7 +502,7 @@ mod diagnostic_tests {
             _ => None,
         }).unwrap_or_else(|| panic!("{diagnostics:#?}"));
 
-        assert_eq!(operands[0], bray_diagnostics::DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new("y")));
+        assert_eq!(operands[0], bray_diagnostics::DiagnosticCondition::Named(vec![bray_testing::diagnostic_name("y")]));
     }
 
     #[test]

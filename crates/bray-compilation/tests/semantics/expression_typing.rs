@@ -66,7 +66,10 @@ fn panic_arguments_reject_names_before_the_mapping_is_erased() {
         assert!(
             diagnostic
                 .args()
-                .contains(&DiagnosticArg::referenced_name(bray_testing::diagnostic_name(name)))
+                .contains(&DiagnosticArg::spelling(
+                    bray_diagnostics::DiagnosticArgName::ReferencedName,
+                    bray_diagnostics::DiagnosticSnippet::new(name),
+                ))
         );
 
         let span = diagnostic
