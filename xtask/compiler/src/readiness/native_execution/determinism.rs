@@ -15,9 +15,7 @@ const STORAGE_INDEX: &str = ".bray/storage-index.json";
 /// Observable results of one clean build and run of the determinism test product.
 #[derive(Debug)]
 struct ProductRun {
-    /// The JSON build report with its structured diagnostics, without measured durations.
-    diagnostics: serde_json::Value,
-    /// The JSON test report, without measured durations.
+    /// The JSON test report with its build diagnostics, without measured durations.
     report: serde_json::Value,
     /// Every file below the build output root, by its relative path.
     artifacts: BTreeMap<String, Vec<u8>>,
@@ -81,42 +79,7 @@ fn run_product(
     target: NativeTarget,
     workers: &str,
 ) -> Result<ProductRun, String> {
-    // A successful test report omits compiler warnings, so a build reports the diagnostics first.
-    let diagnostics = run_json(
-        workspace,
-        toolchain,
-        workers,
-        &["build", "--target", target.as_str()],
-    )?;
-
-    let report = run_json(
-        workspace,
-        toolchain,
-        workers,
-        &["test", "--target", target.as_str(), "--product", "tests", "--jobs", workers],
-    )?;
-
-    let mut artifacts = BTreeMap::new();
-
-    collect_files(&workspace.join("build"), "", &mut artifacts)?;
-
-    // Storage bookkeeping records wall-clock use times for cache eviction, not emitted content.
-    artifacts.remove(STORAGE_INDEX);
-
-    Ok(ProductRun {
-        diagnostics,
-        report,
-        artifacts,
-    })
-}
-
-fn run_json(
-    workspace: &Path,
-    toolchain: &Path,
-    workers: &str,
-    arguments: &[&str],
-) -> Result<serde_json::Value, String> {
-    let operation = format!("running bray {} for the determinism fixture", arguments[0]);
+    let operation = "running the determinism test product";
     let mut command = Command::new(crate::native_toolchain::compiler_executable("bray"));
 
     command
@@ -125,15 +88,15 @@ fn run_json(
         .arg(workspace)
         .arg("--toolchain-root")
         .arg(toolchain)
-        .args(["--cpu-count", workers, "--format", "json"])
-        .args(arguments);
+        .args(["--cpu-count", workers, "--format", "json", "test"])
+        .args(["--target", target.as_str(), "--product", "tests", "--jobs", workers]);
 
     let output = command
         .output()
         .map_err(|error| format!("{operation}: could not launch: {error}"))?;
 
     if !output.status.success() {
-        return Err(xtask::command::failure(&operation, &output));
+        return Err(xtask::command::failure(operation, &output));
     }
 
     let mut report: serde_json::Value = serde_json::from_slice(&output.stdout)
@@ -141,7 +104,14 @@ fn run_json(
 
     remove_durations(&mut report);
 
-    Ok(report)
+    let mut artifacts = BTreeMap::new();
+
+    collect_files(&workspace.join("build"), "", &mut artifacts)?;
+
+    // Storage bookkeeping records wall-clock use times for cache eviction, not emitted content.
+    artifacts.remove(STORAGE_INDEX);
+
+    Ok(ProductRun { report, artifacts })
 }
 
 // Durations are measurements of the run rather than output of the tested program.
@@ -192,7 +162,7 @@ fn require_complete_baseline(run: &ProductRun) -> Result<(), String> {
         ));
     }
 
-    let unused_imports = run.diagnostics["diagnostics"]
+    let unused_imports = run.report["diagnostics"]
         .as_array()
         .map_or(0, |diagnostics| {
             diagnostics
@@ -204,7 +174,7 @@ fn require_complete_baseline(run: &ProductRun) -> Result<(), String> {
     if unused_imports < 2 {
         return Err(format!(
             "determinism test product must report unused imports in several units: {}",
-            run.diagnostics
+            run.report["diagnostics"]
         ));
     }
 
@@ -216,10 +186,10 @@ fn require_complete_baseline(run: &ProductRun) -> Result<(), String> {
 }
 
 fn require_same_run(expected: &ProductRun, actual: &ProductRun) -> Result<(), String> {
-    if expected.diagnostics != actual.diagnostics {
+    if expected.report["diagnostics"] != actual.report["diagnostics"] {
         return Err(format!(
             "diagnostics differ:\n{}\n---\n{}",
-            expected.diagnostics, actual.diagnostics
+            expected.report["diagnostics"], actual.report["diagnostics"]
         ));
     }
 
@@ -273,6 +243,7 @@ mod tests {
 
     fn run(diagnostics: &[&str], tests: &[&str], artifact: &[u8]) -> ProductRun {
         let mut report = serde_json::json!({
+            "diagnostics": diagnostics,
             "products": [{
                 "tests": tests
                     .iter()
@@ -285,7 +256,6 @@ mod tests {
         remove_durations(&mut report);
 
         ProductRun {
-            diagnostics: serde_json::json!({ "diagnostics": diagnostics }),
             report,
             artifacts: BTreeMap::from([("native/tests".to_owned(), artifact.to_vec())]),
         }
