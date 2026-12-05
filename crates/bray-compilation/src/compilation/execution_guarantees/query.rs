@@ -232,7 +232,7 @@ impl Compilation {
 
         diagnostics.add_range(contracts.diagnostics().iter().cloned());
 
-        self.check_with_constant_calls(trusted.value().constant_calls.clone(), cancellation, |calls| {
+        self.check_with_constant_calls(cancellation, |calls| {
             let mut diagnostics = diagnostics.clone();
 
             with_execution_candidate_checker(

@@ -1,45 +1,41 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 use bray_checker::{
     ConstantCalls, ConstantCallRequest, ConstantCallResolution, ConstantCallResolver, ConstantCallTarget, ExecutionCondition,
     ExecutionCallProof, ExecutionConditionKind,
 };
 use bray_bound_tree::BoundReferenceTarget;
-use bray_symbols::{ConstantValueData, ConstantValueId, ConstantValueKind};
+use bray_symbols::{ConstantValueData, ConstantValueKind};
 
 use crate::compilation::Compilation;
 use crate::compilation::constant::CompilationConstantCallResolver;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
-    /// Repeats a check until it knows the results of all constant calls that its proofs need.
+    /// Runs a check whose proofs evaluate the constant calls that they need.
     pub(in crate::compilation) fn check_with_constant_calls<T>(
         &self,
-        calls: BTreeSet<ExecutionCondition>,
         cancellation: &CancellationToken,
-        mut check: impl FnMut(&Arc<ConstantCalls>) -> Result<T, FactQueryError>,
+        check: impl FnOnce(&Arc<ConstantCalls>) -> Result<T, FactQueryError>,
     ) -> Result<T, FactQueryError> {
-        let values = self.semantic_value_store()?;
-        let mut results = ConstantCalls::default();
+        let failure = Arc::new(Mutex::new(None));
+        let (compilation, cancellation, failed) = (self.clone(), cancellation.clone(), Arc::clone(&failure));
 
-        let add = |calls: BTreeSet<_>, results: &mut ConstantCalls| calls.into_iter().try_fold(false, |is_known, call| {
-            let result = self.constant_call_result(&call, cancellation)?;
+        let calls = Arc::new(ConstantCalls::new(move |call| {
+            compilation.constant_call_result(call, &cancellation).unwrap_or_else(|error| {
+                failed.lock().expect(POISONED).get_or_insert(error);
 
-            Ok::<_, FactQueryError>(results.insert(values, call, result) || is_known)
-        });
+                None
+            })
+        }));
 
-        add(calls, &mut results)?;
+        let checked = check(&calls)?;
 
-        loop {
-            let shared = Arc::new(results);
-            let checked = check(&shared)?;
-
-            results = Arc::into_inner(shared).expect("a finished check keeps no results of constant calls");
-
-            let missing = results.take_missing();
-
-            if !add(missing, &mut results)? { return Ok(checked); }
+        // A proof without the result of a call is incomplete when its evaluation failed.
+        match failure.lock().expect(POISONED).take() {
+            Some(error) => Err(error),
+            None => Ok(checked),
         }
     }
 
@@ -51,7 +47,7 @@ impl Compilation {
         inputs: &BTreeMap<BoundReferenceTarget, BoundReferenceTarget>,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        self.check_with_constant_calls(BTreeSet::new(), cancellation, |calls| {
+        self.check_with_constant_calls(cancellation, |calls| {
             Ok(bray_checker::execution_condition_is_implied(condition, assumptions, inputs, calls))
         })
     }
@@ -64,7 +60,7 @@ impl Compilation {
         inputs: &[BoundReferenceTarget],
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        self.check_with_constant_calls(BTreeSet::new(), cancellation, |calls| {
+        self.check_with_constant_calls(cancellation, |calls| {
             Ok(proof.prove_trusted_with_inputs(conditions, inputs, calls).is_ok())
         })
     }
@@ -73,7 +69,7 @@ impl Compilation {
         &self,
         call: &ExecutionCondition,
         cancellation: &CancellationToken,
-    ) -> Result<Option<ConstantValueId>, FactQueryError> {
+    ) -> Result<Option<Arc<ConstantValueData>>, FactQueryError> {
         let ExecutionConditionKind::Call(callable, implementation, witnesses, operands, _) = call.kind() else {
             return Ok(None);
         };
@@ -113,8 +109,11 @@ impl Compilation {
 
         // The call itself reports why it has no result.
         Ok(match CompilationConstantCallResolver::new(self, cancellation).resolve(&request)? {
-            ConstantCallResolution::Evaluated(result) if !result.diagnostics().has_errors() => Some(result.value().value()),
+            ConstantCallResolution::Evaluated(result) if !result.diagnostics().has_errors() =>
+                Some(values.shared_constant_value_data(result.value().value())),
             _ => None,
         })
     }
 }
+
+const POISONED: &str = "no thread panics while it evaluates a call";

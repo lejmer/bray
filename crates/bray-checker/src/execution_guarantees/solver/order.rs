@@ -179,10 +179,9 @@ impl Terms {
     }
 
     pub(super) fn term(&mut self, value: &ExecutionCondition, types: &ValueTypes) -> Term {
-        // The results outlive this borrow of the terms.
-        let constant_calls = Arc::clone(&self.constant_calls);
         let value = value.computed_value();
-        let value = constant_calls.result(value).unwrap_or(value);
+
+        if let Some(result) = self.constant_calls.result(value) { return self.term(&result, types); }
 
         match value.kind() {
             K::Literal(literal) if let Some(integer) = super::types::literal_integer(literal) => Self::constant(integer),

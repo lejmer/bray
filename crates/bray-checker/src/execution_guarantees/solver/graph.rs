@@ -412,7 +412,7 @@ impl Graph {
             _ => {
                 self.add_calls(condition);
 
-                match self.terms.constant_calls.result(condition).map(ExecutionCondition::kind) {
+                match self.terms.constant_calls.result(condition).as_ref().map(ExecutionCondition::kind) {
                     Some(K::Boolean(value)) => Literal { holds: *value, ..TRUE },
                     _ => self.add(Node::Value(condition.clone())),
                 }
@@ -429,7 +429,7 @@ impl Graph {
             if !new { continue; }
 
             // The result of a constant call with an integer or boolean is known wherever the call is used.
-            if let Some(result) = self.terms.constant_calls.result(call).cloned() {
+            if let Some(result) = self.terms.constant_calls.result(call) {
                 if !self.types.is_integer(&result) && !self.types.is_boolean(&result) {
                     let same = self.equal(call, &result);
 

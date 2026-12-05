@@ -152,13 +152,6 @@ impl ExecutionCondition {
         for child in self.children() { child.collect_types(components, types); }
     }
 
-    /// Adds the calls with constant arguments.
-    pub fn collect_constant_calls(&self, calls: &mut BTreeSet<Self>) {
-        if self.is_constant_call() { calls.insert(self.clone()); }
-
-        for child in self.children() { child.collect_constant_calls(calls); }
-    }
-
     pub(in crate::execution_guarantees) fn is_constant_call(&self) -> bool {
         matches!(self.kind(), K::Call(..)) && self.children().all(|argument| matches!(argument.kind(), K::Literal(_) | K::Boolean(_)))
     }
