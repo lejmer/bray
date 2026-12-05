@@ -1766,3 +1766,32 @@ fn mutated_fields_share_their_owner_epoch_without_equating_other_fields_or_epoch
             ExecutionCondition::post_state(mutation, owner.project(first).borrowed()));
     }
 }
+
+#[test]
+fn produced_unknown_scalar_components_take_the_producer_identity() {
+    let (_, expressions) = crate::test_support::integer_expression_unit(bray_bound_tree::BoundUnitId::new(0), 1);
+
+    let parameter = bray_symbols::CallableParameterSymbolId::from_symbol_id(bray_symbols::SymbolId::new(900));
+
+    let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(
+        &ExecutionPlace::from(bray_bound_tree::BoundReferenceTarget::Surface(parameter.into())),
+    )));
+
+    let mutation = bray_bound_tree::StorageMutation::Operation(expressions[0].into());
+    let producer = ExecutionCondition::post_state(mutation, owner);
+
+    let unknown = StorageProjection::ProductField(bray_symbols::StructFieldSymbolId::from_symbol_id(bray_symbols::SymbolId::new(901)));
+    let known = StorageProjection::ProductField(bray_symbols::StructFieldSymbolId::from_symbol_id(bray_symbols::SymbolId::new(902)));
+    let data = ExecutionCondition::boolean(true);
+
+    // A callee summary describes a replaced aggregate whose component data is not portable.
+    let written = ExecutionCondition::constructed(ExecutionCondition::unknown(), [
+        (unknown, ExecutionCondition::scalar_observation(ExecutionCondition::unknown(), ExecutionCondition::unknown())),
+        (known, ExecutionCondition::scalar_observation(data.clone(), data.clone())),
+    ].into_iter().collect()).with_producer(producer.clone());
+
+    assert_eq!(written.clone().project(unknown).copied_value(), &producer.clone().project(unknown),
+        "fresh data needs an identity that the callee postcondition can describe");
+
+    assert_eq!(written.project(known).copied_value(), &data);
+}

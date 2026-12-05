@@ -26,7 +26,8 @@ const func align_of<T>() -> usize;
 
 const func stride_of<T>() -> usize;
 
-const func layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>;
+const func layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>
+    ensures(result matches Error(_) || stride_of<T>() == 0 || count <= std.numeric.USIZE_MAX / stride_of<T>());
 
 const func trailing_layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>;
 ```

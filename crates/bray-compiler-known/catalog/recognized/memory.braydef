@@ -438,7 +438,8 @@ scope StandardMemory at std.memory {
         surface {
             const func layout_of<T>(
                 count: usize,
-            ) -> Result<MemoryLayout, MemoryLayoutError>;
+            ) -> Result<MemoryLayout, MemoryLayoutError>
+                ensures(result matches Error(_) || stride_of<T>() == 0 || count <= std.numeric.USIZE_MAX / stride_of<T>());
         }
     }
 
@@ -638,6 +639,7 @@ scope StandardMemory at std.memory {
             trusted func initialized_slice<T>(
                 pos buffer: &RawBuffer<T>,
             ) -> &[T]
+                ensures(result.length() == buffer.initialized)
                 executes(pure, total)
                 uses(raw_memory);
         }
@@ -652,6 +654,7 @@ scope StandardMemory at std.memory {
             trusted func initialized_slice_mut<T>(
                 pos buffer: &mut RawBuffer<T>,
             ) -> &mut [T]
+                ensures(result.length() == buffer.initialized)
                 executes(pure, total)
                 uses(raw_memory);
         }

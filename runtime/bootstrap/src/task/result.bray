@@ -31,21 +31,41 @@ internal func power_of_two(pos value: usize) -> bool
     return value != 0 && value & value - 1 == 0;
 }
 
+// A tag of type T fits the tag storage and the result's alignment.
+internal predicate tag_fits<T>(layout: &Layout) = std.memory.size_of<T>() <= layout.tag_size && std.memory.align_of<T>(
+) <= layout.alignment;
+
+// The tag is a u8, u16, u32 or u64.
+internal predicate valid_tag(layout: &Layout) = layout.tag_size == 1 && tag_fits<u8>(layout = layout) ||
+    layout.tag_size == 2 && tag_fits<u16>(layout = layout) || layout.tag_size == 4 && tag_fits<u32>(layout = layout) ||
+    layout.tag_size == 8 && tag_fits<u64>(layout = layout);
+
 internal func valid_layout(pos layout: &Layout) -> bool
+    ensures(!result || valid_tag(layout = layout), !result || layout.completed_offset <= layout.size)
 {
-    if !power_of_two(layout.alignment) || layout.alignment < std.memory.align_of<usize>() || !(layout.tag_size == 1 ||
-        layout.tag_size == 2 || layout.tag_size == 4 || layout.tag_size == 8)
+    if !power_of_two(layout.alignment) || layout.alignment < std.memory.align_of<usize>()
     {
         return false;
     }
 
-    let maximum: u64 = match layout.tag_size
+    // Each tag size returns on its own path, which keeps the size known at the return.
+    match layout.tag_size
     {
-        case 1 { yield 0xff; }
-        case 2 { yield 0xffff; }
-        case 4 { yield 0xffffffff; }
-        case _ { yield std.numeric.U64_MAX; }
-    };
+        case 1 { return valid_variants<u8>(layout, maximum = 0xff); }
+        case 2 { return valid_variants<u16>(layout, maximum = 0xffff); }
+        case 4 { return valid_variants<u32>(layout, maximum = 0xffffffff); }
+        case 8 { return valid_variants<u64>(layout, maximum = std.numeric.U64_MAX); }
+        case _ { return false; }
+    }
+}
+
+internal func valid_variants<T>(pos layout: &Layout, maximum: u64) -> bool
+    ensures(!result || tag_fits<T>(layout = layout), !result || layout.completed_offset <= layout.size)
+{
+    if std.memory.size_of<T>() > layout.tag_size || std.memory.align_of<T>() > layout.alignment
+    {
+        return false;
+    }
 
     if layout.completed_tag > maximum || layout.panicked_tag > maximum || layout.cancelled_tag > maximum ||
         layout.completed_tag == layout.panicked_tag || layout.completed_tag == layout.cancelled_tag ||
@@ -108,8 +128,9 @@ trusted internal func finish_transfer(pos owner: Transfer) -> u32
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &owner.outcome.report)
     )
 {
-
-    if std.memory.is_null<u8>(owner.destination) || !valid_layout(&owner.layout)
+    // The destination must not wrap the address space.
+    if std.memory.is_null<u8>(owner.destination) || !valid_layout(&owner.layout) || owner.layout.size >
+        std.numeric.USIZE_MAX - owner.destination_address
     {
         return trusted restore(owner, 3);
     }
@@ -298,7 +319,9 @@ trusted internal func take_report(pos owner: &mut Transfer) -> bray.runtime.boot
 trusted internal func write_result(pos mut owner: Transfer)
     requires(
         trusted transferred(owner = &owner),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &owner.outcome.report)
+        trusted bray.runtime.bootstrap.native_report_callbacks(report = &owner.outcome.report),
+        valid_tag(layout = &owner.layout),
+        owner.layout.completed_offset <= std.numeric.USIZE_MAX - owner.destination_address
     )
     uses(raw_memory, unchecked_init)
 {
@@ -333,7 +356,8 @@ trusted internal func write_result(pos mut owner: Transfer)
 trusted internal func write_tag(pos owner: &Transfer)
     requires(
         trusted transferred(owner = owner),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &owner.outcome.report)
+        trusted bray.runtime.bootstrap.native_report_callbacks(report = &owner.outcome.report),
+        valid_tag(layout = &owner.layout)
     )
     ensures(
         trusted transferred(owner = owner),
@@ -384,11 +408,7 @@ trusted internal func result_destination(pos owner: &Transfer) -> DataPointer<u8
 }
 
 trusted internal func tag_destination<T>(pos owner: &Transfer) -> DataPointer<T>
-    requires(
-        trusted transferred(owner = owner),
-        std.memory.size_of<T>() <= owner.layout.tag_size,
-        std.memory.align_of<T>() <= owner.layout.alignment
-    )
+    requires(trusted transferred(owner = owner), tag_fits<T>(layout = &owner.layout))
     ensures(
         trusted transferred(owner = owner),
         trusted core.memory.valid_write<T>(pointer = result, count = 1),
@@ -403,6 +423,7 @@ trusted internal func completed_bytes(pos owner: &Transfer) -> (DataPointer<Unin
     requires(
         trusted transferred(owner = owner),
         owner.outcome.state == 0,
+        owner.layout.completed_offset <= std.numeric.USIZE_MAX - owner.destination_address,
         owner.destination_address + owner.layout.completed_offset != owner.outcome.payload
     )
     ensures(

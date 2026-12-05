@@ -109,11 +109,28 @@ trusted internal func reserve_product_locked(
         }
     }
 
-    if provider matches ?_ && core.atomic.load<usize, 1>(trusted activation_value(&descriptor)) != 0
+    // A provider publishes its context in the image's compiler-owned activation
+    // slot. That slot can belong to only one live row.
+    let activation: (&core.atomic.Atomic<usize>)? = if provider matches ?_
     {
-        // A compiler-owned activation slot can belong to only one live row.
-        return ProductReservation.Failed(3);
+        if core.memory.is_null<core.atomic.Atomic<usize>>(descriptor.activation)
+        {
+            return ProductReservation.Failed(3);
+        }
+
+        let slot = trusted activation_value(&descriptor);
+
+        if core.atomic.load<usize, 1>(slot) != 0
+        {
+            return ProductReservation.Failed(3);
+        }
+
+        yield slot;
     }
+    else
+    {
+        yield none;
+    };
 
     let reusable: usize? = if let ?products = host.products
     {
@@ -152,7 +169,11 @@ trusted internal func reserve_product_locked(
             let rows = trusted std.memory.initialized_slice_mut<Product>(&mut products);
 
             trusted internal std.memory.swap_values<Product>(&mut rows[index], &mut replacement);
-            trusted publish_activation(&rows[index]);
+
+            if let ?slot = activation
+            {
+                trusted publish_activation(slot, &rows[index]);
+            }
 
             return ProductReservation.Reserved;
         }
@@ -204,9 +225,12 @@ trusted internal func reserve_product_locked(
 
     trusted internal std.memory.raw_buffer_push<Product>(products, value);
 
-    let rows = trusted std.memory.initialized_slice_mut<Product>(products);
+    if let ?slot = activation
+    {
+        let rows = trusted std.memory.initialized_slice_mut<Product>(products);
 
-    trusted publish_activation(&rows[rows.length() - 1]);
+        trusted publish_activation(slot, &rows[rows.length() - 1]);
+    }
 
     return ProductReservation.Reserved;
 }

@@ -114,12 +114,12 @@ trusted internal func sort_dependencies(pos rows: &mut [ProviderDependency])
     }
 }
 
-trusted internal func prepare_provider(
-    pos key: usize,
-    pos selected: Descriptor,
-    pos binding: &ProviderBinding
-) -> Result<LoadedProvider, u32>
-    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
+trusted internal func prepare_provider(pos key: usize, pos binding: &ProviderBinding) -> Result<LoadedProvider, u32>
+    requires(
+        trusted native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access(),
+        !core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(binding.provider.callbacks)
+    )
     uses(foreign_call, raw_memory, unchecked_init)
 {
     let residency = match consume trusted bray.runtime.bootstrap.heap.try_buffer<Residency>(1)
@@ -133,7 +133,6 @@ trusted internal func prepare_provider(
     {
         services = binding.services,
         native = trusted bray.runtime.bootstrap.provider.resident_reference(),
-        activation = selected.activation,
         residency = residency,
         dependencies = none,
         observing = false,

@@ -103,7 +103,7 @@ trusted internal func form_provider(
 
         if trusted bray.runtime.bootstrap.domain.bind(binding.domain) == 0
         {
-            match consume trusted prepare_provider(key, selected, &binding)
+            match consume trusted prepare_provider(key, &binding)
             {
                 case Error(status) { result = invalid_provider(status); }
                 case Ok(prepared)

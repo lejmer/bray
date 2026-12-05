@@ -187,6 +187,10 @@ fn buffer_destruction_emits_ordinary_and_abandoned_element_paths() {
             )),
             include_str!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
+                "/../../standard-library/std/src/numeric/policy.bray"
+            )),
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
                 "/../../standard-library/std/src/numeric/limits.bray"
             )),
             include_str!(concat!(

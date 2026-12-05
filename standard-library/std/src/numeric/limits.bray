@@ -44,6 +44,6 @@ const USIZE_MIN: usize = 0;
 
 const USIZE_MAX: usize = ~0;
 
-const ISIZE_MAX: isize = 9223372036854775807;
+const ISIZE_MAX: isize = truncate_to<isize>(USIZE_MAX >> 1);
 
 const ISIZE_MIN: isize = -ISIZE_MAX - 1;

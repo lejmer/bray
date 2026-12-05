@@ -11,31 +11,19 @@ struct BorrowOutput
 }
 
 @test
-func exact_growth_reports_length_overflow()
+func exact_growth_reaches_the_largest_length()
 {
     let extra: usize = 3;
     let maximum: usize = ~0;
 
-    let capacity: Result<usize, std.memory.MemoryLayoutError> = internal std.memory.growth_capacity(
-        current_length = maximum - extra,
-        current_capacity = maximum - extra,
+    let capacity: usize = internal std.memory.growth_capacity(
+        maximum - extra,
+        maximum - extra,
         additional = extra,
         growth = internal std.memory.CapacityGrowth.Exact,
     );
 
-    let overflow: Result<usize, std.memory.MemoryLayoutError> = internal std.memory.growth_capacity(
-        current_length = maximum - extra + 1,
-        current_capacity = maximum - extra + 1,
-        additional = extra,
-        growth = internal std.memory.CapacityGrowth.Exact,
-    );
-
-    assert(std.testing.assert_ok<usize, std.memory.MemoryLayoutError>(capacity) == maximum);
-
-    assert(
-        std.testing.assert_error<usize, std.memory.MemoryLayoutError>(overflow) matches
-            std.memory.MemoryLayoutError.SizeOverflow
-    );
+    assert(capacity == maximum);
 }
 
 @test

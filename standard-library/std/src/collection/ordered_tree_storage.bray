@@ -15,7 +15,12 @@ trusted internal func ordered_tree_reserve<Item>(
         return Ok(unit);
     }
 
-    let replacement_capacity: usize = try internal std.memory.growth_capacity(
+    if additional > std.numeric.USIZE_MAX - tree.count
+    {
+        return Error(std.memory.MemoryLayoutError.SizeOverflow);
+    }
+
+    let replacement_capacity: usize = internal std.memory.growth_capacity(
         current_length = tree.count,
         current_capacity = current_capacity,
         additional = additional,

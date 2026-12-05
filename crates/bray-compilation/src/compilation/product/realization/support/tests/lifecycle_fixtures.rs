@@ -70,6 +70,7 @@ pub(super) fn standard_memory_request(source: &str, imported: bool) -> crate::Co
             include_str!("../../../../../../../../standard-library/std/src/memory/pointer.bray"),
             include_str!("../../../../../../../../standard-library/std/src/memory/storage.bray"),
             include_str!("../../../../../../../../standard-library/std/src/memory/allocation.bray"),
+            include_str!("../../../../../../../../standard-library/std/src/numeric/policy.bray"),
             include_str!("../../../../../../../../standard-library/std/src/numeric/limits.bray"),
             include_str!("../../../../../../../../standard-library/std/src/memory/buffer.bray"),
             include_str!("../../../../../../../../standard-library/std/src/memory/function.bray"),
@@ -120,6 +121,9 @@ pub(super) fn standard_memory_dependency() -> crate::DependencyInterfaceInput {
                 ),
                 include_str!(
                     "../../../../../../../../standard-library/std/src/memory/allocation.bray"
+                ),
+                include_str!(
+                    "../../../../../../../../standard-library/std/src/numeric/policy.bray"
                 ),
                 include_str!(
                     "../../../../../../../../standard-library/std/src/numeric/limits.bray"

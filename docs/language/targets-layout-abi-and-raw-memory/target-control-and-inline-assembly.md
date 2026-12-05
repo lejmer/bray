@@ -16,6 +16,23 @@ interchangeable with host `DataPointer<T>`. The selected code generation target 
 address-space identity. They require both `raw_memory` and `device_memory`. A target without a device address space
 rejects them before code generation.
 
+The device memory predicates are under `core.target`.
+
+```bray
+trusted predicate device_valid_read<T>(pointer: DevicePointer<T>, count: usize);
+
+trusted predicate device_valid_write<T>(pointer: DevicePointer<T>, count: usize);
+
+trusted predicate device_initialized_as<T>(pointer: DevicePointer<T>);
+
+trusted predicate device_aligned_for<T>(pointer: DevicePointer<T>);
+```
+
+They mean for device storage what [`valid_read`, `valid_write`, `initialized_as` and
+`aligned_for`](raw-memory-predicates-and-capabilities.md) mean for host storage. `device_volatile_load` requires
+`device_valid_read` for one value, `device_aligned_for` and `device_initialized_as`. `device_volatile_store` requires
+`device_valid_write` for one value and `device_aligned_for`, and it ensures `device_initialized_as`.
+
 Volatile access is not atomic access. It creates no synchronization edge and supplies no inter-thread ordering
 guarantee.
 

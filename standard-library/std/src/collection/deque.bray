@@ -300,9 +300,14 @@ trusted internal func reserve_deque<T>(
         return Ok(unit);
     }
 
+    if additional > std.numeric.USIZE_MAX - deque.count
+    {
+        return Error(std.memory.MemoryLayoutError.SizeOverflow);
+    }
+
     let replacement: usize = if exact
     {
-        yield try internal std.memory.growth_capacity(
+        yield internal std.memory.growth_capacity(
             current_length = deque.count,
             current_capacity = storage_capacity,
             additional = additional,
@@ -311,7 +316,7 @@ trusted internal func reserve_deque<T>(
     }
     else
     {
-        yield try internal std.memory.growth_capacity(
+        yield internal std.memory.growth_capacity(
             current_length = deque.count,
             current_capacity = storage_capacity,
             additional = additional,

@@ -1,6 +1,7 @@
 module std.memory;
 
 using core.memory;
+using std.numeric;
 
 struct MemoryLayout
 {
@@ -20,7 +21,8 @@ extern const func align_of<T>() -> usize;
 
 extern const func stride_of<T>() -> usize;
 
-extern const func layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>;
+extern const func layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>
+    ensures(result matches Error(_) || stride_of<T>() == 0 || count <= std.numeric.USIZE_MAX / stride_of<T>());
 
 extern const func trailing_layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>;
 
@@ -31,25 +33,21 @@ internal union CapacityGrowth
     Exact;
 }
 
+// Returns the capacity that holds `current_length + additional` elements.
 internal func growth_capacity(
     pos current_length: usize,
     pos current_capacity: usize,
     additional: usize,
     growth: CapacityGrowth,
-) -> Result<usize, MemoryLayoutError>
+) -> usize
+    requires(additional <= std.numeric.USIZE_MAX - current_length)
+    ensures(result >= current_length + additional)
 {
-    let maximum: usize = ~0;
-
-    if additional > maximum - current_length
-    {
-        return Error(MemoryLayoutError.SizeOverflow);
-    }
-
     let required: usize = current_length + additional;
 
     match growth
     {
-        case CapacityGrowth.Exact { return Ok(required); }
+        case CapacityGrowth.Exact { return required; }
         case CapacityGrowth.Amortized {}
     }
 
@@ -62,15 +60,15 @@ internal func growth_capacity(
 
     while candidate < required
     {
-        if candidate > maximum - candidate
+        if candidate > std.numeric.USIZE_MAX - candidate
         {
-            return Ok(required);
+            return required;
         }
 
         candidate += candidate;
     }
 
-    return Ok(candidate);
+    return candidate;
 }
 
 struct RawAllocation
