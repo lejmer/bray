@@ -7,20 +7,24 @@ use bray_diagnostics::{
     SeverityKind,
 };
 use bray_formatter::{
-    FormatBytesError, FormatBytesErrorKind, FormatFileError, FormatFileErrorKind,
-    FormatFileOutcome, FormatMode, FormatterConfiguration, format_bytes,
+    FormatBytesError, FormatFileError, FormatFileFailure, FormatFileOutcome, FormatMode,
+    FormatterConfiguration, SourceSyntaxErrors, format_bytes,
     format_files as format_source_files,
 };
+use bray_source::{SourceOrigin, SourceStore};
 
 use crate::configuration::ConfigurationError;
+
+/// Diagnostics for one input with the sources their spans resolve against.
+pub(crate) type DiagnosticGroup = (DiagnosticBag, Option<SourceStore>);
 
 pub(crate) fn format_files(
     paths: &[PathBuf],
     mode: FormatMode,
     configuration: &FormatterConfiguration,
     worker_count: NonZeroUsize,
-) -> DiagnosticBag {
-    let mut diagnostics = DiagnosticBag::with_capacity(paths.len());
+) -> Vec<DiagnosticGroup> {
+    let mut groups = Vec::new();
 
     for (path, result) in paths.iter().zip(format_source_files(
         paths,
@@ -28,39 +32,45 @@ pub(crate) fn format_files(
         configuration,
         worker_count,
     )) {
+        let id = DiagnosticId::from_index(groups.len());
+
         match result {
-            Ok(FormatFileOutcome::WouldChange) => diagnostics.add(path_diagnostic(
-                DiagnosticId::from_index(diagnostics.len()),
-                DiagnosticKind::FormatterSourceNotFormatted,
-                path,
+            Ok(FormatFileOutcome::WouldChange) => groups.push((
+                DiagnosticBag::single(path_diagnostic(
+                    id,
+                    DiagnosticKind::FormatterSourceNotFormatted,
+                    path,
+                )),
+                None,
             )),
             Ok(FormatFileOutcome::Unchanged | FormatFileOutcome::Written) => {}
-            Err(error) => diagnostics.add(file_error_diagnostic(
-                DiagnosticId::from_index(diagnostics.len()),
-                error,
-            )),
+            Err(error) => groups.push(file_error_diagnostics(id, error)),
         }
     }
 
-    diagnostics
+    groups
 }
 
 pub(crate) fn format_standard_input(
     bytes: &[u8],
     mode: FormatMode,
     configuration: &FormatterConfiguration,
-) -> Result<String, DiagnosticBag> {
-    let formatted = format_bytes(bytes, configuration).map_err(|error| {
-        DiagnosticBag::single(bytes_error_diagnostic(DiagnosticId::new(0), error))
-    })?;
+) -> Result<String, DiagnosticGroup> {
+    let path = Path::new("-");
+
+    let formatted = format_bytes(bytes, SourceOrigin::stdin(), configuration)
+        .map_err(|error| source_error_diagnostics(DiagnosticId::new(0), path, error))?;
 
     if mode == FormatMode::Check {
         return if formatted.changed() {
-            Err(DiagnosticBag::single(path_diagnostic(
-                DiagnosticId::new(0),
-                DiagnosticKind::FormatterSourceNotFormatted,
-                Path::new("-"),
-            )))
+            Err((
+                DiagnosticBag::single(path_diagnostic(
+                    DiagnosticId::new(0),
+                    DiagnosticKind::FormatterSourceNotFormatted,
+                    path,
+                )),
+                None,
+            ))
         } else {
             Ok(String::new())
         };
@@ -110,77 +120,82 @@ pub(crate) fn configuration_error_diagnostic(error: ConfigurationError) -> Diagn
     }
 }
 
-fn file_error_diagnostic(id: DiagnosticId, error: FormatFileError) -> Diagnostic {
-    let kind = file_error_diagnostic_kind(error.kind());
+fn file_error_diagnostics(id: DiagnosticId, error: FormatFileError) -> DiagnosticGroup {
+    let (path, failure) = error.into_parts();
 
-    match error.kind() {
-        FormatFileErrorKind::Read => Diagnostic::new(id, kind, SeverityKind::Error)
-            .with_arg(DiagnosticArg::file_path(error.path()))
-            .with_arg(DiagnosticArg::io_error_kind(file_io_kind(&error)))
-            .with_note(DiagnosticNote::new(
-                DiagnosticNoteKind::SourceFileMustBeReadable,
-            )),
-        FormatFileErrorKind::InvalidUtf8 => path_diagnostic(id, kind, error.path())
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceMustBeUtf8)),
-        FormatFileErrorKind::SourceTooLarge => {
-            size_diagnostic(id, kind, error.path(), error.byte_count())
+    let diagnostic = match failure {
+        FormatFileFailure::Read(io_error_kind) => Diagnostic::new(
+            id,
+            DiagnosticKind::SourceFileReadFailed,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::file_path(&path))
+        .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(
+            io_error_kind,
+        )))
+        .with_note(DiagnosticNote::new(
+            DiagnosticNoteKind::SourceFileMustBeReadable,
+        )),
+        FormatFileFailure::Source(error) => return source_error_diagnostics(id, &path, error),
+        FormatFileFailure::Write(io_error_kind) => {
+            path_diagnostic(id, DiagnosticKind::FormatterSourceWriteFailed, &path).with_arg(
+                DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(io_error_kind)),
+            )
         }
-        FormatFileErrorKind::Write => path_diagnostic(id, kind, error.path())
-            .with_arg(DiagnosticArg::io_error_kind(file_io_kind(&error))),
-    }
+    };
+
+    (DiagnosticBag::single(diagnostic), None)
 }
 
-const fn file_error_diagnostic_kind(kind: FormatFileErrorKind) -> DiagnosticKind {
-    match kind {
-        FormatFileErrorKind::Read => DiagnosticKind::SourceFileReadFailed,
-        FormatFileErrorKind::InvalidUtf8 => DiagnosticKind::FormatterSourceInvalidUtf8,
-        FormatFileErrorKind::SourceTooLarge => DiagnosticKind::FormatterSourceTooLarge,
-        FormatFileErrorKind::Write => DiagnosticKind::FormatterSourceWriteFailed,
-    }
-}
-
-fn file_io_kind(error: &FormatFileError) -> DiagnosticIoErrorKind {
-    error
-        .io_error_kind()
-        .map(DiagnosticIoErrorKind::from)
-        .unwrap_or(DiagnosticIoErrorKind::Other)
-}
-
-fn bytes_error_diagnostic(id: DiagnosticId, error: FormatBytesError) -> Diagnostic {
-    let path = Path::new("-");
-    let kind = bytes_error_diagnostic_kind(error.kind());
-
-    match error.kind() {
-        FormatBytesErrorKind::InvalidUtf8 => path_diagnostic(id, kind, path)
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceMustBeUtf8)),
-        FormatBytesErrorKind::SourceTooLarge => {
-            size_diagnostic(id, kind, path, Some(error.byte_count()))
-        }
-    }
-}
-
-const fn bytes_error_diagnostic_kind(kind: FormatBytesErrorKind) -> DiagnosticKind {
-    match kind {
-        FormatBytesErrorKind::InvalidUtf8 => DiagnosticKind::FormatterSourceInvalidUtf8,
-        FormatBytesErrorKind::SourceTooLarge => DiagnosticKind::FormatterSourceTooLarge,
-    }
-}
-
-fn size_diagnostic(
+fn source_error_diagnostics(
     id: DiagnosticId,
-    kind: DiagnosticKind,
     path: &Path,
-    byte_count: Option<usize>,
-) -> Diagnostic {
-    let mut diagnostic = path_diagnostic(id, kind, path).with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::SourceTextOffsetsAreCompact,
-    ));
+    error: FormatBytesError,
+) -> DiagnosticGroup {
+    let diagnostic = match error {
+        FormatBytesError::InvalidUtf8 { .. } => {
+            path_diagnostic(id, DiagnosticKind::FormatterSourceInvalidUtf8, path)
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceMustBeUtf8))
+        }
+        FormatBytesError::SourceTooLarge { byte_count } => {
+            let diagnostic = path_diagnostic(id, DiagnosticKind::FormatterSourceTooLarge, path)
+                .with_note(DiagnosticNote::new(
+                    DiagnosticNoteKind::SourceTextOffsetsAreCompact,
+                ));
 
-    if let Some(byte_count) = byte_count.and_then(DiagnosticArg::byte_count) {
-        diagnostic = diagnostic.with_arg(byte_count);
-    }
+            match DiagnosticArg::byte_count(byte_count) {
+                Some(byte_count) => diagnostic.with_arg(byte_count),
+                None => diagnostic,
+            }
+        }
+        FormatBytesError::SyntaxErrors(errors) => {
+            return syntax_error_diagnostics(id, path, errors);
+        }
+    };
 
-    diagnostic
+    (DiagnosticBag::single(diagnostic), None)
+}
+
+/// Reports the unformatted source with the parser diagnostics that locate its
+/// syntax errors.
+fn syntax_error_diagnostics(
+    id: DiagnosticId,
+    path: &Path,
+    errors: SourceSyntaxErrors,
+) -> DiagnosticGroup {
+    let (source, parser_diagnostics) = errors.into_parts();
+
+    let diagnostics = DiagnosticBag::single(path_diagnostic(
+        id,
+        DiagnosticKind::FormatterSourceHasSyntaxErrors,
+        path,
+    ))
+    .merged(&parser_diagnostics);
+
+    let sources = SourceStore::from_snapshots(vec![source])
+        .expect("formatter source snapshots are the first source of their own loader");
+
+    (diagnostics, Some(sources))
 }
 
 fn path_diagnostic(id: DiagnosticId, kind: DiagnosticKind, path: &Path) -> Diagnostic {
@@ -207,32 +222,12 @@ mod tests {
     use std::path::PathBuf;
 
     use bray_diagnostics::{DiagnosticDocumentParseKind, DiagnosticId, DiagnosticKind};
-    use bray_formatter::{
-        FormatBytesErrorKind, FormatFileErrorKind, FormatMode, FormatterConfiguration,
-    };
+    use bray_formatter::{FormatBytesError, FormatMode, FormatterConfiguration};
 
     use super::{
-        ConfigurationError, bytes_error_diagnostic_kind, configuration_error_diagnostic,
-        file_error_diagnostic_kind, format_files, format_standard_input, size_diagnostic,
+        ConfigurationError, configuration_error_diagnostic, format_files, format_standard_input,
+        source_error_diagnostics,
     };
-
-    #[test]
-    fn formatter_failures_preserve_their_diagnostic_categories() {
-        assert_eq!(
-            bytes_error_diagnostic_kind(FormatBytesErrorKind::InvalidUtf8),
-            DiagnosticKind::FormatterSourceInvalidUtf8
-        );
-
-        assert_eq!(
-            bytes_error_diagnostic_kind(FormatBytesErrorKind::SourceTooLarge),
-            DiagnosticKind::FormatterSourceTooLarge
-        );
-
-        assert_eq!(
-            file_error_diagnostic_kind(FormatFileErrorKind::Write),
-            DiagnosticKind::FormatterSourceWriteFailed
-        );
-    }
 
     #[test]
     fn formatter_source_failures_publish_exact_goal_state_diagnostics() {
@@ -243,7 +238,7 @@ mod tests {
                 .expect_err("unformatted standard input must fail check mode");
 
         bray_testing::assert_goal_state_diagnostic_kind(
-            &not_formatted,
+            &not_formatted.0,
             DiagnosticKind::FormatterSourceNotFormatted,
         );
 
@@ -251,16 +246,29 @@ mod tests {
             .expect_err("invalid UTF-8 must fail formatting");
 
         bray_testing::assert_goal_state_diagnostic_kind(
-            &invalid_utf8,
+            &invalid_utf8.0,
             DiagnosticKind::FormatterSourceInvalidUtf8,
         );
 
-        let too_large = bray_diagnostics::DiagnosticBag::single(size_diagnostic(
+        let syntax_errors = format_standard_input(
+            b"module app; func main(){let value=$ badly ???;return value;}",
+            FormatMode::Write,
+            &configuration,
+        )
+        .expect_err("source with syntax errors must fail formatting");
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            &syntax_errors.0,
+            DiagnosticKind::FormatterSourceHasSyntaxErrors,
+        );
+
+        let (too_large, _) = source_error_diagnostics(
             DiagnosticId::new(0),
-            bytes_error_diagnostic_kind(FormatBytesErrorKind::SourceTooLarge),
             std::path::Path::new("large.bray"),
-            Some(usize::MAX),
-        ));
+            FormatBytesError::SourceTooLarge {
+                byte_count: usize::MAX,
+            },
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &too_large,
@@ -299,8 +307,12 @@ mod tests {
         std::fs::set_permissions(permission_target, original_permissions)
             .unwrap_or_else(|error| panic!("test file permissions must be restored: {error}"));
 
+        let [(write_failed, _)] = write_failed.as_slice() else {
+            panic!("one failed file must produce one diagnostic group: {write_failed:#?}");
+        };
+
         bray_testing::assert_goal_state_diagnostic_kind(
-            &write_failed,
+            write_failed,
             DiagnosticKind::FormatterSourceWriteFailed,
         );
     }
