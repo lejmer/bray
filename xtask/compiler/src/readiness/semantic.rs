@@ -106,6 +106,8 @@ pub(super) fn audit_coverage(workspace: &RustWorkspace) -> Result<(), String> {
 }
 
 pub(super) fn audit_diagnostics(workspace: &RustWorkspace) -> Result<(), String> {
+    super::diagnostic_text::audit(workspace)?;
+
     let mut coverage = BTreeMap::new();
     let mut candidates = BTreeMap::new();
 
