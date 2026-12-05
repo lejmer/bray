@@ -3,7 +3,7 @@ mod context;
 mod inlining;
 mod optimization;
 
-pub use body::resolve_empty_admissions;
+pub use body::{resolve_empty_admissions, synchronous_body, with_frame_execution_requirements};
 pub use context::{ConcreteMirContext, InlineSignature, InlineSitePolicy, InliningContext};
 pub use inlining::inline_concrete_mir;
 pub use optimization::simplify_concrete_mir;

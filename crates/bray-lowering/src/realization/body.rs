@@ -5,6 +5,7 @@ use bray_ir::{
     MirOperationKind, MirPlace, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
     reconstruct_with_edits,
 };
+use bray_runtime_interface::ExecutionLaneRequirement;
 
 /// Removes outgoing admissions and discharges whose owners need no cleanup capacity.
 ///
@@ -112,4 +113,17 @@ pub fn resolve_empty_admissions(
     }
 
     Ok(Some(builder.finish(unit.entry())))
+}
+
+/// Retains only the synchronous body after its cleanup entries have been handed to callers.
+pub fn synchronous_body(unit: &MirUnit) -> Result<MirUnit, MirCapacityError> {
+    unit.synchronous_body()
+}
+
+/// Realizes callback execution requirements without changing control flow or identity.
+pub fn with_frame_execution_requirements(
+    unit: MirUnit,
+    requirements: &[[&'static [ExecutionLaneRequirement]; 3]],
+) -> MirUnit {
+    unit.with_frame_execution_requirements(requirements)
 }

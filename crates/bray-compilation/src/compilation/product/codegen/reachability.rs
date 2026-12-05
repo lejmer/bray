@@ -185,7 +185,7 @@ impl Compilation {
                     OptimizationLevel::None | OptimizationLevel::Basic => {
                         let synchronous = raw
                             .cleanup_continuation()
-                            .map(|_| raw.synchronous_body())
+                            .map(|_| bray_lowering::synchronous_body(raw))
                             .transpose()
                             .map_err(CodegenPreparationError::MirCapacity);
 
@@ -517,11 +517,16 @@ impl Compilation {
         for (_, evaluation) in &mut completed {
             if let ReachabilityEvaluation::Instance { instance, .. } = evaluation
                 && let Some(requirements) = requirements.get(instance.key())
+                && !requirements.is_empty()
             {
+                // Concrete metadata owns the descriptor while all immutable MIR tables stay shared.
+                let mir = bray_lowering::with_frame_execution_requirements(
+                    instance.mir().clone(),
+                    requirements,
+                );
+
                 // The graph publishes the realized immutable descriptor to all downstream consumers.
-                *instance = instance
-                    .clone()
-                    .with_frame_execution_requirements(requirements);
+                *instance = instance.clone().with_realized_mir(mir);
             }
         }
 
