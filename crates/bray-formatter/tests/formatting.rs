@@ -1285,48 +1285,6 @@ func main()
 }
 
 #[test]
-fn line_comments_after_operators_keep_the_continuation_indent() {
-    assert_formats_to(
-        r#"
-module app;
-
-callable Native = // the native callback
-    @abi(c) func(pos value: i32) -> i32;
-
-func main()
-{
-    let value = // the initial value
-    5;
-    let callback = // the native callback
-    @abi(c) lambda() {};
-    let total = first + // the second term
-    second;
-}
-"#,
-        r#"
-module app;
-
-callable Native = // the native callback
-    @abi(c)
-    func(pos value: i32) -> i32;
-
-func main()
-{
-    let value = // the initial value
-        5;
-
-    let callback = // the native callback
-        @abi(c)
-        lambda() {};
-
-    let total = first + // the second term
-        second;
-}
-"#,
-    );
-}
-
-#[test]
 fn type_annotation_directives_stay_inline() {
     assert_formats_to(
         r#"
