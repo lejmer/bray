@@ -13,7 +13,7 @@ use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::error::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use super::super::specialization::{ConcreteCodegenInstance, ConcreteCodegenReachability};
 use super::error::{NativeProductPlanningError, native_batch_error};
-use super::inlining::ConcreteMirQueries;
+use super::inlining::{ConcreteMirQueries, inline_site_policy};
 use super::reuse::SelectedNativeUnit;
 use super::{ConcreteCodegenDemand, ConcreteCodegenRoot, NativeDemand};
 use crate::fact::{
@@ -206,8 +206,12 @@ impl Compilation {
                                     let raw = expanded.as_ref().unwrap_or(raw);
 
                                     if options.optimization() == OptimizationLevel::Basic {
-                                        let context =
-                                            ConcreteMirQueries::new(self, target, cancellation)?;
+                                        let context = ConcreteMirQueries::new(
+                                            self,
+                                            target,
+                                            options,
+                                            cancellation,
+                                        )?;
 
                                         bray_lowering::simplify_concrete_mir(
                                             &context,
@@ -226,31 +230,26 @@ impl Compilation {
                         // Preparation belongs to the shared Basic query, keyed by the original template.
                         self.optimized_mir_for_plan(realization, raw, basic, target, cancellation)
                             .and_then(|base| {
-                                self.inline_concrete_mir(
+                                let Some(policy) = inline_site_policy(options) else {
+                                    return Ok(base);
+                                };
+
+                                let context =
+                                    ConcreteMirQueries::new(self, target, options, cancellation)?;
+
+                                match bray_lowering::inline_concrete_mir(
+                                    &context,
                                     realization,
                                     &base,
-                                    options,
-                                    target,
-                                    cancellation,
-                                )
-                                .and_then(
-                                    |inlined| match inlined {
-                                        Some(inlined) => {
-                                            let context = ConcreteMirQueries::new(
-                                                self,
-                                                target,
-                                                cancellation,
-                                            )?;
-
-                                            bray_lowering::simplify_concrete_mir(
-                                                &context,
-                                                realization,
-                                                &inlined,
-                                            )
-                                        }
-                                        None => Ok(base),
-                                    },
-                                )
+                                    policy,
+                                )? {
+                                    Some(inlined) => bray_lowering::simplify_concrete_mir(
+                                        &context,
+                                        realization,
+                                        &inlined,
+                                    ),
+                                    None => Ok(base),
+                                }
                             })
                     }
                 };
