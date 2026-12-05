@@ -1,30 +1,22 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::BoundOperator;
-use bray_checker::{
-    fold_machine_integer_binary, fold_machine_integer_truncate, fold_machine_integer_unary,
-};
 use bray_ir::{
     MirAggregateKind, MirBinaryOperator, MirNullableQueryKind, MirOperationKind, MirStorageId,
     MirUnaryOperator, MirValueId,
 };
 use bray_symbols::{ConstantValueData, ConstantValueKind, TypeData, TypeId};
 
-use super::super::super::super::{CodegenPreparationError, Compilation};
-use super::super::super::specialization::ConcreteCodegenInstance;
+use super::super::ConcreteMirContext;
 use super::analysis::{Scalar, ScalarAnalysis, unresolved};
-use crate::fact::CancellationToken;
 
-impl ScalarAnalysis<'_> {
+impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
     pub(super) fn operation(
         &self,
-        compilation: &Compilation,
-        realization: &ConcreteCodegenInstance,
         result: MirValueId,
         kind: &MirOperationKind,
         local: &BTreeMap<MirStorageId, Scalar>,
-        cancellation: &CancellationToken,
-    ) -> Result<Scalar, CodegenPreparationError> {
+    ) -> Result<Scalar, C::Error> {
         match kind {
             MirOperationKind::Unary {
                 operator: MirUnaryOperator::Not,
@@ -49,7 +41,7 @@ impl ScalarAnalysis<'_> {
                     return Ok(Scalar::Overdefined);
                 };
 
-                let Some(role) = self.integer_role(compilation, data.ty()) else {
+                let Some(role) = self.integer_role(data.ty()) else {
                     return Ok(Scalar::Overdefined);
                 };
 
@@ -59,19 +51,9 @@ impl ScalarAnalysis<'_> {
                     MirUnaryOperator::Not => unreachable!("boolean negation handled above"),
                 };
 
-                let folded = fold_machine_integer_unary(
-                    operator,
-                    integer,
-                    role,
-                    compilation
-                        .selected_target()
-                        .target()
-                        .profile()
-                        .machine()
-                        .pointer_width_bits(),
-                );
+                let folded = self.context.fold_integer_unary(operator, integer, role);
 
-                self.intern_folded(compilation, realization, result, Some(folded), cancellation)
+                self.intern_folded(result, Some(folded))
             }
             MirOperationKind::Binary {
                 operator,
@@ -104,29 +86,23 @@ impl ScalarAnalysis<'_> {
                     return Ok(Scalar::Overdefined);
                 };
 
-                let Some(role) = self.integer_role(compilation, left_data.ty()) else {
+                let Some(role) = self.integer_role(left_data.ty()) else {
                     return Ok(Scalar::Overdefined);
                 };
 
-                if self.integer_role(compilation, right_data.ty()) != Some(role) {
+                if self.integer_role(right_data.ty()) != Some(role) {
                     return Ok(Scalar::Overdefined);
                 }
 
-                let folded = fold_machine_integer_binary(
+                let folded = self.context.fold_integer_binary(
                     bound_binary_operator(*operator),
                     left,
                     right,
                     role.integer_representation()
                         .expect("integer role has a representation"),
-                    compilation
-                        .selected_target()
-                        .target()
-                        .profile()
-                        .machine()
-                        .pointer_width_bits(),
                 );
 
-                self.intern_folded(compilation, realization, result, folded, cancellation)
+                self.intern_folded(result, folded)
             }
             MirOperationKind::NumericConversion { operand, .. } => {
                 let state = self.operand(operand, local);
@@ -141,20 +117,16 @@ impl ScalarAnalysis<'_> {
                     return Ok(Scalar::Overdefined);
                 };
 
-                let target_type = compilation.substitute_codegen_type(
-                    self.unit.value(result).expect("valid MIR result").ty(),
-                    realization.substitution(),
-                    cancellation,
-                )?;
+                let target_type = self.concrete_result_type(result)?;
 
                 let (Some(source), Some(target)) = (
-                    self.integer_role(compilation, data.ty()),
-                    self.integer_role(compilation, target_type),
+                    self.integer_role(data.ty()),
+                    self.integer_role(target_type),
                 ) else {
                     return Ok(Scalar::Overdefined);
                 };
 
-                let folded = fold_machine_integer_truncate(
+                let folded = self.context.fold_integer_truncate(
                     integer,
                     source
                         .integer_representation()
@@ -162,15 +134,9 @@ impl ScalarAnalysis<'_> {
                     target
                         .integer_representation()
                         .expect("integer role has a representation"),
-                    compilation
-                        .selected_target()
-                        .target()
-                        .profile()
-                        .machine()
-                        .pointer_width_bits(),
                 );
 
-                self.intern_folded(compilation, realization, result, Some(folded), cancellation)
+                self.intern_folded(result, Some(folded))
             }
             MirOperationKind::NullableQuery(query) => {
                 let state = self.nullable_operand(query.operand(), local);
@@ -191,29 +157,29 @@ impl ScalarAnalysis<'_> {
         }
     }
 
-    fn integer_role(
-        &self,
-        compilation: &Compilation,
-        ty: TypeId,
-    ) -> Option<bray_compiler_known::RepresentationRole> {
+    fn integer_role(&self, ty: TypeId) -> Option<bray_compiler_known::RepresentationRole> {
         let data = self.values.type_data(ty);
 
         let TypeData::Named { definition, .. } = data else {
             return None;
         };
 
-        crate::compilation::foreign::compiler_known_representation(compilation, *definition)
+        self.context
+            .representation_role(*definition)
             .filter(|role| role.integer_representation().is_some())
+    }
+
+    fn concrete_result_type(&self, result: MirValueId) -> Result<TypeId, C::Error> {
+        let ty = self.unit.value(result).expect("valid MIR result").ty();
+
+        self.context.substituted_type(self.instance, ty)
     }
 
     fn intern_folded(
         &self,
-        compilation: &Compilation,
-        realization: &ConcreteCodegenInstance,
         result: MirValueId,
         folded: Option<ConstantValueKind>,
-        cancellation: &CancellationToken,
-    ) -> Result<Scalar, CodegenPreparationError> {
+    ) -> Result<Scalar, C::Error> {
         let Some(folded) = folded else {
             return Ok(Scalar::Overdefined);
         };
@@ -222,16 +188,11 @@ impl ScalarAnalysis<'_> {
             return Ok(Scalar::Boolean(value));
         }
 
-        let ty = compilation.substitute_codegen_type(
-            self.unit.value(result).expect("valid MIR result").ty(),
-            realization.substitution(),
-            cancellation,
-        )?;
+        let ty = self.concrete_result_type(result)?;
 
         let value = self
             .values
-            .intern_constant_value(ConstantValueData::new(ty, folded))
-            .map_err(crate::fact::FactQueryError::SemanticValueStore)?;
+            .intern_constant_value(ConstantValueData::new(ty, folded))?;
 
         Ok(Scalar::Constant(value))
     }

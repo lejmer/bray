@@ -1,17 +1,25 @@
 use std::collections::BTreeMap;
+use std::num::NonZeroU16;
 
-use bray_bound_tree::BoundCallResult;
+use bray_bound_tree::{BoundCallResult, BoundOperator};
+use bray_checker::{
+    fold_machine_integer_binary, fold_machine_integer_truncate, fold_machine_integer_unary,
+};
 use bray_codegen::{
     CodegenCallSite, CodegenOptions, CodegenTarget, DebugInformationMode, OptimizationLevel,
     RuntimeObservationMode, SizePreference, demanded_callable_instance_for_call,
 };
-use bray_compiler_known::RepresentationRole;
+use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
 use bray_ir::{
     MirBinaryOperator, MirCall, MirCallTarget, MirEdge, MirOperand, MirOperationId,
     MirOperationKind, MirStorageKind, MirTerminatorKind, MirUnaryOperator, MirUnit, MirUnitKey,
     MirUnitKind, inline_call, reconstruct_reachable,
 };
-use bray_symbols::{CallableAbi, TypeData, TypeId};
+use bray_lowering::ConcreteMirContext;
+use bray_symbols::{
+    CallableAbi, ConstantTermId, ConstantValueKind, IntegerConstant, NamedTypeSymbolId,
+    SemanticValueStore, TypeData, TypeId,
+};
 
 use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::specialization::{ConcreteCodegenCallee, ConcreteCodegenInstance};
@@ -19,6 +27,110 @@ use crate::fact::CancellationToken;
 
 const MAX_INLINE_WORK: usize = 192;
 const MAX_INLINE_DEPTH: usize = 4;
+
+/// Specialization inputs that lowering demands while it simplifies concrete MIR.
+pub(super) struct ConcreteMirQueries<'compilation> {
+    compilation: &'compilation Compilation,
+    values: &'compilation SemanticValueStore,
+    target: &'compilation CodegenTarget,
+    cancellation: &'compilation CancellationToken,
+}
+
+impl<'compilation> ConcreteMirQueries<'compilation> {
+    pub(super) fn new(
+        compilation: &'compilation Compilation,
+        target: &'compilation CodegenTarget,
+        cancellation: &'compilation CancellationToken,
+    ) -> Result<Self, CodegenPreparationError> {
+        Ok(Self {
+            compilation,
+            values: compilation.semantic_value_store()?,
+            target,
+            cancellation,
+        })
+    }
+}
+
+impl ConcreteMirQueries<'_> {
+    fn pointer_width_bits(&self) -> NonZeroU16 {
+        self.compilation
+            .selected_target()
+            .target()
+            .profile()
+            .machine()
+            .pointer_width_bits()
+    }
+}
+
+impl ConcreteMirContext for ConcreteMirQueries<'_> {
+    type Instance = ConcreteCodegenInstance;
+    type Error = CodegenPreparationError;
+
+    fn semantic_values(&self) -> &SemanticValueStore {
+        self.values
+    }
+
+    fn representation_role(&self, definition: NamedTypeSymbolId) -> Option<RepresentationRole> {
+        crate::compilation::foreign::compiler_known_representation(self.compilation, definition)
+    }
+
+    fn fold_integer_unary(
+        &self,
+        operator: BoundOperator,
+        operand: &IntegerConstant,
+        role: RepresentationRole,
+    ) -> ConstantValueKind {
+        fold_machine_integer_unary(operator, operand, role, self.pointer_width_bits())
+    }
+
+    fn fold_integer_binary(
+        &self,
+        operator: BoundOperator,
+        left: &IntegerConstant,
+        right: &IntegerConstant,
+        representation: IntegerRepresentation,
+    ) -> Option<ConstantValueKind> {
+        fold_machine_integer_binary(
+            operator,
+            left,
+            right,
+            representation,
+            self.pointer_width_bits(),
+        )
+    }
+
+    fn fold_integer_truncate(
+        &self,
+        operand: &IntegerConstant,
+        source: IntegerRepresentation,
+        target: IntegerRepresentation,
+    ) -> ConstantValueKind {
+        fold_machine_integer_truncate(operand, source, target, self.pointer_width_bits())
+    }
+
+    fn check_cancelled(&self) -> Result<(), Self::Error> {
+        Ok(self.cancellation.check()?)
+    }
+
+    fn substituted_type(
+        &self,
+        instance: &Self::Instance,
+        ty: TypeId,
+    ) -> Result<TypeId, Self::Error> {
+        Ok(self
+            .compilation
+            .substitute_codegen_type(ty, instance.substitution(), self.cancellation)?)
+    }
+
+    fn concrete_constant_term(
+        &self,
+        instance: &Self::Instance,
+        term: ConstantTermId,
+    ) -> Result<ConstantTermId, Self::Error> {
+        self.compilation
+            .substitute_codegen_constant_term(term, Some(instance), self.cancellation)
+    }
+}
 
 impl Compilation {
     pub(super) fn inline_concrete_mir(
@@ -173,8 +285,10 @@ impl Compilation {
                     let (expanded, nested_changed) = expanded?;
 
                     let expanded = if nested_changed {
+                        let context = ConcreteMirQueries::new(self, target, cancellation)?;
+
                         let simplified =
-                            self.simplify_concrete_mir(&callee, &expanded, cancellation)?;
+                            bray_lowering::simplify_concrete_mir(&context, &callee, &expanded)?;
 
                         reconstruct_reachable(&simplified)
                             .map_err(CodegenPreparationError::MirCapacity)?

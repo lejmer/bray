@@ -13,7 +13,6 @@ mod native_statics;
 #[cfg(test)]
 mod numeric_tests;
 mod operations;
-mod optimization;
 mod outgoing;
 mod predicate;
 mod runtime_signatures;

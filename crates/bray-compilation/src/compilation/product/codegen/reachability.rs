@@ -13,6 +13,7 @@ use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::error::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use super::super::specialization::{ConcreteCodegenInstance, ConcreteCodegenReachability};
 use super::error::{NativeProductPlanningError, native_batch_error};
+use super::inlining::ConcreteMirQueries;
 use super::reuse::SelectedNativeUnit;
 use super::{ConcreteCodegenDemand, ConcreteCodegenRoot, NativeDemand};
 use crate::fact::{
@@ -205,7 +206,14 @@ impl Compilation {
                                     let raw = expanded.as_ref().unwrap_or(raw);
 
                                     if options.optimization() == OptimizationLevel::Basic {
-                                        self.simplify_concrete_mir(realization, raw, cancellation)
+                                        let context =
+                                            ConcreteMirQueries::new(self, target, cancellation)?;
+
+                                        bray_lowering::simplify_concrete_mir(
+                                            &context,
+                                            realization,
+                                            raw,
+                                        )
                                     } else {
                                         Ok(raw.clone())
                                     }
@@ -227,11 +235,19 @@ impl Compilation {
                                 )
                                 .and_then(
                                     |inlined| match inlined {
-                                        Some(inlined) => self.simplify_concrete_mir(
-                                            realization,
-                                            &inlined,
-                                            cancellation,
-                                        ),
+                                        Some(inlined) => {
+                                            let context = ConcreteMirQueries::new(
+                                                self,
+                                                target,
+                                                cancellation,
+                                            )?;
+
+                                            bray_lowering::simplify_concrete_mir(
+                                                &context,
+                                                realization,
+                                                &inlined,
+                                            )
+                                        }
                                         None => Ok(base),
                                     },
                                 )
