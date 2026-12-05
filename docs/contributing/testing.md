@@ -236,8 +236,8 @@ A no-build rerun succeeds only when every selected test target has a current ret
 compiler, toolchain, standard-library, runtime, and protocol identities still match. A mismatch identifies the stale
 identity category and requires a normal `bray test` invocation to publish a matching generation. JSON reports identify
 the retained generations and state whether compilation, emission, or linking occurred during the command. Like build
-reports, they carry the build diagnostics, such as warnings, in a `diagnostics` array. Text output prints them before
-the test results.
+reports, they carry the build diagnostics, such as warnings, in a `diagnostics` array. Text output prints them on
+standard error.
 
 ## Native composition tests
 
