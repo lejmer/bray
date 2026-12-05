@@ -802,7 +802,10 @@ mod tests {
     use bray_diagnostics::DiagnosticKind;
 
     use super::Compilation;
-    use crate::test_support::{compilation, source_callable_body_key};
+    use crate::test_support::{
+        AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE, BLOCKING_ASYNC_REQUIREMENT_SOURCE,
+        TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE, compilation, source_callable_body_key,
+    };
 
     #[test]
     fn body_behavior_is_demanded_lazily_and_published_once() {
@@ -846,17 +849,7 @@ mod tests {
 
     #[test]
     fn body_behavior_does_not_republish_body_semantic_diagnostics() {
-        let compilation = compilation(concat!(
-            "module app;\n",
-            "func main()\n",
-            "{\n",
-            "    await child();\n",
-            "}\n",
-            "async func child() -> i32\n",
-            "{\n",
-            "    return 1;\n",
-            "}\n",
-        ));
+        let compilation = compilation(AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE);
 
         let key = source_callable_body_key(&compilation);
 
@@ -880,13 +873,7 @@ mod tests {
 
     #[test]
     fn body_behavior_retains_declared_execution_requirements() {
-        let compilation = compilation(concat!(
-            "module app;\n",
-            "async func wait()\n",
-            "    requires(blocking_execution())\n",
-            "{\n",
-            "}\n",
-        ));
+        let compilation = compilation(BLOCKING_ASYNC_REQUIREMENT_SOURCE);
 
         assert_body_execution_requirement(&compilation, ImplementationHook::BlockingExecution);
     }
@@ -981,17 +968,7 @@ mod tests {
 
     #[test]
     fn source_calls_do_not_propagate_implementation_capabilities() {
-        let compilation = compilation(concat!(
-            "trusted module app;\n",
-            "trusted func outer()\n",
-            "{\n",
-            "    inner();\n",
-            "}\n",
-            "trusted func inner()\n",
-            "    uses(foreign_call)\n",
-            "{\n",
-            "}\n",
-        ));
+        let compilation = compilation(TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE);
 
         let key = source_callable_body_key(&compilation);
 

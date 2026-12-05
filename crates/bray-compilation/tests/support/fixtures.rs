@@ -19,6 +19,28 @@ use bray_symbols::{
     TypeData,
 };
 
+/// An `await` in a synchronous callable, which is reported as an await outside an async callable.
+pub(crate) const AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE: &str = r#"module app;
+func main()
+{
+    await child();
+}
+async func child() -> i32
+{
+    return 1;
+}
+"#;
+
+/// A single call to the null memory operation, whose availability depends on the target.
+pub(crate) const NULL_POINTER_SOURCE: &str = r#"module app;
+
+using core.memory;
+func main()
+{
+    let pointer = core.memory.null<i32>();
+}
+"#;
+
 pub(crate) fn package_identity() -> PackageIdentity {
     match PackageIdentity::try_new("test.package") {
         Some(identity) => identity,

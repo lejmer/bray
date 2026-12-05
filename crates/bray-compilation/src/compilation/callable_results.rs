@@ -3,14 +3,17 @@ use bray_testing::assert_goal_state_diagnostic_kind;
 
 use crate::test_support::compilation;
 
+/// A callable that declares a `bool` result but has an empty body.
+const MISSING_RESULT_CALLABLE: &str = r#"
+    module app;
+
+    func missing() -> bool {}
+"#;
+
 #[test]
 fn callable_results_reject_reachable_fallthrough() {
     for source in [
-        r#"
-            module app;
-
-            func missing() -> bool {}
-        "#,
+        MISSING_RESULT_CALLABLE,
         r#"
             trusted module app;
 
@@ -245,13 +248,7 @@ fn callable_results_accept_complete_bodies() {
 
 #[test]
 fn callable_results_render_source_context() {
-    let compilation = compilation(
-        r#"
-            module app;
-
-            func missing() -> bool {}
-        "#,
-    );
+    let compilation = compilation(MISSING_RESULT_CALLABLE);
 
     let diagnostic = compilation
         .check_diagnostics()

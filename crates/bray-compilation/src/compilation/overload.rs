@@ -516,7 +516,10 @@ mod tests {
         DiagnosticArgName, DiagnosticArgValue, DiagnosticCallableOverloadProblem, DiagnosticKind,
     };
 
-    use crate::test_support::{compilation, compilation_with_options, diagnostic_kinds};
+    use crate::test_support::{
+        INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE, compilation, compilation_with_options,
+        diagnostic_kinds,
+    };
     use crate::{CompilationOptions, SelectedTarget, SemanticAnalysisLimits, WorkerBudget};
 
     #[test]
@@ -552,22 +555,7 @@ overload choose =
     #[test]
     fn callable_overload_families_report_indistinguishable_arms() {
         let compilation = compilation(
-            r#"module app;
-
-func first(pos value: bool)
-{
-}
-
-func second(pos value: bool)
-{
-}
-
-overload choose =
-{
-    first,
-    second,
-}
-"#,
+            INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE,
         );
 
         let diagnostics = diagnostic_kinds(compilation.semantic_diagnostics());
@@ -722,22 +710,7 @@ overload choose =
         .with_semantic_analysis_limits(SemanticAnalysisLimits::new(256, 0));
 
         let compilation = compilation_with_options(
-            r#"module app;
-
-func first(pos value: bool)
-{
-}
-
-func second(pos value: bool)
-{
-}
-
-overload choose =
-{
-    first,
-    second,
-}
-"#,
+            INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE,
             options,
         );
 

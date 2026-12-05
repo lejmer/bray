@@ -1275,7 +1275,7 @@ mod tests {
     use super::SemanticAvailability;
     use crate::fact::{CancellationToken, FactCellTestEvent, QueryPriority};
     use crate::test_support::{
-        FactEvaluationLog, FactTestGate, compilation, compilation_with_options,
+        FactEvaluationLog, FactTestGate, INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE, compilation, compilation_with_options,
         compilation_with_sources_and_worker_budget,
     };
     use crate::{CompilationOptions, SelectedTarget, SemanticAnalysisLimits, WorkerBudget};
@@ -1696,28 +1696,10 @@ mod tests {
 
     #[test]
     fn resource_exhaustion_is_deterministic_across_workers_priorities_and_shared_waiters() {
-        const SOURCE: &str = concat!(
-            "module app;\n",
-            "\n",
-            "func first(pos value: bool)\n",
-            "{\n",
-            "}\n",
-            "\n",
-            "func second(pos value: bool)\n",
-            "{\n",
-            "}\n",
-            "\n",
-            "overload choose =\n",
-            "{\n",
-            "    first,\n",
-            "    second,\n",
-            "}\n",
-        );
-
         let limits = SemanticAnalysisLimits::new(256, 0);
 
         let serial = compilation_with_options(
-            SOURCE,
+            INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE,
             CompilationOptions::new(
                 WorkerBudget::serial(),
                 bray_symbols::ProductKind::Library,
@@ -1734,7 +1716,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("parallel worker budget must be valid: {error:?}"));
 
         let parallel = compilation_with_options(
-            SOURCE,
+            INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE,
             CompilationOptions::new(
                 parallel_budget,
                 bray_symbols::ProductKind::Library,

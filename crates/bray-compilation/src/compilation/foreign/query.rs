@@ -428,9 +428,26 @@ mod tests {
     use bray_testing::{assert_goal_state_diagnostic_kind, assert_goal_state_diagnostics};
 
     use crate::test_support::{
-        compilation, compilation_with_options, package_identity, source_function, source_input,
+        PLATFORM_FLUSH_IMPLEMENTATION_SOURCE, compilation, compilation_with_options,
+        package_identity, source_function, source_input,
     };
     use crate::{CompilationOptions, CompilationRequest, WorkerBudget};
+
+    /// A platform service declared as an extern function that uses `foreign_call`.
+    const EXTERN_PLATFORM_FLUSH_SOURCE: &str = r#"trusted module app;
+
+@layout(c)
+internal struct PlatformStatus
+{
+    category: u32;
+    reserved: u32;
+    native_code: i64;
+}
+
+@abi(c)
+extern trusted internal func flush() -> PlatformStatus
+    uses(foreign_call);
+"#;
 
     #[test]
     #[ignore = "tier:proof"]
@@ -815,20 +832,7 @@ extern trusted internal async func flush(pos handle: i32, pos extra: bool) -> i3
     #[test]
     fn valid_platform_services_use_the_runtime_role_symbol() {
         let compilation = compilation_with_platform_service(
-            r#"trusted module app;
-
-@layout(c)
-internal struct PlatformStatus
-{
-    category: u32;
-    reserved: u32;
-    native_code: i64;
-}
-
-@abi(c)
-extern trusted internal func flush() -> PlatformStatus
-    uses(foreign_call);
-"#,
+            EXTERN_PLATFORM_FLUSH_SOURCE,
             PlatformServiceRole::StandardOutputFlush,
             "app.flush",
         );
@@ -892,22 +896,7 @@ trusted internal func flush() -> PlatformStatus
     #[test]
     fn valid_platform_service_implementations_have_no_foreign_contract() {
         let compilation = compilation_with_platform_service(
-            r#"trusted module app;
-
-@layout(c)
-internal struct PlatformStatus
-{
-    category: u32;
-    reserved: u32;
-    native_code: i64;
-}
-
-@abi(c)
-trusted internal func flush() -> PlatformStatus
-{
-    return { category = 0, reserved = 0, native_code = 0 };
-}
-"#,
+            PLATFORM_FLUSH_IMPLEMENTATION_SOURCE,
             PlatformServiceRole::StandardOutputFlush,
             "app.flush",
         );
@@ -990,20 +979,7 @@ trusted internal func fixed() -> PlatformStatus
         let compilation = compilation_with_platform_service_sources(
             &[
                 "@target(false) module app.disabled;",
-                r#"trusted module app;
-
-@layout(c)
-internal struct PlatformStatus
-{
-    category: u32;
-    reserved: u32;
-    native_code: i64;
-}
-
-@abi(c)
-extern trusted internal func flush() -> PlatformStatus
-    uses(foreign_call);
-"#,
+                EXTERN_PLATFORM_FLUSH_SOURCE,
             ],
             PlatformServiceRole::StandardOutputFlush,
             "app.flush",

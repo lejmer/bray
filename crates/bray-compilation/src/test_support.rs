@@ -5,7 +5,8 @@
 mod fixtures;
 
 pub(crate) use fixtures::{
-    assert_expression_representation, compilation, compilation_with_options,
+    AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE, NULL_POINTER_SOURCE, assert_expression_representation,
+    compilation, compilation_with_options,
     compilation_with_sources_and_options, compilation_with_sources_and_worker_budget,
     compilation_with_sources_product_and_worker_budget, compilation_with_target_operations,
     diagnostic_at_call, diagnostic_kinds, only_call_selection, package_identity,
@@ -43,6 +44,63 @@ use crate::{
 };
 
 const FACT_OBSERVATION_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// A valid platform service implementation. It satisfies the closed `StandardOutputFlush` ABI shape
+/// as the trusted C function `app.flush`.
+/// A trusted caller of a callee that uses `foreign_call`. The caller does not inherit the capability.
+pub(crate) const TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE: &str = r#"trusted module app;
+trusted func outer()
+{
+    inner();
+}
+trusted func inner()
+    uses(foreign_call)
+{
+}
+"#;
+
+/// An async callable that requires blocking execution.
+pub(crate) const BLOCKING_ASYNC_REQUIREMENT_SOURCE: &str = r#"module app;
+async func wait()
+    requires(blocking_execution())
+{
+}
+"#;
+
+/// Two callables with indistinguishable arms in one overload family, which the comparison limit stops.
+pub(crate) const INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE: &str = r#"module app;
+
+func first(pos value: bool)
+{
+}
+
+func second(pos value: bool)
+{
+}
+
+overload choose =
+{
+    first,
+    second,
+}
+"#;
+
+pub(crate) const PLATFORM_FLUSH_IMPLEMENTATION_SOURCE: &str = r#"trusted module app;
+
+@layout(c)
+internal struct PlatformStatus
+{
+    category: u32;
+    reserved: u32;
+    native_code: i64;
+}
+
+@abi(c)
+trusted internal func flush() -> PlatformStatus
+{
+    return { category = 0, reserved = 0, native_code = 0 };
+}
+"#;
 
 pub(crate) const RUNTIME_MEMORY_SOURCE: &str = r#"trusted internal module std.runtime.memory;
 

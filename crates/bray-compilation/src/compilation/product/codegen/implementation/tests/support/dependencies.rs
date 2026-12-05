@@ -66,6 +66,15 @@ pub(in super::super) fn native_fixture_compilation(
     compilation
 }
 
+/// A dependency exporting one public `hot` function that adds one to an integer.
+pub(in super::super) const HOT_INCREMENT_DEPENDENCY: &str = r#"
+    module templates;
+
+    public func hot(pos value: i32) -> i32 {
+        return value + 1;
+    }
+"#;
+
 #[derive(Clone, Copy)]
 pub(in super::super) struct GenericDependencyFixture {
     pub(in super::super) source: &'static str,

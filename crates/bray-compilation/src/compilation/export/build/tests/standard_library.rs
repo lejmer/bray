@@ -18,7 +18,7 @@ use bray_syntax::{SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_tree};
 use bray_testing::test_source_inputs;
 
 use crate::test_support::{
-    source_function_body_key, source_named_trait_callable_fulfillment_body_key,
+    PLATFORM_FLUSH_IMPLEMENTATION_SOURCE, source_function_body_key, source_named_trait_callable_fulfillment_body_key,
 };
 use crate::{
     Compilation, CompilationOptions, CompilationRequest, DependencyInterfaceInput, SelectedTarget,
@@ -336,28 +336,7 @@ fn platform_service_implementations_publish_their_role_with_the_root_template() 
     };
 
     let compilation = compilation_from_sources_for_product_with_platform_services(
-        [r#"
-            trusted module app;
-
-            @layout(c)
-            internal struct PlatformStatus
-            {
-                category: u32;
-                reserved: u32;
-                native_code: i64;
-            }
-
-            @abi(c)
-            trusted internal func flush() -> PlatformStatus
-            {
-                return
-                {
-                    category = 0,
-                    reserved = 0,
-                    native_code = 0
-                };
-            }
-        "#],
+        [PLATFORM_FLUSH_IMPLEMENTATION_SOURCE],
         ProductKind::Library,
         [binding],
     );

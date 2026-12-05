@@ -895,6 +895,16 @@ fn constrained_async_admission_realizes_the_selected_implementation() {
     assert!(!plan.units().is_empty());
 }
 
+/// A library consumer that re-exports a call to the dependency's `app.root`.
+const FORWARDING_CONSUMER: &str = r#"
+    module consumer;
+    using example.dependency.app.root;
+    public func forwarded()
+    {
+        example.dependency.app.root();
+    }
+"#;
+
 #[test]
 #[ignore = "tier:native"]
 fn admitted_synchronous_generic_cleanup_emits_native_units() {
@@ -940,14 +950,7 @@ fn admitted_synchronous_generic_cleanup_emits_native_units() {
     let request = crate::CompilationRequest::with_options(
         crate::test_support::package_identity(),
         vec![crate::test_support::source_input(
-            r#"
-            module consumer;
-            using example.dependency.app.root;
-            public func forwarded()
-            {
-                example.dependency.app.root();
-            }
-            "#,
+            FORWARDING_CONSUMER,
             0,
         )],
         crate::CompilationOptions::new(
@@ -1188,14 +1191,7 @@ fn selected_associated_runtime_default_emits_source_and_imported_native_units() 
         let request = crate::CompilationRequest::with_options(
             crate::test_support::package_identity(),
             vec![crate::test_support::source_input(
-                r#"
-            module consumer;
-            using example.dependency.app.root;
-            public func forwarded()
-            {
-                example.dependency.app.root();
-            }
-            "#,
+                FORWARDING_CONSUMER,
                 0,
             )],
             crate::CompilationOptions::new(

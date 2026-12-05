@@ -808,6 +808,18 @@ mod tests {
         "}\n",
     );
 
+    /// Two implementations of `Reader<Bytes>` for the same exact `Buffer<Bytes>` type.
+    const EXACT_DUPLICATE_IMPLEMENTATIONS: &str = concat!(
+        "\n",
+        "impl FirstReader = Buffer<Bytes>(Reader<Bytes>)\n",
+        "{\n",
+        "}\n",
+        "\n",
+        "impl SecondReader = Buffer<Bytes>(Reader<Bytes>)\n",
+        "{\n",
+        "}\n",
+    );
+
     #[test]
     fn disjoint_implementation_overload_arms_form_one_valid_family() {
         let compilation = compilation(&format!(
@@ -849,16 +861,7 @@ mod tests {
     fn exact_and_generic_implementation_overlap_is_reported_at_each_declaration() {
         let exact = compilation(&format!(
             "{OVERLOAD_SURFACE}{}",
-            concat!(
-                "\n",
-                "impl FirstReader = Buffer<Bytes>(Reader<Bytes>)\n",
-                "{\n",
-                "}\n",
-                "\n",
-                "impl SecondReader = Buffer<Bytes>(Reader<Bytes>)\n",
-                "{\n",
-                "}\n",
-            )
+            EXACT_DUPLICATE_IMPLEMENTATIONS
         ));
 
         assert_eq!(
@@ -913,16 +916,7 @@ mod tests {
     fn implementation_coherence_stops_at_the_comparison_limit() {
         let source = format!(
             "{OVERLOAD_SURFACE}{}",
-            concat!(
-                "\n",
-                "impl FirstReader = Buffer<Bytes>(Reader<Bytes>)\n",
-                "{\n",
-                "}\n",
-                "\n",
-                "impl SecondReader = Buffer<Bytes>(Reader<Bytes>)\n",
-                "{\n",
-                "}\n",
-            )
+            EXACT_DUPLICATE_IMPLEMENTATIONS
         );
 
         let options = CompilationOptions::new(

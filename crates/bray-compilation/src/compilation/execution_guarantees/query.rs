@@ -436,6 +436,14 @@ mod tests {
     use bray_checker::ExecutionProperty::{Pure, Total};
     use bray_diagnostics::DiagnosticKind;
 
+    /// A callable that declares an execution property name the language does not define.
+    const UNKNOWN_EXECUTION_PROPERTY: &str = r#"
+        module app;
+
+        func bad()
+            executes(magic) {}
+    "#;
+
     #[test]
     fn fallible_array_cleanup_work_grows_linearly_with_length() {
         // Each element's cleanup can fail, and every failure resumes the later elements. The resumed runs must
@@ -1044,12 +1052,7 @@ mod tests {
                     missing();
                 }
             "#,
-            r#"
-                module app;
-
-                func bad()
-                    executes(magic) {}
-            "#,
+            UNKNOWN_EXECUTION_PROPERTY,
             r#"
                 module app;
 
@@ -1147,14 +1150,7 @@ mod tests {
 
     #[test]
     fn unknown_execution_property_names_have_source_diagnostics() {
-        let compilation = compilation(
-            r#"
-            module app;
-
-            func bad()
-                executes(magic) {}
-        "#,
-        );
+        let compilation = compilation(UNKNOWN_EXECUTION_PROPERTY);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             compilation.check_diagnostics(),

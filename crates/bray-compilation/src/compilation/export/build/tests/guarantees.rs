@@ -579,6 +579,17 @@ fn relational_slice_bounds_use_live_count_facts_in_source_and_imports() {
     }
 }
 
+/// Consumer that forwards the `narrow` result of the `api` provider and relies on its `result > 1` bound.
+const FORWARD_NARROWED_BOUND_CONSUMER: &str = r"
+    module app;
+    using example.package.api;
+    func forward(pos value: usize) -> usize
+        requires(value > 0)
+        ensures(result > 1)
+        executes(pure, total)
+    { return example.package.api.narrow(value); }
+";
+
 #[test]
 fn integer_precondition_proofs_use_current_entry_values() {
     for (mutation, valid) in [("", true), ("selection.address = 0;", false)] {
@@ -618,18 +629,7 @@ fn integer_precondition_proofs_use_current_entry_values() {
         );
 
         if valid {
-            let consumer = execution_consumer(
-                &provider,
-                r"
-                module app;
-                using example.package.api;
-                func forward(pos value: usize) -> usize
-                    requires(value > 0)
-                    ensures(result > 1)
-                    executes(pure, total)
-                { return example.package.api.narrow(value); }
-            ",
-            );
+            let consumer = execution_consumer(&provider, FORWARD_NARROWED_BOUND_CONSUMER);
 
             assert!(
                 !consumer.check_diagnostics().has_errors(),
@@ -675,18 +675,7 @@ fn positive_scalar_and_field_bounds_survive_excluded_endpoints() {
             provider.check_diagnostics()
         );
 
-        let consumer = execution_consumer(
-            &provider,
-            r"
-            module app;
-            using example.package.api;
-            func forward(pos value: usize) -> usize
-                requires(value > 0)
-                ensures(result > 1)
-                executes(pure, total)
-            { return example.package.api.narrow(value); }
-        ",
-        );
+        let consumer = execution_consumer(&provider, FORWARD_NARROWED_BOUND_CONSUMER);
 
         assert!(
             !consumer.check_diagnostics().has_errors(),

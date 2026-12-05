@@ -11,6 +11,7 @@ use super::support::runtime::{
     runtime_native_plan_for_sources_target_with_platform_services,
 };
 use super::support::specialization::concrete_generic_specializations;
+use crate::test_support::PLATFORM_FLUSH_IMPLEMENTATION_SOURCE;
 use crate::{
     CancellationToken, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget,
 };
@@ -1053,29 +1054,13 @@ fn assert_direct_platform_service(
 #[test]
 #[ignore = "tier:native"]
 fn platform_source_bindings_export_and_retain_the_canonical_role_symbol() {
-    let source = concat!(
-        "trusted module app;\n",
-        "@layout(c)\n",
-        "internal struct PlatformStatus\n",
-        "{\n",
-        "    category: u32;\n",
-        "    reserved: u32;\n",
-        "    native_code: i64;\n",
-        "}\n",
-        "@abi(c)\n",
-        "trusted internal func flush() -> PlatformStatus\n",
-        "{\n",
-        "    return { category = 0, reserved = 0, native_code = 0 };\n",
-        "}\n",
-    );
-
     let role = PlatformServiceRole::StandardOutputFlush;
 
     let binding = PlatformServiceBinding::try_new(role, "app.flush")
         .unwrap_or_else(|| panic!("platform source binding must validate"));
 
     let (backend, plan) = runtime_native_plan_for_sources_target_with_platform_services(
-        &[source],
+        &[PLATFORM_FLUSH_IMPLEMENTATION_SOURCE],
         ProductKind::Library,
         SelectedTarget::baseline(),
         &[],

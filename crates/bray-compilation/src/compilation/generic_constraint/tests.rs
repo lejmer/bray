@@ -5,20 +5,23 @@ use bray_symbols::{GenericConstraintObligationKey, GenericOwnerId};
 
 use crate::test_support::{compilation, diagnostic_kinds};
 
+/// A call to a callable whose constraint is the satisfied literal `true`.
+const TRUE_CONSTRAINED_CALL: &str = concat!(
+    "module app;\n",
+    "\n",
+    "func constrained() with(true)\n",
+    "{\n",
+    "}\n",
+    "\n",
+    "func main()\n",
+    "{\n",
+    "    constrained();\n",
+    "}\n",
+);
+
 #[test]
 fn concrete_generic_constraints_participate_in_callable_selection() {
-    let accepted = compilation(concat!(
-        "module app;\n",
-        "\n",
-        "func constrained() with(true)\n",
-        "{\n",
-        "}\n",
-        "\n",
-        "func main()\n",
-        "{\n",
-        "    constrained();\n",
-        "}\n",
-    ));
+    let accepted = compilation(TRUE_CONSTRAINED_CALL);
 
     assert!(
         accepted.check_diagnostics().is_empty(),
@@ -159,18 +162,7 @@ fn trait_satisfaction_constraints_select_exact_implementations() {
 
 #[test]
 fn generic_constraint_results_are_cached_by_exact_substitution() {
-    let compilation = compilation(concat!(
-        "module app;\n",
-        "\n",
-        "func constrained() with(true)\n",
-        "{\n",
-        "}\n",
-        "\n",
-        "func main()\n",
-        "{\n",
-        "    constrained();\n",
-        "}\n",
-    ));
+    let compilation = compilation(TRUE_CONSTRAINED_CALL);
 
     let graph = compilation
         .symbol_graph()

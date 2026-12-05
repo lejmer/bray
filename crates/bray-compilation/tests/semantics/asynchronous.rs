@@ -1,4 +1,5 @@
 use crate::test_support::{
+    AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE,
     assert_expression_representation, compilation, only_call_selection, source_callable_body_key,
 };
 use bray_bound_tree::{BoundCallResult, SemanticSelection};
@@ -30,17 +31,7 @@ fn unresolved_async_inputs_retain_name_resolution_diagnostics() {
 
 #[test]
 fn async_analysis_reports_awaits_in_synchronous_callables() {
-    let compilation = compilation(concat!(
-        "module app;\n",
-        "func main()\n",
-        "{\n",
-        "    await child();\n",
-        "}\n",
-        "async func child() -> i32\n",
-        "{\n",
-        "    return 1;\n",
-        "}\n",
-    ));
+    let compilation = compilation(AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE);
 
     let key = source_callable_body_key(&compilation);
 

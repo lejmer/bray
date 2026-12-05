@@ -3,7 +3,10 @@ use bray_runtime_interface::ExecutionLaneRequirement;
 use bray_symbols::TypeData;
 
 use super::support::lowered_mir;
-use crate::test_support::{compilation, source_callable_body_key, source_function_body_key};
+use crate::test_support::{
+    BLOCKING_ASYNC_REQUIREMENT_SOURCE, compilation, source_callable_body_key,
+    source_function_body_key,
+};
 
 const ASYNC_LOWERING_SOURCE: &str = concat!(
     "module app;\n",
@@ -309,13 +312,7 @@ async func partial(pos values: [[Guard; 2]; 2], pos index: usize, pos pending: F
 
 #[test]
 fn async_callable_frames_retain_declared_execution_lanes() {
-    let compilation = compilation(concat!(
-        "module app;\n",
-        "async func wait()\n",
-        "    requires(blocking_execution())\n",
-        "{\n",
-        "}\n",
-    ));
+    let compilation = compilation(BLOCKING_ASYNC_REQUIREMENT_SOURCE);
 
     let result = compilation
         .lowered_unit(source_callable_body_key(&compilation))

@@ -3287,23 +3287,26 @@ fn destructor_receiver_cleanup_uses_the_consuming_context() {
     }
 }
 
+/// A destructor whose holder owns an inactive `Future` field, consumed by an async root.
+const INACTIVE_FUTURE_DESTRUCTOR_TAIL: &str = r#"
+    module app;
+    async func body() {}
+    struct Holder
+    {
+        pending: Future<unit>;
+        destruct()
+        {
+        }
+    }
+    async func root(pos holder: Holder)
+    {
+    }
+"#;
+
 #[test]
 fn destructor_receiver_tail_collects_inactive_future_incidents() {
     let application = compilation(
-        r#"
-        module app;
-        async func body() {}
-        struct Holder
-        {
-            pending: Future<unit>;
-            destruct()
-            {
-            }
-        }
-        async func root(pos holder: Holder)
-        {
-        }
-    "#,
+        INACTIVE_FUTURE_DESTRUCTOR_TAIL,
     );
 
     assert!(
@@ -3358,20 +3361,7 @@ fn destructor_receiver_tail_collects_inactive_future_incidents() {
 #[test]
 fn destructor_receiver_tail_resolves_inactive_futures_as_structural_disposal() {
     let application = compilation(
-        r#"
-        module app;
-        async func body() {}
-        struct Holder
-        {
-            pending: Future<unit>;
-            destruct()
-            {
-            }
-        }
-        async func root(pos holder: Holder)
-        {
-        }
-    "#,
+        INACTIVE_FUTURE_DESTRUCTOR_TAIL,
     );
 
     assert!(

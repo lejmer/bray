@@ -1517,7 +1517,7 @@ mod tests {
 
     use crate::test_support::{
         compilation, compilation_with_options, diagnostic_kinds, only_call_selection,
-        source_callable_body_key, source_function,
+        source_callable_body_key, source_function, TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE,
     };
     use crate::{Compilation, CompilationOptions, WorkerBudget};
 
@@ -1762,17 +1762,7 @@ mod tests {
 
     #[test]
     fn wrappers_do_not_inherit_callee_implementation_capabilities() {
-        let compilation = compilation(concat!(
-            "trusted module app;\n",
-            "trusted func outer()\n",
-            "{\n",
-            "    inner();\n",
-            "}\n",
-            "trusted func inner()\n",
-            "    uses(foreign_call)\n",
-            "{\n",
-            "}\n",
-        ));
+        let compilation = compilation(TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE);
 
         let contracts = callable_contracts(&compilation, "outer");
 

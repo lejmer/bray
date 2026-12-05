@@ -1,6 +1,6 @@
 use super::support::dependencies::{
-    GenericDependencyFixture, dependency_from_fixture_with_native, generic_dependency_from_fixture,
-    native_fixture_compilation,
+    GenericDependencyFixture, HOT_INCREMENT_DEPENDENCY, dependency_from_fixture_with_native,
+    generic_dependency_from_fixture, native_fixture_compilation,
 };
 use crate::compilation::CodegenPreparationError;
 use crate::compilation::product::codegen::NativeProductPlanningError;
@@ -398,13 +398,7 @@ fn static_library_reuses_imported_binding_without_flattening_dependency_archive(
 #[ignore = "tier:native"]
 fn native_companions_reject_conflicting_publications_and_semantic_interfaces() {
     let fixture = GenericDependencyFixture {
-        source: r#"
-                module templates;
-
-                public func hot(pos value: i32) -> i32 {
-                    return value + 1;
-                }
-            "#,
+        source: HOT_INCREMENT_DEPENDENCY,
         runtime_frames: &[],
         executable_templates: 1,
         platform_service: None,
