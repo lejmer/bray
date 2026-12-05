@@ -37,6 +37,8 @@ An allocation failure panic is an ordinary panic and can be caught by `catch`.
 Before deallocation, the caller must satisfy all destruction, finalization, initialization, aliasing, and borrowing
 obligations for values stored in that allocation.
 
+In particular, `deallocate` must not end storage that an active shared borrow reaches.
+
 After deallocation, trusted guarantees that depend on the allocation are invalidated.
 
 Raw pointers into a deallocated allocation can still exist as raw pointer values, but they carry no valid access

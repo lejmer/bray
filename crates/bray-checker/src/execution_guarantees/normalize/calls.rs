@@ -162,6 +162,14 @@ pub(crate) fn selected_call_condition(
         );
     }
 
+    if call.implementation_hook() == Some(Hook::SequenceLength)
+        && let Some(receiver) = call.receiver()
+        && let bray_bound_tree::BoundCallResult::Immediate(ty) = call.resolution().result()
+        && let Some(length) = array_length(values, receiver.source_type(), ty)
+    {
+        return length;
+    }
+
     let observed_intrinsic = matches!(
         call.implementation_hook(),
         Some(Hook::SequenceLength | Hook::SequenceIsEmpty | Hook::RawPointerIsNull)
@@ -210,6 +218,25 @@ pub(crate) fn selected_call_condition(
     }
 
     ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression))
+}
+
+/// The length of a fixed-size array or a borrow of one, which is its extent `N`.
+pub(crate) fn array_length(
+    values: &SemanticValueStore,
+    ty: bray_symbols::TypeId,
+    length_type: bray_symbols::TypeId,
+) -> Option<ExecutionCondition> {
+    let bray_symbols::TypeData::Array { length, .. } = values.type_data(values.unborrowed_type(ty)) else {
+        return None;
+    };
+
+    Some(match values.constant_term_integer(*length) {
+        Some(length) => ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(
+            bray_symbols::ConstantValueData::new(length_type, bray_symbols::ConstantValueKind::Integer(length)),
+        ))),
+        None => crate::execution_guarantees::execution_condition_from_term(values, *length, &[])
+            .expect("checked array extent belongs to this semantic store"),
+    })
 }
 
 #[expect(
