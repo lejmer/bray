@@ -111,14 +111,14 @@ fn allocation_producers_preserve_freshness_in_source_and_imported_calls() {
             using core.memory;
             using API;
 
-            trusted func probe(pos owner: &API.Owner)
+            trusted func probe(pos owner: &mut API.Owner)
                 requires(trusted API.live(owner = &owner.marker))
                 uses(manual_alloc)
             {
                 let pointer = API.forward();
 
                 trusted core.memory.deallocate(pointer, bytes = 8, align = 8);
-                API.observe(owner);
+                API.observe(&owner);
             }
         "#.replace("API", prefix);
 
