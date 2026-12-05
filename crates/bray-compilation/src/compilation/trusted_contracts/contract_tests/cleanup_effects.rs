@@ -34,14 +34,7 @@ fn cleanup_keeps_completion_guarantees_for_represented_children() {
         "#
         );
 
-        let compilation = compilation(&source);
-        let diagnostics = compilation.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:?}"
-        );
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 
@@ -87,21 +80,11 @@ fn cleanup_effects_follow_the_actual_borrowed_receiver() {
             "#
             );
 
-            let application = compilation(&source);
-            let diagnostics = application.check_diagnostics();
-
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:#?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
         }
     }
 }
@@ -145,21 +128,11 @@ fn cleanup_reference_outputs_feed_the_next_lifecycle() {
             "#
         );
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -208,15 +181,9 @@ fn memory_evidence_uses_the_same_cleanup_state_as_authority() {
         let application = compilation(&source);
         let diagnostics = application.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
-        );
+        bray_testing::assert_error_free(diagnostics, valid, &source);
 
-        let flow = application
-            .storage_flow(source_function_body_key(&application, "caller"))
-            .expect("fixture callable must complete storage-flow analysis");
+        let flow = crate::test_support::source_function_storage_flow(&application, "caller");
 
         let decision = flow
             .value()
@@ -303,21 +270,11 @@ fn cleanup_guarantees_reach_following_blocks_and_replacement() {
         "#
         );
 
-        let compilation = compilation(&source);
-        let diagnostics = compilation.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -354,21 +311,11 @@ fn backing_release_revokes_destructor_guarantees() {
         "#
         );
 
-        let compilation = compilation(&source);
-        let diagnostics = compilation.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -584,8 +531,7 @@ fn conditional_cleanup_keeps_the_address_written_by_its_finalizer() {
 
     assert!(failed_lowering.is_empty(), "{failed_lowering:#?}");
 
-    let unproven = application.lowered_unit(source_function_body_key(&application, "dispose_unproven_parent"))
-        .expect("the unproven child is checked before lowering");
+    let unproven = crate::test_support::source_function_lowering(&application, "dispose_unproven_parent");
 
     assert!(unproven.value().is_none());
 
@@ -702,13 +648,11 @@ fn finalizer_address_guarantee_expires_with_the_backing_storage() {
         "#,
     );
 
-    let live = application.lowered_unit(source_function_body_key(&application, "before_backing_ends"))
-        .expect("check the address while its backing lives");
+    let live = crate::test_support::source_function_lowering(&application, "before_backing_ends");
 
     assert!(live.value().is_some() && !live.diagnostics().has_errors(), "{:?}", live.diagnostics());
 
-    let expired = application.lowered_unit(source_function_body_key(&application, "after_backing_ends"))
-        .expect("check the address after its backing retires");
+    let expired = crate::test_support::source_function_lowering(&application, "after_backing_ends");
 
     assert!(expired.value().is_none());
 
@@ -748,11 +692,7 @@ fn consuming_cleanup_retains_only_proven_external_borrow_identity() {
         let application = compilation(&source);
         let diagnostics = application.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
-        );
+        bray_testing::assert_error_free(diagnostics, valid, &source);
 
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
@@ -812,23 +752,13 @@ fn generic_cleanup_effects_specialize_through_forwarding() {
 
         let application = production_sync_compilation(&source);
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "production_probe"))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&application, "production_probe");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            checked.diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            checked.diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                checked.diagnostics(),
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -853,9 +783,7 @@ fn recursive_cleanup_effects_do_not_grow_with_generic_wrappers() {
     "#,
     );
 
-    let checked = application
-        .lowered_unit(source_function_body_key(&application, "production_probe"))
-        .expect("fixture callable must lower successfully");
+    let checked = crate::test_support::source_function_lowering(&application, "production_probe");
 
     assert!(
         !checked.diagnostics().has_errors(),
@@ -896,9 +824,7 @@ fn unexposed_owned_marker_survives_opaque_callback_cleanup() {
 
     let application = compilation(source);
 
-    let checked = application
-        .lowered_unit(source_function_body_key(&application, "caller"))
-        .expect("fixture callable must lower successfully");
+    let checked = crate::test_support::source_function_lowering(&application, "caller");
 
     assert!(
         !checked.diagnostics().has_errors(),

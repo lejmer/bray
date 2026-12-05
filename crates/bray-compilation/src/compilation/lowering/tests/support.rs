@@ -43,6 +43,19 @@ pub(super) fn standard_text_compilation(additional_sources: &[&str]) -> Compilat
         .unwrap_or_else(|error| panic!("standard text compilation must load: {error:?}"))
 }
 
+/// Returns the body key of the only source destructor.
+pub(super) fn destructor_body_key(compilation: &Compilation) -> BoundUnitKey {
+    compilation
+        .declared_unit_keys_for_test()
+        .expect("fixture declarations must resolve their units")
+        .into_iter()
+        .find(|key| {
+            key.kind() == BoundUnitKind::CallableBody
+                && key.declared_owner().kind() == bray_symbols::SymbolKind::Destructor
+        })
+        .expect("fixture must declare a destructor body")
+}
+
 pub(super) fn lowered_mir(result: &DiagnosticResult<Option<LoweredUnit>>) -> &MirUnit {
     let mir = result
         .value()

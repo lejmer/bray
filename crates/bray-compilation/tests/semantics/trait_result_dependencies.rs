@@ -113,9 +113,7 @@ fn abstract_trait_results_resolve_local_inputs_with_the_selected_witness() {
                 compilation.syntax_tree_result().diagnostics()
             );
 
-            let generic = compilation
-                .storage_flow(source_function_body_key(&compilation, "forward"))
-                .expect("fixture callable must complete storage-flow analysis");
+            let generic = crate::test_support::source_function_storage_flow(&compilation, "forward");
 
             assert!(
                 !generic.diagnostics().has_errors(),
@@ -218,18 +216,14 @@ fn abstract_trait_results_preserve_mutable_and_aggregate_dependencies() {
 
         let compilation = compilation(&source);
 
-        let flow = compilation
-            .storage_flow(source_function_body_key(&compilation, "bad"))
-            .expect("fixture callable must complete storage-flow analysis");
+        let flow = crate::test_support::source_function_storage_flow(&compilation, "bad");
 
         assert_goal_state_diagnostic_kind(
             flow.diagnostics(),
             DiagnosticKind::CheckingEscapingStorageDependency,
         );
 
-        let flow = compilation
-            .storage_flow(source_function_body_key(&compilation, "good"))
-            .expect("fixture callable must complete storage-flow analysis");
+        let flow = crate::test_support::source_function_storage_flow(&compilation, "good");
 
         assert!(
             !flow.diagnostics().has_errors(),
@@ -293,18 +287,14 @@ fn abstract_trait_results_preserve_reborrowed_fields() {
         "#,
     );
 
-    let flow = compilation
-        .storage_flow(source_function_body_key(&compilation, "bad"))
-        .expect("fixture callable must complete storage-flow analysis");
+    let flow = crate::test_support::source_function_storage_flow(&compilation, "bad");
 
     assert_goal_state_diagnostic_kind(
         flow.diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 
-    let flow = compilation
-        .storage_flow(source_function_body_key(&compilation, "good"))
-        .expect("fixture callable must complete storage-flow analysis");
+    let flow = crate::test_support::source_function_storage_flow(&compilation, "good");
 
     assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
 }
@@ -382,18 +372,14 @@ fn abstract_trait_results_substitute_generic_members() {
 
     assert!(!compilation.syntax_tree_result().diagnostics().has_errors());
 
-    let flow = compilation
-        .storage_flow(source_function_body_key(&compilation, "bad"))
-        .expect("fixture callable must complete storage-flow analysis");
+    let flow = crate::test_support::source_function_storage_flow(&compilation, "bad");
 
     assert_goal_state_diagnostic_kind(
         flow.diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 
-    let flow = compilation
-        .storage_flow(source_function_body_key(&compilation, "good"))
-        .expect("fixture callable must complete storage-flow analysis");
+    let flow = crate::test_support::source_function_storage_flow(&compilation, "good");
 
     assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
 }

@@ -1,5 +1,5 @@
 use super::support::artifacts::assert_source_emits_valid_native_units;
-use super::support::compilation::test_product_identity;
+use super::support::compilation::{product_codegen_reachability, test_product_identity};
 use super::support::dependencies::{
     GenericDependencyFixture, generic_consumer_for_target_with_source,
     generic_dependency_from_fixture,
@@ -136,7 +136,7 @@ fn imported_generic_templates_specialize_with_private_helpers_in_the_consumer() 
         assert_eq!(first, other);
     }
 
-    realize_codegen_mappings(&compilation, &target, &reachability, &cancellation);
+    realize_codegen_mappings(&compilation, &reachability);
 }
 
 #[test]
@@ -187,31 +187,7 @@ public func invoke<T>(pos value: T)
         compilation.check_diagnostics()
     );
 
-    let cancellation = CancellationToken::new();
-
-    let target = compilation
-        .selected_target()
-        .target()
-        .codegen_target()
-        .unwrap_or_else(|error| panic!("consumer target must validate: {error:?}"));
-
-    let semantic = compilation
-        .product_semantics()
-        .unwrap_or_else(|error| panic!("consumer product plan must resolve: {error:?}"));
-
-    let roots = compilation
-        .product_root_instances(semantic.value(), None, &target, &cancellation)
-        .unwrap_or_else(|error| panic!("consumer roots must resolve: {error:?}"));
-
-    let reachability = compilation
-        .codegen_reachability(
-            roots,
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            &cancellation,
-        )
+    let reachability = product_codegen_reachability(&compilation, CodegenOptions::default())
         .unwrap_or_else(|error| panic!("consumer reachability must close: {error:?}"));
 
     let roles = reachability
@@ -226,7 +202,7 @@ public func invoke<T>(pos value: T)
 
     assert_eq!(roles, [role]);
 
-    realize_codegen_mappings(&compilation, &target, &reachability, &cancellation);
+    realize_codegen_mappings(&compilation, &reachability);
 }
 
 #[test]
@@ -253,31 +229,7 @@ fn imported_trait_default_bodies_specialize_with_the_consumer_implementation() {
         compilation.check_diagnostics()
     );
 
-    let cancellation = CancellationToken::new();
-
-    let target = compilation
-        .selected_target()
-        .target()
-        .codegen_target()
-        .unwrap_or_else(|error| panic!("consumer target must validate: {error:?}"));
-
-    let semantic = compilation
-        .product_semantics()
-        .unwrap_or_else(|error| panic!("consumer product plan must resolve: {error:?}"));
-
-    let roots = compilation
-        .product_root_instances(semantic.value(), None, &target, &cancellation)
-        .unwrap_or_else(|error| panic!("consumer roots must resolve: {error:?}"));
-
-    let reachability = compilation
-        .codegen_reachability(
-            roots,
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            &cancellation,
-        )
+    let reachability = product_codegen_reachability(&compilation, CodegenOptions::default())
         .unwrap_or_else(|error| panic!("consumer reachability must close: {error:?}"));
 
     let imported_defaults = reachability
@@ -292,7 +244,7 @@ fn imported_trait_default_bodies_specialize_with_the_consumer_implementation() {
 
     assert_eq!(imported_defaults, 4);
 
-    realize_codegen_mappings(&compilation, &target, &reachability, &cancellation);
+    realize_codegen_mappings(&compilation, &reachability);
 }
 
 #[test]
@@ -343,7 +295,7 @@ fn imported_implementation_members_dispatch_through_their_implementation_constra
             && instance.key().witnesses().len() == 2
     }));
 
-    realize_codegen_mappings(&compilation, &target, &reachability, &cancellation);
+    realize_codegen_mappings(&compilation, &reachability);
 }
 
 #[test]
@@ -530,7 +482,7 @@ fn imported_completed_results_retain_concrete_cleanup_lanes() {
         "all imported generic async bodies must retain the concrete result contract"
     );
 
-    realize_codegen_mappings(&compilation, &target, &reachability, cancellation);
+    realize_codegen_mappings(&compilation, &reachability);
 }
 
 #[test]

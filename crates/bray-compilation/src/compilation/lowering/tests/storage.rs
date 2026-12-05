@@ -732,9 +732,7 @@ fn repeated_arrays_evaluate_the_element_once_even_when_empty() {
 
         let compilation = compilation(&source);
 
-        let result = compilation
-            .lowered_unit(source_function_body_key(&compilation, "main"))
-            .expect("copy-based repetition must lower");
+        let result = crate::test_support::source_function_lowering(&compilation, "main");
 
         let mir = lowered_mir(&result);
 
@@ -773,8 +771,7 @@ fn repeated_arrays_preserve_nonreturning_element_evaluation() {
 
         assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
-        let result = compilation.lowered_unit(source_function_body_key(&compilation, "main"))
-            .expect("nonreturning array element lowers");
+        let result = crate::test_support::source_function_lowering(&compilation, "main");
 
         let mir = lowered_mir(&result);
 

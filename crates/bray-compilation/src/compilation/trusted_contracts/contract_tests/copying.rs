@@ -1,5 +1,5 @@
 use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation, source_function_body_key};
+use crate::test_support::compilation;
 
 #[test]
 fn copied_pointer_components_keep_storage_facts_without_owning_the_tuple() {
@@ -184,8 +184,7 @@ fn custom_index_copy_waits_for_the_returned_borrow() {
 
     assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 
-    let lowered = compilation.lowered_unit(source_function_body_key(&compilation, "copy"))
-        .expect("copy through a returned index borrow lowers");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "copy");
 
     assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
 }
@@ -285,12 +284,7 @@ fn vacuous_conditional_guarantees_do_not_restrict_ordinary_copies() {
             "#
             ));
 
-            assert_eq!(
-                !compilation.check_diagnostics().has_errors(),
-                valid,
-                "{guarantee}, {argument}, {copy}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation.check_diagnostics(), valid, format_args!("{guarantee}, {argument}, {copy}"));
         }
     }
 }
@@ -452,19 +446,11 @@ fn aggregate_copy_checks_apply_to_the_transferred_component() {
         "#
         ));
 
-        assert_eq!(
-            !compilation.check_diagnostics().has_errors(),
-            valid,
-            "{body}: {:?}",
-            compilation.check_diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation.check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
+            &body,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                compilation.check_diagnostics(),
-                DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
-            );
-        }
     }
 }
 
@@ -738,18 +724,10 @@ fn repeated_array_witness_copies_use_the_checked_extent() {
             "#
         ));
 
-        assert_eq!(
-            !compilation.check_diagnostics().has_errors(),
-            valid,
-            "{count}: {:#?}",
-            compilation.check_diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation.check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
+            &count,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                compilation.check_diagnostics(),
-                DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
-            );
-        }
     }
 }

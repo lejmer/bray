@@ -192,12 +192,7 @@ fn complex_literals_preserve_component_types_through_selection_and_lowering() {
         );
 
         assert!(
-            lowered
-                .value()
-                .as_ref()
-                .expect("checked source lowers")
-                .mir()
-                .expect("lowered source has MIR")
+            crate::test_support::lowered_mir(&lowered)
                 .is_valid()
         );
     }
@@ -350,9 +345,7 @@ fn typed_real_operands_still_require_explicit_complex_construction() {
     "#,
     );
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "sample"))
-        .expect("explicit typed construction lowers");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "sample");
 
     assert!(
         lowered.diagnostics().is_empty(),
@@ -361,12 +354,7 @@ fn typed_real_operands_still_require_explicit_complex_construction() {
     );
 
     assert!(
-        lowered
-            .value()
-            .as_ref()
-            .expect("explicit construction has a lowered body")
-            .mir()
-            .expect("explicit construction has MIR")
+        crate::test_support::lowered_mir(&lowered)
             .is_valid()
     );
 }
@@ -431,12 +419,7 @@ fn complex_literal_context_flows_from_calls_and_returns() {
         );
 
         assert!(
-            lowered
-                .value()
-                .as_ref()
-                .expect("contextual complex body lowers")
-                .mir()
-                .expect("contextual complex body has MIR")
+            crate::test_support::lowered_mir(&lowered)
                 .is_valid()
         );
     }
@@ -633,12 +616,7 @@ fn complex_runtime_operations_keep_selected_representations_and_numeric_helpers(
             lowered.diagnostics()
         );
 
-        let mir = lowered
-            .value()
-            .as_ref()
-            .expect("checked source lowers")
-            .mir()
-            .expect("ordinary function has MIR");
+        let mir = crate::test_support::lowered_mir(&lowered);
 
         assert!(mir.is_valid());
 

@@ -164,8 +164,7 @@ fn production_formatted_bytes_retain_the_buffer_owner() {
     let compilation = crate::test_support::production_standard_library_compilation(
         crate::SelectedTarget::baseline(), "module app;");
 
-    let lowered = compilation.lowered_unit(source_function_body_key(&compilation, "bytes"))
-        .expect("production formatted bytes reports its checked source contract");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "bytes");
 
     assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
 }
@@ -222,8 +221,7 @@ fn production_dynamic_outputs_preserve_their_write_contracts() {
         "platform_dynamic_library_open_system",
         "platform_dynamic_library_symbol",
     ] {
-        let lowered = compilation.lowered_unit(source_function_body_key(&compilation, name))
-            .expect("production dynamic operation reports its checked source contract");
+        let lowered = crate::test_support::source_function_lowering(&compilation, name);
 
         if lowered.diagnostics().has_errors() {
             failures.push((name, lowered.diagnostics().clone()));
@@ -239,8 +237,7 @@ fn production_buffer_range_contracts_survive_pointer_staging() {
     let mut failures = Vec::new();
 
     for name in ["fill_spare_bytes", "copy_spare_bytes", "copy_bytes_from_pointer"] {
-        let lowered = compilation.lowered_unit(source_function_body_key(&compilation, name))
-            .expect("production buffer operation reports its checked source contract");
+        let lowered = crate::test_support::source_function_lowering(&compilation, name);
 
         if lowered.diagnostics().has_errors() {
             failures.push((name, lowered.diagnostics().clone()));
@@ -536,8 +533,7 @@ fn allocation_disposal_retires_its_backing_without_reaching_another_owner() {
         let compilation = crate::test_support::production_standard_library_compilation(
             crate::SelectedTarget::baseline(), &source);
 
-        let checked = compilation.lowered_unit(source_function_body_key(&compilation, "caller"))
-            .expect("allocation disposal retains its checked transition");
+        let checked = crate::test_support::source_function_lowering(&compilation, "caller");
 
         bray_testing::assert_goal_state_diagnostic_outcome(checked.diagnostics(),
             (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven), &source);

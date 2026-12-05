@@ -20,12 +20,7 @@ fn patterns_reject_constant_paths_with_incompatible_types() {
         "}\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("incompatible constant pattern must recover: {error:?}"),
-    };
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
     assert_eq!(
         crate::test_support::diagnostic_kinds(analysis.diagnostics()),
@@ -47,12 +42,7 @@ fn patterns_report_non_exhaustive_matches() {
         "    }\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("pattern analysis must be available: {error:?}"),
-    };
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
     assert_eq!(
         crate::test_support::diagnostic_kinds(analysis.diagnostics()),
@@ -248,12 +238,7 @@ fn patterns_report_unreachable_match_arms() {
         "    }\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("pattern analysis must be available: {error:?}"),
-    };
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
     let [coverage] = analysis.value().matches() else {
         panic!("test source must contain one match expression");
@@ -299,12 +284,7 @@ fn patterns_report_patterns_incompatible_with_the_subject() {
         "    }\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("pattern analysis must be available: {error:?}"),
-    };
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
     assert_eq!(
         crate::test_support::diagnostic_kinds(analysis.diagnostics()),
@@ -362,12 +342,7 @@ fn integer_literal_patterns_reject_values_outside_the_subject_range() {
 #[test]
 fn patterns_reject_refutable_declaration_patterns() {
     let compilation = pattern_compilation("    let true: bool = true;\n");
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("pattern analysis must be available: {error:?}"),
-    };
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
     assert_eq!(
         crate::test_support::diagnostic_kinds(analysis.diagnostics()),

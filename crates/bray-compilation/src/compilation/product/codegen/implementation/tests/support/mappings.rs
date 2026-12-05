@@ -1,4 +1,4 @@
-use super::compilation::test_product_identity;
+use super::compilation::{selected_codegen_target, test_product_identity};
 use crate::CancellationToken;
 use crate::compilation::product::specialization::ConcreteCodegenReachability;
 use bray_codegen::{CodegenLinkage, CodegenPartitionPolicy, partition_codegen_units};
@@ -54,12 +54,14 @@ pub(in super::super) fn assert_native_callback_entry(
     callback.name().as_str().to_owned()
 }
 
+/// Partitions a product reachability for the selected target and realizes the mappings of every unit.
 pub(in super::super) fn realize_codegen_mappings(
     compilation: &crate::Compilation,
-    target: &bray_codegen::CodegenTarget,
     reachability: &ConcreteCodegenReachability,
-    cancellation: &CancellationToken,
 ) -> Vec<bray_codegen::CodegenMappings> {
+    let cancellation = &CancellationToken::new();
+    let target = &selected_codegen_target(compilation);
+
     let roots = reachability
         .graph()
         .roots()

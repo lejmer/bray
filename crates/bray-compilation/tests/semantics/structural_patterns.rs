@@ -22,12 +22,7 @@ fn patterns_report_arms_after_a_catch_all_as_unreachable() {
         "    }\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("pattern analysis must be available: {error:?}"),
-    };
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
     let [coverage] = analysis.value().matches() else {
         panic!("test source must contain one match expression");
@@ -150,12 +145,7 @@ fn patterns_check_and_project_generic_product_fields() {
         "}\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("generic product-pattern analysis must be available: {error:?}"),
-    };
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
     let [binding] = analysis.value().binding_types() else {
         panic!("field shorthand must publish one binding type");
@@ -201,12 +191,7 @@ fn patterns_check_and_project_generic_union_payload_fields() {
         "}\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("generic payload-pattern analysis must be available: {error:?}"),
-    };
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
     let [binding] = analysis.value().binding_types() else {
         panic!("payload pattern must publish one binding type");
@@ -413,12 +398,7 @@ fn patterns_do_not_treat_unknown_named_payload_fields_as_positional() {
         "}\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("invalid payload-pattern analysis must recover: {error:?}"),
-    };
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
     assert_eq!(
         crate::test_support::diagnostic_kinds(analysis.diagnostics()),
@@ -441,12 +421,7 @@ fn patterns_check_nested_product_patterns_against_field_types() {
         "}\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("nested product-pattern analysis must be available: {error:?}"),
-    };
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
     assert_eq!(
         crate::test_support::diagnostic_kinds(analysis.diagnostics()),
@@ -466,12 +441,7 @@ fn patterns_retain_consuming_match_operations() {
         "    }\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("consuming pattern analysis must be available: {error:?}"),
-    };
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
     assert!(
         analysis

@@ -49,18 +49,11 @@ fn scoped_exit_must_explicitly_transfer_trusted_authority() {
 
         let diagnostics = compilation.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{exit_contract}: {diagnostics:?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            diagnostics,
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &exit_contract,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -296,20 +289,10 @@ fn finalizer_effects_determine_destructor_evidence() {
         "#
         );
 
-        let compilation = compilation(&source);
-
-        assert_eq!(
-            !compilation.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            compilation.check_diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                compilation.check_diagnostics(),
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }

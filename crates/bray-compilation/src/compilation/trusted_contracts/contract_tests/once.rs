@@ -1,5 +1,4 @@
 use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{source_function_body_key};
 use super::fixtures::{body_belongs_to, production_sync_compilation};
 
 #[test]
@@ -77,9 +76,7 @@ fn production_once_and_lazy_owners_keep_cleanup_authority() {
 
         let application = production_sync_compilation(&source);
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "production_probe"))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&application, "production_probe");
 
         assert!(
             !checked.diagnostics().has_errors(),
@@ -112,9 +109,7 @@ fn production_once_rejects_fabricated_instance_and_attempt_authority() {
 
         let application = production_sync_compilation(&source);
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "production_probe"))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&application, "production_probe");
 
         bray_testing::assert_goal_state_diagnostic_kind(
             checked.diagnostics(),
@@ -140,9 +135,7 @@ fn static_once_keeps_initializer_authority() {
     "#,
     );
 
-    let checked = application
-        .lowered_unit(source_function_body_key(&application, "caller"))
-        .expect("fixture callable must lower successfully");
+    let checked = crate::test_support::source_function_lowering(&application, "caller");
 
     assert!(
         !checked.diagnostics().has_errors(),
@@ -216,9 +209,7 @@ fn production_constant_owner_factories_preserve_pairing_and_reject_fabrication()
 
             let application = production_sync_compilation(&source);
 
-            let checked = application
-                .lowered_unit(source_function_body_key(&application, "production_probe"))
-                .expect("fixture callable must lower successfully");
+            let checked = crate::test_support::source_function_lowering(&application, "production_probe");
 
             match expected {
                 Some(kind) => {

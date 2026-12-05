@@ -2,9 +2,7 @@ use super::support::artifacts::{
     assert_source_emits_valid_native_units, generated_artifacts, generated_artifacts_of_kind,
     generated_artifacts_of_kind_with_options, library_ir,
 };
-use super::support::compilation::{
-    codegen_compilation, source_request_with_runtime, test_product_identity,
-};
+use super::support::compilation::{codegen_compilation, development_native_plan, source_request_with_runtime, test_product_identity};
 use super::support::dependencies::{GenericDependencyFixture, generic_dependency_from_fixture};
 use super::support::linker::test_linker;
 use super::support::runtime::{runtime_artifact, runtime_native_plan};
@@ -192,14 +190,7 @@ fn borrowed_literal_identity_remains_reachable_for_every_representation() {
         ),
     ));
 
-    let plan = compilation
-        .native_product_plan(
-            test_product_identity(),
-            crate::BuildConfiguration::Development,
-            None,
-            [],
-            None,
-        )
+    let plan = development_native_plan(&compilation)
         .unwrap_or_else(|error| panic!("borrowed literal must remain reachable: {error:?}"));
 
     let mappings = plan
@@ -398,14 +389,7 @@ fn imported_aggregate_static_borrows_emit_valid_native_units() {
         compilation.check_diagnostics()
     );
 
-    let plan = compilation
-        .native_product_plan(
-            test_product_identity(),
-            crate::BuildConfiguration::Development,
-            None,
-            [],
-            None,
-        )
+    let plan = development_native_plan(&compilation)
         .expect("fixture product must reach native planning");
 
     assert!(
@@ -443,14 +427,7 @@ fn aggregate_static_relocation_preserves_native_export_names() {
         ),
     ));
 
-    let plan = compilation
-        .native_product_plan(
-            test_product_identity(),
-            crate::BuildConfiguration::Development,
-            None,
-            [],
-            None,
-        )
+    let plan = development_native_plan(&compilation)
         .expect("fixture product must reach native planning");
 
     let ir = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr);
@@ -530,14 +507,7 @@ fn imported_execution_guarantees_emit_native_units() {
         compilation.check_diagnostics()
     );
 
-    let plan = compilation
-        .native_product_plan(
-            test_product_identity(),
-            crate::BuildConfiguration::Development,
-            None,
-            [],
-            None,
-        )
+    let plan = development_native_plan(&compilation)
         .expect("fixture product must reach native planning");
 
     let artifacts = generated_artifacts(&backend, &plan);
@@ -812,14 +782,7 @@ public func update(pos records: Records) -> Records
         ),
     ));
 
-    let plan = compilation
-        .native_product_plan(
-            test_product_identity(),
-            crate::BuildConfiguration::Development,
-            None,
-            [],
-            None,
-        )
+    let plan = development_native_plan(&compilation)
         .unwrap_or_else(|error| panic!("padded tuple source must realize: {error:?}"));
 
     let options = plan.options().with_optimization(OptimizationLevel::None);

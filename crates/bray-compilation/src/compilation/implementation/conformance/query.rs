@@ -1527,11 +1527,7 @@ mod tests {
 
                 assert_eq!(result.value().is_valid(), valid, "{source}");
 
-                let kinds = result
-                    .diagnostics()
-                    .iter()
-                    .map(|diagnostic| diagnostic.kind())
-                    .collect::<Vec<_>>();
+                let kinds = crate::test_support::diagnostic_kinds(result.diagnostics());
 
                 assert_eq!(
                     kinds,
@@ -1651,11 +1647,7 @@ mod tests {
             .trait_implementation_conformance(source_implementation(&compilation))
             .unwrap_or_else(|error| panic!("conformance must publish: {error:?}"));
 
-        let kinds = result
-            .diagnostics()
-            .iter()
-            .map(|diagnostic| diagnostic.kind())
-            .collect::<Vec<_>>();
+        let kinds = crate::test_support::diagnostic_kinds(result.diagnostics());
 
         assert_eq!(
             kinds,
@@ -1728,11 +1720,7 @@ mod tests {
         );
 
         assert_eq!(
-            result
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
+            crate::test_support::diagnostic_kinds(result.diagnostics()),
             [DiagnosticKind::CheckingExtraTraitFulfillment]
         );
     }
@@ -1846,11 +1834,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("conformance must publish: {error:?}"));
 
         assert_eq!(
-            result
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
+            crate::test_support::diagnostic_kinds(result.diagnostics()),
             [DiagnosticKind::CheckingIncompatibleTraitFulfillment]
         );
 
@@ -2005,11 +1989,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("conformance must publish: {error:?}"));
 
         assert_eq!(
-            result
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
+            crate::test_support::diagnostic_kinds(result.diagnostics()),
             [DiagnosticKind::CheckingDuplicateTraitFulfillment]
         );
 

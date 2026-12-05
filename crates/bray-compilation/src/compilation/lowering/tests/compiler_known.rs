@@ -454,9 +454,7 @@ fn standard_run_utilities_lower_to_current_run_operations() {
         )
     }));
 
-    let caller = compilation
-        .lowered_unit(source_function_body_key(&compilation, "caller"))
-        .expect("ordinary checkpoint caller must lower");
+    let caller = crate::test_support::source_function_lowering(&compilation, "caller");
 
     assert!(
         caller.diagnostics().is_empty(),

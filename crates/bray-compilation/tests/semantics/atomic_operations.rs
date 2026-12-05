@@ -322,17 +322,10 @@ using core.atomic;
 
         let diagnostics = application.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{operation}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            diagnostics,
+            (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+            &operation,
         );
-
-        if !valid {
-            assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-            );
-        }
     }
 }

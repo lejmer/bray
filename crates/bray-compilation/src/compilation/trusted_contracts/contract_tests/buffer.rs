@@ -338,9 +338,7 @@ fn entry_slot_authority_preserves_its_pointer_without_granting_unowned_memory_ac
             "{source}"
         );
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "caller"))
-            .expect("entry slot authority retains its actual pointer owner");
+        let checked = crate::test_support::source_function_lowering(&application, "caller");
 
         assert_eq!(
             !checked.diagnostics().has_errors(),
@@ -376,9 +374,7 @@ fn entry_slot_authority_preserves_its_pointer_without_granting_unowned_memory_ac
         "{source}"
     );
 
-    let checked = application
-        .lowered_unit(source_function_body_key(&application, "caller"))
-        .expect("unowned memory permissions retain their checked failure");
+    let checked = crate::test_support::source_function_lowering(&application, "caller");
 
     assert!(
         checked

@@ -66,11 +66,7 @@ fn caught_results_preserve_only_the_successful_owner() {
         let application = compilation(&source);
         let diagnostics = application.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
-        );
+        bray_testing::assert_error_free(diagnostics, valid, &source);
 
         if !valid {
             let caller = crate::test_support::source_function_body_key(&application, "caller");
@@ -170,17 +166,11 @@ fn fallible_pair_factory_keeps_each_complete_owner() {
                 )
         };
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(!diagnostics.has_errors(), valid, "{diagnostics:?}");
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            "",
+        );
     }
 }
 
@@ -248,14 +238,7 @@ fn forwarding_a_union_owner_preserves_the_checked_payload_projection() {
             "#,
         );
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
-        );
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 
@@ -309,14 +292,7 @@ fn returned_owner_facts_follow_only_the_active_result_payload() {
             "#,
         );
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
-        );
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 
@@ -390,11 +366,11 @@ fn ownership_guarantees_precede_fallible_wrapping() {
 
         let compilation = crate::test_support::compilation(&source);
 
-        assert_eq!(!compilation.check_diagnostics().has_errors(), valid, "{source}: {:?}", compilation.check_diagnostics());
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingTrustedObligationNotProven);
-        }
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation.check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
+        );
     }
 }
 

@@ -223,9 +223,7 @@ fn abstract_trait_results_survive_package_interfaces() {
             let source = source.replace("api.forward", &format!("api.{forward}"));
             let consumer = execution_consumer(&provider, &source);
 
-            let flow = consumer
-                .storage_flow(source_function_body_key(&consumer, "caller"))
-                .expect("fixture callable must complete storage-flow analysis");
+            let flow = crate::test_support::source_function_storage_flow(&consumer, "caller");
 
             if valid {
                 assert!(

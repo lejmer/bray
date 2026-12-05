@@ -1,5 +1,5 @@
 use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation, source_function_body_key};
+use crate::test_support::compilation;
 
 #[test]
 fn complete_protocol_owners_survive_unrelated_calls_until_their_storage_is_exposed() {
@@ -65,9 +65,7 @@ fn complete_protocol_owners_survive_unrelated_calls_until_their_storage_is_expos
                 "{source}"
             );
 
-            let checked = application
-                .lowered_unit(source_function_body_key(&application, "caller"))
-                .expect("complete protocol owners retain their checked storage context");
+            let checked = crate::test_support::source_function_lowering(&application, "caller");
 
             assert_eq!(
                 !checked.diagnostics().has_errors(),
@@ -162,11 +160,7 @@ fn shared_protocol_markers_survive_native_exposure_and_loop_merges() {
             let application = super::fixtures::foreign_compilation(&source);
             let diagnostics = application.check_diagnostics();
 
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:#?}"
-            );
+            bray_testing::assert_error_free(diagnostics, valid, &source);
         }
     }
 }
@@ -235,11 +229,7 @@ fn mutable_protocol_markers_survive_only_marker_free_writes() {
         let application = compilation(&source);
         let diagnostics = application.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
-        );
+        bray_testing::assert_error_free(diagnostics, valid, &source);
 
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
@@ -299,9 +289,7 @@ fn guarded_owner_authority_uses_entry_values_after_mutation_and_opaque_calls() {
             "{source}"
         );
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "caller"))
-            .expect("owner guards retain their actual entry values");
+        let checked = crate::test_support::source_function_lowering(&application, "caller");
 
         assert_eq!(
             !checked.diagnostics().has_errors(),
@@ -354,23 +342,13 @@ fn shared_marker_borrows_preserve_the_original_owner_without_mutable_authority()
 
         let application = compilation(&source);
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "caller"))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            checked.diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            checked.diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                checked.diagnostics(),
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -421,9 +399,7 @@ fn shared_component_borrow_preserves_only_its_marker_observations() {
     "#,
     );
 
-    let checked = application
-        .lowered_unit(source_function_body_key(&application, "caller"))
-        .expect("fixture callable must lower successfully");
+    let checked = crate::test_support::source_function_lowering(&application, "caller");
 
     assert!(
         !checked.diagnostics().has_errors(),

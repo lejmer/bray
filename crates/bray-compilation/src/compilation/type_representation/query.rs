@@ -539,9 +539,7 @@ mod tests {
             "}\n",
         ));
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"));
+        let symbols = crate::test_support::symbol_graph(&compilation);
 
         let Some(structure) = symbols
             .structures()
@@ -610,9 +608,7 @@ struct Buffer
         let compilation = Compilation::load(request)
             .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"));
+        let symbols = crate::test_support::symbol_graph(&compilation);
 
         let Some(buffer) = symbols.structures().last() else {
             panic!("test source must declare Buffer");
@@ -643,9 +639,7 @@ struct Buffer
             "}\n",
         ));
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"));
+        let symbols = crate::test_support::symbol_graph(&compilation);
 
         let Some(structure) = symbols
             .structures()
@@ -752,9 +746,7 @@ struct Buffer
             options,
         );
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"));
+        let symbols = crate::test_support::symbol_graph(&compilation);
 
         let Some(structure) = symbols
             .structures()
@@ -814,9 +806,7 @@ struct Buffer
             "}\n",
         ));
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"));
+        let symbols = crate::test_support::symbol_graph(&compilation);
 
         let Some(union) = symbols
             .unions()
@@ -858,9 +848,7 @@ struct Buffer
             "}\n",
         ));
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"));
+        let symbols = crate::test_support::symbol_graph(&compilation);
 
         let Some(union) = symbols
             .unions()
@@ -917,9 +905,7 @@ struct Buffer
             "}\n",
         ));
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"));
+        let symbols = crate::test_support::symbol_graph(&compilation);
 
         let Some(structure) = symbols
             .structures()
@@ -1160,9 +1146,7 @@ struct Buffer
             "}\n",
         ));
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"));
+        let symbols = crate::test_support::symbol_graph(&compilation);
 
         let Some(structure) = symbols
             .structures()
@@ -1285,9 +1269,7 @@ struct Buffer
     }
 
     fn last_source_structure(compilation: &Compilation) -> NamedTypeSymbolId {
-        compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"))
+        crate::test_support::symbol_graph(&compilation)
             .structures()
             .iter()
             .rev()

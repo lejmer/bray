@@ -506,8 +506,7 @@ fn empty_raw_copies_do_not_require_an_initialized_value() {
 
         let compilation = compilation_with_target_operations(&source, true, true);
 
-        let flow = compilation.storage_flow(crate::test_support::source_function_body_key(&compilation, "main"))
-            .expect("raw copy publishes its storage decision independently of contract failures");
+        let flow = crate::test_support::source_function_storage_flow(&compilation, "main");
 
         let copy = flow.value().memory_operations().last().expect("copy publishes its memory decision");
 
@@ -563,8 +562,7 @@ fn moving_raw_payloads_retires_initialization_evidence_for_every_alias() {
 
         let compilation = compilation_with_target_operations(&source, true, true);
 
-        let flow = compilation.storage_flow(crate::test_support::source_function_body_key(&compilation, "main"))
-            .expect("raw payload transport publishes its physical and trusted state");
+        let flow = crate::test_support::source_function_storage_flow(&compilation, "main");
 
         let operation = flow.value().memory_operations().last().expect("second read publishes its decision");
 

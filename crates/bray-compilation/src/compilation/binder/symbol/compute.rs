@@ -693,11 +693,9 @@ mod tests {
     };
     use bray_syntax::SyntaxKind;
 
-    use crate::compilation::binder::symbol::test_support::{
-        binding_context, resolved_query, resolved_type, source_id, symbol_graph, type_data,
-    };
+    use crate::compilation::binder::symbol::test_support::{binding_context, resolved_query, resolved_type, source_id, type_data};
     use crate::fact::CancellationToken;
-    use crate::test_support::compilation;
+    use crate::test_support::{compilation, symbol_graph};
 
     const SOURCE: &str = r#"module app;
 
@@ -1911,11 +1909,7 @@ func invalid()
         );
 
         assert_eq!(
-            signature
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
+            crate::test_support::diagnostic_kinds(signature.diagnostics()),
             [DiagnosticKind::BindingInvalidCallableAbi]
         );
     }
@@ -1980,11 +1974,7 @@ func invalid(value: MissingType)
 
         let signature = resolved_query(&invalid_binding_context, request);
 
-        let diagnostic_kinds = signature
-            .diagnostics()
-            .iter()
-            .map(|diagnostic| diagnostic.kind())
-            .collect::<Vec<_>>();
+        let diagnostic_kinds = crate::test_support::diagnostic_kinds(signature.diagnostics());
 
         assert_eq!(diagnostic_kinds, [DiagnosticKind::BindingUnresolvedName]);
 

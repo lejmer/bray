@@ -18,12 +18,7 @@ fn patterns_publish_exhaustive_nullable_match_coverage() {
         "    }\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("pattern analysis must be available: {error:?}"),
-    };
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
     let [coverage] = analysis.value().matches() else {
         panic!("test source must contain one match expression");
@@ -59,12 +54,7 @@ fn patterns_compose_nested_nullable_coverage() {
         "    }\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("nullable pattern analysis must be available: {error:?}"),
-    };
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
     let [coverage] = analysis.value().matches() else {
         panic!("test source must contain one match expression");
@@ -103,12 +93,7 @@ fn patterns_publish_exhaustive_closed_union_coverage() {
         "}\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("pattern analysis must be available: {error:?}"),
-    };
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
     let [coverage] = analysis.value().matches() else {
         panic!("test source must contain one match expression");
@@ -143,12 +128,7 @@ fn borrowed_union_subjects_use_the_referent_for_pattern_semantics() {
         "}\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("borrowed pattern analysis must be available: {error:?}"),
-    };
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
     let [coverage] = analysis.value().matches() else {
         panic!("test source must contain one match expression");

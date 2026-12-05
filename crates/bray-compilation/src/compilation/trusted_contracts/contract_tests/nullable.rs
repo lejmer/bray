@@ -66,14 +66,7 @@ fn nullable_acquisition_contract_follows_the_present_owner() {
         "#
         );
 
-        let compilation = compilation(&source);
-        let diagnostics = compilation.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
-        );
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 
@@ -126,9 +119,7 @@ fn nullable_borrowed_witnesses_preserve_their_portable_guards() {
 
         let application = compilation(&source);
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "forward"))
-            .expect("nullable borrowed witness retains its checked body");
+        let checked = crate::test_support::source_function_lowering(&application, "forward");
 
         assert_eq!(
             !checked.diagnostics().has_errors(),
@@ -252,8 +243,7 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
             }), "checked extraction preserves the complete inline value, including its nullable tag: {published:?}");
         }
 
-        let checked = application.lowered_unit(source_function_body_key(&application, "caller"))
-            .expect("nullable extraction caller reaches lowering");
+        let checked = crate::test_support::source_function_lowering(&application, "caller");
 
         let diagnostics = checked.diagnostics();
 
@@ -338,8 +328,7 @@ fn nested_nullable_extraction_preserves_selected_entry_carrier() {
         crate::SelectedTarget::baseline(), source,
     );
 
-    let checked = |name| application.lowered_unit(source_function_body_key(&application, name))
-        .expect("nullable extraction reaches lowering");
+    let checked = |name| crate::test_support::source_function_lowering(&application, name);
 
     let owned = checked("owned_slot");
 
@@ -373,21 +362,11 @@ fn nested_nullable_absence_does_not_satisfy_outer_absence() {
         "#
         );
 
-        let compilation = compilation(&source);
-        let diagnostics = compilation.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-            );
-        }
     }
 }
 
@@ -411,21 +390,11 @@ fn nullable_call_coercions_preserve_presence() {
         "#
         );
 
-        let compilation = compilation(&source);
-        let diagnostics = compilation.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-            );
-        }
     }
 }
 
@@ -463,11 +432,7 @@ fn nullable_aggregate_elements_keep_their_outer_discriminant() {
 
             let diagnostics = checked.diagnostics();
 
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:?}"
-            );
+            bray_testing::assert_error_free(diagnostics, valid, &source);
         }
     }
 }
@@ -573,12 +538,7 @@ fn union_variant_contracts_do_not_survive_replacement_or_prove_payload_tests() {
             .execution_properties(source_function_body_key(&application, "caller"))
             .expect("fixture callable must resolve its execution properties");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            checked.diagnostics()
-        );
+        bray_testing::assert_error_free(checked.diagnostics(), valid, &source);
     }
 }
 
@@ -602,12 +562,7 @@ fn constructed_union_variants_establish_only_their_actual_tag() {
             .execution_properties(source_function_body_key(&application, "create"))
             .expect("fixture callable must resolve its execution properties");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            checked.diagnostics()
-        );
+        bray_testing::assert_error_free(checked.diagnostics(), valid, &source);
     }
 }
 
@@ -808,7 +763,7 @@ fn nullable_input_adaptation_preserves_physical_owners_and_rejected_values() {
                 bray_symbols::ConstantTermData::CallableArgument(ordinal) if *ordinal == bray_symbols::SymbolOrdinal::new(0))
         }), "forwarding through nullable adaptation must publish the complete input owner: {relay:?}");
 
-        assert_eq!(!diagnostics.has_errors(), valid, "{source}: {diagnostics:#?}");
+        bray_testing::assert_error_free(diagnostics, valid, &source);
 
         if !valid {
             assert!(diagnostics.iter().any(|diagnostic| matches!(diagnostic.kind(),

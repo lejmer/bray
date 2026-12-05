@@ -394,9 +394,7 @@ fn patterns_observe_the_transferred_propagation_payload() {
 
         assert!(diagnostics.is_empty(), "{input}: {diagnostics:?}");
 
-        let result = application
-            .lowered_unit(source_function_body_key(&application, "inspect"))
-            .expect("propagated pattern subject must lower");
+        let result = crate::test_support::source_function_lowering(&application, "inspect");
 
         let mir = lowered_mir(&result);
 

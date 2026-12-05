@@ -582,7 +582,8 @@ mod tests {
     };
     use bray_testing::test_source_inputs;
 
-    use super::super::test_support::{binding_context, resolved_query, symbol_graph};
+    use super::super::test_support::{binding_context, resolved_query};
+    use crate::test_support::symbol_graph;
     use crate::fact::CancellationToken;
     use crate::{Compilation, CompilationRequest};
 
@@ -691,11 +692,7 @@ export a.run;
         );
 
         assert_eq!(
-            surface
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
+            crate::test_support::diagnostic_kinds(surface.diagnostics()),
             [DiagnosticKind::BindingInaccessibleName]
         );
 
@@ -731,11 +728,7 @@ export b.run;
         assert!(surface.value().re_exports().is_empty());
 
         assert_eq!(
-            surface
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
+            crate::test_support::diagnostic_kinds(surface.diagnostics()),
             [DiagnosticKind::BindingInaccessibleName]
         );
 

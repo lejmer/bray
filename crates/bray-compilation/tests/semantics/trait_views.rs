@@ -1,4 +1,4 @@
-use crate::test_support::{compilation, source_function_body_key};
+use crate::test_support::compilation;
 
 #[test]
 fn borrowed_trait_view_forms_and_dispatches() {
@@ -40,9 +40,7 @@ fn borrowed_trait_view_forms_and_dispatches() {
         "#,
     );
 
-    let checked = compilation
-        .lowered_unit(source_function_body_key(&compilation, "main"))
-        .expect("borrowed trait-view formation must publish its checked result");
+    let checked = crate::test_support::source_function_lowering(&compilation, "main");
 
     assert!(
         !checked.diagnostics().has_errors(),
@@ -115,9 +113,7 @@ fn borrowed_trait_view_preserves_mutability_and_reborrows() {
         compilation.check_diagnostics()
     );
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "exercise"))
-        .expect("borrowed trait-view body must lower");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "exercise");
 
     assert!(lowered.value().is_some(), "{:?}", lowered.diagnostics());
 }
@@ -180,9 +176,7 @@ fn borrowed_trait_view_forms_at_argument_and_return_boundaries() {
     );
 
     for name in ["erase", "exercise"] {
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, name))
-            .expect("borrowed trait-view body must lower");
+        let lowered = crate::test_support::source_function_lowering(&compilation, name);
 
         assert!(
             lowered.value().is_some(),
@@ -515,9 +509,7 @@ fn borrowed_trait_view_preserves_stored_borrows() {
         application.check_diagnostics()
     );
 
-    let lowered = application
-        .lowered_unit(source_function_body_key(&application, "exercise"))
-        .expect("borrowed trait-view body must lower");
+    let lowered = crate::test_support::source_function_lowering(&application, "exercise");
 
     assert!(lowered.value().is_some(), "{:?}", lowered.diagnostics());
 }
@@ -662,15 +654,11 @@ fn borrowed_trait_view_lowers_async_methods() {
         application.check_diagnostics()
     );
 
-    let lowered = application
-        .lowered_unit(source_function_body_key(&application, "read"))
-        .expect("borrowed trait-view body must lower");
+    let lowered = crate::test_support::source_function_lowering(&application, "read");
 
     assert!(lowered.value().is_some(), "{:?}", lowered.diagnostics());
 
-    let lowered = application
-        .lowered_unit(source_function_body_key(&application, "exercise"))
-        .expect("borrowed trait-view body must lower");
+    let lowered = crate::test_support::source_function_lowering(&application, "exercise");
 
     assert!(lowered.value().is_some(), "{:?}", lowered.diagnostics());
 }
@@ -728,9 +716,7 @@ fn borrowed_trait_view_preserves_parameter_preconditions() {
         application.check_diagnostics()
     );
 
-    let lowered = application
-        .lowered_unit(source_function_body_key(&application, "read"))
-        .expect("borrowed trait-view body must lower");
+    let lowered = crate::test_support::source_function_lowering(&application, "read");
 
     let mir = lowered.value().as_ref().and_then(|unit| unit.mir()).expect("read retains its MIR");
     let reached = bray_ir::reachable_blocks(mir, [mir.entry()], &Default::default());
@@ -930,9 +916,7 @@ fn borrowed_trait_view_forms_inside_contextual_containers() {
             application.check_diagnostics()
         );
 
-        let lowered = application
-            .lowered_unit(source_function_body_key(&application, "exercise"))
-            .expect("borrowed trait-view body must lower");
+        let lowered = crate::test_support::source_function_lowering(&application, "exercise");
 
         assert!(
             lowered.value().is_some(),

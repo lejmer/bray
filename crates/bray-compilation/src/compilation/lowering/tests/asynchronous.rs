@@ -3,7 +3,7 @@ use bray_runtime_interface::ExecutionLaneRequirement;
 use bray_symbols::TypeData;
 
 use super::support::lowered_mir;
-use crate::test_support::{compilation, source_callable_body_key, source_function_body_key};
+use crate::test_support::{compilation, source_callable_body_key};
 
 const ASYNC_LOWERING_SOURCE: &str = concat!(
     "module app;\n",
@@ -58,9 +58,7 @@ fn construction_inputs_survive_a_later_await() {
             compilation.check_diagnostics()
         );
 
-        let result = compilation
-            .lowered_unit(source_function_body_key(&compilation, "build"))
-            .expect("pending construction must lower across suspension");
+        let result = crate::test_support::source_function_lowering(&compilation, "build");
 
         let mir = lowered_mir(&result);
 
@@ -194,9 +192,7 @@ async func partial(pos values: [[Guard; 2]; 2], pos index: usize, pos pending: F
         compilation.check_diagnostics()
     );
 
-    let result = compilation
-        .lowered_unit(source_function_body_key(&compilation, "partial"))
-        .expect("fixture callable must lower successfully");
+    let result = crate::test_support::source_function_lowering(&compilation, "partial");
 
     let mir = lowered_mir(&result);
 
@@ -356,9 +352,7 @@ fn task_operations_retain_normal_completion_before_await() {
 
         assert!(!diagnostics.has_errors(), "{observation}: {diagnostics:?}");
 
-        let result = application
-            .lowered_unit(source_function_body_key(&application, "caller"))
-            .expect("task operations must lower");
+        let result = crate::test_support::source_function_lowering(&application, "caller");
 
         let mir = lowered_mir(&result);
 
@@ -444,8 +438,7 @@ fn run_result_retains_implicit_panic_report_cleanup() {
 
             assert!(!application.check_diagnostics().has_errors(), "{:?}", application.check_diagnostics());
 
-            let lowered = application.lowered_unit(source_function_body_key(&application, "caller"))
-                .expect("checked result cleanup must lower");
+            let lowered = crate::test_support::source_function_lowering(&application, "caller");
 
             let mir = lowered_mir(&lowered);
 
@@ -489,9 +482,7 @@ fn await_takes_the_child_outcome_before_cancellation_and_cleans_its_result() {
         "#,
     );
 
-    let lowered = application
-        .lowered_unit(source_function_body_key(&application, "caller"))
-        .expect("fixture callable must lower successfully");
+    let lowered = crate::test_support::source_function_lowering(&application, "caller");
 
     let mir = lowered_mir(&lowered);
 
@@ -614,9 +605,7 @@ fn completed_frame_result_has_its_own_cleanup_state() {
         application.check_diagnostics()
     );
 
-    let result = application
-        .lowered_unit(source_function_body_key(&application, "produce"))
-        .expect("owned completion must lower");
+    let result = crate::test_support::source_function_lowering(&application, "produce");
 
     let mir = lowered_mir(&result);
 
@@ -693,9 +682,7 @@ fn completed_result_cleanup_retains_its_separate_execution_phase() {
         application.check_diagnostics()
     );
 
-    let result = application
-        .lowered_unit(source_function_body_key(&application, "produce"))
-        .expect("owned completion must lower");
+    let result = crate::test_support::source_function_lowering(&application, "produce");
 
     let frame = lowered_mir(&result)
         .frame_descriptor()

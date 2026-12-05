@@ -257,11 +257,7 @@ mod tests {
             let compilation = crate::test_support::compilation(&source);
             let diagnostics = compilation.check_diagnostics();
 
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:?}"
-            );
+            bray_testing::assert_error_free(diagnostics, valid, &source);
 
             if !valid {
                 assert!(

@@ -590,9 +590,7 @@ mod tests {
              }\n",
         );
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"));
+        let symbols = crate::test_support::symbol_graph(&compilation);
 
         let source_structures = symbols
             .structures()
@@ -661,9 +659,7 @@ mod tests {
             "}\n",
         ));
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"));
+        let symbols = crate::test_support::symbol_graph(&compilation);
 
         let resource = symbols
             .structures()

@@ -1,5 +1,10 @@
+use std::sync::Arc;
+
+use bray_bound_tree::CheckedPatterns;
 use bray_compilation::Compilation;
-use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticResult;
+
+use crate::test_support::{compilation, source_callable_body_key};
 
 pub(crate) fn custom_index_storage_compilation(
     body: &str,
@@ -40,4 +45,13 @@ impl Values(MutableElementIndex<i32>)
 
 {body}"#
     ))
+}
+
+/// Returns the pattern analysis of the only source callable body.
+pub(crate) fn source_callable_patterns(
+    compilation: &Compilation,
+) -> Arc<DiagnosticResult<CheckedPatterns>> {
+    compilation
+        .patterns(source_callable_body_key(compilation))
+        .unwrap_or_else(|error| panic!("pattern analysis must be available: {error:?}"))
 }

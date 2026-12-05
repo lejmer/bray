@@ -25,9 +25,7 @@ fn borrowed_nullable_patterns_test_the_payload_discriminant() {
 
             let compilation = compilation(&source);
 
-            let lowered = compilation
-                .lowered_unit(source_function_body_key(&compilation, "inspect"))
-                .expect("fixture callable must lower successfully");
+            let lowered = crate::test_support::source_function_lowering(&compilation, "inspect");
 
             assert!(
                 !lowered.diagnostics().has_errors(),
@@ -100,9 +98,7 @@ fn operators_and_selectors_lower_with_operands_that_never_return() {
             compilation.check_diagnostics()
         );
 
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, "run"))
-            .expect("fixture callable must lower successfully");
+        let lowered = crate::test_support::source_function_lowering(&compilation, "run");
 
         assert!(
             !lowered.diagnostics().has_errors(),
@@ -989,9 +985,7 @@ fn contextual_constructions_in_yielded_values_retain_checked_selections() {
 
         let compilation = compilation(&source);
 
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, "make"))
-            .expect("fixture callable must lower successfully");
+        let lowered = crate::test_support::source_function_lowering(&compilation, "make");
 
         assert!(
             !lowered.diagnostics().has_errors(),
@@ -1025,9 +1019,7 @@ fn generator_iteration_lowers_selected_cursor_operations() {
         compilation.check_diagnostics()
     );
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "main"))
-        .expect("selected generator protocols must lower");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
     assert!(lowered.diagnostics().is_empty(), "{lowered:#?}");
 
@@ -1090,9 +1082,7 @@ fn iteration_sources_preserve_termination_and_normal_completion() {
 
                     assert_eq!(summary.normal_completion(), completes, "{source}: {summary:?}");
 
-                    let lowered = compilation
-                        .lowered_unit(source_function_body_key(&compilation, "main"))
-                        .expect("iteration preserves its source completion");
+                    let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
                     assert!(lowered.diagnostics().is_empty(), "{source}: {lowered:#?}");
                     assert!(lowered_mir(&lowered).is_valid(), "{source}: {lowered:#?}");
@@ -1180,9 +1170,7 @@ fn native_const_generator_folds_reuse_the_checked_storage_elision() {
             compilation.check_diagnostics()
         );
 
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, "probe"))
-            .expect("checked generator observation lowers");
+        let lowered = crate::test_support::source_function_lowering(&compilation, "probe");
 
         let mir = lowered_mir(&lowered);
         let allocates = mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::Memory(memory) if *memory.kind() == bray_bound_tree::CheckedMemoryOperationKind::RawBufferAllocate));
@@ -1279,9 +1267,7 @@ fn predicate_generator_runtime_checks_preserve_private_loop_state() {
         checked.check_diagnostics()
     );
 
-    let lowered = checked
-        .lowered_unit(source_function_body_key(&checked, "main"))
-        .expect("generator predicate runtime check must lower");
+    let lowered = crate::test_support::source_function_lowering(&checked, "main");
 
     assert!(lowered.diagnostics().is_empty(), "{lowered:#?}");
     lowered_mir(&lowered);
@@ -1358,8 +1344,7 @@ fn shared_generator_values_keep_their_original_reference_dependency() {
     "#,
     );
 
-    let step = checked.storage_flow(source_function_body_key(&checked, "step"))
-        .expect("generic iteration publishes its deferred input snapshot");
+    let step = crate::test_support::source_function_storage_flow(&checked, "step");
 
     let [bray_symbols::DependencyRequirement::FixedPoint { definitions, .. }] = step.value().dependencies().requirements()
         else { panic!("generic iteration retains its symbolic result equation"); };
@@ -1383,8 +1368,7 @@ fn shared_generator_values_keep_their_original_reference_dependency() {
             bray_symbols::DependencyRequirementKind::StorageAlive),
     ]);
 
-    let flow = checked.storage_flow(source_function_body_key(&checked, "first_cursor"))
-        .expect("the cursor publishes its portable result contract");
+    let flow = crate::test_support::source_function_storage_flow(&checked, "first_cursor");
 
     assert_eq!(flow.value().dependencies().requirements(), &[
         bray_symbols::DependencyRequirement::direct(
