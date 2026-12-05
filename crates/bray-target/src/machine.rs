@@ -172,6 +172,15 @@ impl TargetMachineProperties {
         width >= 128 || value < (1_u128 << width)
     }
 
+    /// Returns the largest size in bytes or elements of one object, allocation or slice. It is the largest
+    /// `isize` value, or the largest `u64` value when that is smaller.
+    pub const fn size_limit(&self) -> u64 {
+        match self.pointer_width_bits.get() {
+            width @ 1..=64 => u64::MAX >> (65 - width),
+            _ => u64::MAX,
+        }
+    }
+
     /// Returns the target pointer alignment in bytes.
     pub const fn pointer_alignment_bytes(&self) -> NonZeroU32 {
         self.pointer_alignment_bytes
@@ -215,6 +224,15 @@ mod tests {
             } else {
                 assert!(machine.fits_usize(u128::MAX));
             }
+
+            let size_limit = match width {
+                8 => 127,
+                32 => 2_147_483_647,
+                64 => 9_223_372_036_854_775_807,
+                _ => u64::MAX,
+            };
+
+            assert_eq!(machine.size_limit(), size_limit, "width={width}");
         }
     }
 

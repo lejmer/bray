@@ -2,8 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundExpressionId, BoundOperator, CheckedExpressionTypes, StorageProjection};
-use bray_compiler_known::RepresentationRole;
-use bray_symbols::{ConstantValueData, ConstantValueKind, TypeData, TypeId};
+use bray_compiler_known::{ImplementationHook, RepresentationRole};
+use bray_symbols::{
+    CallableInstanceData, ConstantValueData, ConstantValueKind, GenericArgument, PredicateDefinitionSymbolId, TypeData,
+    TypeId,
+};
 use num_bigint::BigInt;
 
 use super::super::place::{PlaceRoot, ValueOrigin};
@@ -19,6 +22,23 @@ pub(crate) enum ScalarType {
     Integer(Range),
 }
 
+/// What the size limit says about values. See "Required evidence and proof limits" in `contract-reasoning.md`.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) struct Sizes {
+    /// From zero to the largest `isize` value of the target.
+    pub(crate) range: Range,
+    /// The largest `isize` value of the target, as a `usize` literal.
+    pub(crate) limit: ExecutionCondition,
+    /// The function that returns the length of a slice.
+    pub(crate) length: Option<CallableInstanceData>,
+    /// Predicates whose second operand counts values of the type that their first operand points to.
+    pub(crate) counts: BTreeSet<PredicateDefinitionSymbolId>,
+    /// The predicate whose second operand is the size of an allocation in bytes.
+    pub(crate) allocation: Option<PredicateDefinitionSymbolId>,
+    /// `stride_of<T>()` by the type of a pointer to `T`.
+    pub(crate) strides: BTreeMap<TypeId, ExecutionCondition>,
+}
+
 /// The types of the values that conditions in one body can mention.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct ValueTypes {
@@ -30,13 +50,15 @@ pub(crate) struct ValueTypes {
     /// The types of components by the type that has them.
     pub(crate) parts: BTreeMap<(TypeId, StorageProjection), TypeId>,
     pub(crate) scalars: BTreeMap<TypeId, ScalarType>,
+    /// Present when the size limit can say something about the values of this body.
+    pub(crate) sizes: Option<Sizes>,
 }
 
 // Everything that one analysis publishes shares its types, so most comparisons end at the address.
 impl Ord for ValueTypes {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         fn parts(types: &ValueTypes) -> impl Ord {
-            (&types.names, &types.expressions, &types.exact, types.result, &types.parts, &types.scalars)
+            (&types.names, &types.expressions, &types.exact, types.result, &types.parts, &types.scalars, &types.sizes)
         }
 
         if std::ptr::eq(self, other) { std::cmp::Ordering::Equal } else { parts(self).cmp(&parts(other)) }
@@ -54,13 +76,13 @@ impl std::hash::Hash for ValueTypes {
 }
 
 impl ValueTypes {
-    /// Adds types with everything that these components can select from them.
+    /// Adds types with everything that these components can select from them. Returns all of these types.
     pub(crate) fn add_parts<C: CheckerRequestContext + ?Sized>(
         &mut self,
         request: CheckerUnitView<'_, C>,
         types: BTreeSet<TypeId>,
         parts: impl IntoIterator<Item = StorageProjection>,
-    ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
+    ) -> Result<BTreeSet<TypeId>, CheckerQueryError<C::UpstreamError>> {
         let mut fields = BTreeMap::<_, Vec<_>>::new();
 
         for part in parts.into_iter().map(any_element).collect::<BTreeSet<_>>() {
@@ -110,7 +132,111 @@ impl ValueTypes {
             }
         }
 
+        Ok(known)
+    }
+
+    /// Lets the size limit apply to the values of a body that has slices or data pointers of these types.
+    pub(crate) fn add_sizes<C: CheckerRequestContext + ?Sized>(
+        &mut self,
+        request: CheckerUnitView<'_, C>,
+        types: &BTreeSet<TypeId>,
+        length: Option<CallableInstanceData>,
+    ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
+        let values = request.semantic_values();
+        let known = request.context().available_compiler_known_symbols();
+
+        let key = |name| bray_compiler_known::CompilerKnownDeclarationKey::try_new(name)
+            .expect("closed size limit declaration key must be valid");
+
+        let predicate = |name| known.declaration_symbol::<bray_symbols::PredicateSymbolId>(&key(name)).map(Into::into);
+
+        let pointees = types.iter().filter_map(|ty| {
+            if crate::representation::type_representation(request, *ty) != Some(RepresentationRole::RawPointer) {
+                return None;
+            }
+
+            let TypeData::Named { substitution, .. } = values.type_data(*ty) else { return None; };
+
+            match values.generic_substitution_data(*substitution).bindings() {
+                [binding] => match binding.argument() {
+                    GenericArgument::Type(pointee) => Some((*ty, pointee)),
+                    GenericArgument::Constant(_) => None,
+                },
+                _ => None,
+            }
+        }).collect::<Vec<_>>();
+
+        let has_slices = types.iter().any(|ty| matches!(values.type_data(values.unborrowed_type(*ty)), TypeData::Slice(_)));
+
+        if pointees.is_empty() && !has_slices { return Ok(()); }
+
+        let stride = request.context().recognized_standard_library_callable(ImplementationHook::MemoryStrideOf)?;
+        let usize = crate::representation::representation_type(request, RepresentationRole::ScalarUsize);
+
+        let strides = pointees.into_iter().filter_map(|(pointer, pointee)| {
+            let callable = stride?;
+            let parameters = request.symbols().callable_generic_parameters(callable).expect("stride_of has its parameters");
+
+            let substitution = bray_symbols::GenericSubstitutionData::try_new(
+                bray_symbols::GenericOwnerId::try_new(callable.into_any()).expect("stride_of owns its substitution"),
+                parameters,
+                [GenericArgument::Type(pointee)],
+            )
+            .expect("stride_of has one type parameter");
+
+            let substitution = values.intern_generic_substitution(substitution)
+                .expect("the stride substitution belongs to this semantic store");
+
+            let callable = CallableInstanceData::new(
+                bray_symbols::CallableDefinitionId::try_new(callable.into_any()).expect("stride_of is a callable definition"),
+                substitution,
+            );
+
+            let returned = super::super::ExecutionCallResult::new(values, usize);
+
+            Some((pointer, ExecutionCondition::call(callable, None, [], Vec::new(), Some(returned))))
+        }).collect();
+
+        let limit = request.selected_target().machine().size_limit();
+
+        let literal = ConstantValueData::new(
+            usize,
+            ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(limit)),
+        );
+
+        self.sizes = Some(Sizes {
+            range: Range::new(BigInt::ZERO, BigInt::from(limit)),
+            limit: ExecutionCondition::new(K::Literal(Arc::new(literal))),
+            length,
+            counts: ["ValidRead", "ValidWrite", "InitializedRangeAs"].into_iter().filter_map(predicate).collect(),
+            allocation: predicate("OwnedAllocation"),
+            strides,
+        });
+
         Ok(())
+    }
+
+    /// What the size limit adds to trusted evidence: its count, the bytes of the counted values and the size of an
+    /// allocation are within the size limit.
+    pub(crate) fn size_bounds(&self, trusted: &ExecutionCondition) -> Vec<ExecutionCondition> {
+        let (Some(sizes), K::Trusted(condition)) = (&self.sizes, trusted.kind()) else { return Vec::new(); };
+
+        let K::Predicate(predicate, _, operands) = condition.kind() else { return Vec::new(); };
+
+        let [pointer, count, ..] = &operands[..] else { return Vec::new(); };
+
+        let bytes = if sizes.counts.contains(predicate) {
+            self.type_of(pointer).and_then(|pointer| sizes.strides.get(&pointer))
+                .map(|stride| ExecutionCondition::operation(BoundOperator::Multiply, vec![count.clone(), stride.clone()]))
+        } else if sizes.allocation == Some(*predicate) {
+            None
+        } else {
+            return Vec::new();
+        };
+
+        [Some(count.clone()), bytes].into_iter().flatten()
+            .map(|value| ExecutionCondition::operation(BoundOperator::LessEqual, vec![value, sizes.limit.clone()]))
+            .collect()
     }
 
     pub(crate) fn type_of(&self, value: &ExecutionCondition) -> Option<TypeId> {
@@ -150,12 +276,15 @@ impl ValueTypes {
         self.scalars.get(&self.type_of(value.computed_value())?)
     }
 
-    /// The integers that a value's type contains.
+    /// The integers that a value's type contains. A slice length is also within the size limit.
     pub(crate) fn range(&self, value: &ExecutionCondition) -> Option<&Range> {
-        match self.scalar(value) {
-            _ if matches!(value.computed_value().kind(), K::Expression(id) if self.exact.contains(id)) => None,
-            Some(ScalarType::Integer(range)) => Some(range),
-            _ => None,
+        match (value.computed_value().kind(), &self.sizes) {
+            (K::Expression(id), _) if self.exact.contains(id) => None,
+            (K::Call(callable, ..), Some(sizes)) if sizes.length.as_ref() == Some(callable) => Some(&sizes.range),
+            _ => match self.scalar(value) {
+                Some(ScalarType::Integer(range)) => Some(range),
+                _ => None,
+            },
         }
     }
 
@@ -216,3 +345,4 @@ pub(super) const fn is_arithmetic(operator: BoundOperator) -> bool {
         | BoundOperator::Equal | BoundOperator::NotEqual | BoundOperator::Less | BoundOperator::LessEqual
         | BoundOperator::Greater | BoundOperator::GreaterEqual)
 }
+

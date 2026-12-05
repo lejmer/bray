@@ -355,6 +355,15 @@ pub trait CheckerRequestContext: Sync {
         Ok(None)
     }
 
+    /// Returns the recognized standard-library callable that implements a hook, when the selected
+    /// target provides it.
+    fn recognized_standard_library_callable(
+        &self,
+        _hook: ImplementationHook,
+    ) -> CheckerQueryResult<Option<bray_symbols::CallableSymbolId>, Self::UpstreamError> {
+        Ok(None)
+    }
+
     /// Returns the selected language-level target profile.
     fn selected_target(&self) -> &TargetProfile;
 

@@ -47,8 +47,8 @@ impl TargetValueLayout {
     }
 }
 
-/// Returns the largest target-sized count whose prefix and repeated stride fit.
-/// A zero stride accepts every target-sized count when the prefix itself fits.
+/// Returns the largest count that is at most `maximum` and whose prefix and repeated stride are at most `maximum`.
+/// A zero stride accepts every count up to `maximum` when the prefix itself fits.
 pub fn allocation_count_limit(prefix: u64, stride: u64, maximum: u64) -> Option<u64> {
     let available = maximum.checked_sub(prefix)?;
 

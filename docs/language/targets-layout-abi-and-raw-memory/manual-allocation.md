@@ -28,6 +28,8 @@ condition and writable by the produced `valid_write` condition.
 
 If `allocate` cannot create an allocation satisfying its contract, it panics.
 
+An allocation larger than the [size limit](layout-contracts.md#size-limit) is one that `allocate` cannot create.
+
 An allocation failure panic is an ordinary panic and can be caught by `catch`.
 
 `allocate` must not return a null pointer or any other sentinel value to report allocation failure.

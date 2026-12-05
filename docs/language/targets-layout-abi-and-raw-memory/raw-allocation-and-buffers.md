@@ -159,7 +159,7 @@ The standard library uses one internal `RawBuffer<T>` reservation policy for gro
 
 When growth is required, exact reservation selects `initialized + additional` after checked addition. Amortized
 reservation starts at four elements and doubles until it reaches the required length. If the next doubling would
-overflow, it selects the already-validated required length. A request that fits the existing spare capacity does not
+exceed the [size limit](layout-contracts.md#size-limit), it selects the already-validated required length. A request that fits the existing spare capacity does not
 allocate.
 
 Reservation allocates one replacement owner and relocates the initialized prefix with a compiler-recognized operation.

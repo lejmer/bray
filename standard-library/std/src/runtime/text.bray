@@ -195,7 +195,7 @@ trusted internal func scalar_slice_data(
     end: usize,
 ) -> DataPointer<u8>
     requires(
-        start <= end && end <= length && start <= std.numeric.USIZE_MAX >> 1,
+        start <= end && end <= length,
         trusted core.memory.valid_read<u8>(pointer = data, count = length),
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
     )
