@@ -31,8 +31,7 @@ fn implicit_receiver_reborrows_do_not_escape_local_owners() {
         "#,
     );
 
-    let checked = compilation.lowered_unit(source_function_body_key(&compilation, "escape"))
-        .expect("receiver escape retains its checked lifetime contract");
+    let checked = crate::test_support::source_function_lowering(&compilation, "escape");
 
     bray_testing::assert_goal_state_diagnostic_kind(
         checked.diagnostics(), DiagnosticKind::CheckingEscapingStorageDependency);
@@ -112,9 +111,7 @@ fn production_host_partial_lifecycle_cannot_escape_the_complete_operation() {
 
         let compilation = production_host_compilation(&caller);
 
-        let checked = compilation
-            .lowered_unit(source_function_body_key(&compilation, "production_probe"))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&compilation, "production_probe");
 
         bray_testing::assert_goal_state_diagnostic_kind(
             checked.diagnostics(),
@@ -182,9 +179,7 @@ fn a_live_payload_borrow_preserves_only_its_enclosing_projection() {
 
         let compilation = compilation(&caller);
 
-        let checked = compilation
-            .lowered_unit(source_function_body_key(&compilation, "production_probe"))
-            .expect("payload projection must retain its checked result");
+        let checked = crate::test_support::source_function_lowering(&compilation, "production_probe");
 
         assert_eq!(
             !checked.diagnostics().has_errors(),

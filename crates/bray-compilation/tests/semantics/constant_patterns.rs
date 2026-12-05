@@ -1,4 +1,4 @@
-use crate::test_support::{compilation, pattern_compilation, source_callable_body_key};
+use crate::test_support::{compilation, pattern_compilation};
 use bray_bound_tree::PatternPredicate;
 use bray_diagnostics::{DiagnosticKind, DiagnosticRelatedLocationKind};
 use bray_testing::assert_goal_state_diagnostic_kind;
@@ -24,12 +24,7 @@ fn patterns_use_constant_paths_for_boolean_coverage() {
         "}\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("constant-backed pattern analysis must be available: {error:?}"),
-    };
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
     let [coverage] = analysis.value().matches() else {
         panic!("test source must contain one match expression");
@@ -75,12 +70,7 @@ fn patterns_report_subsumed_constant_alternatives() {
         "}\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("constant alternative analysis must be available: {error:?}"),
-    };
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
     let [coverage] = analysis.value().matches() else {
         panic!("test source must contain one match expression");
@@ -139,12 +129,7 @@ fn patterns_use_constant_guard_truth_for_coverage() {
         "}\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("constant guard analysis must be available: {error:?}"),
-    };
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
     let [coverage] = analysis.value().matches() else {
         panic!("test source must contain one match expression");
@@ -182,22 +167,5 @@ fn patterns_evaluate_closed_local_constant_patterns() {
         "    }\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("local constant pattern analysis must be available: {error:?}"),
-    };
-
-    let [coverage] = analysis.value().matches() else {
-        panic!("test source must contain one match expression");
-    };
-
-    assert!(coverage.is_exhaustive(), "{analysis:?}");
-
-    assert!(
-        analysis.diagnostics().is_empty(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    crate::support::fixtures::assert_exhaustive_single_match(&compilation);
 }

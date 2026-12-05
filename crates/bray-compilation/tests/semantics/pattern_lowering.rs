@@ -33,16 +33,9 @@ fn observed_call_result_patterns_evaluate_their_subject_once() {
 
             assert!(diagnostics.is_empty(), "{source}: {diagnostics:?}");
 
-            let lowered = compilation
-                .lowered_unit(source_function_body_key(&compilation, "main"))
-                .expect("fixture callable must lower successfully");
+            let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
-            let mir = lowered
-                .value()
-                .as_ref()
-                .expect("fixture optional value must be present")
-                .mir()
-                .expect("fixture instance must retain its MIR");
+            let mir = crate::test_support::lowered_mir(&lowered);
 
             let calls = mir
                 .operations()

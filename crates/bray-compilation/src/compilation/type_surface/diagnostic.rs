@@ -105,11 +105,7 @@ mod tests {
         };
 
         assert_eq!(
-            result
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
+            crate::test_support::diagnostic_kinds(result.diagnostics()),
             [DiagnosticKind::DeclarationDuplicateLifecycleSlot]
         );
     }

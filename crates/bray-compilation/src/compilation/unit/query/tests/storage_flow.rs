@@ -102,12 +102,7 @@ fn normal_reports_follow_calls_and_consumed_futures() {
                 lowered.diagnostics()
             );
 
-            let unit = lowered
-                .value()
-                .as_ref()
-                .expect("checked report-producing body lowers")
-                .mir()
-                .expect("checked report-producing body has MIR");
+            let unit = crate::test_support::lowered_mir(&lowered);
 
             assert!(
                 unit.is_valid(),

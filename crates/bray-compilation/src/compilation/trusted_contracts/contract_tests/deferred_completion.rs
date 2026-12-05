@@ -56,18 +56,11 @@ fn deferred_producers_require_live_entry_evidence_when_their_body_begins() {
         "#
         ));
 
-        assert_eq!(
-            !compilation.check_diagnostics().has_errors(),
-            valid,
-            "{intervening}: {:?}",
-            compilation.check_diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation.check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &intervening,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                compilation.check_diagnostics(), DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -152,21 +145,11 @@ fn deferred_body_effects_apply_when_driven_and_harmless_await_preserves_evidence
         "#
         );
 
-        let compilation = compilation(&source);
-
-        assert_eq!(
-            !compilation.check_diagnostics().has_errors(),
-            valid,
-            "{source}\n{:?}",
-            compilation.check_diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                compilation.check_diagnostics(),
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -203,21 +186,11 @@ fn deferred_completion_guarantees_do_not_escape_a_caught_panic() {
         "#
         );
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -250,21 +223,11 @@ fn failing_cleanup_does_not_publish_normal_completion_guarantees_to_a_catch() {
         "#
         );
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -309,20 +272,10 @@ fn failing_scoped_exit_does_not_publish_guarantees_to_a_catch() {
         "#
         );
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }

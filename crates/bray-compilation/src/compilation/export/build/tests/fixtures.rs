@@ -41,6 +41,18 @@ pub(super) fn execution_consumer(provider: &Compilation, source: &str) -> Compil
     crate::test_support::compilation_with_dependencies(source, [execution_dependency(provider)])
 }
 
+/// Checks a provider and a consumer of its execution interface, requiring both to be error-free.
+#[track_caller]
+pub(super) fn assert_execution_consumer_checks(provider: &str, consumer: &str) {
+    let provider = compilation(provider);
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    let consumer = execution_consumer(&provider, consumer);
+
+    assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
+}
+
 pub(super) fn execution_dependency(provider: &Compilation) -> DependencyInterfaceInput {
     execution_bundle_dependency(export(provider))
 }
@@ -182,6 +194,25 @@ pub(super) fn compilation_from_sources_for_product_with_platform_services_and_wo
 }
 
 pub(super) use crate::test_support::source_constant_value;
+
+/// The standard-library memory sources in dependency order.
+pub(super) const MEMORY_SOURCES: [&str; 8] = [
+    include_str!("../../../../../../../standard-library/std/src/std.bray"),
+    include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
+    include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
+    include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
+    include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
+    include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
+    include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
+    include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+];
+
+/// Compiles the standard-library memory sources followed by `sources` as the `std` package.
+pub(super) fn memory_library_compilation<'source>(
+    sources: impl IntoIterator<Item = &'source str>,
+) -> Compilation {
+    standard_library_compilation(MEMORY_SOURCES.into_iter().chain(sources))
+}
 
 pub(super) fn standard_library_compilation(
     sources: impl IntoIterator<Item = impl AsRef<str>>,

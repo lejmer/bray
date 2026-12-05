@@ -717,11 +717,9 @@ mod tests {
         SymbolQueryRequest, TypeExpressionTemplate, UnevaluatedDefaultTemplate,
     };
 
-    use crate::compilation::binder::symbol::test_support::{
-        binding_context, resolved_query, source_id, symbol_graph,
-    };
+    use crate::compilation::binder::symbol::test_support::{binding_context, resolved_query, source_id};
     use crate::fact::CancellationToken;
-    use crate::test_support::compilation;
+    use crate::test_support::{compilation, symbol_graph};
     use crate::{Compilation, CompilationRequest, DependencyInterfaceInput};
 
     const DECLARATION_TEMPLATES: &str = r#"module app;

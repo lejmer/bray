@@ -385,9 +385,7 @@ fn returned_borrow_storage_uses_exact_relations_instead_of_lifetime_anchors() {
             "{source}\n{template:#?}"
         );
 
-        let producer = application
-            .storage_flow(source_function_body_key(&application, "select_value"))
-            .expect("fixture callable must complete storage-flow analysis");
+        let producer = crate::test_support::source_function_storage_flow(&application, "select_value");
 
         assert_eq!(
             producer
@@ -667,9 +665,7 @@ fn protected_payload_values_preserve_reference_origins_and_reject_local_escape()
     "#,
     );
 
-    let checked = application
-        .storage_flow(source_function_body_key(&application, "identity"))
-        .expect("fixture callable must complete storage-flow analysis");
+    let checked = crate::test_support::source_function_storage_flow(&application, "identity");
 
     assert!(checked.diagnostics().is_empty(), "{checked:#?}");
 
@@ -690,9 +686,7 @@ fn protected_payload_values_preserve_reference_origins_and_reject_local_escape()
         "{dependencies:#?}"
     );
 
-    let flow = application
-        .storage_flow(source_function_body_key(&application, "bad"))
-        .expect("fixture callable must complete storage-flow analysis");
+    let flow = crate::test_support::source_function_storage_flow(&application, "bad");
 
     assert_goal_state_diagnostic_kind(
         flow.diagnostics(),
@@ -725,9 +719,7 @@ fn call_summary_reference_fields_follow_replacement_and_require_path_agreement()
         "#
         ));
 
-        let flow = application
-            .storage_flow(source_function_body_key(&application, "caller"))
-            .expect("fixture callable must complete storage-flow analysis");
+        let flow = crate::test_support::source_function_storage_flow(&application, "caller");
 
         assert!(flow.diagnostics().is_empty(), "{body}: {flow:#?}");
 
@@ -995,9 +987,7 @@ fn anonymous_and_declared_recursive_results_share_the_checked_component() {
         .result_dependency_discoveries
         .load(std::sync::atomic::Ordering::Relaxed);
 
-    application
-        .storage_flow(source_function_body_key(&application, "select"))
-        .expect("fixture callable must complete storage-flow analysis");
+    crate::test_support::source_function_storage_flow(&application, "select");
 
     assert_eq!(
         application
@@ -1177,9 +1167,7 @@ fn abandoned_propagated_errors_retain_only_the_error_dependencies() {
 
     let escaping = compilation(&source);
 
-    let flow = escaping
-        .storage_flow(source_function_body_key(&escaping, "caller"))
-        .expect("an escaping propagated error publishes its diagnostic");
+    let flow = crate::test_support::source_function_storage_flow(&escaping, "caller");
 
     let diagnostics = flow.diagnostics().iter().collect::<Vec<_>>();
 

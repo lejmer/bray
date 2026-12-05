@@ -1,6 +1,7 @@
 use super::support::artifacts::library_ir;
 use super::support::compilation::{
-    codegen_compilation, source_request_with_runtime, test_product_identity,
+    codegen_compilation, product_codegen_reachability, source_request_with_runtime,
+    test_product_identity,
 };
 use super::support::dependencies::{
     GenericDependencyFixture, generic_consumer_for_target_with_source,
@@ -723,53 +724,13 @@ fn numeric_constant_branch_removes_its_native_dependency() {
 
     assert!(compilation.check_diagnostics().is_empty());
 
-    let cancellation = CancellationToken::new();
-
-    let target = compilation
-        .selected_target()
-        .target()
-        .codegen_target()
-        .expect("fixture target must support code generation");
-
-    let semantic = compilation
-        .product_semantics()
-        .expect("fixture product semantics must resolve");
-
-    let roots = compilation
-        .product_root_instances(semantic.value(), None, &target, &cancellation)
-        .expect("fixture product roots must resolve");
-
-    let none = compilation
-        .codegen_reachability(
-            roots.clone(),
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            &cancellation,
-        )
+    let none = product_codegen_reachability(&compilation, CodegenOptions::default())
         .expect("fixture product must resolve code-generation reachability");
 
-    let basic = compilation
-        .codegen_reachability(
-            roots.clone(),
-            None,
-            &target,
-            crate::BuildConfiguration::Development.codegen_options(),
-            false,
-            &cancellation,
-        )
+    let basic = product_codegen_reachability(&compilation, crate::BuildConfiguration::Development.codegen_options())
         .expect("fixture product must resolve code-generation reachability");
 
-    let full = compilation
-        .codegen_reachability(
-            roots,
-            None,
-            &target,
-            crate::BuildConfiguration::Release.codegen_options(),
-            false,
-            &cancellation,
-        )
+    let full = product_codegen_reachability(&compilation, crate::BuildConfiguration::Release.codegen_options())
         .expect("fixture product must resolve code-generation reachability");
 
     // Checking already establishes that this source branch is unreachable.
@@ -805,42 +766,10 @@ fn repeated_scalar_expression_uses_one_dominating_result() {
 
     assert!(compilation.check_diagnostics().is_empty());
 
-    let cancellation = CancellationToken::new();
-
-    let target = compilation
-        .selected_target()
-        .target()
-        .codegen_target()
-        .expect("fixture target must support code generation");
-
-    let semantic = compilation
-        .product_semantics()
-        .expect("fixture product semantics must resolve");
-
-    let roots = compilation
-        .product_root_instances(semantic.value(), None, &target, &cancellation)
-        .expect("fixture product roots must resolve");
-
-    let none = compilation
-        .codegen_reachability(
-            roots.clone(),
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            &cancellation,
-        )
+    let none = product_codegen_reachability(&compilation, CodegenOptions::default())
         .expect("fixture product must resolve code-generation reachability");
 
-    let basic = compilation
-        .codegen_reachability(
-            roots,
-            None,
-            &target,
-            crate::BuildConfiguration::Development.codegen_options(),
-            false,
-            &cancellation,
-        )
+    let basic = product_codegen_reachability(&compilation, crate::BuildConfiguration::Development.codegen_options())
         .expect("fixture product must resolve code-generation reachability");
 
     let multiply_count = |graph: &bray_codegen::CodegenReachability| {
@@ -1051,31 +980,7 @@ fn unknown_join_and_loop_values_keep_reachable_calls() {
 
     assert!(compilation.check_diagnostics().is_empty());
 
-    let cancellation = CancellationToken::new();
-
-    let target = compilation
-        .selected_target()
-        .target()
-        .codegen_target()
-        .expect("fixture target must support code generation");
-
-    let semantic = compilation
-        .product_semantics()
-        .expect("fixture product semantics must resolve");
-
-    let roots = compilation
-        .product_root_instances(semantic.value(), None, &target, &cancellation)
-        .expect("fixture product roots must resolve");
-
-    let basic = compilation
-        .codegen_reachability(
-            roots,
-            None,
-            &target,
-            crate::BuildConfiguration::Development.codegen_options(),
-            false,
-            &cancellation,
-        )
+    let basic = product_codegen_reachability(&compilation, crate::BuildConfiguration::Development.codegen_options())
         .expect("fixture product must resolve code-generation reachability");
 
     assert_eq!(basic.graph().instances().len(), 3);
@@ -1118,42 +1023,10 @@ fn generic_scalar_branches_follow_each_concrete_substitution() {
         ),
     ));
 
-    let cancellation = CancellationToken::new();
-
-    let target = compilation
-        .selected_target()
-        .target()
-        .codegen_target()
-        .expect("fixture target must support code generation");
-
-    let semantic = compilation
-        .product_semantics()
-        .expect("fixture product semantics must resolve");
-
-    let roots = compilation
-        .product_root_instances(semantic.value(), None, &target, &cancellation)
-        .expect("fixture product roots must resolve");
-
-    let none = compilation
-        .codegen_reachability(
-            roots.clone(),
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            &cancellation,
-        )
+    let none = product_codegen_reachability(&compilation, CodegenOptions::default())
         .expect("fixture product must resolve code-generation reachability");
 
-    let basic = compilation
-        .codegen_reachability(
-            roots,
-            None,
-            &target,
-            crate::BuildConfiguration::Development.codegen_options(),
-            false,
-            &cancellation,
-        )
+    let basic = product_codegen_reachability(&compilation, crate::BuildConfiguration::Development.codegen_options())
         .expect("fixture product must resolve code-generation reachability");
 
     assert_eq!(none.graph().instances().len(), 4);
@@ -1167,7 +1040,7 @@ fn generic_scalar_branches_follow_each_concrete_substitution() {
             .all(|instance| instance.mir().is_valid())
     );
 
-    realize_codegen_mappings(&compilation, &target, &none, &cancellation);
+    realize_codegen_mappings(&compilation, &none);
 
     assert_boolean_specialization_dependencies(&compilation, &basic);
 }
@@ -1204,42 +1077,10 @@ fn imported_generic_constant_prunes_its_transitive_native_dependency() {
 
     assert!(compilation.check_diagnostics().is_empty());
 
-    let cancellation = CancellationToken::new();
-
-    let target = compilation
-        .selected_target()
-        .target()
-        .codegen_target()
-        .expect("fixture target must support code generation");
-
-    let semantic = compilation
-        .product_semantics()
-        .expect("fixture product semantics must resolve");
-
-    let roots = compilation
-        .product_root_instances(semantic.value(), None, &target, &cancellation)
-        .expect("fixture product roots must resolve");
-
-    let none = compilation
-        .codegen_reachability(
-            roots.clone(),
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            &cancellation,
-        )
+    let none = product_codegen_reachability(&compilation, CodegenOptions::default())
         .expect("fixture product must resolve code-generation reachability");
 
-    let basic = compilation
-        .codegen_reachability(
-            roots,
-            None,
-            &target,
-            crate::BuildConfiguration::Development.codegen_options(),
-            false,
-            &cancellation,
-        )
+    let basic = product_codegen_reachability(&compilation, crate::BuildConfiguration::Development.codegen_options())
         .expect("fixture product must resolve code-generation reachability");
 
     assert_eq!(none.graph().instances().len(), 4);
@@ -1253,7 +1094,7 @@ fn imported_generic_constant_prunes_its_transitive_native_dependency() {
             .all(|instance| instance.mir().is_valid())
     );
 
-    realize_codegen_mappings(&compilation, &target, &none, &cancellation);
+    realize_codegen_mappings(&compilation, &none);
 
     assert_boolean_specialization_dependencies(&compilation, &basic);
 }
@@ -1290,42 +1131,10 @@ fn imported_numeric_generic_constant_prunes_only_its_false_branch() {
 
     assert!(compilation.check_diagnostics().is_empty());
 
-    let cancellation = CancellationToken::new();
-
-    let target = compilation
-        .selected_target()
-        .target()
-        .codegen_target()
-        .expect("fixture target must support code generation");
-
-    let semantic = compilation
-        .product_semantics()
-        .expect("fixture product semantics must resolve");
-
-    let roots = compilation
-        .product_root_instances(semantic.value(), None, &target, &cancellation)
-        .expect("fixture product roots must resolve");
-
-    let none = compilation
-        .codegen_reachability(
-            roots.clone(),
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            &cancellation,
-        )
+    let none = product_codegen_reachability(&compilation, CodegenOptions::default())
         .expect("fixture product must resolve code-generation reachability");
 
-    let basic = compilation
-        .codegen_reachability(
-            roots,
-            None,
-            &target,
-            crate::BuildConfiguration::Development.codegen_options(),
-            false,
-            &cancellation,
-        )
+    let basic = product_codegen_reachability(&compilation, crate::BuildConfiguration::Development.codegen_options())
         .expect("fixture product must resolve code-generation reachability");
 
     assert_eq!(none.graph().instances().len(), 4);

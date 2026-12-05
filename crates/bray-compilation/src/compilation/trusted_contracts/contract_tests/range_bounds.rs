@@ -32,21 +32,11 @@ fn ordinary_observers_supply_extents_to_trusted_memory_operations() {
             "#,
         );
 
-        let compilation = compilation(&source);
-        let diagnostics = compilation.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -86,14 +76,7 @@ fn conditional_memory_obligations_accept_smaller_proven_ranges() {
         "#
         );
 
-        let compilation = compilation(&source);
-        let diagnostics = compilation.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:?}"
-        );
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 
     let compilation = compilation(
@@ -139,14 +122,7 @@ fn closed_memory_ranges_can_supply_smaller_checked_ranges() {
         "#
         );
 
-        let compilation = compilation(&source);
-        let diagnostics = compilation.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:?}"
-        );
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 
@@ -170,14 +146,7 @@ fn checked_nonempty_ranges_supply_one_element_obligations() {
         "#
         );
 
-        let compilation = compilation(&source);
-        let diagnostics = compilation.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:?}"
-        );
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 

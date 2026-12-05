@@ -113,21 +113,11 @@ fn sibling_mutation_preserves_a_returned_component_witness() {
             "#
         );
 
-        let compilation = compilation(&source);
-        let diagnostics = compilation.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -220,14 +210,13 @@ fn extracted_fields_survive_sibling_extraction_and_parent_replacement() {
         let application = crate::test_support::production_standard_library_compilation(
             crate::SelectedTarget::baseline(), &source);
 
-        let checked = application.lowered_unit(source_function_body_key(&application, "caller"))
-            .expect("extracted field caller reaches lowering");
+        let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-        assert_eq!(!checked.diagnostics().has_errors(), valid, "{continuation}: {:#?}", checked.diagnostics());
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(checked.diagnostics(), DiagnosticKind::CheckingTrustedObligationNotProven);
-        }
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            checked.diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &continuation,
+        );
     }
 }
 
@@ -267,21 +256,11 @@ fn replacement_guarantees_follow_the_remaining_partition() {
         "#
         );
 
-        let compilation = compilation(&source);
-        let diagnostics = compilation.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -327,17 +306,11 @@ fn input_postconditions_retain_the_complete_owner_after_replacement() {
                 }}
             "#);
 
-            let application = compilation(&source);
-            let diagnostics = application.check_diagnostics();
-
-            assert_eq!(!diagnostics.has_errors(), valid, "{source}: {diagnostics:#?}");
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
-                );
-            }
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
+                &source,
+            );
         }
     }
 }
@@ -384,21 +357,11 @@ fn field_mutation_preserves_only_independent_carrier_observations() {
         "#
             );
 
-            let application = compilation(&source);
-            let diagnostics = application.check_diagnostics();
-
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
         }
     }
 }
@@ -485,20 +448,10 @@ fn input_referent_mutations_preserve_only_proven_disjoint_component_witnesses() 
         "#
         );
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }

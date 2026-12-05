@@ -68,12 +68,7 @@ fn bootstrap_host_access_requires_owner_bound_acquisition_evidence() {
         let compilation = compilation(&source);
         let diagnostics = compilation.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{body}: {:#?}",
-            diagnostics,
-        );
+        bray_testing::assert_error_free(diagnostics, valid, &body);
 
         if !valid {
             let site = if body.contains("observe(&fake)") { "observe(&fake)" } else { "observe(&guard)" };
@@ -313,14 +308,7 @@ fn moving_raw_contents_preserves_allocation_ownership_until_deallocation() {
             "#,
         );
 
-        let compilation = compilation(&source);
-
-        assert_eq!(
-            !compilation.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            compilation.check_diagnostics()
-        );
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 

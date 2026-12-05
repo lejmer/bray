@@ -116,18 +116,11 @@ fn returned_address_components_retain_their_distinct_storage_owners() {
 
         let diagnostics = application.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{observed}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            diagnostics,
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &observed,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -288,18 +281,11 @@ fn address_bounds_survive_owned_inputs_forwarders_and_runtime_defaults() {
 
             let diagnostics = application.check_diagnostics();
 
-            assert_eq!(
-                !diagnostics.has_errors(),
-                live,
-                "{helper}\n{body}\n{diagnostics:#?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!live).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+                format_args!("{helper}\n{body}"),
             );
-
-            if !live {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
         }
     }
 }
@@ -352,14 +338,11 @@ fn awaited_address_guarantees_keep_their_original_storage_bounds() {
 
         let diagnostics = application.check_diagnostics();
 
-        assert_eq!(!diagnostics.has_errors(), valid, "{body}: {diagnostics:#?}");
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            diagnostics,
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &body,
+        );
     }
 }
 
@@ -410,14 +393,11 @@ fn indirect_owned_inputs_keep_address_bounds_through_callable_values() {
 
         let diagnostics = application.check_diagnostics();
 
-        assert_eq!(!diagnostics.has_errors(), valid, "{body}: {diagnostics:#?}");
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            diagnostics,
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &body,
+        );
     }
 }
 
@@ -466,18 +446,11 @@ fn forwarding_keeps_sibling_address_lifetimes_distinct() {
 
             let diagnostics = application.check_diagnostics();
 
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{forwarding}\n{field}: {diagnostics:#?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+                format_args!("{forwarding}\n{field}"),
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
         }
     }
 }
@@ -648,18 +621,11 @@ trusted func derive_borrowed(pos values: &mut Addresses, pos sources: &Addresses
 
             let diagnostics = application.check_diagnostics();
 
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{call}: {field}: {diagnostics:#?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+                format_args!("{call}: {field}"),
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
         }
     }
 }

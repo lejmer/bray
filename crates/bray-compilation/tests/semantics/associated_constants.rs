@@ -1,5 +1,7 @@
-use crate::test_support::{compilation, source_constant_value, source_function_body_key};
+use bray_compilation::Compilation;
 use bray_symbols::ConstantValueKind;
+
+use crate::test_support::{compilation, source_constant_value};
 
 #[test]
 fn associated_constants_preserve_direct_and_inherent_generic_arguments() {
@@ -33,30 +35,14 @@ fn associated_constants_preserve_direct_and_inherent_generic_arguments() {
         "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
-
-    for (name, expected) in [
+    assert_integer_constants(&compilation, &[
         ("FIRST", 3),
         ("SECOND", 5),
         ("EXTRA_RESULT", 6),
         ("ELEMENT", 7),
-    ] {
-        let value = source_constant_value(&compilation, name);
+    ]);
 
-        let ConstantValueKind::Integer(value) = value.kind() else {
-            panic!("fixture constant is an integer");
-        };
-
-        assert_eq!(value.to_u64(), Some(expected), "{name}");
-    }
-
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "main"))
-        .expect("associated constant value references must lower");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
     assert!(
         lowered.diagnostics().is_empty(),
@@ -86,21 +72,7 @@ fn associated_constants_substitute_the_enclosing_constant_call() {
         "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
-
-    for (name, expected) in [("FIRST", 3), ("SECOND", 5)] {
-        let value = source_constant_value(&compilation, name);
-
-        let ConstantValueKind::Integer(value) = value.kind() else {
-            panic!("fixture constant is an integer");
-        };
-
-        assert_eq!(value.to_u64(), Some(expected), "{name}");
-    }
+    assert_integer_constants(&compilation, &[("FIRST", 3), ("SECOND", 5)]);
 }
 
 #[test]
@@ -142,25 +114,9 @@ fn associated_constants_select_trait_overrides_and_defaults() {
         "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert_integer_constants(&compilation, &[("FIRST", 2), ("SECOND", 5)]);
 
-    for (name, expected) in [("FIRST", 2), ("SECOND", 5)] {
-        let value = source_constant_value(&compilation, name);
-
-        let ConstantValueKind::Integer(value) = value.kind() else {
-            panic!("fixture constant is an integer");
-        };
-
-        assert_eq!(value.to_u64(), Some(expected), "{name}");
-    }
-
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "main"))
-        .expect("trait constant value references must lower");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
     assert!(
         lowered.diagnostics().is_empty(),
@@ -207,21 +163,7 @@ fn associated_constants_defer_generic_trait_selection() {
     "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
-
-    for (name, expected) in [("FIRST", 2), ("SECOND", 5)] {
-        let value = source_constant_value(&compilation, name);
-
-        let ConstantValueKind::Integer(value) = value.kind() else {
-            panic!("fixture constant is an integer");
-        };
-
-        assert_eq!(value.to_u64(), Some(expected), "{name}");
-    }
+    assert_integer_constants(&compilation, &[("FIRST", 2), ("SECOND", 5)]);
 }
 
 #[test]
@@ -283,9 +225,7 @@ fn associated_constants_report_rejected_and_recovered_references() {
 
         let compilation = compilation(&source);
 
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, "rejected"))
-            .expect("invalid associated references recover with diagnostics");
+        let lowered = crate::test_support::source_function_lowering(&compilation, "rejected");
 
         assert!(
             lowered.diagnostics().has_errors(),
@@ -387,20 +327,7 @@ fn associated_constants_preserve_borrowed_trait_subjects() {
     "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
-
-    for (name, expected) in [("FIRST", 2), ("SECOND", 5)] {
-        let value = source_constant_value(&compilation, name);
-
-        assert!(
-            matches!(value.kind(), ConstantValueKind::Integer(value) if value.to_u64() == Some(expected)),
-            "{name}"
-        );
-    }
+    assert_integer_constants(&compilation, &[("FIRST", 2), ("SECOND", 5)]);
 }
 
 #[test]
@@ -432,20 +359,7 @@ fn associated_constants_preserve_generic_trait_arguments() {
     "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
-
-    for (name, expected) in [("FIRST", 3), ("SECOND", 5)] {
-        let value = source_constant_value(&compilation, name);
-
-        assert!(
-            matches!(value.kind(), ConstantValueKind::Integer(value) if value.to_u64() == Some(expected)),
-            "{name}"
-        );
-    }
+    assert_integer_constants(&compilation, &[("FIRST", 3), ("SECOND", 5)]);
 }
 
 #[test]
@@ -539,27 +453,14 @@ fn associated_constants_follow_type_valued_qualifiers() {
     "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
-
-    for (name, expected) in [
+    assert_integer_constants(&compilation, &[
         ("FIRST", 3),
         ("SECOND", 5),
         ("BORROWED", 6),
         ("PROJECTED", 3),
         ("GENERIC", 5),
         ("CALLED", 5),
-    ] {
-        let value = source_constant_value(&compilation, name);
-
-        assert!(
-            matches!(value.kind(), ConstantValueKind::Integer(value) if value.to_u64() == Some(expected)),
-            "{name}"
-        );
-    }
+    ]);
 
     let projected = source_constant_value(&compilation, "DEFERRED_PROJECTED");
 
@@ -567,9 +468,7 @@ fn associated_constants_follow_type_valued_qualifiers() {
         matches!(projected.kind(), ConstantValueKind::Integer(value) if value.to_u64() == Some(3))
     );
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "main"))
-        .expect("type-qualified references lower");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
     assert!(
         lowered.diagnostics().is_empty(),
@@ -614,9 +513,7 @@ fn type_valued_qualifiers_reject_runtime_uses() {
 
         let compilation = compilation(&source);
 
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, "rejected"))
-            .expect("invalid type qualifiers recover");
+        let lowered = crate::test_support::source_function_lowering(&compilation, "rejected");
 
         assert!(
             lowered
@@ -724,19 +621,25 @@ fn constant_invocations_preserve_generic_proofs_and_default_dispatch() {
         "#,
     );
 
+    assert_integer_constants(&compilation, &[
+        ("LITERAL", 7),
+        ("NESTED", 7),
+        ("DEFAULT", 7),
+        ("DISPATCHED", 20),
+    ]);
+}
+
+/// Asserts that the program checks cleanly and that each named constant has its integer value.
+#[track_caller]
+fn assert_integer_constants(compilation: &Compilation, expected: &[(&str, u64)]) {
     assert!(
         compilation.check_diagnostics().is_empty(),
         "{:#?}",
         compilation.check_diagnostics()
     );
 
-    for (name, expected) in [
-        ("LITERAL", 7),
-        ("NESTED", 7),
-        ("DEFAULT", 7),
-        ("DISPATCHED", 20),
-    ] {
-        let value = source_constant_value(&compilation, name);
+    for &(name, expected) in expected {
+        let value = source_constant_value(compilation, name);
 
         assert!(
             matches!(value.kind(), ConstantValueKind::Integer(value) if value.to_u64() == Some(expected)),

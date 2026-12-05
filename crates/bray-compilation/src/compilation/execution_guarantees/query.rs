@@ -444,6 +444,24 @@ mod tests {
         executes(magic) {}
     "#;
 
+    /// Asserts that a source checks without errors exactly when `valid`, and otherwise reports an unproven guarantee.
+    #[track_caller]
+    fn assert_execution_guarantee_outcome(source: &str, valid: bool) {
+        let application = compilation(source);
+        let diagnostics = application.check_diagnostics();
+
+        bray_testing::assert_error_free(diagnostics, valid, source);
+
+        if !valid {
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                "{diagnostics:#?}"
+            );
+        }
+    }
+
     #[test]
     fn fallible_array_cleanup_work_grows_linearly_with_length() {
         // Each element's cleanup can fail, and every failure resumes the later elements. The resumed runs must
@@ -1124,12 +1142,7 @@ mod tests {
 
             let compilation = crate::test_support::compilation_with_options(&source, options);
 
-            assert_eq!(
-                !compilation.check_diagnostics().has_errors(),
-                valid,
-                "{:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation.check_diagnostics(), valid, "");
 
             if !valid {
                 continue;
@@ -1307,12 +1320,7 @@ mod tests {
                 .execution_properties(source_function_body_key(&application, "root"))
                 .expect("fixture callable must resolve its execution properties");
 
-            assert_eq!(
-                !evidence.diagnostics().has_errors(),
-                valid,
-                "{source}: {:?}",
-                evidence.diagnostics()
-            );
+            bray_testing::assert_error_free(evidence.diagnostics(), valid, &source);
         }
     }
 
@@ -1350,12 +1358,7 @@ mod tests {
                 .execution_properties(source_function_body_key(&application, "root"))
                 .expect("fixture callable must resolve its execution properties");
 
-            assert_eq!(
-                !evidence.diagnostics().has_errors(),
-                valid,
-                "{source}: {:?}",
-                evidence.diagnostics()
-            );
+            bray_testing::assert_error_free(evidence.diagnostics(), valid, &source);
         }
     }
 
@@ -1395,15 +1398,7 @@ mod tests {
                     }}
                 "#);
 
-                let application = compilation(&source);
-                let diagnostics = application.check_diagnostics();
-
-                assert_eq!(!diagnostics.has_errors(), valid, "{source}: {diagnostics:#?}");
-
-                if !valid {
-                    assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
-                        == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven), "{diagnostics:#?}");
-                }
+                assert_execution_guarantee_outcome(&source, valid);
             }
         }
     }
@@ -1441,15 +1436,7 @@ mod tests {
                     }}
                 "#);
 
-                let application = compilation(&source);
-                let diagnostics = application.check_diagnostics();
-
-                assert_eq!(!diagnostics.has_errors(), valid, "{source}: {diagnostics:#?}");
-
-                if !valid {
-                    assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
-                        == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven), "{diagnostics:#?}");
-                }
+                assert_execution_guarantee_outcome(&source, valid);
             }
         }
     }
@@ -1503,15 +1490,7 @@ mod tests {
                 }}
             "#);
 
-            let application = compilation(&source);
-            let diagnostics = application.check_diagnostics();
-
-            assert_eq!(!diagnostics.has_errors(), valid, "{source}: {diagnostics:#?}");
-
-            if !valid {
-                assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
-                    == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven), "{diagnostics:#?}");
-            }
+            assert_execution_guarantee_outcome(&source, valid);
         }
     }
 
@@ -1712,15 +1691,7 @@ mod tests {
                     }}
                 "#);
 
-                let application = compilation(&source);
-                let diagnostics = application.check_diagnostics();
-
-                assert_eq!(!diagnostics.has_errors(), valid, "{source}: {diagnostics:#?}");
-
-                if !valid {
-                    assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
-                        == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven), "{diagnostics:#?}");
-                }
+                assert_execution_guarantee_outcome(&source, valid);
             }
         }
     }
@@ -1824,12 +1795,11 @@ mod tests {
                 let application = compilation(variant);
                 let diagnostics = application.check_diagnostics();
 
-                assert_eq!(!diagnostics.has_errors(), valid, "async={asynchronous}, {variant}: {diagnostics:#?}");
+                bray_testing::assert_error_free(diagnostics, valid, format_args!("async={asynchronous}, {variant}"));
 
                 if valid {
                     for name in ["reference", "open_owner", "close_binding", "release_binding"] {
-                        let lowered = application.lowered_unit(crate::test_support::source_function_body_key(&application, name))
-                            .expect("guarded carrier fixture body lowers");
+                        let lowered = crate::test_support::source_function_lowering(&application, name);
 
                         assert!(!lowered.diagnostics().has_errors(), "async={asynchronous}, {name}: {:?}", lowered.diagnostics());
                     }
@@ -1859,12 +1829,11 @@ mod tests {
                 let application = compilation(variant);
                 let diagnostics = application.check_diagnostics();
 
-                assert_eq!(!diagnostics.has_errors(), valid, "async={asynchronous}, {variant}: {diagnostics:#?}");
+                bray_testing::assert_error_free(diagnostics, valid, format_args!("async={asynchronous}, {variant}"));
 
                 if valid {
                     for name in ["dispose", "produced"] {
-                        let lowered = application.lowered_unit(crate::test_support::source_function_body_key(&application, name))
-                            .expect("partial aggregate consumption lowers");
+                        let lowered = crate::test_support::source_function_lowering(&application, name);
 
                         assert!(!lowered.diagnostics().has_errors(), "async={asynchronous}, {name}: {:?}", lowered.diagnostics());
                     }
@@ -1892,8 +1861,7 @@ mod tests {
 
             assert!(!diagnostics.has_errors(), "async={asynchronous}: {diagnostics:#?}");
 
-            let lowered = application.lowered_unit(crate::test_support::source_function_body_key(&application, "caller"))
-                .expect("returned fresh allocation lowers");
+            let lowered = crate::test_support::source_function_lowering(&application, "caller");
 
             assert!(!lowered.diagnostics().has_errors(), "async={asynchronous}: {:?}", lowered.diagnostics());
         }
@@ -2065,7 +2033,7 @@ extern trusted func existing() -> DataPointer<u8>
                 let application = compilation(&source);
                 let diagnostics = application.check_diagnostics();
 
-                assert_eq!(!diagnostics.has_errors(), valid, "{source}: {diagnostics:#?}");
+                bray_testing::assert_error_free(diagnostics, valid, &source);
 
                 if !valid {
                     assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
@@ -2112,7 +2080,7 @@ extern trusted func existing() -> DataPointer<u8>
                 let application = compilation(&source);
                 let diagnostics = application.check_diagnostics();
 
-                assert_eq!(!diagnostics.has_errors(), valid, "{source}: {diagnostics:#?}");
+                bray_testing::assert_error_free(diagnostics, valid, &source);
 
                 if !valid {
                     assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
@@ -2195,14 +2163,7 @@ extern trusted func existing() -> DataPointer<u8>
             "#
             .replace("PROMISE", promise);
 
-            let compilation = compilation(&source);
-
-            assert_eq!(
-                !compilation.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
     #[test]

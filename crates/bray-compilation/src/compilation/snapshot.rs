@@ -776,9 +776,7 @@ mod tests {
 
         let previous = compilation([source(10, 0, source_text)]);
 
-        let symbols = previous
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"));
+        let symbols = crate::test_support::symbol_graph(&previous);
 
         let Some(structure) = symbols
             .structures()

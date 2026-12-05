@@ -66,18 +66,11 @@ fn publishing_a_static_address_only_exposes_that_static() {
                 let diagnostics = application.check_diagnostics();
                 let valid = address != "&TOKEN" || observed != "TOKEN";
 
-                assert_eq!(
-                    !diagnostics.has_errors(),
-                    valid,
-                    "{source}: {diagnostics:#?}"
+                bray_testing::assert_goal_state_diagnostic_outcome(
+                    diagnostics,
+                    (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+                    &source,
                 );
-
-                if !valid {
-                    bray_testing::assert_goal_state_diagnostic_kind(
-                        diagnostics,
-                        DiagnosticKind::CheckingTrustedObligationNotProven,
-                    );
-                }
             }
         }
     }
@@ -127,21 +120,11 @@ fn publishing_global_addresses_keeps_unpublished_input_ownership() {
                 "#,
             );
 
-            let application = compilation(&source);
-            let diagnostics = application.check_diagnostics();
-
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:#?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
         }
     }
 }
@@ -174,18 +157,11 @@ fn storing_address_bits_does_not_bind_destination_initialization_to_the_pointee(
 
         let diagnostics = application.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{after}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            diagnostics,
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &after,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -228,21 +204,11 @@ fn address_retirement_preserves_only_independent_returned_guarantees() {
             "#
         );
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -297,14 +263,11 @@ fn address_guarantees_follow_derived_values_without_revoking_independent_markers
 
         let diagnostics = application.check_diagnostics();
 
-        assert_eq!(!diagnostics.has_errors(), valid, "{body}: {diagnostics:#?}");
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            diagnostics,
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &body,
+        );
     }
 }
 
@@ -407,18 +370,11 @@ fn input_postconditions_expire_only_their_address_access() {
 
             let diagnostics = application.check_diagnostics();
 
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{setter}\n{body}\n{diagnostics:#?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+                format_args!("{setter}\n{body}"),
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
         }
     }
 }

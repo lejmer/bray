@@ -401,9 +401,7 @@ fn cleanup_registration_requires_the_prepared_owner_and_exact_slot_lease() {
 
         let compilation = production_host_compilation(&caller);
 
-        let checked = compilation
-            .lowered_unit(source_function_body_key(&compilation, "production_probe"))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&compilation, "production_probe");
 
         assert_eq!(
             !checked.diagnostics().has_errors(),

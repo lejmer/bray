@@ -70,9 +70,7 @@ fn unproved_requirements_execute_before_declared_calls() {
             compilation.check_diagnostics()
         );
 
-        let result = compilation
-            .lowered_unit(source_function_body_key(&compilation, "caller"))
-            .expect("fixture callable must lower successfully");
+        let result = crate::test_support::source_function_lowering(&compilation, "caller");
 
         assert!(
             !result.diagnostics().has_errors(),
@@ -104,13 +102,7 @@ fn established_requirements_do_not_emit_runtime_predicates() {
     "#,
     );
 
-    let result = compilation
-        .lowered_unit(source_function_body_key(&compilation, "caller"))
-        .expect("fixture callable must lower successfully");
-
-    let mir = lowered_mir(&result);
-
-    assert!(!mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Predicate(_)))));
+    assert!(!caller_emits_runtime_predicates(&compilation));
 }
 
 #[test]
@@ -130,13 +122,7 @@ fn execution_requirements_remain_compile_time_obligations() {
     "#,
     );
 
-    let result = compilation
-        .lowered_unit(source_function_body_key(&compilation, "caller"))
-        .expect("fixture callable must lower successfully");
-
-    let mir = lowered_mir(&result);
-
-    assert!(!mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Predicate(_)))));
+    assert!(!caller_emits_runtime_predicates(&compilation));
 }
 
 #[test]
@@ -171,13 +157,7 @@ fn opaque_predicate_aliases_remain_compile_time_obligations() {
         compilation.check_diagnostics()
     );
 
-    let result = compilation
-        .lowered_unit(source_function_body_key(&compilation, "caller"))
-        .expect("fixture callable must lower successfully");
-
-    let mir = lowered_mir(&result);
-
-    assert!(!mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Predicate(_)))));
+    assert!(!caller_emits_runtime_predicates(&compilation));
 }
 
 #[test]
@@ -196,9 +176,7 @@ fn represented_indirect_requirements_execute_before_invocation() {
     "#,
     );
 
-    let result = compilation
-        .lowered_unit(source_function_body_key(&compilation, "caller"))
-        .expect("fixture callable must lower successfully");
+    let result = crate::test_support::source_function_lowering(&compilation, "caller");
 
     assert!(
         !result.diagnostics().has_errors(),
@@ -210,6 +188,14 @@ fn represented_indirect_requirements_execute_before_invocation() {
 
     assert_runtime_requirements_guard_invocation(mir, 1..=1, |target|
         matches!(target, MirCallTarget::Indirect { .. }));
+}
+
+/// Returns whether the lowered `caller` function calls any runtime predicate.
+fn caller_emits_runtime_predicates(compilation: &crate::Compilation) -> bool {
+    let result = crate::test_support::source_function_lowering(compilation, "caller");
+
+    lowered_mir(&result).operations().iter().any(|operation| matches!(operation.kind(),
+        MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Predicate(_))))
 }
 
 fn assert_runtime_requirements_guard_invocation(
@@ -369,13 +355,7 @@ fn constructors_and_receivers_check_requirements() {
             compilation.check_diagnostics()
         );
 
-        let result = compilation
-            .lowered_unit(source_function_body_key(&compilation, "caller"))
-            .expect("fixture callable must lower successfully");
-
-        let mir = lowered_mir(&result);
-
-        assert!(mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Predicate(_)))));
+        assert!(caller_emits_runtime_predicates(&compilation));
     }
 }
 
@@ -629,9 +609,7 @@ fn caught_scope_exit_requirements_preserve_lifecycle_control_flow() {
         compilation.check_diagnostics()
     );
 
-    let result = compilation
-        .lowered_unit(source_function_body_key(&compilation, "caller"))
-        .expect("fixture callable must lower successfully");
+    let result = crate::test_support::source_function_lowering(&compilation, "caller");
 
     let mir = lowered_mir(&result);
 

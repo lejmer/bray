@@ -205,25 +205,15 @@ fn acquisition_authority_belongs_to_the_complete_produced_carrier() {
         "#
         );
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{name}: {source}: {diagnostics:#?}"
-        );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                if name == "fabricated" {
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(if name == "fabricated" {
                     DiagnosticKind::CheckingTrustedObligationNotProven
                 } else {
                     DiagnosticKind::CheckingTrustedWitnessTransferNotProven
-                },
-            );
-        }
+                }),
+            format_args!("{name}: {source}"),
+        );
     }
 }
 
@@ -293,21 +283,11 @@ fn independent_tuple_carriers_remain_whole_after_destructuring() {
         "#
         );
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
-            );
-        }
     }
 }
 
@@ -357,21 +337,11 @@ fn input_authority_uses_the_same_complete_carrier_as_the_producer() {
             "#
             );
 
-            let application = compilation(&source);
-            let diagnostics = application.check_diagnostics();
-
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:#?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
-                );
-            }
         }
     }
 }
@@ -429,13 +399,6 @@ fn forwarded_nested_carrier_keeps_its_original_authority_boundary() {
         "#
         );
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
-        );
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }

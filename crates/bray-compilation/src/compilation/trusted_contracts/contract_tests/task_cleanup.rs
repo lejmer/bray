@@ -46,11 +46,7 @@ fn task_cleanup_revokes_preceding_guarantees() {
         let compilation = compilation(&source);
         let diagnostics = compilation.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
-        );
+        bray_testing::assert_error_free(diagnostics, valid, &source);
 
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
@@ -172,9 +168,7 @@ fn loop_cleanup_keeps_independent_complete_carriers() {
         "#
         ));
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "caller"))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&application, "caller");
 
         assert!(
             !checked.diagnostics().has_errors(),

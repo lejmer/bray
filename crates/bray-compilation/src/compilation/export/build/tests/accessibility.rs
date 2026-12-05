@@ -401,7 +401,7 @@ fn acknowledgement_does_not_cover_sibling_declarations_or_consumers() {
         let consumer = execution_consumer(&provider, &source);
         let diagnostics = consumer.check_diagnostics();
 
-        assert_eq!(diagnostics.is_empty(), valid, "{source}\n{diagnostics:?}");
+        bray_testing::assert_diagnostic_free(diagnostics, valid, &source);
     }
 
     let consumer = execution_consumer(
@@ -709,7 +709,7 @@ fn internal_reexports_preserve_identity_without_transferring_acknowledgement() {
         let consumer = execution_consumer(&provider, &source);
         let diagnostics = consumer.check_diagnostics();
 
-        assert_eq!(diagnostics.is_empty(), valid, "{source}\n{diagnostics:?}");
+        bray_testing::assert_diagnostic_free(diagnostics, valid, &source);
     }
 }
 
@@ -799,7 +799,7 @@ fn aggregate_field_writes_require_the_same_access_as_field_reads() {
         let consumer = execution_consumer(&provider, &source);
         let diagnostics = consumer.check_diagnostics();
 
-        assert_eq!(diagnostics.is_empty(), valid, "{source}\n{diagnostics:?}");
+        bray_testing::assert_diagnostic_free(diagnostics, valid, &source);
     }
 }
 
@@ -977,7 +977,7 @@ fn dependency_reexports_keep_the_defining_visibility_and_identity() {
 
         let diagnostics = consumer.check_diagnostics();
 
-        assert_eq!(diagnostics.is_empty(), valid, "{source}\n{diagnostics:?}");
+        bray_testing::assert_diagnostic_free(diagnostics, valid, &source);
 
         if !valid {
             let caller = crate::test_support::source_function_body_key(&consumer, "check");
@@ -1097,7 +1097,7 @@ fn destructuring_requires_the_same_field_acknowledgement_as_selection() {
         let consumer = execution_consumer(&provider, &source);
         let diagnostics = consumer.check_diagnostics();
 
-        assert_eq!(diagnostics.is_empty(), valid, "{source}\n{diagnostics:?}");
+        bray_testing::assert_diagnostic_free(diagnostics, valid, &source);
 
         if !valid {
             assert!(
@@ -1174,12 +1174,8 @@ fn trait_type_projections_reuse_the_admitted_trait_visibility() {
             let consumer = execution_consumer(&provider, &source);
             let diagnostics = consumer.check_diagnostics();
 
-            assert_eq!(
-                diagnostics.is_empty(),
-                valid,
-                "module={module_visibility:?}, trait={trait_visibility:?}, \
-                 acknowledgement={acknowledgement:?}\n{diagnostics:?}"
-            );
+            bray_testing::assert_diagnostic_free(diagnostics, valid, format_args!("module={module_visibility:?}, trait={trait_visibility:?}, \
+                 acknowledgement={acknowledgement:?}"));
         }
     }
 }

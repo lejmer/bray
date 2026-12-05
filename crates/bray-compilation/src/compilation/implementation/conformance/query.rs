@@ -1527,11 +1527,7 @@ mod tests {
 
                 assert_eq!(result.value().is_valid(), valid, "{source}");
 
-                let kinds = result
-                    .diagnostics()
-                    .iter()
-                    .map(|diagnostic| diagnostic.kind())
-                    .collect::<Vec<_>>();
+                let kinds = crate::test_support::diagnostic_kinds(result.diagnostics());
 
                 assert_eq!(
                     kinds,
@@ -1651,11 +1647,7 @@ mod tests {
             .trait_implementation_conformance(source_implementation(&compilation))
             .unwrap_or_else(|error| panic!("conformance must publish: {error:?}"));
 
-        let kinds = result
-            .diagnostics()
-            .iter()
-            .map(|diagnostic| diagnostic.kind())
-            .collect::<Vec<_>>();
+        let kinds = crate::test_support::diagnostic_kinds(result.diagnostics());
 
         assert_eq!(
             kinds,
@@ -1728,11 +1720,7 @@ mod tests {
         );
 
         assert_eq!(
-            result
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
+            crate::test_support::diagnostic_kinds(result.diagnostics()),
             [DiagnosticKind::CheckingExtraTraitFulfillment]
         );
     }
@@ -1805,17 +1793,7 @@ mod tests {
             "}\n",
         ));
 
-        let result = compilation
-            .trait_implementation_conformance(source_implementation(&compilation))
-            .unwrap_or_else(|error| panic!("conformance must publish: {error:?}"));
-
-        assert!(
-            result.diagnostics().is_empty(),
-            "{:?}",
-            result.diagnostics()
-        );
-
-        assert!(result.value().is_valid());
+        assert_valid_conformance(&compilation);
     }
 
     #[test]
@@ -1846,11 +1824,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("conformance must publish: {error:?}"));
 
         assert_eq!(
-            result
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
+            crate::test_support::diagnostic_kinds(result.diagnostics()),
             [DiagnosticKind::CheckingIncompatibleTraitFulfillment]
         );
 
@@ -1911,17 +1885,7 @@ mod tests {
             "}\n",
         ));
 
-        let result = compilation
-            .trait_implementation_conformance(source_implementation(&compilation))
-            .unwrap_or_else(|error| panic!("conformance must publish: {error:?}"));
-
-        assert!(
-            result.diagnostics().is_empty(),
-            "{:?}",
-            result.diagnostics()
-        );
-
-        assert!(result.value().is_valid());
+        assert_valid_conformance(&compilation);
     }
 
     #[test]
@@ -1953,17 +1917,7 @@ mod tests {
             "}\n",
         ));
 
-        let result = compilation
-            .trait_implementation_conformance(source_implementation(&compilation))
-            .unwrap_or_else(|error| panic!("conformance must publish: {error:?}"));
-
-        assert!(
-            result.diagnostics().is_empty(),
-            "{:?}",
-            result.diagnostics()
-        );
-
-        assert!(result.value().is_valid());
+        assert_valid_conformance(&compilation);
 
         assert!(
             compilation.check_diagnostics().is_empty(),
@@ -2005,11 +1959,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("conformance must publish: {error:?}"));
 
         assert_eq!(
-            result
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
+            crate::test_support::diagnostic_kinds(result.diagnostics()),
             [DiagnosticKind::CheckingDuplicateTraitFulfillment]
         );
 
@@ -2079,6 +2029,22 @@ mod tests {
             entry.resolution(),
             TraitRequirementResolution::SubjectLifecycle(_)
         )));
+    }
+
+    /// Asserts that the only source implementation conforms without diagnostics.
+    #[track_caller]
+    fn assert_valid_conformance(compilation: &crate::Compilation) {
+        let result = compilation
+            .trait_implementation_conformance(source_implementation(compilation))
+            .unwrap_or_else(|error| panic!("conformance must publish: {error:?}"));
+
+        assert!(
+            result.diagnostics().is_empty(),
+            "{:?}",
+            result.diagnostics()
+        );
+
+        assert!(result.value().is_valid());
     }
 
     fn source_implementation(compilation: &crate::Compilation) -> ImplementationSymbolId {

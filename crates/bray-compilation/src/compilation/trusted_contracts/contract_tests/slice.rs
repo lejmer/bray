@@ -28,21 +28,11 @@ fn slice_descriptor_preservation_does_not_preserve_element_authority() {
         "#
         );
 
-        let application = compilation(&source);
-
-        assert_eq!(
-            !application.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            application.check_diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                application.check_diagnostics(),
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -133,14 +123,11 @@ fn projected_slices_keep_their_descriptor_in_downstream_contracts() {
             }}
         "#);
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(!diagnostics.has_errors(), valid, "{source}: {diagnostics:#?}");
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingTrustedObligationNotProven);
-        }
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
+        );
     }
 }
 

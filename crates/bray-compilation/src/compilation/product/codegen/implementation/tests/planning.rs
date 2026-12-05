@@ -1,7 +1,5 @@
 use super::support::artifacts::generated_artifacts;
-use super::support::compilation::{
-    codegen_compilation, source_request_with_runtime, test_product_identity,
-};
+use super::support::compilation::{codegen_compilation, development_native_plan, source_request_with_runtime, test_product_identity};
 use super::support::dependencies::{GenericDependencyFixture, generic_dependency_from_fixture};
 use super::support::linker::{test_linked_product, test_linker};
 use super::support::runtime::{runtime_artifact, runtime_native_plan};
@@ -235,24 +233,10 @@ fn native_preparation_is_deterministic_across_worker_budgets() {
             ),
         ));
 
-    let serial = serial_compilation
-        .native_product_plan(
-            test_product_identity(),
-            crate::BuildConfiguration::Development,
-            None,
-            [],
-            None,
-        )
+    let serial = development_native_plan(&serial_compilation)
         .unwrap_or_else(|error| panic!("serial native plan must prepare: {error:?}"));
 
-    let parallel = parallel_compilation
-        .native_product_plan(
-            test_product_identity(),
-            crate::BuildConfiguration::Development,
-            None,
-            [],
-            None,
-        )
+    let parallel = development_native_plan(&parallel_compilation)
         .unwrap_or_else(|error| panic!("parallel native plan must prepare: {error:?}"));
 
     assert_eq!(
@@ -364,14 +348,7 @@ fn fresh_native_plans_ignore_unrelated_semantic_interning() {
             .expect("unrelated type must intern");
 
         let plan = |compilation: &crate::Compilation| {
-            compilation
-                .native_product_plan(
-                    test_product_identity(),
-                    crate::BuildConfiguration::Development,
-                    None,
-                    [],
-                    None,
-                )
+            development_native_plan(&compilation)
                 .unwrap_or_else(|error| panic!("native plan must prepare: {error:?}"))
         };
 
@@ -547,14 +524,7 @@ fn native_preparation_rejects_an_already_cancelled_request() {
     assert!(cancelled.is_err_and(|error| error.is_cancelled()));
 
     assert!(
-        compilation
-            .native_product_plan(
-                test_product_identity(),
-                crate::BuildConfiguration::Development,
-                None,
-                [],
-                None,
-            )
+        development_native_plan(&compilation)
             .is_ok()
     );
 }

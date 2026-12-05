@@ -1,6 +1,21 @@
+use crate::Compilation;
 use crate::test_support::source_function_body_key;
 
 use super::fixtures::{compilation, compilation_from_sources, execution_consumer};
+
+/// Compiles `caller` against the provider's interface, or beside `api` with the package prefix removed.
+fn imported_or_source_consumer(
+    provider: &Compilation,
+    api: &str,
+    caller: &str,
+    imported: bool,
+) -> Compilation {
+    if imported {
+        execution_consumer(provider, caller)
+    } else {
+        compilation_from_sources([api, &caller.replace("example.package.", "")])
+    }
+}
 
 #[test]
 fn captured_scalar_results_preserve_unary_and_binary_subtraction() {
@@ -81,13 +96,11 @@ fn captured_scalar_results_preserve_unary_and_binary_subtraction() {
                 }}
             ");
 
-            let consumer = if imported { execution_consumer(&provider, &caller) }
-                else { compilation_from_sources([api, &caller]) };
+            let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
             assert_result(&consumer, "forward", unary);
 
-            let lowered = consumer.lowered_unit(source_function_body_key(&consumer, "forward"))
-                .expect("forwarding the captured scalar result lowers");
+            let lowered = crate::test_support::source_function_lowering(&consumer, "forward");
 
             assert!(!lowered.diagnostics().has_errors(), "{callee}, imported={imported}: {:?}", lowered.diagnostics());
         }
@@ -123,15 +136,13 @@ fn allocation_producers_preserve_freshness_in_source_and_imported_calls() {
             }
         "#.replace("API", prefix);
 
-        let consumer = if imported { execution_consumer(&provider, &caller) }
-            else { compilation_from_sources([&api, &caller]) };
+        let consumer = imported_or_source_consumer(&provider, &api, &caller, imported);
 
         let diagnostics = consumer.check_diagnostics();
 
         assert!(!diagnostics.has_errors(), "imported={imported}: {diagnostics:#?}");
 
-        let lowered = consumer.lowered_unit(source_function_body_key(&consumer, "probe"))
-            .expect("fresh allocation consumer lowers");
+        let lowered = crate::test_support::source_function_lowering(&consumer, "probe");
 
         assert!(!lowered.diagnostics().has_errors(), "imported={imported}: {:?}", lowered.diagnostics());
     }
@@ -210,13 +221,11 @@ fn repeated_allocation_site_preserves_incarnations_in_source_and_imported_calls(
             }}
         "#);
 
-        let consumer = if imported { execution_consumer(&provider, &caller) }
-            else { compilation_from_sources([api, &caller]) };
+        let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
         assert_distinct_incarnations(&consumer, "forward");
 
-        let lowered = consumer.lowered_unit(source_function_body_key(&consumer, "forward"))
-            .expect("allocation forwarding lowers");
+        let lowered = crate::test_support::source_function_lowering(&consumer, "forward");
 
         assert!(!lowered.diagnostics().has_errors(), "imported={imported}: {:?}", lowered.diagnostics());
     }
@@ -283,8 +292,7 @@ fn retiring_a_saved_pointer_preserves_the_replacement_in_source_and_imported_cal
                 ""
             });
 
-            let consumer = if imported { execution_consumer(&provider, &caller) }
-                else { compilation_from_sources([api, &caller]) };
+            let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
             let body = source_function_body_key(&consumer, "probe");
             let lowered = consumer.lowered_unit(body.clone()).expect("retirement probe is checked for lowering");
@@ -378,11 +386,7 @@ fn returned_owners_preserve_siblings_of_nested_union_mutations() {
             }}
         "#);
 
-        let application = if imported {
-            execution_consumer(&provider, &caller)
-        } else {
-            compilation_from_sources([api, &caller])
-        };
+        let application = imported_or_source_consumer(&provider, api, &caller, imported);
 
         let diagnostics = application.check_diagnostics();
 
@@ -470,23 +474,16 @@ fn owned_match_results_release_the_subject_loan() {
             }
         "#.replace("API", prefix);
 
-        let consumer = if imported {
-            execution_consumer(&provider, &caller)
-        } else {
-            compilation_from_sources([api, caller.as_str()])
-        };
+        let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
         for (name, valid) in [("take_view", false), ("take_constructed", true)] {
-            let checked = consumer.lowered_unit(source_function_body_key(&consumer, name))
-                .expect("owned match result retains its checked Source body");
+            let checked = crate::test_support::source_function_lowering(&consumer, name);
 
-            assert_eq!(!checked.diagnostics().has_errors(), valid,
-                "{name}, imported={imported}: {:?}", checked.diagnostics());
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(checked.diagnostics(),
-                    bray_diagnostics::DiagnosticKind::CheckingConflictingBorrow);
-            }
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                checked.diagnostics(),
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingConflictingBorrow),
+                format_args!("{name}, imported={imported}"),
+            );
         }
     }
 }
@@ -577,17 +574,11 @@ fn guarded_borrowed_fields_compose_through_construction_and_calls() {
                 }}
             "#);
 
-            let consumer = if imported {
-                execution_consumer(&provider, &caller)
-            } else {
-                compilation_from_sources([api, caller.as_str()])
-            };
+            let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
-            let checked = consumer.lowered_unit(source_function_body_key(&consumer, "caller"))
-                .expect("guarded borrowed constructor retains its checked Source body");
+            let checked = crate::test_support::source_function_lowering(&consumer, "caller");
 
-            assert_eq!(!checked.diagnostics().has_errors(), valid,
-                "imported={imported}, producer={producer}, guarded={guarded}: {:?}", checked.diagnostics());
+            bray_testing::assert_error_free(checked.diagnostics(), valid, format_args!("imported={imported}, producer={producer}, guarded={guarded}"));
 
             if !valid {
                 assert!(checked.diagnostics().by_kind(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven)
@@ -687,15 +678,10 @@ fn observed_nullable_patterns_keep_their_subject_until_scope_exit() {
             }}
         "#);
 
-        let consumer = if imported {
-            execution_consumer(&provider, &caller)
-        } else {
-            compilation_from_sources([api, caller.as_str()])
-        };
+        let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
         for name in ["project", "nested", "escaping"] {
-            let checked = consumer.lowered_unit(source_function_body_key(&consumer, name))
-                .expect("nullable pattern retains its checked Source body");
+            let checked = crate::test_support::source_function_lowering(&consumer, name);
 
             if name == "escaping" {
                 bray_testing::assert_goal_state_diagnostic_kind(checked.diagnostics(),
@@ -784,15 +770,10 @@ fn borrowed_call_projections_outlive_their_retired_descriptors() {
             }}
         "#);
 
-        let consumer = if imported {
-            execution_consumer(&provider, &caller)
-        } else {
-            compilation_from_sources([api, caller.as_str()])
-        };
+        let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
         for name in ["project", "escaping"] {
-            let checked = consumer.lowered_unit(source_function_body_key(&consumer, name))
-                .expect("borrowed field projection retains its checked Source body");
+            let checked = crate::test_support::source_function_lowering(&consumer, name);
 
             if name == "escaping" {
                 bray_testing::assert_goal_state_diagnostic_kind(checked.diagnostics(),
@@ -884,15 +865,10 @@ fn borrowed_method_receivers_retain_the_returned_referent() {
             }}
         "#);
 
-        let consumer = if imported {
-            execution_consumer(&provider, &caller)
-        } else {
-            compilation_from_sources([api, caller.as_str()])
-        };
+        let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
         for name in ["global", "local", "escaping"] {
-            let checked = consumer.lowered_unit(source_function_body_key(&consumer, name))
-                .expect("borrowed method receiver has checked Source output");
+            let checked = crate::test_support::source_function_lowering(&consumer, name);
 
             if name == "escaping" {
                 bray_testing::assert_goal_state_diagnostic_kind(checked.diagnostics(),
@@ -1000,11 +976,7 @@ fn independent_borrowed_results_do_not_claim_owned_marker_preservation() {
                     release = if loan.is_empty() || loan == "carrier" { "" } else { "_ = loan;" },
                 );
 
-                let application = if imported {
-                    execution_consumer(&provider, &source)
-                } else {
-                    compilation_from_sources([api, &source])
-                };
+                let application = imported_or_source_consumer(&provider, api, &source, imported);
 
                 let diagnostics = application.check_diagnostics();
 
@@ -1037,11 +1009,7 @@ fn independent_borrowed_results_do_not_claim_owned_marker_preservation() {
                 format!("_ = {prefix}.publish_reference(holder.marker);")
             } else { String::new() });
 
-            let application = if imported {
-                execution_consumer(&provider, &source)
-            } else {
-                compilation_from_sources([api, &source])
-            };
+            let application = imported_or_source_consumer(&provider, api, &source, imported);
 
             let diagnostics = application.check_diagnostics();
 
@@ -1126,18 +1094,11 @@ fn imported_static_publication_only_exposes_the_selected_static() {
                 let diagnostics = consumer.check_diagnostics();
                 let valid = address != "&TOKEN<N>" || observed != "TOKEN<1>";
 
-                assert_eq!(
-                    !diagnostics.has_errors(),
-                    valid,
-                    "{directive}, {address}, {observed}: {diagnostics:#?}"
+                bray_testing::assert_goal_state_diagnostic_outcome(
+                    diagnostics,
+                    (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+                    format_args!("{directive}, {address}, {observed}"),
                 );
-
-                if !valid {
-                    bray_testing::assert_goal_state_diagnostic_kind(
-                        diagnostics,
-                        bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-                    );
-                }
             }
         }
     }
@@ -1560,9 +1521,7 @@ fn returned_values_preserve_imported_generic_dependencies() {
 
         let consumer = execution_consumer(&provider, &source);
 
-        let flow = consumer
-            .storage_flow(source_function_body_key(&consumer, "caller"))
-            .expect("fixture callable must complete storage-flow analysis");
+        let flow = crate::test_support::source_function_storage_flow(&consumer, "caller");
 
         if valid {
             assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
@@ -1647,9 +1606,7 @@ fn returned_assignments_and_errors_survive_interfaces() {
 
             let consumer = execution_consumer(&provider, &source);
 
-            let flow = consumer
-                .storage_flow(source_function_body_key(&consumer, "caller"))
-                .expect("fixture callable must complete storage-flow analysis");
+            let flow = crate::test_support::source_function_storage_flow(&consumer, "caller");
 
             if valid {
                 assert!(
@@ -1896,9 +1853,7 @@ fn returned_values_preserve_default_wrapper_dependencies_in_interfaces() {
             ),
         );
 
-        let flow = consumer
-            .storage_flow(source_function_body_key(&consumer, "caller"))
-            .expect("fixture callable must complete storage-flow analysis");
+        let flow = crate::test_support::source_function_storage_flow(&consumer, "caller");
 
         if valid {
             assert!(
@@ -2046,9 +2001,7 @@ fn storage_projection_guarantees_survive_generic_interfaces() {
             .replace("BORROW", borrow),
         );
 
-        let flow = escaping
-            .storage_flow(source_function_body_key(&escaping, "root"))
-            .expect("fixture callable must complete storage-flow analysis");
+        let flow = crate::test_support::source_function_storage_flow(&escaping, "root");
 
         bray_testing::assert_goal_state_diagnostic_kind(
             flow.diagnostics(),
@@ -2298,14 +2251,11 @@ fn imported_generic_addresses_retain_authority_only_while_the_owner_lives() {
 
         let diagnostics = consumer.check_diagnostics();
 
-        assert_eq!(!diagnostics.has_errors(), valid, "{body}: {diagnostics:?}");
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            diagnostics,
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            &body,
+        );
     }
 }
 
@@ -2428,9 +2378,7 @@ fn imported_field_addresses_keep_the_projection_from_the_original_reference() {
     "#,
     );
 
-    let flow = consumer
-        .storage_flow(source_function_body_key(&consumer, "caller"))
-        .expect("fixture callable must complete storage-flow analysis");
+    let flow = crate::test_support::source_function_storage_flow(&consumer, "caller");
 
     assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
 
@@ -2912,9 +2860,7 @@ fn imported_task_owners_retain_dependencies_through_cleanup_and_consumption() {
 
         let consumer = execution_consumer(&provider, &source);
 
-        let flow = consumer
-            .storage_flow(source_function_body_key(&consumer, "caller"))
-            .expect("fixture callable must complete storage-flow analysis");
+        let flow = crate::test_support::source_function_storage_flow(&consumer, "caller");
 
         if valid {
             assert!(
@@ -2951,9 +2897,7 @@ fn terminal_destructor_checks_imported_generic_replacement_types() {
         "{provider_diagnostics:?}"
     );
 
-    let flow = provider
-        .storage_flow(source_function_body_key(&provider, "replace"))
-        .expect("fixture callable must complete storage-flow analysis");
+    let flow = crate::test_support::source_function_storage_flow(&provider, "replace");
 
     assert!(
         flow.value()
@@ -3023,9 +2967,7 @@ fn imported_unknown_call_effects_do_not_claim_only_retirement() {
         "#,
     );
 
-    let flow = provider
-        .storage_flow(source_function_body_key(&provider, "forward"))
-        .expect("fixture callable must complete storage-flow analysis");
+    let flow = crate::test_support::source_function_storage_flow(&provider, "forward");
 
     assert!(
         flow.value()
@@ -3227,18 +3169,11 @@ fn imported_escape_effects_distinguish_retained_arguments_from_opaque_execution(
         let consumer = execution_consumer(&provider, &source);
         let diagnostics = consumer.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{operation}: {diagnostics:?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            diagnostics,
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            &operation,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -4224,11 +4159,7 @@ fn imported_calls_distinguish_normal_preservation_from_caught_failure_effects() 
     assert_eq!(many.failure_outcomes().expect("defined callable publishes its failure rows").len(), 9);
 
     for imported in [false, true] {
-        let consumer = if imported {
-            execution_consumer(&provider, source)
-        } else {
-            compilation_from_sources([api.as_str(), &source.replace("example.package.api", "api")])
-        };
+        let consumer = imported_or_source_consumer(&provider, api.as_str(), source, imported);
 
         assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 
@@ -4334,11 +4265,7 @@ fn rejected_invocation_has_no_callee_effects_or_completion() {
     "#;
 
     for imported in [false, true] {
-        let consumer = if imported {
-            execution_consumer(&provider, caller)
-        } else {
-            compilation_from_sources([api, &caller.replace("example.package.api", "api")])
-        };
+        let consumer = imported_or_source_consumer(&provider, api, caller, imported);
 
         for (name, admitted) in [("rejected", false), ("admitted", true)] {
             let summary = crate::compilation::result_dependencies::source_function_dependencies(&consumer, name);
@@ -4408,11 +4335,7 @@ fn total_destructor_has_no_failure_continuation() {
     let provider = compilation(api);
 
     for imported in [false, true] {
-        let consumer = if imported {
-            execution_consumer(&provider, source)
-        } else {
-            compilation_from_sources([api, &source.replace("example.package.api", "api")])
-        };
+        let consumer = imported_or_source_consumer(&provider, api, source, imported);
 
         let diagnostics = consumer.check_diagnostics();
 
@@ -4664,11 +4587,7 @@ fn forwarded_panics_keep_only_the_selected_cleanup_report_dependencies() {
         let provider = compilation(&api);
 
         for imported in [false, true] {
-            let consumer = if imported {
-                execution_consumer(&provider, &source)
-            } else {
-                compilation_from_sources([&api, &source.replace("example.package.api", "api")])
-            };
+            let consumer = imported_or_source_consumer(&provider, &api, &source, imported);
 
             let diagnostics = consumer.check_diagnostics();
 
@@ -4741,11 +4660,7 @@ fn awaited_abnormal_prefixes_follow_their_actual_exit_kind() {
     let provider = compilation(api);
 
     for imported in [false, true] {
-        let consumer = if imported {
-            execution_consumer(&provider, source)
-        } else {
-            compilation_from_sources([api, &source.replace("example.package.api", "api")])
-        };
+        let consumer = imported_or_source_consumer(&provider, api, source, imported);
 
         let diagnostics = consumer.check_diagnostics();
 
@@ -4831,11 +4746,7 @@ fn task_observation_keeps_each_result_with_its_performed_writes() {
         "#);
 
         for imported in [false, true] {
-            let consumer = if imported {
-                execution_consumer(&provider, &source)
-            } else {
-                compilation_from_sources([api, &source.replace("example.package.api", "api")])
-            };
+            let consumer = imported_or_source_consumer(&provider, api, &source, imported);
 
             let diagnostics = consumer.check_diagnostics();
 
@@ -4953,11 +4864,7 @@ fn slice_arguments_bound_opaque_effects_without_exposing_other_inputs() {
     "#;
 
     for imported in [false, true] {
-        let consumer = if imported {
-            execution_consumer(&provider, caller)
-        } else {
-            compilation_from_sources([source, &caller.replace("example.package.", "")])
-        };
+        let consumer = imported_or_source_consumer(&provider, source, caller, imported);
 
         let diagnostics = consumer.check_diagnostics();
 
@@ -5100,11 +5007,7 @@ fn copied_handles_do_not_publish_their_borrowed_containers() {
     "#;
 
     for imported in [false, true] {
-        let consumer = if imported {
-            execution_consumer(&provider, caller)
-        } else {
-            compilation_from_sources([source, &caller.replace("example.package.", "")])
-        };
+        let consumer = imported_or_source_consumer(&provider, source, caller, imported);
 
         let diagnostics = consumer.check_diagnostics();
 
@@ -5293,18 +5196,11 @@ fn owned_computations_retain_checked_effects_without_granting_authority() {
 
             let diagnostics = consumer.check_diagnostics();
 
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "imported={imported}, {body}: {diagnostics:#?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+                format_args!("imported={imported}, {body}"),
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
         }
     }
 }
@@ -5390,18 +5286,11 @@ fn independent_pointer_origins_survive_calls_without_publishing_other_inputs() {
 
             let diagnostics = consumer.check_diagnostics();
 
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "imported={imported}, {pointer}: {diagnostics:#?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+                format_args!("imported={imported}, {pointer}"),
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
         }
     }
 
@@ -5605,11 +5494,7 @@ fn indexed_protected_writes_preserve_siblings_without_initializing_other_element
                 }}
             "#);
 
-            let consumer = if imported {
-                execution_consumer(&provider, &source)
-            } else {
-                compilation_from_sources([api, &source])
-            };
+            let consumer = imported_or_source_consumer(&provider, api, &source, imported);
 
             let diagnostics = consumer.check_diagnostics();
 
@@ -5670,11 +5555,7 @@ fn exclusive_inputs_preserve_guarantees_through_protected_storage_writes() {
             }}
         "#);
 
-        let consumer = if imported {
-            execution_consumer(&provider, &source)
-        } else {
-            compilation_from_sources([api, &source])
-        };
+        let consumer = imported_or_source_consumer(&provider, api, &source, imported);
 
         let diagnostics = consumer.check_diagnostics();
 
@@ -5817,26 +5698,15 @@ fn copied_handle_fields_do_not_retain_returned_view_loans() {
         ).replace("api.", "example.package.api.");
 
         for imported in [false, true] {
-            let consumer = if imported {
-                execution_consumer(&provider, &caller)
-            } else {
-                compilation_from_sources([source, &caller.replace("example.package.", "")])
-            };
+            let consumer = imported_or_source_consumer(&provider, source, &caller, imported);
 
             let diagnostics = consumer.check_diagnostics();
 
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{result}, imported={imported}: {diagnostics:#?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency),
+                format_args!("{result}, imported={imported}"),
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
-                );
-            }
         }
     }
 }
@@ -5929,22 +5799,15 @@ fn resource_acquisitions_survive_pointee_writes_but_not_resource_replacement() {
         "#).replace("api.", "example.package.api.");
 
         for imported in [false, true] {
-            let consumer = if imported {
-                execution_consumer(&provider, &caller)
-            } else {
-                compilation_from_sources([source, &caller.replace("example.package.", "")])
-            };
+            let consumer = imported_or_source_consumer(&provider, source, &caller, imported);
 
             let diagnostics = consumer.check_diagnostics();
 
-            assert_eq!(!diagnostics.has_errors(), valid, "{operation}, {check}, imported={imported}: {diagnostics:#?}");
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+                format_args!("{operation}, {check}, imported={imported}"),
+            );
         }
     }
 }
@@ -5991,22 +5854,15 @@ fn disjunctive_variant_requirements_exclude_incompatible_match_arms() {
         "#).replace("api.", "example.package.api.");
 
         for imported in [false, true] {
-            let consumer = if imported {
-                execution_consumer(&provider, &caller)
-            } else {
-                compilation_from_sources([source, &caller.replace("example.package.", "")])
-            };
+            let consumer = imported_or_source_consumer(&provider, source, &caller, imported);
 
             let diagnostics = consumer.check_diagnostics();
 
-            assert_eq!(!diagnostics.has_errors(), valid, "{variant}, imported={imported}: {diagnostics:#?}");
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-                );
-            }
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                format_args!("{variant}, imported={imported}"),
+            );
         }
     }
 }
@@ -6136,22 +5992,15 @@ fn entry_union_observations_preserve_sibling_owner_values() {
         "#).replace("api.", "example.package.api.");
 
         for imported in [false, true] {
-            let consumer = if imported {
-                execution_consumer(&provider, &caller)
-            } else {
-                compilation_from_sources([source, &caller.replace("example.package.", "")])
-            };
+            let consumer = imported_or_source_consumer(&provider, source, &caller, imported);
 
             let diagnostics = consumer.check_diagnostics();
 
-            assert_eq!(!diagnostics.has_errors(), valid, "{operation}, imported={imported}: {diagnostics:#?}");
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+                format_args!("{operation}, imported={imported}"),
+            );
         }
     }
 }
@@ -6306,22 +6155,15 @@ fn conditional_component_guarantees_survive_complete_union_consumption() {
         "#).replace("api.", "example.package.api.");
 
         for imported in [false, true] {
-            let consumer = if imported {
-                execution_consumer(&provider, &caller)
-            } else {
-                compilation_from_sources([source, &caller.replace("example.package.", "")])
-            };
+            let consumer = imported_or_source_consumer(&provider, source, &caller, imported);
 
             let diagnostics = consumer.check_diagnostics();
 
-            assert_eq!(!diagnostics.has_errors(), valid, "{argument}, imported={imported}: {diagnostics:#?}");
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+                format_args!("{argument}, imported={imported}"),
+            );
         }
     }
 }

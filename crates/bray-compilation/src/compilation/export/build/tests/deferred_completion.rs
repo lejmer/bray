@@ -1296,8 +1296,7 @@ fn check_cases(provider: &crate::Compilation, imported: bool, cases: &[(&str, &s
             crate::test_support::with_fixture_caller(provider, &source)
         };
 
-        let checked = consumer.lowered_unit(crate::test_support::source_function_body_key(&consumer, "caller"))
-            .expect("matrix caller must lower");
+        let checked = crate::test_support::source_function_lowering(&consumer, "caller");
 
         let diagnostics = checked.diagnostics();
 
@@ -1496,8 +1495,7 @@ fn widened_frame_producers_keep_only_authority_from_normal_completions() {
                 crate::test_support::with_fixture_caller(&provider, &source)
             };
 
-            let result = consumer.lowered_unit(crate::test_support::source_function_body_key(&consumer, "caller"))
-                .expect("widened frame producer reaches lowering");
+            let result = crate::test_support::source_function_lowering(&consumer, "caller");
 
             if last_completes {
                 bray_testing::assert_goal_state_diagnostic_kind(result.diagnostics(),
@@ -1547,8 +1545,7 @@ fn widened_task_observation_keeps_completed_report_dependencies() {
 
         let name = "caller";
 
-        let lowered = consumer.lowered_unit(crate::test_support::source_function_body_key(&consumer, name))
-            .expect("widened task observer lowers");
+        let lowered = crate::test_support::source_function_lowering(&consumer, name);
 
         assert!(lowered.value().is_some() && !lowered.diagnostics().has_errors(), "imported={imported}: {lowered:#?}");
 
@@ -1614,8 +1611,7 @@ fn fully_widened_task_result_retains_the_possible_panic_payload() {
                 crate::test_support::with_fixture_caller(&provider, &source)
             };
 
-            let flow = consumer.storage_flow(crate::test_support::source_function_body_key(&consumer, "observe"))
-                .expect("the widened observation reaches storage checking");
+            let flow = crate::test_support::source_function_storage_flow(&consumer, "observe");
 
             if escapes {
                 bray_testing::assert_goal_state_diagnostic_kind(flow.diagnostics(),
@@ -1792,24 +1788,21 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
         );
 
         for name in ["escaping", "escaping_catch", "escaping_return", "escaping_wrapped", "escaping_forwarded", "escaping_selected_late"] {
-            let escaping = consumer.storage_flow(crate::test_support::source_function_body_key(&consumer, name))
-                .expect("escaping report reaches storage checking");
+            let escaping = crate::test_support::source_function_storage_flow(&consumer, name);
 
             bray_testing::assert_goal_state_diagnostic_kind(escaping.diagnostics(),
                 bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency);
         }
 
         for name in ["independent", "independent_catch", "independent_return", "independent_wrapped", "independent_forwarded", "independent_selected_late", "discarded"] {
-            let independent = consumer.lowered_unit(crate::test_support::source_function_body_key(&consumer, name))
-                .expect("independently backed report reaches lowering");
+            let independent = crate::test_support::source_function_lowering(&consumer, name);
 
             assert!(independent.value().is_some() && !independent.diagnostics().has_errors(),
                 "{name}, imported={imported}: {independent:#?}");
         }
 
         for name in ["return_left", "propagate_right", "catch_left"] {
-            let lowered = consumer.lowered_unit(crate::test_support::source_function_body_key(&consumer, name))
-                .expect("task report reaches lowering");
+            let lowered = crate::test_support::source_function_lowering(&consumer, name);
 
             assert!(lowered.value().is_some() && !lowered.diagnostics().has_errors(), "{name}, imported={imported}: {lowered:#?}");
 
@@ -1832,8 +1825,7 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
             }
         }
 
-        let lowered = consumer.lowered_unit(crate::test_support::source_function_body_key(&consumer, "forward_both"))
-            .expect("both array report payloads reach lowering");
+        let lowered = crate::test_support::source_function_lowering(&consumer, "forward_both");
 
         assert!(lowered.value().is_some() && !lowered.diagnostics().has_errors(), "imported={imported}: {lowered:#?}");
 

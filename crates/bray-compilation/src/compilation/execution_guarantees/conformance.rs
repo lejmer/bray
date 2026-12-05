@@ -452,10 +452,7 @@ mod tests {
             "#
             .replace("CONDITION", condition);
 
-            let compilation = compilation(&source);
-            let diagnostics = compilation.check_diagnostics();
-
-            assert_eq!(!diagnostics.has_errors(), valid, "{diagnostics:?}");
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, "");
         }
     }
 
@@ -550,21 +547,11 @@ mod tests {
             "#
             );
 
-            let compilation = compilation(&source);
-            let diagnostics = compilation.check_diagnostics();
-
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-                );
-            }
         }
     }
 
@@ -622,12 +609,7 @@ mod tests {
 
             let compilation = compilation(&source);
 
-            assert_eq!(
-                compilation.check_diagnostics().is_empty(),
-                valid,
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_diagnostic_free(compilation.check_diagnostics(), valid, &source);
 
             if !valid {
                 bray_testing::assert_goal_state_diagnostic_kind(
@@ -649,14 +631,7 @@ mod tests {
             "#
             .replace("PROVIDED", provided);
 
-            let compilation = compilation(&source);
-
-            assert_eq!(
-                compilation.check_diagnostics().is_empty(),
-                valid,
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), valid, &source);
         }
 
         for (body, valid) in [("return true;", true), ("loop {}", false)] {
@@ -668,14 +643,7 @@ mod tests {
             "#
             .replace("BODY", body);
 
-            let compilation = compilation(&source);
-
-            assert_eq!(
-                compilation.check_diagnostics().is_empty(),
-                valid,
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -707,14 +675,7 @@ mod tests {
             .replace("POST", post)
             .replace("BODY", body);
 
-            let compilation = compilation(&source);
-
-            assert_eq!(
-                compilation.check_diagnostics().is_empty(),
-                valid,
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -750,7 +711,7 @@ mod tests {
             let compilation = compilation(&source);
             let diagnostics = compilation.check_diagnostics();
 
-            assert_eq!(diagnostics.is_empty(), valid, "{source}: {diagnostics:?}");
+            bray_testing::assert_diagnostic_free(diagnostics, valid, &source);
 
             if !valid {
                 bray_testing::assert_goal_state_diagnostic_kind(
@@ -792,14 +753,7 @@ mod tests {
             "#
             .replace("GUARD", guard);
 
-            let compilation = compilation(&source);
-
-            assert_eq!(
-                compilation.check_diagnostics().is_empty(),
-                valid,
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 }

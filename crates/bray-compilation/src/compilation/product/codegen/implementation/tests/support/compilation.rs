@@ -1,5 +1,12 @@
-use crate::{CompilationOptions, CompilationRequest};
-use bray_codegen::{CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration};
+use crate::compilation::product::codegen::ConcreteCodegenRoot;
+use crate::compilation::product::specialization::ConcreteCodegenReachability;
+use crate::{
+    CancellationToken, CompilationOptions, CompilationRequest, NativeProductPlan,
+    NativeProductPlanningError,
+};
+use bray_codegen::{
+    CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration, CodegenOptions, CodegenTarget,
+};
 use bray_symbols::ProductIdentity;
 use std::sync::Arc;
 
@@ -52,6 +59,57 @@ pub(in super::super) fn source_request_with_runtime(
 pub(in super::super) fn test_product_identity() -> ProductIdentity {
     ProductIdentity::try_new(crate::test_support::package_identity(), "application")
         .unwrap_or_else(|| panic!("test product identity must be valid"))
+}
+
+/// Plans the development native product of a compilation without a runtime artifact or linker.
+pub(in super::super) fn development_native_plan(
+    compilation: &crate::Compilation,
+) -> Result<Arc<NativeProductPlan>, Arc<NativeProductPlanningError>> {
+    compilation.native_product_plan(
+        test_product_identity(),
+        crate::BuildConfiguration::Development,
+        None,
+        [],
+        None,
+    )
+}
+
+/// Returns the code-generation target that a compilation selected.
+pub(in super::super) fn selected_codegen_target(compilation: &crate::Compilation) -> CodegenTarget {
+    compilation
+        .selected_target()
+        .target()
+        .codegen_target()
+        .expect("test target must support codegen")
+}
+
+/// Resolves the concrete code-generation roots of a compilation's product.
+pub(in super::super) fn product_roots(
+    compilation: &crate::Compilation,
+) -> Result<Vec<ConcreteCodegenRoot>, NativeProductPlanningError> {
+    let semantic = compilation.product_semantics()?;
+
+    compilation.product_root_instances(
+        semantic.value(),
+        None,
+        &selected_codegen_target(compilation),
+        &CancellationToken::new(),
+    )
+}
+
+/// Resolves the product roots of a compilation and closes their code-generation reachability.
+pub(in super::super) fn product_codegen_reachability(
+    compilation: &crate::Compilation,
+    options: CodegenOptions,
+) -> Result<ConcreteCodegenReachability, NativeProductPlanningError> {
+    compilation.codegen_reachability(
+        product_roots(compilation)?,
+        None,
+        &selected_codegen_target(compilation),
+        options,
+        false,
+        &CancellationToken::new(),
+    )
 }
 
 pub(in super::super) fn codegen_configuration() -> (

@@ -1,4 +1,5 @@
-use crate::test_support::{compilation, source_function_body_key};
+use crate::support::fixtures::assert_storage_flow_error_free;
+use crate::test_support::{compilation, source_function_storage_flow};
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -30,8 +31,7 @@ fn lazy_result_cleanup_participates_in_recursive_summary_discovery() {
 
     assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 
-    let lowered = compilation.lowered_unit(source_function_body_key(&compilation, "caller"))
-        .expect("lazy result cleanup has a closed source-summary component");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "caller");
 
     assert!(!lowered.diagnostics().has_errors(), "{:#?}", lowered.diagnostics());
 }
@@ -92,20 +92,12 @@ fn abstract_trait_results_converge_through_recursive_defaults() {
         "#,
     );
 
-    let flow = compilation
-        .storage_flow(source_function_body_key(&compilation, "bad"))
-        .expect("fixture callable must complete storage-flow analysis");
-
     assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
+        source_function_storage_flow(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 
-    let flow = compilation
-        .storage_flow(source_function_body_key(&compilation, "good"))
-        .expect("fixture callable must complete storage-flow analysis");
-
-    assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
+    assert_storage_flow_error_free(&compilation, "good");
 }
 
 #[test]
@@ -164,20 +156,12 @@ fn abstract_trait_results_converge_through_generic_recursive_defaults() {
         "#,
     );
 
-    let flow = compilation
-        .storage_flow(source_function_body_key(&compilation, "bad"))
-        .expect("fixture callable must complete storage-flow analysis");
-
     assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
+        source_function_storage_flow(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 
-    let flow = compilation
-        .storage_flow(source_function_body_key(&compilation, "good"))
-        .expect("fixture callable must complete storage-flow analysis");
-
-    assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
+    assert_storage_flow_error_free(&compilation, "good");
 }
 
 #[test]
@@ -226,20 +210,12 @@ fn abstract_trait_results_instantiate_parameter_defaults() {
         "#,
     );
 
-    let flow = compilation
-        .storage_flow(source_function_body_key(&compilation, "bad"))
-        .expect("fixture callable must complete storage-flow analysis");
-
     assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
+        source_function_storage_flow(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 
-    let flow = compilation
-        .storage_flow(source_function_body_key(&compilation, "good"))
-        .expect("fixture callable must complete storage-flow analysis");
-
-    assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
+    assert_storage_flow_error_free(&compilation, "good");
 }
 
 #[test]
@@ -310,20 +286,12 @@ fn recursive_dependencies_retain_transitive_witness_arguments() {
         "#,
     );
 
-    let flow = compilation
-        .storage_flow(source_function_body_key(&compilation, "bad"))
-        .expect("fixture callable must complete storage-flow analysis");
-
     assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
+        source_function_storage_flow(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 
-    let flow = compilation
-        .storage_flow(source_function_body_key(&compilation, "good"))
-        .expect("fixture callable must complete storage-flow analysis");
-
-    assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
+    assert_storage_flow_error_free(&compilation, "good");
 }
 
 #[test]
@@ -409,18 +377,10 @@ fn recursive_witness_parameters_follow_the_selected_implementation() {
         "#,
     );
 
-    let flow = compilation
-        .storage_flow(source_function_body_key(&compilation, "good"))
-        .expect("fixture callable must complete storage-flow analysis");
-
-    assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
-
-    let flow = compilation
-        .storage_flow(source_function_body_key(&compilation, "bad"))
-        .expect("fixture callable must complete storage-flow analysis");
+    assert_storage_flow_error_free(&compilation, "good");
 
     assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
+        source_function_storage_flow(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 }

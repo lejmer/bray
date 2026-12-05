@@ -1,3 +1,5 @@
+use std::fmt::Display;
+
 use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticKind};
 use bray_messages::DiagnosticRenderer;
 
@@ -142,18 +144,38 @@ pub fn assert_goal_state_diagnostic_kind(diagnostics: &DiagnosticBag, kind: Diag
     }
 }
 
-/// Asserts success or a required diagnostic kind, preserving source context on failure.
+/// Asserts that a bag has no errors exactly when `error_free` is true, preserving context on failure.
+#[track_caller]
+pub fn assert_error_free(diagnostics: &DiagnosticBag, error_free: bool, context: impl Display) {
+    assert_eq!(
+        !diagnostics.has_errors(),
+        error_free,
+        "{context}: {diagnostics:#?}"
+    );
+}
+
+/// Asserts that a bag is empty exactly when `diagnostic_free` is true, preserving context on failure.
+#[track_caller]
+pub fn assert_diagnostic_free(
+    diagnostics: &DiagnosticBag,
+    diagnostic_free: bool,
+    context: impl Display,
+) {
+    assert_eq!(
+        diagnostics.is_empty(),
+        diagnostic_free,
+        "{context}: {diagnostics:#?}"
+    );
+}
+
+/// Asserts success or a required diagnostic kind, preserving context on failure.
 #[track_caller]
 pub fn assert_goal_state_diagnostic_outcome(
     diagnostics: &DiagnosticBag,
     expected: Option<DiagnosticKind>,
-    source: &str,
+    context: impl Display,
 ) {
-    assert_eq!(
-        diagnostics.has_errors(),
-        expected.is_some(),
-        "{source}: {diagnostics:#?}"
-    );
+    assert_error_free(diagnostics, expected.is_none(), context);
 
     if let Some(kind) = expected {
         assert_goal_state_diagnostic_kind(diagnostics, kind);

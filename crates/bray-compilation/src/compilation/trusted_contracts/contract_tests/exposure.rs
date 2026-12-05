@@ -1,7 +1,7 @@
 use bray_diagnostics::{DiagnosticKind};
 use crate::compilation::result_dependencies::{callable_dependencies};
 use crate::test_support::{compilation, source_function_body_key};
-use super::fixtures::{production_sync_compilation};
+use super::fixtures::{assert_lowers_without_errors, production_sync_compilation};
 
 #[test]
 fn rewritten_raw_pointer_fields_publish_opaque_output_identities() {
@@ -22,15 +22,7 @@ fn rewritten_raw_pointer_fields_publish_opaque_output_identities() {
     "#,
     );
 
-    let checked = application
-        .lowered_unit(source_function_body_key(&application, "replace_pointer"))
-        .expect("pointer replacement must lower successfully");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&application, "replace_pointer");
 
     let callable = crate::test_support::source_function(&application, "replace_pointer");
     let template = callable_dependencies(&application, callable.into());
@@ -110,21 +102,11 @@ fn opaque_carrier_predicates_are_revoked_by_referent_mutation() {
             "#
         );
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -185,16 +167,9 @@ fn opaque_callback_preserves_only_unexposed_complete_marker_carriers() {
 
         let application = compilation(&source);
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "caller"))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            checked.diagnostics()
-        );
+        bray_testing::assert_error_free(checked.diagnostics(), valid, &source);
     }
 }
 
@@ -240,9 +215,7 @@ fn opaque_callback_does_not_reuse_a_carriers_borrowed_payload_snapshot() {
 
     let application = compilation(source);
 
-    let checked = application
-        .lowered_unit(source_function_body_key(&application, "caller"))
-        .expect("fixture callable must lower successfully");
+    let checked = crate::test_support::source_function_lowering(&application, "caller");
 
     bray_testing::assert_goal_state_diagnostic_kind(
         checked.diagnostics(),
@@ -334,16 +307,9 @@ fn opaque_execution_preserves_only_unexposed_shared_carrier_references() {
         "#
         ));
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "caller"))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{body}: {:?}",
-            checked.diagnostics()
-        );
+        bray_testing::assert_error_free(checked.diagnostics(), valid, &body);
     }
 }
 
@@ -424,15 +390,7 @@ fn unresolved_structured_escapes_do_not_publish_other_arguments() {
 
     let application = compilation(source);
 
-    let checked = application
-        .lowered_unit(source_function_body_key(&application, "caller"))
-        .expect("the structured escape fixture must lower successfully");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{source}: {:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&application, "caller");
 }
 
 #[test]
@@ -482,12 +440,7 @@ fn opaque_calls_preserve_unexposed_scalar_values_only() {
             .execution_properties(source_function_body_key(&application, "caller"))
             .expect("fixture callable must resolve its execution properties");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{effect}: {:?}",
-            checked.diagnostics()
-        );
+        bray_testing::assert_error_free(checked.diagnostics(), valid, &effect);
     }
 }
 
@@ -533,16 +486,9 @@ fn opaque_returned_borrows_revoke_possible_inputs_but_not_unpassed_owners() {
         "#
         ));
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "caller"))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{observed}: {:?}",
-            checked.diagnostics()
-        );
+        bray_testing::assert_error_free(checked.diagnostics(), valid, &observed);
     }
 }
 
@@ -647,18 +593,14 @@ fn opaque_returned_owners_keep_their_carrier_inside_optional_result_payloads() {
             "{source}"
         );
 
-        let producer = application
-            .lowered_unit(source_function_body_key(&application, "create"))
-            .expect("the optional owner producer has a complete checked contract");
+        let producer = crate::test_support::source_function_lowering(&application, "create");
 
         assert!(
             !producer.diagnostics().has_errors(),
             "{source}: {producer:#?}"
         );
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "caller"))
-            .expect("returned owners retain their complete producer context");
+        let checked = crate::test_support::source_function_lowering(&application, "caller");
 
         assert_eq!(
             !checked.diagnostics().has_errors(),
@@ -754,11 +696,9 @@ fn protected_nullable_results_carry_only_their_live_owner_witness() {
         ("caller_marked", true), ("caller_unmarked", false),
         ("caller_move_marked", true), ("caller_move_unmarked", false),
     ] {
-        let checked = application.lowered_unit(source_function_body_key(&application, name))
-            .expect("protected nullable caller lowers");
+        let checked = crate::test_support::source_function_lowering(&application, name);
 
-        assert_eq!(!checked.diagnostics().has_errors(), valid,
-            "{name}: {:#?}", checked.diagnostics());
+        bray_testing::assert_error_free(checked.diagnostics(), valid, &name);
 
         if !valid {
             assert!(checked.diagnostics().by_kind(DiagnosticKind::CheckingTrustedObligationNotProven).next().is_some(),
@@ -859,20 +799,10 @@ fn opaque_calls_preserve_whole_unexposed_values_only_without_indirect_storage() 
             "#,
         );
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }

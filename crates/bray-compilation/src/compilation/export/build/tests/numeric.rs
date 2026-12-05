@@ -406,12 +406,7 @@ fn numeric_truncation_static_queries_use_type_premises_without_assuming_their_ow
 
         let compilation = crate::test_support::compilation(&source);
 
-        assert_eq!(
-            !compilation.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:#?}",
-            compilation.check_diagnostics()
-        );
+        bray_testing::assert_error_free(compilation.check_diagnostics(), valid, &source);
     }
 }
 

@@ -382,7 +382,7 @@ mod tests {
 
         let first = product_semantics(&compilation);
         let second = product_semantics(&compilation);
-        let symbols = symbol_graph(&compilation);
+        let symbols = crate::test_support::symbol_graph(&compilation);
 
         let entrypoint = first
             .value()
@@ -1129,7 +1129,7 @@ mod tests {
             .product_source_graph()
             .unwrap_or_else(|error| panic!("test source graph must build: {error:?}"));
 
-        let symbols = symbol_graph(&compilation);
+        let symbols = crate::test_support::symbol_graph(&compilation);
 
         let hidden = symbols
             .structures()
@@ -1157,11 +1157,5 @@ mod tests {
         compilation
             .product_semantics()
             .unwrap_or_else(|error| panic!("product semantics must build: {error:?}"))
-    }
-
-    fn symbol_graph(compilation: &crate::Compilation) -> &bray_symbols::SymbolGraph {
-        compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"))
     }
 }

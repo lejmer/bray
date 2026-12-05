@@ -1215,11 +1215,7 @@ extern trusted func native_read() -> i32
 
         assert_goal_state_diagnostics(result.diagnostics());
 
-        let kinds = result
-            .diagnostics()
-            .iter()
-            .map(|diagnostic| diagnostic.kind())
-            .collect::<Vec<_>>();
+        let kinds = crate::test_support::diagnostic_kinds(result.diagnostics());
 
         assert!(kinds.contains(&DiagnosticKind::CheckingInvalidNativeLinkDirective));
         assert!(kinds.contains(&DiagnosticKind::CheckingInvalidNativeSymbolDirective));
@@ -1346,11 +1342,7 @@ extern func native_read(pos value: &i32) -> i32;
 
         assert_goal_state_diagnostics(result.diagnostics());
 
-        let kinds = result
-            .diagnostics()
-            .iter()
-            .map(|diagnostic| diagnostic.kind())
-            .collect::<Vec<_>>();
+        let kinds = crate::test_support::diagnostic_kinds(result.diagnostics());
 
         assert!(kinds.contains(&DiagnosticKind::CheckingForeignCallableRequiresTrusted));
         assert!(kinds.contains(&DiagnosticKind::CheckingForeignCallableRequiresCapability));

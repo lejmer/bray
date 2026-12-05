@@ -1,9 +1,7 @@
 use super::support::artifacts::{
     assert_source_emits_valid_native_units, generated_artifacts, generated_artifacts_of_kind,
 };
-use super::support::compilation::{
-    codegen_compilation, source_request_with_runtime, test_product_identity,
-};
+use super::support::compilation::{codegen_compilation, development_native_plan, product_roots, source_request_with_runtime, test_product_identity};
 use super::support::mappings::assert_native_callback_entry;
 use super::support::runtime::{
     runtime_native_plan_for_sources_target,
@@ -13,7 +11,7 @@ use super::support::runtime::{
 use super::support::specialization::concrete_generic_specializations;
 use crate::test_support::PLATFORM_FLUSH_IMPLEMENTATION_SOURCE;
 use crate::{
-    CancellationToken, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget,
+    CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget,
 };
 use bray_bound_tree::BoundCallResult;
 use bray_codegen::{BackendArtifactKind, CodegenLinkage, CodegenSpecialization};
@@ -290,14 +288,7 @@ fn target_fence_wrapper_emits_valid_native_units() {
         ),
     ));
 
-    let plan = compilation
-        .native_product_plan(
-            test_product_identity(),
-            crate::BuildConfiguration::Development,
-            None,
-            [],
-            None,
-        )
+    let plan = development_native_plan(&compilation)
         .unwrap_or_else(|error| panic!("target fence wrapper must realize: {error:?}"));
 
     assert!(
@@ -397,14 +388,7 @@ fn structural_assembly_emits_valid_native_units() {
         MirTerminatorKind::Unreachable
     ));
 
-    let plan = compilation
-        .native_product_plan(
-            test_product_identity(),
-            crate::BuildConfiguration::Development,
-            None,
-            [],
-            None,
-        )
+    let plan = development_native_plan(&compilation)
         .unwrap_or_else(|error| panic!("structural assembly must realize: {error:?}"));
 
     assert!(
@@ -426,14 +410,7 @@ fn indirect_memory_assembly_emits_valid_native_units() {
         ),
     ));
 
-    let plan = compilation
-        .native_product_plan(
-            test_product_identity(),
-            crate::BuildConfiguration::Development,
-            None,
-            [],
-            None,
-        )
+    let plan = development_native_plan(&compilation)
         .unwrap_or_else(|error| panic!("memory assembly must realize: {error:?}"));
 
     let artifacts = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr);
@@ -555,20 +532,7 @@ fn library_atomic_roots_exclude_open_generic_wrappers() {
         compilation.check_diagnostics()
     );
 
-    let cancellation = CancellationToken::new();
-
-    let target = compilation
-        .selected_target()
-        .target()
-        .codegen_target()
-        .unwrap_or_else(|error| panic!("test codegen target must validate: {error:?}"));
-
-    let semantic = compilation
-        .product_semantics()
-        .unwrap_or_else(|error| panic!("test product plan must resolve: {error:?}"));
-
-    let roots = compilation
-        .product_root_instances(semantic.value(), None, &target, &cancellation)
+    let roots = product_roots(&compilation)
         .unwrap_or_else(|error| panic!("test roots must resolve: {error:?}"));
 
     assert!(roots.is_empty());
@@ -586,14 +550,7 @@ fn atomic_fence_wrapper_emits_valid_native_units() {
         ),
     ));
 
-    let plan = compilation
-        .native_product_plan(
-            test_product_identity(),
-            crate::BuildConfiguration::Development,
-            None,
-            [],
-            None,
-        )
+    let plan = development_native_plan(&compilation)
         .unwrap_or_else(|error| panic!("atomic fence plan must resolve: {error:?}"));
 
     assert!(

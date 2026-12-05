@@ -9,9 +9,10 @@ pub(crate) use fixtures::{
     compilation, compilation_with_options,
     compilation_with_sources_and_options, compilation_with_sources_and_worker_budget,
     compilation_with_sources_product_and_worker_budget, compilation_with_target_operations,
-    diagnostic_at_call, diagnostic_kinds, only_call_selection, package_identity,
+    diagnostic_at_call, diagnostic_kinds, lowered_mir, only_call_selection, package_identity,
     pattern_compilation, source_callable_body_key, source_callable_body_key_from_symbols,
-    source_constant_value, source_function, source_function_body_key, source_input,
+    source_constant_value, source_function, source_function_body_key,
+    source_function_lowering, source_function_storage_flow, source_input,
     source_inputs, source_symbol_body_key, source_trait_callable_fulfillment_body_key,
     source_trait_callable_member_body_key, source_type_callable_member_body_key, valid_key,
 };
@@ -616,6 +617,13 @@ pub(crate) fn compilation_with_product(
     )
 }
 
+/// Returns the symbol graph of a compilation whose symbols build.
+pub(crate) fn symbol_graph(compilation: &Compilation) -> &bray_symbols::SymbolGraph {
+    compilation
+        .symbol_graph()
+        .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"))
+}
+
 /// Lowers a source function without errors and returns the type of its first parameter.
 pub(crate) fn source_function_parameter_type(
     compilation: &Compilation,
@@ -627,12 +635,7 @@ pub(crate) fn source_function_parameter_type(
 
     assert!(!lowered.diagnostics().has_errors(), "{name}: {lowered:#?}");
 
-    lowered
-        .value()
-        .as_ref()
-        .expect("fixture lowering must publish its unit")
-        .mir()
-        .expect("fixture unit must retain its MIR")
+    lowered_mir(&lowered)
         .storages()
         .iter()
         .find(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::Parameter(0)))

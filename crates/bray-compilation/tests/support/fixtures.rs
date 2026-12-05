@@ -10,9 +10,11 @@ use bray_bound_tree::{
     BoundExpressionId, BoundSourceAnchor, BoundUnitKey, CheckedExpressionTypes,
     CheckedSemanticSelections, SemanticSelection, SemanticSelectionEntry,
 };
-use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, WorkerBudget};
+use bray_compilation::{
+    Compilation, CompilationOptions, CompilationRequest, StorageFlowView, WorkerBudget,
+};
 use bray_compiler_known::RepresentationRole;
-use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
+use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticResult};
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
 use bray_symbols::{
     AnySymbolId, FunctionSymbolId, NamedTypeSymbolId, PackageIdentity, SymbolGraph, SymbolOrigin,
@@ -415,6 +417,35 @@ pub(crate) fn source_constant_value(
     );
 
     values.shared_constant_value_data(result.value().value())
+}
+
+/// Returns the lowering result of a named source function body.
+pub(crate) fn source_function_lowering(
+    compilation: &Compilation,
+    name: &str,
+) -> Arc<DiagnosticResult<Option<bray_lowering::LoweredUnit>>> {
+    compilation
+        .lowered_unit(source_function_body_key(compilation, name))
+        .unwrap_or_else(|error| panic!("fixture `{name}` must lower: {error:?}"))
+}
+
+/// Returns the completed storage-flow analysis of a named source function body.
+pub(crate) fn source_function_storage_flow(compilation: &Compilation, name: &str) -> StorageFlowView {
+    compilation
+        .storage_flow(source_function_body_key(compilation, name))
+        .unwrap_or_else(|error| panic!("fixture `{name}` must complete storage-flow analysis: {error:?}"))
+}
+
+/// Returns the MIR of a lowering result that published its unit.
+pub(crate) fn lowered_mir(
+    lowered: &DiagnosticResult<Option<bray_lowering::LoweredUnit>>,
+) -> &bray_ir::MirUnit {
+    lowered
+        .value()
+        .as_ref()
+        .expect("fixture lowering must publish its unit")
+        .mir()
+        .expect("fixture unit must retain its MIR")
 }
 
 pub(crate) fn pattern_compilation(body: &str) -> Compilation {

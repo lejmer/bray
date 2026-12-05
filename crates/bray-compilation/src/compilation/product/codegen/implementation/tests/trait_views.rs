@@ -273,12 +273,7 @@ fn borrowed_trait_view_preserves_imported_generic_witness_and_slot_order() {
         let compilation = crate::Compilation::load_with_codegen(request, codegen)
             .expect("imported view consumer must load");
 
-        assert_eq!(
-            compilation.check_diagnostics().is_empty(),
-            valid,
-            "{promise}: {:?}",
-            compilation.check_diagnostics()
-        );
+        bray_testing::assert_diagnostic_free(compilation.check_diagnostics(), valid, &promise);
 
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
@@ -356,16 +351,9 @@ fn assert_native_exercise(
     compilation: &crate::Compilation,
 ) {
     use super::support::artifacts::generated_artifacts;
-    use super::support::compilation::test_product_identity;
+    use super::support::compilation::development_native_plan;
 
-    let plan = compilation
-        .native_product_plan(
-            test_product_identity(),
-            crate::BuildConfiguration::Development,
-            None,
-            [],
-            None,
-        )
+    let plan = development_native_plan(compilation)
         .expect("trait-view product must specialize");
 
     let root = crate::test_support::source_function_body_key(compilation, "exercise");
