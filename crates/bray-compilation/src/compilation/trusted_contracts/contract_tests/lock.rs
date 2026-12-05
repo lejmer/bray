@@ -1,7 +1,6 @@
 use bray_diagnostics::{DiagnosticKind};
 use crate::compilation::result_dependencies::{callable_dependencies};
-use crate::test_support::{source_function_body_key};
-use super::fixtures::{body_belongs_to, production_sync_compilation};
+use super::fixtures::{assert_lowers_without_errors, body_belongs_to, production_sync_compilation};
 
 #[test]
 #[ignore = "tier:proof"]
@@ -37,23 +36,13 @@ fn production_spin_lock_rejects_fabricated_guard_authority() {
 
         let compilation = production_sync_compilation(&caller);
 
-        let checked = compilation
-            .lowered_unit(source_function_body_key(&compilation, "production_probe"))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&compilation, "production_probe");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{caller}: {:?}",
-            checked.diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            checked.diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &caller,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                checked.diagnostics(),
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -83,15 +72,7 @@ fn production_spin_lock_nullable_acquisition_retains_storage() {
     "#,
     );
 
-    let checked = compilation
-        .lowered_unit(source_function_body_key(&compilation, "production_probe"))
-        .expect("fixture callable must lower successfully");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&compilation, "production_probe");
 }
 
 #[test]
@@ -128,23 +109,13 @@ fn production_rw_lock_requires_distinct_acquisition_authority() {
 
             let compilation = production_sync_compilation(&source);
 
-            let checked = compilation
-                .lowered_unit(source_function_body_key(&compilation, "production_probe"))
-                .expect("fixture callable must lower successfully");
+            let checked = crate::test_support::source_function_lowering(&compilation, "production_probe");
 
-            assert_eq!(
-                !checked.diagnostics().has_errors(),
-                valid,
-                "{source}: {:?}",
-                checked.diagnostics()
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                checked.diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    checked.diagnostics(),
-                    DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
         }
     }
 }
@@ -271,15 +242,7 @@ fn independent_production_guards_keep_their_authority() {
     "#,
     );
 
-    let checked = compilation
-        .lowered_unit(source_function_body_key(&compilation, "production_probe"))
-        .expect("fixture callable must lower successfully");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&compilation, "production_probe");
 }
 
 #[test]
@@ -326,15 +289,7 @@ fn production_condition_variable_releases_and_reacquires_authority() {
     "#,
     );
 
-    let checked = compilation
-        .lowered_unit(source_function_body_key(&compilation, "production_probe"))
-        .expect("fixture callable must lower successfully");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&compilation, "production_probe");
 }
 
 #[test]
@@ -457,9 +412,7 @@ fn production_spin_lock_rejects_detached_authority() {
 
         let compilation = production_sync_compilation(&source);
 
-        let checked = compilation
-            .lowered_unit(source_function_body_key(&compilation, "production_probe"))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&compilation, "production_probe");
 
         assert!(
             checked.diagnostics().has_errors(),
@@ -488,15 +441,7 @@ fn production_guard_reacquisition_retains_original_lock_dependency() {
     "#,
     );
 
-    let checked = application
-        .lowered_unit(source_function_body_key(&application, "production_probe"))
-        .expect("fixture callable must lower successfully");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&application, "production_probe");
 }
 
 #[test]
@@ -559,9 +504,7 @@ fn production_guard_cleanup_survives_loop_payload_transitions() {
         "#
         ));
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "production_probe"))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&application, "production_probe");
 
         assert!(
             !checked.diagnostics().has_errors(),
@@ -616,13 +559,5 @@ fn independent_witness_survives_a_released_production_guard_in_a_loop() {
         "#,
     );
 
-    let checked = application
-        .lowered_unit(source_function_body_key(&application, "production_probe"))
-        .expect("guarded witness consumer lowers");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:#?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&application, "production_probe");
 }

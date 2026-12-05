@@ -1,4 +1,4 @@
-use crate::test_support::{compilation, source_function_body_key};
+use crate::test_support::compilation;
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -116,18 +116,14 @@ fn abstract_trait_results_converge_through_recursive_generic_composition() {
 
             assert!(!contract.requirements().is_empty());
 
-            let bad = compilation
-                .storage_flow(source_function_body_key(&compilation, "bad"))
-                .expect("fixture callable must complete storage-flow analysis");
+            let bad = crate::test_support::source_function_storage_flow(&compilation, "bad");
 
             assert_goal_state_diagnostic_kind(
                 bad.diagnostics(),
                 DiagnosticKind::CheckingEscapingStorageDependency,
             );
 
-            let good = compilation
-                .storage_flow(source_function_body_key(&compilation, "good"))
-                .expect("fixture callable must complete storage-flow analysis");
+            let good = crate::test_support::source_function_storage_flow(&compilation, "good");
 
             assert!(!good.diagnostics().has_errors(), "{:?}", good.diagnostics());
 

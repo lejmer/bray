@@ -1,7 +1,7 @@
 use bray_diagnostics::{DiagnosticKind};
 use crate::compilation::result_dependencies::{callable_dependencies};
 use crate::test_support::{compilation, source_function, source_function_body_key};
-use super::fixtures::{diagnostic_at_call, production_sync_compilation};
+use super::fixtures::{assert_lowers_without_errors, diagnostic_at_call, production_sync_compilation};
 
 #[test]
 fn copied_addresses_keep_value_dependencies_without_the_container_loan() {
@@ -65,9 +65,7 @@ fn copied_addresses_keep_value_dependencies_without_the_container_loan() {
             application.syntax_tree_result().diagnostics()
         );
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "caller"))
-            .expect("address retention keeps its checked producer contracts");
+        let checked = crate::test_support::source_function_lowering(&application, "caller");
 
         assert!(
             !checked.diagnostics().has_errors(),
@@ -93,15 +91,7 @@ fn returned_address_origin_is_independent_of_its_lifetime_anchor() {
     "#,
     );
 
-    let checked = application
-        .lowered_unit(source_function_body_key(&application, "exact"))
-        .expect("fixture callable must lower successfully");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&application, "exact");
 
     let callable = crate::test_support::source_function(&application, "exact");
 
@@ -230,16 +220,9 @@ fn raw_entry_addresses_do_not_replace_borrowed_owners_at_completion() {
 
         let application = production_sync_compilation(&source);
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "caller"))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            checked.diagnostics()
-        );
+        bray_testing::assert_error_free(checked.diagnostics(), valid, &source);
     }
 }
 
@@ -303,7 +286,7 @@ trusted func caller(pos owner: &Owner)
         let application = super::fixtures::foreign_compilation(&source);
         let diagnostics = application.check_diagnostics();
 
-        assert_eq!(!diagnostics.has_errors(), valid, "{source}: {diagnostics:#?}");
+        bray_testing::assert_error_free(diagnostics, valid, &source);
         }
     }
 }
@@ -354,13 +337,11 @@ fn raw_write_admission_retains_the_permit_of_an_initialized_payload() {
 
         let application = compilation(&source);
 
-        let lowered = application
-            .lowered_unit(source_function_body_key(&application, "probe"))
-            .expect("protected storage probe can be lowered");
+        let lowered = crate::test_support::source_function_lowering(&application, "probe");
 
         let diagnostics = lowered.diagnostics();
 
-        assert_eq!(!diagnostics.has_errors(), retained, "{source}: {diagnostics:#?}");
+        bray_testing::assert_error_free(diagnostics, retained, &source);
 
         if !retained {
             assert!(diagnostics.by_kind(DiagnosticKind::CheckingTrustedObligationNotProven).any(|diagnostic| {
@@ -419,21 +400,11 @@ fn raw_writes_invalidate_only_the_reached_witness_observations() {
         "#
         );
 
-        let compilation = compilation(&source);
-        let diagnostics = compilation.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -489,8 +460,7 @@ fn raw_retirement_keeps_owned_and_shared_borrowed_storage() {
 
         let application = compilation(&source);
 
-        let checked = application.lowered_unit(source_function_body_key(&application, "probe"))
-            .expect("raw retirement probe lowers");
+        let checked = crate::test_support::source_function_lowering(&application, "probe");
 
         assert_eq!(!checked.diagnostics().has_errors(), expected.is_none(), "{parameter}, {operation}: {:?}", checked.diagnostics());
 
@@ -571,23 +541,13 @@ fn nested_raw_retirement_carries_only_definite_prior_consumption() {
 
         let application = compilation(&source);
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "probe"))
-            .expect("nested retirement fixture lowers");
+        let checked = crate::test_support::source_function_lowering(&application, "probe");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            checked.diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            checked.diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingDeallocationWithOutstandingObligations),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                checked.diagnostics(),
-                DiagnosticKind::CheckingDeallocationWithOutstandingObligations,
-            );
-        }
     }
 }
 
@@ -665,11 +625,7 @@ fn returned_raw_allocation_retains_the_exact_preceding_discharge() {
 
     let application = compilation(source);
 
-    let checked = application
-        .lowered_unit(source_function_body_key(&application, "probe"))
-        .expect("returned raw allocation probe lowers");
-
-    assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
+    assert_lowers_without_errors(&application, "probe");
 }
 
 #[test]
@@ -787,11 +743,7 @@ fn nullable_allocation_publication_uses_its_declared_result_owner() {
         "the trusted producer publishes its declared nullable allocation owner: {producer:#?}"
     );
 
-    let checked = application
-        .lowered_unit(source_function_body_key(&application, "caller"))
-        .expect("nullable allocation consumer lowers");
-
-    assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
+    assert_lowers_without_errors(&application, "caller");
 }
 
 #[test]
@@ -834,11 +786,7 @@ fn copyable_access_from_an_owner_survives_the_temporary_loan() {
 
     let application = compilation(source);
 
-    let checked = application
-        .lowered_unit(source_function_body_key(&application, "probe"))
-        .expect("copyable access probe lowers");
-
-    assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
+    assert_lowers_without_errors(&application, "probe");
 }
 
 #[test]
@@ -1010,11 +958,7 @@ fn checked_raw_primitives_complete_only_on_their_required_storage_domains() {
         let compilation = compilation(&source);
         let diagnostics = compilation.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:?}",
-        );
+        bray_testing::assert_error_free(diagnostics, valid, &source);
 
         if !valid {
             assert!(diagnostics.by_kind(DiagnosticKind::CheckingTrustedObligationNotProven).any(|diagnostic| {
@@ -1146,16 +1090,10 @@ fn shared_borrows_keep_their_storage_across_raw_writes() {
         "#
         );
 
-        let compilation = compilation(&source);
-        let diagnostics = compilation.check_diagnostics();
-
-        assert_eq!(!diagnostics.has_errors(), valid, "{source}: {diagnostics:#?}");
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
+        );
     }
 }

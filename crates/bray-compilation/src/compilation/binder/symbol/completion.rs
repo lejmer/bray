@@ -392,11 +392,9 @@ mod tests {
     };
 
     use super::{CancellationToken, SymbolCompletionLevel};
-    use crate::compilation::binder::symbol::test_support::{
-        resolved_query, symbol_graph, type_data,
-    };
+    use crate::compilation::binder::symbol::test_support::{resolved_query, type_data};
 
-    use crate::test_support::compilation;
+    use crate::test_support::{compilation, symbol_graph};
 
     #[test]
     fn completion_category_mismatch_retains_query_and_symbol_kind() {

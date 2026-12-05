@@ -22,18 +22,11 @@ fn native_atomic_word_bridge_retains_wait_and_notification_roles() {
     "#,
     );
 
-    let checked = compilation
-        .lowered_unit(source_function_body_key(&compilation, "production_probe"))
-        .expect("fixture callable must lower successfully");
+    let checked = crate::test_support::source_function_lowering(&compilation, "production_probe");
 
     assert!(!checked.diagnostics().has_errors(), "{checked:?}");
 
-    let mir = checked
-        .value()
-        .as_ref()
-        .expect("checked word operation lowers")
-        .mir()
-        .expect("word operation has MIR");
+    let mir = crate::test_support::lowered_mir(&checked);
 
     let roles = bray_codegen::demanded_runtime_references_for_mir(mir)
         .into_iter()
@@ -174,9 +167,7 @@ fn unknown_atomic_aliases_preserve_markers_but_revoke_content_observations() {
 
         let application = production_sync_compilation(&source);
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "production_probe"))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&application, "production_probe");
 
         if checked.diagnostics().has_errors() == valid {
             failures.push(format!("{observation}, transport={transport}: {:?}", checked.diagnostics()));

@@ -33,14 +33,7 @@ fn borrowed_completion_keeps_the_selected_static_instance() {
             "#
         );
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
-        );
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 
@@ -87,14 +80,13 @@ fn equal_const_results_retain_independent_owner_authority() {
             }}
         "#));
 
-        let body = application.lowered_unit(source_function_body_key(&application, "caller"))
-            .expect("const-owner fixture lowers");
+        let body = crate::test_support::source_function_lowering(&application, "caller");
 
-        assert_eq!(!body.diagnostics().has_errors(), valid, "{observed}: {:?}", body.diagnostics());
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(body.diagnostics(), DiagnosticKind::CheckingTrustedObligationNotProven);
-        }
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            body.diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &observed,
+        );
     }
 }
 
@@ -154,23 +146,13 @@ fn static_initializers_preserve_only_established_owner_authority() {
 
         let application = compilation(&source);
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "caller"))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            checked.diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            checked.diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                checked.diagnostics(),
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -211,9 +193,7 @@ fn static_marker_preservation_keeps_selected_instances_distinct() {
         "#
         ));
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "caller"))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&application, "caller");
 
         if valid {
             assert!(
@@ -238,8 +218,7 @@ fn production_process_context_preserves_static_once_authority() {
     let mut failures = Vec::new();
 
     for name in ["argument_context_table", "environment_context_table", "directory_context"] {
-        let body = compilation.lowered_unit(source_function_body_key(&compilation, name))
-            .expect("production process-context getter lowers");
+        let body = crate::test_support::source_function_lowering(&compilation, name);
 
         if body.diagnostics().has_errors() {
             failures.push((name, body.diagnostics().clone()));

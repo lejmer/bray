@@ -282,7 +282,6 @@ fn task_cleanup_checks_completed_payload_before_releasing_the_task() {
 
 #[test]
 fn source_standard_buffer_cleanup_uses_the_imported_structural_allowance() {
-    use crate::test_support::source_function_body_key;
     use crate::{Compilation, CompilationRequest};
 
     let compilation = Compilation::load(
@@ -322,9 +321,7 @@ using std.memory;
     )
     .expect("actual standard memory source must load");
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "dispose"))
-        .expect("buffer consumer must lower");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "dispose");
 
     assert!(
         lowered.diagnostics().is_empty(),
@@ -332,12 +329,7 @@ using std.memory;
         lowered.diagnostics()
     );
 
-    let ty = lowered
-        .value()
-        .as_ref()
-        .expect("consumer has lowered data")
-        .mir()
-        .expect("consumer has MIR")
+    let ty = crate::test_support::lowered_mir(&lowered)
         .storages()
         .iter()
         .find(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::Parameter(0)))
@@ -375,7 +367,6 @@ using std.memory;
 
 #[test]
 fn imported_standard_buffer_cleanup_uses_structural_allowance() {
-    use crate::test_support::source_function_body_key;
     use crate::{Compilation, CompilationRequest};
 
     let dependency = super::lifecycle_fixtures::standard_memory_dependency();
@@ -397,9 +388,7 @@ fn imported_standard_buffer_cleanup_uses_structural_allowance() {
     )
     .expect("imported storage consumer must load");
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "dispose"))
-        .expect("imported storage consumer must load");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "dispose");
 
     assert!(
         lowered.diagnostics().is_empty(),
@@ -407,12 +396,7 @@ fn imported_standard_buffer_cleanup_uses_structural_allowance() {
         lowered.diagnostics()
     );
 
-    let ty = lowered
-        .value()
-        .as_ref()
-        .expect("consumer has lowered data")
-        .mir()
-        .expect("consumer has MIR")
+    let ty = crate::test_support::lowered_mir(&lowered)
         .storages()
         .iter()
         .find(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::Parameter(0)))
@@ -1046,7 +1030,6 @@ fn incident_quiescence_keeps_erased_capture_work_nontrivial() {
 
 #[test]
 fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
-    use crate::test_support::source_function_body_key;
     use crate::{Compilation, CompilationRequest};
     use bray_bound_tree::CheckedMemoryOperationKind;
 
@@ -1087,9 +1070,7 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
     for request in [source_authority, imported] {
         let compilation = Compilation::load(request).expect("fixture input must load");
 
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, "inspect"))
-            .expect("fixture callable must lower successfully");
+        let lowered = crate::test_support::source_function_lowering(&compilation, "inspect");
 
         assert!(
             !lowered.diagnostics().has_errors(),
@@ -1097,12 +1078,7 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
             lowered.diagnostics()
         );
 
-        let mir = lowered
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR");
+        let mir = crate::test_support::lowered_mir(&lowered);
 
         let parameter = mir
             .storages()
@@ -1112,9 +1088,7 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
 
         let buffer = parameter.ty();
 
-        let disposed = compilation
-            .lowered_unit(source_function_body_key(&compilation, "dispose"))
-            .expect("fixture callable must lower successfully");
+        let disposed = crate::test_support::source_function_lowering(&compilation, "dispose");
 
         assert!(
             !disposed.diagnostics().has_errors(),
@@ -1122,7 +1096,7 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
             disposed.diagnostics()
         );
 
-        assert!(disposed.value().as_ref().expect("fixture optional value must be present").mir().expect("fixture instance must retain its MIR").operations().iter().any(|operation| matches!(operation.kind(),
+        assert!(crate::test_support::lowered_mir(&disposed).operations().iter().any(|operation| matches!(operation.kind(),
             MirOperationKind::Cleanup { phase: MirCleanupPhase::TaskCancellation, place, .. } if place.ty() == buffer)),
             "scope broadcast must include task obligations stored in the buffer");
 
@@ -1235,16 +1209,9 @@ fn task_resolution_continues_the_region_that_requested_it() {
         compilation.check_diagnostics()
     );
 
-    let lowered = compilation
-        .lowered_unit(crate::test_support::source_function_body_key(&compilation, "main"))
-        .expect("task owner must lower");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
-    let mir = lowered
-        .value()
-        .as_ref()
-        .expect("checked function has a body")
-        .mir()
-        .expect("function retains source MIR");
+    let mir = crate::test_support::lowered_mir(&lowered);
 
     let cancellation = crate::CancellationToken::new();
 

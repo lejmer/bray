@@ -17,7 +17,7 @@ use crate::{
 };
 
 use super::fixtures::{
-    compilation, compilation_from_sources,
+    assert_execution_consumer_checks, compilation, compilation_from_sources,
     compilation_from_sources_for_product_with_platform_services_and_worker_budget,
     execution_bundle_dependency, execution_consumer, execution_dependency, export, with_execution,
 };
@@ -448,11 +448,7 @@ fn raw_slot_moves_preserve_only_live_disjoint_initialization() {
 
         let diagnostics = provider.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{non_overlapping} {second}: {diagnostics:?}"
-        );
+        bray_testing::assert_error_free(diagnostics, valid, format_args!("{non_overlapping} {second}"));
 
         if valid {
             let consumer_source = r"
@@ -489,7 +485,7 @@ fn raw_slot_moves_preserve_only_live_disjoint_initialization() {
 
 #[test]
 fn spare_capacity_proofs_keep_contract_only_scalar_input_types() {
-    let provider = compilation(
+    assert_execution_consumer_checks(
         r"
         module api;
         public func accepted(pos initialized: usize, pos count: usize, pos capacity: usize) -> usize
@@ -498,16 +494,6 @@ fn spare_capacity_proofs_keep_contract_only_scalar_input_types() {
             executes(pure, total)
         { return initialized + count; }
     ",
-    );
-
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
-
-    let consumer = execution_consumer(
-        &provider,
         r"
         module app;
         using example.package.api;
@@ -517,12 +503,6 @@ fn spare_capacity_proofs_keep_contract_only_scalar_input_types() {
             executes(pure, total)
         { return example.package.api.accepted(initialized, count, capacity); }
     ",
-    );
-
-    assert!(
-        !consumer.check_diagnostics().has_errors(),
-        "{:?}",
-        consumer.check_diagnostics()
     );
 }
 
@@ -553,11 +533,7 @@ fn relational_slice_bounds_use_live_count_facts_in_source_and_imports() {
 
         let diagnostics = provider.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{mutation}: {diagnostics:?}"
-        );
+        bray_testing::assert_error_free(diagnostics, valid, &mutation);
 
         if valid {
             let consumer = execution_consumer(
@@ -583,13 +559,17 @@ fn relational_slice_bounds_use_live_count_facts_in_source_and_imports() {
 
 /// Consumer that forwards the `narrow` result of the `api` provider and relies on its `result > 1` bound.
 const FORWARD_NARROWED_BOUND_CONSUMER: &str = r"
-    module app;
-    using example.package.api;
-    func forward(pos value: usize) -> usize
-        requires(value > 0)
-        ensures(result > 1)
-        executes(pure, total)
-    { return example.package.api.narrow(value); }
+module app;
+
+using example.package.api;
+
+func forward(pos value: usize) -> usize
+    requires(value > 0)
+    ensures(result > 1)
+    executes(pure, total)
+{
+    return example.package.api.narrow(value);
+}
 ";
 
 #[test]
@@ -624,11 +604,7 @@ fn integer_precondition_proofs_use_current_entry_values() {
 
         let diagnostics = provider.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{mutation}: {diagnostics:?}"
-        );
+        bray_testing::assert_error_free(diagnostics, valid, &mutation);
 
         if valid {
             let consumer = execution_consumer(&provider, FORWARD_NARROWED_BOUND_CONSUMER);
@@ -723,11 +699,7 @@ fn strong_compare_exchange_preserves_its_observed_value_relationship() {
         let provider = compilation(&source);
         let diagnostics = provider.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:?}"
-        );
+        bray_testing::assert_error_free(diagnostics, valid, &source);
 
         if valid {
             let consumer = execution_consumer(
@@ -782,21 +754,11 @@ fn product_static_access_is_total_without_becoming_pure() {
                 "
             );
 
-            let application = compilation(&source);
-            let diagnostics = application.check_diagnostics();
-
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-                );
-            }
         }
     }
 }
@@ -819,18 +781,11 @@ fn imported_product_static_access_preserves_total_execution() {
 
         let diagnostics = consumer.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{duration}: {diagnostics:?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            diagnostics,
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+            &duration,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-            );
-        }
     }
 }
 
@@ -871,11 +826,7 @@ fn imported_ordinary_predicate_meaning_tracks_completion_and_mutation() {
         let consumer = execution_consumer(&provider, &source);
         let diagnostics = consumer.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:?}"
-        );
+        bray_testing::assert_error_free(diagnostics, valid, &source);
     }
 }
 
@@ -1090,12 +1041,7 @@ fn imported_execution_domains_require_live_authority_and_ordinary_conditions() {
 
         let consumer = execution_consumer(&provider, &source);
 
-        assert_eq!(
-            !consumer.check_diagnostics().has_errors(),
-            valid,
-            "{body}: {:?}",
-            consumer.check_diagnostics()
-        );
+        bray_testing::assert_error_free(consumer.check_diagnostics(), valid, &body);
     }
 }
 
@@ -1336,12 +1282,7 @@ fn execution_guarantees_survive_provider_consumer_compilation() {
             )],
         );
 
-        assert_eq!(
-            consumer.check_diagnostics().is_empty(),
-            valid,
-            "{source}: {:?}",
-            consumer.check_diagnostics()
-        );
+        bray_testing::assert_diagnostic_free(consumer.check_diagnostics(), valid, &source);
     }
 }
 
@@ -1391,12 +1332,7 @@ fn execution_guarantees_preserve_imported_trait_requirements() {
 
         let consumer = execution_consumer(&provider, &source);
 
-        assert_eq!(
-            consumer.check_diagnostics().is_empty(),
-            valid,
-            "{source}: {:?}",
-            consumer.check_diagnostics()
-        );
+        bray_testing::assert_diagnostic_free(consumer.check_diagnostics(), valid, &source);
     }
 }
 
@@ -1434,12 +1370,7 @@ fn execution_guarantees_preserve_selected_predicate_guards() {
 
         let consumer = execution_consumer(&provider, &source);
 
-        assert_eq!(
-            consumer.check_diagnostics().is_empty(),
-            valid,
-            "{source}: {:?}",
-            consumer.check_diagnostics()
-        );
+        bray_testing::assert_diagnostic_free(consumer.check_diagnostics(), valid, &source);
     }
 }
 
@@ -1760,12 +1691,7 @@ fn execution_guarantees_retain_foreign_trust_and_caller_obligations() {
 
         let consumer = execution_consumer(&provider, &source);
 
-        assert_eq!(
-            consumer.check_diagnostics().is_empty(),
-            valid,
-            "{source}: {:?}",
-            consumer.check_diagnostics()
-        );
+        bray_testing::assert_diagnostic_free(consumer.check_diagnostics(), valid, &source);
     }
 
     let contracts = bundle
@@ -1890,12 +1816,7 @@ fn execution_guarantees_follow_transitive_provider_dependencies() {
             dependencies,
         );
 
-        assert_eq!(
-            consumer.check_diagnostics().is_empty(),
-            include_provider,
-            "{:?}",
-            consumer.check_diagnostics()
-        );
+        bray_testing::assert_diagnostic_free(consumer.check_diagnostics(), include_provider, "");
     }
 }
 
@@ -1987,12 +1908,7 @@ fn imported_trusted_contracts_preserve_requirements_and_live_witnesses() {
             ),
         );
 
-        assert_eq!(
-            !consumer.check_diagnostics().has_errors(),
-            valid,
-            "{body}: {:?}",
-            consumer.check_diagnostics()
-        );
+        bray_testing::assert_error_free(consumer.check_diagnostics(), valid, &body);
     }
 }
 
@@ -2220,12 +2136,7 @@ fn nullable_pattern_contracts_survive_interface_transport() {
 
                 let consumer = execution_consumer(&provider, &source);
 
-                assert_eq!(
-                    !consumer.check_diagnostics().has_errors(),
-                    valid,
-                    "{source}: {:?}",
-                    consumer.check_diagnostics()
-                );
+                bray_testing::assert_error_free(consumer.check_diagnostics(), valid, &source);
             }
         }
     }
@@ -2271,18 +2182,11 @@ fn imported_cleanup_guarantees_reach_following_calls() {
         let consumer = execution_consumer(&provider, &source);
         let diagnostics = consumer.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            diagnostics,
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -2329,18 +2233,11 @@ fn imported_cleanup_postconditions_follow_the_updated_borrowed_storage() {
         let consumer = execution_consumer(&provider, &source);
         let diagnostics = consumer.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            diagnostics,
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -2384,12 +2281,7 @@ fn imported_union_variant_contracts_preserve_checked_tags() {
 
         let consumer = execution_consumer(&provider, &source);
 
-        assert_eq!(
-            !consumer.check_diagnostics().has_errors(),
-            valid,
-            "{body}: {:?}",
-            consumer.check_diagnostics()
-        );
+        bray_testing::assert_error_free(consumer.check_diagnostics(), valid, &body);
 
         if valid {
             let summary = crate::compilation::result_dependencies::source_function_dependencies(&consumer, "relay");
@@ -2441,11 +2333,7 @@ fn imported_forwarded_carrier_preserves_its_original_boundary() {
         let application = execution_consumer(&provider, &source);
         let diagnostics = application.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:?}"
-        );
+        bray_testing::assert_error_free(diagnostics, valid, &source);
     }
 }
 
@@ -2479,12 +2367,7 @@ fn imported_static_owner_retains_initializer_authority() {
         let source = format!("module app; using example.package.api; func root() {{ {body} }}");
         let consumer = execution_consumer(&provider, &source);
 
-        assert_eq!(
-            !consumer.check_diagnostics().has_errors(),
-            valid,
-            "{body}: {:?}",
-            consumer.check_diagnostics()
-        );
+        bray_testing::assert_error_free(consumer.check_diagnostics(), valid, &body);
     }
 }
 
@@ -2631,7 +2514,7 @@ fn imported_predicate_iteration_reuses_checked_producer_bodies_and_finite_eviden
 
 #[test]
 fn imported_const_trait_calls_retain_their_declared_generic_premises() {
-    let provider = compilation(
+    assert_execution_consumer_checks(
         r#"
         module api;
 
@@ -2645,16 +2528,6 @@ fn imported_const_trait_calls_retain_their_declared_generic_premises() {
             return value.read();
         }
     "#,
-    );
-
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:#?}",
-        provider.check_diagnostics()
-    );
-
-    let consumer = execution_consumer(
-        &provider,
         r#"
         module app;
 
@@ -2677,12 +2550,6 @@ fn imported_const_trait_calls_retain_their_declared_generic_premises() {
         {
         }
     "#,
-    );
-
-    assert!(
-        !consumer.check_diagnostics().has_errors(),
-        "{:#?}",
-        consumer.check_diagnostics()
     );
 }
 
@@ -2743,19 +2610,11 @@ fn imported_checked_edges_retain_the_producers_selected_entry_domain() {
 
         let consumer = execution_consumer(&provider, &source);
 
-        assert_eq!(
-            !consumer.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:#?}",
-            consumer.check_diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            consumer.check_diagnostics(),
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                consumer.check_diagnostics(),
-                bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -2811,19 +2670,11 @@ fn imported_checked_edges_preserve_the_selected_conditional_property() {
 
         let consumer = execution_consumer(&provider, &source);
 
-        assert_eq!(
-            !consumer.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:#?}",
-            consumer.check_diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            consumer.check_diagnostics(),
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                consumer.check_diagnostics(),
-                bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-            );
-        }
     }
 }
 
@@ -2963,12 +2814,7 @@ fn guarded_callable_types_preserve_generic_inputs_across_interfaces() {
 
         let consumer = execution_consumer(&provider, &source);
 
-        assert_eq!(
-            !consumer.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            consumer.check_diagnostics()
-        );
+        bray_testing::assert_error_free(consumer.check_diagnostics(), valid, &source);
     }
 
     for (argument, valid) in [("true", true), ("false", false), ("flag", false)] {
@@ -2985,12 +2831,7 @@ fn guarded_callable_types_preserve_generic_inputs_across_interfaces() {
 
         let consumer = execution_consumer(&provider, &source);
 
-        assert_eq!(
-            !consumer.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            consumer.check_diagnostics()
-        );
+        bray_testing::assert_error_free(consumer.check_diagnostics(), valid, &source);
     }
 }
 
@@ -3058,12 +2899,7 @@ fn imported_callable_postconditions_can_weaken_but_cannot_strengthen() {
 
         let consumer = execution_consumer(&provider, &source);
 
-        assert_eq!(
-            !consumer.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            consumer.check_diagnostics()
-        );
+        bray_testing::assert_error_free(consumer.check_diagnostics(), valid, &source);
     }
 }
 
@@ -3172,12 +3008,7 @@ fn guarded_foreign_assertions_and_postconditions_match_imported_behavior() {
 
         let consumer = execution_consumer(&provider, &source);
 
-        assert_eq!(
-            !consumer.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            consumer.check_diagnostics()
-        );
+        bray_testing::assert_error_free(consumer.check_diagnostics(), valid, &source);
     }
 }
 
@@ -3241,7 +3072,7 @@ fn imported_generator_predicates_reuse_eager_checked_loop_state() {
 
 #[test]
 fn interleaved_guarded_postconditions_round_trip_in_source_order() {
-    let provider = compilation(
+    assert_execution_consumer_checks(
         r"
         trusted module api;
         struct Reference { address: usize; }
@@ -3258,16 +3089,6 @@ fn interleaved_guarded_postconditions_round_trip_in_source_order() {
             ensures(trusted available(owner = owner))
         {}
         ",
-    );
-
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
-
-    let consumer = execution_consumer(
-        &provider,
         r"
         trusted module app;
         using example.package.api;
@@ -3281,12 +3102,6 @@ fn interleaved_guarded_postconditions_round_trip_in_source_order() {
             ensures(trusted example.package.api.available(owner = owner))
         { trusted example.package.api.preserve(owner); }
         ",
-    );
-
-    assert!(
-        !consumer.check_diagnostics().has_errors(),
-        "{:?}",
-        consumer.check_diagnostics()
     );
 }
 
@@ -3441,18 +3256,11 @@ fn imported_address_retirement_preserves_independent_returned_guarantees() {
 
         let diagnostics = consumer.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{after}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            diagnostics,
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            &after,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -3548,14 +3356,11 @@ fn imported_input_and_sibling_address_guarantees_keep_their_storage_bounds() {
 
         let diagnostics = consumer.check_diagnostics();
 
-        assert_eq!(!diagnostics.has_errors(), valid, "{body}: {diagnostics:#?}");
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            diagnostics,
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            &body,
+        );
     }
 
     for forwarding in ["forward", "derive"] {
@@ -3577,18 +3382,11 @@ fn imported_input_and_sibling_address_guarantees_keep_their_storage_bounds() {
 
             let diagnostics = consumer.check_diagnostics();
 
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{forwarding}: {field}: {diagnostics:#?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+                format_args!("{forwarding}: {field}"),
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
         }
     }
 }
@@ -3640,11 +3438,7 @@ fn imported_address_store_keeps_destination_initialization_independent_of_the_po
         let consumer = execution_consumer(&provider, &source);
         let diagnostics = consumer.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{after}: {diagnostics:#?}"
-        );
+        bray_testing::assert_error_free(diagnostics, valid, &after);
 
         if !valid {
             let caller = crate::test_support::source_function_body_key(&consumer, "caller");
@@ -3731,18 +3525,11 @@ fn imported_input_address_postconditions_preserve_independent_field_origins() {
 
             let diagnostics = consumer.check_diagnostics();
 
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{call}: {field}: {diagnostics:#?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+                format_args!("{call}: {field}"),
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
         }
     }
 }

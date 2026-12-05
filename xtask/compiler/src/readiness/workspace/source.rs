@@ -469,14 +469,19 @@ impl<'syntax> Visit<'syntax> for DiagnosticAssertionCollector<'syntax> {
             return;
         };
 
-        if path_ends_with(path, &["assert_goal_state_diagnostic_kind"]) && call.args.len() == 2 {
-            let kind = call.args.iter().nth(1);
+        // The outcome helper asserts its kind exactly when the expected outcome is an error.
+        let asserted_kind = if path_ends_with(path, &["assert_goal_state_diagnostic_kind"]) && call.args.len() == 2 {
+            call.args.iter().nth(1)
+        } else if path_ends_with(path, &["assert_goal_state_diagnostic_outcome"]) && call.args.len() == 3 {
+            call.args.iter().nth(1).map(expected_kind)
+        } else {
+            None
+        };
 
-            if let Some(kind) = diagnostic_kind(kind) {
-                self.asserted.insert(kind);
-            } else if let Some(binding) = kind.and_then(expression_path).and_then(syn::Path::get_ident) {
-                self.asserted_bindings.insert(binding.to_string());
-            }
+        if let Some(kind) = diagnostic_kind(asserted_kind) {
+            self.asserted.insert(kind);
+        } else if let Some(binding) = asserted_kind.and_then(expression_path).and_then(syn::Path::get_ident) {
+            self.asserted_bindings.insert(binding.to_string());
         }
 
         if path_ends_with(path, &["Diagnostic", "new"]) {
@@ -553,6 +558,19 @@ impl<'syntax> Visit<'syntax> for Mentions {
         if let Some(kind) = diagnostic_kind_path(&path.path) {
             self.kinds.insert(kind);
         }
+    }
+}
+
+/// Returns the kind inside an expected outcome written as `Some(kind)` or `condition.then_some(kind)`.
+fn expected_kind(expected: &syn::Expr) -> &syn::Expr {
+    match expected {
+        syn::Expr::Call(call)
+            if call.args.len() == 1 && expression_path(&call.func).is_some_and(|path| path.is_ident("Some")) =>
+        {
+            &call.args[0]
+        }
+        syn::Expr::MethodCall(call) if call.args.len() == 1 && call.method == "then_some" => &call.args[0],
+        _ => expected,
     }
 }
 
@@ -684,6 +702,47 @@ pub(super) mod tests {
                 "#,
             ),
             BTreeSet::from(["Multiline".to_owned()]),
+        );
+    }
+
+    #[test]
+    fn diagnostic_assertions_follow_expected_outcomes() {
+        assert_eq!(
+            assertions(
+                r#"
+                fn test() {
+                    assert_goal_state_diagnostic_outcome(&bag, Some(DiagnosticKind::Required), source);
+                    assert_goal_state_diagnostic_outcome(&bag, (!valid).then_some(DiagnosticKind::Conditional), source);
+                    assert_goal_state_diagnostic_outcome(&bag, None, source);
+                }
+                "#,
+            ),
+            BTreeSet::from(["Conditional".to_owned(), "Required".to_owned()]),
+        );
+
+        assert_eq!(
+            assertions(
+                r#"
+                fn test() {
+                    for (source, expected) in [("a", Some(DiagnosticKind::Row)), ("b", None)] {
+                        assert_goal_state_diagnostic_outcome(check(source), expected, source);
+                    }
+                }
+                "#,
+            ),
+            BTreeSet::from(["Row".to_owned()]),
+        );
+
+        assert!(
+            assertions(
+                r#"
+                fn test() {
+                    assert_goal_state_diagnostic_outcome(&bag, Some(DiagnosticKind::Missing));
+                    assert_error_free(&bag, valid, &format!("{:?}", DiagnosticKind::Unasserted));
+                }
+                "#,
+            )
+            .is_empty()
         );
     }
 

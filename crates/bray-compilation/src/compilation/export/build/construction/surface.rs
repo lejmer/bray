@@ -782,9 +782,7 @@ mod tests {
             "#,
         );
 
-        let graph = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"));
+        let graph = crate::test_support::symbol_graph(&compilation);
 
         let first = AnySymbolId::from(source_function(&compilation, "first"));
         let omitted = AnySymbolId::from(source_function(&compilation, "omitted"));

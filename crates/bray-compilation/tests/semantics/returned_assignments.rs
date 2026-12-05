@@ -1,4 +1,4 @@
-use crate::test_support::{compilation, source_function_body_key};
+use crate::test_support::{compilation, source_function_storage_flow};
 use bray_diagnostics::DiagnosticKind;
 
 #[test]
@@ -119,12 +119,8 @@ fn returned_assignments_through_calls_reject_local_storage() {
             "#,
     );
 
-    let flow = compilation
-        .storage_flow(source_function_body_key(&compilation, "bad"))
-        .expect("fixture callable must complete storage-flow analysis");
-
     bray_testing::assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
+        source_function_storage_flow(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 }
@@ -363,9 +359,7 @@ fn returned_assignments_follow_parameter_array_and_alias_storage() {
 
         let compilation = compilation(&source);
 
-        let flow = compilation
-            .storage_flow(source_function_body_key(&compilation, "bad"))
-            .expect("fixture callable must complete storage-flow analysis");
+        let flow = source_function_storage_flow(&compilation, "bad");
 
         assert!(
             flow.diagnostics()
@@ -454,14 +448,9 @@ fn returned_iteration_values_reject_local_storage() {
         "#;
 
     let compilation = compilation(source);
-    let key = source_function_body_key(&compilation, "bad");
-
-    let flow = compilation
-        .storage_flow(key)
-        .expect("fixture callable must complete storage-flow analysis");
 
     bray_testing::assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
+        source_function_storage_flow(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 }
@@ -531,9 +520,7 @@ fn returned_propagation_respects_yield_regions_and_independent_errors() {
                 compilation.check_diagnostics()
             );
         } else {
-            let flow = compilation
-                .storage_flow(source_function_body_key(&compilation, "caller"))
-                .expect("fixture callable must complete storage-flow analysis");
+            let flow = source_function_storage_flow(&compilation, "caller");
 
             bray_testing::assert_goal_state_diagnostic_kind(
                 flow.diagnostics(),
@@ -564,14 +551,9 @@ fn returned_propagated_errors_reject_local_storage() {
         "#;
 
     let compilation = compilation(source);
-    let key = source_function_body_key(&compilation, "bad");
-
-    let flow = compilation
-        .storage_flow(key)
-        .expect("fixture callable must complete storage-flow analysis");
 
     bray_testing::assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
+        source_function_storage_flow(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 }

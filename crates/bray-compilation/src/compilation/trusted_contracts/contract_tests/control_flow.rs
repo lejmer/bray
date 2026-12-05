@@ -102,12 +102,7 @@ fn borrowed_invariants_survive_loops_only_when_every_back_edge_preserves_them() 
         "#
         ));
 
-        assert_eq!(
-            !compilation.check_diagnostics().has_errors(),
-            valid,
-            "{body}: {:?}",
-            compilation.check_diagnostics()
-        );
+        bray_testing::assert_error_free(compilation.check_diagnostics(), valid, &body);
     }
 }
 
@@ -251,19 +246,11 @@ fn terminating_branches_do_not_invalidate_authority_on_returning_paths() {
             "#
         ));
 
-        assert_eq!(
-            !compilation.check_diagnostics().has_errors(),
-            valid,
-            "{helper}: {:?}",
-            compilation.check_diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation.check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &helper,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                compilation.check_diagnostics(),
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -343,21 +330,11 @@ fn yielded_owners_preserve_only_common_witnesses() {
         "#
         );
 
-        let compilation = compilation(&source);
-        let diagnostics = compilation.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -401,21 +378,11 @@ fn yielded_pairs_do_not_combine_unrelated_owner_authority() {
         "#
         );
 
-        let compilation = compilation(&source);
-        let diagnostics = compilation.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -529,20 +496,10 @@ fn construction_inputs_preserve_authority_without_forgery_or_repairing_pairs() {
         "#
         );
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}\n{diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }

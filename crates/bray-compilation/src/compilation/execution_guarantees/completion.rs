@@ -1648,12 +1648,7 @@ mod tests {
             .lowered_unit(key)
             .expect("fixture callable must lower successfully");
 
-        let mir = lowered
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR");
+        let mir = crate::test_support::lowered_mir(&lowered);
 
         let destroys_owner = mir.operations().iter().any(|operation| {
             matches!(operation.kind(), MirOperationKind::Destroy { place, .. } if place.ty() == ty)

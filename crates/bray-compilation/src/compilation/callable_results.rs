@@ -5,9 +5,9 @@ use crate::test_support::compilation;
 
 /// A callable that declares a `bool` result but has an empty body.
 const MISSING_RESULT_CALLABLE: &str = r#"
-    module app;
+module app;
 
-    func missing() -> bool {}
+func missing() -> bool {}
 "#;
 
 #[test]
@@ -592,12 +592,7 @@ fn callable_results_refine_cleanup_after_resolved_branches() {
             .lowered_unit(key)
             .expect("fixture callable must lower successfully");
 
-        let mir = lowered
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR");
+        let mir = crate::test_support::lowered_mir(&lowered);
 
         assert!(
             mir.blocks().iter().all(|block| {

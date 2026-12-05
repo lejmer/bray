@@ -62,6 +62,18 @@ pub(super) fn foreign_compilation(source: &str) -> Compilation {
         ]))
 }
 
+/// Lowers a source function and asserts that lowering reports no errors.
+#[track_caller]
+pub(super) fn assert_lowers_without_errors(compilation: &Compilation, function: &str) {
+    let lowered = crate::test_support::source_function_lowering(compilation, function);
+
+    assert!(
+        !lowered.diagnostics().has_errors(),
+        "{function}: {:?}",
+        lowered.diagnostics()
+    );
+}
+
 pub(super) fn production_sync_compilation(caller: &str) -> Compilation {
     production_sync_compilation_for_target(caller, crate::SelectedTarget::baseline())
 }

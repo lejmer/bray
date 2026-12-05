@@ -1,6 +1,5 @@
 use crate::scalar_target;
 
-use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey};
 use bray_compilation::{Compilation, CompilationRequest};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirBinaryOperator, MirOperationKind};
@@ -25,35 +24,6 @@ fn compilation(source: &str) -> Compilation {
     );
 
     Compilation::load(request).expect("real power source loads")
-}
-
-fn source_function_body_key(compilation: &Compilation, name: &str) -> BoundUnitKey {
-    let graph = compilation.symbol_graph().expect("source symbols publish");
-
-    let function = graph
-        .functions()
-        .iter()
-        .find(|function| {
-            function.origin() == SymbolOrigin::Source
-                && graph
-                    .member_name(function.id().into())
-                    .is_some_and(|value| value.as_str() == name)
-        })
-        .expect("test source has the selected function");
-
-    let anchor = function
-        .syntax_anchor()
-        .expect("source function has a syntax anchor");
-
-    let source = compilation
-        .source(anchor.source_id())
-        .expect("function source is loaded");
-
-    BoundUnitKey::callable_body(
-        function.key().clone(),
-        BoundSourceAnchor::new(anchor, source.version()),
-    )
-    .expect("source function has a callable body")
 }
 
 fn real_value(role: RepresentationRole, bits: u128) -> RealConstantBits {
@@ -236,9 +206,7 @@ fn ordinary_and_compound_real_powers_demand_the_selected_helper() {
             compilation.check_diagnostics()
         );
 
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, "sample"))
-            .expect("power lowers");
+        let lowered = crate::test_support::source_function_lowering(&compilation, "sample");
 
         assert!(
             lowered.diagnostics().is_empty(),
@@ -246,12 +214,7 @@ fn ordinary_and_compound_real_powers_demand_the_selected_helper() {
             lowered.diagnostics()
         );
 
-        let mir = lowered
-            .value()
-            .as_ref()
-            .expect("checked source lowers")
-            .mir()
-            .expect("ordinary function has MIR");
+        let mir = crate::test_support::lowered_mir(&lowered);
 
         assert!(mir.is_valid());
 

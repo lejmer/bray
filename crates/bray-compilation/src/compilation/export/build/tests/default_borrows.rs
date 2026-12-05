@@ -2,7 +2,7 @@ use bray_symbols::CallableParameterDefaultValue;
 
 use crate::test_support::source_function_body_key;
 
-use super::fixtures::{compilation, execution_consumer, export};
+use super::fixtures::{assert_execution_consumer_checks, compilation, execution_consumer, export};
 
 #[test]
 fn runtime_defaults_reject_provider_owned_borrows_in_every_declaration_kind() {
@@ -394,7 +394,7 @@ fn runtime_defaults_reborrow_array_targets() {
 
 #[test]
 fn runtime_defaults_preserve_permanent_literal_borrows() {
-    let provider = compilation(
+    assert_execution_consumer_checks(
         r#"
         module api;
 
@@ -413,16 +413,6 @@ fn runtime_defaults_preserve_permanent_literal_borrows() {
             Text(value: &string = &"payload text");
         }
     "#,
-    );
-
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
-
-    let consumer = execution_consumer(
-        &provider,
         r#"
         module app;
 
@@ -450,12 +440,6 @@ fn runtime_defaults_preserve_permanent_literal_borrows() {
             }
         }
     "#,
-    );
-
-    assert!(
-        !consumer.check_diagnostics().has_errors(),
-        "{:?}",
-        consumer.check_diagnostics()
     );
 }
 

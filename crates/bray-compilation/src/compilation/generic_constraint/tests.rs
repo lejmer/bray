@@ -6,11 +6,11 @@ use bray_symbols::{GenericConstraintObligationKey, GenericOwnerId};
 use crate::test_support::{compilation, diagnostic_kinds};
 
 /// A call to a callable whose constraint is the satisfied literal `true`.
-const TRUE_CONSTRAINED_CALL: &str = r#"module app;
+const TRUE_CONSTRAINED_CALL: &str = r#"
+module app;
 
-func constrained() with(true)
-{
-}
+func constrained()
+    with(true) {}
 
 func main()
 {
@@ -38,22 +38,23 @@ fn concrete_generic_constraints_participate_in_callable_selection() {
 
 #[test]
 fn copyable_constraints_apply_inside_generic_bodies_and_at_instantiation() {
-    let compilation = compilation(r#"module app;
+    let compilation = compilation(r#"
+        module app;
 
-func duplicate<T>(pos value: T) -> T
-    with(T: Copyable)
-{
-    let first: T = value;
-    let second: T = value;
+        func duplicate<T>(pos value: T) -> T
+            with(T: Copyable)
+        {
+            let first: T = value;
+            let second: T = value;
 
-    return second;
-}
+            return second;
+        }
 
-func main()
-{
-    let result: i32 = duplicate<i32>(1);
-}
-"#);
+        func main()
+        {
+            let result: i32 = duplicate<i32>(1);
+        }
+    "#);
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -64,25 +65,30 @@ func main()
 
 #[test]
 fn copyable_constraints_reject_non_copyable_instantiations() {
-    let compilation = compilation(r#"module app;
+    let compilation = compilation(r#"
+        module app;
 
-struct Resource
-{
-    value: i32;
-}
+        struct Resource
+        {
+            value: i32;
+        }
 
-func duplicate<T>(pos value: T) -> T
-    with(T: Copyable)
-{
-    return value;
-}
+        func duplicate<T>(pos value: T) -> T
+            with(T: Copyable)
+        {
+            return value;
+        }
 
-func main()
-{
-    let resource: Resource = Resource { value = 1 };
-    let duplicate: Resource = duplicate<Resource>(resource);
-}
-"#);
+        func main()
+        {
+            let resource: Resource = Resource
+            {
+                value = 1
+            };
+
+            let duplicate: Resource = duplicate<Resource>(resource);
+        }
+    "#);
 
     assert!(
         diagnostic_kinds(compilation.check_diagnostics())
@@ -92,29 +98,38 @@ func main()
 
 #[test]
 fn trait_satisfaction_constraints_select_exact_implementations() {
-    let accepted = compilation(r#"module app;
+    let accepted = compilation(r#"
+        module app;
 
-trait Marker {}
+        trait Marker
+        {
+        }
 
-struct Resource
-{
-    value: i32;
-}
+        struct Resource
+        {
+            value: i32;
+        }
 
-impl Resource(Marker) {}
+        impl Resource(Marker)
+        {
+        }
 
-func accept<T>(pos value: T) -> T
-    with(T: Marker)
-{
-    return value;
-}
+        func accept<T>(pos value: T) -> T
+            with(T: Marker)
+        {
+            return value;
+        }
 
-func main()
-{
-    let resource: Resource = Resource { value = 1 };
-    let accepted: Resource = accept<Resource>(resource);
-}
-"#);
+        func main()
+        {
+            let resource: Resource = Resource
+            {
+                value = 1
+            };
+
+            let accepted: Resource = accept<Resource>(resource);
+        }
+    "#);
 
     assert!(
         accepted.check_diagnostics().is_empty(),
@@ -122,21 +137,24 @@ func main()
         accepted.check_diagnostics()
     );
 
-    let rejected = compilation(r#"module app;
+    let rejected = compilation(r#"
+        module app;
 
-trait Marker {}
+        trait Marker
+        {
+        }
 
-func accept<T>(pos value: T) -> T
-    with(T: Marker)
-{
-    return value;
-}
+        func accept<T>(pos value: T) -> T
+            with(T: Marker)
+        {
+            return value;
+        }
 
-func main()
-{
-    let rejected: i32 = accept<i32>(1);
-}
-"#);
+        func main()
+        {
+            let rejected: i32 = accept<i32>(1);
+        }
+    "#);
 
     assert!(
         diagnostic_kinds(rejected.check_diagnostics())

@@ -315,7 +315,12 @@ mod tests {
     }
 
     /// A test package with one passing `@test` function in `module tests`.
-    const WORKING_TEST: &str = "module tests;\n\n@test\nfunc works()\n{\n}\n";
+    const WORKING_TEST: &str = r#"
+    module tests;
+
+    @test
+    func works() {}
+    "#;
 
     #[test]
     fn test_catalog_identity_can_differ_from_the_source_package() {

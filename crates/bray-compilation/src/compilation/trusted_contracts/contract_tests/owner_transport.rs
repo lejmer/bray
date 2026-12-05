@@ -1,7 +1,7 @@
 use bray_diagnostics::{DiagnosticKind};
 use crate::compilation::result_dependencies::{source_function_dependencies};
-use crate::test_support::{compilation, source_function_body_key};
-use super::fixtures::{production_sync_compilation};
+use crate::test_support::compilation;
+use super::fixtures::{assert_lowers_without_errors, production_sync_compilation};
 
 #[test]
 fn ownership_composition_accepts_complete_transport() {
@@ -179,8 +179,7 @@ fn extracted_owned_fields_outlive_their_replaced_storage() {
 
             assert!(!published.owned_result().is_empty(), "the fixture must publish checked extraction lineage: {published:?}");
 
-            let checked = application.lowered_unit(source_function_body_key(&application, "caller"))
-                .expect("field extraction caller reaches lowering");
+            let checked = crate::test_support::source_function_lowering(&application, "caller");
 
             let valid = route != "mutated";
 
@@ -253,9 +252,7 @@ fn transparent_predicate_getters_preserve_the_contained_owner() {
             application.syntax_tree_result().diagnostics()
         );
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "forward"))
-            .expect("predicate getter retains its checked reference context");
+        let checked = crate::test_support::source_function_lowering(&application, "forward");
 
         assert_eq!(
             !checked.diagnostics().has_errors(),
@@ -312,23 +309,13 @@ fn physical_entry_origin_does_not_erase_a_local_lifetime_anchor() {
 
         let application = production_sync_compilation(&source);
 
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, "production_probe"))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&application, "production_probe");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            checked.diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            checked.diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                checked.diagnostics(),
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -370,15 +357,7 @@ fn mutable_slice_foreign_output_keeps_its_extent_authority() {
     "#,
     );
 
-    let checked = application
-        .lowered_unit(source_function_body_key(&application, "caller"))
-        .expect("fixture callable must lower successfully");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&application, "caller");
 }
 
 #[test]
@@ -418,11 +397,7 @@ fn trusted_implementation_does_not_export_undeclared_authority() {
     "#,
     );
 
-    let checked = application
-        .lowered_unit(source_function_body_key(&application, "caller"))
-        .expect("fixture callable must lower successfully");
-
-    assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
+    assert_lowers_without_errors(&application, "caller");
 }
 
 #[test]
@@ -561,15 +536,7 @@ fn returned_tuple_owner_keeps_its_predicate_after_scalar_field_reads() {
     "#,
     );
 
-    let checked = application
-        .lowered_unit(source_function_body_key(&application, "caller"))
-        .expect("fixture callable must lower successfully");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&application, "caller");
 }
 
 #[test]
@@ -598,17 +565,11 @@ fn owned_return_does_not_preserve_changed_boolean_contents() {
             "#,
         );
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(!diagnostics.has_errors(), valid, "{source}: {diagnostics:#?}");
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-            );
-        }
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+            &source,
+        );
     }
 }
 
@@ -687,17 +648,11 @@ fn consuming_transitions_introduce_child_owners_without_detaching_parent_authori
             "#
         );
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(!diagnostics.has_errors(), valid, "{source}: {diagnostics:#?}");
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
-            );
-        }
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
+            &source,
+        );
     }
 }
 

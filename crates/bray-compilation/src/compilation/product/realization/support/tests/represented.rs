@@ -105,16 +105,9 @@ fn generator_cleanup_admits_and_expands_suspending_prefix_traversal() {
         compilation.check_diagnostics()
     );
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "dispose"))
-        .expect("generator disposal must lower");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "dispose");
 
-    let mir = lowered
-        .value()
-        .as_ref()
-        .expect("checked disposal has a body")
-        .mir()
-        .expect("disposal retains source MIR");
+    let mir = crate::test_support::lowered_mir(&lowered);
 
     let values = compilation
         .semantic_value_store()
@@ -402,16 +395,9 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
             MirOperationKind::DischargeOutgoing { owner: MirOutgoingOwner::Value(ty), .. } if *ty == buffer)),
             "borrowed release leaves the same buffer allowance live for refill or later cleanup");
 
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, "dispose"))
-            .expect("fixture callable must lower successfully");
+        let lowered = crate::test_support::source_function_lowering(&compilation, "dispose");
 
-        let mir = lowered
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR");
+        let mir = crate::test_support::lowered_mir(&lowered);
 
         let context = crate::compilation::product::realization::synthetic::CompilationSyntheticLoweringContext::new(
             &compilation, None, &cancellation).expect("fixture compilation synthetic lowering context must be valid");
@@ -463,16 +449,9 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
             unit
         );
 
-        let allocated = compilation
-            .lowered_unit(source_function_body_key(&compilation, "allocate_owner"))
-            .expect("fixture callable must lower successfully");
+        let allocated = crate::test_support::source_function_lowering(&compilation, "allocate_owner");
 
-        let allocated = allocated
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR");
+        let allocated = crate::test_support::lowered_mir(&allocated);
 
         let admission = allocated.operations().iter().position(|operation| matches!(operation.kind(),
             MirOperationKind::AdmitOutgoing { owner: MirOutgoingOwner::Value(ty), .. } if *ty == buffer)).expect("fixture sequence must contain the selected entry");
@@ -535,16 +514,9 @@ fn allocation_owner_ends_balance_their_admissions() {
             .count()
     };
 
-    let cycle = compilation
-        .lowered_unit(source_function_body_key(&compilation, "cycle"))
-        .expect("fixture callable must lower successfully");
+    let cycle = crate::test_support::source_function_lowering(&compilation, "cycle");
 
-    let cycle = cycle
-        .value()
-        .as_ref()
-        .expect("fixture optional value must be present")
-        .mir()
-        .expect("fixture instance must retain its MIR");
+    let cycle = crate::test_support::lowered_mir(&cycle);
 
     let allocation = cycle
         .operations()

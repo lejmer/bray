@@ -582,43 +582,43 @@ mod tests {
     };
     use bray_testing::test_source_inputs;
 
-    use super::super::test_support::{binding_context, resolved_query, symbol_graph};
+    use super::super::test_support::{binding_context, resolved_query};
+    use crate::test_support::symbol_graph;
     use crate::fact::CancellationToken;
     use crate::{Compilation, CompilationRequest};
 
     /// A module `a` that declares a public `run` function.
-    const PUBLIC_RUN_MODULE: &str = r#"module a;
+    const PUBLIC_RUN_MODULE: &str = r#"
+    module a;
 
-func run()
-{
-}
-"#;
+    func run() {}
+    "#;
 
     /// A module `a` that declares an internal `run` function.
-    const INTERNAL_RUN_MODULE: &str = r#"module a;
+    const INTERNAL_RUN_MODULE: &str = r#"
+    module a;
 
-internal func run()
-{
-}
-"#;
+    internal func run() {}
+    "#;
 
     /// A module `b` that exports `a.run` after an ordinary `using a;`.
-    const USING_A_EXPORTING_RUN_MODULE: &str = r#"module b;
+    const USING_A_EXPORTING_RUN_MODULE: &str = r#"
+    module b;
 
-using a;
-
-export a.run;
-"#;
+    using a;
+    export a.run;
+    "#;
 
     #[test]
     fn using_relationships_and_transitive_re_exports_preserve_target_identity() {
         let compilation = compilation([
             PUBLIC_RUN_MODULE,
-            r#"module b;
+            r#"
+                module b;
 
-using a.run;
-export a.run;
-"#,
+                using a.run;
+                export a.run;
+            "#,
             r#"module c;
 
 using b;
@@ -673,11 +673,12 @@ export b.run;
     fn internal_re_exports_require_exact_internal_using_acknowledgement() {
         let acknowledged = compilation([
             INTERNAL_RUN_MODULE,
-            r#"module b;
+            r#"
+                module b;
 
-using internal a.run;
-export a.run;
-"#,
+                using internal a.run;
+                export a.run;
+            "#,
         ]);
 
         let symbols = symbol_graph(&acknowledged);
@@ -713,11 +714,7 @@ export a.run;
         );
 
         assert_eq!(
-            surface
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
+            crate::test_support::diagnostic_kinds(surface.diagnostics()),
             [DiagnosticKind::BindingInaccessibleName]
         );
 
@@ -725,11 +722,12 @@ export a.run;
 
         let non_propagating = compilation([
             INTERNAL_RUN_MODULE,
-            r#"module b;
+            r#"
+                module b;
 
-using internal a.run;
-export a.run;
-"#,
+                using internal a.run;
+                export a.run;
+            "#,
             r#"module c;
 
 using b;
@@ -752,26 +750,24 @@ export b.run;
         assert!(surface.value().re_exports().is_empty());
 
         assert_eq!(
-            surface
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
+            crate::test_support::diagnostic_kinds(surface.diagnostics()),
             [DiagnosticKind::BindingInaccessibleName]
         );
 
         let descendant = compilation([
-            r#"internal module details;
+            r#"
+                internal module details;
 
-internal struct Buffer
-{
-}
-"#,
-            r#"module api;
+                internal struct Buffer
+                {
+                }
+            "#,
+            r#"
+                module api;
 
-using internal details;
-export details.Buffer;
-"#,
+                using internal details;
+                export details.Buffer;
+            "#,
         ]);
 
         let symbols = symbol_graph(&descendant);
@@ -890,10 +886,11 @@ export b.run;
             DiagnosticKind::BindingCyclicModuleExport,
         );
 
-        let compiler_known = compilation([r#"module app;
+        let compiler_known = compilation([r#"
+            module app;
 
-export i32;
-"#]);
+            export i32;
+        "#]);
 
         let invalid_target_diagnostics = assert_surface_diagnostic(
             &compiler_known,
@@ -909,10 +906,11 @@ export i32;
 
     #[test]
     fn whole_package_diagnostics_demand_module_surfaces() {
-        let compilation = compilation([r#"module app;
+        let compilation = compilation([r#"
+            module app;
 
-using missing.item;
-"#]);
+            using missing.item;
+        "#]);
 
         assert!(
             compilation

@@ -1219,9 +1219,7 @@ fn normal_exit_references_follow_constructed_fields_and_nullable_conversion() {
 
         let application = compilation(&source);
 
-        let flow = application
-            .storage_flow(source_function_body_key(&application, "returned"))
-            .expect("fixture callable must complete storage-flow analysis");
+        let flow = crate::test_support::source_function_storage_flow(&application, "returned");
 
         assert!(!flow.diagnostics().has_errors(), "{source}\n{flow:#?}");
 
@@ -1265,9 +1263,7 @@ fn normal_exit_references_keep_original_stored_inputs() {
 
         let application = compilation(&source);
 
-        let flow = application
-            .storage_flow(source_function_body_key(&application, "returned"))
-            .expect("fixture callable must complete storage-flow analysis");
+        let flow = crate::test_support::source_function_storage_flow(&application, "returned");
 
         assert!(
             !flow.diagnostics().has_errors(),
@@ -1311,9 +1307,7 @@ fn absent_return_payload_does_not_invent_a_conflicting_reference() {
     "#,
     );
 
-    let flow = application
-        .storage_flow(source_function_body_key(&application, "returned"))
-        .expect("fixture callable must complete storage-flow analysis");
+    let flow = crate::test_support::source_function_storage_flow(&application, "returned");
 
     assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
 
@@ -1482,21 +1476,11 @@ fn anonymous_results_retain_only_the_inputs_used_by_their_bodies() {
         "#
         .replace("MUTATION", mutation);
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}\n{diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingConflictingBorrow),
+            &source,
         );
-
-        if !valid {
-            assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingConflictingBorrow,
-            );
-        }
     }
 }
 
@@ -1569,9 +1553,7 @@ fn construction_inputs_preserve_exact_nullable_reference_origins() {
 
         let application = compilation(&source);
 
-        let flow = application
-            .storage_flow(source_function_body_key(&application, "returned"))
-            .expect("fixture callable must complete storage-flow analysis");
+        let flow = crate::test_support::source_function_storage_flow(&application, "returned");
 
         assert!(!flow.diagnostics().has_errors(), "{source}\n{flow:#?}");
 
@@ -1629,18 +1611,14 @@ fn rejected_local_storage_escapes_stay_with_the_returning_body() {
         "#,
     );
 
-    let bad = compilation
-        .storage_flow(source_function_body_key(&compilation, "bad"))
-        .expect("the escaping body publishes its storage flow");
+    let bad = crate::test_support::source_function_storage_flow(&compilation, "bad");
 
     assert_goal_state_diagnostic_kind(
         bad.diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 
-    let caller = compilation
-        .storage_flow(source_function_body_key(&compilation, "caller"))
-        .expect("the caller publishes its storage flow");
+    let caller = crate::test_support::source_function_storage_flow(&compilation, "caller");
 
     assert!(caller.diagnostics().is_empty(), "{:#?}", caller.diagnostics());
 }

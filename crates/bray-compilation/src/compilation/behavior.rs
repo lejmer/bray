@@ -880,86 +880,84 @@ mod tests {
 
     #[test]
     fn source_callers_inherit_declared_execution_requirements() {
-        let compilation = compilation(r#"module app;
-func caller()
-{
-    wait();
-}
-func wait()
-    requires(blocking_execution())
-{
-}
-"#);
+        let compilation = compilation(r#"
+            module app;
+
+            func caller()
+            {
+                wait();
+            }
+
+            func wait()
+                requires(blocking_execution()) {}
+        "#);
 
         assert_body_execution_requirement(&compilation, ImplementationHook::BlockingExecution);
     }
 
-    #[test]
-    fn source_runtime_defaults_participate_without_eager_default_queries() {
-        let compilation = compilation(r#"module app;
-func invoke()
-{
-    configured();
-}
-func configured(value: i32 = default_value())
-{
-}
-func default_value() -> i32
-{
-    return 1;
-}
-"#);
-
-        let key = source_callable_body_key(&compilation);
-
+    /// Asserts that the only source callable summarizes its behavior without diagnostics or recovery.
+    #[track_caller]
+    fn assert_unrecovered_behavior(compilation: &Compilation) {
         let behavior = compilation
-            .body_behavior(key)
-            .unwrap_or_else(|error| panic!("source defaults must participate: {error:?}"));
+            .body_behavior(source_callable_body_key(compilation))
+            .unwrap_or_else(|error| panic!("body behavior must summarize: {error:?}"));
 
         assert!(behavior.diagnostics().is_empty());
         assert!(!behavior.value().is_recovered());
+    }
+
+    #[test]
+    fn source_runtime_defaults_participate_without_eager_default_queries() {
+        let compilation = compilation(r#"
+            module app;
+
+            func invoke()
+            {
+                configured();
+            }
+
+            func configured(value: i32 = default_value()) {}
+
+            func default_value() -> i32
+            {
+                return 1;
+            }
+        "#);
+
+        assert_unrecovered_behavior(&compilation);
     }
 
     #[test]
     fn indirect_calls_use_the_callable_type_contract_without_recovery() {
-        let compilation = compilation(r#"module app;
-func apply(op: func(pos value: i32) -> i32, value: i32) -> i32
-{
-    return op(value);
-}
-"#);
+        let compilation = compilation(r#"
+            module app;
 
-        let key = source_callable_body_key(&compilation);
+            func apply(op: func(pos value: i32) -> i32, value: i32) -> i32
+            {
+                return op(value);
+            }
+        "#);
 
-        let behavior = compilation
-            .body_behavior(key)
-            .unwrap_or_else(|error| panic!("indirect behavior must summarize: {error:?}"));
-
-        assert!(behavior.diagnostics().is_empty());
-        assert!(!behavior.value().is_recovered());
+        assert_unrecovered_behavior(&compilation);
     }
 
     #[test]
     fn recursive_runtime_defaults_converge_without_query_cycles() {
-        let compilation = compilation(r#"module app;
-func main()
-{
-    recurse();
-}
-func recurse(value: i32 = recurse()) -> i32
-{
-    return value;
-}
-"#);
+        let compilation = compilation(r#"
+            module app;
 
-        let key = source_callable_body_key(&compilation);
+            func main()
+            {
+                recurse();
+            }
 
-        let behavior = compilation
-            .body_behavior(key)
-            .unwrap_or_else(|error| panic!("recursive defaults must converge: {error:?}"));
+            func recurse(value: i32 = recurse()) -> i32
+            {
+                return value;
+            }
+        "#);
 
-        assert!(behavior.diagnostics().is_empty());
-        assert!(!behavior.value().is_recovered());
+        assert_unrecovered_behavior(&compilation);
     }
 
     #[test]
@@ -1217,19 +1215,20 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
             ("    _ = await waiting().start().join();\n", 0),
         ] {
             let compilation = compilation(&format!(
-                r#"module app;
-async func caller()
-{{
-{body}}}
-async func blocking()
-    requires(blocking_execution())
-{{
-}}
-async func waiting()
-{{
-    await blocking();
-}}
-"#,
+                r#"
+                    module app;
+                    async func caller()
+                    {{
+                    {body}}}
+                    async func blocking()
+                        requires(blocking_execution())
+                    {{
+                    }}
+                    async func waiting()
+                    {{
+                        await blocking();
+                    }}
+                "#,
                 body = body,
             ));
 
@@ -1260,15 +1259,16 @@ async func waiting()
 
     fn async_caller_compilation(body: &str) -> Compilation {
         compilation(&format!(
-            r#"trusted module app;
-trusted async func caller()
-{{
-{body}}}
-trusted async func delayed()
-    uses(foreign_call)
-{{
-}}
-"#,
+            r#"
+                trusted module app;
+                trusted async func caller()
+                {{
+                {body}}}
+                trusted async func delayed()
+                    uses(foreign_call)
+                {{
+                }}
+            "#,
             body = body,
         ))
     }
@@ -1281,18 +1281,19 @@ trusted async func delayed()
         };
 
         compilation(&format!(
-            r#"trusted module app;
-trusted async func caller()
-{{
-{expression}    {{
-        await delayed();
-    }}();
-}}
-trusted async func delayed()
-    uses(foreign_call)
-{{
-}}
-"#,
+            r#"
+                trusted module app;
+                trusted async func caller()
+                {{
+                {expression}    {{
+                        await delayed();
+                    }}();
+                }}
+                trusted async func delayed()
+                    uses(foreign_call)
+                {{
+                }}
+            "#,
             expression = expression,
         ))
     }

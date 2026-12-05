@@ -356,7 +356,7 @@ in `bray-codegen`.
 ## Diagnostic coverage
 
 Every `DiagnosticKind` must have an executable test that passes the actual produced bag and the exact expected kind to
-`assert_goal_state_diagnostic_kind` at its production or conversion boundary. Every distinct kind from a producer path
+`assert_goal_state_diagnostic_kind` or `assert_goal_state_diagnostic_outcome` at its production or conversion boundary. Every distinct kind from a producer path
 needs its own exact assertion. `cargo xtask readiness diagnostics` rejects kinds without that evidence. Generic bag-wide
 assertions, catalog tests, and fabricated `Diagnostic::new` values do not satisfy the producer-coverage requirement.
 

@@ -45,9 +45,7 @@ fn bootstrap_pool_callbacks_reject_data_pointer_replacement() {
 
     let compilation = Compilation::load(request).expect("bootstrap callback fixture must load");
 
-    let checked = compilation
-        .lowered_unit(source_function_body_key(&compilation, "poison"))
-        .expect("invalid callback assignment must retain diagnostics");
+    let checked = crate::test_support::source_function_lowering(&compilation, "poison");
 
     assert_goal_state_diagnostic_kind(
         checked.diagnostics(),

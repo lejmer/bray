@@ -349,9 +349,7 @@ mod tests {
 
             let compilation = compilation(&source);
 
-            let flow = compilation
-                .storage_flow(source_function_body_key(&compilation, "caller"))
-                .expect("dense scalar body must check");
+            let flow = crate::test_support::source_function_storage_flow(&compilation, "caller");
 
             assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
             assert_eq!(flow.value().replacements().len(), count);
@@ -496,9 +494,7 @@ mod tests {
         "#,
         );
 
-        let flow = compilation
-            .storage_flow(source_function_body_key(&compilation, "caller"))
-            .expect("borrowed scalar temporary must check");
+        let flow = crate::test_support::source_function_storage_flow(&compilation, "caller");
 
         assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
     }
@@ -536,9 +532,7 @@ mod tests {
         "#,
         );
 
-        let flow = compilation
-            .storage_flow(source_function_body_key(&compilation, "caller"))
-            .expect("joined and looped scalar body must check");
+        let flow = crate::test_support::source_function_storage_flow(&compilation, "caller");
 
         assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
         assert_eq!(flow.value().replacements().len(), 3);
@@ -645,19 +639,7 @@ mod tests {
 
             let compilation = compilation(&source);
 
-            let flow = compilation
-                .storage_flow(source_function_body_key(&compilation, "caller"))
-                .expect("unused scalar locals must check");
-
-            assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
-
-            assert!(
-                flow.value()
-                    .exits()
-                    .iter()
-                    .all(|exit| exit.initialization().live().count() <= 8),
-                "unused scalar locals must not accumulate in later flow states"
-            );
+            assert_bounded_caller_storage(&compilation, "unused scalar locals must not accumulate in later flow states");
         }
     }
 
@@ -858,19 +840,7 @@ mod tests {
 
                 let compilation = compilation(&source);
 
-                let flow = compilation
-                    .storage_flow(source_function_body_key(&compilation, "caller"))
-                    .expect("optional uses must check");
-
-                assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
-
-                assert!(
-                    flow.value()
-                        .exits()
-                        .iter()
-                        .all(|exit| exit.initialization().live().count() <= 8),
-                    "skipped branches and short-circuit operands must not retain dead locals"
-                );
+                assert_bounded_caller_storage(&compilation, "skipped branches and short-circuit operands must not retain dead locals");
             }
         }
     }
@@ -974,19 +944,7 @@ mod tests {
 
             let compilation = compilation(&source);
 
-            let flow = compilation
-                .storage_flow(source_function_body_key(&compilation, "caller"))
-                .expect("discarded borrow results must check");
-
-            assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
-
-            assert!(
-                flow.value()
-                    .exits()
-                    .iter()
-                    .all(|exit| exit.initialization().live().count() <= 8),
-                "an expired borrow result must not retain a dead scalar owner"
-            );
+            assert_bounded_caller_storage(&compilation, "an expired borrow result must not retain a dead scalar owner");
         }
     }
 
@@ -1048,6 +1006,22 @@ mod tests {
             diagnostics.iter().any(|diagnostic| diagnostic.kind()
                 == bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency),
             "returning a local borrow must remain rejected: {diagnostics:?}"
+        );
+    }
+
+    /// Asserts that the `caller` storage flow checks without errors and keeps at most eight live locals at each exit.
+    #[track_caller]
+    fn assert_bounded_caller_storage(compilation: &crate::Compilation, reason: &str) {
+        let flow = crate::test_support::source_function_storage_flow(compilation, "caller");
+
+        assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
+
+        assert!(
+            flow.value()
+                .exits()
+                .iter()
+                .all(|exit| exit.initialization().live().count() <= 8),
+            "{reason}"
         );
     }
 }

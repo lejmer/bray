@@ -68,18 +68,19 @@ fn async_analysis_reports_awaits_in_synchronous_callables() {
 fn async_analysis_respects_anonymous_callable_execution_modes() {
     for (modifier, expected_diagnostic) in [("", true), ("async ", false)] {
         let compilation = compilation(&format!(
-            r#"module app;
-async func main()
-{{
-    await {modifier}lambda()
-    {{
-        await child();
-    }}();
-}}
-async func child()
-{{
-}}
-"#,
+            r#"
+                module app;
+                async func main()
+                {{
+                    await {modifier}lambda()
+                    {{
+                        await child();
+                    }}();
+                }}
+                async func child()
+                {{
+                }}
+            "#,
             modifier = modifier,
         ));
 
@@ -152,16 +153,19 @@ fn a_future_parameter_can_suspend_without_a_local_producer() {
 
 #[test]
 fn asynchronous_calls_publish_target_specific_future_types() {
-    let compilation = compilation(r#"module app;
-func main()
-{
-    let pending = produce();
-}
-async func produce() -> i32
-{
-    return 1;
-}
-"#);
+    let compilation = compilation(r#"
+        module app;
+
+        func main()
+        {
+            let pending = produce();
+        }
+
+        async func produce() -> i32
+        {
+            return 1;
+        }
+    "#);
 
     let key = source_callable_body_key(&compilation);
 

@@ -765,19 +765,18 @@ mod tests {
 
     #[test]
     fn semantic_limit_fields_invalidate_only_their_dependent_results() {
-        let source_text = r#"module app;
+        let source_text = r#"
+            module app;
 
-struct Value
-{
-    value: i32;
-}
-"#;
+            struct Value
+            {
+                value: i32;
+            }
+        "#;
 
         let previous = compilation([source(10, 0, source_text)]);
 
-        let symbols = previous
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"));
+        let symbols = crate::test_support::symbol_graph(&previous);
 
         let Some(structure) = symbols
             .structures()

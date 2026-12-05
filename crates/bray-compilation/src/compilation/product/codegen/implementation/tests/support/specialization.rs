@@ -1,4 +1,4 @@
-use crate::CancellationToken;
+use super::compilation::product_codegen_reachability;
 use bray_codegen::{CodegenOptions, CodegenSpecialization};
 use std::collections::BTreeSet;
 
@@ -36,31 +36,7 @@ pub(in super::super) fn concrete_generic_specializations(
         compilation.check_diagnostics()
     );
 
-    let cancellation = CancellationToken::new();
-
-    let target = compilation
-        .selected_target()
-        .target()
-        .codegen_target()
-        .unwrap_or_else(|error| panic!("test codegen target must validate: {error:?}"));
-
-    let semantic = compilation
-        .product_semantics()
-        .unwrap_or_else(|error| panic!("test product plan must resolve: {error:?}"));
-
-    let roots = compilation
-        .product_root_instances(semantic.value(), None, &target, &cancellation)
-        .unwrap_or_else(|error| panic!("test roots must resolve: {error:?}"));
-
-    compilation
-        .codegen_reachability(
-            roots,
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            &cancellation,
-        )
+    product_codegen_reachability(compilation, CodegenOptions::default())
         .unwrap_or_else(|error| panic!("generic reachability must close: {error:?}"))
         .graph()
         .instances()

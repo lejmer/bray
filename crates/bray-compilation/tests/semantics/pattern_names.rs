@@ -99,12 +99,7 @@ fn nested_variant_patterns_resolve_against_the_nested_subject() {
         "}\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.patterns(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("nested pattern analysis must be available: {error:?}"),
-    };
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
     assert!(analysis.value().binding_types().is_empty());
     assert!(!analysis.value().is_recovered());

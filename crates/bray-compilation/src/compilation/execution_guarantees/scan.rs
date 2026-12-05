@@ -628,14 +628,7 @@ mod tests {
             "#
             );
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:?}",
-                checked.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -662,21 +655,11 @@ mod tests {
             .replace("ENTRY", entry)
             .replace("ARGUMENT", argument);
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:?}",
-                checked.check_diagnostics()
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                &source,
             );
-
-            if !valid {
-                assert_goal_state_diagnostic_kind(
-                    checked.check_diagnostics(),
-                    DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-                );
-            }
         }
     }
 
@@ -694,14 +677,7 @@ mod tests {
             "#
             );
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:?}",
-                checked.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -760,14 +736,7 @@ mod tests {
             .replace("SOURCE", source_contract)
             .replace("TARGET", target_contract);
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:?}",
-                checked.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -843,14 +812,7 @@ mod tests {
             "#
             .replace("GUARD", guard);
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:?}",
-                checked.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -893,12 +855,7 @@ mod tests {
 
             let checked = foreign_compilation(&source);
 
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:?}",
-                checked.check_diagnostics()
-            );
+            bray_testing::assert_error_free(checked.check_diagnostics(), valid, &source);
 
             if valid {
                 let key = crate::test_support::source_function_body_key(&checked, "root");

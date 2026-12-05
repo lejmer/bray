@@ -52,8 +52,7 @@ fn async_ownership_composition_rejects_fabricated_and_moved_owners() {
         let compilation = crate::test_support::production_standard_library_compilation(
             crate::SelectedTarget::baseline(), &invalid);
 
-        let lowered = compilation.lowered_unit(source_function_body_key(&compilation, body))
-            .expect("invalid composition reports source diagnostics");
+        let lowered = crate::test_support::source_function_lowering(&compilation, body);
 
         bray_testing::assert_goal_state_diagnostic_kind(lowered.diagnostics(), expected);
     }
@@ -146,22 +145,12 @@ fn composition_requires_the_exact_parent_token_continuation_and_origin() {
 
         let compilation = production_host_compilation(&caller);
 
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, "production_probe"))
-            .expect("fixture callable must lower successfully");
+        let lowered = crate::test_support::source_function_lowering(&compilation, "production_probe");
 
-        assert_eq!(
-            !lowered.diagnostics().has_errors(),
-            valid,
-            "{caller}: {:?}",
-            lowered.diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            lowered.diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &caller,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                lowered.diagnostics(),
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }

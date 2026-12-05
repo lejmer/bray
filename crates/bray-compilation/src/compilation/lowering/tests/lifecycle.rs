@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use bray_bound_tree::BoundUnitKind;
 use bray_ir::{MirOperationKind, MirTerminatorKind};
 
-use super::support::lowered_mir;
+use super::support::{destructor_body_key, lowered_mir};
 use crate::test_support::{
     compilation, source_function_body_key, source_type_callable_member_body_key,
 };
@@ -47,9 +47,7 @@ fn empty_construction_skips_admission_but_preserves_implicit_calls() {
 
         let compilation = compilation(&source);
 
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, "caller"))
-            .expect("fixture callable must lower successfully");
+        let lowered = crate::test_support::source_function_lowering(&compilation, "caller");
 
         assert!(
             !lowered.diagnostics().has_errors(),
@@ -192,9 +190,7 @@ fn scoped_exit_admission_fails_only_when_its_exit_can_unwind() {
 
         let compilation = compilation(&source);
 
-        let root = compilation
-            .lowered_unit(source_function_body_key(&compilation, "root"))
-            .expect("fixture root must lower successfully");
+        let root = crate::test_support::source_function_lowering(&compilation, "root");
 
         assert!(!root.diagnostics().has_errors(), "{source}: {root:#?}");
 
@@ -224,9 +220,7 @@ fn empty_adapted_constructions_keep_checker_and_lowering_exit_plans_aligned() {
             "module app; struct Value {{ payload: u64; }} func caller() -> {result} {{ {body} }}"
         ));
 
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, "caller"))
-            .expect("fixture callable must lower successfully");
+        let lowered = crate::test_support::source_function_lowering(&compilation, "caller");
 
         assert!(
             !lowered.diagnostics().has_errors(),
@@ -263,9 +257,7 @@ fn unit_valued_replacement_retains_old_owner_cleanup_exits() {
     "#,
     );
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "replace"))
-        .expect("fixture callable must lower successfully");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "replace");
 
     assert!(!lowered.diagnostics().has_errors(), "{lowered:#?}");
 
@@ -826,15 +818,7 @@ fn destructor_receiver_move_admits_before_transfer() {
         compilation.check_diagnostics()
     );
 
-    let key = compilation
-        .declared_unit_keys_for_test()
-        .expect("fixture declarations must resolve their units")
-        .into_iter()
-        .find(|key| {
-            key.kind() == BoundUnitKind::CallableBody
-                && key.declared_owner().kind() == bray_symbols::SymbolKind::Destructor
-        })
-        .expect("fixture lookup must find its expected value");
+    let key = destructor_body_key(&compilation);
 
     let result = compilation
         .lowered_unit(key)
@@ -1019,32 +1003,41 @@ struct Receiver<T>
 
 #[test]
 fn cleanup_materializes_every_verified_lifecycle_storage() {
-    let compilation = compilation(r#"module app;
-struct Resource
-{
-    destruct()
-    {
-    }
-}
-union OpenError
-{
-    Failed;
-}
-func open() -> Result<Resource, OpenError>
-{
-    return Ok(Resource {});
-}
-func read(pos text: &string) -> bool
-{
-    return true;
-}
-func main() -> Result<unit, OpenError>
-{
-    let resource: Resource = try open();
-    let observed: bool = read(&"borrowed");
-    return Ok(unit);
-}
-"#);
+    let compilation = compilation(r#"
+        module app;
+
+        struct Resource
+        {
+            destruct() {}
+        }
+
+        union OpenError
+        {
+            Failed;
+        }
+
+        func open() -> Result<Resource, OpenError>
+        {
+            return Ok(
+                Resource
+                {
+                }
+            );
+        }
+
+        func read(pos text: &string) -> bool
+        {
+            return true;
+        }
+
+        func main() -> Result<unit, OpenError>
+        {
+            let resource: Resource = try open();
+            let observed: bool = read(&"borrowed");
+
+            return Ok(unit);
+        }
+    "#);
 
     let key = source_function_body_key(&compilation, "main");
 
@@ -1301,9 +1294,7 @@ fn failed_finalizer_owner_is_destroyed_before_the_abandoned_result() {
 
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "pending"))
-        .expect("pending return must lower");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "pending");
 
     let mir = lowered_mir(&lowered);
 
@@ -1425,9 +1416,7 @@ fn finalizer_cleanup_keeps_the_cancellation_its_body_can_enter() {
 
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "replace"))
-        .expect("replacement must lower");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "replace");
 
     let mir = lowered_mir(&lowered);
 
@@ -1628,9 +1617,7 @@ fn inactive_frame_cancellation_cleans_captures_without_entering_body() {
     "#,
     );
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "consume_guard"))
-        .expect("fixture callable must lower successfully");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "consume_guard");
 
     let mir = lowered_mir(&lowered);
 
@@ -2230,9 +2217,7 @@ fn frames_without_cancellation_obligations_have_empty_broadcasts() {
 
     assert!(!compilation.check_diagnostics().has_errors());
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "caller"))
-        .expect("fixture callable must lower successfully");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "caller");
 
     let mir = lowered_mir(&lowered);
 
@@ -2626,9 +2611,7 @@ fn async_finalization_composes_with_local_owner_transitions() {
             compilation.check_diagnostics()
         );
 
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, "caller"))
-            .expect("fixture callable must lower successfully");
+        let lowered = crate::test_support::source_function_lowering(&compilation, "caller");
 
         let mir = lowered_mir(&lowered);
 
@@ -2679,9 +2662,7 @@ fn failed_later_inputs_await_initialized_temporary_finalizers() {
             application.check_diagnostics()
         );
 
-        let lowered = application
-            .lowered_unit(source_function_body_key(&application, "caller"))
-            .expect("fixture callable must lower successfully");
+        let lowered = crate::test_support::source_function_lowering(&application, "caller");
 
         let mir = lowered_mir(&lowered);
 
@@ -2766,9 +2747,7 @@ fn unconsumed_frame_results_await_their_finalizers() {
         application.check_diagnostics()
     );
 
-    let lowered = application
-        .lowered_unit(source_function_body_key(&application, "caller"))
-        .expect("fixture callable must lower successfully");
+    let lowered = crate::test_support::source_function_lowering(&application, "caller");
 
     let mir = lowered_mir(&lowered);
 
@@ -2859,9 +2838,7 @@ fn temporary_and_unconsumed_results_reuse_unconditional_completion() {
         );
 
         for name in ["input", "result"] {
-            let lowered = application
-                .lowered_unit(source_function_body_key(&application, name))
-                .expect("fixture callable must lower successfully");
+            let lowered = crate::test_support::source_function_lowering(&application, name);
 
             let mir = lowered_mir(&lowered);
 
@@ -3106,15 +3083,7 @@ fn destructor_nested_callable_does_not_inherit_receiver_abandonment() {
         "#,
     );
 
-    let key = compilation
-        .declared_unit_keys_for_test()
-        .expect("fixture declarations must resolve their units")
-        .into_iter()
-        .find(|key| {
-            key.kind() == BoundUnitKind::CallableBody
-                && key.declared_owner().kind() == bray_symbols::SymbolKind::Destructor
-        })
-        .expect("fixture lookup must find its expected value");
+    let key = destructor_body_key(&compilation);
 
     let bound = compilation
         .bound_unit(key.clone())
@@ -3272,9 +3241,7 @@ fn destructor_receiver_cleanup_uses_the_consuming_context() {
                 application.check_diagnostics()
             );
 
-            let lowered = application
-                .lowered_unit(source_function_body_key(&application, "root"))
-                .expect("fixture callable must lower successfully");
+            let lowered = crate::test_support::source_function_lowering(&application, "root");
 
             assert!(lowered_mir(&lowered).is_valid());
         } else {
@@ -3288,18 +3255,18 @@ fn destructor_receiver_cleanup_uses_the_consuming_context() {
 
 /// A destructor whose holder owns an inactive `Future` field, consumed by an async root.
 const INACTIVE_FUTURE_DESTRUCTOR_TAIL: &str = r#"
-    module app;
-    async func body() {}
-    struct Holder
-    {
-        pending: Future<unit>;
-        destruct()
-        {
-        }
-    }
-    async func root(pos holder: Holder)
-    {
-    }
+module app;
+
+async func body() {}
+
+struct Holder
+{
+    pending: Future<unit>;
+
+    destruct() {}
+}
+
+async func root(pos holder: Holder) {}
 "#;
 
 #[test]
@@ -3314,15 +3281,7 @@ fn destructor_receiver_tail_collects_inactive_future_incidents() {
         application.check_diagnostics()
     );
 
-    let key = application
-        .declared_unit_keys_for_test()
-        .expect("fixture declarations must resolve their units")
-        .into_iter()
-        .find(|key| {
-            key.kind() == BoundUnitKind::CallableBody
-                && key.declared_owner().kind() == bray_symbols::SymbolKind::Destructor
-        })
-        .expect("fixture declares one destructor");
+    let key = destructor_body_key(&application);
 
     let body = application
         .body_semantics_with_cancellation(key.clone(), &crate::CancellationToken::new())
@@ -3369,15 +3328,7 @@ fn destructor_receiver_tail_resolves_inactive_futures_as_structural_disposal() {
         application.check_diagnostics()
     );
 
-    let key = application
-        .declared_unit_keys_for_test()
-        .expect("fixture declarations must resolve their units")
-        .into_iter()
-        .find(|key| {
-            key.kind() == BoundUnitKind::CallableBody
-                && key.declared_owner().kind() == bray_symbols::SymbolKind::Destructor
-        })
-        .expect("fixture declares one destructor");
+    let key = destructor_body_key(&application);
 
     let lowered = application
         .lowered_unit(key)
@@ -3467,9 +3418,7 @@ fn destructor_receiver_inactive_futures_resolve_at_synchronous_ownership_ends() 
                 application.check_diagnostics()
             );
 
-            let lowered = application
-                .lowered_unit(source_function_body_key(&application, "main"))
-                .expect("fixture callable must lower successfully");
+            let lowered = crate::test_support::source_function_lowering(&application, "main");
 
             assert!(lowered_mir(&lowered).is_valid());
         } else {
@@ -3516,15 +3465,7 @@ fn destructor_receiver_cleanup_excludes_consumed_parts_and_preserves_local_conte
                 application.check_diagnostics()
             );
 
-            let key = application
-                .declared_unit_keys_for_test()
-                .expect("fixture declarations must resolve their units")
-                .into_iter()
-                .find(|key| {
-                    key.kind() == BoundUnitKind::CallableBody
-                        && key.declared_owner().kind() == bray_symbols::SymbolKind::Destructor
-                })
-                .expect("fixture lookup must find its expected value");
+            let key = destructor_body_key(&application);
 
             let body = application
                 .body_semantics_with_cancellation(key, &crate::CancellationToken::new())
@@ -3571,9 +3512,7 @@ fn retained_capture_cleanup_publishes_frame_outcomes() {
         application.check_diagnostics()
     );
 
-    let lowered = application
-        .lowered_unit(source_function_body_key(&application, "pending"))
-        .expect("fixture callable must lower successfully");
+    let lowered = crate::test_support::source_function_lowering(&application, "pending");
 
     let mir = lowered_mir(&lowered);
 
@@ -3656,15 +3595,7 @@ fn destructor_receiver_tail_retains_normal_completion() {
             application.check_diagnostics()
         );
 
-        let key = application
-            .declared_unit_keys_for_test()
-            .expect("fixture declarations must resolve their units")
-            .into_iter()
-            .find(|key| {
-                key.kind() == BoundUnitKind::CallableBody
-                    && key.declared_owner().kind() == bray_symbols::SymbolKind::Destructor
-            })
-            .expect("fixture lookup must find its expected value");
+        let key = destructor_body_key(&application);
 
         let lowered = application
             .lowered_unit(key)
@@ -3820,9 +3751,7 @@ fn scoped_exit_error_cancels_displaced_task_before_waiting() {
 
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "caller"))
-        .expect("the task-owning scope lowers");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "caller");
 
     let mir = lowered_mir(&lowered);
 
@@ -4141,9 +4070,7 @@ fn scoped_result_completion_reaches_the_following_return() {
 
             let compilation = compilation(&source);
 
-            let lowered = compilation
-                .lowered_unit(source_function_body_key(&compilation, "caller"))
-                .expect("fixture callable must lower successfully");
+            let lowered = crate::test_support::source_function_lowering(&compilation, "caller");
 
             let mir = lowered_mir(&lowered);
 
@@ -4273,9 +4200,7 @@ fn discard_spellings_preserve_copy_borrow_and_trusted_expression_rules() {
 
         let compilation = compilation(&source);
 
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, "root"))
-            .expect("fixture callable must lower successfully");
+        let lowered = crate::test_support::source_function_lowering(&compilation, "root");
 
         assert!(lowered.diagnostics().is_empty(), "{source}: {lowered:#?}");
 

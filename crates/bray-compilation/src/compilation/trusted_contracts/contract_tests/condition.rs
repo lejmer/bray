@@ -45,11 +45,7 @@ fn ordinary_consequences_of_mixed_guarantees_do_not_restore_revoked_authority() 
         let checked = compilation(&source);
         let diagnostics = checked.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
-        );
+        bray_testing::assert_error_free(diagnostics, valid, &source);
 
         if !valid {
             assert!(
@@ -117,7 +113,7 @@ fn conditional_trusted_guarantees_require_the_selected_entry_guard() {
 
         let diagnostics = compilation.check_diagnostics();
 
-        assert_eq!(!diagnostics.has_errors(), valid, "{diagnostics:?}");
+        bray_testing::assert_error_free(diagnostics, valid, "");
     }
 }
 
@@ -182,18 +178,11 @@ fn scoped_guarantees_and_requirements_use_the_actual_capability() {
 
             let diagnostics = compilation.check_diagnostics();
 
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "enter {enter_mode:?}, exit {exit_mode:?}: {diagnostics:?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+                format_args!("enter {enter_mode:?}, exit {exit_mode:?}"),
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
         }
     }
 }
@@ -392,12 +381,7 @@ fn generic_trait_fulfillments_preserve_exact_trusted_predicates() {
         "#
         ));
 
-        assert_eq!(
-            !compilation.check_diagnostics().has_errors(),
-            valid,
-            "{:?}",
-            compilation.check_diagnostics()
-        );
+        bray_testing::assert_error_free(compilation.check_diagnostics(), valid, "");
     }
 }
 
@@ -426,21 +410,11 @@ fn trusted_caller_obligations_require_matching_evidence() {
         "#
         );
 
-        let compilation = compilation(&source);
-        let diagnostics = compilation.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -636,14 +610,7 @@ fn trusted_predicate_guarantees_preserve_execution_property_proofs() {
         "#
         );
 
-        let compilation = compilation(&source);
-
-        assert_eq!(
-            !compilation.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            compilation.check_diagnostics()
-        );
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 
@@ -675,21 +642,11 @@ fn established_observation_free_predicates_survive_opaque_execution() {
                 "#,
             );
 
-            let application = compilation(&source);
-            let diagnostics = application.check_diagnostics();
-
-            assert_eq!(
-                !diagnostics.has_errors(),
-                established,
-                "{source}: {diagnostics:#?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!established).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+                &source,
             );
-
-            if !established {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
         }
     }
 }

@@ -9,9 +9,10 @@ pub(crate) use fixtures::{
     compilation, compilation_with_options,
     compilation_with_sources_and_options, compilation_with_sources_and_worker_budget,
     compilation_with_sources_product_and_worker_budget, compilation_with_target_operations,
-    diagnostic_at_call, diagnostic_kinds, only_call_selection, package_identity,
+    diagnostic_at_call, diagnostic_kinds, lowered_mir, only_call_selection, package_identity,
     pattern_compilation, source_callable_body_key, source_callable_body_key_from_symbols,
-    source_constant_value, source_function, source_function_body_key, source_input,
+    source_constant_value, source_function, source_function_body_key,
+    source_function_lowering, source_function_storage_flow, source_input,
     source_inputs, source_symbol_body_key, source_trait_callable_fulfillment_body_key,
     source_trait_callable_member_body_key, source_type_callable_member_body_key, valid_key,
 };
@@ -46,35 +47,33 @@ use crate::{
 const FACT_OBSERVATION_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A trusted caller of a callee that uses `foreign_call`. The caller does not inherit the capability.
-pub(crate) const TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE: &str = r#"trusted module app;
+pub(crate) const TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE: &str = r#"
+trusted module app;
+
 trusted func outer()
 {
     inner();
 }
+
 trusted func inner()
-    uses(foreign_call)
-{
-}
+    uses(foreign_call) {}
 "#;
 
 /// An async callable that requires blocking execution.
-pub(crate) const BLOCKING_ASYNC_REQUIREMENT_SOURCE: &str = r#"module app;
+pub(crate) const BLOCKING_ASYNC_REQUIREMENT_SOURCE: &str = r#"
+module app;
+
 async func wait()
-    requires(blocking_execution())
-{
-}
+    requires(blocking_execution()) {}
 "#;
 
 /// Two callables with indistinguishable arms in one overload family.
-pub(crate) const INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE: &str = r#"module app;
+pub(crate) const INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE: &str = r#"
+module app;
 
-func first(pos value: bool)
-{
-}
+func first(pos value: bool) {}
 
-func second(pos value: bool)
-{
-}
+func second(pos value: bool) {}
 
 overload choose =
 {
@@ -85,7 +84,8 @@ overload choose =
 
 /// A valid platform service implementation. It satisfies the closed `StandardOutputFlush` ABI shape
 /// as the trusted C function `app.flush`.
-pub(crate) const PLATFORM_FLUSH_IMPLEMENTATION_SOURCE: &str = r#"trusted module app;
+pub(crate) const PLATFORM_FLUSH_IMPLEMENTATION_SOURCE: &str = r#"
+trusted module app;
 
 @layout(c)
 internal struct PlatformStatus
@@ -98,7 +98,12 @@ internal struct PlatformStatus
 @abi(c)
 trusted internal func flush() -> PlatformStatus
 {
-    return { category = 0, reserved = 0, native_code = 0 };
+    return
+    {
+        category = 0,
+        reserved = 0,
+        native_code = 0
+    };
 }
 "#;
 
@@ -612,6 +617,13 @@ pub(crate) fn compilation_with_product(
     )
 }
 
+/// Returns the symbol graph of a compilation whose symbols build.
+pub(crate) fn symbol_graph(compilation: &Compilation) -> &bray_symbols::SymbolGraph {
+    compilation
+        .symbol_graph()
+        .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"))
+}
+
 /// Lowers a source function without errors and returns the type of its first parameter.
 pub(crate) fn source_function_parameter_type(
     compilation: &Compilation,
@@ -623,12 +635,7 @@ pub(crate) fn source_function_parameter_type(
 
     assert!(!lowered.diagnostics().has_errors(), "{name}: {lowered:#?}");
 
-    lowered
-        .value()
-        .as_ref()
-        .expect("fixture lowering must publish its unit")
-        .mir()
-        .expect("fixture unit must retain its MIR")
+    lowered_mir(&lowered)
         .storages()
         .iter()
         .find(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::Parameter(0)))

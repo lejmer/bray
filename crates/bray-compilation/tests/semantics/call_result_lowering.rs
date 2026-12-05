@@ -100,12 +100,7 @@ fn returned_slice_receiver_uses_the_call_result_representation() {
         .lowered_unit(key)
         .expect("chained returned slice must lower");
 
-    let mir = lowered
-        .value()
-        .as_ref()
-        .expect("fixture optional value must be present")
-        .mir()
-        .expect("fixture instance must retain its MIR");
+    let mir = crate::test_support::lowered_mir(&lowered);
 
     let values = compilation
         .semantic_value_store()

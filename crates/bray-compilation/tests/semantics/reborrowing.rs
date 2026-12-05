@@ -32,9 +32,7 @@ fn successive_returned_views_retain_their_own_borrow_capabilities() {
         "#,
     );
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "probe"))
-        .expect("successive transient views must lower");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "probe");
 
     assert!(
         lowered.diagnostics().is_empty(),
@@ -212,12 +210,7 @@ func run(pos counter: &mut Counter)
             lowered.diagnostics()
         );
 
-        let mir = lowered
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR");
+        let mir = crate::test_support::lowered_mir(&lowered);
 
         let values = compilation
             .semantic_value_store()
@@ -554,16 +547,10 @@ fn explicit_receiver_loans_are_reused_and_still_cover_argument_evaluation() {
         let application = compilation(&source);
         let diagnostics = application.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
-        );
+        bray_testing::assert_error_free(diagnostics, valid, &source);
 
         if valid {
-            let lowered = application
-                .lowered_unit(source_function_body_key(&application, "caller"))
-                .expect("fixture callable must lower successfully");
+            let lowered = crate::test_support::source_function_lowering(&application, "caller");
 
             assert!(lowered.value().is_some(), "{lowered:#?}");
         } else {

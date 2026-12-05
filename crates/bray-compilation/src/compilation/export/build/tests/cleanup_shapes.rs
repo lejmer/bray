@@ -133,15 +133,7 @@ fn growing_raw_buffer_cleanup_shapes_report_the_analysis_limit() {
         }
     "#;
 
-    let application = super::fixtures::standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+    let application = super::fixtures::memory_library_compilation([
         source,
     ]);
 

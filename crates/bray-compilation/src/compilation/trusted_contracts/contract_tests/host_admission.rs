@@ -1,6 +1,6 @@
 use bray_diagnostics::{DiagnosticKind};
 use crate::test_support::{source_function_body_key};
-use super::fixtures::{assert_production_probes, production_host_compilation};
+use super::fixtures::{assert_lowers_without_errors, assert_production_probes, production_host_compilation};
 
 #[test]
 #[ignore = "tier:proof"]
@@ -156,19 +156,11 @@ fn completion_witnesses_require_proven_preservation_across_calls() {
 
         let compilation = crate::test_support::compilation(&source);
 
-        assert_eq!(
-            !compilation.check_diagnostics().has_errors(),
-            valid,
-            "{body}: {:?}",
-            compilation.check_diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation.check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &body,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                compilation.check_diagnostics(),
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -219,23 +211,13 @@ fn driver_view_keeps_its_source_acquisition_with_the_complete_owner() {
 
         let compilation = production_host_compilation(&caller);
 
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, "production_probe"))
-            .expect("fixture callable must lower successfully");
+        let lowered = crate::test_support::source_function_lowering(&compilation, "production_probe");
 
-        assert_eq!(
-            !lowered.diagnostics().has_errors(),
-            valid,
-            "{caller}: {:?}",
-            lowered.diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            lowered.diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
+            &caller,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                lowered.diagnostics(),
-                DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
-            );
-        }
     }
 }
 
@@ -340,14 +322,7 @@ fn production_host_lease_retains_authority_across_fallible_preparation() {
         "#,
     );
 
-    let checked = compilation
-        .lowered_unit(source_function_body_key(&compilation, "production_probe"))
-        .expect("fixture callable must lower successfully");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "a private acquisition survives unrelated preparation: {checked:#?}"
-    );
+    assert_lowers_without_errors(&compilation, "production_probe");
 }
 
 #[test]

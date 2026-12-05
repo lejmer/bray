@@ -22,21 +22,11 @@ fn spare_capacity_bounds_prove_unsigned_sums_without_wrapping_subtraction() {
         "#
         );
 
-        let compilation = compilation(&source);
-
-        assert_eq!(
-            !compilation.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            compilation.check_diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingPostconditionNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                compilation.check_diagnostics(),
-                DiagnosticKind::CheckingPostconditionNotProven,
-            );
-        }
     }
 
     let compilation = compilation(
@@ -138,7 +128,7 @@ fn machine_products_retain_proven_bounds_across_boolean_joins() {
         let compilation = compilation(&source);
         let diagnostics = compilation.check_diagnostics();
 
-        assert_eq!(!diagnostics.has_errors(), valid, "source={source_value}, guard={guard}: {diagnostics:#?}");
+        bray_testing::assert_error_free(diagnostics, valid, format_args!("source={source_value}, guard={guard}"));
 
         assert!(diagnostics.iter().all(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven),
             "the negative must reach its ownership requirement: {diagnostics:#?}");
@@ -170,14 +160,7 @@ fn machine_arithmetic_totality_distinguishes_wrapping_from_trapping_operations()
         "#
             );
 
-            let compilation = compilation(&source);
-
-            assert_eq!(
-                !compilation.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 }

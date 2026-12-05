@@ -1280,17 +1280,21 @@ mod tests {
     };
     use crate::{CompilationOptions, SelectedTarget, SemanticAnalysisLimits, WorkerBudget};
 
-    const SOURCE: &str = r#"module app;
-func identity(pos value: i32) -> i32
-{
-    let copy: i32 = value;
-    return copy;
-}
-func main()
-{
-    let answer: i32 = identity(1);
-}
-"#;
+    const SOURCE: &str = r#"
+    module app;
+
+    func identity(pos value: i32) -> i32
+    {
+        let copy: i32 = value;
+
+        return copy;
+    }
+
+    func main()
+    {
+        let answer: i32 = identity(1);
+    }
+    "#;
 
     #[test]
     fn missing_tooling_source_retains_the_requested_source_identity() {
@@ -1314,17 +1318,17 @@ func main()
 
     #[test]
     fn source_unit_query_does_not_bind_units_from_other_sources() {
-        let first = r#"module app;
-func first()
-{
-}
-"#;
+        let first = r#"
+            module app;
 
-        let second = r#"module app;
-func second()
-{
-}
-"#;
+            func first() {}
+        "#;
+
+        let second = r#"
+            module app;
+
+            func second() {}
+        "#;
 
         let compilation =
             compilation_with_sources_and_worker_budget(&[first, second], WorkerBudget::serial());
@@ -1647,12 +1651,13 @@ func second()
 
     #[test]
     fn diagnostic_queries_preserve_source_unit_and_package_scope() {
-        let compilation = compilation(r#"module app
-func main()
-{
-    missing;
-}
-"#);
+        let compilation = compilation(r#"
+            module app
+            func main()
+            {
+                missing;
+            }
+        "#);
 
         let cancellation = CancellationToken::new();
 

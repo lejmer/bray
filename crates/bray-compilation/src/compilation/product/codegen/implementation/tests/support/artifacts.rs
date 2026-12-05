@@ -1,4 +1,7 @@
-use super::compilation::{codegen_compilation, source_request_with_runtime, test_product_identity};
+use super::compilation::{
+    codegen_compilation, development_native_plan, source_request_with_runtime,
+    test_product_identity,
+};
 use crate::{CancellationToken, CompilationOptions, SelectedTarget, WorkerBudget};
 use bray_codegen::{
     BackendArtifactId, BackendArtifactKind, BackendArtifactRequest, BackendArtifactRequestEntry,
@@ -20,14 +23,7 @@ pub(in super::super) fn library_ir(
         ),
     ));
 
-    let plan = compilation
-        .native_product_plan(
-            test_product_identity(),
-            crate::BuildConfiguration::Development,
-            None,
-            [],
-            None,
-        )
+    let plan = development_native_plan(&compilation)
         .expect("test library must reach native lowering");
 
     let options = plan.options().with_optimization(optimization);

@@ -26,20 +26,10 @@ use crate::{
 };
 
 use super::fixtures::{
-    compilation_from_sources_for_product_with_platform_services, export,
-    standard_library_compilation, standard_library_compilation_with_options,
+    MEMORY_SOURCES, compilation_from_sources_for_product_with_platform_services, export,
+    memory_library_compilation, standard_library_compilation,
+    standard_library_compilation_with_options,
 };
-
-const MEMORY_SOURCES: [&str; 8] = [
-    include_str!("../../../../../../../standard-library/std/src/std.bray"),
-    include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-    include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-];
 
 #[test]
 fn protected_nested_cleanup_keeps_current_backing_effects() {
@@ -123,7 +113,7 @@ fn protected_nested_cleanup_keeps_current_backing_effects() {
         }
     "#;
 
-    let provider = standard_library_compilation(MEMORY_SOURCES.into_iter().chain([api]));
+    let provider = memory_library_compilation([api]);
 
     assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
 
@@ -151,7 +141,7 @@ fn protected_nested_cleanup_keeps_current_backing_effects() {
             "let contents = trusted std.memory.assume_initialized<Layer>(recovered.payload);", replacement, 1,
         );
 
-        let application = standard_library_compilation(MEMORY_SOURCES.into_iter().chain([invalid.as_str()]));
+        let application = memory_library_compilation([invalid.as_str()]);
         let diagnostics = application.check_diagnostics();
 
         bray_testing::assert_goal_state_diagnostic_kind(diagnostics,
@@ -211,7 +201,7 @@ fn protected_nested_cleanup_keeps_current_backing_effects() {
             let application = if imported {
                 super::fixtures::execution_consumer(&provider, &caller)
             } else {
-                standard_library_compilation(MEMORY_SOURCES.into_iter().chain([api, &caller]))
+                memory_library_compilation([api, caller.as_str()])
             };
 
             let diagnostics = application.check_diagnostics();
@@ -370,7 +360,7 @@ fn platform_service_implementations_publish_their_role_with_the_root_template() 
 
 #[test]
 fn raw_buffer_views_share_the_owners_declared_backing_type() {
-    let compilation = standard_library_compilation(MEMORY_SOURCES.into_iter().chain([
+    let compilation = memory_library_compilation([
         r#"
             module app;
 
@@ -393,11 +383,9 @@ fn raw_buffer_views_share_the_owners_declared_backing_type() {
                 return buffer;
             }
         "#,
-    ]));
+    ]);
 
-    let checked = compilation
-        .lowered_unit(source_function_body_key(&compilation, "inspect"))
-        .expect("buffer views retain their owner's checked storage");
+    let checked = crate::test_support::source_function_lowering(&compilation, "inspect");
 
     assert!(!checked.diagnostics().has_errors(), "{checked:#?}");
 }
@@ -452,9 +440,7 @@ fn readdressed_borrowed_views_preserve_the_original_storage_type() {
         "#,
     ]);
 
-    let checked = compilation
-        .lowered_unit(source_function_body_key(&compilation, "readdress"))
-        .expect("a readdressed view preserves its original backing type");
+    let checked = crate::test_support::source_function_lowering(&compilation, "readdress");
 
     assert!(!checked.diagnostics().has_errors(), "{checked:#?}");
 }
@@ -484,16 +470,8 @@ fn copied_raw_buffer_fields_do_not_establish_initialized_ownership() {
     "#
         );
 
-        let compilation = standard_library_compilation([
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-            &source,
+        let compilation = memory_library_compilation([
+            source.as_str(),
         ]);
 
         bray_testing::assert_goal_state_diagnostic_kind(
@@ -505,15 +483,7 @@ fn copied_raw_buffer_fields_do_not_establish_initialized_ownership() {
 
 #[test]
 fn raw_addresses_do_not_extend_borrows_or_retain_local_storage() {
-    let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+    let compilation = memory_library_compilation([
         r#"
             module app;
 
@@ -596,7 +566,7 @@ fn box_borrow_helpers_project_payloads_of_default_and_custom_storage() {
         );
 
         let compilation =
-            standard_library_compilation(MEMORY_SOURCES.into_iter().chain([source.as_str()]));
+            memory_library_compilation([source.as_str()]);
 
         assert!(
             compilation.check_diagnostics().is_empty(),
@@ -638,7 +608,7 @@ fn box_borrow_helpers_keep_ordinary_borrow_restrictions() {
         let source = format!("{BOX_BORROW_PRELUDE}\n{body}");
 
         let compilation =
-            standard_library_compilation(MEMORY_SOURCES.into_iter().chain([source.as_str()]));
+            memory_library_compilation([source.as_str()]);
 
         let kinds = compilation
             .check_diagnostics()
@@ -686,16 +656,8 @@ fn raw_buffer_nullable_views_retain_the_borrowed_owner() {
             "#
         );
 
-        let compilation = standard_library_compilation([
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-            &source,
+        let compilation = memory_library_compilation([
+            source.as_str(),
         ]);
 
         assert!(
@@ -708,15 +670,7 @@ fn raw_buffer_nullable_views_retain_the_borrowed_owner() {
 
 #[test]
 fn checked_slice_prefix_addresses_establish_the_exact_extent() {
-    let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+    let compilation = memory_library_compilation([
         r#"
             module app;
 
@@ -762,15 +716,7 @@ fn checked_slice_prefix_addresses_establish_the_exact_extent() {
 
 #[test]
 fn checked_slice_prefix_authority_expires_with_its_storage() {
-    let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+    let compilation = memory_library_compilation([
         r#"
             module app;
 
@@ -804,8 +750,7 @@ fn checked_slice_prefix_authority_expires_with_its_storage() {
         "#,
     ]);
 
-    let active = compilation.lowered_unit(source_function_body_key(&compilation, "active"))
-        .expect("a checked slice retains its live containing storage");
+    let active = crate::test_support::source_function_lowering(&compilation, "active");
 
     assert!(!active.diagnostics().has_errors(), "{:?}", active.diagnostics());
 
@@ -862,15 +807,7 @@ func conflict<S>(pos pair: &mut Pair<S>)
 }
     "#;
 
-    let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+    let compilation = memory_library_compilation([
         source,
     ]);
 
@@ -894,14 +831,6 @@ func conflict<S>(pos pair: &mut Pair<S>)
 #[test]
 fn lock_guard_borrows_end_before_unlock_and_keep_the_lock_alive() {
     let sources = [
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
         include_str!("../../../../../../../standard-library/std/src/sync/spin_lock.bray"),
         include_str!("../../../../../../../standard-library/std/src/sync/tickets.bray"),
         include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/lock.bray"),
@@ -909,7 +838,7 @@ fn lock_guard_borrows_end_before_unlock_and_keep_the_lock_alive() {
         include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/state.bray"),
     ];
 
-    let compilation = standard_library_compilation(sources.into_iter().chain([r#"
+    let compilation = memory_library_compilation(sources.into_iter().chain([r#"
         module app;
 
         using core.target;
@@ -976,7 +905,7 @@ fn lock_guard_borrows_end_before_unlock_and_keep_the_lock_alive() {
             bray_diagnostics::DiagnosticKind::CheckingConflictingBorrow,
         ),
     ] {
-        let compilation = standard_library_compilation(sources.into_iter().chain([source]));
+        let compilation = memory_library_compilation(sources.into_iter().chain([source]));
 
         bray_testing::assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), kind);
     }
@@ -985,19 +914,11 @@ fn lock_guard_borrows_end_before_unlock_and_keep_the_lock_alive() {
 #[test]
 fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed() {
     let sources = [
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
         include_str!("../../../../../../../standard-library/std/src/collection/slot.bray"),
         include_str!("../../../../../../../standard-library/std/src/collection/hash_table.bray"),
     ];
 
-    let compilation = standard_library_compilation(sources.into_iter().chain([r#"
+    let compilation = memory_library_compilation(sources.into_iter().chain([r#"
         module std.collection;
 
         internal func read(pos table: &HashTable<i32>, index: usize) -> &i32 {
@@ -1020,7 +941,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
         compilation.check_diagnostics(),
     );
 
-    let provider = standard_library_compilation(sources);
+    let provider = memory_library_compilation(sources);
 
     for (source, kind) in [
         (
@@ -1067,7 +988,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
         ),
     ] {
         for compilation in [
-            standard_library_compilation(sources.into_iter().chain([source])),
+            memory_library_compilation(sources.into_iter().chain([source])),
             super::fixtures::execution_consumer(&provider, source),
         ] {
             bray_testing::assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), kind);
@@ -1096,7 +1017,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
     "#;
 
     for compilation in [
-        standard_library_compilation(sources.into_iter().chain([source])),
+        memory_library_compilation(sources.into_iter().chain([source])),
         super::fixtures::execution_consumer(&provider, source),
     ] {
         assert!(
@@ -1109,15 +1030,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
 
 #[test]
 fn byte_buffer_bulk_writes_publish_the_initialized_prefix() {
-    let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+    let compilation = memory_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
         r#"
             module app;
@@ -1725,17 +1638,9 @@ using internal std.thread;
  trusted func round_trip() -> {ty} {capabilities} {{ return internal std.thread.take_transferred_value<{ty}>(internal std.thread.allocate_thread_value<{ty}>({value})); }}"#
         );
 
-        let compilation = standard_library_compilation([
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-            &thread,
-            &source,
+        let compilation = memory_library_compilation([
+            thread.as_str(),
+            source.as_str(),
         ]);
 
         assert!(
@@ -1777,16 +1682,8 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
         "#
         );
 
-        let compilation = standard_library_compilation([
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-            &source,
+        let compilation = memory_library_compilation([
+            source.as_str(),
         ]);
 
         assert!(
@@ -1871,15 +1768,7 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
 
 #[test]
 fn standard_runtime_text_storage_has_complete_contracts() {
-    let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+    let compilation = memory_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/runtime/text.bray"),
     ]);
 
@@ -1893,17 +1782,6 @@ fn standard_runtime_text_storage_has_complete_contracts() {
 #[test]
 fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
     use bray_diagnostics::{DiagnosticArgValue, DiagnosticCondition, DiagnosticKind};
-
-    let sources = [
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-    ];
 
     for (guard, valid) in [
         ("4 <= count", true),
@@ -1934,7 +1812,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         );
 
         let compilation =
-            standard_library_compilation(sources.into_iter().chain([source.as_str()]));
+            memory_library_compilation([source.as_str()]);
 
         if valid {
             assert!(
@@ -1950,7 +1828,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         }
     }
 
-    let compilation = standard_library_compilation(sources.into_iter().chain([r#"
+    let compilation = memory_library_compilation([r#"
         module std.memory;
 
         using core.memory;
@@ -2094,7 +1972,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
             let destination_pointer: DataPointer<u8> = internal slice_pointer_mut(destination, count = 2);
             trusted std.memory.copy_overlapping<u8>(source_pointer, destination_pointer, count = 2);
         }
-        "#]));
+        "#]);
 
     assert!(
         !compilation.check_diagnostics().has_errors(),
@@ -2155,7 +2033,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         }
         "#, DiagnosticKind::CheckingTrustedObligationNotProven, true),
     ] {
-        let compilation = standard_library_compilation(sources.into_iter().chain([source]));
+        let compilation = memory_library_compilation([source]);
 
         let diagnostics = compilation.check_diagnostics();
 
@@ -2224,15 +2102,7 @@ fn standard_unstable_sort_specializes_for_fixed_arrays() {
 
 #[test]
 fn copying_raw_reads_preserve_initialization() {
-    let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+    let compilation = memory_library_compilation([
         r#"
             trusted module app;
 
@@ -2293,16 +2163,8 @@ fn raw_reads_retire_initialization_after_moves_and_opaque_calls() {
         "#,
         );
 
-        let compilation = standard_library_compilation([
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-            &source,
+        let compilation = memory_library_compilation([
+            source.as_str(),
         ]);
 
         bray_testing::assert_goal_state_diagnostic_kind(
@@ -2347,7 +2209,7 @@ fn raw_allocation_copied_fields_do_not_transfer_the_live_owner() {
         "#
         );
 
-        let compilation = standard_library_compilation(MEMORY_SOURCES.into_iter().chain([source.as_str()]));
+        let compilation = memory_library_compilation([source.as_str()]);
         let kind = bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven;
         let diagnostics = compilation.check_diagnostics();
 
@@ -2397,16 +2259,8 @@ func duplicate()
 "#
         );
 
-        let compilation = standard_library_compilation([
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-            &source,
+        let compilation = memory_library_compilation([
+            source.as_str(),
         ]);
 
         bray_testing::assert_goal_state_diagnostic_kind(
@@ -2418,15 +2272,7 @@ func duplicate()
 
 #[test]
 fn raw_allocation_address_copies_preserve_whole_owner_transfer() {
-    let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+    let compilation = memory_library_compilation([
         r#"
             trusted module app;
 
@@ -2477,16 +2323,8 @@ fn raw_allocation_entry_field_proofs_remain_attached_to_the_owner() {
         "#
         );
 
-        let compilation = standard_library_compilation([
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-            &source,
+        let compilation = memory_library_compilation([
+            source.as_str(),
         ]);
 
         bray_testing::assert_goal_state_diagnostic_kind(
@@ -2498,15 +2336,7 @@ fn raw_allocation_entry_field_proofs_remain_attached_to_the_owner() {
 
 #[test]
 fn raw_allocation_field_construction_requires_ownership() {
-    let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+    let compilation = memory_library_compilation([
         r#"
             module app;
 
@@ -2527,15 +2357,7 @@ fn raw_allocation_field_construction_requires_ownership() {
 
 #[test]
 fn raw_allocation_field_construction_accepts_actual_ownership() {
-    let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+    let compilation = memory_library_compilation([
         r#"
             module app;
 
@@ -2559,15 +2381,7 @@ fn raw_allocation_field_construction_accepts_actual_ownership() {
 
 #[test]
 fn raw_buffer_origins_require_recognition_and_survive_prefix_writes() {
-    let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+    let compilation = memory_library_compilation([
         r#"
             trusted module app;
 
@@ -2673,15 +2487,7 @@ fn raw_buffer_origins_require_recognition_and_survive_prefix_writes() {
 
 #[test]
 fn raw_allocation_field_construction_transfers_ownership_once() {
-    let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+    let compilation = memory_library_compilation([
         r#"
             module app;
 
@@ -2705,16 +2511,7 @@ fn raw_allocation_field_construction_transfers_ownership_once() {
 
 #[test]
 fn standard_memory_surface_exports_uninitialized_storage() {
-    let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-    ]);
+    let compilation = memory_library_compilation([]);
 
     let source_graph = compilation
         .product_source_graph()
@@ -2806,15 +2603,7 @@ fn standard_memory_surface_exports_uninitialized_storage() {
 
 #[test]
 fn standard_memory_api_fixture_checks() {
-    let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+    let compilation = memory_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/testing.bray"),
         include_str!("../../../../../../../standard-library/std/tests/api/memory.bray"),
     ]);
@@ -3571,16 +3360,8 @@ fn empty_raw_copies_preserve_deallocation_authority() {
             "#,
         );
 
-        let compilation = standard_library_compilation([
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-            &source,
+        let compilation = memory_library_compilation([
+            source.as_str(),
         ]);
 
         assert!(
@@ -3666,20 +3447,12 @@ fn thread_storage_load_only_initializes_successful_outputs() {
             },
         );
 
-        let compilation = standard_library_compilation([
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+        let compilation = memory_library_compilation([
             include_str!("../../../../../../../standard-library/std/src/platform/status.bray"),
             platform,
             preparation,
-            &boundary,
-            &caller,
+            boundary.as_str(),
+            caller.as_str(),
         ]);
 
         if guarded {
@@ -3848,14 +3621,6 @@ fn unix_native_outputs_remain_in_typed_storage() {
         }));
 
         let sources = [
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
             include_str!("../../../../../../../standard-library/std/src/os/unix/thread.bray"),
             "module std.os {}",
             &native,
@@ -3863,7 +3628,7 @@ fn unix_native_outputs_remain_in_typed_storage() {
             &helper,
         ];
 
-        let compilation = standard_library_compilation_with_options(sources, options.clone());
+        let compilation = standard_library_compilation_with_options(MEMORY_SOURCES.into_iter().chain(sources), options.clone());
 
         assert!(
             !compilation.check_diagnostics().has_errors(),
@@ -3902,7 +3667,7 @@ using std.memory.function;
         );
 
         let compilation = standard_library_compilation_with_options(
-            sources.into_iter().chain([forged.as_str()]),
+            MEMORY_SOURCES.into_iter().chain(sources).chain([forged.as_str()]),
             options,
         );
 
@@ -3962,15 +3727,7 @@ fn local_callable_execution_proofs_export_their_named_dependencies() {
 
 #[test]
 fn production_path_view_preserves_its_borrowed_storage() {
-    let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+    let compilation = memory_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/bytes.bray"),
         include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
         include_str!("../../../../../../../standard-library/std/src/path.bray"),
@@ -4008,14 +3765,6 @@ fn production_path_view_preserves_its_borrowed_storage() {
 #[test]
 fn guard_lifetime_anchors_are_not_opaque_call_targets() {
     let declarations = [
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
         include_str!("../../../../../../../standard-library/std/src/sync/spin_lock.bray"),
         include_str!("../../../../../../../standard-library/std/src/sync/tickets.bray"),
         include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/lock.bray"),
@@ -4087,12 +3836,10 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
         }
     "#;
 
-    let source = standard_library_compilation(declarations.into_iter().chain([caller]));
+    let source = memory_library_compilation(declarations.into_iter().chain([caller]));
 
     for name in ["caller", "static_caller", "prepared_caller"] {
-        let checked = source
-            .lowered_unit(source_function_body_key(&source, name))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&source, name);
 
         assert!(
             !checked.diagnostics().has_errors(),
@@ -4101,13 +3848,11 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
         );
     }
 
-    let provider = standard_library_compilation(declarations);
+    let provider = memory_library_compilation(declarations);
     let consumer = super::fixtures::execution_consumer(&provider, caller);
 
     for name in ["caller", "static_caller", "prepared_caller"] {
-        let checked = consumer
-            .lowered_unit(source_function_body_key(&consumer, name))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&consumer, name);
 
         assert!(
             !checked.diagnostics().has_errors(),
@@ -4274,17 +4019,6 @@ fn layout_queries_in_runtime_requirements_reach_native_predicate_operations() {
 
 #[test]
 fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
-    let sources = [
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-    ];
-
     for (element, value, valid) in [
         ("u8", "1", true),
         ("u8", "anchor.value", true),
@@ -4358,7 +4092,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
         "#
         );
 
-        let provider = standard_library_compilation(sources.into_iter().chain([declarations.as_str()]));
+        let provider = memory_library_compilation([declarations.as_str()]);
 
         assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
 
@@ -4367,7 +4101,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
             "create_buffer",
         );
 
-        let local = standard_library_compilation(sources.into_iter().chain([declarations.as_str(), caller.as_str()]));
+        let local = memory_library_compilation([declarations.as_str(), caller.as_str()]);
         let imported = super::fixtures::execution_consumer(&provider, &caller);
 
         for (mode, compilation) in [("source", &local), ("import", &imported)] {
@@ -4444,7 +4178,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
         {}
     "#;
 
-    let provider = standard_library_compilation(sources.into_iter().chain([declarations]));
+    let provider = memory_library_compilation([declarations]);
 
     assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
 
@@ -4466,7 +4200,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
             }}
         "#);
 
-        let source = standard_library_compilation(sources.into_iter().chain([declarations, caller.as_str()]));
+        let source = memory_library_compilation([declarations, caller.as_str()]);
         let imported = super::fixtures::execution_consumer(&provider, &caller);
 
         for (mode, compilation) in [("source", &source), ("import", &imported)] {
@@ -4572,8 +4306,7 @@ fn typed_links_preserve_pure_pointer_transport_without_address_observation() {
             let forwarded = application.execution_properties(source_function_body_key(&application, "forward_link"))
                 .expect("forwarding has an execution certificate result");
 
-            let checked = application.lowered_unit(source_function_body_key(&application, "forward_link"))
-                .expect("pointer transport reaches its checked lowering boundary");
+            let checked = crate::test_support::source_function_lowering(&application, "forward_link");
 
             assert!(!forwarded.diagnostics().has_errors(), "{forwarded:#?}");
             assert!(!checked.diagnostics().has_errors(), "{checked:#?}");
@@ -4904,12 +4637,11 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
 
             let diagnostics = application.check_diagnostics();
 
-            assert_eq!(!diagnostics.has_errors(), valid, "{name}, imported={imported}: {diagnostics:#?}");
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven);
-            }
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+                format_args!("{name}, imported={imported}"),
+            );
         }
     }
 }
@@ -5240,7 +4972,7 @@ fn callable_address_evidence_follows_the_actual_function_pointer() {
 
             let diagnostics = application.check_diagnostics();
 
-            assert_eq!(!diagnostics.has_errors(), valid, "{name}, imported={imported}: {diagnostics:#?}");
+            bray_testing::assert_error_free(diagnostics, valid, format_args!("{name}, imported={imported}"));
 
             if !valid {
                 bray_testing::assert_goal_state_diagnostic_kind(diagnostics,
@@ -5317,12 +5049,11 @@ fn numeric_field_requirements_match_shared_borrow_observations() {
 
             let diagnostics = application.check_diagnostics();
 
-            assert_eq!(!diagnostics.has_errors(), valid, "{borrow}, {observed}, imported={imported}: {diagnostics:#?}");
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven);
-            }
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+                format_args!("{borrow}, {observed}, imported={imported}"),
+            );
         }
     }
 }

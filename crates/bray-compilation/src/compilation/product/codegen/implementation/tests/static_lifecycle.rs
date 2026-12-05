@@ -1,7 +1,5 @@
 use super::support::artifacts::{generated_artifacts, generated_artifacts_of_kind};
-use super::support::compilation::{
-    codegen_compilation, source_request_with_runtime, test_product_identity,
-};
+use super::support::compilation::{codegen_compilation, product_roots, source_request_with_runtime, test_product_identity};
 use super::support::dependencies::{
     GenericDependencyFixture, generic_consumer_for_target_with_source,
     generic_dependency_from_fixture,
@@ -98,20 +96,7 @@ fn static_roots_exclude_unused_trivial_aggregate_storage() {
         compilation.check_diagnostics()
     );
 
-    let cancellation = CancellationToken::new();
-
-    let target = compilation
-        .selected_target()
-        .target()
-        .codegen_target()
-        .expect("target must validate");
-
-    let semantic = compilation
-        .product_semantics()
-        .expect("product semantics must resolve");
-
-    let roots = compilation
-        .product_root_instances(semantic.value(), None, &target, &cancellation)
+    let roots = product_roots(&compilation)
         .expect("trivial aggregates must not become roots");
 
     assert_eq!(roots.len(), 1);

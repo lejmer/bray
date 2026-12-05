@@ -606,7 +606,9 @@ mod tests {
     use bray_symbols::{DependencyRequirement, DependencySubjectRoot, StaticStorageDuration};
     use bray_testing::{assert_goal_state_diagnostic_kind, diagnostics_of_kind};
 
-    use super::super::super::test_support::{source_id, symbol_graph};
+    use super::super::super::test_support::source_id;
+    use crate::Compilation;
+    use crate::test_support::symbol_graph;
     use crate::test_support::{compilation, compilation_with_target_operations};
 
     #[test]
@@ -1086,6 +1088,26 @@ mod tests {
         assert_ne!(first.substitution(), second.substitution());
     }
 
+    /// Asserts that the second static's cleanup depends exactly on the first static.
+    #[track_caller]
+    fn assert_stored_static_depends_on_root(compilation: &Compilation) {
+        let symbols = symbol_graph(compilation);
+        let root = symbols.statics()[0].id();
+        let stored = symbols.statics()[1].id();
+
+        let template = compilation
+            .static_instance_template(stored)
+            .unwrap_or_else(|error| panic!("stored static template must publish: {error:?}"));
+
+        assert!(
+            template.diagnostics().is_empty(),
+            "{:#?}",
+            template.diagnostics()
+        );
+
+        assert_eq!(template.value().lifecycle_dependencies(), [root]);
+    }
+
     #[test]
     fn static_type_cleanup_retains_its_callable_dependencies() {
         let compilation = compilation(concat!(
@@ -1103,21 +1125,7 @@ mod tests {
             "static Stored: Resource = Resource {};\n",
         ));
 
-        let symbols = symbol_graph(&compilation);
-        let root = symbols.statics()[0].id();
-        let stored = symbols.statics()[1].id();
-
-        let template = compilation
-            .static_instance_template(stored)
-            .unwrap_or_else(|error| panic!("stored static template must publish: {error:?}"));
-
-        assert!(
-            template.diagnostics().is_empty(),
-            "unexpected diagnostics: {:?}",
-            template.diagnostics()
-        );
-
-        assert_eq!(template.value().lifecycle_dependencies(), [root]);
+        assert_stored_static_depends_on_root(&compilation);
     }
 
     #[test]
@@ -1141,21 +1149,7 @@ mod tests {
             "#,
         );
 
-        let symbols = symbol_graph(&compilation);
-        let root = symbols.statics()[0].id();
-        let stored = symbols.statics()[1].id();
-
-        let template = compilation
-            .static_instance_template(stored)
-            .unwrap_or_else(|error| panic!("stored static template must publish: {error:?}"));
-
-        assert!(
-            template.diagnostics().is_empty(),
-            "unexpected diagnostics: {:?}",
-            template.diagnostics()
-        );
-
-        assert_eq!(template.value().lifecycle_dependencies(), [root]);
+        assert_stored_static_depends_on_root(&compilation);
     }
 
     #[test]
@@ -1178,21 +1172,7 @@ mod tests {
             "#,
         );
 
-        let symbols = symbol_graph(&compilation);
-        let root = symbols.statics()[0].id();
-        let stored = symbols.statics()[1].id();
-
-        let template = compilation
-            .static_instance_template(stored)
-            .unwrap_or_else(|error| panic!("stored static template must publish: {error:?}"));
-
-        assert!(
-            template.diagnostics().is_empty(),
-            "{:#?}",
-            template.diagnostics()
-        );
-
-        assert_eq!(template.value().lifecycle_dependencies(), [root]);
+        assert_stored_static_depends_on_root(&compilation);
     }
 
     #[test]
@@ -1216,21 +1196,7 @@ mod tests {
             "#,
         );
 
-        let symbols = symbol_graph(&compilation);
-        let root = symbols.statics()[0].id();
-        let stored = symbols.statics()[1].id();
-
-        let template = compilation
-            .static_instance_template(stored)
-            .unwrap_or_else(|error| panic!("stored static template must publish: {error:?}"));
-
-        assert!(
-            template.diagnostics().is_empty(),
-            "{:#?}",
-            template.diagnostics()
-        );
-
-        assert_eq!(template.value().lifecycle_dependencies(), [root]);
+        assert_stored_static_depends_on_root(&compilation);
     }
 
     #[test]
@@ -1258,21 +1224,7 @@ mod tests {
             "#,
         );
 
-        let symbols = symbol_graph(&compilation);
-        let root = symbols.statics()[0].id();
-        let stored = symbols.statics()[1].id();
-
-        let template = compilation
-            .static_instance_template(stored)
-            .unwrap_or_else(|error| panic!("stored static template must publish: {error:?}"));
-
-        assert!(
-            template.diagnostics().is_empty(),
-            "{:#?}",
-            template.diagnostics()
-        );
-
-        assert_eq!(template.value().lifecycle_dependencies(), [root]);
+        assert_stored_static_depends_on_root(&compilation);
     }
 
     #[test]

@@ -278,16 +278,7 @@ fn terminal_destructor_checks_branch_aliases() {
         "#,
     );
 
-    let diagnostics = compilation.check_diagnostics();
-
-    assert!(
-        diagnostics.iter().any(|diagnostic| matches!(
-            diagnostic.kind(),
-            DiagnosticKind::CheckingDestructorOwnershipIntroduction
-                | DiagnosticKind::CheckingUnprovedDestructorEffects
-        )),
-        "{diagnostics:?}"
-    );
+    assert_destructor_alias_rejected(&compilation);
 }
 
 #[test]
@@ -388,16 +379,7 @@ fn terminal_destructor_checks_local_cleanup_that_retains_a_receiver_alias() {
         "#,
     );
 
-    let diagnostics = compilation.check_diagnostics();
-
-    assert!(
-        diagnostics.iter().any(|diagnostic| matches!(
-            diagnostic.kind(),
-            DiagnosticKind::CheckingDestructorOwnershipIntroduction
-                | DiagnosticKind::CheckingUnprovedDestructorEffects
-        )),
-        "{diagnostics:?}"
-    );
+    assert_destructor_alias_rejected(&compilation);
 }
 
 #[test]
@@ -442,5 +424,20 @@ fn terminal_destructor_keeps_builtin_operations_and_explicit_construction_effect
         compilation.check_diagnostics().is_empty(),
         "{:?}",
         compilation.check_diagnostics()
+    );
+}
+
+/// Asserts that checking rejects the destructor's alias as an ownership introduction or an unproved effect.
+#[track_caller]
+fn assert_destructor_alias_rejected(compilation: &Compilation) {
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(
+        diagnostics.iter().any(|diagnostic| matches!(
+            diagnostic.kind(),
+            DiagnosticKind::CheckingDestructorOwnershipIntroduction
+                | DiagnosticKind::CheckingUnprovedDestructorEffects
+        )),
+        "{diagnostics:?}"
     );
 }
