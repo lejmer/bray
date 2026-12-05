@@ -46,35 +46,33 @@ use crate::{
 const FACT_OBSERVATION_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A trusted caller of a callee that uses `foreign_call`. The caller does not inherit the capability.
-pub(crate) const TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE: &str = r#"trusted module app;
+pub(crate) const TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE: &str = r#"
+trusted module app;
+
 trusted func outer()
 {
     inner();
 }
+
 trusted func inner()
-    uses(foreign_call)
-{
-}
+    uses(foreign_call) {}
 "#;
 
 /// An async callable that requires blocking execution.
-pub(crate) const BLOCKING_ASYNC_REQUIREMENT_SOURCE: &str = r#"module app;
+pub(crate) const BLOCKING_ASYNC_REQUIREMENT_SOURCE: &str = r#"
+module app;
+
 async func wait()
-    requires(blocking_execution())
-{
-}
+    requires(blocking_execution()) {}
 "#;
 
 /// Two callables with indistinguishable arms in one overload family.
-pub(crate) const INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE: &str = r#"module app;
+pub(crate) const INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE: &str = r#"
+module app;
 
-func first(pos value: bool)
-{
-}
+func first(pos value: bool) {}
 
-func second(pos value: bool)
-{
-}
+func second(pos value: bool) {}
 
 overload choose =
 {
@@ -85,7 +83,8 @@ overload choose =
 
 /// A valid platform service implementation. It satisfies the closed `StandardOutputFlush` ABI shape
 /// as the trusted C function `app.flush`.
-pub(crate) const PLATFORM_FLUSH_IMPLEMENTATION_SOURCE: &str = r#"trusted module app;
+pub(crate) const PLATFORM_FLUSH_IMPLEMENTATION_SOURCE: &str = r#"
+trusted module app;
 
 @layout(c)
 internal struct PlatformStatus
@@ -98,7 +97,12 @@ internal struct PlatformStatus
 @abi(c)
 trusted internal func flush() -> PlatformStatus
 {
-    return { category = 0, reserved = 0, native_code = 0 };
+    return
+    {
+        category = 0,
+        reserved = 0,
+        native_code = 0
+    };
 }
 "#;
 

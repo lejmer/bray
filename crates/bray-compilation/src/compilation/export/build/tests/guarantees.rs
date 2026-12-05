@@ -581,13 +581,17 @@ fn relational_slice_bounds_use_live_count_facts_in_source_and_imports() {
 
 /// Consumer that forwards the `narrow` result of the `api` provider and relies on its `result > 1` bound.
 const FORWARD_NARROWED_BOUND_CONSUMER: &str = r"
-    module app;
-    using example.package.api;
-    func forward(pos value: usize) -> usize
-        requires(value > 0)
-        ensures(result > 1)
-        executes(pure, total)
-    { return example.package.api.narrow(value); }
+module app;
+
+using example.package.api;
+
+func forward(pos value: usize) -> usize
+    requires(value > 0)
+    ensures(result > 1)
+    executes(pure, total)
+{
+    return example.package.api.narrow(value);
+}
 ";
 
 #[test]

@@ -5,9 +5,9 @@ use crate::test_support::compilation;
 
 /// A callable that declares a `bool` result but has an empty body.
 const MISSING_RESULT_CALLABLE: &str = r#"
-    module app;
+module app;
 
-    func missing() -> bool {}
+func missing() -> bool {}
 "#;
 
 #[test]

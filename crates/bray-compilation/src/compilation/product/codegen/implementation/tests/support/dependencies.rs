@@ -70,7 +70,8 @@ pub(in super::super) fn native_fixture_compilation(
 pub(in super::super) const HOT_INCREMENT_DEPENDENCY: &str = r#"
     module templates;
 
-    public func hot(pos value: i32) -> i32 {
+    public func hot(pos value: i32) -> i32
+    {
         return value + 1;
     }
 "#;

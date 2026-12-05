@@ -20,11 +20,14 @@ use bray_symbols::{
 };
 
 /// An `await` in a synchronous callable, which is reported as an await outside an async callable.
-pub(crate) const AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE: &str = r#"module app;
+pub(crate) const AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE: &str = r#"
+module app;
+
 func main()
 {
     await child();
 }
+
 async func child() -> i32
 {
     return 1;
@@ -32,9 +35,11 @@ async func child() -> i32
 "#;
 
 /// A single call to the null memory operation, whose availability depends on the target.
-pub(crate) const NULL_POINTER_SOURCE: &str = r#"module app;
+pub(crate) const NULL_POINTER_SOURCE: &str = r#"
+module app;
 
 using core.memory;
+
 func main()
 {
     let pointer = core.memory.null<i32>();

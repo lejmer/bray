@@ -15,26 +15,21 @@ use super::fixtures::{compilation, execution_consumer, export, with_execution};
 
 /// A consumer that takes a guard out of one variant of an imported choice and leaves the other variant empty.
 const PARTIAL_GUARD_CONSUMER: &str = r#"
-            module app;
+module app;
 
-            using example.package.types;
+using example.package.types;
 
-            func take(pos item: example.package.types.Guard)
-            {
-            }
+func take(pos item: example.package.types.Guard) {}
 
-            func partial(pos value: example.package.types.Choice)
-            {
-                match consume value
-                {
-                    case Pair(left,..)
-                    {
-                        take(left);
-                    }
-                    case Empty {}
-                }
-            }
-        "#;
+func partial(pos value: example.package.types.Choice)
+{
+    match consume value
+    {
+        case Pair(left,..) { take(left); }
+        case Empty {}
+    }
+}
+"#;
 
 #[test]
 fn imported_callable_static_access_orders_local_cleanup() {

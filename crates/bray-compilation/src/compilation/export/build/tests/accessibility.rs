@@ -608,13 +608,13 @@ fn inherent_members_use_the_same_type_and_member_acknowledgement() {
 
 /// Provider package whose `api` module declares only an internal `hidden` function.
 const INTERNAL_HIDDEN_PROVIDER: &str = r#"
-        module api;
+module api;
 
-        internal func hidden() -> i32
-        {
-            return 1;
-        }
-        "#;
+internal func hidden() -> i32
+{
+    return 1;
+}
+"#;
 
 #[test]
 fn source_namespace_reexports_require_consumer_acknowledgement() {

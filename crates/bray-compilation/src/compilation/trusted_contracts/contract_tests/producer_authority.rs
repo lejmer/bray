@@ -327,10 +327,12 @@ fn moving_raw_contents_preserves_allocation_ownership_until_deallocation() {
 /// Declarations of an `Owner` with an immutable epoch and its `live` predicate.
 const OWNER_DECLARATIONS: &str = r#"
 trusted module app;
+
 struct Owner
 {
     epoch: u64;
 }
+
 trusted predicate live(value: &Owner);
 "#;
 

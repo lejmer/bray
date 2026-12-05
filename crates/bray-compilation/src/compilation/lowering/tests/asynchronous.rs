@@ -8,7 +8,8 @@ use crate::test_support::{
     source_function_body_key,
 };
 
-const ASYNC_LOWERING_SOURCE: &str = r#"module app;
+const ASYNC_LOWERING_SOURCE: &str = r#"
+module app;
 
 async func main() -> i32
 {

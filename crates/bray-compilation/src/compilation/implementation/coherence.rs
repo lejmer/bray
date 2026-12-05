@@ -784,59 +784,60 @@ mod tests {
     use crate::test_support::{compilation, compilation_with_options, diagnostic_kinds};
     use crate::{CompilationOptions, SelectedTarget, SemanticAnalysisLimits, WorkerBudget};
 
-    const OVERLOAD_SURFACE: &str = r#"module app;
+    const OVERLOAD_SURFACE: &str = r#"
+    module app;
 
-trait Reader<Mode>
-{
-}
+    trait Reader<Mode>
+    {
+    }
 
-struct Buffer<T>
-{
-}
+    struct Buffer<T>
+    {
+    }
 
-struct Pair<First, Second>
-{
-}
+    struct Pair<First, Second>
+    {
+    }
 
-struct Bytes
-{
-}
+    struct Bytes
+    {
+    }
 
-struct Lines
-{
-}
-"#;
+    struct Lines
+    {
+    }
+    "#;
 
     /// Two implementations of `Reader<Bytes>` for the same exact `Buffer<Bytes>` type.
     const EXACT_DUPLICATE_IMPLEMENTATIONS: &str = r#"
-impl FirstReader = Buffer<Bytes>(Reader<Bytes>)
-{
-}
+    impl FirstReader = Buffer<Bytes>(Reader<Bytes>)
+    {
+    }
 
-impl SecondReader = Buffer<Bytes>(Reader<Bytes>)
-{
-}
-"#;
+    impl SecondReader = Buffer<Bytes>(Reader<Bytes>)
+    {
+    }
+    "#;
 
     #[test]
     fn disjoint_implementation_overload_arms_form_one_valid_family() {
         let compilation = compilation(&format!(
             "{OVERLOAD_SURFACE}{}",
             r#"
-impl BytesReader = Buffer<T>(Reader<Bytes>)
-{
-}
+                impl BytesReader = Buffer<T>(Reader<Bytes>)
+                {
+                }
 
-impl LinesReader = Buffer<T>(Reader<Lines>)
-{
-}
+                impl LinesReader = Buffer<T>(Reader<Lines>)
+                {
+                }
 
-overload Buffer(Reader) =
-{
-    BytesReader,
-    LinesReader,
-}
-"#
+                overload Buffer(Reader) =
+                {
+                    BytesReader,
+                    LinesReader,
+                }
+            "#
         ));
 
         let diagnostics = compilation
@@ -883,14 +884,14 @@ overload Buffer(Reader) =
         let generic = compilation(&format!(
             "{OVERLOAD_SURFACE}{}",
             r#"
-impl FirstReader = Buffer<T>(Reader<T>)
-{
-}
+                impl FirstReader = Buffer<T>(Reader<T>)
+                {
+                }
 
-impl SecondReader = Buffer<U>(Reader<U>)
-{
-}
-"#
+                impl SecondReader = Buffer<U>(Reader<U>)
+                {
+                }
+            "#
         ));
 
         assert_eq!(
@@ -944,23 +945,23 @@ impl SecondReader = Buffer<U>(Reader<U>)
         let compilation = compilation(&format!(
             "{OVERLOAD_SURFACE}{}",
             r#"
-impl Repeated = Pair<T, T>(Reader<Bytes>)
-{
-}
+                impl Repeated = Pair<T, T>(Reader<Bytes>)
+                {
+                }
 
-impl Different = Pair<Bytes, Lines>(Reader<Bytes>)
-{
-}
+                impl Different = Pair<Bytes, Lines>(Reader<Bytes>)
+                {
+                }
 
-impl Impossible = Buffer<T>(Reader<Bytes>)
-    with(false)
-{
-}
+                impl Impossible = Buffer<T>(Reader<Bytes>)
+                    with(false)
+                {
+                }
 
-impl Concrete = Buffer<Bytes>(Reader<Bytes>)
-{
-}
-"#
+                impl Concrete = Buffer<Bytes>(Reader<Bytes>)
+                {
+                }
+            "#
         ));
 
         let diagnostic_kinds = diagnostic_kinds(compilation.semantic_diagnostics());
@@ -977,14 +978,14 @@ impl Concrete = Buffer<Bytes>(Reader<Bytes>)
         let compilation = compilation(&format!(
             "{OVERLOAD_SURFACE}{}",
             r#"
-impl BytesReader = Buffer<Bytes>(Reader<Bytes>)
-{
-}
+                impl BytesReader = Buffer<Bytes>(Reader<Bytes>)
+                {
+                }
 
-impl LinesReader = Buffer<Lines>(Reader<Lines>)
-{
-}
-"#
+                impl LinesReader = Buffer<Lines>(Reader<Lines>)
+                {
+                }
+            "#
         ));
 
         let diagnostic_kinds = diagnostic_kinds(compilation.semantic_diagnostics());
@@ -999,14 +1000,14 @@ impl LinesReader = Buffer<Lines>(Reader<Lines>)
         let compilation = compilation(&format!(
             "{OVERLOAD_SURFACE}{}",
             r#"
-impl BytesReader = Buffer<T>(Reader<Bytes>)
-{
-}
+                impl BytesReader = Buffer<T>(Reader<Bytes>)
+                {
+                }
 
-impl LinesReader = Buffer<T>(Reader<Lines>)
-{
-}
-"#
+                impl LinesReader = Buffer<T>(Reader<Lines>)
+                {
+                }
+            "#
         ));
 
         assert_eq!(
@@ -1056,19 +1057,19 @@ overload Reader(Buffer) =
         let compilation = compilation(&format!(
             "{OVERLOAD_SURFACE}{}",
             r#"
-trait Writer<Mode>
-{
-}
+                trait Writer<Mode>
+                {
+                }
 
-impl BytesWriter = Buffer<T>(Writer<Bytes>)
-{
-}
+                impl BytesWriter = Buffer<T>(Writer<Bytes>)
+                {
+                }
 
-overload Buffer(Reader) =
-{
-    BytesWriter,
-}
-"#
+                overload Buffer(Reader) =
+                {
+                    BytesWriter,
+                }
+            "#
         ));
 
         let diagnostics = compilation
@@ -1091,17 +1092,17 @@ overload Buffer(Reader) =
         let compilation = compilation(&format!(
             "{OVERLOAD_SURFACE}{}",
             r#"
-impl BytesReader = Buffer<T>(Reader<Bytes>)
-{
-}
+                impl BytesReader = Buffer<T>(Reader<Bytes>)
+                {
+                }
 
-overload Buffer(Reader) =
-{
-    BytesReader,
-    BytesReader,
-    BytesReader,
-}
-"#
+                overload Buffer(Reader) =
+                {
+                    BytesReader,
+                    BytesReader,
+                    BytesReader,
+                }
+            "#
         ));
 
         let diagnostics = compilation

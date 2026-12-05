@@ -897,12 +897,14 @@ fn constrained_async_admission_realizes_the_selected_implementation() {
 
 /// A library consumer that re-exports a call to the dependency's `app.root`.
 const FORWARDING_CONSUMER: &str = r#"
-    module consumer;
-    using example.dependency.app.root;
-    public func forwarded()
-    {
-        example.dependency.app.root();
-    }
+module consumer;
+
+using example.dependency.app.root;
+
+public func forwarded()
+{
+    example.dependency.app.root();
+}
 "#;
 
 #[test]

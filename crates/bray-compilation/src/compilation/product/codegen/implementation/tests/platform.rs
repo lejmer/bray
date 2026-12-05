@@ -606,37 +606,49 @@ fn atomic_fence_wrapper_emits_valid_native_units() {
 #[test]
 #[ignore = "tier:exhaustive"]
 fn direct_platform_bindings_and_callback_entries_cover_every_native_target() {
-    let callback_source = r#"module app;
-@symbol(name = "native_callback")
-@abi(c)
-func callback(pos value: i32) -> i32
-{
-    return value + 1;
-}
-func main()
-{
-    let result: i32 = callback(1);
-}
-"#;
+    let callback_source = r#"
+        module app;
 
-    let platform_source = r#"trusted module app;
-@layout(c)
-internal struct PlatformStatus
-{
-    category: u32;
-    reserved: u32;
-    native_code: i64;
-}
-@abi(c)
-trusted internal func flush() -> PlatformStatus
-{
-    return { category = 0, reserved = 0, native_code = 0 };
-}
-func main()
-{
-    let status: PlatformStatus = flush();
-}
-"#;
+        @symbol(name = "native_callback")
+        @abi(c)
+        func callback(pos value: i32) -> i32
+        {
+            return value + 1;
+        }
+
+        func main()
+        {
+            let result: i32 = callback(1);
+        }
+    "#;
+
+    let platform_source = r#"
+        trusted module app;
+
+        @layout(c)
+        internal struct PlatformStatus
+        {
+            category: u32;
+            reserved: u32;
+            native_code: i64;
+        }
+
+        @abi(c)
+        trusted internal func flush() -> PlatformStatus
+        {
+            return
+            {
+                category = 0,
+                reserved = 0,
+                native_code = 0
+            };
+        }
+
+        func main()
+        {
+            let status: PlatformStatus = flush();
+        }
+    "#;
 
     let binding =
         PlatformServiceBinding::try_new(PlatformServiceRole::StandardOutputFlush, "app.flush")
@@ -920,29 +932,39 @@ func platform_path_override_test()
 #[test]
 #[ignore = "tier:native"]
 fn bray_platform_service_implementations_are_native_fallbacks() {
-    let source = r#"trusted module app;
-@layout(c)
-internal struct PlatformStatus
-{
-    category: u32;
-    reserved: u32;
-    native_code: i64;
-}
-@abi(c)
-trusted internal func flush() -> PlatformStatus
-{
-    return { category = 0, reserved = 0, native_code = 0 };
-}
-func main()
-{
-    let status: PlatformStatus = flush();
-}
-@test
-func platform_service_test()
-{
-    let status: PlatformStatus = flush();
-}
-"#;
+    let source = r#"
+        trusted module app;
+
+        @layout(c)
+        internal struct PlatformStatus
+        {
+            category: u32;
+            reserved: u32;
+            native_code: i64;
+        }
+
+        @abi(c)
+        trusted internal func flush() -> PlatformStatus
+        {
+            return
+            {
+                category = 0,
+                reserved = 0,
+                native_code = 0
+            };
+        }
+
+        func main()
+        {
+            let status: PlatformStatus = flush();
+        }
+
+        @test
+        func platform_service_test()
+        {
+            let status: PlatformStatus = flush();
+        }
+    "#;
 
     let binding =
         PlatformServiceBinding::try_new(PlatformServiceRole::StandardOutputFlush, "app.flush")

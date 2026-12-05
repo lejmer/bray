@@ -1649,12 +1649,12 @@ mod tests {
 
     #[test]
     fn trusted_callable_contracts_reject_unused_capabilities() {
-        let compilation = compilation(r#"trusted module app;
-trusted func unused()
-    uses(foreign_call)
-{
-}
-"#);
+        let compilation = compilation(r#"
+            trusted module app;
+
+            trusted func unused()
+                uses(foreign_call) {}
+        "#);
 
         let contracts = callable_contracts(&compilation, "unused");
 
@@ -1683,12 +1683,12 @@ trusted func unused()
 
     #[test]
     fn trusted_capabilities_require_trusted_callable_declarations() {
-        let compilation = compilation(r#"module app;
-func ordinary()
-    uses(foreign_call)
-{
-}
-"#);
+        let compilation = compilation(r#"
+            module app;
+
+            func ordinary()
+                uses(foreign_call) {}
+        "#);
 
         let contracts = callable_contracts(&compilation, "ordinary");
 
@@ -1769,12 +1769,12 @@ func ordinary()
 
     #[test]
     fn callable_contracts_retain_checked_predicate_dependencies() {
-        let compilation = compilation(r#"module app;
-func checked(pos value: bool)
-    requires(value)
-{
-}
-"#);
+        let compilation = compilation(r#"
+            module app;
+
+            func checked(pos value: bool)
+                requires(value) {}
+        "#);
 
         let contracts = callable_contracts(&compilation, "checked");
 
@@ -1840,16 +1840,15 @@ func checked(pos value: bool)
 
     #[test]
     fn execution_predicates_apply_to_the_phase_that_executes_the_body() {
-        let compilation = compilation(r#"module app;
-func synchronous()
-    requires(blocking_execution())
-{
-}
-async func asynchronous()
-    requires(blocking_execution())
-{
-}
-"#);
+        let compilation = compilation(r#"
+            module app;
+
+            func synchronous()
+                requires(blocking_execution()) {}
+
+            async func asynchronous()
+                requires(blocking_execution()) {}
+        "#);
 
         let synchronous = callable_contracts(&compilation, "synchronous");
         let asynchronous = callable_contracts(&compilation, "asynchronous");
@@ -1901,18 +1900,21 @@ async func asynchronous()
 
     #[test]
     fn selected_calls_retain_preconditions_and_normal_completion_postconditions() {
-        let compilation = compilation(r#"module app;
-func caller()
-{
-    checked(true);
-}
-func checked(pos value: bool) -> bool
-    requires(value)
-    ensures(result)
-{
-    return value;
-}
-"#);
+        let compilation = compilation(r#"
+            module app;
+
+            func caller()
+            {
+                checked(true);
+            }
+
+            func checked(pos value: bool) -> bool
+                requires(value)
+                ensures(result)
+            {
+                return value;
+            }
+        "#);
 
         let selections = compilation
             .semantic_selections(source_callable_body_key(&compilation))
@@ -1945,12 +1947,12 @@ func checked(pos value: bool) -> bool
 
     #[test]
     fn callable_contract_predicates_must_be_boolean() {
-        let compilation = compilation(r#"module app;
-func checked()
-    requires(1)
-{
-}
-"#);
+        let compilation = compilation(r#"
+            module app;
+
+            func checked()
+                requires(1) {}
+        "#);
 
         let contracts = callable_contracts(&compilation, "checked");
 
@@ -1968,16 +1970,17 @@ func checked()
 
     fn trusted_capability_compilation_with_body(outer_contract: &str, body: &str) -> Compilation {
         let source = format!(
-            r#"trusted module app;
-@link(name = "native")
-@symbol(name = "native_call")
-@abi(c)
-extern trusted func native_call()
-    uses(foreign_call);
-trusted func outer()
-{outer_contract}{{
-{body}}}
-"#,
+            r#"
+                trusted module app;
+                @link(name = "native")
+                @symbol(name = "native_call")
+                @abi(c)
+                extern trusted func native_call()
+                    uses(foreign_call);
+                trusted func outer()
+                {outer_contract}{{
+                {body}}}
+            "#,
             outer_contract = outer_contract,
             body = body,
         );

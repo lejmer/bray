@@ -1019,32 +1019,41 @@ struct Receiver<T>
 
 #[test]
 fn cleanup_materializes_every_verified_lifecycle_storage() {
-    let compilation = compilation(r#"module app;
-struct Resource
-{
-    destruct()
-    {
-    }
-}
-union OpenError
-{
-    Failed;
-}
-func open() -> Result<Resource, OpenError>
-{
-    return Ok(Resource {});
-}
-func read(pos text: &string) -> bool
-{
-    return true;
-}
-func main() -> Result<unit, OpenError>
-{
-    let resource: Resource = try open();
-    let observed: bool = read(&"borrowed");
-    return Ok(unit);
-}
-"#);
+    let compilation = compilation(r#"
+        module app;
+
+        struct Resource
+        {
+            destruct() {}
+        }
+
+        union OpenError
+        {
+            Failed;
+        }
+
+        func open() -> Result<Resource, OpenError>
+        {
+            return Ok(
+                Resource
+                {
+                }
+            );
+        }
+
+        func read(pos text: &string) -> bool
+        {
+            return true;
+        }
+
+        func main() -> Result<unit, OpenError>
+        {
+            let resource: Resource = try open();
+            let observed: bool = read(&"borrowed");
+
+            return Ok(unit);
+        }
+    "#);
 
     let key = source_function_body_key(&compilation, "main");
 
@@ -3288,18 +3297,18 @@ fn destructor_receiver_cleanup_uses_the_consuming_context() {
 
 /// A destructor whose holder owns an inactive `Future` field, consumed by an async root.
 const INACTIVE_FUTURE_DESTRUCTOR_TAIL: &str = r#"
-    module app;
-    async func body() {}
-    struct Holder
-    {
-        pending: Future<unit>;
-        destruct()
-        {
-        }
-    }
-    async func root(pos holder: Holder)
-    {
-    }
+module app;
+
+async func body() {}
+
+struct Holder
+{
+    pending: Future<unit>;
+
+    destruct() {}
+}
+
+async func root(pos holder: Holder) {}
 "#;
 
 #[test]

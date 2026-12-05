@@ -438,10 +438,10 @@ mod tests {
 
     /// A callable that declares an execution property name the language does not define.
     const UNKNOWN_EXECUTION_PROPERTY: &str = r#"
-        module app;
+    module app;
 
-        func bad()
-            executes(magic) {}
+    func bad()
+        executes(magic) {}
     "#;
 
     #[test]

@@ -434,20 +434,21 @@ mod tests {
     use crate::{CompilationOptions, CompilationRequest, WorkerBudget};
 
     /// A platform service declared as an extern function that uses `foreign_call`.
-    const EXTERN_PLATFORM_FLUSH_SOURCE: &str = r#"trusted module app;
+    const EXTERN_PLATFORM_FLUSH_SOURCE: &str = r#"
+    trusted module app;
 
-@layout(c)
-internal struct PlatformStatus
-{
-    category: u32;
-    reserved: u32;
-    native_code: i64;
-}
+    @layout(c)
+    internal struct PlatformStatus
+    {
+        category: u32;
+        reserved: u32;
+        native_code: i64;
+    }
 
-@abi(c)
-extern trusted internal func flush() -> PlatformStatus
-    uses(foreign_call);
-"#;
+    @abi(c)
+    extern trusted internal func flush() -> PlatformStatus
+        uses(foreign_call);
+    "#;
 
     #[test]
     #[ignore = "tier:proof"]
@@ -459,19 +460,28 @@ extern trusted internal func flush() -> PlatformStatus
             CancellationToken, CompilationFactKey, FactEvaluationTestObserver, FactQueryError,
         };
 
-        let mut source = String::from(r#"module app;
-@symbol(name = "native_export")
-@abi(c)
-func exported() -> i32 { return 1; }
-@symbol(name = 1)
-@abi(c)
-func invalid() {}
-static ORDINARY: i32 = 0;
-@symbol(name = "native_static")
-static EXPORTED: i32 = 0;
-@symbol(name = 1)
-static INVALID: i32 = 0;
-"#);
+        let mut source = String::from(r#"
+            module app;
+
+            @symbol(name = "native_export")
+            @abi(c)
+            func exported() -> i32
+            {
+                return 1;
+            }
+
+            @symbol(name = 1)
+            @abi(c)
+            func invalid() {}
+
+            static ORDINARY: i32 = 0;
+
+            @symbol(name = "native_static")
+            static EXPORTED: i32 = 0;
+
+            @symbol(name = 1)
+            static INVALID: i32 = 0;
+        "#);
 
         for index in 0..4_100 {
             writeln!(source, "func item{index}() {{}}")
@@ -621,11 +631,16 @@ static INVALID: i32 = 0;
 
         let updated = original
             .updated_sources(vec![source_input(
-                r#"module app;
-@symbol(name = "value_native")
-@abi(c)
-func value() -> i32 { return 1; }
-"#,
+                r#"
+                    module app;
+
+                    @symbol(name = "value_native")
+                    @abi(c)
+                    func value() -> i32
+                    {
+                        return 1;
+                    }
+                "#,
                 1,
             )])
             .expect("fixture `updated_sources` call must succeed");
