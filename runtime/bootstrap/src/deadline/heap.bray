@@ -124,6 +124,7 @@ trusted internal func release(pos domain: &Reference, pos owner: Entry, pos deli
     };
 
     trusted bray.runtime.bootstrap.event.release_callback(callback);
+
     return status;
 }
 

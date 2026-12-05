@@ -258,6 +258,7 @@ async func cancelled_generator()
             }
 
             yield participant;
+
             await std.task.yield_now();
         }
     };

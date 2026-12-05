@@ -106,5 +106,6 @@ func main() -> i32
     assert(trailing_overflows(large));
     assert(fixed_matches<unit>(large, 0, 1));
     assert(fixed_matches<u8>(large, MAXIMUM, 1));
+
     return 0;
 }

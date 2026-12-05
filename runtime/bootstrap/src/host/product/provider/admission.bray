@@ -267,6 +267,7 @@ trusted internal func bind_dependencies(
                                 trusted provider_roots(&provider) < std.numeric.USIZE_MAX - 1
                             {
                                 index += 1;
+
                                 continue;
                             }
                         }

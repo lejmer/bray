@@ -619,6 +619,7 @@ func verify_generator_iteration()
             each item in 0..9
             {
                 produced += 1;
+
                 yield false;
             }
         }
@@ -633,6 +634,7 @@ func verify_generator_iteration()
             each item in 0..9
             {
                 produced += 1;
+
                 yield true;
             }
         }
@@ -969,7 +971,9 @@ const func complete_production(pos flag: bool) -> bool
         each item in 0..3
         {
             yield false;
+
             finished = item == 2;
+
             yield flag;
         }
     };

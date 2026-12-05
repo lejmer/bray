@@ -28,6 +28,7 @@ trusted internal func take_report(pos pointer: DataPointer<PanicReportData>) -> 
     let owned: PanicReportData = trusted std.memory.read<PanicReportData>(pointer);
 
     trusted std.memory.write<PanicReportData>(pointer, empty_panic_report());
+
     return owned;
 }
 
@@ -68,6 +69,7 @@ trusted internal func take_primary_report(
     let owned: PanicReportData = trusted std.memory.read<PanicReportData>(primary);
 
     trusted std.memory.write<PanicReportData>(primary, empty_panic_report());
+
     return owned;
 }
 
@@ -201,6 +203,7 @@ trusted internal func retain_primary(
         }
 
         trusted recycle_reservation(reserved);
+
         return remaining;
     }
 

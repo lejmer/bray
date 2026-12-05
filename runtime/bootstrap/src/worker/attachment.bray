@@ -76,6 +76,7 @@ trusted internal func owned_scope(pos owner: &bray.runtime.bootstrap.host.Execut
         executes(pure, total) {};
 
     trusted permit(owner, pointer);
+
     return trusted std.memory.borrow_from<Scope, bray.runtime.bootstrap.host.ExecutionOwner>(owner, pointer);
 }
 
@@ -87,6 +88,7 @@ trusted internal func enter_scope(
     ensures(trusted bray.runtime.bootstrap.host.execution_owned(owner = &result))
 {
     trusted enter_scope_execution(trusted owned_scope(&owner));
+
     return owner;
 }
 

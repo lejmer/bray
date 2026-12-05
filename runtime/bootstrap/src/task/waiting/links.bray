@@ -198,6 +198,7 @@ trusted internal func link_slot(pos anchor: &mut LinkAccess) -> &mut Slot
         executes(pure, total) {};
 
     trusted permit(&anchor, pointer);
+
     return trusted std.memory.borrow_mut_from<Slot, LinkAccess>(anchor, pointer);
 }
 

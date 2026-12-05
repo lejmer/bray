@@ -109,6 +109,7 @@ trusted internal func dispatch(
     trusted std.memory.write<bray.runtime.bootstrap.activation.Progress>(output, progress);
     trusted std.memory.write<bray.runtime.bootstrap.ReportRecords>(records, remaining);
     trusted std.memory.write<bray.runtime.bootstrap.ReportRecords>(incidents, retired);
+
     return status;
 }
 

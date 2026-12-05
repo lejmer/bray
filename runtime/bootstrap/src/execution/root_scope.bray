@@ -66,6 +66,7 @@ trusted internal func root_scope() -> EntryScope
     if attachment.status != 0
     {
         scope.status = attachment.status;
+
         return scope;
     }
 
@@ -78,6 +79,7 @@ trusted internal func root_scope() -> EntryScope
         case none
         {
             scope.status = 4;
+
             return scope;
         }
     };

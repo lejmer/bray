@@ -22,6 +22,7 @@ trusted internal func prepare_execution_key(pos attachment: &bray.runtime.bootst
         executes(pure, total) {};
 
     trusted authorize(attachment);
+
     return trusted prepare_execution_storage();
 }
 
@@ -87,6 +88,7 @@ trusted internal func prepare_execution_storage() -> u32
         }
 
         core.atomic.store<u64, 2>(&synchronization.execution_key, key + 1);
+
         return 0;
     }
 
@@ -179,6 +181,7 @@ trusted internal func acquire_execution_domain() -> bool
     }
 
     host.executions += 1;
+
     return true;
 }
 

@@ -215,6 +215,7 @@ trusted internal func reserve(
         shape.free = head;
         shape.total += additional;
         shape.available += additional;
+
         return Ok(true);
     }
 

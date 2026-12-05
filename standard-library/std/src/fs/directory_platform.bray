@@ -45,6 +45,7 @@ trusted internal func platform_directory_open(
         case Ok(handle)
         {
             trusted std.memory.write<u64>(opened, handle);
+
             return internal std.platform.success_status();
         }
         case Error(status) { return status; }
@@ -211,6 +212,7 @@ trusted internal func platform_directory_close(
     if disposition > CLOSE_TERMINAL
     {
         trusted std.memory.write<u32>(released, 0);
+
         return internal std.platform.invalid_input_status();
     }
 

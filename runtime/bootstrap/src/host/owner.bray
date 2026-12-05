@@ -170,6 +170,7 @@ trusted internal func initialize_host() -> u32
         }
 
         host.transitioning = true;
+
         return Ok(true);
     };
 
@@ -302,6 +303,7 @@ trusted internal func initialize_host() -> u32
                 core.atomic.store<u64, 2>(&synchronization.key, key + 1);
                 core.atomic.store<u64, 2>(&synchronization.cleanup_key, cleanup_key + 1);
                 core.atomic.store<u64, 2>(&synchronization.control_key, control_key + 1);
+
                 return bray.runtime.bootstrap.STATUS_SUCCESS;
             }
 
@@ -464,6 +466,7 @@ trusted internal func find_attachment(
             let mut result: (&mut Attachment)? = none;
 
             result = &mut entries[index];
+
             return result;
         }
 
@@ -506,6 +509,7 @@ trusted internal func insert_attachment(
                 entry.native_thread = native_thread;
                 entry.depth = 1;
                 entry.closing = false;
+
                 return Ok(true);
             }
 
@@ -790,6 +794,7 @@ trusted internal func shutdown_host() -> u32
                 }
 
                 host.transitioning = false;
+
                 return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
             }
         }
@@ -805,6 +810,7 @@ trusted internal func shutdown_host() -> u32
         );
 
         host.transitioning = false;
+
         return bray.runtime.bootstrap.STATUS_SUCCESS;
     };
 

@@ -50,6 +50,7 @@ trusted internal func native_invocation(
         executes(pure, total) {};
 
     trusted permit(owner, address);
+
     return trusted std.memory.callable_from_pointer<bray.runtime.bootstrap.activation.callback.NativeInvoke>(address);
 }
 
@@ -73,6 +74,7 @@ trusted internal func context_admission(pos owner: &Reference) -> AdmitContext?
         executes(pure, total) {};
 
     trusted permit(owner, address);
+
     return trusted std.memory.callable_from_pointer<AdmitContext>(address);
 }
 

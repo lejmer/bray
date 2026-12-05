@@ -67,5 +67,6 @@ trusted internal func view_context(pos owner: &Current) -> &Context
         executes(pure, total) {};
 
     trusted permit(owner, pointer);
+
     return trusted std.memory.borrow_from<Context, Current>(owner, pointer);
 }

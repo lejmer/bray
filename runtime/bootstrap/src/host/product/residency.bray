@@ -150,6 +150,7 @@ trusted internal func root_retain(pos context: usize)
         if acquired
         {
             trusted revise_residency(value);
+
             return;
         }
 

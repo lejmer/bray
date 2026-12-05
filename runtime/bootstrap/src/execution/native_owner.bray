@@ -53,6 +53,7 @@ trusted internal func borrow_native_owner(pos input: &DataPointer<Owner>) -> &Ow
         executes(pure, total) {};
 
     trusted owned(input, owner);
+
     return owner;
 }
 
@@ -81,6 +82,7 @@ trusted internal func borrow_native_owner_output(
         executes(pure, total) {};
 
     trusted permit(pointer, storage);
+
     return trusted std.memory.borrow_mut_from<Uninit<Owner>, DataPointer<Owner>>(input, storage);
 }
 
@@ -199,6 +201,7 @@ trusted internal func native_owner_release(pos input: DataPointer<Owner>, pos sc
             executes(pure, total) {};
 
         trusted permit(input, pointer);
+
         return trusted std.memory.read<Owner>(pointer);
     };
 
@@ -250,6 +253,7 @@ trusted internal func owner_entry_scope(pos owner: &Owner) -> EntryScope
     if status != 0 && status != 2
     {
         scope.status = status;
+
         return scope;
     }
 
@@ -266,12 +270,14 @@ trusted internal func owner_entry_scope(pos owner: &Owner) -> EntryScope
         case Error(provider_status)
         {
             scope.status = provider_status;
+
             return scope;
         }
     };
 
     trusted install_binding(&selected, trusted pin_binding(pin(&owner.execution)));
     trusted install_native_provider(&selected, provider);
+
     return scope;
 }
 

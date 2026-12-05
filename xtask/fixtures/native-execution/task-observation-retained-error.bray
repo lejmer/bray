@@ -77,6 +77,7 @@ async func prepare(pos outcome: Child) -> Future<unit>
     );
 
     core.atomic.store<bool, 2>(&CHILD_REACHED_OUTCOME, true);
+
     return captured;
 }
 
@@ -210,6 +211,7 @@ async func handle_failure(pos outcome: Child, pos cancellation: bool, pos denied
     _ = catch
     {
         await fail(outcome, cancellation, denied, scoped);
+
         yield unit;
     };
 }

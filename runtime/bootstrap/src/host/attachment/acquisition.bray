@@ -98,6 +98,7 @@ trusted internal func acquire() -> Owner
     if status != bray.runtime.bootstrap.STATUS_SUCCESS
     {
         trusted commit(&mut owner, status, 0);
+
         return owner;
     }
 
@@ -122,6 +123,7 @@ trusted internal func acquire() -> Owner
             case Ok(value)
             {
                 trusted commit(&mut owner, value.0, value.1);
+
                 return owner;
             }
             case Error(capacity) { yield capacity; }

@@ -224,6 +224,7 @@ trusted async func handle_failure()
     _ = catch
     {
         await fail();
+
         yield unit;
     };
 }
@@ -512,6 +513,7 @@ trusted async func generator_failure()
 
         core.atomic.store<u32, 4>(&ALLOCATIONS, deny_allocation());
         panic("");
+
         yield unit;
     };
 }

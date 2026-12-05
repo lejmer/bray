@@ -43,6 +43,7 @@ impl Once<T>
                 }
 
                 core.atomic.wait<u32, 1>(&state.phase, expected = observed);
+
                 continue;
             }
 

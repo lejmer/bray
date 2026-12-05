@@ -65,6 +65,7 @@ trusted internal func root_context(pos attachment: bray.runtime.bootstrap.host.a
     };
 
     value.lanes = 0xfff0;
+
     return value;
 }
 

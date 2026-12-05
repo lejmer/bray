@@ -85,5 +85,6 @@ trusted internal func retain_source_claim(pos source: &u64) -> Reference
         executes(pure, total) {};
 
     trusted permit(source);
+
     return trusted retain_wake_claim(source);
 }

@@ -116,6 +116,7 @@ trusted internal func read_state(pos owner: &Invocation) -> &State
         executes(pure, total) {};
 
     trusted permit(owner, pointer);
+
     return trusted std.memory.borrow_from<State, Projection>(&owner.projection, pointer);
 }
 

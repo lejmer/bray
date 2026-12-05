@@ -328,6 +328,7 @@ trusted internal func run_owned_native_thread_start<State, T>(pos context: usize
             let report: DataPointer<PanicReport> = trusted internal thread_report_destination<T>(storage);
 
             trusted std.memory.write<PanicReport>(report, incident);
+
             yield 2;
         }
     };

@@ -81,6 +81,7 @@ trusted internal func arctangent(
         let mut half = trusted bray.runtime.bootstrap.numeric.number.scale_by(pi, -1);
 
         half.negative = value.negative;
+
         return trusted bray.runtime.bootstrap.numeric.number.round(half, precision);
     }
 
@@ -89,6 +90,7 @@ trusted internal func arctangent(
         let mut quarter = trusted bray.runtime.bootstrap.numeric.number.scale_by(pi, -2);
 
         quarter.negative = value.negative;
+
         return trusted bray.runtime.bootstrap.numeric.number.round(quarter, precision);
     }
 
@@ -173,6 +175,7 @@ trusted internal func arctangent(
     }
 
     result.negative = value.negative;
+
     return trusted bray.runtime.bootstrap.numeric.number.round(result, precision);
 }
 

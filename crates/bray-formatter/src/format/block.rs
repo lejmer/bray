@@ -19,6 +19,7 @@ struct BlockParagraph {
 enum BlockItemCategory {
     Declaration,
     Expression,
+    Jump,
 }
 
 impl BlockParagraphs {
@@ -87,7 +88,7 @@ impl BlockParagraphs {
 
         let separate = paragraph
             .previous_category
-            .is_some_and(|previous| previous != category);
+            .is_some_and(|previous| previous != category || category == BlockItemCategory::Jump);
 
         self.next_item = self.next_item.saturating_add(1);
         paragraph.current_item = Some(item);
@@ -134,6 +135,17 @@ fn block_item_category(node: SyntaxNodeView<'_>) -> BlockItemCategory {
 
     if item.local_binding_declaration().is_some() || item.constant_declaration().is_some() {
         BlockItemCategory::Declaration
+    } else if item
+        .expression()
+        .and_then(|expression| expression.primary_expression())
+        .is_some_and(|primary| {
+            primary.return_expressions().next().is_some()
+                || primary.break_expressions().next().is_some()
+                || primary.continue_expressions().next().is_some()
+                || primary.yield_expressions().next().is_some()
+        })
+    {
+        BlockItemCategory::Jump
     } else {
         BlockItemCategory::Expression
     }

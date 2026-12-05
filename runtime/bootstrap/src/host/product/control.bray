@@ -37,6 +37,7 @@ trusted internal func invoke_thread_control(pos key: usize, pos operation: u32) 
         let mut current = trusted transition(key, 6);
 
         current.status = 3;
+
         return current;
     }
 
@@ -74,6 +75,7 @@ trusted internal func invoke_thread_control(pos key: usize, pos operation: u32) 
             let mut current = trusted transition_locked(&lease, &mut fresh_anchor, key, 6);
 
             current.status = 3;
+
             return current;
         }
     }

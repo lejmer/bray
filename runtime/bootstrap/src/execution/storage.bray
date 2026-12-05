@@ -129,6 +129,7 @@ trusted internal func domain(pos owner: &Reference) -> &Domain
         executes(pure, total) {};
 
     trusted permit(owner);
+
     return trusted std.memory.borrow_from<Domain, Reference>(owner, owner.pointer);
 }
 
@@ -214,5 +215,6 @@ trusted internal func read_reference(pos pointer: DataPointer<Reference>) -> Ref
         executes(pure, total) {};
 
     trusted permit(pointer);
+
     return trusted std.memory.read<Reference>(pointer);
 }

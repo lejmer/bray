@@ -257,6 +257,273 @@ fn separates_declaration_paragraphs_from_expression_statements() {
 }
 
 #[test]
+fn separates_return_from_a_preceding_expression_statement() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main() -> i32
+{
+    work();
+    return 1;
+}
+"#,
+        r#"
+module app;
+
+func main() -> i32
+{
+    work();
+
+    return 1;
+}
+"#,
+    );
+}
+
+#[test]
+fn separates_break_from_a_preceding_expression_statement() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main()
+{
+    loop
+    {
+        work();
+        break;
+    }
+}
+"#,
+        r#"
+module app;
+
+func main()
+{
+    loop
+    {
+        work();
+
+        break;
+    }
+}
+"#,
+    );
+}
+
+#[test]
+fn separates_continue_from_a_preceding_expression_statement() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main()
+{
+    loop
+    {
+        work();
+        continue;
+    }
+}
+"#,
+        r#"
+module app;
+
+func main()
+{
+    loop
+    {
+        work();
+
+        continue;
+    }
+}
+"#,
+    );
+}
+
+#[test]
+fn separates_yield_from_a_preceding_expression_statement() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main() -> i32
+{
+    let value: i32 =
+    {
+        work();
+        yield 1;
+    };
+
+    return value;
+}
+"#,
+        r#"
+module app;
+
+func main() -> i32
+{
+    let value: i32 =
+    {
+        work();
+
+        yield 1;
+    };
+
+    return value;
+}
+"#,
+    );
+}
+
+#[test]
+fn separates_jump_statements_from_preceding_declarations() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main() -> i32
+{
+    loop
+    {
+        let first = 1;
+        continue;
+    }
+
+    loop
+    {
+        let second = 2;
+        break;
+    }
+
+    let value: i32 =
+    {
+        let third = 3;
+        yield third;
+    };
+
+    let result = value;
+    return result;
+}
+"#,
+        r#"
+module app;
+
+func main() -> i32
+{
+    loop
+    {
+        let first = 1;
+
+        continue;
+    }
+
+    loop
+    {
+        let second = 2;
+
+        break;
+    }
+
+    let value: i32 =
+    {
+        let third = 3;
+
+        yield third;
+    };
+
+    let result = value;
+
+    return result;
+}
+"#,
+    );
+}
+
+#[test]
+fn keeps_a_jump_statement_first_in_its_block_without_a_blank_line() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main() -> i32
+{
+    return 1;
+}
+"#,
+        r#"
+module app;
+
+func main() -> i32
+{
+    return 1;
+}
+"#,
+    );
+}
+
+#[test]
+fn separates_jump_statements_in_nested_blocks() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main(ready: bool) -> i32
+{
+    if ready
+    {
+        work();
+        return 1;
+    }
+
+    work();
+    return 2;
+}
+"#,
+        r#"
+module app;
+
+func main(ready: bool) -> i32
+{
+    if ready
+    {
+        work();
+
+        return 1;
+    }
+
+    work();
+
+    return 2;
+}
+"#,
+    );
+}
+
+#[test]
+fn leaves_jump_statements_unseparated_when_block_paragraph_spacing_is_disabled() {
+    let source = r#"
+module app;
+
+func main() -> i32
+{
+    work();
+    return 1;
+}
+"#
+    .trim_start();
+
+    let configuration =
+        FormatterConfiguration::default().with_rule(FormatterRule::BlockParagraphSpacing, false);
+
+    let output = formatted_with_configuration(source, &configuration);
+
+    assert_eq!(output.text(), source);
+}
+
+#[test]
 fn spaces_flexible_array_ranges() {
     let source = "module app;@layout(c) struct Packet{length:usize;bytes:[u8;..];}";
 

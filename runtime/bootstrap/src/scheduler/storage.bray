@@ -30,6 +30,7 @@ trusted internal func creation(
     let reference = trusted initialize(allocation, capabilities, main, limit);
 
     trusted bray.runtime.bootstrap.host.product.publish_provider<Reference>(output, reference);
+
     return 0;
 }
 
@@ -150,6 +151,7 @@ trusted internal func borrow_reference(
         executes(pure, total) {};
 
     trusted permit(pointer);
+
     return trusted std.memory.borrow_from<Reference, DataPointer<Reference>>(input, pointer);
 }
 
@@ -212,6 +214,7 @@ trusted internal func destruction(pos pointer: DataPointer<Reference>)
             executes(pure, total) {};
 
         trusted permit(slot);
+
         return trusted std.memory.read<Reference>(slot);
     };
 
@@ -250,6 +253,7 @@ trusted internal func destroy_reference(pos reference: Reference)
             executes(pure, total) {};
 
         trusted permit(owner);
+
         return trusted std.memory.read<Domain>(owner.pointer);
     };
 

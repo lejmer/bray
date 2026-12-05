@@ -94,6 +94,7 @@ trusted internal func logarithm(
         );
 
         factor.negative = binary_exponent < 0;
+
         return trusted bray.runtime.bootstrap.numeric.number.product(&factor, ln2, precision);
     }
 
@@ -350,5 +351,6 @@ trusted internal func exponential(
     }
 
     result.scale += binary_exponent;
+
     return trusted bray.runtime.bootstrap.numeric.number.round(result, precision);
 }

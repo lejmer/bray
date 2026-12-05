@@ -89,6 +89,7 @@ trusted internal func borrow_services(pos owner: &DataPointer<Services>) -> &Ser
         executes(pure, total) {};
 
     trusted permit(owner, pointer);
+
     return trusted std.memory.borrow_from<Services, DataPointer<Services>>(owner, pointer);
 }
 
@@ -225,5 +226,6 @@ trusted internal func cancel_wait_service(
     let invoke = trusted std.memory.callable_from_pointer<CancelWaitService>(owner.cancel_wait);
 
     trusted invoke();
+
     return frame;
 }

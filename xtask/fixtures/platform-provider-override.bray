@@ -362,6 +362,7 @@ trusted async func check_standard_output()
         let line_failure: Result<unit, PanicReport> = catch
         {
             std.io.print_line("ab");
+
             yield unit;
         };
 
@@ -386,6 +387,7 @@ trusted async func check_standard_output()
             let print_failure: Result<unit, PanicReport> = catch
             {
                 std.io.print("ab");
+
                 yield unit;
             };
 

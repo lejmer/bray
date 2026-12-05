@@ -319,11 +319,13 @@ func guarded_alternative(pos choice: GuardChoice, pos flag: bool) -> i32
         case First(item) | Second(item) when item.counter.value >= 0 && flag
         {
             take(item);
+
             return 19;
         }
         case First(item) | Second(item)
         {
             take(item);
+
             return 27;
         }
     };
@@ -452,6 +454,7 @@ func replacement(pos fails: bool)
         );
 
         assert(core.atomic.load<usize, 1>(&RELEASES) == releases + 1);
+
         yield unit;
     };
 
@@ -860,6 +863,7 @@ func main() -> i32
         );
 
         boxed_panic(partial);
+
         yield unit;
     };
 
@@ -922,6 +926,7 @@ func check_finalization(pos fails: bool) -> i32
         );
 
         dispose_box(finalizing);
+
         yield unit;
     };
 

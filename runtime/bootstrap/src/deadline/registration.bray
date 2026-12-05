@@ -163,5 +163,6 @@ trusted internal func prepare_growth(
     ensures(trusted retained(owner = owner), trusted bray.runtime.bootstrap.event.callback_owned(owner = callback))
 {
     prepared = trusted bray.runtime.bootstrap.heap.try_buffer<Entry>(required);
+
     return prepared matches ?_;
 }

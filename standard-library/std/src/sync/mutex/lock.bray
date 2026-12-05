@@ -91,6 +91,7 @@ struct Mutex<T>
             {
                 core.atomic.wait<u32, 1>(&state.tickets, expected = observed);
                 observed = core.atomic.load<u32, 1>(&state.tickets);
+
                 continue;
             }
 
@@ -105,6 +106,7 @@ struct Mutex<T>
             if admitted
             {
                 ticket = next;
+
                 break;
             }
 

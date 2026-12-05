@@ -113,6 +113,7 @@ trusted internal func accept_locked(
     }
 
     pool.credits += bundle.records;
+
     return Ok(true);
 }
 

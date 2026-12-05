@@ -116,6 +116,7 @@ trusted internal func invoke_owned(
         executes(pure, total) {};
 
     trusted returned(output, outcome);
+
     return status;
 }
 
@@ -298,6 +299,7 @@ trusted internal func release_descriptor_resources(pos descriptor: &Descriptor)
         yield if state.stopping && state.live == 0 && !state.completed
         {
             state.completed = true;
+
             yield true;
         }
         else
@@ -382,5 +384,6 @@ trusted internal func callback_pool(
         executes(pure, total) {};
 
     trusted authorize(context, operation, pool, scope, argument, outcome, pointer);
+
     return trusted borrow_reference(pool, pointer);
 }

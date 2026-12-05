@@ -152,6 +152,7 @@ trusted internal func finish_transfer(pos owner: Transfer) -> u32
     }
 
     trusted write_result(owner);
+
     return 0;
 }
 
@@ -251,6 +252,7 @@ trusted internal func read_layout(
         executes(pure, total) {};
 
     trusted permit(native, destination, pointer);
+
     return trusted std.memory.read<Layout>(pointer);
 }
 

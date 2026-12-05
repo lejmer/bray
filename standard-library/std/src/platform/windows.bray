@@ -260,6 +260,7 @@ trusted internal func copy_native_argument(
     );
 
     trusted std.memory.set_initialized_count<u8>(buffer, count = initialized);
+
     return true;
 }
 
@@ -494,6 +495,7 @@ trusted internal func native_environment_pointer(pos owner: &EnvironmentBlock) -
         executes(pure, total) {};
 
     authorize(pointer);
+
     return trusted std.memory.read<DataPointer<u16>>(pointer);
 }
 

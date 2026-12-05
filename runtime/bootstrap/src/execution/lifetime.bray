@@ -311,6 +311,7 @@ trusted internal func retire_pin(pos owner: &Reference) -> u32
     let incidents = trusted drain_reports(owner);
 
     trusted destroy_domain(owner);
+
     return incidents;
 }
 
@@ -357,6 +358,7 @@ trusted internal func destroy_domain(pos owner: &Reference)
                 executes(pure, total) {};
 
             trusted permit(owner);
+
             return trusted std.memory.read<Domain>(owner.pointer);
         };
 
