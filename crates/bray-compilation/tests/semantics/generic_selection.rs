@@ -7,19 +7,6 @@ use bray_bound_tree::SemanticSelection;
 use bray_diagnostics::{DiagnosticKind, DiagnosticSelectionRejectionReason};
 use bray_symbols::{NamedTypeSymbolId, TypeData};
 
-const CONSTRAINED_SEARCH_DECLARATIONS: &str = concat!(
-    "module app;\n",
-    "trait Compares<T> {}\n",
-    "trait ItemKey<Key> {}\n",
-    "struct Item<Key, Value> {}\n",
-    "impl ItemKeyImplementation = Item<Key, Value>(ItemKey<Key>)\n",
-    "    with(Key: Compares<Key>)\n",
-    "{}\n",
-    "func search<Stored, Key>()\n",
-    "    with(Stored: ItemKey<Key>)\n",
-    "{}\n",
-);
-
 #[test]
 fn generic_calls_infer_arguments_from_trait_fulfillment_receivers() {
     let compilation = compilation(concat!(
@@ -65,16 +52,23 @@ fn generic_calls_infer_arguments_from_trait_fulfillment_receivers() {
 
 #[test]
 fn active_generic_constraints_enable_constrained_implementation_candidates() {
-    let compilation = compilation(&[
-        CONSTRAINED_SEARCH_DECLARATIONS,
-        concat!(
+    let compilation = compilation(concat!(
+        "module app;\n",
+        "trait Compares<T> {}\n",
+        "trait ItemKey<Key> {}\n",
+        "struct Item<Key, Value> {}\n",
+        "impl ItemKeyImplementation = Item<Key, Value>(ItemKey<Key>)\n",
+        "    with(Key: Compares<Key>)\n",
+        "{}\n",
+        "func search<Stored, Key>()\n",
+        "    with(Stored: ItemKey<Key>)\n",
+        "{}\n",
         "func use_search<Key, Value>()\n",
         "    with(Key: Compares<Key>)\n",
         "{\n",
         "    search<Item<Key, Value>, Key>();\n",
         "}\n",
-        ),
-    ].concat());
+    ));
 
     let key = source_function_body_key(&compilation, "use_search");
 
@@ -103,15 +97,22 @@ fn active_generic_constraints_enable_constrained_implementation_candidates() {
 
 #[test]
 fn missing_generic_constraint_evidence_remains_anchored_to_the_call() {
-    let compilation = compilation(&[
-        CONSTRAINED_SEARCH_DECLARATIONS,
-        concat!(
+    let compilation = compilation(concat!(
+        "module app;\n",
+        "trait Compares<T> {}\n",
+        "trait ItemKey<Key> {}\n",
+        "struct Item<Key, Value> {}\n",
+        "impl ItemKeyImplementation = Item<Key, Value>(ItemKey<Key>)\n",
+        "    with(Key: Compares<Key>)\n",
+        "{}\n",
+        "func search<Stored, Key>()\n",
+        "    with(Stored: ItemKey<Key>)\n",
+        "{}\n",
         "func use_search<Key, Value>()\n",
         "{\n",
         "    search<Item<Key, Value>, Key>();\n",
         "}\n",
-        ),
-    ].concat());
+    ));
 
     let selections = compilation
         .semantic_selections(source_function_body_key(&compilation, "use_search"))

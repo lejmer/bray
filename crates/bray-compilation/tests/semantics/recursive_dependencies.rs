@@ -36,66 +36,61 @@ fn lazy_result_cleanup_participates_in_recursive_summary_discovery() {
     assert!(!lowered.diagnostics().has_errors(), "{:#?}", lowered.diagnostics());
 }
 
-/// Checks that a trait default that recurses through `project` converges, so only the local borrow escapes.
-/// The arguments spell the generic parameters of `project`, its recursive call, and the call from `forward`.
-fn assert_abstract_projection_converges(
-    project_generics: &str,
-    recursive_call: &str,
-    forward_call: &str,
-) {
-    let compilation = compilation(&format!(
+#[test]
+fn abstract_trait_results_converge_through_recursive_defaults() {
+    let compilation = compilation(
         r#"
             module app;
 
             trait Project
-            {{
+            {
                 func leaf() -> &bool;
 
-                func project{project_generics}(pos repeat: bool) -> &bool
-                {{
+                func project(pos repeat: bool) -> &bool
+                {
                     if repeat
-                    {{
-                        return self.{recursive_call}(false);
-                    }}
+                    {
+                        return self.project(false);
+                    }
 
                     return self.leaf();
-                }}
-            }}
+                }
+            }
 
             struct Holder
-            {{
+            {
                 value: bool;
-            }}
+            }
 
             impl HolderProject = Holder(Project)
-            {{
+            {
                 func leaf() -> &bool
-                {{
+                {
                     return &self.value;
-                }}
-            }}
+                }
+            }
 
             func forward<T>(pos value: &T) -> &bool with(T: Project)
-            {{
-                return value(Project).{forward_call}(true);
-            }}
+            {
+                return value(Project).project(true);
+            }
 
             func bad() -> &bool
-            {{
+            {
                 let local = Holder
-                {{
+                {
                     value = true,
-                }};
+                };
 
                 return forward(&local);
-            }}
+            }
 
             func good(pos value: &Holder) -> &bool
-            {{
+            {
                 return forward(value);
-            }}
-        "#
-    ));
+            }
+        "#,
+    );
 
     let flow = compilation
         .storage_flow(source_function_body_key(&compilation, "bad"))
@@ -114,13 +109,75 @@ fn assert_abstract_projection_converges(
 }
 
 #[test]
-fn abstract_trait_results_converge_through_recursive_defaults() {
-    assert_abstract_projection_converges("", "project", "project");
-}
-
-#[test]
 fn abstract_trait_results_converge_through_generic_recursive_defaults() {
-    assert_abstract_projection_converges("<V>", "project<(V, V)>", "project<u32>");
+    let compilation = compilation(
+        r#"
+            module app;
+
+            trait Project
+            {
+                func leaf() -> &bool;
+
+                func project<V>(pos repeat: bool) -> &bool
+                {
+                    if repeat
+                    {
+                        return self.project<(V, V)>(false);
+                    }
+
+                    return self.leaf();
+                }
+            }
+
+            struct Holder
+            {
+                value: bool;
+            }
+
+            impl HolderProject = Holder(Project)
+            {
+                func leaf() -> &bool
+                {
+                    return &self.value;
+                }
+            }
+
+            func forward<T>(pos value: &T) -> &bool with(T: Project)
+            {
+                return value(Project).project<u32>(true);
+            }
+
+            func bad() -> &bool
+            {
+                let local = Holder
+                {
+                    value = true,
+                };
+
+                return forward(&local);
+            }
+
+            func good(pos value: &Holder) -> &bool
+            {
+                return forward(value);
+            }
+        "#,
+    );
+
+    let flow = compilation
+        .storage_flow(source_function_body_key(&compilation, "bad"))
+        .expect("fixture callable must complete storage-flow analysis");
+
+    assert_goal_state_diagnostic_kind(
+        flow.diagnostics(),
+        DiagnosticKind::CheckingEscapingStorageDependency,
+    );
+
+    let flow = compilation
+        .storage_flow(source_function_body_key(&compilation, "good"))
+        .expect("fixture callable must complete storage-flow analysis");
+
+    assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
 }
 
 #[test]
