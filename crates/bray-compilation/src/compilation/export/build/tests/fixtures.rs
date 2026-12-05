@@ -106,6 +106,14 @@ pub(super) fn export(compilation: &Compilation) -> &Arc<PackageInterfaceExportBu
     }
 }
 
+/// An `app` module contribution that a never-true `@target` gate removes from the package.
+pub(super) const DISABLED_TARGET_GATED_MODULE: &str = r#"
+@target(false)
+module app;
+
+func disabled() {}
+"#;
+
 pub(super) fn compilation(source: &str) -> Compilation {
     compilation_from_sources([source])
 }

@@ -1,4 +1,5 @@
 use crate::test_support::{
+    NULL_POINTER_SOURCE,
     compilation, compilation_with_target_operations, source_callable_body_key,
 };
 use bray_bound_tree::CheckedMemoryOperationKind;
@@ -38,16 +39,7 @@ trusted func main() uses(manual_alloc)
 
 #[test]
 fn unavailable_memory_operations_publish_structured_target_diagnostics() {
-    let source = r#"module app;
-
-using core.memory;
-func main()
-{
-    let pointer = core.memory.null<i32>();
-}
-"#;
-
-    let compilation = compilation_with_target_operations(source, false, false);
+    let compilation = compilation_with_target_operations(NULL_POINTER_SOURCE, false, false);
 
     let operations = match compilation.memory_operations(source_callable_body_key(&compilation)) {
         Ok(operations) => operations,
@@ -71,7 +63,7 @@ func main()
 
     // The span covers the whole call, including the namespace qualifier.
     assert_eq!(
-        span_text(source, diagnostic.primary_span()),
+        span_text(NULL_POINTER_SOURCE, diagnostic.primary_span()),
         "core.memory.null<i32>()"
     );
 
@@ -259,17 +251,19 @@ trusted func main(pos condition: bool) uses(manual_alloc, raw_memory, unchecked_
 #[test]
 fn same_named_source_callables_are_not_memory_operations() {
     let compilation = compilation_with_target_operations(
-        concat!(
-            "module app;\n",
-            "func main()\n",
-            "{\n",
-            "    let value: i32 = allocate();\n",
-            "}\n",
-            "func allocate() -> i32\n",
-            "{\n",
-            "    return 1;\n",
-            "}\n",
-        ),
+        r#"
+            module app;
+
+            func main()
+            {
+                let value: i32 = allocate();
+            }
+
+            func allocate() -> i32
+            {
+                return 1;
+            }
+        "#,
         true,
         true,
     );
