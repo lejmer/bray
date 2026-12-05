@@ -1154,6 +1154,7 @@ mod tests {
         );
     }
 
+    /// Returns the implementation coherence diagnostics of a completed validation.
     fn coherence_diagnostics(compilation: &Compilation) -> &DiagnosticBag {
         compilation
             .implementation_coherence_diagnostics(&compilation.state.cancellation)

@@ -386,11 +386,7 @@ fn returned_owners_preserve_siblings_of_nested_union_mutations() {
             }}
         "#);
 
-        let application = if imported {
-            execution_consumer(&provider, &caller)
-        } else {
-            compilation_from_sources([api, &caller])
-        };
+        let application = imported_or_source_consumer(&provider, api, &caller, imported);
 
         let diagnostics = application.check_diagnostics();
 
@@ -980,11 +976,7 @@ fn independent_borrowed_results_do_not_claim_owned_marker_preservation() {
                     release = if loan.is_empty() || loan == "carrier" { "" } else { "_ = loan;" },
                 );
 
-                let application = if imported {
-                    execution_consumer(&provider, &source)
-                } else {
-                    compilation_from_sources([api, &source])
-                };
+                let application = imported_or_source_consumer(&provider, api, &source, imported);
 
                 let diagnostics = application.check_diagnostics();
 
@@ -1017,11 +1009,7 @@ fn independent_borrowed_results_do_not_claim_owned_marker_preservation() {
                 format!("_ = {prefix}.publish_reference(holder.marker);")
             } else { String::new() });
 
-            let application = if imported {
-                execution_consumer(&provider, &source)
-            } else {
-                compilation_from_sources([api, &source])
-            };
+            let application = imported_or_source_consumer(&provider, api, &source, imported);
 
             let diagnostics = application.check_diagnostics();
 
