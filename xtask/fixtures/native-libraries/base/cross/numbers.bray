@@ -26,9 +26,7 @@ public func answer() -> i32
     return STORED.value;
 }
 
-internal struct Hidden
-{
-}
+internal struct Hidden {}
 
 impl Hidden
 {
@@ -39,6 +37,4 @@ impl Hidden
     }
 }
 
-internal static HIDDEN_RESOURCE: Hidden = Hidden
-{
-};
+internal static HIDDEN_RESOURCE: Hidden = Hidden {};

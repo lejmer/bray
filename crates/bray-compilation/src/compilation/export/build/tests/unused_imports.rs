@@ -195,6 +195,14 @@ func run(pos value: &Local) {}
     assert!(unused_imports(&consumer).is_empty());
 }
 
+/// An `app` module that declares `using` for both the `api` namespace and its `read` item.
+const USING_API_AND_ITEM: &str = r#"
+module app;
+
+using api;
+using api.read;
+"#;
+
 #[test]
 fn enabled_split_contributions_share_import_usage() {
     for (contribution, count) in [
@@ -237,12 +245,7 @@ using api;
 
     let consumer = compilation_from_sources([
         API,
-        r#"
-module app;
-
-using api;
-using api.read;
-"#,
+        USING_API_AND_ITEM,
         r#"
 module app;
 
@@ -321,12 +324,7 @@ func run() -> i32
 fn using_targets_do_not_count_as_dependency_usage() {
     let consumer = compilation_from_sources([
         API,
-        r#"
-module app;
-
-using api;
-using api.read;
-"#,
+        USING_API_AND_ITEM,
     ]);
 
     assert_eq!(

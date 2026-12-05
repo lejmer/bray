@@ -417,15 +417,7 @@ fn scalar_component_mutation_revokes_only_overlapping_authority() {
 #[test]
 fn mutation_invalidates_owner_witnesses() {
     let source = [
-        r#"
-            trusted module app;
-
-            struct Owner
-            {
-                mut epoch: u64;
-            }
-            trusted predicate live(owner: &Owner);
-        "#,
+        super::fixtures::MUTABLE_OWNER_DECLARATIONS,
         super::fixtures::LIVE_OWNER_PRODUCER,
         r#"
             trusted func observe(pos value: &Owner)

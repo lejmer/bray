@@ -50,7 +50,7 @@ pub(crate) fn native_links(
 
 pub(super) fn load() -> Result<LoadedDescription, String> {
     let loaded = read_description()?;
-    let rendered = render_all(&loaded.description, &loaded.digest)?;
+    let rendered = render_all(&loaded.description, &loaded.digest);
 
     Ok(LoadedDescription {
         root: loaded.root,

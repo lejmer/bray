@@ -79,9 +79,7 @@ impl SourceConversion = Source(ConvertTo<Target>)
             panic("conversion stops before the next owner is initialized");
         }
 
-        let resource = Resource
-        {
-        };
+        let resource = Resource {};
 
         _ = with lease = resource
         {
@@ -108,9 +106,7 @@ struct MutationSource
     value: &mut MutableValue;
 }
 
-struct MutationTarget
-{
-}
+struct MutationTarget {}
 
 impl MutationConversion = MutationSource(ConvertTo<MutationTarget>)
 {
@@ -120,16 +116,12 @@ impl MutationConversion = MutationSource(ConvertTo<MutationTarget>)
 
         reference.active = true;
 
-        return MutationTarget
-        {
-        };
+        return MutationTarget {};
     }
 }
 
 @copy
-struct Doomed
-{
-}
+struct Doomed {}
 
 impl DoomedConversion = Doomed(ConvertTo<Target>)
 {
@@ -141,9 +133,7 @@ impl DoomedConversion = Doomed(ConvertTo<Target>)
 
 func default_value() -> usize
 {
-    let resource = Resource
-    {
-    };
+    let resource = Resource {};
 
     _ = with lease = resource
     {
@@ -161,9 +151,7 @@ struct Constructed
     {
         assert(extra == 619, "type-form default lost its value");
 
-        let resource = Resource
-        {
-        };
+        let resource = Resource {};
 
         _ = with lease = resource
         {
@@ -206,9 +194,7 @@ impl ElementAccess = Indexed(ElementIndex<usize>)
 
     func index(pos selector: &usize) -> &usize
     {
-        let resource = Resource
-        {
-        };
+        let resource = Resource {};
 
         _ = with lease = resource
         {
@@ -225,9 +211,7 @@ impl SliceAccess = Indexed(SliceIndex<usize>)
 
     func slice(pos start: usize?, pos end: usize?) -> &usize
     {
-        let resource = Resource
-        {
-        };
+        let resource = Resource {};
 
         _ = with lease = resource
         {
@@ -294,11 +278,7 @@ trusted func main() -> i32
     let never_present: Doomed? = none;
     let absent_target = never_present as Target?;
 
-    let empty: [Doomed; 0] = [
-        Doomed
-        {
-        }; 0
-    ];
+    let empty: [Doomed; 0] = [Doomed {}; 0];
 
     let empty_targets = empty as[Target; 0];
 
@@ -343,9 +323,7 @@ trusted func main() -> i32
             let converted_absent = absent as Target?;
             let constructed = Constructed(619);
 
-            let defaulted = Defaulted
-            {
-            };
+            let defaulted = Defaulted {};
 
             let variant: DefaultUnion = Value();
 
@@ -623,6 +601,7 @@ func verify_generator_iteration()
             each item in 0..9
             {
                 produced += 1;
+
                 yield false;
             }
         }
@@ -637,6 +616,7 @@ func verify_generator_iteration()
             each item in 0..9
             {
                 produced += 1;
+
                 yield true;
             }
         }
@@ -692,13 +672,9 @@ func verify_generator_iteration()
     assert(count_cursor(make_cursor(shared)) == 9);
 }
 
-struct InterruptedIterable
-{
-}
+struct InterruptedIterable {}
 
-struct InterruptedCursor
-{
-}
+struct InterruptedCursor {}
 
 impl &InterruptedIterable(Iterable)
 {
@@ -707,9 +683,7 @@ impl &InterruptedIterable(Iterable)
 
     consume func iterate() -> InterruptedCursor
     {
-        return InterruptedCursor
-        {
-        };
+        return InterruptedCursor {};
     }
 }
 
@@ -720,9 +694,7 @@ impl InterruptedIterable(Iterable)
 
     consume func iterate() -> InterruptedCursor
     {
-        return InterruptedCursor
-        {
-        };
+        return InterruptedCursor {};
     }
 }
 
@@ -977,7 +949,9 @@ const func complete_production(pos flag: bool) -> bool
         each item in 0..3
         {
             yield false;
+
             finished = item == 2;
+
             yield flag;
         }
     };
@@ -996,23 +970,23 @@ const func complete_default(
         }
     )
 ) -> bool
-    {
-        return complete;
-    }
+{
+    return complete;
+}
 
-    func verify_generator_predicates(pos count: i32)
-        requires(count >= 0, all_generated(count = count), complete_production(count > 0), complete_default(count))
+func verify_generator_predicates(pos count: i32)
+    requires(count >= 0, all_generated(count = count), complete_production(count > 0), complete_default(count))
+{
+    if count > 1
     {
-        if count > 1
-        {
-            verify_positive_generator(count);
-        }
+        verify_positive_generator(count);
     }
+}
 
-    func observed_count() -> i32
-    {
-        return 3;
-    }
+func observed_count() -> i32
+{
+    return 3;
+}
 
-    func verify_positive_generator(pos count: i32)
-        requires(any_generated(count = count)) {}
+func verify_positive_generator(pos count: i32)
+    requires(any_generated(count = count)) {}

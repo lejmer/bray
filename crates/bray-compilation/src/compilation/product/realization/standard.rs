@@ -217,7 +217,7 @@ mod tests {
     use bray_symbols::PackageIdentity;
 
     use crate::fact::CancellationToken;
-    use crate::test_support::source_input;
+    use crate::test_support::{RUNTIME_MEMORY_SOURCE, source_input};
     use crate::{Compilation, CompilationRequest};
 
     #[test]
@@ -257,26 +257,7 @@ mod tests {
         )
         .unwrap_or_else(|| panic!("standard-library package identity must be valid"));
 
-        let source = source_input(
-            r#"trusted internal module std.runtime.memory;
-
-using core.memory;
-
-trusted func allocate(pos bytes: usize, pos align: usize) -> DataPointer<u8>
-{
-    return core.memory.null<u8>();
-}
-
-trusted func deallocate(
-    pos pointer: DataPointer<u8>,
-    pos bytes: usize,
-    pos align: usize,
-) -> unit
-{
-}
-"#,
-            0,
-        );
+        let source = source_input(RUNTIME_MEMORY_SOURCE, 0);
 
         let request =
             CompilationRequest::new(package, vec![source]).with_standard_library_source_authority();

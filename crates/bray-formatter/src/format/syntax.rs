@@ -1,26 +1,41 @@
-use bray_syntax::{BlockExpressionSyntax, MatchArmSyntax, SyntaxKind, SyntaxNodeView};
+use bray_syntax::{MatchArmSyntax, SyntaxKind, SyntaxNodeView, SyntaxToken, SyntaxTrivia};
 
-use super::context::is_callable_declaration;
+const fn is_braced_body(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::BlockExpression
+            | SyntaxKind::ModuleBody
+            | SyntaxKind::StructBody
+            | SyntaxKind::UnionBody
+            | SyntaxKind::TraitBody
+            | SyntaxKind::ImplementationBody
+            | SyntaxKind::StructConstructionBody
+    )
+}
 
-pub(super) fn block_expression_is_empty(node: SyntaxNodeView<'_>) -> bool {
-    let Some(block) = node.cast::<BlockExpressionSyntax>() else {
-        return false;
-    };
-
-    if block.block_items().next().is_some() || block.skipped_syntax().next().is_some() {
+/// Returns whether a braced body holds only its braces and whitespace.
+pub(super) fn braced_body_is_empty(node: SyntaxNodeView<'_>) -> bool {
+    if !is_braced_body(node.kind()) {
         return false;
     }
 
-    [block.open_brace_token(), block.close_brace_token()]
-        .into_iter()
-        .all(|token| {
-            token.is_present()
-                && token
-                    .leading_trivia()
-                    .iter()
-                    .chain(token.trailing_trivia())
-                    .all(|trivia| trivia.kind() == SyntaxKind::WhitespaceTrivia)
-        })
+    let mut tokens = node.tokens().filter(SyntaxToken::is_present);
+
+    let (Some(open), Some(close), None) = (tokens.next(), tokens.next(), tokens.next()) else {
+        return false;
+    };
+
+    let whitespace_only = |trivia: &[SyntaxTrivia]| {
+        trivia
+            .iter()
+            .all(|trivia| trivia.kind() == SyntaxKind::WhitespaceTrivia)
+    };
+
+    open.kind() == SyntaxKind::OpenBraceToken
+        && close.kind() == SyntaxKind::CloseBraceToken
+        && whitespace_only(open.leading_trivia())
+        && whitespace_only(open.trailing_trivia())
+        && whitespace_only(close.leading_trivia())
 }
 
 pub(super) fn compact_match_arm_body_is_empty(node: SyntaxNodeView<'_>) -> Option<bool> {
@@ -51,25 +66,6 @@ pub(super) const fn is_declaration_clause_keyword(kind: SyntaxKind) -> bool {
             | SyntaxKind::WithKeyword
             | SyntaxKind::UsesKeyword
     )
-}
-
-pub(super) fn is_callable_declaration_header(nodes: &[SyntaxKind]) -> bool {
-    nodes
-        .iter()
-        .rev()
-        .skip(1)
-        .copied()
-        .find(|kind| {
-            is_callable_declaration(*kind)
-                || matches!(
-                    kind,
-                    SyntaxKind::ParameterList
-                        | SyntaxKind::CallableBodyBlockExpression
-                        | SyntaxKind::BlockExpression
-                        | SyntaxKind::LambdaExpression
-                )
-        })
-        .is_some_and(is_callable_declaration)
 }
 
 pub(super) const fn is_open_delimiter(kind: SyntaxKind) -> bool {

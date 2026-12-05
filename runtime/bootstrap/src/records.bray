@@ -133,9 +133,7 @@ trusted internal func stored_primary(pos primary: ReportPrimary) -> StoredReport
         release_message = release,
         provider =
         {
-            acquisition = bray.runtime.bootstrap.provider.Acquisition
-            {
-            },
+            acquisition = bray.runtime.bootstrap.provider.Acquisition {},
             context = primary.provider_context,
             callbacks = trusted core.target.from_exposed_address<bray.runtime.bootstrap.provider.Callbacks>(
                 address = primary.provider_callbacks
@@ -423,6 +421,7 @@ internal func append_record_metadata(
 
     left.tail = right.tail;
     left.count += right.count;
+
     return (left, empty_records());
 }
 

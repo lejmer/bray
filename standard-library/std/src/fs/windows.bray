@@ -471,6 +471,7 @@ trusted internal func native_windows_directory_pointer(pos handle: u64) -> DataP
         executes(pure, total) {};
 
     authorize(pointer);
+
     return pointer;
 }
 
@@ -521,6 +522,7 @@ trusted internal func native_directory_next_handle(
         executes(pure, total) {};
 
     preserve(destination, capacity);
+
     return result;
 }
 
@@ -665,6 +667,7 @@ trusted internal func native_directory_close_handle(
         if !terminal
         {
             trusted std.memory.write<NativeWindowsDirectory>(pointer, native);
+
             return (status, false);
         }
 
@@ -676,6 +679,7 @@ trusted internal func native_directory_close_handle(
     };
 
     trusted internal std.memory.deallocate_value<NativeWindowsDirectory>(pointer);
+
     return (status, true);
 }
 

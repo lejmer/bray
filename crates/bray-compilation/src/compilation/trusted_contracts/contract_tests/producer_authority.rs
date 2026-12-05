@@ -249,16 +249,7 @@ fn a_vacuous_entry_obligation_does_not_make_the_owner_a_witness() {
 #[test]
 fn trusted_producers_establish_live_result_witnesses() {
     let source = [
-        r#"
-            trusted module app;
-
-            struct Owner
-            {
-                mut epoch: u64;
-            }
-
-            trusted predicate live(owner: &Owner);
-        "#,
+        super::fixtures::MUTABLE_OWNER_DECLARATIONS,
         super::fixtures::LIVE_OWNER_PRODUCER,
         r#"
             trusted func observe(pos value: &Owner)
@@ -321,18 +312,23 @@ fn moving_raw_contents_preserves_allocation_ownership_until_deallocation() {
     }
 }
 
+/// Declarations of an `Owner` with an immutable epoch and its `live` predicate.
+const OWNER_DECLARATIONS: &str = r#"
+trusted module app;
+
+struct Owner
+{
+    epoch: u64;
+}
+
+trusted predicate live(value: &Owner);
+"#;
+
 #[test]
 fn moving_a_witness_preserves_the_new_owner() {
     let compilation = compilation(
         &[
-            r#"
-                trusted module app;
-                struct Owner
-                {
-                    epoch: u64;
-                }
-                trusted predicate live(value: &Owner);
-            "#,
+            OWNER_DECLARATIONS,
             super::fixtures::LIVE_OWNER_PRODUCER,
             r#"
                 trusted func observe(pos value: &Owner)
@@ -399,14 +395,7 @@ fn an_acknowledged_producer_establishes_guarantees_when_its_obligation_is_expose
 fn safe_forwarders_preserve_existing_witnesses() {
     let compilation = compilation(
         &[
-            r#"
-                trusted module app;
-                struct Owner
-                {
-                    epoch: u64;
-                }
-                trusted predicate live(value: &Owner);
-            "#,
+            OWNER_DECLARATIONS,
             super::fixtures::LIVE_OWNER_PRODUCER,
             r#"
                 func forward(pos value: Owner) -> Owner

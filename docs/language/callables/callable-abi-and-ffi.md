@@ -31,7 +31,8 @@ let callback: @abi(c) func(pos left: i32, pos right: i32) -> i32 = compare;
 
 ```bray
 callable CompareCallback =
-    @abi(c) func(pos left: i32, pos right: i32) -> i32;
+    @abi(c)
+    func(pos left: i32, pos right: i32) -> i32;
 ```
 
 ## Extern callable declarations

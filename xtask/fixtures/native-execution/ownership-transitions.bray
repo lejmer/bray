@@ -1,8 +1,6 @@
 trusted module ownership_transitions;
 
-struct Marker
-{
-}
+struct Marker {}
 
 trusted predicate retained(marker: &Marker);
 
@@ -33,9 +31,7 @@ trusted func acquire() -> Owner
 {
     return
     {
-        marker = Marker
-        {
-        },
+        marker = Marker {},
         value = 7
     };
 }
@@ -86,10 +82,12 @@ func update_state(pos mut state: State, pos choose_high: bool) -> State
     if choose_high
     {
         state.progress = 9;
+
         return state;
     }
 
     state.progress = 4;
+
     return state;
 }
 
@@ -180,5 +178,6 @@ func main() -> i32
     exercise_return(progress, true);
     exercise_scope(progress, false);
     exercise_scope(progress, true);
+
     return 0;
 }

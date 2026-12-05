@@ -16,13 +16,9 @@ trusted internal predicate creation_entry(
     outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 );
 
-internal struct InputMarker
-{
-}
+internal struct InputMarker {}
 
-internal struct PreparationMarker
-{
-}
+internal struct PreparationMarker {}
 
 internal struct Input
 {
@@ -68,9 +64,7 @@ trusted internal func read_input(
 
     return
     {
-        acquisition = InputMarker
-        {
-        },
+        acquisition = InputMarker {},
         task = task,
         layout = trusted std.memory.read<bray.runtime.bootstrap.task.result.Layout>(layout),
         glue = trusted std.memory.read<Glue>(glue),
@@ -223,6 +217,7 @@ trusted internal func input_shape(
         executes(pure, total) {};
 
     trusted permit(owner, descriptor);
+
     return trusted std.memory.read<bray.runtime.bootstrap.storage.Descriptor>(descriptor);
 }
 

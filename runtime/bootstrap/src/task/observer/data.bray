@@ -73,13 +73,9 @@ internal const FAILED_RETIRED: u32 = 7;
 
 // Each acquisition belongs to its complete observer owner. Projection APIs
 // accept that owner and derive its context. None accepts a detached claim.
-internal struct Marker
-{
-}
+internal struct Marker {}
 
-internal struct CallbackMarker
-{
-}
+internal struct CallbackMarker {}
 
 internal struct Acquisition
 {
@@ -90,9 +86,7 @@ internal struct Acquisition
 
 // The access-path anchor is disjoint from the immutable callback acquisition.
 // Mutating the protocol never mutates the authority that keeps its storage live.
-internal struct Projection
-{
-}
+internal struct Projection {}
 
 internal struct Invocation
 {

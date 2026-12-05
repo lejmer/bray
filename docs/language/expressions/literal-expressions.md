@@ -307,6 +307,7 @@ let done: unit = unit;
 func log(pos message: string)
 {
     print(message);
+
     return unit;
 }
 ```

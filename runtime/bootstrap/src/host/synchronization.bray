@@ -84,5 +84,6 @@ trusted internal func lease_synchronization(pos lease: &HostLease) -> &Synchroni
         executes(pure, total) {};
 
     trusted authorize(lease, pointer);
+
     return trusted std.memory.borrow_from<Synchronization, Uninit<Synchronization>>(lease.synchronization, pointer);
 }

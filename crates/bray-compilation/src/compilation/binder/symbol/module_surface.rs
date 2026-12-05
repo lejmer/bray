@@ -587,11 +587,38 @@ mod tests {
     use crate::fact::CancellationToken;
     use crate::{Compilation, CompilationRequest};
 
+    /// A module `a` that declares a public `run` function.
+    const PUBLIC_RUN_MODULE: &str = r#"
+    module a;
+
+    func run() {}
+    "#;
+
+    /// A module `a` that declares an internal `run` function.
+    const INTERNAL_RUN_MODULE: &str = r#"
+    module a;
+
+    internal func run() {}
+    "#;
+
+    /// A module `b` that exports `a.run` after an ordinary `using a;`.
+    const USING_A_EXPORTING_RUN_MODULE: &str = r#"
+    module b;
+
+    using a;
+    export a.run;
+    "#;
+
     #[test]
     fn using_relationships_and_transitive_re_exports_preserve_target_identity() {
         let compilation = compilation([
-            concat!("module a;\n", "\n", "func run()\n", "{\n", "}\n",),
-            concat!("module b;\n", "\n", "using a.run;\n", "export a.run;\n",),
+            PUBLIC_RUN_MODULE,
+            r#"
+                module b;
+
+                using a.run;
+                export a.run;
+            "#,
             r#"module c;
 
 using b;
@@ -645,13 +672,13 @@ export b.run;
     #[test]
     fn internal_re_exports_require_exact_internal_using_acknowledgement() {
         let acknowledged = compilation([
-            concat!("module a;\n", "\n", "internal func run()\n", "{\n", "}\n",),
-            concat!(
-                "module b;\n",
-                "\n",
-                "using internal a.run;\n",
-                "export a.run;\n",
-            ),
+            INTERNAL_RUN_MODULE,
+            r#"
+                module b;
+
+                using internal a.run;
+                export a.run;
+            "#,
         ]);
 
         let symbols = symbol_graph(&acknowledged);
@@ -672,13 +699,8 @@ export b.run;
         ));
 
         let unacknowledged = compilation([
-            concat!("module a;\n", "\n", "internal func run()\n", "{\n", "}\n",),
-            r#"module b;
-
-using a;
-
-export a.run;
-"#,
+            INTERNAL_RUN_MODULE,
+            USING_A_EXPORTING_RUN_MODULE,
         ]);
 
         let symbols = symbol_graph(&unacknowledged);
@@ -699,13 +721,13 @@ export a.run;
         assert!(surface.value().re_exports().is_empty());
 
         let non_propagating = compilation([
-            concat!("module a;\n", "\n", "internal func run()\n", "{\n", "}\n",),
-            concat!(
-                "module b;\n",
-                "\n",
-                "using internal a.run;\n",
-                "export a.run;\n",
-            ),
+            INTERNAL_RUN_MODULE,
+            r#"
+                module b;
+
+                using internal a.run;
+                export a.run;
+            "#,
             r#"module c;
 
 using b;
@@ -733,19 +755,19 @@ export b.run;
         );
 
         let descendant = compilation([
-            concat!(
-                "internal module details;\n",
-                "\n",
-                "internal struct Buffer\n",
-                "{\n",
-                "}\n",
-            ),
-            concat!(
-                "module api;\n",
-                "\n",
-                "using internal details;\n",
-                "export details.Buffer;\n",
-            ),
+            r#"
+                internal module details;
+
+                internal struct Buffer
+                {
+                }
+            "#,
+            r#"
+                module api;
+
+                using internal details;
+                export details.Buffer;
+            "#,
         ]);
 
         let symbols = symbol_graph(&descendant);
@@ -769,7 +791,7 @@ export b.run;
     #[test]
     fn conflicting_and_cyclic_exports_produce_structured_diagnostics() {
         let conflicting = compilation([
-            concat!("module a;\n", "\n", "func run()\n", "{\n", "}\n",),
+            PUBLIC_RUN_MODULE,
             r#"module b;
 
 using a;
@@ -826,7 +848,7 @@ export source.child;
         assert_eq!(child_conflict.related_locations().len(), 1);
 
         let duplicate_export = compilation([
-            concat!("module a;\n", "\n", "func run()\n", "{\n", "}\n",),
+            PUBLIC_RUN_MODULE,
             r#"module b;
 
 using a;
@@ -853,12 +875,7 @@ using b;
 
 export b.run;
 "#,
-            r#"module b;
-
-using a;
-
-export a.run;
-"#,
+            USING_A_EXPORTING_RUN_MODULE,
         ]);
 
         let cyclic_diagnostics =
@@ -869,7 +886,11 @@ export a.run;
             DiagnosticKind::BindingCyclicModuleExport,
         );
 
-        let compiler_known = compilation([concat!("module app;\n", "\n", "export i32;\n",)]);
+        let compiler_known = compilation([r#"
+            module app;
+
+            export i32;
+        "#]);
 
         let invalid_target_diagnostics = assert_surface_diagnostic(
             &compiler_known,
@@ -885,7 +906,11 @@ export a.run;
 
     #[test]
     fn whole_package_diagnostics_demand_module_surfaces() {
-        let compilation = compilation([concat!("module app;\n", "\n", "using missing.item;\n",)]);
+        let compilation = compilation([r#"
+            module app;
+
+            using missing.item;
+        "#]);
 
         assert!(
             compilation

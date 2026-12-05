@@ -262,12 +262,14 @@ trusted internal func combine_assign(
     if is_zero(&value) && is_zero(right)
     {
         value.negative = value.negative && right_negative;
+
         return;
     }
 
     if is_zero(right)
     {
         trusted round_assign(value, precision);
+
         return;
     }
 
@@ -276,6 +278,7 @@ trusted internal func combine_assign(
         trusted copy_from(value, right);
         value.negative = right_negative;
         trusted round_assign(value, precision);
+
         return;
     }
 

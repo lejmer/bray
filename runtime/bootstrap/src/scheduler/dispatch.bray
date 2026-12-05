@@ -51,6 +51,7 @@ trusted internal func acquisition(
     if let ?chosen = selected
     {
         trusted bray.runtime.bootstrap.host.product.publish_provider<Observation>(output, chosen);
+
         return 1;
     }
 
@@ -99,6 +100,7 @@ trusted internal func snapshot(
     };
 
     trusted bray.runtime.bootstrap.host.product.publish_provider<Observation>(output, result);
+
     return 0;
 }
 
@@ -120,6 +122,7 @@ trusted internal func read_lane(pos pointer: DataPointer<Lane>) -> Lane
         executes(pure, total) {};
 
     trusted permit(pointer);
+
     return trusted std.memory.read<Lane>(pointer);
 }
 
@@ -173,6 +176,7 @@ internal func acquire(pos owner: &Reference, pos thread: u64, pos lanes: u32) ->
                 }
 
                 state.running += 1;
+
                 break result;
             }
 
@@ -241,5 +245,6 @@ trusted internal func release_registration(
     };
 
     trusted notify(value, notifications);
+
     return 0;
 }

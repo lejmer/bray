@@ -25,9 +25,7 @@ internal struct ThreadCleanupProbe
     destruct() {}
 }
 
-@thread_local static THREAD_CLEANUP: ThreadCleanupProbe = ThreadCleanupProbe
-{
-};
+@thread_local static THREAD_CLEANUP: ThreadCleanupProbe = ThreadCleanupProbe {};
 
 internal func return_value(pos state: i32) -> i32
 {

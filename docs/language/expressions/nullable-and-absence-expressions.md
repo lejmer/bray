@@ -91,6 +91,7 @@ func full_name(user_id: UserId) -> string?
 {
     let user = find_user(user_id)?;
     let profile = user.profile?;
+
     return profile.full_name;
 }
 ```

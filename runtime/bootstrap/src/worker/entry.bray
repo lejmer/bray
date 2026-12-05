@@ -17,6 +17,7 @@ trusted internal func pointer_entry(pos context: DataPointer<u8>) -> DataPointer
     requires(trusted native_entry(), blocking_execution(), compute_execution())
 {
     trusted run_entry(context);
+
     return std.memory.null<u8>();
 }
 
@@ -39,14 +40,10 @@ trusted internal func run_entry(pos context: DataPointer<u8>)
     {
         return
         {
-            marker = FormationMarker
-            {
-            },
+            marker = FormationMarker {},
             reference =
             {
-                marker = WorkerMarker
-                {
-                },
+                marker = WorkerMarker {},
                 pointer = trusted std.memory.reinterpret<Worker, u8>(context)
             }
         };
@@ -88,9 +85,7 @@ trusted internal func run_entry(pos context: DataPointer<u8>)
     {
         return
         {
-            marker = ScopeMarker
-            {
-            },
+            marker = ScopeMarker {},
             worker = worker,
             execution = core.memory.uninit_from<(bray.runtime.bootstrap.host.ExecutionOwner?)>(none),
             attachment = attachment.identity,
@@ -193,6 +188,7 @@ trusted internal func run(
         if stopping
         {
             trusted bray.runtime.bootstrap.scheduler.withdraw_parking(trusted scheduler_reference(pool), group);
+
             return attachment;
         }
 

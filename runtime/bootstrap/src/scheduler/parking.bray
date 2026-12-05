@@ -96,6 +96,7 @@ trusted internal func register_parking(pos owner: &Reference) -> u32
         if core.atomic.load<u32, 1>(&value.signals[group]) == 0
         {
             state.waiters[group] += 1;
+
             return std.numeric.truncate_to<u32, usize>(group);
         }
 
@@ -172,6 +173,7 @@ trusted internal func park_reference(pos owner: &Reference, pos group: u32, pos 
     if group == 2
     {
         trusted internal std.atomic.platform_wait_word_for(&value.signals[0], 1, milliseconds);
+
         return;
     }
 

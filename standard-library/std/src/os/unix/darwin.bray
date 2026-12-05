@@ -470,8 +470,8 @@ trusted func pthread_key_create(pos key: DataPointer<u64>, pos destructor: Threa
 
     let native_pointer: FunctionPointer<std.os.darwin.ThreadStorageDestructor> =
         trusted std.memory.function.reinterpret<std.os.darwin.ThreadStorageDestructor, ThreadStorageDestructor>(
-        destructor_pointer
-    );
+            destructor_pointer
+        );
 
     let native_destructor: std.os.darwin.ThreadStorageDestructor = trusted std.memory.callable_from_pointer(
         native_pointer,

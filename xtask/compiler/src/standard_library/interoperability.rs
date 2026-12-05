@@ -305,7 +305,7 @@ fn emit_fixture(
     target: NativeTarget,
     fixture: &NativeFixture,
 ) -> Result<EmittedFixture, BuildError> {
-    let source_path = root.join("xtask/fixtures/foreign-interoperability.bray");
+    let source_path = root.join("xtask/fixtures/foreign-interoperability.bray.in");
     let target_handle_audit = target_handle_audit(target);
 
     let sysv_aggregates = matches!(

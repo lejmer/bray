@@ -52,6 +52,7 @@ trusted internal func admit(pos descriptor: DataPointer<Descriptor>, pos destina
     }
 
     trusted std.memory.write<Lease>(destination, lease);
+
     return bray.runtime.bootstrap.STATUS_SUCCESS;
 }
 
@@ -137,6 +138,7 @@ trusted internal func admit_locked(
     }
 
     pool.remaining_epochs -= 1;
+
     return Ok(trusted reserve_lease(pool, index));
 }
 
@@ -186,6 +188,7 @@ trusted internal func retire(pos pointer: DataPointer<Lease>) -> u32
     }
 
     trusted std.memory.write<Lease>(pointer, empty_lease());
+
     return bray.runtime.bootstrap.STATUS_SUCCESS;
 }
 

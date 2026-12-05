@@ -16,23 +16,18 @@ using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap.provider;
 using internal bray.runtime.bootstrap.host.product;
 
-internal callable PanicMessageCopy = @abi(c) trusted func(
-    pos address: usize,
-    pos offset: usize,
-    pos destination: DataPointer<u8>,
-    pos length: usize,
-) -> u32
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_write<u8>(pointer = destination, count = length)
-    );
+internal callable PanicMessageCopy =
+    @abi(c)
+    trusted func(pos address: usize, pos offset: usize, pos destination: DataPointer<u8>, pos length: usize) -> u32
+        requires(
+            trusted bray.runtime.bootstrap.pool.protocol_access(),
+            trusted core.memory.valid_write<u8>(pointer = destination, count = length)
+        );
 
-internal callable PanicMessageRelease = @abi(c) trusted func(
-    pos address: usize,
-    pos length: usize,
-    pos outcome: DataPointer<u8>,
-)
-    requires(trusted bray.runtime.bootstrap.pool.protocol_access());
+internal callable PanicMessageRelease =
+    @abi(c)
+    trusted func(pos address: usize, pos length: usize, pos outcome: DataPointer<u8>)
+        requires(trusted bray.runtime.bootstrap.pool.protocol_access());
 
 internal func report_is_empty(pos report: &PanicReportData) -> bool
     executes(pure, total)
@@ -219,6 +214,7 @@ trusted internal func retain_panic_message(pos source: DataPointer<u8>, pos coun
             );
 
             trusted std.memory.set_initialized_count<u8>(&mut storage, count = initialized);
+
             yield trusted retain_message_storage(storage);
         }
         case none { yield 0; }
@@ -276,6 +272,7 @@ trusted internal func retain_message_storage(pos storage: std.memory.RawBuffer<u
                     let entry = trusted record(pool, handle);
 
                     entry.message = storage;
+
                     return handle;
                 }
             };
@@ -393,6 +390,7 @@ trusted internal func take_message_storage(pos handle: usize) -> std.memory.RawB
 
     pool.free = handle;
     pool.available += 1;
+
     return storage;
 }
 

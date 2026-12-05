@@ -84,6 +84,7 @@ func main() -> i32
     let exhausted: i32 = while let ?value = next_value(&mut counter)
     {
         total += value;
+
         continue;
     }
     else
@@ -228,6 +229,7 @@ func main() -> i32
     }
     {
         attempts += 1;
+
         continue;
     }
     else
@@ -365,6 +367,7 @@ func main() -> i32
     && value < 2
     {
         attempts += 1;
+
         continue;
     }
     else

@@ -70,8 +70,10 @@ trusted internal func acquire(
 
     // The resident lookup establishes epoch and descriptor pairing. This local
     // issuer also retains the caller's exclusive producer authority.
-    let selected = trusted lambda(pos token: bray.runtime.bootstrap.activation.Producer, pos address: usize) ->
-        bray.runtime.bootstrap.activation.run.Cursor
+    let selected = trusted lambda(
+        pos token: bray.runtime.bootstrap.activation.Producer,
+        pos address: usize
+    ) -> bray.runtime.bootstrap.activation.run.Cursor
         requires(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &token.acquisition))
         ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &result))
         uses(intrinsic)

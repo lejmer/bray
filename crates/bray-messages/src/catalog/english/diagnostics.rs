@@ -581,6 +581,11 @@ const FORMATTER_SOURCE_TOO_LARGE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" bytes)"),
 ];
 
+const FORMATTER_SOURCE_HAS_SYNTAX_ERRORS: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("formatter source has syntax errors and was not formatted: "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+];
+
 const FORMATTER_SOURCE_WRITE_FAILED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("could not write formatted source "),
     MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
@@ -2337,6 +2342,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplate::new(FORMATTER_SOURCE_INVALID_UTF8)
         }
         DiagnosticKind::FormatterSourceTooLarge => MessageTemplate::new(FORMATTER_SOURCE_TOO_LARGE),
+        DiagnosticKind::FormatterSourceHasSyntaxErrors => {
+            MessageTemplate::new(FORMATTER_SOURCE_HAS_SYNTAX_ERRORS)
+        }
         DiagnosticKind::FormatterSourceWriteFailed => {
             MessageTemplate::new(FORMATTER_SOURCE_WRITE_FAILED)
         }

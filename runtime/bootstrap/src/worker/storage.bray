@@ -36,6 +36,7 @@ trusted internal func creation(
         {
             trusted invoke_pool(&owner, 0);
             trusted bray.runtime.bootstrap.host.product.publish_provider<Reference>(output, owner);
+
             return 0;
         }
         case Error((rejected, execution, status))
@@ -46,6 +47,7 @@ trusted internal func creation(
             }
 
             trusted bray.runtime.bootstrap.scheduler.destroy_reference(rejected);
+
             return status;
         }
     }
@@ -156,6 +158,7 @@ trusted internal func read_callback(pos pointer: DataPointer<Callback>) -> Callb
         executes(pure, total) {};
 
     trusted permit(pointer);
+
     return trusted std.memory.read<Callback>(pointer);
 }
 
@@ -223,9 +226,7 @@ trusted internal func initialize(
 
     return
     {
-        marker = Marker
-        {
-        },
+        marker = Marker {},
         pointer = pointer
     };
 }
@@ -298,6 +299,7 @@ trusted internal func lock(pos owner: &Reference) -> std.sync.SpinLockGuard<Stat
         executes(pure, total) {};
 
     trusted initialized(owner, protected);
+
     return trusted protected.lock();
 }
 
@@ -335,6 +337,7 @@ trusted internal func destruction(pos pointer: DataPointer<Reference>)
             executes(pure, total) {};
 
         trusted permit(slot);
+
         return trusted std.memory.read<Reference>(slot);
     };
 
@@ -358,6 +361,7 @@ trusted internal func destroy_storage(pos owner: Reference)
         yield if !state.completed
         {
             state.completed = true;
+
             yield true;
         }
         else
@@ -373,11 +377,9 @@ trusted internal func destroy_storage(pos owner: Reference)
     }
 
     // Only the actual retiring reference can transfer allocation ownership.
-    let take = trusted lambda(pos owner: Reference) -> (
-        bray.runtime.bootstrap.scheduler.Reference,
-        std.sync.SpinLock<State>,
-        std.memory.RawAllocation
-    )
+    let take = trusted lambda(
+        pos owner: Reference
+    ) -> (bray.runtime.bootstrap.scheduler.Reference, std.sync.SpinLock<State>, std.memory.RawAllocation)
         requires(trusted retained(owner = &owner.marker), trusted retiring(owner = &owner))
         ensures(
             trusted std.sync.spin_lock.valid(&result.1.prepared.instance),
@@ -405,6 +407,7 @@ trusted internal func destroy_storage(pos owner: Reference)
                 executes(pure, total) {};
 
             trusted permit(owner);
+
             return trusted std.memory.read<Domain>(owner.pointer);
         };
 

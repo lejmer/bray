@@ -221,6 +221,7 @@ trusted internal func leave_domain(pos identity: u64, pos key: usize, pos explic
     if !completed
     {
         current.status = 5;
+
         return current;
     }
 
@@ -268,6 +269,7 @@ trusted internal func cleanup_domains(pos identity: u64)
 
                                 rows[index].depth = 0;
                                 selected = rows[index].key;
+
                                 break;
                             }
 
@@ -342,6 +344,7 @@ trusted internal func drain_detaching_domains(pos attachment: &bray.runtime.boot
                                 trusted detaching_product(&host.products, row.key)
                             {
                                 selected = row.key;
+
                                 break;
                             }
 

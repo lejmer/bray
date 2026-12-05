@@ -13,6 +13,24 @@ use crate::{Compilation, DependencyInterfaceInput};
 
 use super::fixtures::{compilation, execution_consumer, export, with_execution};
 
+/// A consumer that takes a guard out of one variant of an imported choice and leaves the other variant empty.
+const PARTIAL_GUARD_CONSUMER: &str = r#"
+module app;
+
+using example.package.types;
+
+func take(pos item: example.package.types.Guard) {}
+
+func partial(pos value: example.package.types.Choice)
+{
+    match consume value
+    {
+        case Pair(left,..) { take(left); }
+        case Empty {}
+    }
+}
+"#;
+
 #[test]
 fn imported_callable_static_access_orders_local_cleanup() {
     assert_consumer_static_depends_on_provider_static(
@@ -455,27 +473,7 @@ fn imported_union_cleanup_retains_members_without_exported_field_identities() {
         encode_package_interface(original).expect("fixture package interface must encode");
 
     let baseline = crate::test_support::compilation_with_dependencies(
-        r#"
-            module app;
-
-            using example.package.types;
-
-            func take(pos item: example.package.types.Guard)
-            {
-            }
-
-            func partial(pos value: example.package.types.Choice)
-            {
-                match consume value
-                {
-                    case Pair(left,..)
-                    {
-                        take(left);
-                    }
-                    case Empty {}
-                }
-            }
-        "#,
+        PARTIAL_GUARD_CONSUMER,
         [DependencyInterfaceInput::new(
             PackageIdentity::try_new("example.package")
                 .expect("fixture package identity must be valid"),
@@ -551,27 +549,7 @@ fn imported_union_cleanup_retains_members_without_exported_field_identities() {
     );
 
     let consumer = crate::test_support::compilation_with_dependencies(
-        r#"
-            module app;
-
-            using example.package.types;
-
-            func take(pos item: example.package.types.Guard)
-            {
-            }
-
-            func partial(pos value: example.package.types.Choice)
-            {
-                match consume value
-                {
-                    case Pair(left,..)
-                    {
-                        take(left);
-                    }
-                    case Empty {}
-                }
-            }
-        "#,
+        PARTIAL_GUARD_CONSUMER,
         [dependency.clone()],
     );
 

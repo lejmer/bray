@@ -221,6 +221,7 @@ trusted internal func directory_next(pos handle: u64) -> Result<DirectoryEntry?,
         let mut result: DirectoryEntry? = none;
 
         result = entry;
+
         return Ok(result);
     }
 
@@ -259,6 +260,7 @@ trusted internal func directory_next(pos handle: u64) -> Result<DirectoryEntry?,
             let mut result: DirectoryEntry? = none;
 
             result = entry;
+
             return Ok(result);
         }
 

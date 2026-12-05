@@ -10,9 +10,7 @@ using internal bray.runtime.bootstrap.host;
 // These noncopy carriers retain actual allocations. Their pointer bits alone
 // cannot establish the retained predicates at a foreign boundary.
 @layout(c)
-internal struct ReferenceAcquisition
-{
-}
+internal struct ReferenceAcquisition {}
 
 @layout(c)
 internal struct Reference
@@ -21,8 +19,10 @@ internal struct Reference
     acquisition: ReferenceAcquisition;
 }
 
-internal callable Wake = @abi(c) trusted func(pos context: usize, pos notify: u32) -> u32
-    executes(total);
+internal callable Wake =
+    @abi(c)
+    trusted func(pos context: usize, pos notify: u32) -> u32
+        executes(total);
 
 @layout(c)
 internal struct Callback

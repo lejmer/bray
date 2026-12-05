@@ -66,6 +66,7 @@ trusted internal func invoke_task(pos pointer: DataPointer<bray.runtime.bootstra
             );
 
             trusted leave_producer(&selected, previous, callback, resumable);
+
             return;
         }
     }

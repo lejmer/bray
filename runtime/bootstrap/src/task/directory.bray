@@ -116,11 +116,13 @@ trusted internal func prepare_growth(pos prepared: &mut Prepared, pos request: G
         case Growth.Slabs(capacity)
         {
             prepared.slabs = trusted bray.runtime.bootstrap.heap.try_buffer<Slab>(capacity);
+
             return prepared.slabs.is_present();
         }
         case Growth.Slots(capacity)
         {
             prepared.slots = trusted bray.runtime.bootstrap.heap.try_buffer<Slot>(capacity);
+
             return prepared.slots.is_present();
         }
     }
@@ -225,6 +227,7 @@ trusted internal func grow(pos entries: &mut Entries, pos prepared: &mut Prepare
 
             entries.total += count;
             entries.free = entries.total;
+
             return Ok(true);
         }
         case none { trusted core.target.abort(); }

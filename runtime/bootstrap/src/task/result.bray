@@ -152,6 +152,7 @@ trusted internal func finish_transfer(pos owner: Transfer) -> u32
     }
 
     trusted write_result(owner);
+
     return 0;
 }
 
@@ -176,9 +177,7 @@ trusted internal func take_transfer(
 
     return
     {
-        acquisition = bray.runtime.bootstrap.task.Marker
-        {
-        },
+        acquisition = bray.runtime.bootstrap.task.Marker {},
         native = destination,
         source = source,
         outcome = value,
@@ -251,6 +250,7 @@ trusted internal func read_layout(
         executes(pure, total) {};
 
     trusted permit(native, destination, pointer);
+
     return trusted std.memory.read<Layout>(pointer);
 }
 

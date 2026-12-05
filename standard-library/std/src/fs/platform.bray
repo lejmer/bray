@@ -166,6 +166,7 @@ trusted internal func platform_file_metadata(
         case Ok(value)
         {
             trusted std.memory.write<PlatformFileMetadata>(metadata, encode_platform_metadata(value));
+
             return internal std.platform.success_status();
         }
         case Error(error) { return platform_status_from_io_error(error); }
@@ -190,6 +191,7 @@ trusted internal func platform_path_metadata(
         case Ok(value)
         {
             trusted std.memory.write<PlatformFileMetadata>(metadata, encode_platform_metadata(value));
+
             return internal std.platform.success_status();
         }
         case Error(error) { return platform_status_from_io_error(error); }
@@ -261,6 +263,7 @@ trusted internal func platform_file_close(
     if disposition > CLOSE_TERMINAL
     {
         trusted std.memory.write<u32>(released, 0);
+
         return internal std.platform.invalid_input_status();
     }
 

@@ -13,16 +13,20 @@ internal struct CleanupResult
     incidents: usize;
 }
 
-internal callable CleanupBody = @abi(c) trusted func(pos context: usize) -> u32
-    requires(trusted native_host());
+internal callable CleanupBody =
+    @abi(c)
+    trusted func(pos context: usize) -> u32
+        requires(trusted native_host());
 
-internal callable CleanupContext = @abi(c) trusted func(
-    pos resource: usize,
-    pos context: usize,
-    pos callback: CleanupBody,
-    pos attachment: u64
-) -> CleanupResult
-    requires(trusted native_host());
+internal callable CleanupContext =
+    @abi(c)
+    trusted func(
+        pos resource: usize,
+        pos context: usize,
+        pos callback: CleanupBody,
+        pos attachment: u64
+    ) -> CleanupResult
+        requires(trusted native_host());
 
 // The caller retains this complete service record and its acquired resource
 // through reentrant admission, rollback and finalizer execution.
@@ -33,43 +37,48 @@ internal predicate execution_slot(pointer: DataPointer<NativeExecution>) = core.
     pointer = pointer
 ) && core.memory.shared_alias_valid<NativeExecution>(pointer = pointer);
 
-internal callable FrameAdmission = @abi(c) trusted func(
-    pos execution: DataPointer<NativeExecution>,
-    pos destination: DataPointer<usize>
-) -> u32
-    requires(
-        trusted native_host(),
-        execution_slot(pointer = execution),
-        trusted core.memory.valid_write<usize>(pointer = destination, count = 1),
-        trusted core.memory.aligned_for<usize>(pointer = destination)
-    )
-    ensures(
-        execution_slot(pointer = execution),
-        trusted core.memory.valid_read<usize>(pointer = destination, count = 1),
-        trusted core.memory.initialized_as<usize>(pointer = destination),
-        trusted core.memory.aligned_for<usize>(pointer = destination)
-    );
+internal callable FrameAdmission =
+    @abi(c)
+    trusted func(pos execution: DataPointer<NativeExecution>, pos destination: DataPointer<usize>) -> u32
+        requires(
+            trusted native_host(),
+            execution_slot(pointer = execution),
+            trusted core.memory.valid_write<usize>(pointer = destination, count = 1),
+            trusted core.memory.aligned_for<usize>(pointer = destination)
+        )
+        ensures(
+            execution_slot(pointer = execution),
+            trusted core.memory.valid_read<usize>(pointer = destination, count = 1),
+            trusted core.memory.initialized_as<usize>(pointer = destination),
+            trusted core.memory.aligned_for<usize>(pointer = destination)
+        );
 
-internal callable FrameDiscard = @abi(c) trusted func(pos execution: DataPointer<NativeExecution>, pos admission: usize)
-    requires(trusted native_host(), execution_slot(pointer = execution))
-    ensures(execution_slot(pointer = execution));
+internal callable FrameDiscard =
+    @abi(c)
+    trusted func(pos execution: DataPointer<NativeExecution>, pos admission: usize)
+        requires(trusted native_host(), execution_slot(pointer = execution))
+        ensures(execution_slot(pointer = execution));
 
-internal callable AsyncFinalizer = @abi(c) trusted func(
-    pos execution: DataPointer<NativeExecution>,
-    pos admission: usize,
-    pos finalizer: Finalizer
-) -> usize
-    requires(trusted native_host(), execution_slot(pointer = execution))
-    ensures(execution_slot(pointer = execution));
+internal callable AsyncFinalizer =
+    @abi(c)
+    trusted func(pos execution: DataPointer<NativeExecution>, pos admission: usize, pos finalizer: Finalizer) -> usize
+        requires(trusted native_host(), execution_slot(pointer = execution))
+        ensures(execution_slot(pointer = execution));
 
-internal callable WorkerDetach = @abi(c) trusted func(pos resource: usize, pos product: usize)
-    requires(trusted native_host());
+internal callable WorkerDetach =
+    @abi(c)
+    trusted func(pos resource: usize, pos product: usize)
+        requires(trusted native_host());
 
-internal callable ExecutionRelease = @abi(c) trusted func(pos resource: usize)
-    requires(trusted native_host());
+internal callable ExecutionRelease =
+    @abi(c)
+    trusted func(pos resource: usize)
+        requires(trusted native_host());
 
-internal callable CurrentWorker = @abi(c) trusted func(pos resource: usize) -> u32
-    requires(trusted native_host());
+internal callable CurrentWorker =
+    @abi(c)
+    trusted func(pos resource: usize) -> u32
+        requires(trusted native_host());
 
 @copy
 @layout(c)
@@ -104,20 +113,19 @@ internal struct Execution
     }
 }
 
-internal callable ExecutionFactory = @abi(c) trusted func(
-    pos asynchronous: u32,
-    pos destination: DataPointer<NativeExecution>
-) -> u32
-    requires(
-        trusted native_host(),
-        trusted core.memory.valid_write<NativeExecution>(pointer = destination, count = 1),
-        trusted core.memory.aligned_for<NativeExecution>(pointer = destination)
-    )
-    ensures(
-        result != 0 || trusted core.memory.valid_read<NativeExecution>(pointer = destination, count = 1),
-        result != 0 || trusted core.memory.initialized_as<NativeExecution>(pointer = destination),
-        result != 0 || trusted core.memory.aligned_for<NativeExecution>(pointer = destination)
-    );
+internal callable ExecutionFactory =
+    @abi(c)
+    trusted func(pos asynchronous: u32, pos destination: DataPointer<NativeExecution>) -> u32
+        requires(
+            trusted native_host(),
+            trusted core.memory.valid_write<NativeExecution>(pointer = destination, count = 1),
+            trusted core.memory.aligned_for<NativeExecution>(pointer = destination)
+        )
+        ensures(
+            result != 0 || trusted core.memory.valid_read<NativeExecution>(pointer = destination, count = 1),
+            result != 0 || trusted core.memory.initialized_as<NativeExecution>(pointer = destination),
+            result != 0 || trusted core.memory.aligned_for<NativeExecution>(pointer = destination)
+        );
 
 trusted internal func execution_factory(pos descriptor: &Descriptor) -> ExecutionFactory?
     requires(trusted native_host())

@@ -169,8 +169,27 @@ func classify(value: i32) -> Result<Category, Error>
 }
 ```
 
-Place a closing brace on its own line at the indentation of the construct it closes. Write empty bodies with the opening
-and closing braces on separate lines.
+Place a closing brace on its own line at the indentation of the construct it closes.
+
+Write an empty body as `{}` on the same line as its header, with one space before it and nothing inside. When a function
+has declaration clauses, `{}` follows the last clause. A body that holds only a comment is not empty and keeps the normal
+block layout.
+
+```bray
+func invalid() {}
+
+func provider()
+    executes(pure, total) {}
+
+struct Marker {}
+```
+
+Write an empty struct construction the same way. A construction that holds only a comment keeps the normal block
+layout.
+
+```bray
+let marker: Marker = Marker {};
+```
 
 Write continuation keywords such as `else` on the line after the preceding closing brace.
 
@@ -185,7 +204,7 @@ else
 }
 ```
 
-Do not write single-line braced bodies.
+Do not write single-line braced bodies that are not empty.
 
 ## Blank lines
 
@@ -206,6 +225,9 @@ Inside an executable block, use blank lines as semantic paragraph boundaries. Ke
 from the work it guards, and separate a final returned expression from the statements that prepare it. Do not put a
 blank line between near-identical statements that form one conceptual group.
 
+Separate a `return`, `break`, `continue`, or `yield` statement from the previous statement in the same block with one
+blank line. Do not put a blank line before one that is the first item in its block.
+
 Place one blank line before a standalone comment inside a block when a statement, expression, or declaration precedes
 it. Do not require that blank line when the comment is the block's first content. Keep the comment attached to the
 statement or expression it documents without a blank line between them.
@@ -221,9 +243,39 @@ together.
 /// Runs one isolated test case.
 @test
 @target(testing_enabled())
-func isolated_case()
-{
-}
+func isolated_case() {}
+```
+
+A directive that applies to a value also goes on its own line, even when the whole statement would fit on one line.
+This covers a directive that starts a lambda expression or the right-hand side of a callable alias. Indent the directive
+one level from the start of the statement. The construct it applies to follows on the next line at the same
+indentation. Indent its continuation lines, such as `requires` clauses and lambda bodies, relative to that construct.
+When the construct starts an entry of a wrapped list, the directive starts that entry's line.
+
+```bray
+internal callable CleanupContext =
+    @abi(c)
+    trusted func(
+        pos resource: usize,
+        pos context: usize,
+        pos callback: CleanupBody,
+        pos attachment: u64
+    ) -> CleanupResult
+        requires(trusted native_host());
+
+let callback: @abi(c) func(pos value: i32) -> i32 =
+    @abi(c)
+    lambda(pos value: i32) -> i32
+    {
+        return value;
+    };
+```
+
+A directive that is part of a type annotation stays on the same line as the type. The line breaks only where the type's
+lists wrap to fit the maximum line width.
+
+```bray
+let callback: @abi(c) func(pos left: i32, pos right: i32) -> i32 = compare;
 ```
 
 Use the required modifier order defined for a declaration form. Module modifiers use `trusted` before visibility. Where
@@ -241,18 +293,30 @@ func transfer<Source, Destination>(
 ) -> Result<usize, TransferError>
     with(Source: Reader)
     with(Destination: Writer)
-    requires(blocking_execution())
+    requires(blocking_execution()) {}
+```
+
+Lambda and callable type headers follow the same layout. When a header does not fit, its parameter list wraps before
+its result type.
+
+```bray
+let take = trusted lambda(
+    pos owner: &bray.runtime.bootstrap.execution.Reference,
+    pos lease: &bray.runtime.bootstrap.host.HostLease,
+) -> Result<bray.runtime.bootstrap.activation.Progress, u32>
+    requires(retained(owner = owner))
 {
-}
+    return Ok(progress);
+};
 ```
 
 Write each `with(...)`, `requires(...)`, `ensures(...)`, and `uses(...)` clause on its own continuation line after the
 declaration header. This rule applies to every declaration form that accepts clauses, including callables, types, and
 implementations.
 
-Keep a match arm body on the same line as its case when the body is empty or contains exactly one expression and the
-complete arm fits within the configured line width. Put one space inside nonempty inline braces and no space inside
-empty braces. This is the only exception to the block-brace placement rule.
+Keep a match arm body on the same line as its case when it contains exactly one expression and the complete arm fits
+within the configured line width. Put one space inside the inline braces. This is the only exception to the block-brace
+placement rule for nonempty bodies. An empty arm body follows the empty-body rule.
 
 ```bray
 case 0 { yield 48; }

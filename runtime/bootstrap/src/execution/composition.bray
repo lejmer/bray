@@ -40,9 +40,7 @@ impl bray.runtime.bootstrap.activation.Inactive
     {
         return
         {
-            acquisition = bray.runtime.bootstrap.activation.composition.RequestAcquisition
-            {
-            },
+            acquisition = bray.runtime.bootstrap.activation.composition.RequestAcquisition {},
             producer = trusted self.into_producer(),
             state = state,
             destination = destination,

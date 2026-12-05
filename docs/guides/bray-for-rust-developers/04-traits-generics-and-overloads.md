@@ -287,13 +287,9 @@ The donkey is still waiting for its packing slip. A short label can just name th
 Add these declarations:
 
 ```bray
-struct Brief
-{
-}
+struct Brief {}
 
-struct Detailed
-{
-}
+struct Detailed {}
 
 trait Render<Style>
 {

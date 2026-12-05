@@ -66,6 +66,7 @@ trusted internal func root_scope() -> EntryScope
     if attachment.status != 0
     {
         scope.status = attachment.status;
+
         return scope;
     }
 
@@ -78,6 +79,7 @@ trusted internal func root_scope() -> EntryScope
         case none
         {
             scope.status = 4;
+
             return scope;
         }
     };
@@ -202,9 +204,7 @@ trusted internal func try_retain_owner(pos owner: &Reference) -> Owner?
         {
             return
             {
-                acquisition = Acquisition
-                {
-                },
+                acquisition = Acquisition {},
                 execution = trusted pin(owner)
             };
         }
@@ -232,8 +232,10 @@ trusted internal func suspend_binding(pos pointer: DataPointer<Context>) -> u32
     );
 }
 
-internal callable ResumeRoot = @abi(c) trusted func(pos pointer: DataPointer<Context>)
-    requires(trusted driver_binding_entry(context = pointer), blocking_execution());
+internal callable ResumeRoot =
+    @abi(c)
+    trusted func(pos pointer: DataPointer<Context>)
+        requires(trusted driver_binding_entry(context = pointer), blocking_execution());
 
 trusted internal func resume_operation() -> BindingResume
     uses(layout_reinterpret)

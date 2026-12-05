@@ -75,6 +75,7 @@ trusted internal func enter_scope_execution(pos owner: &Scope)
         let previous = trusted std.memory.read<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer);
 
         trusted std.memory.write<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer, none);
+
         return previous;
     };
 
@@ -96,8 +97,9 @@ trusted internal func retire_scope_descriptor(
         trusted scope_descriptor_retired(owner = &result)
     )
 {
-    let retire = trusted lambda(pos owner: bray.runtime.bootstrap.host.ExecutionOwner) ->
-        bray.runtime.bootstrap.host.ExecutionOwner
+    let retire = trusted lambda(
+        pos owner: bray.runtime.bootstrap.host.ExecutionOwner
+    ) -> bray.runtime.bootstrap.host.ExecutionOwner
         requires(trusted bray.runtime.bootstrap.host.execution_owned(owner = &owner))
         ensures(
             trusted bray.runtime.bootstrap.host.execution_owned(owner = &result),
@@ -116,6 +118,7 @@ trusted internal func retire_scope_descriptor(
         core.atomic.notify_all<u32>(&row.terminal);
 
         trusted release_descriptor_resources(trusted scope_descriptor(scope));
+
         return owner;
     };
 
@@ -138,9 +141,9 @@ trusted internal func take_scope_execution(
 {
     // Only the initialized execution slot remains accessible after descriptor
     // retirement. The original OS-entry stack keeps its backing through return.
-    let pointer = trusted lambda(pos owner: &bray.runtime.bootstrap.host.ExecutionOwner) -> DataPointer<
-        (bray.runtime.bootstrap.host.ExecutionOwner?)
-    >
+    let pointer = trusted lambda(
+        pos owner: &bray.runtime.bootstrap.host.ExecutionOwner
+    ) -> DataPointer<(bray.runtime.bootstrap.host.ExecutionOwner?)>
         requires(
             trusted bray.runtime.bootstrap.host.execution_owned(owner = owner),
             trusted scope_descriptor_retired(owner = owner)
@@ -186,6 +189,7 @@ trusted internal func take_scope_execution(
     let execution = trusted std.memory.read<(bray.runtime.bootstrap.host.ExecutionOwner?)>(storage);
 
     trusted std.memory.write<(bray.runtime.bootstrap.host.ExecutionOwner?)>(storage, none);
+
     return execution;
 }
 
@@ -242,5 +246,6 @@ trusted internal func scope_execution(pos owner: &Scope) -> &(bray.runtime.boots
         executes(pure, total) {};
 
     trusted permit(owner, pointer);
+
     return trusted std.memory.borrow_from<(bray.runtime.bootstrap.host.ExecutionOwner?), Scope>(owner, pointer);
 }

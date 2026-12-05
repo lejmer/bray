@@ -55,9 +55,7 @@ let true = value;
 A conditional binding accepts the same pattern:
 
 ```bray
-if let true = value
-{
-}
+if let true = value {}
 ```
 
 The second fragment executes its body only for `true`. A false value follows the ordinary false path.

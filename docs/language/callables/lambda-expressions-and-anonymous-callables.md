@@ -24,7 +24,8 @@ An ABI-qualified lambda expression writes the ABI directive before `lambda`.
 
 ```bray
 let callback: @abi(c) func(pos value: i32) -> i32 =
-    @abi(c) lambda (pos value: i32) -> i32
+    @abi(c)
+    lambda (pos value: i32) -> i32
     {
         return value;
     };

@@ -128,6 +128,7 @@ trusted internal func observe_into(
         case Ok(outcome)
         {
             trusted bray.runtime.bootstrap.task.publish_terminal(output, outcome);
+
             return 0;
         }
         case Error(status) { return status; }
@@ -165,6 +166,7 @@ trusted internal func observe(pos owner: &mut Invocation) -> bool
     }
 
     trusted set_observed(owner, transfer, outcome.payload);
+
     return true;
 }
 

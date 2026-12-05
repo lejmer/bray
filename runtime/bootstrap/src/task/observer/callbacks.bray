@@ -47,6 +47,7 @@ trusted internal func cleanup_result(pos owner: &mut Invocation) -> bray.runtime
     if (trusted read_state(&owner)).phase == FAILED_RETIRED
     {
         trusted set_phase(owner, DISPOSED);
+
         return progress(1);
     }
 
@@ -60,6 +61,7 @@ trusted internal func cleanup_result(pos owner: &mut Invocation) -> bray.runtime
         (trusted read_state(&owner)).disposition == 6
     {
         trusted set_phase(owner, DISPOSED);
+
         return trusted synchronous_cleanup(owner, true);
     }
 

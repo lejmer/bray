@@ -606,18 +606,19 @@ fn inherent_members_use_the_same_type_and_member_acknowledgement() {
     }
 }
 
+/// Provider package whose `api` module declares only an internal `hidden` function.
+const INTERNAL_HIDDEN_PROVIDER: &str = r#"
+module api;
+
+internal func hidden() -> i32
+{
+    return 1;
+}
+"#;
+
 #[test]
 fn source_namespace_reexports_require_consumer_acknowledgement() {
-    let provider = compilation(
-        r#"
-        module api;
-
-        internal func hidden() -> i32
-        {
-            return 1;
-        }
-        "#,
-    );
+    let provider = compilation(INTERNAL_HIDDEN_PROVIDER);
 
     for (acknowledgement, prefix, valid) in [
         ("", "", false),
@@ -878,16 +879,7 @@ fn dependency_reexports_keep_the_defining_visibility_and_identity() {
 
     use bray_symbols::{PackageIdentity, ProductKind};
 
-    let provider = compilation(
-        r#"
-        module api;
-
-        internal func hidden() -> i32
-        {
-            return 1;
-        }
-        "#,
-    );
+    let provider = compilation(INTERNAL_HIDDEN_PROVIDER);
 
     let package =
         PackageIdentity::try_new("proxy.package").expect("fixture package identity must be valid");

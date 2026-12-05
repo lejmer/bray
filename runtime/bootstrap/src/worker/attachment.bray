@@ -24,9 +24,7 @@ trusted internal func publish_scope(pos owner: &mut Scope) -> (u32, bray.runtime
     {
         return
         {
-            acquisition = bray.runtime.bootstrap.host.ExecutionAcquisition
-            {
-            },
+            acquisition = bray.runtime.bootstrap.host.ExecutionAcquisition {},
             resource = std.memory.byte_address<Scope>(std.memory.address_of<Scope>(owner)),
             bind = enter_scope,
             retire = retire_scope
@@ -76,6 +74,7 @@ trusted internal func owned_scope(pos owner: &bray.runtime.bootstrap.host.Execut
         executes(pure, total) {};
 
     trusted permit(owner, pointer);
+
     return trusted std.memory.borrow_from<Scope, bray.runtime.bootstrap.host.ExecutionOwner>(owner, pointer);
 }
 
@@ -87,6 +86,7 @@ trusted internal func enter_scope(
     ensures(trusted bray.runtime.bootstrap.host.execution_owned(owner = &result))
 {
     trusted enter_scope_execution(trusted owned_scope(&owner));
+
     return owner;
 }
 

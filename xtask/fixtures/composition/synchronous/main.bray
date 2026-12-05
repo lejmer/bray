@@ -33,9 +33,7 @@ func caught_cleanup_result() -> bool
 {
     let result = catch
     {
-        let guard = PanickingGuard
-        {
-        };
+        let guard = PanickingGuard {};
 
         return true;
     };
@@ -53,9 +51,7 @@ func transferred_cleanup_result() -> bool
             transfer_packet(
                 GuardPacket
                 {
-                    guard = PanickingGuard
-                    {
-                    },
+                    guard = PanickingGuard {},
                     flag = true,
                 }
             )
@@ -95,9 +91,7 @@ func transfer_packet(pos value: GuardPacket) -> PanickingGuard
         }
         else
         {
-            yield PanickingGuard
-            {
-            };
+            yield PanickingGuard {};
         };
 
         return guard;
@@ -150,13 +144,9 @@ struct TotalOwner
 func replace_owner()
     executes(total)
 {
-    let mut owner = TotalOwner
-    {
-    };
+    let mut owner = TotalOwner {};
 
-    owner = TotalOwner
-    {
-    };
+    owner = TotalOwner {};
 }
 
 func nested_cleanup_result() -> bool
@@ -168,9 +158,7 @@ func nested_cleanup_result() -> bool
         let guards = nested_transfer(
             GuardPacket
             {
-                guard = PanickingGuard
-                {
-                },
+                guard = PanickingGuard {},
                 flag = true,
             }
         );
@@ -193,9 +181,7 @@ func nested_transfer(pos value: GuardPacket) -> Result<(PanickingGuard, Panickin
             {
                 let source = GuardPacket
                 {
-                    guard = PanickingGuard
-                    {
-                    },
+                    guard = PanickingGuard {},
                     flag = false,
                 };
 
@@ -205,9 +191,7 @@ func nested_transfer(pos value: GuardPacket) -> Result<(PanickingGuard, Panickin
                 }
                 else
                 {
-                    yield PanickingGuard
-                    {
-                    };
+                    yield PanickingGuard {};
                 };
 
                 yield taken;
