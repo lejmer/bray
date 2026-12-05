@@ -306,7 +306,7 @@ impl ExecutionCondition {
 
     /// Hashes of the values and the called functions in this condition. Conditions that have none in common say
     /// nothing about each other.
-    pub(in crate::execution_guarantees) fn values(&self) -> &[u64] {
+    pub(crate) fn values(&self) -> &[u64] {
         self.0.values.get_or_init(|| {
             let call = self.0.kind.call_hash();
             let mut values = self.0.kind.root_hash().into_iter().chain(call).collect::<Vec<_>>();

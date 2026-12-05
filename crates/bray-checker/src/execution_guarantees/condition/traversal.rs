@@ -120,7 +120,7 @@ impl ExecutionCondition {
         Self::construct_retaining(base, updated, Some(self))
     }
 
-    pub(in crate::execution_guarantees) fn children(&self) -> impl Iterator<Item = &Self> { self.kind().children() }
+    pub(crate) fn children(&self) -> impl Iterator<Item = &Self> { self.kind().children() }
 
     /// Whether the written out condition has at most this many operations and values.
     pub(crate) fn fits(&self, mut size: usize) -> bool {

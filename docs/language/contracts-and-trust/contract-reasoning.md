@@ -99,9 +99,9 @@ and no others, so the same program is accepted everywhere.
    can a value and its copy. A pure call or predicate gives equal results for arguments that can replace each other.
    Different literals of these types are different values. A union value has exactly one of its variants.
 
-   A call to a `const` function equals its result when the call is written with constant arguments and returns one of
-   these types. For example, `size_of<u32>()` equals 4. The arguments can be literals, constants and other such calls.
-   Like a constant, the result can depend on the target.
+   A call to a `const` function with constant arguments equals its result when it returns one of these types. For
+   example, `size_of<u32>()` equals 4. The arguments can be literals, constants and other such calls. Like a constant,
+   the result can depend on the target.
 
    Real and complex numbers can't replace each other when they are equal, because `0.0 == -0.0` holds but `1.0 / 0.0`
    and `1.0 / -0.0` differ. Neither can values that are equal according to a type's own `==`, because it can ignore

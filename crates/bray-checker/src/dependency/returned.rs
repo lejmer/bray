@@ -307,6 +307,9 @@ pub(crate) fn resolved_result_template<C: CheckerRequestContext + ?Sized>(
 
     let template = store.dependency_contract_template_data(template);
 
+    if let Some(path) = std::env::var_os("DUMP") { use std::io::Write; let _ = std::fs::OpenOptions::new().append(true).create(true).open(path).and_then(|mut f| f.write_all(format!("{:?}	{:?}	{:?}
+", instance.and_then(|i| request.symbols().declaration_syntax_anchor(i.definition().symbol())).map(|a| (a.source_id(), a.range())), instance.map(|i| i.definition()), template).as_bytes())); }
+
     let result = super::witness::resolve(request, &template)?;
     let recursive = instance.is_some_and(|instance| request.is_recursive_result(instance.definition().callable_symbol()));
     let mut result = super::invocation::resolve(request, result, recursive)?;

@@ -162,7 +162,7 @@ pub(super) fn conditional_facts<'value>(
         // Each complete carrier supplies its own authority. An ordinary inactive
         // variant needs no trusted evidence, but another carrier cannot lend it.
         let predecessors = [(0, left.0, &left_inputs), (1, right.0, &right_inputs)].map(|(index, state, inputs)| {
-            let (evidence, owning, available) = predecessor_evidence(state, inputs.apply(&owner), &source_proofs[index]);
+            let (evidence, owning, available) = predecessor_evidence(state, inputs.apply(&owner), &owner, &source_proofs[index]);
 
             (state, inputs, evidence, owning, available)
         });
@@ -194,6 +194,9 @@ pub(super) fn conditional_facts<'value>(
 
         for condition in conditions {
             if matches!(condition.kind(), crate::ExecutionConditionKind::Unknown | crate::ExecutionConditionKind::Boolean(true)) { continue; }
+            let before = clauses.len();
+            let dbg = std::env::var("DBGJOIN").ok().filter(|d| format!("{condition:?}").contains(d.as_str()));
+            let sides = dbg.as_ref().map(|_| predecessors.iter().zip(&proofs).map(|((_, inputs, _, _, _), proof)| proof.decide(&inputs.apply(&condition))).collect::<Vec<_>>());
 
             // An existing guarded claim can already hold on both paths without
             // discovering a new discriminant or adding a redundant outer guard.
@@ -245,6 +248,20 @@ pub(super) fn conditional_facts<'value>(
                     clauses.push((condition.clone(), clause, owning));
                 }
             }
+
+            if let Some(path) = std::env::var_os("DBGJOINFILE").filter(|_| dbg.is_some() && clauses.len() == before) {
+                use std::io::Write;
+                let guards_list = guards.iter().map(|(_, g)| g).chain(&path_guards).collect::<Vec<_>>();
+                let decided = guards_list.iter().map(|g| predecessors.iter().zip(&proofs).map(|((state, inputs, _, _, _), proof)| (proof.decide(&inputs.apply(g)), state.ordinary_proof().decide(g))).collect::<Vec<_>>()).collect::<Vec<_>>(); let text = format!("DROP cond={condition:?}
+ owner={owner:?}
+ sides={sides:?}
+ guards={guards_list:?}
+ decided={decided:?}
+ witnesses0={:?}
+ source0={:?}
+", predecessors[0].0.witnesses.iter().filter(|(_, w)| format!("{w:?}").contains("SymbolId(2080)")).map(|(o, w)| (o, w.conditions.keys().collect::<Vec<_>>())).collect::<Vec<_>>(), predecessors[0].1.apply(&owner));
+                let _ = std::fs::OpenOptions::new().append(true).create(true).open(path).and_then(|mut f| f.write_all(text.as_bytes()));
+            }
         }
 
         if !clauses.is_empty() { retained.push(JoinedWitness { owner, available, clauses }); }
@@ -256,6 +273,7 @@ pub(super) fn conditional_facts<'value>(
 fn predecessor_evidence(
     state: &ExecutionState,
     source: ExecutionCondition,
+    joined: &ExecutionCondition,
     proof: &ExecutionProof<'_>,
 ) -> (ExecutionAssumptions, ExecutionAssumptions, bool) {
     let mut evidence = ExecutionAssumptions::default();
@@ -267,7 +285,15 @@ fn predecessor_evidence(
     let descriptor = source.is_reference()
         .then(|| state.witnesses.get_key_value(source.owner_identity())).flatten();
 
-    for (_, witness) in descriptor.into_iter().chain(state.owned_witnesses([source])) {
+    // A moved carrier keeps its witness under its producer. The witness records where its
+    // contents went, which identifies it when the joined owner has no value on this path.
+    let moved = (source == ExecutionCondition::unknown()).then(|| state.witnesses.iter().filter(|(_, witness)| {
+        witness.conditions.keys().any(|condition| condition.observations().any(|observation| matches!(observation.kind(),
+            crate::ExecutionConditionKind::Observation { contents, kind: crate::execution_guarantees::ExecutionObservationKind::Owned, .. }
+                if projects_from(contents, joined))))
+    })).into_iter().flatten();
+
+    for (_, witness) in descriptor.into_iter().chain(state.owned_witnesses([source])).chain(moved) {
         available &= witness.available;
 
         for (condition, guarantee) in witness.conditions.iter().filter(|(condition, _)| {
@@ -282,6 +308,18 @@ fn predecessor_evidence(
     }
 
     (evidence, owning, available)
+}
+
+fn projects_from(value: &ExecutionCondition, owner: &ExecutionCondition) -> bool {
+    let mut value = value;
+
+    loop {
+        if value == owner { return true; }
+
+        let crate::ExecutionConditionKind::Projection(_, inner) = value.kind() else { return false; };
+
+        value = inner;
+    }
 }
 
 fn joined_snapshot_proposals(
@@ -1062,3 +1100,4 @@ fn insert_guard(
         guards.insert((owner.clone(), ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard])));
     }
 }
+

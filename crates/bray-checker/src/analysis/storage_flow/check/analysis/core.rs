@@ -2109,6 +2109,53 @@ where
             && let Some(proven) = self.execution.capture_entry_check(execution, invocation)
             && self.publish
         {
+            if !proven && let Some(path) = std::env::var_os("PRE") {
+                use std::io::Write;
+                fn show(c: &crate::ExecutionCondition, out: &mut String, depth: usize) {
+                    use crate::ExecutionConditionKind as K;
+                    if depth > 14 { out.push('~'); return; }
+                    let name = match c.kind() {
+                        K::Boolean(b) => b.to_string(),
+                        K::Literal(v) => { let t = format!("{:?}", v.kind()); t.chars().take(60).collect() }
+                        K::Input(n) => { let t = format!("{n:?}"); format!("In[{}]", t.chars().take(400).collect::<String>()) }
+                        K::Expression(e) => format!("E{:?}", e),
+                        K::Joined(s, p) => { let t = format!("{s:?} {p:?}"); format!("J[{}]", t.chars().take(200).collect::<String>()) }
+                        K::Operation(o, _) => format!("{o:?}"),
+                        K::Call(f, ..) => format!("Call{:?}", f.definition()),
+                        K::Predicate(p, ..) => format!("Pred{p:?}"),
+                        K::Projection(p, _) => format!("Pr{p:?}"),
+                        k => { let t = format!("{k:?}"); t.chars().take_while(|c| c.is_alphanumeric()).collect() }
+                    };
+                    out.push_str(&name); out.push('(');
+                    for (i, child) in c.children().enumerate() { if i > 0 { out.push_str(", "); } show(child, out, depth + 1); }
+                    out.push(')');
+                }
+                let text = crate::diagnostic::bound_node_origin(self.request, invocation.node()).map(|origin| {
+                    let source = self.request.source(origin.source_anchor());
+                    (format!("{:?}", source.span()), source.text().split_whitespace().collect::<Vec<_>>().join(" "))
+                });
+                let mut line = format!("{text:?}	{invocation:?}
+");
+                if let Some((_, guard)) = execution.entry_check.as_ref() {
+                    let parts: Vec<_> = if matches!(guard.kind(), crate::ExecutionConditionKind::Operation(bray_bound_tree::BoundOperator::LogicalAnd, _)) { guard.children().cloned().collect() } else { vec![guard.clone()] };
+                    let evidence = &execution.entries[&invocation];
+                    for part in parts {
+                        let known = part.prove_ordinary(&evidence.assumptions, None);
+                        if known == Some(true) { continue; }
+                        line.push_str(&format!("   NEED {known:?} ")); show(&part, &mut line, 0); line.push(char::from(10));
+                        let values = part.values();
+                        for (fact, holds) in evidence.assumptions.iter() {
+                            if fact.values().iter().any(|v| values.contains(v)) {
+                                let mut t = String::new(); show(fact, &mut t, 0);
+                                line.push_str(&format!("      FACT {holds} {}
+", t.chars().take(700).collect::<String>()));
+                            }
+                        }
+                    }
+                }
+                let _ = std::fs::OpenOptions::new().append(true).create(true).open(path).and_then(|mut file| file.write_all(line.as_bytes()));
+            }
+
             self.preconditions
                 .entry(invocation)
                 .and_modify(|previous| *previous &= proven)

@@ -22,9 +22,9 @@ pub(crate) struct ExecutionState {
     pub(super) expressions: PersistentMap<BoundExpressionId, ExecutionCondition>,
     pub(super) pending_results: PersistentMap<BoundExpressionId, ExecutionCondition>,
     pub(super) owned_results: super::ownership::OwnedResults,
-    pub(super) entries: PersistentMap<bray_bound_tree::BoundExecutionSite, std::sync::Arc<crate::ExecutionCallEvidence>>,
+    pub(crate) entries: PersistentMap<bray_bound_tree::BoundExecutionSite, std::sync::Arc<crate::ExecutionCallEvidence>>,
     // The input operation's evaluated check, consumed by its admission edges.
-    pub(super) entry_check: Option<(bray_bound_tree::BoundExecutionSite, ExecutionCondition)>,
+    pub(crate) entry_check: Option<(bray_bound_tree::BoundExecutionSite, ExecutionCondition)>,
     pub(super) cleanup: Option<CleanupProgress>,
     // Replay retains the already-admitted attempt through the suspension edge.
     pub(super) admitted_failure:

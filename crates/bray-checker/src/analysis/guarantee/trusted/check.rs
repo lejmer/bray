@@ -142,6 +142,8 @@ impl TrustedChecks {
         proof: &Result<(), crate::UnprovenExecutionCondition>,
     ) {
         if !lifecycle.contract.requirements.is_empty() && let Err(failure) = proof {
+            if let Some(path) = std::env::var_os("DBGREQ") { use std::io::Write; let _ = std::fs::OpenOptions::new().append(true).create(true).open(path).and_then(|mut f| f.write_all(format!("CLEANUP {node:?} {:?}
+", failure.actual()).as_bytes())); }
             record_failure(&mut self.cleanup_failures, self.block, (node, lifecycle.call.callable), || failure.clone());
         }
     }
@@ -228,6 +230,8 @@ impl TrustedChecks {
             record_failure(&mut self.failed_execution, self.block, invocation, || failure.clone());
         }
 
+        if let Some(Err(_)) = admission.map(|admission| &admission.requirements) && let Some(path) = std::env::var_os("DBGREQ") && let Some(origin) = crate::diagnostic::bound_node_origin(domain.request, invocation.node()) { use std::io::Write; let a = origin.source_anchor().syntax(); let _ = std::fs::OpenOptions::new().append(true).create(true).open(path).and_then(|mut f| f.write_all(format!("LOC {:?} {:?}
+", a.source_id(), a.range()).as_bytes())); }
         if let Some(Err(failure)) = admission.map(|admission| &admission.requirements) {
             // Acknowledgement is local to execution. Certification still checks
             // that the enclosing callable establishes or exposes the obligation.

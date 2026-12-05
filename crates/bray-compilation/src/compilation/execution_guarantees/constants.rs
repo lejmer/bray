@@ -70,6 +70,10 @@ impl Compilation {
         call: &ExecutionCondition,
         cancellation: &CancellationToken,
     ) -> Result<Option<Arc<ConstantValueData>>, FactQueryError> {
+        if let Some(skip) = std::env::var("SKIP").ok() && skip.split(',').any(|s| format!("{call:?}").contains(&format!("SymbolId({s}))"))) { return Ok(None); }
+        if let Some(skip) = std::env::var("SKIPD").ok() && skip.split(',').any(|s| format!("{call:?}").contains(&format!("substitution: GenericSubstitutionId(SemanticValueId {{ digest: {s},"))) { return Ok(None); }
+        if let Some(path) = std::env::var_os("CALLS") { use std::io::Write; let _ = std::fs::OpenOptions::new().append(true).create(true).open(path).and_then(|mut f| f.write_all((format!("{call:?}").chars().take(300).collect::<String>() + "
+").as_bytes())); }
         let ExecutionConditionKind::Call(callable, implementation, witnesses, operands, _) = call.kind() else {
             return Ok(None);
         };
@@ -108,11 +112,17 @@ impl Compilation {
         ).with_implementation_witnesses(witnesses);
 
         // The call itself reports why it has no result.
-        Ok(match CompilationConstantCallResolver::new(self, cancellation).resolve(&request)? {
+        let out = match CompilationConstantCallResolver::new(self, cancellation).resolve(&request)? {
             ConstantCallResolution::Evaluated(result) if !result.diagnostics().has_errors() =>
                 Some(values.shared_constant_value_data(result.value().value())),
             _ => None,
-        })
+        };
+        if let Ok(d) = std::env::var("PRINTD") && format!("{call:?}").contains(&d) {
+            let sub = values.generic_substitution_data(callable.substitution());
+            let tys = sub.bindings().iter().map(|b| match b.argument() { bray_symbols::GenericArgument::Type(t) => format!("{:?}", values.type_data(t)), a => format!("{a:?}") }).collect::<Vec<_>>();
+            eprintln!("PRINTD {:?} {:?} -> {:?}", callable.definition(), tys, out);
+        }
+        Ok(out)
     }
 }
 

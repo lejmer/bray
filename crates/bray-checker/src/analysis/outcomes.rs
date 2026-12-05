@@ -357,7 +357,7 @@ impl<State> Default for FlowOutcomes<State> {
 }
 
 impl<State: OutcomeState> FlowOutcomes<State> {
-    pub(super) const MAX_ALTERNATIVES: usize = 8;
+    pub(super) const MAX_ALTERNATIVES: usize = 16;
 
     pub(super) fn entry(state: State) -> Self {
         Self { entries: vec![(Some(Arc::default()), state)], cleanup: BTreeMap::new() }

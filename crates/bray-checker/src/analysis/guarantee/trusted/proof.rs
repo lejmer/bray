@@ -156,6 +156,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         for (required, actual) in instantiated {
             if let Err(failed) = prove_requirement(&actual, known, &mut prove_condition, &mut HashMap::new()) {
+                if let Some(path) = std::env::var_os("DBGREQ") { use std::io::Write; let mut text = format!("FAIL required={required:?}
+ actual={actual:?}
+ failed={failed:?}
+"); for (k, h) in known.iter() { text += &format!(" KNOWN {h} {k:?}
+"); } let _ = std::fs::OpenOptions::new().append(true).create(true).open(path).and_then(|mut f| f.write_all(text.as_bytes())); }
                 return Err(crate::UnprovenExecutionCondition::new(required.clone(), failed, entry.arguments.values()));
             }
         }

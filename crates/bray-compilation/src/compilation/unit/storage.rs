@@ -292,8 +292,14 @@ impl BodyAnalysisInputs {
 
         let unit = unit.with_result_dependencies(templates, recursive);
 
+        let key_text = format!("{:?}", self.key);
+        let unit_id = key_text.replace(char::is_whitespace, "");
+        if let Some(path) = std::env::var_os("BODIES") { use std::io::Write; let _ = std::fs::OpenOptions::new().append(true).create(true).open(path).and_then(|mut f| f.write_all(format!("{unit_id}
+").as_bytes())); }
+        let skip = std::env::var("SKIPBODY").ok().and_then(|path| std::fs::read_to_string(path).ok()).is_some_and(|text| text.lines().any(|line| line == unit_id));
+        let empty = Arc::new(bray_checker::ConstantCalls::default());
         let result = compilation.check_with_constant_calls(cancellation, |calls| checker_result(DefaultBodySemanticChecker.check_body_semantics(
-            unit.with_constant_calls(calls),
+            unit.with_constant_calls(if skip { &empty } else { calls }),
             self.prepared.result().value(),
             self.behavior.result().value(),
             self.expressions.result().value(),
