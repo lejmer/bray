@@ -181,3 +181,99 @@ fn machine_arithmetic_totality_distinguishes_wrapping_from_trapping_operations()
         }
     }
 }
+
+#[test]
+fn constant_calls_count_as_their_value() {
+    let unproven = |cases: &[(&str, &str)]| {
+        let functions = cases.iter().enumerate().map(|(index, (left, right))| format!("
+            func left{index}(value: u32) -> u32
+                when(true) {{ ensures(result == {left}) }}
+            {{
+                return {right};
+            }}
+
+            func right{index}(value: u32) -> u32
+                when(true) {{ ensures(result == {right}) }}
+            {{
+                return {left};
+            }}
+        ")).collect::<String>();
+
+        let compilation = compilation(&format!("
+            module app;
+
+            const THREE: u32 = 3;
+
+            const func limit() -> u32 {{ return 10; }}
+
+            const func double(pos value: u32) -> u32 {{ return value + value; }}
+
+            const func positive(pos value: i32) -> bool {{ return value > 0; }}
+
+            const func select<T>(pos first: bool) -> u32 {{ return if first {{ yield 1; }} else {{ yield 2; }}; }}
+
+            {functions}
+        "));
+
+        let diagnostics = compilation.check_diagnostics();
+
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingPostconditionNotProven),
+            "{diagnostics:#?}");
+
+        diagnostics.iter().count()
+    };
+
+    let proven = [
+        ("limit()", "10"),
+        ("double(4)", "8"),
+        ("double(THREE)", "6"),
+        ("double(double(4))", "16"),
+        ("select<u8>(true)", "1"),
+        ("limit() + double(1)", "12"),
+        // A factor of 1 changes nothing.
+        ("select<u8>(true) * value", "value"),
+    ];
+
+    for case in proven { assert_eq!(unproven(&[case]), 0, "{case:?}"); }
+
+    let rejected = [("limit()", "11"), ("double(value)", "8"), ("select<u8>(false) * value", "value")];
+
+    assert_eq!(unproven(&rejected), 2 * rejected.len());
+}
+
+#[test]
+fn constant_calls_work_next_to_recursive_functions() {
+    let kinds = |source: &str| compilation(&format!("module app; {source}")).check_diagnostics().iter()
+        .map(bray_diagnostics::Diagnostic::kind).collect::<Vec<_>>();
+
+    // The calls that aren't recursive still count as their value.
+    assert_eq!(kinds("
+        func small(pos value: u32) requires(value < 10) executes(total) {}
+
+        const func two() -> u32 { return 2; }
+
+        func count(pos value: u32)
+        {
+            small(two());
+
+            if value > 0 { count(two()); }
+        }
+    "), []);
+
+    for (source, expected) in [
+        (
+            "const func first(pos value: u32) -> u32 { return first(0); }",
+            &[DiagnosticKind::CheckingCircularExecutionGuarantee][..],
+        ),
+        (
+            "const func first() -> u32 { return second(); } const func second() -> u32 { return first(); }",
+            &[DiagnosticKind::CheckingCircularExecutionGuarantee; 2],
+        ),
+        (
+            "const func first() -> u32 ensures(result < second()) { return 1; } const func second() -> u32 { return first(); }",
+            &[DiagnosticKind::CheckingRecursiveCondition],
+        ),
+    ] {
+        assert_eq!(kinds(source), expected, "{source}");
+    }
+}

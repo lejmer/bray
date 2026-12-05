@@ -342,6 +342,15 @@ impl Compilation {
                         assumptions.to_mut().extend(guards.into_iter().map(|(condition, _)| condition));
                     }
 
+                    let mut calls = std::collections::BTreeSet::new();
+
+                    posts.iter().map(|(condition, _)| condition).chain(assumptions.iter())
+                        .for_each(|condition| condition.collect_calls(&mut calls));
+
+                    let results = self.constant_call_results(calls, cancellation)?;
+
+                    if !results.is_empty() { assumptions.to_mut().extend(results); }
+
                     if !domain.guards.is_empty() {
                         for property in &domain.properties {
                             let candidate = evaluate(

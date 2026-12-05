@@ -1862,7 +1862,7 @@ func other(pos x: u32) {{ let y = f(x); }}");
 
     #[test]
     fn requirements_use_the_types_of_values_that_only_contracts_mention() {
-        for (length, (ty, valid)) in ["span.length", "minimum()"].into_iter()
+        for (length, (ty, valid)) in ["span.length", "half(span.length)"].into_iter()
             .flat_map(|length| [("u32", true), ("i32", false)].map(|case| (length, case))) {
             let source = format!(r#"
                 module app;
@@ -1872,9 +1872,9 @@ func other(pos x: u32) {{ let y = f(x); }}");
                     length: {ty};
                 }}
 
-                const func minimum() -> {ty}
+                const func half(pos length: {ty}) -> {ty}
                 {{
-                    return 1;
+                    return length / 2;
                 }}
 
                 func required(pos span: &Span)

@@ -194,6 +194,20 @@ impl Compilation {
             &mut diagnostics,
         )?);
 
+        let mut calls = bray_checker::constant_calls(
+            bound, semantics, self.semantic_value_store()?, self.available_compiler_known_symbols(), &inputs.constants,
+        );
+
+        inputs.requirements.iter().chain(&inputs.preconditions)
+            .chain(inputs.declared_guarantees.iter().map(|(condition, _)| condition))
+            .chain(inputs.calls.values().flat_map(|contract| contract.requirements.iter()
+                .chain(&contract.execution_requirements)
+                .chain(contract.preconditions.iter().map(|(condition, _)| condition))
+                .chain(&contract.guarantees).chain(&contract.postconditions)))
+            .for_each(|condition| condition.collect_calls(&mut calls));
+
+        inputs.constant_calls = self.constant_call_results(calls, cancellation)?;
+
         if needs_predicate_flow {
             inputs
                 .statics

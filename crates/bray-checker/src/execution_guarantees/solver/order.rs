@@ -189,6 +189,7 @@ impl Terms {
                     (BoundOperator::Subtract, [operand]) => self.add(&Self::constant(BigInt::ZERO), operand, -1),
                     (BoundOperator::Add, [left, right]) => self.add(left, right, 1),
                     (BoundOperator::Subtract, [left, right]) => self.add(left, right, -1),
+                    (BoundOperator::Multiply, [one, operand] | [operand, one]) if *one == Self::constant(1.into()) => operand.clone(),
                     (BoundOperator::BitwiseNot, _) => {
                         let range = types.operation_range(value);
                         let result = self.operation(*operator, operands);
