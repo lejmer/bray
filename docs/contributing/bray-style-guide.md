@@ -301,12 +301,12 @@ its result type.
 
 ```bray
 let take = trusted lambda(
-    pos owner: &Reference,
-    pos lease: &HostLease,
-) -> Result<bool, u32>
+    pos owner: &bray.runtime.bootstrap.execution.Reference,
+    pos lease: &bray.runtime.bootstrap.host.HostLease,
+) -> Result<bray.runtime.bootstrap.activation.Progress, u32>
     requires(retained(owner = owner))
 {
-    return Ok(true);
+    return Ok(progress);
 };
 ```
 
