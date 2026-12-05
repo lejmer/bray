@@ -1285,6 +1285,86 @@ func main()
 }
 
 #[test]
+fn value_directives_after_a_line_comment_stay_indented() {
+    assert_formats_to(
+        r#"
+module app;
+
+callable Native = // the native callback
+    @abi(c) func(pos value: i32) -> i32;
+
+func main()
+{
+    let callback = // the native callback
+        // with its own ABI
+        @abi(c) lambda() {};
+    accept( // the native callback
+        @abi(c) lambda() {}, other);
+}
+"#,
+        r#"
+module app;
+
+callable Native = // the native callback
+    @abi(c)
+    func(pos value: i32) -> i32;
+
+func main()
+{
+    let callback = // the native callback
+        // with its own ABI
+        @abi(c)
+        lambda() {};
+
+    accept( // the native callback
+        @abi(c)
+        lambda() {},
+        other
+    );
+}
+"#,
+    );
+}
+
+#[test]
+fn value_directives_take_their_own_line_without_line_wrapping() {
+    let configuration =
+        FormatterConfiguration::default().with_rule(FormatterRule::LineWrapping, false);
+
+    let output = formatted_with_configuration(
+        r#"
+module app;
+
+func main()
+{
+    accept(@abi(c) lambda() {}, other);
+}
+"#
+        .trim_start(),
+        &configuration,
+    );
+
+    assert_eq!(
+        output.text(),
+        r#"
+module app;
+
+func main()
+{
+    accept(
+        @abi(c)
+        lambda() {}, other);
+}
+"#
+        .trim_start()
+    );
+
+    let second = formatted_with_configuration(output.text(), &configuration);
+
+    assert_eq!(second.text(), output.text());
+}
+
+#[test]
 fn type_annotation_directives_stay_inline() {
     assert_formats_to(
         r#"

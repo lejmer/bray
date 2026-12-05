@@ -132,6 +132,7 @@ struct Formatter<'source, 'configuration> {
     previous_token: Option<SyntaxKind>,
     previous_operator_was_prefix: bool,
     previous_was_generic_delimiter: bool,
+    previous_starts_list_entry: bool,
     source_space_pending: bool,
     source_line_breaks_pending: u8,
     headers: Headers,
@@ -165,6 +166,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             previous_token: None,
             previous_operator_was_prefix: false,
             previous_was_generic_delimiter: false,
+            previous_starts_list_entry: false,
             source_space_pending: false,
             source_line_breaks_pending: 0,
             headers: Headers::new(
@@ -233,10 +235,21 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             });
         }
 
+        let starts_line = self.previous_starts_list_entry
+            || matches!(
+                self.previous_token,
+                None | Some(
+                    SyntaxKind::OpenBraceToken
+                        | SyntaxKind::CloseBraceToken
+                        | SyntaxKind::SemicolonToken
+                )
+            );
+
         self.headers.enter_node(
             node,
             self.nodes.last().copied(),
             self.nodes.len(),
+            starts_line,
             &mut self.writer,
         );
 
@@ -309,6 +322,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         self.previous_token = last_token.map(|token| token.kind());
         self.previous_operator_was_prefix = false;
         self.previous_was_generic_delimiter = false;
+        self.previous_starts_list_entry = false;
         self.source_space_pending = false;
         self.source_line_breaks_pending = 0;
     }
@@ -365,6 +379,9 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         self.previous_token = Some(kind);
         self.previous_operator_was_prefix = operator_is_prefix;
         self.previous_was_generic_delimiter = generic_delimiter;
+
+        self.previous_starts_list_entry = is_open_delimiter(kind) && list_delimiter
+            || kind == SyntaxKind::CommaToken && self.enabled_list_layout(parent);
 
         self.write_trivia(token.trailing_trivia());
 
