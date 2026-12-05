@@ -25,7 +25,7 @@ pub(crate) use snapshot::owned_snapshot;
 
 pub use bray_symbols::ExecutionProperty;
 pub use condition::{ExecutionCallResult, ExecutionCondition, ExecutionConditionKind, ExecutionDescriptorKind, ExecutionJoinSite, ExecutionOperands, ExecutionObservationKind};
-pub(crate) use condition::{ ExecutionProof, EqualValues, ExecutionProofCache, ExecutionSubstitution, GuardSubstitution, SnapshotSubstitution, ObservationSet, RetainedSnapshots, memoize_condition, memoize_observations};
+pub(crate) use condition::{ ExecutionProof, ExecutionProofCache, ExecutionSubstitution, GuardSubstitution, SnapshotSubstitution, ObservationSet, RetainedSnapshots, memoize_condition, memoize_observations};
 pub use declaration::declared_execution_properties;
 pub use implication::{
     execution_condition_is_implied, map_execution_condition_references,

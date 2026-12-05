@@ -5,27 +5,30 @@ use bray_bound_tree::BoundOperator::{
     self as Operator, Add, BitwiseNot, Divide, Equal, Greater, GreaterEqual, Less, LessEqual, LogicalAnd, LogicalNot, LogicalOr,
     Multiply, NotEqual, Remainder, Subtract,
 };
-use bray_symbols::{ConstantValueData, ConstantValueKind, SymbolId, UnionVariantSymbolId};
+use bray_symbols::{ConstantValueData, ConstantValueKind, PredicateSymbolId, RealConstantBits, SymbolId, UnionVariantSymbolId};
 use num_bigint::BigInt;
 
 use super::super::{ExecutionAssumptions, ExecutionCondition as Condition, ExecutionConditionKind as K, ExecutionProofCache, ValueName};
 use super::types::ScalarType;
 use super::{Range, ValueTypes};
-use crate::test_support::{error_type, nullable_type, tuple_type};
+use crate::test_support::{empty_substitution, error_type, nullable_type, tuple_type};
 
 /// An integer from 0 to 4.
 const SMALL: u32 = 0;
 /// An integer from 0 to 1023.
 const LARGE: u32 = 10;
 const BOOLEAN: u32 = 20;
-/// A value whose type the rules don't know, such as a real number.
+/// A value whose type the rules don't know, such as a string.
 const OTHER: u32 = 30;
+const REAL: u32 = 40;
 
 fn value(slot: u32) -> Condition { Condition::new(K::Input(ValueName::slot(slot))) }
 
 fn integer(value: i64) -> Condition {
-    let value = ConstantValueKind::Integer(crate::constant::from_big_integer(BigInt::from(value)));
+    literal(ConstantValueKind::Integer(crate::constant::from_big_integer(BigInt::from(value))))
+}
 
+fn literal(value: ConstantValueKind) -> Condition {
     Condition::new(K::Literal(Arc::new(ConstantValueData::new(error_type(), value))))
 }
 
@@ -33,6 +36,13 @@ fn trusted(condition: Condition) -> Condition { Condition::new(K::Trusted(Arc::n
 
 fn is(operator: Operator, left: &Condition, right: &Condition) -> Condition {
     Condition::operation(operator, vec![left.clone(), right.clone()])
+}
+
+/// A predicate without a visible body.
+fn holds_for(value: &Condition) -> Condition {
+    let predicate = PredicateSymbolId::from_symbol_id(SymbolId::new(1));
+
+    Condition::predicate(predicate.into(), empty_substitution(predicate.into()), vec![value.clone()])
 }
 
 fn not(condition: Condition) -> Condition { Condition::operation(LogicalNot, vec![condition]) }
@@ -99,19 +109,52 @@ fn long_chains_of_alternatives_have_no_limit() {
 fn equal_values_replace_each_other_unless_they_are_real_numbers() {
     let is_even = |value: &Condition| Condition::value_alias(value.clone(), Condition::result());
 
-    for (first, replaces) in [(SMALL, true), (LARGE, true), (OTHER, true)] {
+    for first in [SMALL, LARGE, BOOLEAN, OTHER] {
         let [a, b] = [first, first + 1].map(value);
 
-        assert_eq!(decide(&[is(Equal, &a, &b), is_even(&a)], &is_even(&b)) == Some(true), replaces);
+        assert_eq!(decide(&[is(Equal, &a, &b), is_even(&a)], &is_even(&b)), Some(true));
     }
 
-    let [a, b] = [OTHER, OTHER + 1].map(value);
+    let [a, b] = [REAL, REAL + 1].map(value);
 
     let equal = Condition::floating_equality(Equal, vec![a.clone(), b.clone()]);
 
     assert_eq!(decide(&[equal.clone(), is_even(&a)], &is_even(&b)), None);
     assert_eq!(decide(std::slice::from_ref(&equal), &is(LessEqual, &a, &b)), Some(true));
     assert_eq!(decide(&[equal], &is(Less, &a, &b)), Some(false));
+}
+
+#[test]
+fn values_that_equal_the_same_constant_replace_each_other() {
+    let text = |value: &str| literal(ConstantValueKind::String(value.into()));
+
+    for (first, constant) in [(SMALL, integer(3)), (LARGE, integer(3)), (OTHER, text("x")), (BOOLEAN, Condition::boolean(true))] {
+        let [a, b] = [first, first + 1].map(value);
+
+        let [a_is_constant, b_is_constant] = [&a, &b].map(|value| is(Equal, value, &constant));
+
+        assert_eq!(decide(&[a_is_constant.clone(), b_is_constant, holds_for(&a)], &holds_for(&b)), Some(true), "{constant:?}");
+        assert_eq!(decide(&[a_is_constant.clone(), holds_for(&a)], &holds_for(&constant)), Some(true), "{constant:?}");
+        assert_eq!(decide(&[a_is_constant, holds_for(&constant)], &holds_for(&a)), Some(true), "{constant:?}");
+        assert_eq!(decide(&[holds_for(&a)], &holds_for(&b)), None, "{constant:?}");
+    }
+
+    let [a, b, c] = [LARGE, LARGE + 1, LARGE + 2].map(value);
+
+    let [flag, other] = [BOOLEAN, BOOLEAN + 1].map(value);
+
+    let between = |value: &Condition| [is(LessEqual, value, &integer(3)), is(GreaterEqual, value, &integer(3))];
+
+    let [quotient, other_quotient] = [&a, &b].map(|value| is(Divide, &c, value));
+
+    for (facts, goal) in [
+        (between(&a).into_iter().chain(between(&b)).chain([holds_for(&a)]).collect(), holds_for(&b)),
+        (vec![flag.clone(), other.clone(), holds_for(&flag)], holds_for(&other)),
+        (vec![is(Equal, &quotient, &integer(7)), is(Equal, &a, &integer(3)), is(Equal, &b, &integer(3))],
+            is(Equal, &other_quotient, &integer(7))),
+    ] {
+        assert_eq!(decide(&facts, &goal), Some(true), "{facts:?} {goal:?}");
+    }
 }
 
 #[test]
@@ -126,7 +169,7 @@ fn a_union_has_only_one_variant() {
 
 #[test]
 fn real_numbers_are_not_always_ordered() {
-    let [a, b, c] = [OTHER, OTHER + 1, OTHER + 2].map(value);
+    let [a, b, c] = [REAL, REAL + 1, REAL + 2].map(value);
 
     assert_eq!(decide(&[is(Less, &a, &b), is(LessEqual, &b, &c)], &is(Less, &a, &c)), Some(true));
     assert_eq!(decide(&[is(LessEqual, &a, &b), is(LessEqual, &b, &c)], &is(Less, &a, &c)), None);
@@ -134,6 +177,18 @@ fn real_numbers_are_not_always_ordered() {
     assert_eq!(decide(&[not(is(Greater, &a, &b))], &is(LessEqual, &a, &b)), None);
     assert_eq!(decide(&[], &is(LessEqual, &a, &a)), None);
     assert_eq!(decide(&[], &is(Less, &a, &a)), Some(false));
+
+    let number = |value: f64| literal(ConstantValueKind::Real(RealConstantBits::Binary64(value.to_bits())));
+    let below = |limit| is(Less, &a, &number(limit));
+
+    assert_eq!(decide(&[below(1.0)], &below(2.0)), Some(true));
+    assert_eq!(decide(&[below(2.0)], &below(1.0)), None);
+    assert_eq!(decide(&[below(1.0)], &is(Less, &number(2.0), &a)), Some(false));
+    assert_eq!(decide(&[is(LessEqual, &a, &number(-0.0))], &is(LessEqual, &a, &number(0.0))), Some(true));
+    assert_eq!(decide(&[is(LessEqual, &a, &number(0.0))], &is(LessEqual, &a, &number(-0.0))), Some(true));
+    assert_eq!(decide(&[below(-2.0), is(Less, &b, &number(-1.0)), is(Less, &c, &number(0.5))], &below(1.0)), Some(true));
+    assert_eq!(decide(&[below(-1.0)], &below(-2.0)), None);
+    assert_eq!(decide(&[below(f64::NAN)], &below(1.0)), None);
 }
 
 #[test]
@@ -172,6 +227,7 @@ fn arithmetic_goes_level_by_level() {
     for (facts, goal, expected) in [
         // Chains and both sides.
         (vec![is(LessEqual, &b, &c), is(LessEqual, &c, &is(Subtract, &x, &a))], is(LessEqual, &sum, &x), true),
+        (vec![is(LessEqual, &b, &is(Subtract, &x, &c)), is(Equal, &a, &c)], is(LessEqual, &sum, &x), true),
         (vec![], is(LessEqual, &difference, &a), true),
         (vec![], is(Equal, &is(Subtract, &sum, &b), &a), true),
         (vec![small_a.clone(), up_to(&b, 5)], up_to(&sum, 15), true),
@@ -208,6 +264,16 @@ fn only_trusted_evidence_establishes_trusted_conditions() {
     assert_eq!(decide_trusted(&[], &[promise, guard.clone()], &trusted(claim.clone())), None);
     assert_eq!(decide_trusted(&[], &[claim.clone()], &trusted(claim.clone())), None);
     assert_eq!(decide_trusted(&[], &[trusted(claim.clone())], &trusted(claim.clone())), None);
+
+    // Equal values replace each other in a trusted condition, but its other parts still need trusted evidence.
+    let [a, b] = [OTHER, OTHER + 1].map(value);
+
+    let guarded = |guard: &Condition, value| trusted(Condition::operation(LogicalAnd, vec![guard.clone(), holds_for(value)]));
+    let facts = [guard.clone(), other.clone(), holds_for(&guard), holds_for(&other), is(Equal, &a, &b)];
+
+    assert_eq!(decide_trusted(&[trusted(holds_for(&a))], &facts, &trusted(holds_for(&b))), Some(true));
+    assert_eq!(decide_trusted(&[guarded(&guard, &a)], &facts, &guarded(&guard, &b)), Some(true));
+    assert_eq!(decide_trusted(&[guarded(&guard, &a)], &facts, &guarded(&other, &b)), None);
 
     // Other names for the guard also release the promise.
     let alias = Condition::value_alias(guard.clone(), other.clone());

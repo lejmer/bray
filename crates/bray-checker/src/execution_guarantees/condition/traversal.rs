@@ -55,7 +55,7 @@ pub(super) fn visit_once<K: Eq + Hash>(visited: &mut HashSet<K>, node: K, has_pe
 
 impl ExecutionCondition {
     /// Rebuild one node from its mapped children, retaining the established constructors.
-    pub(super) fn map_children(&self, mut map: impl FnMut(&Self) -> Self) -> Self {
+    pub(in crate::execution_guarantees) fn map_children(&self, mut map: impl FnMut(&Self) -> Self) -> Self {
         match self.kind() {
             K::CapturedValue { value, storage } => map(value).captured_value(storage.clone()),
             K::DeferredValue { value, frame } => map(value).with_deferred_value(Arc::clone(frame)),
@@ -201,6 +201,19 @@ impl super::ExecutionConditionKind {
             K::ScopedCapability(expression) => (3_u8, expression).hash(&mut hash),
             K::PostState(mutation, _) => (4_u8, mutation).hash(&mut hash),
             K::Result => 5_u8.hash(&mut hash),
+            _ => return None,
+        }
+
+        Some(hash.finish())
+    }
+
+    /// Identifies the called function. Calls with equal arguments have equal results.
+    pub(super) fn call_hash(&self) -> Option<u64> {
+        let mut hash = std::hash::DefaultHasher::new();
+
+        match self {
+            K::Predicate(predicate, ..) => (6_u8, predicate).hash(&mut hash),
+            K::Call(callable, ..) => (7_u8, callable).hash(&mut hash),
             _ => return None,
         }
 

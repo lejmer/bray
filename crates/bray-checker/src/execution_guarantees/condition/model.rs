@@ -304,19 +304,17 @@ impl ExecutionCondition {
 
     pub(in crate::execution_guarantees) fn address(&self) -> usize { Arc::as_ptr(&self.0).addr() }
 
-    /// Hashes of the values in this condition. Conditions without a common value say nothing about each other.
+    /// Hashes of the values and the called functions in this condition. Conditions that have none in common say
+    /// nothing about each other.
     pub(in crate::execution_guarantees) fn values(&self) -> &[u64] {
         self.0.values.get_or_init(|| {
-            let mut values = self.0.kind.root_hash().into_iter().collect::<Vec<_>>();
+            let call = self.0.kind.call_hash();
+            let mut values = self.0.kind.root_hash().into_iter().chain(call).collect::<Vec<_>>();
 
             for child in self.children() { values.extend_from_slice(child.values()); }
 
             values.sort_unstable();
             values.dedup();
-
-            if values.is_empty() && matches!(self.kind(), ExecutionConditionKind::Call(..) | ExecutionConditionKind::Predicate(..)) {
-                values.push(self.0.hash);
-            }
 
             values.into()
         })

@@ -55,33 +55,6 @@ fn changing_roots(maps: [&BTreeMap<ExecutionCondition, ExecutionCondition>; 2]) 
     minimal
 }
 
-/// Values that equal each other, with the one that stands for them.
-#[derive(Default)]
-pub(crate) struct EqualValues {
-    entries: BTreeMap<ExecutionCondition, ExecutionCondition>,
-    changing: Vec<u64>,
-    rewritten: RewriteMemo,
-}
-
-impl EqualValues {
-    pub(crate) fn new(entries: BTreeMap<ExecutionCondition, ExecutionCondition>) -> Self {
-        Self { changing: changing_roots([&entries, &BTreeMap::new()]), entries, rewritten: RewriteMemo::default() }
-    }
-
-    pub(crate) fn entries(&self) -> &BTreeMap<ExecutionCondition, ExecutionCondition> { &self.entries }
-
-    /// The condition with one value for all values that equal each other, or nothing when it doesn't change.
-    pub(crate) fn rewrite(&self, condition: &ExecutionCondition) -> Option<ExecutionCondition> {
-        if !self.changing.iter().any(|roots| condition.may_contain_all(*roots)) { return None; }
-
-        let rewrite = EqualityRewrite {
-            values: RewriteMap { entries: &self.entries, changed: true }, owners: None, memo: &self.rewritten,
-        };
-
-        Some(rewrite.value(condition)).filter(|rewritten| rewritten != condition)
-    }
-}
-
 /// Reuse pure rewriting across one forest and one immutable pair of maps.
 /// Structural identity can be shared with the body, while results stay within these maps.
 ///

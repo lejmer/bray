@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use bray_bound_tree::BoundOperator;
@@ -6,14 +6,13 @@ use bray_symbols::UnionVariantSymbolId;
 use hashbrown::HashMap;
 use num_bigint::BigInt;
 
-use super::super::{EqualValues, ExecutionCondition, ExecutionConditionKind as K};
+use super::super::{ExecutionCondition, ExecutionConditionKind as K};
 use super::interned::Interned;
 use super::order::{Comparison, Limits, Term, Terms};
 use super::range::Range;
 use super::types::ValueTypes;
 
 type Fact = (ExecutionCondition, bool);
-type Equalities = Vec<(ExecutionCondition, ExecutionCondition)>;
 
 /// A node, or its opposite.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -38,7 +37,8 @@ enum Node {
     Unknown,
     /// A condition that the rules don't look into.
     Value(ExecutionCondition),
-    Equal(ExecutionCondition, ExecutionCondition),
+    /// Integers and booleans also have a condition that means the same.
+    Equal([ExecutionCondition; 2], Option<Literal>),
     Variant(UnionVariantSymbolId, ExecutionCondition),
     Comparison(Comparison),
     /// A condition that only trusted evidence establishes.
@@ -55,6 +55,7 @@ impl Node {
             Self::Trusted(_, part) | Self::Entry(_, part) => std::slice::from_ref(part),
             Self::All(parts) => parts,
             Self::Same(parts) => parts,
+            Self::Equal(_, part) => part.as_slice(),
             _ => &[],
         }
     }
@@ -65,17 +66,12 @@ struct Mark {
     trail: usize,
     nodes: usize,
     conditions: usize,
-    equalities: usize,
     calls: usize,
     arguments: usize,
+    replaced: usize,
     terms: [usize; 2],
-    compared: Option<Arc<Equalities>>,
-    replacements: Arc<EqualValues>,
-    replaced: Replaced,
+    compared: bool,
 }
-
-/// The equalities that the current replacements use.
-type Replaced = (usize, Option<Arc<Equalities>>);
 
 /// The conditions that hold at one point, and everything that follows from them.
 pub(super) struct Graph {
@@ -91,16 +87,21 @@ pub(super) struct Graph {
     next: usize,
     conditions: Interned<ExecutionCondition>,
     literals: Vec<Literal>,
-    equalities: Vec<(Literal, ExecutionCondition, ExecutionCondition)>,
+    /// The conditions that use a value in a way that only equal values can replace.
+    uses: HashMap<ExecutionCondition, Vec<usize>>,
+    /// Leads from a value to a simpler one that equals it.
+    replacements: BTreeMap<ExecutionCondition, ExecutionCondition>,
+    /// The replaced values in order.
+    replaced: Vec<ExecutionCondition>,
+    /// Conditions with a replaced value.
+    outdated: Vec<usize>,
     /// Calls and operations whose results are equal when their operands are.
     calls: Interned<ExecutionCondition>,
     /// The integers inside them, as soon as two calls differ in nothing else.
     arguments: Interned<(ExecutionCondition, Term)>,
-    replacements: Arc<EqualValues>,
-    replaced: Replaced,
     terms: Terms,
-    /// Integers that the comparisons make equal. Missing when a comparison or an argument is new.
-    compared: Option<Arc<Equalities>>,
+    /// Whether all comparisons and arguments were compared with each other.
+    compared: bool,
     contradiction: bool,
     /// Follows from an assumption, which is no evidence for a trusted condition.
     assumed: bool,
@@ -110,9 +111,9 @@ impl Graph {
     pub(super) fn new(facts: Vec<Fact>, types: Arc<ValueTypes>) -> Self {
         let mut graph = Self {
             facts, types, nodes: Interned::new(), truth: Vec::new(), parents: Vec::new(), trail: Vec::new(), next: 0,
-            conditions: Interned::new(), literals: Vec::new(), equalities: Vec::new(), calls: Interned::new(),
-            arguments: Interned::new(),
-            replacements: Arc::default(), replaced: Replaced::default(), terms: Terms::new(), compared: None, contradiction: false, assumed: false,
+            conditions: Interned::new(), literals: Vec::new(), uses: HashMap::new(), replacements: BTreeMap::new(),
+            replaced: Vec::new(), outdated: Vec::new(), calls: Interned::new(), arguments: Interned::new(),
+            terms: Terms::new(), compared: false, contradiction: false, assumed: false,
         };
 
         graph.add(Node::True);
@@ -146,7 +147,6 @@ impl Graph {
         let start = self.mark();
         let literal = self.literal(goal);
 
-        self.replace_in(start.conditions);
         self.conclude();
 
         let mut answer = if self.contradiction { self.stated(goal) } else { self.value(literal) };
@@ -179,7 +179,7 @@ impl Graph {
         self.add_calls(value);
         self.conclude();
 
-        let term = self.terms.term(&self.replacements.rewrite(value).as_ref().unwrap_or(value), &self.types);
+        let term = self.terms.term(&value.with_equalities(&self.replacements), &self.types);
         let range = if self.contradiction { None } else { self.limits().map(|mut limits| limits.range(&term)) };
 
         self.undo(start);
@@ -195,6 +195,7 @@ impl Graph {
         self.parents[node] == parent.as_slice() && match &self.nodes.keys()[node] {
             Node::All(operands) => parts(operands),
             Node::Same(operands) => parts(operands),
+            Node::Equal(values, part) => parts(part.as_slice()) && !values.iter().any(|value| self.uses.contains_key(value)),
             Node::Unknown | Node::Value(_) | Node::Trusted(..) | Node::Entry(..) => true,
             Node::Variant(_, value) => self.nodes.keys().iter().zip(&self.parents)
                 .all(|(node, parents)| parents.is_empty() || !matches!(node, Node::Variant(_, other) if other == value)),
@@ -212,13 +213,11 @@ impl Graph {
             trail: self.trail.len(),
             nodes: self.nodes.len(),
             conditions: self.conditions.len(),
-            equalities: self.equalities.len(),
             calls: self.calls.len(),
             arguments: self.arguments.len(),
+            replaced: self.replaced.len(),
             terms: self.terms.mark(),
-            compared: self.compared.clone(),
-            replacements: Arc::clone(&self.replacements),
-            replaced: self.replaced.clone(),
+            compared: self.compared,
         }
     }
 
@@ -232,15 +231,26 @@ impl Graph {
         self.nodes.truncate(mark.nodes);
         self.truth.truncate(mark.nodes);
         self.parents.truncate(mark.nodes);
+
+        for condition in mark.conditions..self.conditions.len() {
+            for value in self.arguments_of(&self.conditions.keys()[condition]) {
+                let Some(uses) = self.uses.get_mut(&value) else { continue; };
+
+                uses.retain(|user| *user < mark.conditions);
+
+                if uses.is_empty() { self.uses.remove(&value); }
+            }
+        }
+
+        for value in self.replaced.drain(mark.replaced..) { self.replacements.remove(&value); }
+
+        self.outdated.clear();
         self.conditions.truncate(mark.conditions);
         self.literals.truncate(mark.conditions);
-        self.equalities.truncate(mark.equalities);
         self.calls.truncate(mark.calls);
         self.arguments.truncate(mark.arguments);
         self.terms.undo(mark.terms);
         self.compared = mark.compared;
-        self.replacements = mark.replacements;
-        self.replaced = mark.replaced;
         self.next = self.trail.len();
         self.contradiction = false;
         self.assumed = false;
@@ -296,10 +306,71 @@ impl Graph {
 
         let literal = self.new_literal(condition);
 
-        self.conditions.insert(condition.clone());
+        let (id, _) = self.conditions.insert(condition.clone());
+
         self.literals.push(literal);
 
+        let arguments = self.arguments_of(condition);
+
+        if arguments.iter().any(|value| self.replacements.contains_key(value)) { self.outdated.push(id); }
+
+        for value in arguments {
+            self.uses.entry(value.clone()).or_default().push(id);
+
+            // A boolean argument equals `true` or `false` as soon as the facts decide it.
+            if self.types.is_boolean(&value) && !matches!(value.kind(), K::Boolean(_)) {
+                for constant in [true, false] { self.equal(&value, &ExecutionCondition::boolean(constant)); }
+            }
+        }
+
         literal
+    }
+
+    /// The values that only equal values can replace. The sides of integer comparisons and the booleans of a formula
+    /// have rules of their own, except inside of a condition that is known as a whole.
+    fn arguments_of(&self, condition: &ExecutionCondition) -> Vec<ExecutionCondition> {
+        let mut arguments = Vec::new();
+        let mut visited = HashSet::new();
+
+        let is_value = !matches!(condition.kind(), K::ValueAlias(..)) && !self.types.is_boolean(condition);
+        let mut pending = vec![(condition, is_value, false)];
+
+        while let Some((value, is_argument, is_whole)) = pending.pop() {
+            if !visited.insert((value.address(), is_argument, is_whole)) || matches!(value.kind(), K::InitializedSnapshot(..)) { continue; }
+
+            if is_argument { arguments.push(value.clone()); }
+
+            let is_whole = is_whole || matches!(value.kind(), K::Trusted(_) | K::Entry { .. });
+
+            let has_arguments = is_argument || match value.kind() {
+                K::Operation(operator, _) => super::types::is_arithmetic(*operator),
+                K::ValueAlias(..) | K::Trusted(_) | K::Entry { .. } | K::CapturedValue { .. } | K::DeferredValue { .. } => false,
+                _ => true,
+            };
+
+            for child in value.children() {
+                if has_arguments {
+                    pending.push((child, true, is_whole));
+                } else if !self.types.is_boolean(child) {
+                    pending.push((child, is_whole || !self.types.is_integer(child), is_whole));
+                } else if is_whole {
+                    pending.push((child, false, true));
+                }
+            }
+        }
+
+        arguments
+    }
+
+    /// The condition with the simplest equal values. A boolean in a trusted condition needs trusted evidence,
+    /// so a known one stays what it is.
+    fn rewritten(&self, condition: &ExecutionCondition) -> ExecutionCondition {
+        match condition.kind() {
+            K::Trusted(_) | K::Operation(BoundOperator::LogicalNot | BoundOperator::LogicalAnd | BoundOperator::LogicalOr, _) =>
+                condition.map_children(|part| self.rewritten(part)),
+            _ if self.types.is_boolean(condition) && self.replacements.contains_key(condition) => condition.clone(),
+            _ => condition.with_equalities(&self.replacements),
+        }
     }
 
     fn new_literal(&mut self, condition: &ExecutionCondition) -> Literal {
@@ -372,30 +443,28 @@ impl Graph {
 
             let (_, new) = self.arguments.insert((argument.clone(), term));
 
-            if new { self.compared = None; }
+            if new { self.compared = false; }
         }
     }
 
     fn equal(&mut self, left: &ExecutionCondition, right: &ExecutionCondition) -> Literal {
         if left.computed_value() == right.computed_value() { return TRUE; }
 
-        let literal = if self.types.is_integer(left) || self.types.is_integer(right) {
+        let part = if self.types.is_integer(left) || self.types.is_integer(right) {
             let parts = vec![self.compare(left, right, false), self.compare(right, left, false)];
 
-            self.all(parts)
+            Some(self.all(parts))
         } else if self.types.is_boolean(left) || self.types.is_boolean(right) {
             let (left, right) = (self.literal(left), self.literal(right));
 
-            self.add(Node::Same([left, right]))
+            Some(self.add(Node::Same([left, right])))
         } else {
-            let (first, second) = if left < right { (left, right) } else { (right, left) };
-
-            self.add(Node::Equal(first.clone(), second.clone()))
+            None
         };
 
-        self.equalities.push((literal, left.clone(), right.clone()));
+        let (first, second) = if left < right { (left, right) } else { (right, left) };
 
-        literal
+        self.add(Node::Equal([first.clone(), second.clone()], part))
     }
 
     fn compare(&mut self, left: &ExecutionCondition, right: &ExecutionCondition, strict: bool) -> Literal {
@@ -414,9 +483,7 @@ impl Graph {
     fn comparison(&mut self, left: &Term, right: &Term, strict: bool, integer: bool) -> Literal {
         let (comparison, opposite) = Comparison::new(left, right, strict, integer);
 
-        if integer && comparison.left == comparison.right {
-            return Literal { holds: (comparison.limit >= BigInt::ZERO) != opposite, ..TRUE };
-        }
+        if let Some(holds) = comparison.constant() { return Literal { holds: holds != opposite, ..TRUE }; }
 
         Literal { holds: !opposite, ..self.add(Node::Comparison(comparison)) }
     }
@@ -463,8 +530,21 @@ impl Graph {
         let node = Literal { node: id, holds: true };
 
         match &self.nodes.keys()[id] {
-            Node::True | Node::Unknown | Node::Value(_) | Node::Equal(..) => {}
-            Node::Comparison(_) => self.compared = None,
+            Node::True | Node::Unknown | Node::Value(_) => {}
+            Node::Equal(values, part) => {
+                let (values, part) = (values.clone(), *part);
+
+                if let Some(part) = part {
+                    match (self.truth[id], self.value(part)) {
+                        (_, Some(value)) => self.establish(if value { node } else { !node }),
+                        (Some(value), None) => self.establish(if value { part } else { !part }),
+                        (None, None) => {}
+                    }
+                }
+
+                if self.truth[id] == Some(true) { self.replace(&values); }
+            }
+            Node::Comparison(_) => self.compared = false,
             Node::Variant(variant, value) => {
                 let others = self.nodes.keys().iter().enumerate().filter(|(_, node)| {
                     matches!(node, Node::Variant(other, others) if other != variant && others == value)
@@ -524,23 +604,13 @@ impl Graph {
 
             if self.contradiction { return; }
 
-            let equal = match &self.compared {
-                Some(equal) => Arc::clone(equal),
-                None => match self.compare_all() {
-                    Some(equal) => Arc::clone(self.compared.insert(Arc::new(equal))),
-                    None => {
-                        self.contradiction = true;
-
-                        return;
-                    }
-                },
-            };
-
-            if self.next < self.trail.len() { continue; }
-
-            self.replace(equal);
-
-            if self.next == self.trail.len() && self.compared.is_some() { return; }
+            if let Some(condition) = self.outdated.pop() {
+                self.rewrite(condition);
+            } else if self.compared {
+                return;
+            } else {
+                self.compare_all();
+            }
         }
     }
 
@@ -552,16 +622,20 @@ impl Graph {
     }
 
     fn limits(&self) -> Option<Limits> {
-        let known = self.comparisons().filter_map(|(id, comparison)| Some((comparison, self.truth[id]?)));
-
-        self.terms.limits(known)
+        self.terms.limits(self.comparisons().filter_map(|(id, comparison)| Some((comparison, self.truth[id]?))))
     }
 
-    /// Decides comparisons from the known ones. Returns the integers that equal each other.
-    fn compare_all(&mut self) -> Option<Equalities> {
-        if self.comparisons().next().is_none() { return Some(Vec::new()); }
+    /// Decides comparisons from the known ones, and finds the arguments that equal each other.
+    fn compare_all(&mut self) {
+        self.compared = true;
 
-        let mut limits = self.limits()?;
+        if self.comparisons().next().is_none() { return; }
+
+        let Some(mut limits) = self.limits() else {
+            self.contradiction = true;
+
+            return;
+        };
 
         let decided = self.comparisons().filter(|(id, _)| self.truth[*id].is_none())
             .filter_map(|(id, comparison)| Some(Literal { node: id, holds: limits.truth(comparison)? })).collect::<Vec<_>>();
@@ -570,58 +644,69 @@ impl Graph {
 
         for (index, (left, term)) in self.arguments.keys().iter().enumerate() {
             for (right, other) in &self.arguments.keys()[..index] {
-                if left != right && limits.equal(term, other) { equal.push((left.clone(), right.clone())); }
+                if left != right && limits.equal(term, other) { equal.push([left.clone(), right.clone()]); }
             }
         }
 
         for literal in decided { self.establish(literal); }
 
-        Some(equal)
+        for values in equal { self.replace(&values); }
     }
 
-    /// Writes all conditions with one value for all values that equal each other.
-    fn replace(&mut self, equal: Arc<Equalities>) {
-        let known = self.equalities.iter().filter(|(literal, _, _)| self.value(*literal) == Some(true));
-        let count = known.clone().count();
+    /// Lets the simpler of two equal values stand for both.
+    fn replace(&mut self, values: &[ExecutionCondition; 2]) {
+        let [left, right] = values.each_ref().map(|value| {
+            let mut value = value;
 
-        // Known equalities stay known until a question ends.
-        if self.replaced.0 == count && self.replaced.1.as_ref().is_some_and(|before| **before == *equal) { return; }
+            while let Some(simpler) = self.replacements.get(value) { value = simpler; }
 
-        let known = known.map(|(_, left, right)| (left.clone(), right.clone()));
-        let replacements = representatives(known.chain(equal.iter().cloned()));
+            value.clone()
+        });
 
-        self.replaced = (count, Some(equal));
+        let (simpler, value) = match left.depth().cmp(&right.depth()).then_with(|| left.cmp(&right)) {
+            std::cmp::Ordering::Less => (left, right),
+            std::cmp::Ordering::Greater => (right, left),
+            std::cmp::Ordering::Equal => return,
+        };
 
-        if *self.replacements.entries() == replacements { return; }
-
-        self.replacements = Arc::new(EqualValues::new(replacements));
-
-        self.replace_in(0);
+        self.outdated.extend(self.uses.get(&value).into_iter().flatten());
+        self.replacements.insert(value.clone(), simpler);
+        self.replaced.push(value);
     }
 
-    fn replace_in(&mut self, first: usize) {
-        let replacements = Arc::clone(&self.replacements);
+    /// Connects a condition with the one that has the simplest equal values.
+    fn rewrite(&mut self, index: usize) {
+        let condition = &self.conditions.keys()[index];
 
-        for index in first..self.conditions.len() {
-            let condition = &self.conditions.keys()[index];
+        // The parts of a formula are conditions of their own.
+        if matches!(condition.kind(), K::Operation(BoundOperator::LogicalNot | BoundOperator::LogicalAnd
+            | BoundOperator::LogicalOr, _)) { return; }
 
-            // The parts of a formula are conditions of their own.
-            if matches!(condition.kind(), K::Operation(BoundOperator::LogicalNot | BoundOperator::LogicalAnd
-                | BoundOperator::LogicalOr, _)) { continue; }
+        let rewritten = self.rewritten(condition);
 
-            let Some(rewritten) = replacements.rewrite(condition) else { continue; };
+        // Calls with equal arguments have equal results.
+        let calls = condition.observations().filter(|call| is_same_call(call, call)).filter_map(|call| {
+            let rewritten = call.map_children(|argument| argument.with_equalities(&self.replacements));
 
-            let (literal, rewritten) = (self.literals[index], self.literal(&rewritten));
+            (rewritten != *call).then(|| ExecutionCondition::value_alias(call.clone(), rewritten))
+        }).collect::<Vec<_>>();
 
-            if [literal, rewritten].contains(&UNKNOWN) { continue; }
-
-            let same = match self.value(literal) {
-                Some(holds) => if holds { rewritten } else { !rewritten },
-                None => self.add(Node::Same([literal, rewritten])),
-            };
+        for same in calls {
+            let same = self.literal(&same);
 
             self.establish(same);
         }
+
+        let (literal, rewritten) = (self.literals[index], self.literal(&rewritten));
+
+        if literal == rewritten || [literal, rewritten].contains(&UNKNOWN) { return; }
+
+        let same = match self.value(literal) {
+            Some(holds) => if holds { rewritten } else { !rewritten },
+            None => self.add(Node::Same([literal, rewritten])),
+        };
+
+        self.establish(same);
     }
 }
 
@@ -634,37 +719,4 @@ fn is_same_call(left: &ExecutionCondition, right: &ExecutionCondition) -> bool {
             && !matches!(left, BoundOperator::Add | BoundOperator::Subtract),
         _ => false,
     }
-}
-
-/// The smallest of all values that equal each other stands for them.
-fn representatives(
-    equal: impl Iterator<Item = (ExecutionCondition, ExecutionCondition)>,
-) -> BTreeMap<ExecutionCondition, ExecutionCondition> {
-    fn find(parents: &HashMap<ExecutionCondition, ExecutionCondition>, value: &ExecutionCondition) -> ExecutionCondition {
-        let mut value = value;
-
-        while let Some(parent) = parents.get(value) { value = parent; }
-
-        value.clone()
-    }
-
-    let mut parents = HashMap::new();
-
-    for (left, right) in equal {
-        let (left, right) = (find(&parents, &left), find(&parents, &right));
-
-        match left.depth().cmp(&right.depth()).then_with(|| left.cmp(&right)) {
-            std::cmp::Ordering::Less => { parents.insert(right, left); }
-            std::cmp::Ordering::Greater => { parents.insert(left, right); }
-            std::cmp::Ordering::Equal => {}
-        }
-    }
-
-    let values = parents.keys().cloned().collect::<BTreeSet<_>>();
-
-    values.into_iter().map(|value| {
-        let first = find(&parents, &value);
-
-        (value, first)
-    }).collect()
 }

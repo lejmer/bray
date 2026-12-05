@@ -22,7 +22,7 @@ pub use model::{ExecutionCallResult, ExecutionCondition, ExecutionConditionKind,
 pub(crate) use retention::Set as ObservationSet;
 pub(crate) use retained::RetainedSnapshots;
 pub(crate) use context::{ExecutionProof, ExecutionProofCache};
-pub(crate) use substitution::{EqualValues, ExecutionSubstitution, GuardSubstitution, SnapshotSubstitution};
+pub(crate) use substitution::{ExecutionSubstitution, GuardSubstitution, SnapshotSubstitution};
 
 pub use operands::ExecutionOperands;
 
