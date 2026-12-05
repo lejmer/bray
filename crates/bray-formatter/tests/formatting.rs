@@ -940,6 +940,104 @@ fn reports_syntax_errors_instead_of_formatting_recovered_source() {
 }
 
 #[test]
+fn parameter_callable_type_clauses_stay_inside_their_parameter() {
+    assert_formats_to(
+        r#"
+module app;
+
+extern trusted func f(pos callback: @abi(c) trusted func(pos value: i32) -> i32 uses(raw_memory), pos value: i32,) -> i32;
+
+func g()
+{
+    return;
+}
+"#,
+        r#"
+module app;
+
+extern trusted func f(
+    pos callback: @abi(c) trusted func(pos value: i32) -> i32
+        uses(raw_memory),
+    pos value: i32,
+) -> i32;
+
+func g()
+{
+    return;
+}
+"#,
+    );
+}
+
+#[test]
+fn callable_result_types_keep_the_declaration_header_inline() {
+    assert_formats_to(
+        r#"
+module app;
+
+func make() -> func(pos value: i32) -> i32 { return value; }
+
+func restricted() -> func() uses(raw_memory) { return value; }
+"#,
+        r#"
+module app;
+
+func make() -> func(pos value: i32) -> i32
+{
+    return value;
+}
+
+func restricted() -> func()
+    uses(raw_memory)
+{
+    return value;
+}
+"#,
+    );
+}
+
+#[test]
+fn default_value_bodies_do_not_close_the_declaration_header() {
+    assert_formats_to(
+        r#"
+module app;
+
+func apply(pos value: func(pos input: i32) -> i32 = lambda(pos input: i32) -> i32 { return input; }) {}
+
+func observe(expected: bool = any({ each item in 0..3 { yield item > 0; } })) -> bool { return expected; }
+
+func last() {}
+"#,
+        r#"
+module app;
+
+func apply(
+    pos value: func(pos input: i32) -> i32 = lambda(pos input: i32) -> i32
+    {
+        return input;
+    }
+) {}
+
+func observe(
+    expected: bool = any(
+        {
+            each item in 0..3
+            {
+                yield item > 0;
+            }
+        }
+    )
+) -> bool
+{
+    return expected;
+}
+
+func last() {}
+"#,
+    );
+}
+
+#[test]
 fn callable_type_directives_stay_with_the_signature() {
     let source = concat!(
         "module app;",

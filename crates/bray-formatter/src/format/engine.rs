@@ -10,16 +10,17 @@ use bray_syntax::{
 
 use super::block::BlockParagraphs;
 use super::context::{
-    comma_layout_rule, is_callable_declaration, is_directive, is_generic_delimiter,
-    is_line_comment, is_list_delimiter, is_operator, is_prefix_operator, leading_separation_rule,
-    list_layout_rule, semicolon_stays_inline, separation_rule, token_spacing,
+    comma_layout_rule, is_directive, is_generic_delimiter, is_line_comment, is_list_delimiter,
+    is_operator, is_prefix_operator, leading_separation_rule, list_layout_rule,
+    semicolon_stays_inline, separation_rule, token_spacing,
 };
+use super::header::Headers;
 use super::line_ending;
 use super::model::{FormatTextError, FormattedSource, SourceSyntaxErrors};
 use super::rewrite::simplify_nested_conditionals;
 use super::syntax::{
-    braced_body_is_empty, compact_match_arm_body_is_empty, is_callable_declaration_header,
-    is_close_delimiter, is_declaration_clause_keyword, is_open_delimiter,
+    braced_body_is_empty, compact_match_arm_body_is_empty, is_close_delimiter,
+    is_declaration_clause_keyword, is_open_delimiter,
 };
 use super::writer::FormatWriter;
 use crate::{FormatterConfiguration, FormatterDecision, FormatterRule};
@@ -133,9 +134,7 @@ struct Formatter<'source, 'configuration> {
     previous_was_generic_delimiter: bool,
     source_space_pending: bool,
     source_line_breaks_pending: u8,
-    callable_header_group_open: bool,
-    callable_header_group_indented: bool,
-    callable_clause_indent_open: bool,
+    headers: Headers,
     compact_match_arms: Vec<CompactMatchArm>,
     empty_braced_body: Option<usize>,
     block_paragraphs: BlockParagraphs,
@@ -168,9 +167,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             previous_was_generic_delimiter: false,
             source_space_pending: false,
             source_line_breaks_pending: 0,
-            callable_header_group_open: false,
-            callable_header_group_indented: false,
-            callable_clause_indent_open: false,
+            headers: Headers::new(configuration.is_enabled(FormatterRule::Indentation)),
             compact_match_arms: Vec::new(),
             empty_braced_body: None,
             block_paragraphs: BlockParagraphs::new(
@@ -233,6 +230,13 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             });
         }
 
+        self.headers.enter_node(
+            node,
+            self.nodes.last().copied(),
+            self.nodes.len(),
+            &mut self.writer,
+        );
+
         if self.configuration.is_enabled(FormatterRule::BlockBraces) && braced_body_is_empty(node) {
             self.empty_braced_body = Some(self.nodes.len());
         }
@@ -262,9 +266,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             "formatter syntax traversal must remain balanced"
         );
 
-        if is_callable_declaration(node.kind()) {
-            self.close_callable_header();
-        }
+        self.headers.leave_node(self.nodes.len(), &mut self.writer);
 
         if is_directive(node.kind())
             && self.nodes.last() != Some(&SyntaxKind::CallableDirectives)
@@ -327,7 +329,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         let list_delimiter = list_layout && is_list_delimiter(kind, parent);
 
         let callable_parameter_list = parent == Some(SyntaxKind::ParameterList)
-            && is_callable_declaration_header(&self.nodes);
+            && self.headers.is_declaration_parameter_list(self.nodes.len() - 1);
 
         let operator_is_prefix = is_operator(kind)
             && !generic_delimiter
@@ -338,10 +340,10 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         self.prepare_token(kind, operator_is_prefix, generic_delimiter, list_delimiter);
 
         if is_open_delimiter(kind) && list_delimiter {
-            self.writer.begin_group();
-
             if callable_parameter_list {
-                self.callable_header_group_open = true;
+                self.headers.open_parameter_group(&mut self.writer);
+            } else {
+                self.writer.begin_group();
             }
         }
 
@@ -366,12 +368,8 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             generic_delimiter,
         );
 
-        if is_close_delimiter(kind)
-            && callable_parameter_list
-            && self.configuration.is_enabled(FormatterRule::Indentation)
-        {
-            self.writer.increase_indent();
-            self.callable_header_group_indented = true;
+        if is_close_delimiter(kind) && callable_parameter_list {
+            self.headers.finish_parameters(&mut self.writer);
         }
 
         if is_close_delimiter(kind) && list_delimiter && !callable_parameter_list {
@@ -391,14 +389,9 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         let source_space = std::mem::take(&mut self.source_space_pending);
         let source_line_breaks = std::mem::take(&mut self.source_line_breaks_pending);
 
-        if (self.callable_header_group_open || self.callable_clause_indent_open)
-            && (kind == SyntaxKind::SemicolonToken
-                && !semicolon_stays_inline(self.nodes.last().copied())
-                || kind == SyntaxKind::OpenBraceToken
-                    && !self.nodes.contains(&SyntaxKind::ParameterList)
-                    && self.nodes.last() != Some(&SyntaxKind::WhenClause))
-        {
-            self.close_callable_header();
+        if kind == SyntaxKind::SemicolonToken {
+            self.headers
+                .terminate(self.nodes.len() - 1, &mut self.writer);
         }
 
         if kind == SyntaxKind::OpenBraceToken && self.empty_braced_body.is_some() {
@@ -418,17 +411,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
                 )
             })
         {
-            if self.callable_header_group_open {
-                self.close_callable_header_group();
-            }
-
-            if !self.callable_clause_indent_open
-                && self.configuration.is_enabled(FormatterRule::Indentation)
-            {
-                self.writer.increase_indent();
-                self.callable_clause_indent_open = true;
-            }
-
+            self.headers.begin_clause(&mut self.writer);
             self.writer.request_newlines(1);
         }
 
@@ -717,27 +700,6 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
     fn enabled_list_layout(&self, parent: Option<SyntaxKind>) -> bool {
         list_layout_rule(parent)
             .is_some_and(|(rule, decision)| self.configuration.applies_to(rule, decision))
-    }
-
-    fn close_callable_header_group(&mut self) {
-        if self.callable_header_group_indented {
-            self.writer.decrease_indent();
-            self.callable_header_group_indented = false;
-        }
-
-        self.writer.end_group();
-        self.callable_header_group_open = false;
-    }
-
-    fn close_callable_header(&mut self) {
-        if self.callable_header_group_open {
-            self.close_callable_header_group();
-        }
-
-        if self.callable_clause_indent_open {
-            self.writer.decrease_indent();
-            self.callable_clause_indent_open = false;
-        }
     }
 
     fn compact_match_arm_body(&self) -> Option<CompactMatchArm> {
