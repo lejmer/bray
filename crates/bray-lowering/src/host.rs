@@ -83,7 +83,12 @@ pub fn lower_executable_host(
     );
 
     // The finished MIR owns the contract while lowering still reads each entry below.
-    let mut builder = MirUnitBuilder::for_executable_host(unit, contract.clone(), target);
+    let mut builder = MirUnitBuilder::for_executable_host(
+        bray_ir::MirConstructionCapability::obtain(),
+        unit,
+        contract.clone(),
+        target,
+    );
 
     let entry = builder.push_block(source.clone(), MirBlockKind::Ordinary)?;
 
@@ -437,7 +442,12 @@ mod tests {
 
         operations.swap(resolution, reporting);
 
-        let mut builder = MirUnitBuilder::for_executable_host(id, host, target);
+        let mut builder = MirUnitBuilder::for_executable_host(
+            bray_ir::MirConstructionCapability::obtain(),
+            id,
+            host,
+            target,
+        );
 
         let entry = builder
             .push_block(source.clone(), MirBlockKind::Ordinary)

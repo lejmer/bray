@@ -196,7 +196,14 @@ mod tests {
         let bound = bray_testing::test_bound_unit(613);
         let source = MirSourceAnchor::from(bound.key().source());
         let target = bray_testing::test_mir_target();
-        let mut builder = MirUnitBuilder::for_bound(bound.identity(), MirUnitKind::Synchronous, target);
+
+        let mut builder = MirUnitBuilder::for_bound(
+            bray_ir::MirConstructionCapability::obtain(),
+            bound.identity(),
+            MirUnitKind::Synchronous,
+            target,
+        );
+
         let ty = bray_testing::test_mir_type();
 
         let storage = builder

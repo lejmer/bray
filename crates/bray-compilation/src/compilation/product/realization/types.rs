@@ -496,7 +496,7 @@ impl Compilation {
         implementation_subject(&binding_context, *implementation)
     }
 
-    pub(super) fn substitute_codegen_constant_term(
+    pub(in crate::compilation::product) fn substitute_codegen_constant_term(
         &self,
         term: bray_symbols::ConstantTermId,
         instance: Option<&ConcreteCodegenInstance>,

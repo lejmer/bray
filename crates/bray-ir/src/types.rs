@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{CheckedMemoryOperationKind, ConversionTarget, SelectedConversion};
-use bray_symbols::TypeId;
+use bray_symbols::{ConstantTermId, TypeId};
 
 use crate::{
     MirAsyncOperation, MirCall, MirCallTarget, MirCleanupEdge, MirEdge, MirFrameInitializer,
@@ -41,6 +41,66 @@ impl MirUnit {
         }
 
         types
+    }
+
+    /// Returns every closed constant term retained directly by this MIR unit.
+    pub fn referenced_constant_terms(&self) -> BTreeSet<ConstantTermId> {
+        let mut terms = BTreeSet::new();
+
+        for operation in self.operations() {
+            operation.kind().for_each_operand(|operand| {
+                if let MirOperand::ConstantTerm { term, .. } = operand {
+                    terms.insert(*term);
+                }
+            });
+        }
+
+        for block in self.blocks() {
+            let mut terminator = block.terminator().kind().clone();
+
+            terminator.for_each_input(|operand| {
+                if let MirOperand::ConstantTerm { term, .. } = operand {
+                    terms.insert(*term);
+                }
+            });
+
+            if let MirTerminatorKind::CheckCallOutcome {
+                panicked,
+                cancelled,
+                completed_report,
+                ..
+            } = &terminator
+            {
+                for report in [panicked.report(), cancelled.report()]
+                    .into_iter()
+                    .chain(completed_report)
+                {
+                    report.for_each_operand(|operand| {
+                        if let MirOperand::ConstantTerm { term, .. } = operand {
+                            terms.insert(*term);
+                        }
+                    });
+                }
+            }
+
+            let _ = terminator.try_for_each_edge_mut::<()>(|edge| {
+                for argument in edge.arguments() {
+                    argument.for_each_operand(|operand| {
+                        if let MirOperand::ConstantTerm { term, .. } = operand {
+                            terms.insert(*term);
+                        }
+                    });
+                }
+
+                Ok(())
+            });
+
+            if let Some(term) = block.terminator().kind().pattern_constant_term() {
+                terms.insert(term);
+            }
+        }
+
+        terms
     }
 }
 
@@ -587,6 +647,7 @@ mod tests {
         let ty = crate::test_support::test_type();
 
         let mut builder = MirUnitBuilder::for_bound(
+            crate::MirConstructionCapability::obtain(),
             bound.identity(),
             MirUnitKind::Synchronous,
             crate::test_support::test_target(),

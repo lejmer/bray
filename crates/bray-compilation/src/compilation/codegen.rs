@@ -506,6 +506,12 @@ pub enum CodegenPreparationError {
     Query(FactQueryError),
 }
 
+impl From<MirCapacityError> for CodegenPreparationError {
+    fn from(error: MirCapacityError) -> Self {
+        Self::MirCapacity(error)
+    }
+}
+
 impl From<bray_symbols::SemanticValueStoreError> for CodegenPreparationError {
     fn from(error: bray_symbols::SemanticValueStoreError) -> Self {
         FactQueryError::from(error).into()

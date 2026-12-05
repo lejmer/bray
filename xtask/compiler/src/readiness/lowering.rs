@@ -65,8 +65,9 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
     require_semantic_input_coverage(&fixture.semantics, workspace)?;
     require_contract_names(&fixture.contracts)?;
     require_executable_rows(&fixture.contracts, workspace)?;
+    require_codegen_boundary(workspace)?;
 
-    require_codegen_boundary(workspace)
+    super::construction::audit(workspace)
 }
 
 fn require_contract_names(rows: &[CoverageRow]) -> Result<(), String> {

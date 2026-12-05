@@ -1610,7 +1610,7 @@ fn imported_incident_transfer_retains_its_selected_producer_and_payload() {
 
     assert!(mir.is_valid());
 
-    let (mir, _) = bray_ir::reconstruct_reachable(mir)
+    let (mir, _) = bray_ir::reconstruct_reachable(bray_ir::MirConstructionCapability::obtain(), mir)
         .expect("fixture `bray_ir::reconstruct_reachable` call must succeed");
 
     assert!(mir.is_valid());

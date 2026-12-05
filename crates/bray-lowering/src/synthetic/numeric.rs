@@ -29,7 +29,12 @@ pub fn lower_numeric_callable(
     let source = MirSourceAnchor::CompilerProvidedCallable(callable.definition());
 
     let mut builder =
-        MirUnitBuilder::for_compiler_provided_callable(unit, callable.definition(), target.clone());
+        MirUnitBuilder::for_compiler_provided_callable(
+            bray_ir::MirConstructionCapability::obtain(),
+            unit,
+            callable.definition(),
+            target.clone(),
+        );
 
     let entry = builder
         .push_block(source.clone(), MirBlockKind::Ordinary)

@@ -291,18 +291,22 @@ impl MirUnit {
     }
 
     /// Retains only the synchronous body after its cleanup entries have been handed to callers.
-    pub fn synchronous_body(&self) -> Result<Self, super::MirCapacityError> {
+    pub fn synchronous_body(
+        &self,
+        capability: super::MirConstructionCapability,
+    ) -> Result<Self, super::MirCapacityError> {
         // Node tables remain shared until reconstruction removes the external tail roots.
         let mut body = self.clone();
 
         body.cleanup_continuation = None;
 
-        super::reconstruction::reconstruct_reachable(&body).map(|(body, _)| body)
+        super::reconstruction::reconstruct_reachable(capability, &body).map(|(body, _)| body)
     }
 
     /// Realizes callback execution requirements without changing control flow or identity.
     pub fn with_frame_execution_requirements(
         mut self,
+        _capability: super::MirConstructionCapability,
         requirements: &[[&'static [bray_runtime_interface::ExecutionLaneRequirement]; 3]],
     ) -> Self {
         self.frame_descriptor

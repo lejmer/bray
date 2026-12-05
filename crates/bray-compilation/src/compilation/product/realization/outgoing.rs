@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use bray_codegen::{CodegenCleanupRequirement, CodegenTarget};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirCleanupPhase, MirHelperReference, MirOperationKind};
@@ -8,135 +10,47 @@ use crate::compilation::{CodegenPreparationError, Compilation};
 use crate::fact::CancellationToken;
 
 impl Compilation {
-    pub(in crate::compilation::product) fn resolve_empty_admissions(
+    /// Returns the outgoing admissions and discharges whose concrete cleanup needs are empty.
+    pub(in crate::compilation::product) fn empty_outgoing_operations(
         &self,
         owner: &ConcreteCodegenInstance,
         unit: &bray_ir::MirUnit,
         target: &CodegenTarget,
         cancellation: &CancellationToken,
-    ) -> Result<Option<bray_ir::MirUnit>, CodegenPreparationError> {
-        let mut omitted = std::collections::BTreeSet::new();
-        let mut terminators = std::collections::BTreeMap::new();
-        let mut reports = Vec::new();
+    ) -> Result<BTreeSet<bray_ir::MirOperationId>, CodegenPreparationError> {
+        let mut empty = BTreeSet::new();
 
-        for (id, block) in unit.blocks_with_ids() {
+        for (_, block) in unit.blocks_with_ids() {
             for operation_id in block.operations() {
                 let operation = unit
                     .operation(*operation_id)
                     .expect("checked operation exists");
 
-                let admission = matches!(operation.kind(), MirOperationKind::AdmitOutgoing { .. });
-
-                if !admission
-                    && !matches!(operation.kind(), MirOperationKind::DischargeOutgoing { .. })
-                {
-                    continue;
-                }
-
-                let Some(requirements) = self.operation_outgoing_requirements(
-                    owner,
-                    *operation_id,
+                if !matches!(
                     operation.kind(),
-                    target,
-                    cancellation,
-                )?
-                else {
-                    // Erased factories supply their one required frame through their descriptor.
-                    continue;
-                };
-
-                if !requirements.is_empty() {
+                    MirOperationKind::AdmitOutgoing { .. }
+                        | MirOperationKind::DischargeOutgoing { .. }
+                ) {
                     continue;
                 }
 
-                omitted.insert(*operation_id);
-
-                if !admission {
-                    continue;
-                }
-
-                assert_eq!(
-                    block.operations().last(),
-                    Some(operation_id),
-                    "admission ends at its checked completion boundary"
-                );
-
-                let bray_ir::MirTerminatorKind::CheckCallOutcome {
-                    completed,
-                    completed_report,
-                    ..
-                } = block.terminator().kind()
-                else {
-                    panic!("admission retains its checked completion boundary");
-                };
-
-                terminators.insert(id, bray_ir::MirTerminatorKind::Goto(completed.clone()));
-
-                if let Some(report) = completed_report {
-                    assert!(
-                        report.projections().is_empty(),
-                        "invocation reports use private storage"
-                    );
-
-                    reports.push((id, report.clone(), operation.source().clone()));
+                // Erased factories supply their one required frame through their descriptor.
+                if self
+                    .operation_outgoing_requirements(
+                        owner,
+                        *operation_id,
+                        operation.kind(),
+                        target,
+                        cancellation,
+                    )?
+                    .is_some_and(|requirements| requirements.is_empty())
+                {
+                    empty.insert(*operation_id);
                 }
             }
         }
 
-        if omitted.is_empty() {
-            return Ok(None);
-        }
-
-        // Apply the proven transitions atomically: dead ownership ends must disappear
-        // before demanding helpers, even in synchronous generic constructors.
-        let (unit, mappings) = bray_ir::reconstruct_with_edits(
-            unit,
-            &terminators,
-            &omitted,
-            &std::collections::BTreeMap::new(),
-        )
-        .map_err(CodegenPreparationError::MirCapacity)?;
-
-        let mut builder = None;
-
-        for (block, report, source) in reports {
-            let (Some(block), Some(storage)) =
-                (mappings.block(block), mappings.storage(report.storage()))
-            else {
-                continue;
-            };
-
-            let builder =
-                builder.get_or_insert_with(|| bray_ir::MirUnitBuilder::for_expansion(&unit));
-
-            let destination = bray_ir::MirPlace::new(storage, [], report.ty());
-
-            builder
-                .push_operation(
-                    block,
-                    source,
-                    MirOperationKind::Store {
-                        kind: bray_ir::MirStoreKind::Initialize,
-                        destination,
-                        value: bray_ir::MirOperand::Immediate {
-                            ty: report.ty(),
-                            value: bray_ir::MirImmediateValue::EmptyPanicReport,
-                        },
-                    },
-                    None,
-                )
-                .map_err(CodegenPreparationError::MirCapacity)?;
-        }
-
-        let Some(mut builder) = builder else {
-            return Ok(Some(unit));
-        };
-
-        if let Some(descriptor) = unit.frame_descriptor() {
-            builder.set_frame_descriptor(descriptor.clone());
-        }
-
-        Ok(Some(builder.finish(unit.entry())))
+        Ok(empty)
     }
 
     pub(super) fn operation_outgoing_requirements(
@@ -753,15 +667,15 @@ async func abandon(pos owner: Owner) { panic("body"); }
 
         for (body, valid) in [
             (
-                "let selected = trusted take_attachment_exit(lease, slot, none);",
+                "let selected = trusted take_attachment_exit(lease, slot);",
                 true,
             ),
             (
-                "let copied: AttachmentSlot = { value = slot.value, storage = slot.storage }; let selected = trusted take_attachment_exit(lease, &copied, none);",
+                "let copied: AttachmentSlot = { value = slot.value, storage = slot.storage }; let selected = trusted take_attachment_exit(lease, &copied);",
                 false,
             ),
             (
-                "let selected = trusted take_attachment_exit(other, slot, none);",
+                "let selected = trusted take_attachment_exit(other, slot);",
                 false,
             ),
         ] {

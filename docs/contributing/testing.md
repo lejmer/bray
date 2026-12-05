@@ -338,7 +338,9 @@ test anchors.
 bound-expression variant, structured-expression kind, pattern form, bound-unit root, and required semantic input to its
 production lowering owner and an executable test. Cross-cutting rows cover MIR validation, lazy publication,
 worker-count determinism, and recovery. The lowering readiness audit directly enforces the MIR-only codegen dependency
-boundary.
+boundary. It also rejects production code outside `bray-ir` and `bray-lowering` that names the MIR construction
+capability. The imported executable decoder is the one other production owner. Test code and the shared `bray-testing`
+fixtures are listed exceptions.
 
 Update the fixture whenever one of those closed enums or its lowering owner changes. The lowering readiness audit
 rejects missing, duplicate, placeholder, stale production, and non-executable test anchors.

@@ -2443,7 +2443,10 @@ fn ordinary_async_finalizers_suspend_with_live_owner_guards() {
         );
     }
 
-    let (reconstructed, _) = bray_ir::reconstruct_reachable(mir)
+    let (reconstructed, _) = bray_ir::reconstruct_reachable(
+        bray_ir::MirConstructionCapability::obtain(),
+        mir,
+    )
         .expect("fixture `bray_ir::reconstruct_reachable` call must succeed");
 
     assert!(reconstructed.is_valid());
@@ -2936,7 +2939,7 @@ fn destructor_abandonment_applies_only_to_implicit_receiver_parts() {
         .expect("receiver cleanup is a caller-owned tail");
 
     let body = mir
-        .synchronous_body()
+        .synchronous_body(bray_ir::MirConstructionCapability::obtain())
         .expect("fixture `synchronous_body` call must succeed");
 
     assert!(mir.is_valid());

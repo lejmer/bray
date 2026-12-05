@@ -3,9 +3,9 @@ use super::control::{copy_inline_body, copy_operation, store};
 use super::values::InlineValues;
 use crate::unit::local_id_remap::{MirLocalIdMapping, remap_terminator};
 use crate::{
-    MirBlockId, MirBlockKind, MirCall, MirCallArgument, MirCapacityError, MirEdge, MirOperand,
-    MirOperationId, MirOperationKind, MirPlace, MirStorageId, MirStorageKind, MirTerminatorKind,
-    MirUnit, MirUnitBuilder, MirUnitKind,
+    MirBlockId, MirBlockKind, MirCall, MirCallArgument, MirCapacityError, MirConstructionCapability,
+    MirEdge, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirStorageId, MirStorageKind,
+    MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
 };
 use bray_symbols::TypeId;
 use std::collections::BTreeMap;
@@ -18,6 +18,7 @@ use std::collections::BTreeMap;
 /// `scalar_parameters` requires the caller's scalar-body eligibility proof: parameter reads
 /// have no projections or address uses, and the body has only ordinary scalar control flow.
 pub fn inline_call(
+    _capability: MirConstructionCapability,
     caller: &MirUnit,
     site: MirOperationId,
     callee: &MirUnit,

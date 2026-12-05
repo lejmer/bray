@@ -354,6 +354,7 @@ mod tests {
         let source = MirSourceAnchor::from(bound.key().source());
 
         let mut builder = MirUnitBuilder::for_bound(
+            crate::MirConstructionCapability::obtain(),
             bound.identity(),
             MirUnitKind::ProtectedAsyncFrame(frame),
             crate::test_support::test_target(),

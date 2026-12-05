@@ -1,19 +1,16 @@
 use std::collections::{BTreeMap, VecDeque};
 
-use bray_codegen::demanded_constant_terms;
 use bray_ir::{
-    MirBlockId, MirEdge, MirImmediateValue, MirOperand, MirOperationKind, MirPatternPredicate,
-    MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit, MirValueId, MirValueOrigin,
-    reconstruct_with_edits,
+    MirBlockId, MirConstructionCapability, MirEdge, MirImmediateValue, MirOperand,
+    MirOperationKind, MirPatternPredicate, MirStorageId, MirStorageKind, MirTerminatorKind,
+    MirUnit, MirValueId, MirValueOrigin, reconstruct_with_edits,
 };
 use bray_symbols::{
     BorrowKind, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind,
     SemanticValueStore,
 };
 
-use super::super::super::super::{CodegenPreparationError, Compilation};
-use super::super::super::specialization::ConcreteCodegenInstance;
-use crate::fact::CancellationToken;
+use super::super::ConcreteMirContext;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Scalar {
@@ -41,69 +38,67 @@ pub(super) struct BlockState {
     queued: bool,
 }
 
-impl Compilation {
-    pub(in crate::compilation::product) fn simplify_concrete_mir(
-        &self,
-        realization: &ConcreteCodegenInstance,
-        unit: &MirUnit,
-        cancellation: &CancellationToken,
-    ) -> Result<MirUnit, CodegenPreparationError> {
-        let values = self.semantic_value_store()?;
-        let mut terms = BTreeMap::new();
+/// Folds scalar constants and branches in one concrete instance body and removes dead scalar work.
+/// Returns the unit unchanged when nothing simplifies.
+pub fn simplify_concrete_mir<C: ConcreteMirContext>(
+    context: &C,
+    instance: &C::Instance,
+    unit: &MirUnit,
+) -> Result<MirUnit, C::Error> {
+    let values = context.semantic_values();
+    let mut terms = BTreeMap::new();
 
-        for term in demanded_constant_terms(unit) {
-            let resolved =
-                self.substitute_codegen_constant_term(term, Some(realization), cancellation)?;
+    for term in unit.referenced_constant_terms() {
+        let resolved = context.concrete_constant_term(instance, term)?;
 
-            let data = values.constant_term_data(resolved);
+        let data = values.constant_term_data(resolved);
 
-            let ConstantTermData::Value(value) = data else {
-                panic!(
-                    "checked native OpenConstantTerm contract failed: {:?}",
-                    resolved
-                );
-            };
+        let ConstantTermData::Value(value) = data else {
+            panic!(
+                "checked native OpenConstantTerm contract failed: {:?}",
+                resolved
+            );
+        };
 
-            terms.insert(term, *value);
-        }
-
-        let mut analysis = ScalarAnalysis::new(unit, values, terms);
-
-        analysis.run(self, realization, cancellation)?;
-
-        let mut terminators = BTreeMap::new();
-
-        for (block_id, block) in unit.blocks_with_ids() {
-            if !analysis.blocks[slot(block_id.slot())].executable {
-                continue;
-            }
-
-            let local = analysis.evaluate_operations(self, realization, block_id, cancellation)?;
-
-            if let Decision::Known(edge) = analysis.decision(
-                self,
-                realization,
-                block.terminator().kind(),
-                &local,
-                cancellation,
-            )? && !matches!(block.terminator().kind(), MirTerminatorKind::Goto(_))
-            {
-                terminators.insert(block_id, MirTerminatorKind::Goto(edge));
-            }
-        }
-
-        let aliases = analysis.local_value_aliases(self, realization, cancellation)?;
-        let omitted = analysis.dead_scalar_operations(&terminators, &aliases);
-
-        if terminators.is_empty() && omitted.is_empty() {
-            return Ok(unit.clone());
-        }
-
-        let (rewritten, _) = reconstruct_with_edits(unit, &terminators, &omitted, &aliases)
-            .map_err(CodegenPreparationError::MirCapacity)?;
-
-        Ok(rewritten)
+        terms.insert(term, *value);
     }
+
+    let mut analysis = ScalarAnalysis::new(context, instance, unit, terms);
+
+    analysis.run()?;
+
+    let mut terminators = BTreeMap::new();
+
+    for (block_id, block) in unit.blocks_with_ids() {
+        if !analysis.blocks[slot(block_id.slot())].executable {
+            continue;
+        }
+
+        let local = analysis.evaluate_operations(block_id)?;
+
+        if let Decision::Known(edge) = analysis.decision(block.terminator().kind(), &local)?
+            && !matches!(block.terminator().kind(), MirTerminatorKind::Goto(_))
+        {
+            terminators.insert(block_id, MirTerminatorKind::Goto(edge));
+        }
+    }
+
+    let aliases = analysis.local_value_aliases()?;
+    let omitted = analysis.dead_scalar_operations(&terminators, &aliases);
+
+    if terminators.is_empty() && omitted.is_empty() {
+        return Ok(unit.clone());
+    }
+
+    let (rewritten, _) = reconstruct_with_edits(
+        MirConstructionCapability::obtain(),
+        unit,
+        &terminators,
+        &omitted,
+        &aliases,
+    )?;
+
+    Ok(rewritten)
 }
 
 enum Decision {
@@ -112,7 +107,9 @@ enum Decision {
     All,
 }
 
-pub(super) struct ScalarAnalysis<'a> {
+pub(super) struct ScalarAnalysis<'a, C: ConcreteMirContext> {
+    pub(super) context: &'a C,
+    pub(super) instance: &'a C::Instance,
     pub(super) unit: &'a MirUnit,
     pub(super) values: &'a SemanticValueStore,
     terms: BTreeMap<ConstantTermId, ConstantValueId>,
@@ -123,10 +120,11 @@ pub(super) struct ScalarAnalysis<'a> {
     allow_unknown_edges: bool,
 }
 
-impl<'a> ScalarAnalysis<'a> {
+impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
     fn new(
+        context: &'a C,
+        instance: &'a C::Instance,
         unit: &'a MirUnit,
-        values: &'a SemanticValueStore,
         terms: BTreeMap<ConstantTermId, ConstantValueId>,
     ) -> Self {
         let mut users = vec![Vec::new(); unit.values().len()];
@@ -165,8 +163,10 @@ impl<'a> ScalarAnalysis<'a> {
         }
 
         Self {
+            context,
+            instance,
             unit,
-            values,
+            values: context.semantic_values(),
             terms,
             states: vec![Scalar::Unknown; unit.values().len()],
             blocks: vec![
@@ -225,12 +225,7 @@ impl<'a> ScalarAnalysis<'a> {
         self.enqueue(block);
     }
 
-    fn run(
-        &mut self,
-        compilation: &Compilation,
-        realization: &ConcreteCodegenInstance,
-        cancellation: &CancellationToken,
-    ) -> Result<(), CodegenPreparationError> {
+    fn run(&mut self) -> Result<(), C::Error> {
         self.enter_root(self.unit.entry());
 
         if let Some(frame) = self.unit.frame_descriptor() {
@@ -240,7 +235,7 @@ impl<'a> ScalarAnalysis<'a> {
             }
         }
 
-        self.drain(compilation, realization, cancellation)?;
+        self.drain()?;
         self.allow_unknown_edges = true;
 
         // One conservative completion wave handles cyclic values still unknown at the fixed point.
@@ -250,17 +245,12 @@ impl<'a> ScalarAnalysis<'a> {
             }
         }
 
-        self.drain(compilation, realization, cancellation)
+        self.drain()
     }
 
-    fn drain(
-        &mut self,
-        compilation: &Compilation,
-        realization: &ConcreteCodegenInstance,
-        cancellation: &CancellationToken,
-    ) -> Result<(), CodegenPreparationError> {
+    fn drain(&mut self) -> Result<(), C::Error> {
         while let Some(block_id) = self.pending.pop_front() {
-            cancellation.check()?;
+            self.context.check_cancelled()?;
 
             self.blocks[slot(block_id.slot())].queued = false;
 
@@ -269,16 +259,9 @@ impl<'a> ScalarAnalysis<'a> {
                 .block(block_id)
                 .expect("scheduled MIR block must exist");
 
-            let local =
-                self.evaluate_operations(compilation, realization, block_id, cancellation)?;
+            let local = self.evaluate_operations(block_id)?;
 
-            let decision = self.decision(
-                compilation,
-                realization,
-                block.terminator().kind(),
-                &local,
-                cancellation,
-            )?;
+            let decision = self.decision(block.terminator().kind(), &local)?;
 
             match decision {
                 Decision::Known(edge) => self.enter_edge(&edge, &local),
@@ -292,11 +275,8 @@ impl<'a> ScalarAnalysis<'a> {
 
     fn evaluate_operations(
         &mut self,
-        compilation: &Compilation,
-        realization: &ConcreteCodegenInstance,
         block_id: MirBlockId,
-        cancellation: &CancellationToken,
-    ) -> Result<BTreeMap<MirStorageId, Scalar>, CodegenPreparationError> {
+    ) -> Result<BTreeMap<MirStorageId, Scalar>, C::Error> {
         let mut local = BTreeMap::new();
         let block = self.unit.block(block_id).expect("valid MIR block");
 
@@ -382,8 +362,7 @@ impl<'a> ScalarAnalysis<'a> {
             }
 
             if let Some(result) = operation.result() {
-                let value =
-                    self.operation(compilation, realization, result, kind, &local, cancellation)?;
+                let value = self.operation(result, kind, &local)?;
 
                 self.update_value(result, value);
             }
@@ -510,12 +489,9 @@ impl<'a> ScalarAnalysis<'a> {
 
     fn decision(
         &self,
-        compilation: &Compilation,
-        realization: &ConcreteCodegenInstance,
         terminator: &MirTerminatorKind,
         local: &BTreeMap<MirStorageId, Scalar>,
-        cancellation: &CancellationToken,
-    ) -> Result<Decision, CodegenPreparationError> {
+    ) -> Result<Decision, C::Error> {
         let result = match terminator {
             MirTerminatorKind::Branch {
                 condition,
@@ -547,11 +523,7 @@ impl<'a> ScalarAnalysis<'a> {
                         .map(|present| !present),
                     MirPatternPredicate::Literal(value) => self.equals_constant(state, *value),
                     MirPatternPredicate::Constant(term) => {
-                        let term = compilation.substitute_codegen_constant_term(
-                            *term,
-                            Some(realization),
-                            cancellation,
-                        )?;
+                        let term = self.context.concrete_constant_term(self.instance, *term)?;
 
                         let data = self.values.constant_term_data(term);
 
