@@ -17,7 +17,7 @@ struct RawBuffer<T>
             return Ok(trusted internal allocate_buffer<T>(capacity = 0, bytes = 0, align = align_of<T>()));
         }
 
-        try check_layout<T>(count = capacity);
+        _ = try layout_of<T>(count = capacity);
 
         let buffer: RawBuffer<T> = trusted internal allocate_buffer<T>(
             capacity = capacity,
@@ -202,7 +202,7 @@ trusted internal func grow_raw_buffer<T>(
         growth = growth,
     );
 
-    try check_layout<T>(count = replacement_capacity);
+    _ = try layout_of<T>(count = replacement_capacity);
 
     let mut replacement: RawBuffer<T> = trusted internal allocate_buffer<T>(
         capacity = replacement_capacity,

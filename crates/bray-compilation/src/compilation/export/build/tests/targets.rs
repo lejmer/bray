@@ -253,6 +253,7 @@ fn layout_provider() -> Compilation {
         [
             include_str!("../../../../../../../standard-library/std/src/std.bray"),
             include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
+            include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
             include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
             include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
             include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),

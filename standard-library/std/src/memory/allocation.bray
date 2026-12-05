@@ -1,6 +1,7 @@
 module std.memory;
 
 using core.memory;
+using std.numeric;
 
 struct MemoryLayout
 {
@@ -20,7 +21,8 @@ extern const func align_of<T>() -> usize;
 
 extern const func stride_of<T>() -> usize;
 
-extern const func layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>;
+extern const func layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>
+    ensures(result matches Error(_) || stride_of<T>() == 0 || count <= std.numeric.USIZE_MAX / stride_of<T>());
 
 extern const func trailing_layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>;
 
@@ -67,23 +69,6 @@ internal func growth_capacity(
     }
 
     return candidate;
-}
-
-// Checks that `count` contiguous `T` slots fit in one allocation, with the errors of `layout_of`.
-internal func check_layout<T>(count: usize) -> Result<unit, MemoryLayoutError>
-    ensures(result matches Error(_) || stride_of<T>() == 0 || count <= std.numeric.USIZE_MAX / stride_of<T>())
-{
-    if align_of<T>() > target.alignment.MAX_ALLOCATION
-    {
-        return Error(MemoryLayoutError.UnsupportedAlignment);
-    }
-
-    if stride_of<T>() != 0 && count > std.numeric.USIZE_MAX / stride_of<T>()
-    {
-        return Error(MemoryLayoutError.SizeOverflow);
-    }
-
-    return Ok(unit);
 }
 
 struct RawAllocation

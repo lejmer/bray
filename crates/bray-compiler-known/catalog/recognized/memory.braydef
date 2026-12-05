@@ -438,7 +438,8 @@ scope StandardMemory at std.memory {
         surface {
             const func layout_of<T>(
                 count: usize,
-            ) -> Result<MemoryLayout, MemoryLayoutError>;
+            ) -> Result<MemoryLayout, MemoryLayoutError>
+                ensures(result matches Error(_) || stride_of<T>() == 0 || count <= std.numeric.USIZE_MAX / stride_of<T>());
         }
     }
 
