@@ -1,21 +1,18 @@
 use std::hash::Hash;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
-use std::time::Duration;
 
 #[cfg(test)]
 use std::fmt;
 
 use super::{
-    CancellationToken, CompilationFactKey, EvaluationCommit, FactQueryError, FactRuntime,
-    FactTaskIdentity, QueryPriority, QueryPriorityDemand, SharedCancellation,
+    CancellationToken, CancellationWaker, CompilationFactKey, EvaluationCommit, FactQueryError,
+    FactRuntime, FactTaskIdentity, QueryPriority, QueryPriorityDemand, SharedCancellation,
     SynchronizationComponent,
 };
 use crate::profile::CompilationProfileOutcome;
 
 use super::runtime::EvaluationGuard;
-
-const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(10);
 
 #[derive(Debug)]
 pub(crate) struct FactCell<T> {
@@ -79,6 +76,18 @@ enum FactCellState {
         priority: QueryPriorityDemand,
     },
     Ready,
+}
+
+impl<T> FactCellStorage<T> {
+    /// Wakes every wait on this cell. Taking the lock first means a waiter that has checked its
+    /// state is already waiting.
+    fn wake(&self) {
+        let state = self.state.lock();
+
+        self.changed.notify_all();
+
+        drop(state);
+    }
 }
 
 impl<T> FactCell<T> {
@@ -168,7 +177,7 @@ impl<T> FactCell<T> {
         compute: impl FnOnce() -> Result<T, FactQueryError> + Send,
     ) -> Result<&T, FactQueryError>
     where
-        T: Hash + Send + Sync,
+        T: Hash + Send + Sync + 'static,
     {
         self.get_or_compute_requested_with_cycle_key_and_priority(
             runtime,
@@ -193,7 +202,7 @@ impl<T> FactCell<T> {
         compute: impl FnOnce() -> Result<T, FactQueryError> + Send,
     ) -> Result<&T, FactQueryError>
     where
-        T: Hash + Send + Sync,
+        T: Hash + Send + Sync + 'static,
     {
         self.get_or_compute_requested_with_cycle_key_and_priority(
             runtime,
@@ -213,7 +222,7 @@ impl<T> FactCell<T> {
         compute: impl FnOnce(&CancellationToken) -> Result<T, FactQueryError> + Send,
     ) -> Result<&T, FactQueryError>
     where
-        T: Hash + Send + Sync,
+        T: Hash + Send + Sync + 'static,
     {
         self.get_or_compute_requested_with_cycle_key_and_priority(
             runtime,
@@ -238,7 +247,7 @@ impl<T> FactCell<T> {
         compute: impl FnOnce(&CancellationToken) -> Result<T, FactQueryError> + Send,
     ) -> Result<&T, FactQueryError>
     where
-        T: Hash + Send + Sync,
+        T: Hash + Send + Sync + 'static,
     {
         self.get_or_compute_requested_with_cycle_key_and_priority(
             runtime,
@@ -259,7 +268,7 @@ impl<T> FactCell<T> {
         compute: impl FnOnce() -> Result<T, FactQueryError> + Send,
     ) -> Result<&T, FactQueryError>
     where
-        T: Hash + Send + Sync,
+        T: Hash + Send + Sync + 'static,
     {
         self.get_or_compute_requested_with_cycle_key_and_priority(
             runtime,
@@ -285,7 +294,7 @@ impl<T> FactCell<T> {
         compute: impl FnOnce(&CancellationToken) -> Result<T, FactQueryError> + Send,
     ) -> Result<&T, FactQueryError>
     where
-        T: Hash + Send + Sync,
+        T: Hash + Send + Sync + 'static,
     {
         // Cache coordination failures can outlive this request and therefore own exact keys.
         let mut compute = Some(compute);
@@ -461,6 +470,9 @@ impl<T> FactCell<T> {
                     // cancellation interest graph that mirrors active demand.
                     let _interest = shared_cancellation.register(cancellation)?;
 
+                    let storage = Arc::clone(&self.storage);
+                    let _waker = CancellationWaker::register(Arc::new(move || storage.wake()));
+
                     #[cfg(test)]
                     self.observe(FactCellTestEvent::Waiting)?;
 
@@ -468,31 +480,37 @@ impl<T> FactCell<T> {
                         profile.start_query(crate::profile::ProfileOperation::DependencyWait, &key)
                     });
 
-                    let state = self.storage.state.lock().unwrap_or_else(|_| {
+                    let mut state = self.storage.state.lock().unwrap_or_else(|_| {
                         panic!("query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}, task={:?}", SynchronizationComponent::FactCell, Some(&key), Some(task))
                     });
 
-                    let same_evaluation = matches!(
-                        &*state,
-                        FactCellState::Computing {
-                            task: current_task,
-                            key: current_key,
-                            ..
-                        } if *current_task == task && current_key.as_ref() == &key
-                    );
+                    let waits = |state: &FactCellState| {
+                        matches!(
+                            state,
+                            FactCellState::Computing {
+                                task: current_task,
+                                key: current_key,
+                                ..
+                            } if *current_task == task && current_key.as_ref() == &key
+                        ) && !cancellation.is_cancelled()
+                    };
 
-                    if same_evaluation {
+                    if waits(&state) {
                         // A waiting task holds no slot, so the owner and its helpers can always
-                        // run.
-                        // The cell lock is released before the slot is taken back.
+                        // run. The wait keeps its interest until the evaluation ends or the
+                        // request is cancelled. The waker notifies under the cell lock, so a
+                        // cancellation after the check still ends the wait. The cell lock is
+                        // released before the slot is taken back.
                         runtime.wait_without_slot(|| {
-                            let waited = self
-                                .storage
-                                .changed
-                                .wait_timeout(state, CANCELLATION_POLL_INTERVAL)
-                                .unwrap_or_else(|_| panic!("query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}, task={:?}", SynchronizationComponent::FactCell, Some(&key), Some(task)));
+                            while waits(&state) {
+                                state = self
+                                    .storage
+                                    .changed
+                                    .wait(state)
+                                    .unwrap_or_else(|_| panic!("query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}, task={:?}", SynchronizationComponent::FactCell, Some(&key), Some(task)));
+                            }
 
-                            drop(waited);
+                            drop(state);
                         })?;
                     } else {
                         drop(state);

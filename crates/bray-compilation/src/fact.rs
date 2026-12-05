@@ -34,7 +34,7 @@ pub(crate) use batch::{BatchCompletionError, BatchWork};
 pub(crate) use cache::FactCell;
 #[cfg(test)]
 pub(crate) use cache::{FactCellTestEvent, FactCellTestObserver};
-pub(crate) use cancellation::SharedCancellation;
+pub(crate) use cancellation::{CancellationWaker, SharedCancellation};
 pub(crate) use cell_map::FactCellMap;
 pub(crate) use completion::complete_symbol;
 pub(crate) use diagnostic::{
