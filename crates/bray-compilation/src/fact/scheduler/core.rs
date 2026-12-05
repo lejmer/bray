@@ -7,6 +7,7 @@ use std::thread::JoinHandle;
 
 use rayon::{Scope, ThreadPool, ThreadPoolBuilder};
 
+use super::super::task::run_with_evaluations;
 use super::super::{
     FactQueryError, FactRuntimeError, FactRuntimeFailure, HostIoFailure, LocalStateFailure,
     QueryPriority, QueryPriorityDemand, SchedulerLocalOperation, WorkerPoolKind,
@@ -62,29 +63,39 @@ impl FactScheduler {
     pub(crate) fn run<T>(
         &self,
         priority: QueryPriority,
-        operation: impl FnOnce() -> T + Send,
-    ) -> Result<T, FactQueryError>
-    where
-        T: Send,
-    {
+        operation: impl FnOnce() -> T,
+    ) -> Result<T, FactQueryError> {
         self.run_demand(&QueryPriorityDemand::new(priority), operation)
     }
 
+    /// Runs a demand under an execution slot.
+    ///
+    /// A top-level demand runs on the caller's thread, which counts as one of the slots like a
+    /// pool worker. It never enters the pool, because a worker that waits for its own lanes runs
+    /// other queued pool jobs on top of the evaluation it is waiting in.
     pub(crate) fn run_demand<T>(
         &self,
         priority: &QueryPriorityDemand,
-        operation: impl FnOnce() -> T + Send,
-    ) -> Result<T, FactQueryError>
-    where
-        T: Send,
-    {
+        operation: impl FnOnce() -> T,
+    ) -> Result<T, FactQueryError> {
         if self.is_active()? {
             return Ok(operation());
         }
 
-        let pool = self.pool(priority.current())?;
+        // The demand starts its own request chain, whatever the thread evaluated before.
+        run_with_evaluations(&[], || self.execute(priority, operation))
+    }
 
-        pool.install(|| self.execute(priority, operation))
+    /// Releases the current slot while `wait` blocks on work that other slots must finish.
+    pub(crate) fn wait_without_slot<T>(&self, wait: impl FnOnce() -> T) -> Result<T, FactQueryError> {
+        let suspended = self.suspend_current_slot()?;
+        let result = wait();
+
+        if let Some(lease) = suspended {
+            lease.resume(&self.slots, self.profile.as_ref())?;
+        }
+
+        Ok(result)
     }
 
     pub(crate) fn map_indexed<T>(
@@ -652,9 +663,10 @@ mod tests {
         let exited = Arc::new(AtomicUsize::new(0));
         let scheduler = FactScheduler::new(worker_budget(2));
 
+        // Indexed work outside a demand runs on the pool of its priority.
         for priority in [QueryPriority::Normal, QueryPriority::Interactive] {
             scheduler
-                .run(priority, || {
+                .map_indexed(priority, 1, |_| {
                     EXIT.set(Some(SlowExit(Arc::clone(&exited))));
                 })
                 .unwrap_or_else(|error| panic!("scheduled work must complete: {error:?}"));

@@ -482,13 +482,17 @@ impl<T> FactCell<T> {
                     );
 
                     if same_evaluation {
-                        let waited = self
-                            .storage
-                            .changed
-                            .wait_timeout(state, CANCELLATION_POLL_INTERVAL)
-                            .unwrap_or_else(|_| panic!("query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}, task={:?}", SynchronizationComponent::FactCell, Some(&key), Some(task)));
+                        // A waiting task holds no slot, so the owner and its lanes can always run.
+                        // The cell lock is released before the slot is taken back.
+                        runtime.wait_without_slot(|| {
+                            let waited = self
+                                .storage
+                                .changed
+                                .wait_timeout(state, CANCELLATION_POLL_INTERVAL)
+                                .unwrap_or_else(|_| panic!("query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}, task={:?}", SynchronizationComponent::FactCell, Some(&key), Some(task)));
 
-                        drop(waited);
+                            drop(waited);
+                        })?;
                     } else {
                         drop(state);
                     }
@@ -1900,6 +1904,63 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn top_level_demands_never_run_inside_a_waiting_evaluation() {
+        // With two workers, the outer fact's second item runs in a lane of its own.
+        let runtime = runtime(2);
+        let cancellation = CancellationToken::new();
+
+        let outer = FactCell::new();
+        let inner = FactCell::new();
+
+        let items_started = Barrier::new(3);
+
+        let (inner_started, inner_running) = mpsc::sync_channel(1);
+
+        let inner_running = Mutex::new(inner_running);
+
+        std::thread::scope(|scope| {
+            let outer_request = scope.spawn(|| {
+                outer
+                    .get_or_compute(&runtime, CompilationFactKey::DeclarationTable, &cancellation, || {
+                        runtime.map_indexed(2, |index| {
+                            items_started.wait();
+
+                            // The lane stays busy until the inner demand runs, so the outer
+                            // evaluation waits for it after finishing the first item.
+                            if index == 1 {
+                                inner_running
+                                    .lock()
+                                    .expect("inner start receiver")
+                                    .recv()
+                                    .expect("inner demand start");
+                            }
+                        })?;
+
+                        Ok(42_u32)
+                    })
+                    .copied()
+            });
+
+            items_started.wait();
+
+            let value = inner
+                .get_or_compute(&runtime, CompilationFactKey::SyntaxTree, &cancellation, || {
+                    inner_started.send(()).expect("inner demand start notification");
+
+                    outer
+                        .get_or_compute(&runtime, CompilationFactKey::DeclarationTable, &cancellation, || {
+                            Ok(0_u32)
+                        })
+                        .map(|value| value + 1)
+                })
+                .copied();
+
+            assert_eq!(value, Ok(43));
+            assert_eq!(join(outer_request), Ok(42));
+        });
     }
 
     #[test]
