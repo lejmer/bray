@@ -290,8 +290,11 @@ impl ExecutionCondition {
 
                 value.clone().with_producer(origin)
             }),
+            // Known self-owned data moves under the producer. Unknown data is
+            // fresh, so the general case below names it by the producer.
             K::Observation { owner, contents, kind: super::ExecutionObservationKind::Scalar }
                 if owner == contents
+                    && !contents.is_unknown()
                     && owner.ownership_identity().is_none()
                     && matches!(producer.ownership_identity(), Some((super::ExecutionObservationKind::Owned, _))) =>
             {
