@@ -524,6 +524,72 @@ func main() -> i32
 }
 
 #[test]
+fn separates_a_jump_statement_from_the_previous_statement_before_its_comment() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main() -> i32
+{
+    work();
+    // Leave with the result.
+    return 1;
+}
+"#,
+        r#"
+module app;
+
+func main() -> i32
+{
+    work();
+
+    // Leave with the result.
+    return 1;
+}
+"#,
+    );
+}
+
+#[test]
+fn separates_a_jump_statement_in_a_match_arm_body_with_several_statements() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main(value: i32) -> i32
+{
+    match value
+    {
+        case 0
+        {
+            work();
+            return 1;
+        }
+        case _ { return 2; }
+    }
+}
+"#,
+        r#"
+module app;
+
+func main(value: i32) -> i32
+{
+    match value
+    {
+        case 0
+        {
+            work();
+
+            return 1;
+        }
+        case _ { return 2; }
+    }
+}
+"#,
+    );
+}
+
+#[test]
 fn spaces_flexible_array_ranges() {
     let source = "module app;@layout(c) struct Packet{length:usize;bytes:[u8;..];}";
 

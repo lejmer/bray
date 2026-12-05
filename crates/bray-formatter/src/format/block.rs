@@ -86,6 +86,7 @@ impl BlockParagraphs {
         let item = self.next_item;
         let category = block_item_category(node);
 
+        // A jump statement never shares a paragraph with the item before it.
         let separate = paragraph
             .previous_category
             .is_some_and(|previous| previous != category || category == BlockItemCategory::Jump);
