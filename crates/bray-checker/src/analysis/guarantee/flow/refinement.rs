@@ -143,16 +143,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 pattern,
                 value,
             } => {
-                let (operator, expected) = self.pattern_conditions.get(&pattern)?;
+                let meaning = self.pattern_conditions.get(&pattern)?;
 
-                Some((
-                    ExecutionCondition::pattern(
-                        self.value(state, subject),
-                        *operator,
-                        expected.clone(),
-                    ),
-                    value,
-                ))
+                Some((meaning.condition(&self.value(state, subject)), value))
             }
             AnalysisRefinement::PropagationOutcome {
                 expression,
