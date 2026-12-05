@@ -47,6 +47,13 @@ fn a_target_property_in_a_result_rejects_the_import_on_another_target() {
     );
 
     assert_loads_only_on_its_target(&provider, PROVING_CALLER);
+
+    let other = other_system_consumer(&provider, PROVING_CALLER);
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        &other.check_diagnostics(),
+        DiagnosticKind::BindingInterfaceTargetMismatch,
+    );
 }
 
 #[test]
