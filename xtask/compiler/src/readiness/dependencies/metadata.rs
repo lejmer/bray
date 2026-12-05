@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -63,6 +64,29 @@ impl CargoMetadata {
 
     pub(in crate::readiness) fn is_workspace_package(&self, name: &str) -> bool {
         self.packages.iter().any(|package| package.name == name)
+    }
+
+    /// Returns the named workspace packages and every workspace package they reach through production dependencies.
+    pub(in crate::readiness) fn production_closure(&self, roots: &[&str]) -> BTreeSet<String> {
+        let mut closure = BTreeSet::new();
+        let mut pending = roots.iter().map(|root| (*root).to_owned()).collect::<Vec<_>>();
+
+        while let Some(name) = pending.pop() {
+            if !closure.insert(name.clone()) {
+                continue;
+            }
+
+            for package in self.packages.iter().filter(|package| package.name == name) {
+                pending.extend(
+                    package
+                        .production()
+                        .filter(|dependency| self.is_workspace_package(dependency))
+                        .map(str::to_owned),
+                );
+            }
+        }
+
+        closure
     }
 
     pub(in crate::readiness) fn package(&self, manifest: &Path) -> Result<&PackageDependencies, String> {

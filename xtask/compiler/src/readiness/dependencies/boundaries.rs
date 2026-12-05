@@ -34,7 +34,8 @@ enum Rule {
     Forbid(&'static [&'static [&'static str]]),
     /// The package must have a normal dependency on this package.
     Require(&'static str),
-    /// Among the compiler crates under `crates/`, the package may depend only on these.
+    /// Among the compiler crates under `crates/`, the package may depend only on these and the compiler crates they
+    /// already depend on, so it never waits for a rebuild of any other compiler crate.
     CompilerCratesOnly(&'static [&'static str]),
     /// The package must not depend on any workspace package.
     NoWorkspacePackages,
@@ -149,15 +150,19 @@ fn require_boundary(workspace: &RustWorkspace, directory: &str, rule: Rule) -> R
             .map(|forbidden| format!("{directory} must not depend on {forbidden}")),
         Rule::Require(required) => (!package.contains_normal(required))
             .then(|| format!("{directory} must depend on {required}")),
-        Rule::CompilerCratesOnly(allowed) => package
-            .production()
-            .find(|name| metadata.is_compiler_crate(name) && !allowed.contains(name))
-            .map(|name| {
-                format!(
-                    "{directory} may depend only on {} among compiler crates, found {name}",
-                    allowed.join(" and ")
-                )
-            }),
+        Rule::CompilerCratesOnly(allowed) => {
+            let closure = metadata.production_closure(allowed);
+
+            package
+                .production()
+                .find(|name| metadata.is_compiler_crate(name) && !closure.contains(*name))
+                .map(|name| {
+                    format!(
+                        "{directory} may depend only on {} and their dependencies among compiler crates, found {name}",
+                        allowed.join(" and ")
+                    )
+                })
+        }
         Rule::NoWorkspacePackages => package
             .production()
             .find(|name| metadata.is_workspace_package(name))
@@ -409,6 +414,7 @@ mod tests {
             [dependencies]
             bray-formatter = { path = "../crates/bray-formatter" }
             bray-parser = { path = "../crates/bray-parser" }
+            bray-source = { path = "../crates/bray-source" }
             rust-style = { path = "../tools/rust-style" }
 
             [build-dependencies]
@@ -418,8 +424,12 @@ mod tests {
         let packages = |manifest| {
             [
                 ("./xtask", manifest),
-                ("bray-formatter", ""),
+                (
+                    "bray-formatter",
+                    "[dependencies]\nbray-source = { path = '../bray-source' }",
+                ),
                 ("bray-parser", ""),
+                ("bray-source", ""),
                 ("bray-checker", ""),
                 ("tools/rust-style", ""),
             ]
@@ -428,7 +438,7 @@ mod tests {
         assert_eq!(
             audit_fixture(&packages(manifest)),
             Err(
-                "xtask may depend only on bray-parser and bray-formatter among compiler crates, found bray-checker"
+                "xtask may depend only on bray-parser and bray-formatter and their dependencies among compiler crates, found bray-checker"
                     .to_owned()
             )
         );

@@ -310,11 +310,11 @@ that changes code or the grammar.
 The dependency audit checks one table of production dependency boundaries derived from phase responsibilities. Syntax
 crates stay below semantic, lowering, and backend crates. The binder does not depend on the checker, and the checker
 does not depend on lowering or code generation. Code generation consumes MIR, and only the composition root selects the
-LLVM backend. The emitter and linker receive typed artifacts and plans. Command packages reach the compiler through their
-owned driver. `rust-style` depends on no workspace package, `xtask` uses only the parser and formatter among the
-compiler crates, and `bray-runtime-abi` has no dependencies. The audit inspects Cargo's normal and build declarations
-across all targets using package identities, including renamed and inherited dependencies. Development-only fixtures
-are excluded from production boundaries.
+LLVM backend. The emitter and linker receive typed artifacts and plans. Command packages reach the compiler through
+their owned driver. `rust-style` depends on no workspace package, `xtask` uses only the parser, the formatter, and the
+compiler crates they depend on, and `bray-runtime-abi` has no dependencies. The audit inspects Cargo's normal and build
+declarations across all targets using package identities, including renamed and inherited dependencies. Development-only
+fixtures are excluded from production boundaries.
 
 The native execution fixtures live under `xtask/fixtures/native-execution/`. The startup fixture verifies deterministic
 objects and executables, the expected ELF structure and direct-call relocation, and a successful process exit. The ABI
