@@ -88,10 +88,7 @@ fn test_module_paths(files: &BTreeMap<String, String>) -> Result<BTreeSet<String
         let file_path = Path::new(path);
         let mut directory = file_path.parent().unwrap_or(Path::new("")).to_path_buf();
 
-        if !matches!(
-            file_path.file_name().and_then(|name| name.to_str()),
-            Some("lib.rs" | "main.rs" | "build.rs" | "mod.rs")
-        ) {
+        if !holds_child_modules_beside_itself(path) {
             directory.push(file_path.file_stem().expect("Rust module has a file stem"));
         }
 
@@ -101,6 +98,18 @@ fn test_module_paths(files: &BTreeMap<String, String>) -> Result<BTreeSet<String
     }
 
     Ok(modules)
+}
+
+/// Crate target roots and `mod.rs` files declare child modules in their own directory.
+fn holds_child_modules_beside_itself(path: &str) -> bool {
+    let segments = path.split('/').collect::<Vec<_>>();
+
+    matches!(
+        segments.as_slice(),
+        ["crates", _, "build.rs"]
+            | ["crates", _, "src", "lib.rs" | "main.rs"]
+            | ["crates", _, "src", "bin", _]
+    ) || segments.last() == Some(&"mod.rs")
 }
 
 /// `directory` holds child module files and `explicit` resolves `#[path]` attributes.
@@ -306,6 +315,14 @@ mod tests {
             ),
             (
                 "crates/bray-codegen/src/unit/fixtures/nested.rs",
+                "fn build() { bray_ir::MirConstructionCapability::obtain(); }",
+            ),
+            (
+                "crates/bray-compilation/src/export/build.rs",
+                "#[cfg(test)]\nmod tests;",
+            ),
+            (
+                "crates/bray-compilation/src/export/build/tests/lifecycle.rs",
                 "fn build() { bray_ir::MirConstructionCapability::obtain(); }",
             ),
             (
