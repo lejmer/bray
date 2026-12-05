@@ -81,7 +81,11 @@ pub(in crate::lowering) fn finish_receiver_cleanup(
 
     captured.insert(receiver.selector.storage());
 
-    let mut builder = MirUnitBuilder::for_expansion(&unit);
+    let mut builder = MirUnitBuilder::for_expansion(
+        bray_ir::MirConstructionCapability::obtain(),
+        &unit,
+    );
+
     let values = crossing_values(&unit, &tail);
     let mut replacements = BTreeMap::new();
 
@@ -182,7 +186,10 @@ pub(in crate::lowering) fn finish_receiver_cleanup(
     ));
 
     // One reconstruction retires callee-local slots replaced by the caller's record.
-    Ok(bray_ir::reconstruct_reachable(&builder.finish(unit.entry()))?.0)
+    Ok(bray_ir::reconstruct_reachable(
+        bray_ir::MirConstructionCapability::obtain(),
+        &builder.finish(unit.entry()),
+    )?.0)
 }
 
 fn referenced_storage(unit: &MirUnit, blocks: &BTreeSet<MirBlockId>) -> BTreeSet<MirStorageId> {

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use bray_bound_tree::BoundCallResult;
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBinaryOperator, MirCall, MirCallTarget, MirEdge, MirOperand,
+    MirBinaryOperator, MirCall, MirCallTarget, MirConstructionCapability, MirEdge, MirOperand,
     MirOperationId, MirOperationKind, MirStorageKind, MirTerminatorKind, MirUnaryOperator, MirUnit,
     MirUnitKey, MirUnitKind, inline_call, reconstruct_reachable,
 };
@@ -136,7 +136,7 @@ impl<C: InliningContext> Inliner<'_, C> {
                     let expanded = if nested_changed {
                         let simplified = simplify_concrete_mir(self.context, &callee, &expanded)?;
 
-                        reconstruct_reachable(&simplified)?.0
+                        reconstruct_reachable(MirConstructionCapability::obtain(), &simplified)?.0
                     } else {
                         expanded
                     };
@@ -164,6 +164,7 @@ impl<C: InliningContext> Inliner<'_, C> {
                     }
 
                     let Some(spliced) = inline_call(
+                        MirConstructionCapability::obtain(),
                         &body,
                         *operation_id,
                         &expanded,

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_ir::{
-    MirCapacityError, MirImmediateValue, MirOperand, MirOperationId,
+    MirCapacityError, MirConstructionCapability, MirImmediateValue, MirOperand, MirOperationId,
     MirOperationKind, MirPlace, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
     reconstruct_with_edits,
 };
@@ -68,6 +68,7 @@ pub fn resolve_empty_admissions(
     // Apply the proven transitions atomically: dead ownership ends must disappear
     // before demanding helpers, even in synchronous generic constructors.
     let (unit, mappings) = reconstruct_with_edits(
+        MirConstructionCapability::obtain(),
         unit,
         &terminators,
         empty,
@@ -84,7 +85,7 @@ pub fn resolve_empty_admissions(
         };
 
         let builder = builder.get_or_insert_with(|| {
-            MirUnitBuilder::for_expansion(&unit)
+            MirUnitBuilder::for_expansion(MirConstructionCapability::obtain(), &unit)
         });
 
         let destination = MirPlace::new(storage, [], report.ty());
@@ -117,7 +118,7 @@ pub fn resolve_empty_admissions(
 
 /// Retains only the synchronous body after its cleanup entries have been handed to callers.
 pub fn synchronous_body(unit: &MirUnit) -> Result<MirUnit, MirCapacityError> {
-    unit.synchronous_body()
+    unit.synchronous_body(MirConstructionCapability::obtain())
 }
 
 /// Realizes callback execution requirements without changing control flow or identity.
@@ -125,5 +126,5 @@ pub fn with_frame_execution_requirements(
     unit: MirUnit,
     requirements: &[[&'static [ExecutionLaneRequirement]; 3]],
 ) -> MirUnit {
-    unit.with_frame_execution_requirements(requirements)
+    unit.with_frame_execution_requirements(MirConstructionCapability::obtain(), requirements)
 }

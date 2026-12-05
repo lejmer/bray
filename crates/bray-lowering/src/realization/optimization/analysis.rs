@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use bray_ir::{
-    MirBlockId, MirEdge, MirImmediateValue, MirOperand,
+    MirBlockId, MirConstructionCapability, MirEdge, MirImmediateValue, MirOperand,
     MirOperationKind, MirPatternPredicate, MirStorageId, MirStorageKind, MirTerminatorKind,
     MirUnit, MirValueId, MirValueOrigin, reconstruct_with_edits,
 };
@@ -91,6 +91,7 @@ pub fn simplify_concrete_mir<C: ConcreteMirContext>(
     }
 
     let (rewritten, _) = reconstruct_with_edits(
+        MirConstructionCapability::obtain(),
         unit,
         &terminators,
         &omitted,

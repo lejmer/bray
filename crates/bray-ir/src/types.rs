@@ -647,6 +647,7 @@ mod tests {
         let ty = crate::test_support::test_type();
 
         let mut builder = MirUnitBuilder::for_bound(
+            crate::MirConstructionCapability::obtain(),
             bound.identity(),
             MirUnitKind::Synchronous,
             crate::test_support::test_target(),

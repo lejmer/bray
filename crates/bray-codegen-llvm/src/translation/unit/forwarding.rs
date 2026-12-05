@@ -954,7 +954,13 @@ mod tests {
         let source = MirSourceAnchor::from(bound.key().source());
         let target = bray_testing::test_mir_target();
         let runtime = target.runtime_abi();
-        let mut builder = MirUnitBuilder::for_bound(bound.identity(), MirUnitKind::Synchronous, target);
+
+        let mut builder = MirUnitBuilder::for_bound(
+            bray_ir::MirConstructionCapability::obtain(),
+            bound.identity(),
+            MirUnitKind::Synchronous,
+            target,
+        );
 
         let [entry, completed, panicked, cancelled] = std::array::from_fn(|_| {
             builder

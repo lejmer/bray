@@ -41,7 +41,11 @@ pub fn expand_lifecycle_continuations<C: SyntheticLoweringContext + ?Sized>(
         owner_retirement: None,
     };
 
-    let mut builder = MirUnitBuilder::for_expansion(unit);
+    let mut builder = MirUnitBuilder::for_expansion(
+        bray_ir::MirConstructionCapability::obtain(),
+        unit,
+    );
+
     let mut index = 0;
 
     while index < builder.block_count() {

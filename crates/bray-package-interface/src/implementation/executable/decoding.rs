@@ -119,7 +119,14 @@ pub fn decode_executable_template(
 
     let source = MirSourceAnchor::imported_executable(key);
     let target_abi = target.runtime_abi();
-    let mut builder = MirUnitBuilder::for_imported_executable(unit, key, kind.clone(), target);
+
+    let mut builder = MirUnitBuilder::for_imported_executable(
+        bray_ir::MirConstructionCapability::obtain(),
+        unit,
+        key,
+        kind.clone(),
+        target,
+    );
 
     let block_count = decoder.count()?;
     let mut block_records = decoder.items(block_count)?;
