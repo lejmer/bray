@@ -989,15 +989,15 @@ fn trusted_predicates_are_compatible(
         },
         &|place| Ok(bray_checker::ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(place.clone()))),
         &|value| Ok(std::sync::Arc::clone(value)),
-        &mut |callable, implementation, witnesses, operands, reference_type| {
+        &mut |callable, implementation, witnesses, operands, returned| {
             Ok(bray_checker::ExecutionCondition::new(bray_checker::ExecutionConditionKind::Call(
                 callable,
                 implementation,
                 witnesses.into(),
                 operands.into(),
-                reference_type.map(|ty| values.substitute_contextual_self(
+                returned.map(|returned| returned.map(values, |ty| values.substitute_contextual_self(
                     ty, bray_symbols::SelfTypeContext::Trait(application.definition()), subject,
-                )).transpose()?,
+                ))).transpose()?,
             )))
         },
     )?;

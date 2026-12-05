@@ -3,11 +3,12 @@ use bray_bound_tree::{
     BoundStructuredExpressionKind, BoundUnitKind, SelectedOperation, SemanticSelection,
     StorageAccessPurpose, StoragePlan,
 };
-use bray_symbols::{BorrowKind, TypeId};
+use bray_symbols::BorrowKind;
 use num_bigint::BigInt;
 
 use super::flow::ExecutionFlowDomain;
-use super::integer::IntegerRanges;
+use super::integer::integer;
+use crate::execution_guarantees::Range;
 use super::state::ExecutionState;
 use crate::{CheckerRequestContext, CheckerUnitView, ExecutionCondition};
 
@@ -291,59 +292,10 @@ fn static_storage_is_address_only<C: CheckerRequestContext + ?Sized>(
 }
 
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
-    fn predicate_value_fits(
-        &self,
-        state: &ExecutionState,
-        expression: BoundExpressionId,
-        target: TypeId,
-        ranges: &mut IntegerRanges,
-    ) -> bool {
-        let Some((minimum, maximum)) = self.integer_type_range(target) else {
-            return true;
-        };
-
-        self.integer_range(state, expression, ranges, &mut {
-            ExecutionCondition::WORK_LIMIT
-        })
-        .is_some_and(|(lower, upper)| lower >= minimum && upper <= maximum)
-    }
-
-    fn predicate_input_fits(
-        &self,
-        state: &ExecutionState,
-        input: bray_bound_tree::BoundExecutionSite,
-        target: TypeId,
-        ranges: &mut IntegerRanges,
-    ) -> bool {
-        let Some((minimum, maximum)) = self.integer_type_range(target) else {
-            return true;
-        };
-
-        let value = self.current_input(state, input);
-
-        let range = self
-            .observed_integer_range(state, &value, ranges, &mut {
-                ExecutionCondition::WORK_LIMIT
-            })
-            .or_else(|| {
-                // An opaque completed provider has its declared result type. Its
-                // normal completion is certified independently at the input site.
-                matches!((
-                    value).kind(),
-                    crate::ExecutionConditionKind::Call(..) | crate::ExecutionConditionKind::PostState(_, _)
-                )
-                .then(|| self.integer_type_range(target))
-                .flatten()
-            });
-
-        range.is_some_and(|(lower, upper)| lower >= minimum && upper <= maximum)
-    }
-
     pub(in crate::analysis::guarantee) fn operation_is_valid(
         &self,
         state: &ExecutionState,
         expression: BoundExpressionId,
-        ranges: &mut IntegerRanges,
         maximum: &mut Option<(BoundExpressionId, u64)>,
     ) -> bool {
         match self.semantics.selections().expression(expression) {
@@ -353,21 +305,21 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 behavior.effects().is_empty()
                     && behavior.capabilities().is_empty()
                     && behavior.trusted_capabilities().is_empty()
-                    && self.predicate_invocation_inputs_fit(state, expression, ranges)
+                    && self.predicate_invocation_inputs_fit(state, expression)
             }
             Some(SemanticSelection::Operation(SelectedOperation::Construction(_))) => {
-                self.predicate_invocation_inputs_fit(state, expression, ranges)
+                self.predicate_invocation_inputs_fit(state, expression)
             }
             Some(SemanticSelection::Operation(SelectedOperation::Operator {
                 target: bray_bound_tree::OperatorTarget::BuiltIn(operator),
                 ..
-            })) => self.predicate_builtin_is_valid(state, expression, *operator, ranges, maximum),
+            })) => self.predicate_builtin_is_valid(state, expression, *operator, maximum),
             Some(SemanticSelection::Operation(SelectedOperation::CompoundAssignment(selected))) => {
                 let bray_bound_tree::OperatorTarget::BuiltIn(operator) = selected.target() else {
                     return false;
                 };
 
-                self.predicate_builtin_is_valid(state, expression, operator, ranges, maximum)
+                self.predicate_builtin_is_valid(state, expression, operator, maximum)
             }
             Some(SemanticSelection::Operation(SelectedOperation::Conversion(conversion))) => {
                 let Some(BoundExpression::Conversion(operation)) =
@@ -376,12 +328,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     return true;
                 };
 
-                self.predicate_value_fits(
-                    state,
-                    operation.operand(),
-                    conversion.target_type(),
-                    ranges,
-                )
+                self.fits_type(state, &self.operand(state, operation.operand()), conversion.target_type())
             }
             Some(SemanticSelection::Operation(operation @ SelectedOperation::Index { .. })) => {
                 operation.has_restricted_domain() && self.index_in_bounds(state, expression)
@@ -394,7 +341,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         &self,
         state: &ExecutionState,
         expression: BoundExpressionId,
-        ranges: &mut IntegerRanges,
     ) -> bool {
         // Ordinary bodies materialize machine values of the checked input type.
         // Only exact predicate arithmetic can exceed that representation before a call.
@@ -416,10 +362,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     .input_site(expression, input.root())
                     .expect("evaluated invocation retains every input slot");
 
-                self.predicate_input_fits(state, site, ty, ranges)
+                self.fits_type(state, &self.current_input(state, site), ty)
             } else {
                 input.expression().is_some_and(|expression| {
-                    self.predicate_value_fits(state, expression, ty, ranges)
+                    self.fits_type(state, &self.operand(state, expression), ty)
                 })
             }
         })
@@ -430,7 +376,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &ExecutionState,
         expression: BoundExpressionId,
         operator: BoundOperator,
-        ranges: &mut IntegerRanges,
         maximum: &mut Option<(BoundExpressionId, u64)>,
     ) -> bool {
         let operands = match self
@@ -447,7 +392,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let machine = self.request.unit().key().kind().uses_machine_arithmetic();
 
-        if machine && !self.machine_operation_is_valid(state, operator, operands, ranges) {
+        if machine && !self.machine_operation_is_valid(state, operator, operands) {
             return false;
         }
 
@@ -457,31 +402,23 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 _,
             ) if machine => true,
             (BoundOperator::Divide | BoundOperator::Remainder, [_, denominator]) => {
-                self.valid_denominator(state, *denominator, ranges)
+                self.valid_denominator(state, *denominator)
             }
             (
                 BoundOperator::ShiftLeft | BoundOperator::ShiftRight | BoundOperator::Exponentiate,
                 [_, count],
-            ) => self
-                .integer_range(state, *count, ranges, &mut {
-                    ExecutionCondition::WORK_LIMIT
-                })
-                .is_some_and(|(lower, upper)| {
-                    if lower < BigInt::from(0)
-                        || upper
-                            > BigInt::from(
-                                crate::ConstantEvaluationLimits::default().integer_bits(),
-                            )
-                    {
-                        return false;
-                    }
+            ) => {
+                let limit = BigInt::from(crate::ConstantEvaluationLimits::default().integer_bits());
 
-                    let upper = u64::try_from(upper).expect("bounded nonnegative count fits u64");
+                state.ordinary_proof().range(&self.operand(state, *count))
+                    .filter(|range| range.fits(&Range::new(BigInt::ZERO, limit)))
+                    .and_then(|range| range.maximum)
+                    .is_some_and(|upper| {
+                        *maximum = Some((*count, u64::try_from(upper).expect("bounded nonnegative count fits u64")));
 
-                    *maximum = Some((*count, upper));
-
-                    true
-                }),
+                        true
+                    })
+            }
             _ => true,
         }
     }
@@ -491,93 +428,48 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &ExecutionState,
         operator: BoundOperator,
         operands: &[BoundExpressionId],
-        ranges: &mut IntegerRanges,
     ) -> bool {
         let [left, right] = operands else {
             return true;
         };
 
-        let left_type = self
-            .semantics
-            .types()
-            .expression(*left)
-            .expect("checked operand has a type")
-            .ty();
+        let left_type = self.expression_type(*left);
 
-        let Some((minimum, maximum)) = self.integer_type_range(left_type) else {
+        let Some(Range { minimum: Some(minimum), maximum: Some(maximum) }) =
+            crate::representation::integer_range(self.request, left_type)
+        else {
             return true;
         };
 
-        match operator {
-            BoundOperator::Exponentiate => self
-                .integer_range(state, *right, ranges, &mut {
-                    ExecutionCondition::WORK_LIMIT
-                })
-                .is_some_and(|(lower, _)| lower >= BigInt::from(0)),
+        let condition = |operator, operand, value| {
+            ExecutionCondition::operation(operator, vec![self.operand(state, operand), integer(value, left_type)])
+        };
+
+        let required = match operator {
+            BoundOperator::Exponentiate => condition(BoundOperator::GreaterEqual, *right, BigInt::ZERO),
             BoundOperator::ShiftLeft | BoundOperator::ShiftRight => {
-                let width = maximum.bits() + u64::from(minimum < BigInt::from(0));
+                let width = maximum.bits() + u64::from(minimum < BigInt::ZERO);
 
-                self.integer_range(state, *right, ranges, &mut {
-                    ExecutionCondition::WORK_LIMIT
-                })
-                .is_some_and(|(lower, upper)| {
-                    lower >= BigInt::from(0) && upper < BigInt::from(width)
-                })
+                ExecutionCondition::operation(BoundOperator::LogicalAnd, vec![
+                    condition(BoundOperator::GreaterEqual, *right, BigInt::ZERO),
+                    condition(BoundOperator::Less, *right, BigInt::from(width)),
+                ])
             }
-            BoundOperator::Divide | BoundOperator::Remainder if minimum < BigInt::from(0) => {
-                let different_left = ExecutionCondition::operation(
-                    BoundOperator::NotEqual,
-                    vec![
-                        self.value(state, *left),
-                        self.integer_condition(minimum.clone(), *left),
-                    ],
-                );
+            BoundOperator::Divide | BoundOperator::Remainder if minimum < BigInt::ZERO =>
+                ExecutionCondition::operation(BoundOperator::LogicalOr, vec![
+                    condition(BoundOperator::NotEqual, *left, minimum),
+                    condition(BoundOperator::NotEqual, *right, BigInt::from(-1)),
+                ]),
+            _ => return true,
+        };
 
-                let different_right = ExecutionCondition::operation(
-                    BoundOperator::NotEqual,
-                    vec![
-                        self.value(state, *right),
-                        self.integer_condition(BigInt::from(-1), *right),
-                    ],
-                );
-
-                let safe = ExecutionCondition::operation(
-                    BoundOperator::LogicalOr,
-                    vec![different_left, different_right],
-                );
-
-                if safe.prove_ordinary(&state.assumptions, Some(&state.proofs))
-                    == Some(true)
-                {
-                    return true;
-                }
-
-                let left_range = self.integer_range(state, *left, ranges, &mut {
-                    ExecutionCondition::WORK_LIMIT
-                });
-
-                let right_range = self.integer_range(state, *right, ranges, &mut {
-                    ExecutionCondition::WORK_LIMIT
-                });
-
-                let includes_minimum =
-                    left_range.is_none_or(|(lower, upper)| lower <= minimum && upper >= minimum);
-
-                let includes_negative_one = right_range.is_none_or(|(lower, upper)| {
-                    lower <= BigInt::from(-1) && upper >= BigInt::from(-1)
-                });
-
-                !(includes_minimum && includes_negative_one)
-            }
-            _ => true,
-        }
+        state.ordinary_proof().proves(&required)
     }
 
     fn valid_denominator(
         &self,
         state: &ExecutionState,
         expression: BoundExpressionId,
-        ranges: &mut IntegerRanges,
     ) -> bool {
         let ty = self
             .semantics
@@ -632,13 +524,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let zero = ExecutionCondition::new(crate::ExecutionConditionKind::Literal(values.shared_constant_value_data(zero)));
         let value = self.value(state, expression);
 
-        ExecutionCondition::operation(BoundOperator::NotEqual, vec![value, zero])
-            .prove_ordinary(&state.assumptions, Some(&state.proofs))
-            == Some(true)
-            || self
-                .integer_range(state, expression, ranges, &mut {
-                    ExecutionCondition::WORK_LIMIT
-                })
-                .is_some_and(|(lower, upper)| lower > BigInt::from(0) || upper < BigInt::from(0))
+        state.ordinary_proof().proves(&ExecutionCondition::operation(BoundOperator::NotEqual, vec![value, zero]))
     }
 }

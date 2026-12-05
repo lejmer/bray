@@ -1788,6 +1788,8 @@ func other(pos x: u32) {{ let y = f(x); }}");
             ("c64", "left == right", "left == other", "right == other", true),
             // Neither comparison holds for NaN.
             ("u32", "!(left < right)", "true", "left >= right", true),
+            ("char", "!(left < right)", "true", "left >= right", true),
+            ("char", "left > 'b' && right <= 'a'", "true", "left > right", true),
             ("r64", "!(left < right)", "true", "left >= right", false),
             ("r64", "!(left <= 1.0)", "true", "left > 1.0", false),
             ("r64", "true", "true", "left == left", false),
@@ -1828,6 +1830,68 @@ func other(pos x: u32) {{ let y = f(x); }}");
                 expected.into_iter().collect::<Vec<_>>(),
                 "{source}",
             );
+        }
+    }
+
+    #[test]
+    fn proofs_can_follow_any_number_of_operations() {
+        for (requirement, valid) in [("value > 200", true), ("value > 201", false)] {
+            let source = format!(r#"
+                module app;
+
+                func required(pos value: i32)
+                    requires({requirement})
+                    executes(total)
+                {{
+                }}
+
+                func caller(pos start: i32)
+                    requires(start > 0 && start < 10)
+                    executes(total)
+                {{
+                    let mut value = start;
+                    {}
+                    required(value);
+                }}
+            "#, "value = value + 1;
+".repeat(200));
+
+            assert_eq!(compilation(&source).check_diagnostics().is_empty(), valid, "{requirement}");
+        }
+    }
+
+    #[test]
+    fn requirements_use_the_types_of_values_that_only_contracts_mention() {
+        for (length, (ty, valid)) in ["span.length", "minimum()"].into_iter()
+            .flat_map(|length| [("u32", true), ("i32", false)].map(|case| (length, case))) {
+            let source = format!(r#"
+                module app;
+
+                struct Span
+                {{
+                    length: {ty};
+                }}
+
+                const func minimum() -> {ty}
+                {{
+                    return 1;
+                }}
+
+                func required(pos span: &Span)
+                    requires({length} > 0)
+                    executes(total)
+                {{
+                }}
+
+                func caller(pos span: &Span)
+                    requires({length} != 0)
+                    executes(total)
+                {{
+                    required(span);
+                }}
+            "#);
+
+            assert_eq!(compilation(&source).check_diagnostics().is_empty(), valid, "{length}: {ty}");
         }
     }
 
@@ -2113,6 +2177,88 @@ func other(pos x: u32) {{ let y = f(x); }}");
                 assert_eq!(&source[usize::try_from(span.start().bytes()).unwrap()
                     ..usize::try_from(span.end().bytes()).unwrap()], format!("guarded({argument})"));
             }
+        }
+    }
+
+    #[test]
+    fn a_changed_field_does_not_change_facts_about_its_previous_value() {
+        for (prepare, promise, valid) in [
+            ("", "result || limit >= 8", true),
+            ("", "!result", false),
+            ("if refill { fill(buffer); }", "!result", false),
+        ] {
+            let source = format!(r#"
+                module app;
+
+                struct Buffer
+                {{
+                    mut length: usize;
+                }}
+
+                extern func fill(pos buffer: &mut Buffer);
+
+                func shortened(pos buffer: &mut Buffer, limit: usize, refill: bool) -> bool
+                    requires(buffer.length == 8)
+                    ensures({promise})
+                {{
+                    {prepare}
+
+                    let previous = buffer.length;
+
+                    if limit < buffer.length
+                    {{
+                        buffer.length = limit;
+                    }}
+
+                    return limit < previous;
+                }}
+            "#);
+
+            assert_eq!(compilation(&source).check_diagnostics().is_empty(), valid, "{prepare} {promise}");
+        }
+    }
+
+    #[test]
+    fn calls_change_the_variables_that_start_as_a_constant_but_not_the_constant() {
+        for (initial, other, valid) in [
+            ("ACTIVE", "ACTIVE", false),
+            ("ACTIVE", "right", false),
+            ("N", "N", false),
+            ("N", "right", false),
+            ("T.MAX", "T.MAX", false),
+            ("T.MAX", "right", false),
+            ("ACTIVE", "left && ACTIVE == 259", true),
+        ] {
+            let source = format!(r#"
+                module app;
+
+                const ACTIVE: u32 = 259;
+
+                trait Limit
+                {{
+                    const MAX: u32;
+                }}
+
+                extern func wait();
+
+                extern func change(pos left: &mut u32, pos right: &mut u32);
+
+                func unchanged<T, const N: u32>() -> bool
+                    with(T: Limit)
+                    ensures(result)
+                {{
+                    wait();
+
+                    let mut left: u32 = {initial};
+                    let mut right: u32 = {initial};
+
+                    change(&mut left, &mut right);
+
+                    return left == {other};
+                }}
+            "#);
+
+            assert_eq!(compilation(&source).check_diagnostics().is_empty(), valid, "{initial} {other}");
         }
     }
 

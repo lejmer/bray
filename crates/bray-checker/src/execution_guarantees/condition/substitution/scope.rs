@@ -1,24 +1,15 @@
 use std::collections::{BTreeMap, HashMap};
 
 use super::super::ExecutionCondition;
-use super::super::memo::ExecutionMemo;
+use super::super::memo::ConditionMemo;
+use super::rewriting::EqualityRewrite;
 
-#[derive(Clone, Copy)]
-pub(super) enum MapRole {
-    Value,
-    Owner,
-}
-
+/// The results of one rewrite.
+#[derive(Default)]
 pub(super) struct RewriteMemo {
-    pub(super) values: ExecutionMemo<ExecutionCondition>,
-    pub(super) owners: ExecutionMemo<ExecutionCondition>,
+    pub(super) values: ConditionMemo<ExecutionCondition>,
+    pub(super) owners: ConditionMemo<ExecutionCondition>,
     pub(super) rebind_frames: bool,
-}
-
-impl RewriteMemo {
-    fn new() -> Self {
-        Self { values: ExecutionMemo::default(), owners: ExecutionMemo::default(), rebind_frames: false }
-    }
 }
 
 /// Immutable replacement entries retain whether any mapping changes its input.
@@ -64,8 +55,11 @@ fn changing_roots(maps: [&BTreeMap<ExecutionCondition, ExecutionCondition>; 2]) 
     minimal
 }
 
-/// Reuse pure bounded rewriting across one forest and one immutable pair of maps.
+/// Reuse pure rewriting across one forest and one immutable pair of maps.
 /// Structural identity can be shared with the body, while results stay within these maps.
+///
+/// Where paths meet, conditions can contain those of earlier paths. They would grow
+/// with every path, so large ones that a map changes become unknown.
 pub(crate) struct ExecutionSubstitution<'a> {
     values: RewriteMap<'a>,
     owners: RewriteMap<'a>,
@@ -80,7 +74,7 @@ impl<'a> ExecutionSubstitution<'a> {
             values: RewriteMap::new(values),
             owners: RewriteMap::new(owners),
             changing: changing_roots([values, owners]),
-            mapped: RewriteMemo::new(),
+            mapped: RewriteMemo::default(),
         }
     }
 
@@ -98,34 +92,40 @@ impl<'a> ExecutionSubstitution<'a> {
 
     pub(crate) fn value(&self, value: &ExecutionCondition) -> ExecutionCondition {
         if self.preserves(value) {
-            debug_assert_eq!(&super::rewriting::joined_value(value, self.values, self.owners, None), value,
+            debug_assert_eq!(&self.rewrite(&RewriteMemo::default()).value(value), value,
                 "a condition without a changing root rewrites to itself");
 
             return value.clone();
         }
 
-        super::rewriting::joined_value(value, self.values, self.owners, Some(&self.mapped))
+        if !value.fits(ExecutionCondition::WORK_LIMIT) { return ExecutionCondition::unknown(); }
+
+        self.rewrite(&self.mapped).value(value)
     }
 
     pub(crate) fn owner(&self, value: &ExecutionCondition) -> ExecutionCondition {
         let owner = value.owner_identity();
 
         if self.preserves(owner) && owner.owner_identity() == owner {
-            debug_assert_eq!(&super::rewriting::joined_owner(value, self.values, self.owners, None), owner,
+            debug_assert_eq!(&self.rewrite(&RewriteMemo::default()).joined_owner(value), owner,
                 "an owner without a changing root rewrites to itself");
 
             return owner.clone();
         }
 
-        super::rewriting::joined_owner(value, self.values, self.owners, Some(&self.mapped))
+        if !owner.fits(ExecutionCondition::WORK_LIMIT) { return ExecutionCondition::unknown(); }
+
+        self.rewrite(&self.mapped).joined_owner(value)
     }
 
-    /// Whether the complete rewrite returns this condition unchanged. A changing
-    /// entry can occur only inside a condition that has all of its root bits, and
-    /// walking an unchanged tree that fits the work limit cannot exhaust the budget.
+    fn rewrite<'b>(&'b self, memo: &'b RewriteMemo) -> EqualityRewrite<'b> {
+        EqualityRewrite { values: self.values, owners: Some(self.owners), memo }
+    }
+
+    /// Whether the rewrite returns this condition unchanged. A changing entry can
+    /// occur only inside a condition that has all of its root bits.
     fn preserves(&self, value: &ExecutionCondition) -> bool {
         !self.changing.iter().any(|roots| value.may_contain_all(*roots))
-            && value.fits_work_limit()
             && !(self.mapped.rebind_frames && value.contains_deferred())
     }
 }
@@ -133,12 +133,12 @@ impl<'a> ExecutionSubstitution<'a> {
 /// Capture a forest against one immutable predecessor map without expanding inserted snapshots.
 pub(crate) struct SnapshotSubstitution<'a> {
     snapshots: RewriteMap<'a>,
-    mapped: ExecutionMemo<ExecutionCondition>,
+    mapped: ConditionMemo<ExecutionCondition>,
 }
 
 impl<'a> SnapshotSubstitution<'a> {
     pub(crate) fn new(snapshots: &'a BTreeMap<ExecutionCondition, ExecutionCondition>) -> Self {
-        Self { snapshots: RewriteMap::new(snapshots), mapped: ExecutionMemo::default() }
+        Self { snapshots: RewriteMap::new(snapshots), mapped: ConditionMemo::default() }
     }
 
     pub(crate) fn apply(&self, condition: &ExecutionCondition) -> ExecutionCondition {
@@ -146,14 +146,14 @@ impl<'a> SnapshotSubstitution<'a> {
 
         let replace = |value: &ExecutionCondition| super::rewriting::snapshot_value(value, self.snapshots.entries);
 
-        condition.substitute_values(&replace, &mut { ExecutionCondition::WORK_LIMIT }, Some(&self.mapped))
+        condition.substitute_values(&replace, &self.mapped)
     }
 }
 
-/// One immutable ordinary guard environment owns all of its bounded DAG rewrites.
+/// Replaces the known guards of one state in any number of conditions.
 pub(crate) struct GuardSubstitution {
     facts: HashMap<ExecutionCondition, ExecutionCondition>,
-    mapped: ExecutionMemo<ExecutionCondition>,
+    mapped: ConditionMemo<ExecutionCondition>,
     changed: bool,
 }
 
@@ -167,7 +167,7 @@ impl GuardSubstitution {
 
         let changed = changes_any(facts.iter());
 
-        Self { facts, mapped: ExecutionMemo::default(), changed }
+        Self { facts, mapped: ConditionMemo::default(), changed }
     }
 
     pub(crate) fn apply(&self, condition: &ExecutionCondition) -> ExecutionCondition {
@@ -178,7 +178,7 @@ impl GuardSubstitution {
             _ => self.facts.get(value).cloned(),
         };
 
-        condition.substitute_values(&replace, &mut { ExecutionCondition::WORK_LIMIT }, Some(&self.mapped))
+        condition.substitute_values(&replace, &self.mapped)
     }
 }
 
@@ -220,32 +220,13 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_forests_preserve_capture_boundaries_and_each_original_budget() {
+    fn snapshots_preserve_capture_boundaries() {
         let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(index))));
         let owner = input(0);
         let inserted = ExecutionCondition::new(crate::ExecutionConditionKind::Borrowed(Arc::new(owner.clone())));
         let snapshots = BTreeMap::from([(owner.clone(), inserted.clone())]);
         let scope = super::SnapshotSubstitution::new(&snapshots);
         let captured = ExecutionCondition::new(crate::ExecutionConditionKind::Entry { condition: Arc::new(owner.clone()), captured: true });
-
-        let mut condition = ExecutionCondition::new(crate::ExecutionConditionKind::Operation(LogicalOr,
-            vec![ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(owner.clone()))), captured.clone()].into()));
-
-        for _ in 0..8 {
-            condition = ExecutionCondition::new(crate::ExecutionConditionKind::Operation(LogicalAnd, vec![condition.clone(), condition].into()));
-        }
-
-        let replace = |value: &ExecutionCondition| super::super::rewriting::snapshot_value(value, &snapshots);
-
-        for incoming in (0..=ExecutionCondition::WORK_LIMIT).chain([1, 2, ExecutionCondition::WORK_LIMIT]) {
-            let mut expected_budget = incoming;
-            let mut actual_budget = incoming;
-            let expected = condition.substitute_values(&replace, &mut expected_budget, None);
-            let actual = condition.substitute_values(&replace, &mut actual_budget, Some(&scope.mapped));
-
-            assert_eq!(actual, expected, "snapshot rewrite differs at budget {incoming}");
-            assert_eq!(actual_budget, expected_budget);
-        }
 
         for _ in 0..2 {
             assert_eq!(scope.apply(&owner), inserted, "inserted snapshots are not recursively expanded");
@@ -260,7 +241,7 @@ mod tests {
     }
 
     #[test]
-    fn guard_rewriting_preserves_each_budget_and_does_not_rewrite_qualified_atoms() {
+    fn guard_rewriting_does_not_rewrite_qualified_atoms() {
         let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(index))));
         let guard = input(0);
         let qualified = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(guard.clone())));
@@ -271,21 +252,6 @@ mod tests {
         }
 
         let scope = super::GuardSubstitution::new([(&guard, ExecutionCondition::boolean(false))]);
-
-        let replace = |value: &ExecutionCondition| match value.kind() {
-            crate::ExecutionConditionKind::Trusted(_) => Some(value.clone()),
-            _ => scope.facts.get(value).cloned(),
-        };
-
-        for incoming in (0..=ExecutionCondition::WORK_LIMIT).chain([1, 2, ExecutionCondition::WORK_LIMIT]) {
-            let mut actual_budget = incoming;
-            let mut expected_budget = incoming;
-            let expected = condition.substitute_values(&replace, &mut expected_budget, None);
-            let actual = condition.substitute_values(&replace, &mut actual_budget, Some(&scope.mapped));
-
-            assert_eq!(actual, expected, "guard rewrite differs at budget {incoming}");
-            assert_eq!(actual_budget, expected_budget);
-        }
 
         assert_eq!(scope.apply(&qualified), qualified);
 
@@ -336,10 +302,10 @@ mod tests {
             ));
         }
 
-        let bounded = repeated.with_joined_values(&values, &owners);
+        let expected = repeated.with_joined_values(&values, &owners);
 
         for _ in 0..2 {
-            assert_eq!(substitution.value(&repeated), bounded, "reusing a root preserves the original bounded rewrite result");
+            assert_eq!(substitution.value(&repeated), expected, "a remembered rewrite gives the same result");
         }
     }
 

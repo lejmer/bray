@@ -971,7 +971,7 @@ mod tests {
 
         guards[0].clone().assume(true, &mut assumptions);
         assert_ne!(guards[0], guards[1]);
-        assert_eq!(guards[1].prove(&assumptions, &mut { ExecutionCondition::WORK_LIMIT }), None);
+        assert_eq!(guards[1].prove(&assumptions), None);
     }
 
     #[test]

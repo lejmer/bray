@@ -209,7 +209,7 @@ impl ExecutionWitness {
         let mut evidence = super::ExecutionAssumptions::default();
 
         for condition in self.conditions.keys().filter(|condition| {
-            proof.prove_mixed(condition, &mut { ExecutionCondition::WORK_LIMIT }) == Some(true)
+            proof.decide(condition) == Some(true)
         }) {
             condition.clone().assume(true, &mut evidence);
         }
@@ -492,6 +492,7 @@ impl super::ExecutionCallEvidence {
             pending_execution: self.pending_execution,
             storage_unchanged: self.storage_unchanged,
             memory_access: self.memory_access,
+            types: Arc::clone(&self.types),
         })
     }
 }

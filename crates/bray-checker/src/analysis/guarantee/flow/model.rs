@@ -72,9 +72,9 @@ pub(crate) struct ExecutionFlowDomain<'a, 'view, C: CheckerRequestContext + ?Siz
         &'a bray_bound_tree::CheckedDependencyContracts,
     pub(in crate::analysis::guarantee) has_restricted_operations: bool,
     pub(in crate::analysis::guarantee) certify_predicate: bool,
-    pub(in crate::analysis::guarantee) sequence_length: Option<bray_symbols::CallableInstanceData>,
+    pub(in crate::analysis::guarantee) sequence_length: Option<(bray_symbols::CallableInstanceData, crate::execution_guarantees::ExecutionCallResult)>,
     pub(super) observed_types: &'a Arc<BTreeMap<crate::ExecutionPlace, Option<bray_symbols::TypeId>>>,
-    pub(super) value_types: &'a BTreeMap<crate::ValueName, bray_symbols::TypeId>,
+    pub(in crate::analysis::guarantee) value_types: &'a Arc<crate::execution_guarantees::ValueTypes>,
     pub(super) absent_at_entry: &'a Arc<BTreeSet<crate::ExecutionPlace>>,
     pub(in crate::analysis::guarantee) borrowed_inputs: &'a BTreeSet<bray_bound_tree::BoundReferenceTarget>,
     pub(in crate::analysis::guarantee) scope_places: &'a BTreeMap<
@@ -360,30 +360,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .and_then(|flow| flow.condition_value(expression))
             .or_else(|| {
                 observed.prove_ordinary(&state.assumptions, Some(&state.proofs))
-            })
-            .or_else(|| {
-                if equalities.is_empty() {
-                    return None;
-                }
-
-                // A completed row can equate an entry fact's call with its reached data.
-                // Read the condition and the facts through the same assumption-only
-                // equalities, which the normalized input cache identifies.
-                let normalizing = state.proofs.equalities(&state.assumptions, None);
-
-                let inputs = state.proofs.normalized_inputs(
-                    crate::execution_guarantees::ExecutionProofInputDomain::Condition,
-                    &state.trusted_assumptions,
-                    &state.assumptions,
-                    || crate::execution_guarantees::NormalizedProofInputs::prepare(
-                        BTreeSet::new(),
-                        state.assumptions.iter()
-                            .map(|(condition, holds)| (condition.with_equalities(&normalizing), *holds))
-                            .collect(),
-                    ),
-                );
-
-                condition.with_equalities(&normalizing).prove_ordinary(&inputs.ordinary, Some(&state.proofs))
             });
 
         // Preserve the evaluated condition across joins. Substitution can differ
@@ -426,8 +402,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             {
                 return false;
             }
-
-            self.assume_integer_order(state, expression, &condition, value);
 
             // Keep both the stable evaluated branch and its checked Boolean meaning.
             // The latter exposes conjunctions carried by completion observations.
@@ -538,32 +512,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     ));
                 }
 
-                if self.unsigned_value(&input) {
-                    let ty = self.request.semantic_values().unborrowed_type(self.observed_types[place]
-                        .expect("typed unsigned entry retains its scalar type"));
-
-                    let zero = self
-                        .request
-                        .semantic_values()
-                        .intern_constant_value(bray_symbols::ConstantValueData::new(
-                            ty,
-                            bray_symbols::ConstantValueKind::Integer(
-                                bray_symbols::IntegerConstant::from_u64(0),
-                            ),
-                        ))
-                        .expect("zero belongs to its checked unsigned scalar type");
-
-                    ExecutionCondition::operation(
-                        bray_bound_tree::BoundOperator::GreaterEqual,
-                        vec![
-                            input,
-                            ExecutionCondition::new(crate::ExecutionConditionKind::Literal(
-                                self.request.semantic_values().shared_constant_value_data(zero),
-                            )),
-                        ],
-                    )
-                    .assume(true, &mut state.assumptions);
-                }
             }
         }
 
@@ -590,10 +538,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             }
         }
 
-        if let Some(contracts) = contracts {
-            state.current.extend(contracts.constants.iter().map(|(place, value)| (place.clone(), value.clone())));
-        }
-
         // Bind the declaration to the current entry tree once. Its facts
         // describe that immutable snapshot after the body's slots change.
         let bind = |condition: &ExecutionCondition, state: &ExecutionState| {
@@ -601,7 +545,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 &|input| state.current.entry_value(input).unwrap_or_else(||
                     ExecutionCondition::new(crate::ExecutionConditionKind::Input(input.clone()))),
                 &ExecutionCondition::result(),
-                &mut { ExecutionCondition::WORK_LIMIT },
             )
         };
 
@@ -633,7 +576,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     .substitute(
                         &|_| ExecutionCondition::unknown(),
                         &value,
-                        &mut { ExecutionCondition::WORK_LIMIT },
                     ).pointer_observations(&self.pointer_predicates);
 
                     let subject = super::super::trusted::static_carrier(
@@ -643,7 +585,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     .substitute(
                         &|_| ExecutionCondition::unknown(),
                         &value,
-                        &mut { ExecutionCondition::WORK_LIMIT },
                     );
 
                     guarantee
@@ -670,8 +611,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             for condition in &contracts.requirements {
                 let condition = normalize(condition, &state);
 
-                if condition.prove_trusted(&state.trusted_assumptions, &state.assumptions)
-                    == Some(false)
+                if state.proof().decide(&condition) == Some(false)
                 {
                     return None;
                 }

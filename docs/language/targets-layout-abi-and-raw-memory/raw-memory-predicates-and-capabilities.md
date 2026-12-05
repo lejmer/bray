@@ -64,6 +64,9 @@ ordinary alias rules. `epoch_current` ties the pointer to its current allocation
 states that mutable access is covered by active synchronization authority. `movement_stable` prevents relocation while a
 dependent borrow is active. `finalization_pending` prevents access after finalization or destruction begins.
 
+When trusted evidence shows that `valid_read`, `valid_write`, `initialized_range_as`, `device_valid_read` or
+`device_valid_write` holds for a pointer and a count, it also shows it for the same pointer and any smaller count.
+
 An `owned_allocation` condition can establish `aligned_for<T>` for pointers into the allocation when the allocation
 alignment, offset, and target type alignment prove the typed pointer is aligned for `T`.
 

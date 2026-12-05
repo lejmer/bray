@@ -511,7 +511,7 @@ pub(crate) fn deferred_selection<'a>(facts: impl IntoIterator<Item = &'a (Execut
 pub(crate) fn deferred_possible(guard: &Selection, proof: &crate::execution_guarantees::ExecutionProof<'_>) -> bool {
     !guard
         .iter()
-        .any(|(condition, holds)| proof.prove_trusted(condition) == Some(!holds))
+        .any(|(condition, holds)| proof.decide(condition) == Some(!holds))
 }
 
 impl ExecutionDeferredValue {

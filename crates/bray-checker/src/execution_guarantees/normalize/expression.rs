@@ -42,17 +42,10 @@ pub(crate) fn expression_condition(
     current: &(impl crate::execution_guarantees::ExecutionValues + ?Sized),
     evaluated: &impl Fn(BoundExpressionId) -> Option<ExecutionCondition>,
     expression: BoundExpressionId,
-    budget: &mut usize,
     predicates: Option<
         &BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>,
     >,
 ) -> ExecutionCondition {
-    let Some(next) = budget.checked_sub(1) else {
-        return ExecutionCondition::unknown();
-    };
-
-    *budget = next;
-
     let Some(bound) = unit
         .view()
         .expression(expression)
@@ -83,7 +76,7 @@ pub(crate) fn expression_condition(
     }
 
     if let Some(condition) = selected_condition(
-        unit, semantics, values, known, storage, literals, patterns, current, evaluated, expression, budget,
+        unit, semantics, values, known, storage, literals, patterns, current, evaluated, expression,
         predicates,
     ) {
         return condition;
@@ -92,7 +85,7 @@ pub(crate) fn expression_condition(
     if let Some(constructed) =
         constructed_condition(expression, bound, semantics, values, &mut |source| {
             expression_condition(
-                unit, semantics, values, known, storage, literals, patterns, current, evaluated, source, budget,
+                unit, semantics, values, known, storage, literals, patterns, current, evaluated, source,
                 predicates,
             )
         })
@@ -108,7 +101,7 @@ pub(crate) fn expression_condition(
         bound,
         &mut |source| {
             expression_condition(
-                unit, semantics, values, known, storage, literals, patterns, current, evaluated, source, budget,
+                unit, semantics, values, known, storage, literals, patterns, current, evaluated, source,
                 predicates,
             )
         },
@@ -119,7 +112,7 @@ pub(crate) fn expression_condition(
     if let Some(condition) =
         conversion_condition(expression, bound, semantics, values, &mut |source| {
             expression_condition(
-                unit, semantics, values, known, storage, literals, patterns, current, evaluated, source, budget,
+                unit, semantics, values, known, storage, literals, patterns, current, evaluated, source,
                 predicates,
             )
         })
@@ -160,7 +153,6 @@ pub(crate) fn expression_condition(
                     current,
                     evaluated,
                     member.receiver(),
-                    budget,
                     predicates,
                 )
                 .project(bray_bound_tree::StorageProjection::TupleElement(
@@ -200,7 +192,6 @@ pub(crate) fn expression_condition(
                 current,
                 evaluated,
                 member.receiver(),
-                budget,
                 predicates,
             );
 
@@ -245,7 +236,7 @@ pub(crate) fn expression_condition(
                 .map(|operand| {
                     expression_condition(
                         unit, semantics, values, known, storage, literals, patterns, current, evaluated, *operand,
-                        budget, predicates,
+                        predicates,
                     )
                 })
                 .collect();
@@ -266,7 +257,7 @@ pub(crate) fn expression_condition(
             &mut |source| {
                 expression_condition(
                     unit, semantics, values, known, storage, literals, patterns, current, evaluated, source,
-                    budget, predicates,
+                    predicates,
                 )
             },
         ),
@@ -284,7 +275,7 @@ pub(crate) fn expression_place(
 
     let mut projections = Vec::new();
 
-    for _ in 0..ExecutionCondition::WORK_LIMIT {
+    loop {
         if let Some(SemanticSelection::Operation(SelectedOperation::Member(target))) =
             semantics.selections().expression(expression)
             && let Some(term) = target.constant_reference()
@@ -395,8 +386,6 @@ pub(crate) fn expression_place(
             _ => return None,
         }
     }
-
-    None
 }
 
 fn name_condition(

@@ -30,11 +30,7 @@ pub(in crate::analysis::guarantee) fn check_postconditions<C: CheckerRequestCont
     postconditions: &[(ExecutionCondition, bray_source::SourceSpan)],
     failed: &mut [Option<crate::UnprovenExecutionCondition>],
 ) {
-    // Replay each exit once, sharing any implication closure across its clauses.
-    let equalities = std::cell::OnceCell::new();
-    let normalized = std::cell::OnceCell::new();
     let proof = state.proof();
-    let mut integer_ranges = super::integer::IntegerRanges::new();
 
     for ((required, _), failed) in postconditions.iter().zip(failed) {
         if failed.is_some() {
@@ -47,115 +43,10 @@ pub(in crate::analysis::guarantee) fn check_postconditions<C: CheckerRequestCont
             &domain.returned_value(state),
         );
 
-        if reflexive_comparison(domain, state, &condition) {
-            continue;
-        }
-
-        if proof.prove_mixed(&condition, &mut {
-            ExecutionCondition::WORK_LIMIT
-        }) == Some(true)
-        {
-            continue;
-        }
-
-        if domain.integer_condition_truth(state, &condition, &mut integer_ranges) == Some(true) {
-            continue;
-        }
-
-        let equalities = equalities.get_or_init(|| state.proofs.equalities(&state.assumptions, None));
-        let normalized_condition = condition.with_equalities(equalities);
-
-        if normalized_condition != condition && reflexive_comparison(domain, state, &normalized_condition) {
-            continue;
-        }
-
-        let inputs = normalized.get_or_init(|| {
-            state.proofs.normalized_inputs(
-                crate::execution_guarantees::ExecutionProofInputDomain::Postcondition,
-                &state.trusted_assumptions,
-                &state.assumptions,
-                || {
-                    let ordinary = state.assumptions.iter()
-                        .map(|(condition, holds)| (condition.with_equalities(equalities), *holds))
-                        .collect();
-
-                    let trusted = state.trusted_assumptions.iter().map(|(condition, holds)| (
-                        condition.with_reference_origins(domain.request.semantic_values(), domain.dependencies, &state.assumptions)
-                            .with_equalities(equalities), *holds,
-                    )).collect();
-
-                    crate::execution_guarantees::NormalizedProofInputs::prepare(trusted, ordinary)
-                },
-            )
-        });
-
-        let proof = state.proofs.proof(&inputs.trusted, &inputs.ordinary);
-
-        if proof.prove_mixed(&normalized_condition, &mut {
-            ExecutionCondition::WORK_LIMIT
-        }) == Some(true)
-        {
-            continue;
-        }
-
-        if !super::integer::unsigned_arithmetic_is_bounded(
-            &normalized_condition, &inputs.ordinary, &|value| domain.unsigned_value(value),
-        ) {
+        if !proof.satisfies(&condition) {
             let result = domain.returned_value(state);
 
             *failed = Some(crate::UnprovenExecutionCondition::new(required.clone(), &condition, [&result]));
         }
     }
-}
-
-fn reflexive_comparison<C: CheckerRequestContext + ?Sized>(
-    domain: &ExecutionFlowDomain<'_, '_, C>,
-    state: &ExecutionState,
-    condition: &ExecutionCondition,
-) -> bool {
-    use bray_bound_tree::BoundOperator;
-
-    let crate::ExecutionConditionKind::Operation(
-        BoundOperator::Equal | BoundOperator::LessEqual | BoundOperator::GreaterEqual,
-        operands,
-    ) = condition.kind()
-    else {
-        return false;
-    };
-
-    let [left, right] = operands.as_ref() else {
-        return false;
-    };
-
-    if left != right {
-        return false;
-    }
-
-    // Untyped normalization cannot assume IEEE equality or weak ordering for NaN.
-    // Boolean operations and established integer values have reflexive comparisons.
-    matches!((
-        left).kind(),
-        crate::ExecutionConditionKind::Boolean(_)
-            | crate::ExecutionConditionKind::Predicate(_, _, _)
-            | crate::ExecutionConditionKind::Operation(
-                BoundOperator::LogicalNot
-                    | BoundOperator::LogicalAnd
-                    | BoundOperator::LogicalOr
-                    | BoundOperator::Equal
-                    | BoundOperator::NotEqual
-                    | BoundOperator::Less
-                    | BoundOperator::LessEqual
-                    | BoundOperator::Greater
-                    | BoundOperator::GreaterEqual,
-                _
-            )
-    ) || domain
-        .observation_type(left)
-        .and_then(|ty| crate::representation::type_representation(domain.request, ty))
-        == Some(bray_compiler_known::RepresentationRole::ScalarBool)
-        || domain
-            .observed_integer_range(state, left, &mut Default::default(), &mut {
-                ExecutionCondition::WORK_LIMIT
-            })
-            .is_some()
 }

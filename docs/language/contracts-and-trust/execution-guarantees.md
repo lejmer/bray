@@ -128,7 +128,8 @@ contracts. Compiler-known declarations must also satisfy their closed role contr
 
 Callable conversions may forget guarantees. Every guarantee in the target contract must follow from the source
 contract. Trait implementations establish each required guarantee on its required input domain and may provide
-additional guarantees. Conformance uses bounded implication, with acceptance requiring a proven implication.
+additional guarantees. The rules in [contract reasoning](contract-reasoning.md#required-evidence-and-proof-limits)
+decide whether a guarantee follows.
 Generic substitution and dynamic dispatch preserve these requirements. Concrete type-wide lifecycle selection
 follows the [lifecycle selection rules](../lifecycle/lifecycle-selection.md).
 

@@ -1,11 +1,9 @@
 mod assumptions;
 mod clause;
 mod call_proof;
-mod boolean;
 mod condition;
 mod declaration;
 mod implication;
-mod ordered_facts;
 mod evidence;
 mod outputs;
 pub(crate) use outputs::{ExecutionOutput, ExecutionOutputs, OutputGuard};
@@ -14,10 +12,9 @@ mod model;
 mod normalize;
 mod place;
 mod portable;
-mod proof_inputs;
 mod references;
 mod snapshot;
-mod trusted_implication;
+mod solver;
 mod witness;
 
 pub(crate) use assumptions::ExecutionAssumptions;
@@ -27,9 +24,8 @@ pub(crate) use snapshot::{common_components, inactive_component};
 pub(crate) use snapshot::owned_snapshot;
 
 pub use bray_symbols::ExecutionProperty;
-pub use condition::{ExecutionCondition, ExecutionConditionKind, ExecutionDescriptorKind, ExecutionJoinSite, ExecutionOperands, ExecutionObservationKind};
+pub use condition::{ExecutionCallResult, ExecutionCondition, ExecutionConditionKind, ExecutionDescriptorKind, ExecutionJoinSite, ExecutionOperands, ExecutionObservationKind};
 pub(crate) use condition::{ ExecutionProof, ExecutionProofCache, ExecutionSubstitution, GuardSubstitution, SnapshotSubstitution, ObservationSet, RetainedSnapshots, memoize_condition, memoize_observations};
-pub(crate) use proof_inputs::{ExecutionProofInputDomain, NormalizedProofInputs};
 pub use declaration::declared_execution_properties;
 pub use implication::{
     execution_condition_is_implied, map_execution_condition_references,
@@ -60,8 +56,7 @@ pub use portable::{
 };
 
 pub use clause::ExecutionClauseId;
-
-pub(crate) use trusted_implication::trusted_condition_closure;
+pub(crate) use solver::{Range, ValueTypes};
 
 pub(crate) use witness::{
     AddressDependencies, ExecutionGuarantee, ExecutionWitness, ExecutionWitnesses, rename_witnesses,

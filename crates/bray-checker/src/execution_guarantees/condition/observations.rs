@@ -180,7 +180,7 @@ impl ExecutionCondition {
         let identity = self.owner_identity();
         let mut role = ObservationKind::Owned;
 
-        for _ in 0..Self::WORK_LIMIT {
+        loop {
             match value.kind() {
                 crate::ExecutionConditionKind::Observation { kind: ObservationKind::Scalar, .. } => return None,
                 crate::ExecutionConditionKind::CapturedValue { value: captured, .. } | crate::ExecutionConditionKind::DeferredValue { value: captured, .. } => value = captured,
@@ -200,6 +200,8 @@ impl ExecutionCondition {
                 crate::ExecutionConditionKind::Projection(_, parent) => {
                     value = value.nullable_payload_snapshot().unwrap_or(parent);
                 }
+                // A constant has no storage. Each variable that starts as the constant is its own owner.
+                crate::ExecutionConditionKind::Input(name) if name.is_constant() => return None,
                 crate::ExecutionConditionKind::Input(_) | crate::ExecutionConditionKind::Expression(_) | crate::ExecutionConditionKind::ScopedCapability(_)
                 | crate::ExecutionConditionKind::PostState(_, _) | crate::ExecutionConditionKind::Joined(..) | crate::ExecutionConditionKind::Result
                 => return Some((role, identity)),
@@ -207,8 +209,6 @@ impl ExecutionCondition {
                 _ => return None,
             }
         }
-
-        None
     }
 
     /// Whether current observations belong to the same owned value or loan.

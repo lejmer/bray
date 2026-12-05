@@ -455,7 +455,6 @@ fn reference_subject(
     super::carriers::result_projection(values, subject.projections()).substitute(
         &|_| ExecutionCondition::unknown(),
         &root,
-        &mut { ExecutionCondition::WORK_LIMIT },
     )
 }
 
@@ -471,7 +470,6 @@ fn entry_subject(
                 .unwrap_or_else(ExecutionCondition::unknown)
         },
         &ExecutionCondition::unknown(),
-        &mut { ExecutionCondition::WORK_LIMIT },
     )
 }
 

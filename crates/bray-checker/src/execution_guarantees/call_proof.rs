@@ -15,6 +15,7 @@ pub struct ExecutionCallProof<'entry> {
     trusted_assumptions: Cow<'entry, ExecutionAssumptions>,
     implementation_witnesses: &'entry [bray_symbols::ImplementationInstanceId],
     cache: Option<&'entry super::ExecutionProofCache>,
+    types: Arc<super::ValueTypes>,
 }
 
 impl<'entry> ExecutionCallProof<'entry> {
@@ -28,6 +29,7 @@ impl<'entry> ExecutionCallProof<'entry> {
             trusted_assumptions: Cow::Borrowed(&entry.trusted_assumptions),
             implementation_witnesses: entry.implementation_witnesses(),
             cache,
+            types: Arc::clone(&entry.types),
         }
     }
 
@@ -47,6 +49,7 @@ impl<'entry> ExecutionCallProof<'entry> {
             trusted_assumptions: Cow::Owned(map_assumptions(&self.trusted_assumptions, &mut map)?),
             implementation_witnesses: self.implementation_witnesses,
             cache: self.cache,
+            types: self.types,
         })
     }
 
@@ -84,37 +87,12 @@ impl<'entry> ExecutionCallProof<'entry> {
             return Ok(());
         }
 
-        let ordinary = self.assumptions.as_ref();
+        let facts = ExecutionCallEvidence::proof_facts(authority).collect();
 
-        let equalities = self.cache.map_or_else(
-            || Arc::new(ExecutionCondition::equalities(ordinary, None)),
-            |cache| cache.equalities(ordinary, None),
-        );
-
-        let normalize = || {
-            let trusted = ExecutionCallEvidence::proof_facts(authority)
-                .map(|(condition, value)| (condition.with_equalities(&equalities), value))
-                .collect();
-
-            super::NormalizedProofInputs::prepare(trusted, ordinary.clone())
+        let proof = match self.cache {
+            Some(cache) if std::ptr::eq(authority, self.assumptions.as_ref()) => cache.proof(authority, authority),
+            _ => super::ExecutionProof::with_types(&facts, self.assumptions.as_ref(), Arc::clone(&self.types)),
         };
-
-        let normalized = self.cache.map_or_else(
-            || normalize().into(),
-            |cache| {
-                cache.normalized_inputs(
-                    super::ExecutionProofInputDomain::Call,
-                    authority,
-                    ordinary,
-                    normalize,
-                )
-            },
-        );
-
-        let proof = self.cache.map_or_else(
-            || super::ExecutionProof::new(&normalized.trusted, &normalized.ordinary),
-            |cache| cache.proof(&normalized.trusted, &normalized.ordinary),
-        );
 
         for required in conditions {
             let condition = required.substitute(
@@ -154,14 +132,9 @@ impl<'entry> ExecutionCallProof<'entry> {
                         .unwrap_or_else(ExecutionCondition::unknown)
                 },
                 &ExecutionCondition::unknown(),
-                &mut { ExecutionCondition::WORK_LIMIT },
             );
 
-            let condition = condition.with_equalities(&equalities);
-
-            if proof.prove_mixed(&condition, &mut {
-                ExecutionCondition::WORK_LIMIT
-            }) != Some(true) {
+            if !proof.satisfies(&condition) {
                 return Err(UnprovenExecutionCondition::new(required.clone(), &condition, self.arguments.values()));
             }
         }

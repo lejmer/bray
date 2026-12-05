@@ -90,7 +90,7 @@ fn common_data_components(
             && candidate.observation_kind().is_none_or(|kind| kind == ObservationKind::Scalar)
             && let crate::ExecutionConditionKind::Boolean(value) = other.kind()
         {
-            if proof.prove_mixed(candidate, &mut { ExecutionCondition::WORK_LIMIT }) == Some(*value) {
+            if proof.decide(candidate) == Some(*value) {
                 return other.clone();
             }
 
@@ -303,7 +303,7 @@ pub(crate) fn inactive_component(
                 })
         }
         bray_bound_tree::StorageProjection::ActiveUnionPayloadField { variant, .. } => {
-            conditions.prove_mixed(&value.clone().matches_variant(variant), &mut { ExecutionCondition::WORK_LIMIT })
+            conditions.decide(&value.clone().matches_variant(variant))
                 == Some(false)
         }
         _ => false,

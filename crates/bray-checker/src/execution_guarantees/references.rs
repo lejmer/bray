@@ -14,8 +14,8 @@ impl ExecutionCondition {
         let result = super::map_execution_condition_references(self,
             &Ok::<_, std::convert::Infallible>,
             &|name| Ok(Self::new(K::Input(name.clone()))), &|value| Ok(Arc::clone(value)),
-            &mut |callable, dispatch, witnesses, operands, reference_type| {
-                let call = Self::new(K::Call(callable, dispatch, witnesses.into(), operands.into(), reference_type));
+            &mut |callable, dispatch, witnesses, operands, returned| {
+                let call = Self::new(K::Call(callable, dispatch, witnesses.into(), operands.into(), returned));
 
                 let selected = call.reference_origins(values, dependencies, Some(ordinary))
                     .and_then(|(mut origins, complete)| (complete && origins.len() == 1)
@@ -32,11 +32,8 @@ impl ExecutionCondition {
         dependencies: &CheckedDependencyContracts, containing_value: bool) -> Vec<ValueName> {
         let mut pending = vec![(self.clone(), Vec::new())];
         let mut carriers = BTreeSet::new();
-        let mut remaining = Self::WORK_LIMIT;
 
         while let Some((subject, mut projections)) = pending.pop() {
-            remaining = remaining.checked_sub(1).expect("bounded carrier subject traversal retains its finite condition tree");
-
             match subject.kind() {
                 K::CapturedValue { value, .. } | K::DeferredValue { value, .. } | K::Borrowed(value) | K::Observation { contents: value, .. } =>
                     pending.push((value.as_ref().clone(), projections)),
@@ -101,7 +98,7 @@ impl ExecutionCondition {
                 for projection in crate::storage::storage_projections(values, path)? {
                     if let bray_bound_tree::StorageProjection::ActiveUnionPayloadField { variant, .. } = projection
                         && ordinary.is_some_and(|ordinary| origin.clone().matches_variant(variant)
-                            .prove(ordinary, &mut { Self::WORK_LIMIT }) == Some(false)) {
+                            .prove(ordinary) == Some(false)) {
                         continue 'origins;
                     }
 

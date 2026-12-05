@@ -75,8 +75,8 @@ supplies a valid complete carrier and matching dependencies. An absent nullable 
 
 A [flow-state merge](../expressions/expression-results.md#flow-state-merge) retains a condition only when it can be
 established for every reaching alternative. A fact established on only one branch is unavailable after the merge.
-A common consequence can survive even when the incoming facts have different expressions, if the supported reasoning
-establishes that consequence on each alternative.
+A common consequence can survive even when the incoming facts have different expressions, if the
+[rules below](#required-evidence-and-proof-limits) establish that consequence on each alternative.
 
 Retained witness carriers and dependency sets describe possible incoming values. Their presence alone does not prove a
 condition. A witness-backed guarantee requires a complete valid carrier and matching dependencies on every relevant
@@ -85,15 +85,67 @@ preserving all possible dependencies and obligations.
 
 ## Required evidence and proof limits
 
-A matching available condition with valid dependencies satisfies its contract requirement. Otherwise, a requirement
-that needs implication is satisfied only when the supported reasoning proves that implication.
-A false result and an inability to prove a result both fail to discharge the requirement. Failure to prove a condition
-does not establish its negation.
+A matching available condition with valid dependencies satisfies its contract requirement. A false result and an
+inability to prove a result both fail to discharge the requirement. Failure to prove a condition does not establish its
+negation.
 
-Implication reasoning is bounded. It uses known conditions, supported boolean and comparison reasoning, and the
-summaries of selected predicates and callables. Unknown terms or exhaustion of the reasoning budget can leave a
-condition unproved. The language does not require an arbitrary mathematical theorem prover. Execution-property
-certification follows the further limits in [execution guarantees](execution-guarantees.md#checking-and-interfaces).
+A condition satisfies a requirement when the rules below establish it. Every implementation applies all of these rules
+and no others, so the same program is accepted everywhere.
+
+1. **Known conditions.** An available condition satisfies an equal requirement.
+2. **And, or, not.** When `a && b` holds, both sides hold. When `a || b` holds and one side does not, the other side
+   holds.
+3. **Equal values.** Equal integers, `bool`, `char` and string values can replace each other in any condition, and so
+   can a value and its copy. A pure call or predicate gives equal results for arguments that can replace each other.
+   Different literals of these types are different values. A union value has exactly one of its variants.
+
+   Real and complex numbers can't replace each other when they are equal, because `0.0 == -0.0` holds but `1.0 / 0.0`
+   and `1.0 / -0.0` differ. Neither can values that are equal according to a type's own `==`, because it can ignore
+   parts of them.
+4. **Comparisons.** Comparisons of integers combine in chains, also with constants. `a < b` and `b + 2 <= c` give
+   `a + 3 <= c`. When `a <= b` and `a != b` hold, `a < b` holds. Nothing else follows from `!=`.
+   Comparisons of `char` values combine like those of integers, by their code points.
+
+   For real numbers, `a == b` means `a <= b && b <= a`. Their comparisons combine in chains with values and literals,
+   but nothing is added to them. `a < b` being false doesn't mean that `b <= a` is true, because both are false for NaN.
+   For the same reason, `a <= a` isn't known.
+5. **Arithmetic.** These rules are for integers.
+   - **Sums.** Sums and differences are the same when they have the same terms in any order. `(a + b) + c` is the same
+     as `c + (b + a)`, and `a + b - b` is the same as `a`.
+   - **Products.** When `a`, `b` and `c` are not negative, `a * b <= c` means the same as `b == 0 || a <= c / b`. This
+     is for comparisons that are written in a condition or the requirement, not for comparisons that follow from these
+     rules.
+   - **Levels.** Everything else goes level by level. A value without an operation has level 0. An operation is one
+     level above its highest operand, so `a * b` has level 1 and `(a * b) * c` has level 2. A variable that was given
+     the result of an operation counts as that operation. Adding or subtracting a constant isn't an operation. Each
+     level has four steps:
+     1. **Chains.** The known comparisons and the ranges combine in chains, as in rule 4.
+     2. **Both sides.** The same sum or value can be added to both sides of a comparison from step 1, or subtracted from
+        both. This includes comparisons that came from a chain. The two results must appear as a side of a comparison,
+        as an operand or as a term of a sum. Constants don't count for this.
+     3. **Chains again.** The new comparisons combine in chains with those from step 1. Nothing is added to them.
+     4. **Ranges.** Each operation of the next level gets the smallest range that contains its results, for all operands
+        in the ranges known after step 3. The next level starts with these ranges and the known comparisons.
+        When a remainder's divisor can have several values, its range depends only on the sizes of the operands, without
+        their signs. For dividends of 0 or more, it goes from 0 to the smaller of the largest dividend and the largest
+        divisor minus 1. For negative dividends, it is the same range below 0.
+
+     When a rule establishes another condition, the levels are calculated again with that condition.
+
+   Conditions in contracts use exact integers. In a function body, the result of an operation is exact when these rules
+   prove that it fits its type. Otherwise nothing is known about it except its type.
+6. **Predicates.** A call to a predicate with a visible body means the same as that body. A predicate or contract can't
+   depend on itself, neither directly nor through other predicates and functions.
+7. **Contradiction.** A requirement holds when it can't be false under rules 1 to 6 and the available conditions. For
+   real numbers, `a < b` being false says no more than that, as in rule 4.
+8. **Trusted conditions.** Only trusted evidence establishes a trusted condition. The opposite assumed in rule 7 is not
+   evidence. Two owners with equal contents are still different owners, so evidence about one says nothing about the
+   other.
+
+A requirement that these rules do not establish needs an intermediate condition, for example from an assertion.
+
+Execution-property certification follows the further limits in
+[execution guarantees](execution-guarantees.md#checking-and-interfaces).
 
 A path is not unreachable merely because its condition is unproved. A required static proof is not replaced by an
 implicit runtime check. Ordinary runtime assertions can establish conditions after successful execution, while

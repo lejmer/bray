@@ -73,7 +73,12 @@ impl ExecutionState {
     /// A storage lifetime that ends at its last use leaves no initialization to
     /// observe. Facts that distinguish paths by that storage's availability
     /// keep only their consequences for live values.
+    /// Without this, every later merge would describe the storage again.
     pub(in crate::analysis) fn end_storage_lifetime(&mut self, identity: bray_bound_tree::StorageIdentityId) {
+        self.current.clear_planned_root(&crate::ExecutionPlace {
+            root: crate::PlaceRoot::Storage(identity), projections: [].into(),
+        });
+
         let ended_snapshot = |observed: &ExecutionCondition| matches!(
             observed.kind(),
             crate::ExecutionConditionKind::InitializedSnapshot(place, _, _)
@@ -95,7 +100,7 @@ impl ExecutionState {
             .filter(|observed| ended_snapshot(observed))
             .collect::<BTreeSet<_>>()
             .into_iter()
-            .filter_map(|guard| proof.prove_mixed(guard, &mut { ExecutionCondition::WORK_LIMIT })
+            .filter_map(|guard| proof.decide(guard)
                 .map(|holds| (guard, ExecutionCondition::boolean(holds))))
             .collect::<Vec<_>>();
 
@@ -910,7 +915,7 @@ fn retain_ordinary_facts(
     let proof = proofs.ordinary_proof(facts);
 
     let known = guards.into_iter().filter_map(|guard| {
-        proof.prove_mixed(guard, &mut { ExecutionCondition::WORK_LIMIT })
+        proof.decide(guard)
             .map(|holds| (guard, ExecutionCondition::boolean(holds)))
     }).collect::<Vec<_>>();
 
@@ -978,6 +983,16 @@ mod tests {
 
         assert_eq!(either.prove_ordinary(&state.assumptions, Some(&state.proofs)), Some(true),
             "each path still establishes its own live fact");
+
+        // Merges have nothing left to describe.
+        let place = ExecutionPlace { root: crate::execution_guarantees::PlaceRoot::Storage(identity), projections: Arc::new([]) };
+        let mut state = ExecutionState::default();
+
+        state.current = super::super::current::CurrentValues::with_planned_places(Arc::default(), Arc::new([place.clone()].into()));
+        state.assign(place.clone(), live(5));
+        state.end_storage_lifetime(identity);
+
+        assert_eq!(state.current.keys().next(), None);
 
         // Both paths establish the same live fact.
         let mut state = ExecutionState::default();

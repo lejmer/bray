@@ -195,36 +195,49 @@ impl Compilation {
             )));
         }
 
-        if matches!(data, TypeData::TypeParameter(_))
-            && let Some(BoundMemberSelector::Name(name)) = selector
-        {
-            return self.resolve_constrained_member_operation(
-                binding_context,
-                unit,
-                expression,
-                receiver_type,
-                name.as_str(),
-                diagnostics,
-            );
-        }
-
-        if let TypeData::ContextualSelf(SelfTypeContext::Trait(trait_definition)) = data
-            && let Some(BoundMemberSelector::Name(name)) = selector
-        {
-            return self.resolve_trait_default_body_member_operation(
-                binding_context,
-                unit,
-                expression,
-                receiver_type,
-                *trait_definition,
-                name.as_str(),
-                diagnostics,
-            );
-        }
-
         let Some(BoundMemberSelector::Name(name)) = selector else {
             return Ok(None);
         };
+
+        if matches!(
+            data,
+            TypeData::TypeParameter(_) | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
+        ) {
+            let previous_diagnostics = diagnostics.len();
+
+            let resolution = match data {
+                TypeData::ContextualSelf(SelfTypeContext::Trait(trait_definition)) => self
+                    .resolve_trait_default_body_member_operation(
+                        binding_context,
+                        unit,
+                        expression,
+                        receiver_type,
+                        *trait_definition,
+                        name.as_str(),
+                        diagnostics,
+                    )?,
+                _ => self.resolve_constrained_member_operation(
+                    binding_context,
+                    unit,
+                    semantics,
+                    expression,
+                    receiver,
+                    receiver_type,
+                    name.as_str(),
+                    diagnostics,
+                )?,
+            };
+
+            if resolution.is_none() && diagnostics.len() == previous_diagnostics {
+                diagnostics.add(super::query::member_selection_diagnostic(
+                    unit,
+                    expression,
+                    DiagnosticKind::BindingUnresolvedName,
+                ));
+            }
+
+            return Ok(resolution);
+        }
 
         let (definition, substitution) = match data {
             TypeData::Named {
@@ -1022,11 +1035,17 @@ impl Compilation {
         )
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "member selection retains the source expression, receiver, name, and diagnostics"
+    )]
     fn resolve_constrained_member_operation(
         &self,
         binding_context: &CompilationBindingContext<'_>,
         unit: &bray_bound_tree::BoundUnit,
+        semantics: &bray_bound_tree::CheckedExpressionSemantics,
         expression: BoundExpressionId,
+        receiver: BoundExpressionId,
         receiver_type: TypeId,
         name: &str,
         diagnostics: &mut DiagnosticBag,
@@ -1046,6 +1065,11 @@ impl Compilation {
 
         let requirements = Self::trait_constraint_requirements(&constraints, receiver_type);
 
+        // A constant belongs to the type, so a value can't select it.
+        let selects_constants = unit
+            .view()
+            .is_compile_time_qualifier(receiver, Some(semantics.selections()));
+
         let mut matches = Vec::new();
         let mut inaccessible = DiagnosticBag::new();
 
@@ -1061,16 +1085,18 @@ impl Compilation {
                 continue;
             };
 
-            let Some(member) = TraitCallableMemberSymbolId::try_from_any(member) else {
+            if TraitCallableMemberSymbolId::try_from_any(member).is_none()
+                && !(selects_constants && matches!(member, AnySymbolId::TraitConstantMember(_)))
+            {
                 continue;
-            };
+            }
 
             if !bray_binder::check_member_access(
                 binding_context,
                 unit.view(),
                 expression.into(),
                 application_data.definition().into(),
-                member.into(),
+                member,
                 &mut inaccessible,
             )
             .map_err(binding_query_error)?
@@ -1089,6 +1115,22 @@ impl Compilation {
             return Ok(None);
         };
 
+        let member = match *member {
+            AnySymbolId::TraitConstantMember(member) => {
+                return self.resolve_trait_constant_member_operation(
+                    binding_context,
+                    unit,
+                    expression,
+                    receiver_type,
+                    *application,
+                    member,
+                    diagnostics,
+                );
+            }
+            member => TraitCallableMemberSymbolId::try_from_any(member)
+                .expect("selected trait members are constants or callables"),
+        };
+
         self.resolve_constrained_trait_member_operation(
             binding_context,
             unit,
@@ -1096,7 +1138,7 @@ impl Compilation {
             receiver_type,
             *application,
             *dispatch,
-            *member,
+            member,
             &constraints,
             diagnostics,
         )

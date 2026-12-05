@@ -78,7 +78,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             let proof = proofs.proof(trusted, ordinary);
 
             for (condition, guarantee) in &witness.conditions {
-                if proof.prove_trusted(condition) != Some(true) {
+                if proof.decide(condition) != Some(true) {
                     continue;
                 }
 

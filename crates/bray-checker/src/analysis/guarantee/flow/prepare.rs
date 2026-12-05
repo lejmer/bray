@@ -1,10 +1,11 @@
 use super::model::{ExecutionFlow, ExecutionFlowDomain};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use bray_bound_tree::{BoundExpressionId, CheckedExpressionSemantics};
 
-use crate::execution_guarantees::ExecutionCondition;
+use crate::execution_guarantees::{ExecutionCondition, ExecutionProofCache};
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 use super::super::super::fixed_point::{FixedPointOutcome, solve_fixed_point_with};
@@ -53,7 +54,7 @@ impl<'a, 'view, C: CheckerRequestContext + ?Sized> ExecutionFlow<'a, 'view, C> {
         let ExecutionFlow { mut domain, states, .. } = self;
 
         drop(states);
-        domain.proofs = Default::default();
+        domain.proofs = Arc::new(ExecutionProofCache::new(Arc::clone(domain.value_types)));
 
         domain
     }
@@ -164,34 +165,11 @@ pub(crate) fn prepare_execution_flow<'a, 'view, C: CheckerRequestContext + ?Size
         storage_places: Default::default(),
         consumed_completion_dependencies: Default::default(),
         // Exact immutable query results survive cleanup-feasibility rounds within this body.
-        proofs: Default::default(),
+        proofs: Arc::new(ExecutionProofCache::new(Arc::clone(&prepared.value_types))),
         dependencies,
         liveness,
         retained_storage,
-        sequence_length: request
-            .context()
-            .available_compiler_known_symbols()
-            .provider()
-            .declaration_symbols()
-            .get(
-                &bray_compiler_known::CompilerKnownDeclarationKey::try_new("SequenceLength")
-                    .expect("closed sequence length key must be valid"),
-            )
-            .map(|symbol| {
-                let definition = bray_symbols::CallableDefinitionId::try_new(*symbol)
-                    .expect("the sequence length declaration is callable");
-
-                let owner = bray_symbols::GenericOwnerId::try_new(*symbol)
-                    .expect("the sequence length declaration owns an empty substitution");
-
-                let substitution = bray_symbols::GenericSubstitutionData::try_new(owner, [], [])
-                    .expect("sequence length has no generic parameters");
-
-                let substitution = request.semantic_values().intern_generic_substitution(substitution)
-                    .expect("the sequence length substitution belongs to this semantic store");
-
-                bray_symbols::CallableInstanceData::new(definition, substitution)
-            }),
+        sequence_length: prepared.sequence_length,
         has_restricted_operations: prepared.has_restricted_operations,
         certify_predicate: false,
         observed_types: &prepared.observed_types,

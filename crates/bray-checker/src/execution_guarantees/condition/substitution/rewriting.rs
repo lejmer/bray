@@ -3,15 +3,14 @@ use bray_bound_tree::BoundOperator;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use super::scope::{MapRole, RewriteMap, RewriteMemo};
-use super::super::memo::{ExecutionMemo, memoized};
+use super::scope::{RewriteMap, RewriteMemo};
+use super::super::memo::{ConditionMemo, cached_condition};
 
 impl ExecutionCondition {
     pub(crate) fn substitute(
         &self,
         input: &impl Fn(&crate::execution_guarantees::ValueName) -> Self,
         result: &Self,
-        budget: &mut usize,
     ) -> Self {
         self.substitute_values(
             &|condition| match condition.kind() {
@@ -19,8 +18,7 @@ impl ExecutionCondition {
                 K::Result => Some(result.clone()),
                 _ => None,
             },
-            budget,
-            None,
+            &ConditionMemo::default(),
         )
     }
 
@@ -33,24 +31,16 @@ impl ExecutionCondition {
     pub(super) fn substitute_values(
         &self,
         replace: &impl Fn(&Self) -> Option<Self>,
-        budget: &mut usize,
-        memo: Option<&ExecutionMemo<Self>>,
+        memo: &ConditionMemo<Self>,
     ) -> Self {
-        memoized(memo, self, budget, |budget| self.substitute_values_inner(replace, budget, memo))
+        rewritten(memo, self, || self.substitute_values_inner(replace, memo))
     }
 
     fn substitute_values_inner(
         &self,
         replace: &impl Fn(&Self) -> Option<Self>,
-        budget: &mut usize,
-        memo: Option<&ExecutionMemo<Self>>,
+        memo: &ConditionMemo<Self>,
     ) -> Self {
-        let Some(next) = budget.checked_sub(1) else {
-            return Self::unknown();
-        };
-
-        *budget = next;
-
         if let Some(value) = replace(self) {
             return self.reuse_unchanged(value);
         }
@@ -62,10 +52,10 @@ impl ExecutionCondition {
             K::Predicate(predicate, substitution, operands) => Self::predicate(
                 *predicate,
                 *substitution,
-                operands.iter().map(|operand| operand.substitute_values(replace, budget, memo)
+                operands.iter().map(|operand| operand.substitute_values(replace, memo)
                     .argument_value(operand.is_reference())).collect(),
             ),
-            _ => self.map_children(|child| child.substitute_values(replace, budget, memo)),
+            _ => self.map_children(|child| child.substitute_values(replace, memo)),
         };
 
         self.reuse_unchanged(rewritten)
@@ -76,20 +66,13 @@ impl ExecutionCondition {
         input: &impl Fn(&crate::execution_guarantees::ValueName) -> Self,
         trusted: &BTreeSet<(Self, bool)>,
         ordinary: &BTreeSet<(Self, bool)>,
-        budget: &mut usize,
     ) -> Self {
-        let Some(next) = budget.checked_sub(1) else {
-            return Self::unknown();
-        };
-
-        *budget = next;
-
         let rewritten = match self.kind() {
             K::Entry {
                 condition,
                 captured: false,
             } => {
-                let condition = condition.substitute(input, &Self::unknown(), budget);
+                let condition = condition.substitute(input, &Self::unknown());
 
                 let condition = match condition.prove_trusted(trusted, ordinary) {
                     Some(value) => Self::boolean(value),
@@ -106,7 +89,7 @@ impl ExecutionCondition {
                 *operator,
                 operands
                     .iter()
-                    .map(|operand| operand.capture_entry(input, trusted, ordinary, budget))
+                    .map(|operand| operand.capture_entry(input, trusted, ordinary))
                     .collect(),
             ),
             _ => self.clone(),
@@ -115,28 +98,13 @@ impl ExecutionCondition {
         self.reuse_unchanged(rewritten)
     }
 
-    pub(crate) fn equalities(
-        assumptions: &BTreeSet<(Self, bool)>,
+    pub(crate) fn equalities<'a>(
+        facts: impl Iterator<Item = &'a (Self, bool)>,
         expiring: Option<bray_bound_tree::BoundExpressionId>,
-    ) -> BTreeMap<Self, Self> {
-        Self::equalities_with(assumptions, expiring, || std::borrow::Cow::Owned(
-            crate::execution_guarantees::trusted_condition_closure(BTreeSet::new(), assumptions)))
-    }
-
-    pub(in crate::execution_guarantees) fn equalities_with<'a>(
-        assumptions: &'a BTreeSet<(Self, bool)>,
-        expiring: Option<bray_bound_tree::BoundExpressionId>,
-        derive: impl FnOnce() -> std::borrow::Cow<'a, BTreeSet<(Self, bool)>>,
     ) -> BTreeMap<Self, Self> {
         let mut replacements = BTreeMap::new();
 
-        let derived = assumptions.iter().any(|(condition, _)| matches!(condition.kind(), K::Operation(
-            BoundOperator::LogicalAnd | BoundOperator::LogicalOr | BoundOperator::LogicalNot, _)) && condition.contains_equivalence())
-            .then(derive);
-
-        for (condition, value) in assumptions.iter().chain(derived.iter().flat_map(|facts| facts.iter())
-            .filter(|(condition, _)| matches!(condition.kind(), K::ValueAlias(_, _)
-                | K::Operation(BoundOperator::Equal | BoundOperator::NotEqual, _)))).take(Self::WORK_LIMIT) {
+        for (condition, value) in facts {
             let (left, right) = match condition.kind() {
                 K::ValueAlias(left, right) if *value => (left.as_ref(), right.as_ref()),
                 K::Operation(operator, operands) if matches!((operator, value),
@@ -156,11 +124,13 @@ impl ExecutionCondition {
             let right = resolve_equality(right, &replacements);
 
             // An explicit exit transfer must name the surviving value rather than an alias
-            // whose scoped authority is ending. Keep the same bounded equality solver.
+            // whose scoped authority is ending. Otherwise a value never names a deeper one,
+            // so rewriting always ends.
             let left_order = (
                 expiring.is_some_and(|scope| {
                     left.depends_on(bray_bound_tree::StorageMutation::Operation(scope.into()))
                 }),
+                left.depth(),
                 &left,
             );
 
@@ -168,6 +138,7 @@ impl ExecutionCondition {
                 expiring.is_some_and(|scope| {
                     right.depends_on(bray_bound_tree::StorageMutation::Operation(scope.into()))
                 }),
+                right.depth(),
                 &right,
             );
 
@@ -182,9 +153,7 @@ impl ExecutionCondition {
     }
 
     pub(crate) fn with_equalities(&self, replacements: &BTreeMap<Self, Self>) -> Self {
-        if !super::scope::changes_any(replacements.iter()) { return self.clone(); }
-
-        rewrite_equalities(self, replacements, None, &mut { Self::WORK_LIMIT }, None)
+        EqualityRewrite { values: RewriteMap::new(replacements), owners: None, memo: &RewriteMemo::default() }.value(self)
     }
 
     pub(crate) fn with_joined_values(
@@ -192,7 +161,7 @@ impl ExecutionCondition {
         replacements: &BTreeMap<Self, Self>,
         identities: &BTreeMap<Self, Self>,
     ) -> Self {
-        joined_value(self, RewriteMap::new(replacements), RewriteMap::new(identities), None)
+        super::scope::ExecutionSubstitution::new(replacements, identities).value(self)
     }
 }
 
@@ -238,237 +207,179 @@ fn resolve_equality(
     value
 }
 
-pub(super) fn joined_value(
-    value: &ExecutionCondition,
-    values: RewriteMap<'_>,
-    owners: RewriteMap<'_>,
-    memo: Option<&RewriteMemo>,
+/// Rewrites a condition and remembers the result, so a part that it uses many times is rewritten once.
+fn rewritten(
+    memo: &ConditionMemo<ExecutionCondition>,
+    condition: &ExecutionCondition,
+    rewrite: impl FnOnce() -> ExecutionCondition,
 ) -> ExecutionCondition {
-    if !values.changed && !owners.changed {
-        return value.clone();
-    }
+    // Rewriting a few levels again costs less than remembering them.
+    if condition.depth() < 4 { return rewrite(); }
 
-    rewrite_equalities(value, values.entries, Some(owners), &mut { ExecutionCondition::WORK_LIMIT },
-        memo.map(|memo| (memo, MapRole::Value)))
+    cached_condition(memo, condition, rewrite)
 }
 
-pub(super) fn joined_owner(
-    value: &ExecutionCondition,
-    values: RewriteMap<'_>,
-    owners: RewriteMap<'_>,
-    memo: Option<&RewriteMemo>,
-) -> ExecutionCondition {
-    let owner = value.owner_identity();
-
-    let component = matches!(owner.kind(), K::Projection(_, _))
-        || matches!(owner.kind(), K::Input(name) if !name.projections.is_empty());
-
-    let (replacements, role) = if component { (values, MapRole::Value) } else { (owners, MapRole::Owner) };
-
-    if !replacements.changed && !owners.changed {
-        return owner.clone();
-    }
-
-    rewrite_equalities(owner, replacements.entries, Some(owners), &mut { ExecutionCondition::WORK_LIMIT },
-        memo.map(|memo| (memo, role)))
-        .owner_identity()
-        .clone()
+#[derive(Clone, Copy)]
+enum MapRole {
+    Value,
+    Owner,
 }
 
-fn rewrite_identity(
-    owner: &ExecutionCondition,
-    identities: Option<RewriteMap<'_>>,
-    budget: &mut usize,
-    memo: Option<(&RewriteMemo, MapRole)>,
-) -> ExecutionCondition {
-    identities.map_or_else(|| owner.clone(), |identities| {
-        if !identities.changed { return owner.clone(); }
-
-        rewrite_equalities(owner, identities.entries, Some(identities), budget, memo.map(|(memo, _)| (memo, MapRole::Owner)))
-    })
+/// Replaces values by equal ones. Where paths join, owners have replacements of their own.
+#[derive(Clone, Copy)]
+pub(super) struct EqualityRewrite<'a> {
+    pub(super) values: RewriteMap<'a>,
+    pub(super) owners: Option<RewriteMap<'a>>,
+    pub(super) memo: &'a RewriteMemo,
 }
 
-fn rewrite_equalities(
-    value: &ExecutionCondition,
-    replacements: &std::collections::BTreeMap<ExecutionCondition, ExecutionCondition>,
-    identities: Option<RewriteMap<'_>>,
-    budget: &mut usize,
-    memo: Option<(&RewriteMemo, MapRole)>,
-) -> ExecutionCondition {
-    if replacements.is_empty() && identities.is_none_or(|map| map.entries.is_empty()) {
-        return value.clone();
+impl EqualityRewrite<'_> {
+    pub(super) fn value(&self, value: &ExecutionCondition) -> ExecutionCondition {
+        if !self.changes(MapRole::Value) { return value.clone(); }
+
+        self.rewrite(value, MapRole::Value)
     }
 
-    // An unchanged complete observation shields its components from ancestor renaming.
-    if replacements.get(value) == Some(value) {
-        return value.clone();
+    pub(super) fn joined_owner(&self, value: &ExecutionCondition) -> ExecutionCondition {
+        let owner = value.owner_identity();
+
+        let component = matches!(owner.kind(), K::Projection(_, _))
+            || matches!(owner.kind(), K::Input(name) if !name.projections.is_empty());
+
+        let role = if component { MapRole::Value } else { MapRole::Owner };
+
+        if !self.changes(role) { return owner.clone(); }
+
+        self.rewrite(owner, role).owner_identity().clone()
     }
 
-    let compute = |budget: &mut usize| {
-        value.reuse_unchanged(rewrite_equalities_inner(value, replacements, identities, budget, memo))
-    };
+    fn changes(&self, role: MapRole) -> bool {
+        self.replacements(role).changed || self.owners.is_some_and(|owners| owners.changed)
+    }
 
-    let Some((cache, role)) = memo else { return compute(budget); };
+    fn replacements(&self, role: MapRole) -> RewriteMap<'_> {
+        match (role, self.owners) {
+            (MapRole::Owner, Some(owners)) => owners,
+            _ => self.values,
+        }
+    }
 
-    let cache = match role { MapRole::Value => &cache.values, MapRole::Owner => &cache.owners };
+    fn owner(&self, owner: &ExecutionCondition) -> ExecutionCondition {
+        if self.owners.is_none_or(|owners| !owners.changed) { return owner.clone(); }
 
-    memoized(Some(cache), value, budget, compute)
-}
+        self.rewrite(owner, MapRole::Owner)
+    }
 
-fn rewrite_equalities_inner(
-    value: &ExecutionCondition,
-    replacements: &BTreeMap<ExecutionCondition, ExecutionCondition>,
-    identities: Option<RewriteMap<'_>>,
-    budget: &mut usize,
-    memo: Option<(&RewriteMemo, MapRole)>,
-) -> ExecutionCondition {
-    let Some(next) = budget.checked_sub(1) else {
-        return ExecutionCondition::unknown();
-    };
-
-    *budget = next;
-
-    // A join map supplies complete destination observations. Their contents
-    // can still name copied data from the predecessor.
-    let value = if identities.is_some() {
-        if let Some(reached) = replacements.get(value) {
-            return reached.clone();
+    fn rewrite(&self, value: &ExecutionCondition, role: MapRole) -> ExecutionCondition {
+        // An unchanged complete observation shields its components from ancestor renaming.
+        if self.replacements(role).entries.get(value) == Some(value) {
+            return value.clone();
         }
 
-        value.clone()
-    } else {
-        resolve_equality(value, replacements)
-    };
+        let memo = match role { MapRole::Value => &self.memo.values, MapRole::Owner => &self.memo.owners };
 
-    let value = match value.kind() {
-        K::CapturedValue { value, storage } => rewrite_equalities(value, replacements, identities, budget, memo)
-            .captured_value(storage.clone()),
-        K::DeferredValue { value, frame } if identities.is_some() => {
-            let value = rewrite_equalities(value, replacements, identities, budget, memo);
+        rewritten(memo, value, || value.reuse_unchanged(self.rewrite_parts(value, role)))
+    }
 
-            let frame = if memo.is_some_and(|(memo, _)| memo.rebind_frames) {
-                let budget = std::cell::RefCell::new(&mut *budget);
+    fn rewrite_parts(&self, value: &ExecutionCondition, role: MapRole) -> ExecutionCondition {
+        let replacements = self.replacements(role).entries;
+        let joins = self.owners.is_some();
 
-                frame.rebind_input_conditions(
-                    &|value| rewrite_equalities(value, replacements, identities, &mut budget.borrow_mut(), memo),
-                    &|owner| rewrite_identity(owner, identities, &mut budget.borrow_mut(), memo),
-                )
-            } else {
-                Arc::clone(frame)
-            };
-
-            value.with_deferred_value(frame)
-        }
-        K::StorageValue(operation, operands) => ExecutionCondition::storage_value(*operation,
-            operands.iter().map(|value| rewrite_equalities(value, replacements, identities, budget, memo)).collect()),
-        K::Discriminant(value) => rewrite_equalities(&value, replacements, identities, budget, memo).discriminant(),
-        K::Descriptor(kind, value) => rewrite_identity(&value, identities, budget, memo).descriptor(*kind),
-        K::ValueAlias(left, right) => ExecutionCondition::value_alias(
-            rewrite_equalities(&left, replacements, identities, budget, memo),
-            rewrite_equalities(&right, replacements, identities, budget, memo),
-        ),
-        K::Trusted(_) if identities.is_some() => value.map_children(|child| {
-            rewrite_equalities(child, replacements, identities, budget, memo)
-        }),
-        K::Trusted(child) => value.map_wrapped_child(child, |child| {
-            // Ordinary Boolean equalities cannot rename the predicate that owns trusted authority.
-            match child.kind() {
-                K::Predicate(predicate, substitution, operands) => {
-                    ExecutionCondition::predicate(
-                        *predicate,
-                        *substitution,
-                        operands
-                            .iter()
-                            .map(|operand| {
-                                rewrite_equalities(operand, replacements, identities, budget, memo)
-                            })
-                            .collect(),
-                    )
-                }
-                _ => child.clone(),
+        // A join map supplies complete destination observations. Their contents
+        // can still name copied data from the predecessor.
+        let value = if joins {
+            if let Some(reached) = replacements.get(value) {
+                return reached.clone();
             }
-        }, K::Trusted),
-        K::VariantTest(variant, value) => {
-            rewrite_equalities(&value, replacements, identities, budget, memo).matches_variant(*variant)
-        }
-        K::Borrowed(value) if let Some(identities) = identities => {
-            rewrite_equalities(&value, replacements, Some(identities), budget, memo).borrowed()
-        }
-        K::Entry { captured: true, .. } if identities.is_some() => value.clone(),
-        K::Borrowed(_) => {
-            // Equal contents do not equate the physical referents of borrowed observations.
+
             value.clone()
-        }
-        K::Entry { .. } | K::Tagged(..) | K::Present(_) | K::Constructed(..) => value.map_children(|child| {
-            rewrite_equalities(child, replacements, identities, budget, memo)
-        }),
-        K::Input(name) if identities.is_some() => {
-            let mut rewritten = None;
+        } else {
+            resolve_equality(value, replacements)
+        };
 
-            // Input paths compact projections into their name. An owned root
-            // rename must reach those fields just as it reaches Projection nodes.
-            for length in (0..name.projections.len()).rev() {
-                let mut prefix = name.clone();
+        let rewrite_all = |operands: &[ExecutionCondition]| -> Vec<_> {
+            operands.iter().map(|operand| self.rewrite(operand, role)).collect()
+        };
 
-                prefix.projections = name.projections[..length].into();
+        let value = match value.kind() {
+            K::CapturedValue { value, storage } => self.rewrite(value, role).captured_value(storage.clone()),
+            K::DeferredValue { value, frame } if joins => {
+                let value = self.rewrite(value, role);
 
-                let prefix = ExecutionCondition::new(crate::ExecutionConditionKind::Input(prefix));
+                let frame = if self.memo.rebind_frames {
+                    frame.rebind_input_conditions(&|value| self.rewrite(value, role), &|owner| self.owner(owner))
+                } else {
+                    Arc::clone(frame)
+                };
 
-                if replacements.contains_key(&prefix) {
-                    let root = rewrite_equalities(&prefix, replacements, identities, budget, memo);
-
-                    rewritten = Some(
-                        name.projections[length..]
-                            .iter()
-                            .fold(root, |value, field| value.project(*field)),
-                    );
-
-                    break;
-                }
+                value.with_deferred_value(frame)
             }
+            K::StorageValue(operation, operands) => ExecutionCondition::storage_value(*operation, rewrite_all(operands).into()),
+            K::Discriminant(value) => self.rewrite(value, role).discriminant(),
+            K::Descriptor(kind, value) => self.owner(value).descriptor(*kind),
+            K::ValueAlias(left, right) => ExecutionCondition::value_alias(self.rewrite(left, role), self.rewrite(right, role)),
+            K::Trusted(child) if !joins => value.map_wrapped_child(child, |child| {
+                // Ordinary Boolean equalities cannot rename the predicate that owns trusted authority.
+                match child.kind() {
+                    K::Predicate(predicate, substitution, operands) =>
+                        ExecutionCondition::predicate(*predicate, *substitution, rewrite_all(operands)),
+                    _ => child.clone(),
+                }
+            }, K::Trusted),
+            K::VariantTest(variant, value) => self.rewrite(value, role).matches_variant(*variant),
+            K::Borrowed(value) if joins => self.rewrite(value, role).borrowed(),
+            K::Entry { captured: true, .. } if joins => value.clone(),
+            // Equal contents do not equate the physical referents of borrowed observations.
+            K::Borrowed(_) => value.clone(),
+            K::Entry { .. } | K::Tagged(..) | K::Present(_) | K::Constructed(..) | K::Trusted(_) =>
+                value.map_children(|child| self.rewrite(child, role)),
+            K::Input(name) if joins => {
+                let mut rewritten = None;
 
-            rewritten.unwrap_or_else(|| value.clone())
-        }
-        K::Projection(field, base) => {
-            rewrite_equalities(&base, replacements, identities, budget, memo).project(*field)
-        }
-        K::Observation { owner, contents, kind } => ExecutionCondition::observe_retaining(
-            rewrite_identity(&owner, identities, budget, memo),
-            rewrite_equalities(&contents, replacements, identities, budget, memo),
-            *kind,
-            Some(&value),
-        ),
-        K::Operation(operator, operands) => ExecutionCondition::operation(
-            *operator,
-            operands
-                .iter()
-                .map(|operand| rewrite_equalities(operand, replacements, identities, budget, memo))
-                .collect(),
-        ),
-        K::Predicate(predicate, substitution, operands) => {
-            ExecutionCondition::predicate(
-                *predicate,
-                *substitution,
-                operands
-                    .iter()
-                    .map(|operand| rewrite_equalities(operand, replacements, identities, budget, memo))
-                    .collect(),
-            )
-        }
-        K::Call(callable, implementation, witnesses, operands, reference_type) => {
-            ExecutionCondition::call(
+                // Input paths compact projections into their name. An owned root
+                // rename must reach those fields just as it reaches Projection nodes.
+                for length in (0..name.projections.len()).rev() {
+                    let mut prefix = name.clone();
+
+                    prefix.projections = name.projections[..length].into();
+
+                    let prefix = ExecutionCondition::new(crate::ExecutionConditionKind::Input(prefix));
+
+                    if replacements.contains_key(&prefix) {
+                        let root = self.rewrite(&prefix, role);
+
+                        rewritten = Some(
+                            name.projections[length..]
+                                .iter()
+                                .fold(root, |value, field| value.project(*field)),
+                        );
+
+                        break;
+                    }
+                }
+
+                rewritten.unwrap_or_else(|| value.clone())
+            }
+            K::Projection(field, base) => self.rewrite(base, role).project(*field),
+            K::Observation { owner, contents, kind } => ExecutionCondition::observe_retaining(
+                self.owner(owner),
+                self.rewrite(contents, role),
+                *kind,
+                Some(&value),
+            ),
+            K::Operation(operator, operands) => ExecutionCondition::operation(*operator, rewrite_all(operands)),
+            K::Predicate(predicate, substitution, operands) =>
+                ExecutionCondition::predicate(*predicate, *substitution, rewrite_all(operands)),
+            K::Call(callable, implementation, witnesses, operands, returned) => ExecutionCondition::call(
                 *callable,
                 *implementation,
                 witnesses.iter().copied(),
-                operands
-                    .iter()
-                    .map(|operand| rewrite_equalities(operand, replacements, identities, budget, memo))
-                    .collect(),
-                *reference_type,
-            )
-        }
-        _ => value.clone(),
-    };
+                rewrite_all(operands),
+                *returned,
+            ),
+            _ => value.clone(),
+        };
 
-    if identities.is_some() { value } else { resolve_equality(&value, replacements) }
+        if joins { value } else { resolve_equality(&value, replacements) }
+    }
 }

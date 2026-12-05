@@ -85,7 +85,6 @@ impl TrustedChecks {
                             },
                             &boundary.trusted_assumptions,
                             &boundary.assumptions,
-                            &mut { ExecutionCondition::WORK_LIMIT },
                         );
 
                         (condition, *span)
@@ -179,10 +178,9 @@ impl TrustedChecks {
                     .substitute(
                         &|name| ExecutionCondition::new(crate::ExecutionConditionKind::Input(name.clone())),
                         &domain.invocation_value(state, invocation),
-                        &mut { ExecutionCondition::WORK_LIMIT },
                     );
 
-                proof.prove_trusted(&condition) != Some(false)
+                proof.decide(&condition) != Some(false)
             });
 
             let expression = invocation
@@ -390,11 +388,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .get(&invocation)
             .expect("runtime preconditions retain the captured input evidence");
 
-        let equalities = self.proofs.equalities(&evidence.assumptions, None);
-
         let conditions = contract.preconditions.iter()
             .filter(|(_, domain)| *domain == bray_symbols::PredicateDomain::Value)
-            .map(|(condition, _)| evidence.bind_entry_condition(condition, &equalities)).collect();
+            .map(|(condition, _)| evidence.bind_condition(condition, &ExecutionCondition::unknown())).collect();
 
         let guard = ExecutionCondition::operation(bray_bound_tree::BoundOperator::LogicalAnd, conditions);
         let proven = guard.prove_ordinary(&evidence.assumptions, Some(&self.proofs));

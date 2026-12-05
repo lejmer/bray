@@ -228,7 +228,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             }
 
             if let Some(kind) = DependencyFailureKind::ALL.into_iter().find(|kind| {
-                proof.prove_trusted(&root.clone().matches_variant(self.task_result_variant(Some(*kind)))) == Some(true)
+                proof.decide(&root.clone().matches_variant(self.task_result_variant(Some(*kind)))) == Some(true)
             }) {
                 let body = steps.peek().filter(|(_, (source, _, _))| !self.is_task_observation(source.clone()));
                 let evidence = body.map(|(_, (source, frame, _))| frame.producers[source].entry.as_ref());
@@ -241,7 +241,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 });
             }
 
-            if proof.prove_trusted(&root.matches_variant(self.task_result_variant(None))) != Some(true) {
+            if proof.decide(&root.matches_variant(self.task_result_variant(None))) != Some(true) {
                 break;
             }
         }

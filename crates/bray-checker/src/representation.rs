@@ -6,7 +6,9 @@ use bray_symbols::{
     GenericSubstitutionData, NamedTypeSymbolId, SemanticValueStore, StructSymbolId, SymbolProvider,
     TypeData, TypeId, UnionSymbolId,
 };
+use num_bigint::BigInt;
 
+use crate::execution_guarantees::Range;
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
 pub(crate) fn borrow_target_type(values: &SemanticValueStore, ty: TypeId) -> Option<TypeId> {
@@ -214,6 +216,27 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     type_representation_for_context(request.context(), ty)
+}
+
+/// The integers that a type contains.
+pub(crate) fn integer_range<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> Option<Range>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    use bray_compiler_known::IntegerRepresentation as Integer;
+
+    let pointer = || request.selected_target().machine().pointer_width_bits().get();
+
+    let (signed, width) = match type_representation(request, ty)?.integer_representation()? {
+        Integer::Signed(width) => (true, width),
+        Integer::Unsigned(width) => (false, width),
+        Integer::TargetSigned => (true, pointer()),
+        Integer::TargetUnsigned => (false, pointer()),
+    };
+
+    let limit = BigInt::from(1) << usize::from(width - u16::from(signed));
+
+    Some(Range::new(if signed { -&limit } else { BigInt::ZERO }, limit - 1))
 }
 
 /// Whether a representation carries an immutable scalar value rather than storage identity.

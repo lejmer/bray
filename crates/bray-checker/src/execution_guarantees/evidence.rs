@@ -103,6 +103,8 @@ pub struct ExecutionCallEvidence {
         std::collections::BTreeMap<super::ValueName, super::ExecutionCondition>,
     pub(crate) assumptions: super::ExecutionAssumptions,
     pub(crate) trusted_assumptions: super::ExecutionAssumptions,
+    /// The types of all these values.
+    pub(crate) types: Arc<super::solver::ValueTypes>,
 }
 
 impl ExecutionCallEvidence {
@@ -304,18 +306,7 @@ impl ExecutionCallEvidence {
                     .unwrap_or_else(Condition::unknown)
             },
             result,
-            &mut { Condition::WORK_LIMIT },
         )
-    }
-
-    /// Instantiates an entry condition using the admitted values and their equalities.
-    pub(crate) fn bind_entry_condition(
-        &self,
-        formal: &Condition,
-        equalities: &std::collections::BTreeMap<Condition, Condition>,
-    ) -> Condition {
-        self.bind_condition(formal, &Condition::unknown())
-            .with_equalities(equalities)
     }
 
     pub(crate) fn formal_condition(
@@ -346,7 +337,6 @@ impl ExecutionCallEvidence {
             },
             &self.trusted_assumptions,
             &self.assumptions,
-            &mut { Condition::WORK_LIMIT },
         )
     }
 

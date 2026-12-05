@@ -3,14 +3,16 @@ use std::sync::Arc;
 
 use bray_bound_tree::{
     BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundUnitKind,
-    CheckedExpressionSemantics, CheckedPatterns, StoragePlan,
+    CheckedExpressionSemantics, CheckedPatterns, OperatorTarget, SelectedOperation, SemanticSelection, StoragePlan,
 };
+use bray_compiler_known::RepresentationRole;
 use bray_symbols::TypeId;
 
 use super::build::{ControlFlowGraphBuildOutcome, build_storage_control_flow_graph};
 use super::id::AnalysisEdgeId;
 use super::model::ControlFlowGraph;
 use crate::asynchronous::{CleanupShape, CleanupShapeResolver};
+use crate::execution_guarantees::ValueTypes;
 use crate::{CheckerOutcome, CheckerRequestContext, CheckerUnitView};
 
 /// Immutable selected control flow and cleanup shapes shared by body analysis consumers.
@@ -24,7 +26,9 @@ pub struct PreparedBodyAnalysis {
     pub(crate) cleanup: super::guarantee::CleanupPlan,
     pub(crate) has_restricted_operations: bool,
     pub(crate) observed_types: Arc<BTreeMap<crate::ExecutionPlace, Option<TypeId>>>,
-    pub(crate) value_types: BTreeMap<crate::ValueName, TypeId>,
+    pub(crate) value_types: Arc<ValueTypes>,
+    /// The compiler-known function that returns the length of a slice.
+    pub(crate) sequence_length: Option<(bray_symbols::CallableInstanceData, crate::execution_guarantees::ExecutionCallResult)>,
     pub(in crate::analysis) absent_at_entry: Arc<BTreeSet<crate::ExecutionPlace>>,
     pub(crate) borrowed_inputs: BTreeSet<bray_bound_tree::BoundReferenceTarget>,
     pub(crate) input_invariants: Vec<crate::ExecutionCondition>,
@@ -229,7 +233,8 @@ pub fn prepare_body_analysis<C: CheckerRequestContext + ?Sized>(
         kind: request.unit().key().kind(),
         has_restricted_operations: false,
         observed_types: Arc::default(),
-        value_types: BTreeMap::new(),
+        value_types: Arc::default(),
+        sequence_length: sequence_length(request),
         absent_at_entry: Arc::new(storage.identity_entries()
             .filter(|(_, identity)| crate::ExecutionPlace::tracks_local_storage(identity))
             .filter_map(|(identity, _)| crate::ExecutionPlace::storage_identity(storage, identity))
@@ -254,7 +259,10 @@ pub fn prepare_body_analysis<C: CheckerRequestContext + ?Sized>(
 
     prepared.prepare_observations(request, expressions);
 
-    match prepared.prepare_input_invariants(request, storage, expressions) {
+    let queried = prepared.prepare_input_invariants(request, storage, expressions)
+        .and_then(|()| prepared.prepare_value_types(request, storage, expressions));
+
+    match queried {
         Ok(()) => {}
         Err(crate::CheckerQueryError::Cancelled) => return CheckerOutcome::Cancelled,
         Err(crate::CheckerQueryError::Upstream(error)) => {
@@ -262,16 +270,114 @@ pub fn prepare_body_analysis<C: CheckerRequestContext + ?Sized>(
         }
     }
 
-    prepared.value_types = prepared.observed_types.iter()
-        .filter_map(|(place, ty)| Some((crate::ValueName::initial(place), (*ty)?)))
-        .collect();
-
     prepared.prepare_scope_places(request, storage);
 
     CheckerOutcome::complete(prepared, cleanup_shapes.diagnostics)
 }
 
+fn sequence_length<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+) -> Option<(bray_symbols::CallableInstanceData, crate::execution_guarantees::ExecutionCallResult)> {
+    let key = bray_compiler_known::CompilerKnownDeclarationKey::try_new("SequenceLength")
+        .expect("closed sequence length key must be valid");
+
+    let symbol = *request.context().available_compiler_known_symbols().provider().declaration_symbols().get(&key)?;
+
+    let definition = bray_symbols::CallableDefinitionId::try_new(symbol)
+        .expect("the sequence length declaration is callable");
+
+    let owner = bray_symbols::GenericOwnerId::try_new(symbol)
+        .expect("the sequence length declaration owns an empty substitution");
+
+    let substitution = bray_symbols::GenericSubstitutionData::try_new(owner, [], [])
+        .expect("sequence length has no generic parameters");
+
+    let substitution = request.semantic_values().intern_generic_substitution(substitution)
+        .expect("the sequence length substitution belongs to this semantic store");
+
+    let length = crate::representation::representation_type(request, RepresentationRole::ScalarUsize);
+
+    Some((
+        bray_symbols::CallableInstanceData::new(definition, substitution),
+        crate::execution_guarantees::ExecutionCallResult::new(request.semantic_values(), length),
+    ))
+}
+
+/// Adds the components that the contract of a call mentions, and the types of the calls in it.
+fn collect_contract_types(
+    values: &bray_symbols::SemanticValueStore,
+    call: &bray_bound_tree::SelectedCall,
+    components: &mut BTreeSet<bray_bound_tree::StorageProjection>,
+    types: &mut BTreeSet<bray_symbols::TypeId>,
+) {
+    let phases = call.phase_behaviors();
+    let completion = phases.deferred_execution().unwrap_or(phases.invocation());
+    let inputs = call.arguments().len() + usize::from(call.receiver().is_some());
+
+    for term in phases.invocation().predicate_requirements().iter().chain(completion.predicate_guarantees())
+        .filter_map(|predicate| predicate.condition())
+    {
+        crate::execution_condition_from_type_term(values, term, inputs)
+            .expect("checked contract conditions belong to this semantic store")
+            .collect_types(components, types);
+    }
+}
+
 impl PreparedBodyAnalysis {
+    fn prepare_value_types<C: CheckerRequestContext + ?Sized>(
+        &mut self,
+        request: CheckerUnitView<'_, C>,
+        storage: &StoragePlan,
+        expressions: &CheckedExpressionSemantics,
+    ) -> Result<(), crate::CheckerQueryError<C::UpstreamError>> {
+        let values = request.semantic_values();
+
+        let mut types = ValueTypes {
+            names: self.observed_types.iter()
+                .filter_map(|(place, ty)| Some((crate::ValueName::initial(place), values.unborrowed_type((*ty)?))))
+                .collect(),
+            // The table shares its entries.
+            expressions: Some(expressions.types().clone()),
+            ..ValueTypes::default()
+        };
+
+        for (identity, kind) in storage.identity_entries() {
+            let Some(ty) = storage.storage_type(identity) else { continue; };
+
+            if matches!(kind, bray_bound_tree::StorageIdentity::PostconditionResult(_)) { types.result = Some(ty); }
+
+            types.names.entry(crate::ValueName::initial(&crate::PlaceRoot::Storage(identity).into())).or_insert(ty);
+        }
+
+        let mut components = storage.accesses().iter().flat_map(|access| access.projections()).copied()
+            .collect::<BTreeSet<_>>();
+
+        let mut known = self.sequence_length.iter().map(|(_, returned)| returned.ty).collect::<BTreeSet<_>>();
+
+        for (expression, _) in request.unit().tree().expressions() {
+            match expressions.selections().expression(expression) {
+                Some(SemanticSelection::Call(call)) => {
+                    collect_contract_types(values, call, &mut components, &mut known);
+                }
+                Some(SemanticSelection::Operation(SelectedOperation::Operator { target: OperatorTarget::BuiltIn(_), .. }))
+                    if !self.kind.uses_machine_arithmetic() =>
+                {
+                    types.exact.insert(expression);
+                }
+                _ => {}
+            }
+        }
+
+        known.extend(types.names.values().chain(&types.result).copied()
+            .chain(expressions.types().entries().iter().map(|entry| entry.result().ty())));
+
+        types.add_parts(request, known, components)?;
+
+        self.value_types = Arc::new(types);
+
+        Ok(())
+    }
+
     fn prepare_observations<C: CheckerRequestContext + ?Sized>(
         &mut self,
         request: CheckerUnitView<'_, C>,

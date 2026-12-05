@@ -210,3 +210,64 @@ fn generic_constraint_results_are_cached_by_exact_substitution() {
 
     assert!(Arc::ptr_eq(&first, &second));
 }
+
+#[test]
+fn members_of_generic_types_come_from_their_constraints() {
+    use DiagnosticKind::{BindingUnresolvedName, CheckingIncompatibleExpressionType};
+
+    for (ty, member, expected) in [
+        ("u32", "T.MAX", None),
+        ("bool", "T.MAX", Some(CheckingIncompatibleExpressionType)),
+        ("bool", "2 == T.MAX", None),
+        ("u32", "T.missing", Some(BindingUnresolvedName)),
+        ("u32", "value.missing", Some(BindingUnresolvedName)),
+        ("u32", "value.MAX", Some(BindingUnresolvedName)),
+    ] {
+        let compilation = compilation(&format!(
+            r#"
+                module app;
+
+                trait Limit
+                {{
+                    const MAX: u32;
+                }}
+
+                func read<T>(pos value: &T) -> {ty}
+                    with(T: Limit)
+                {{
+                    return {member};
+                }}
+            "#
+        ));
+
+        assert_eq!(
+            diagnostic_kinds(compilation.check_diagnostics()),
+            Vec::from_iter(expected),
+            "{ty} {member}"
+        );
+    }
+}
+
+#[test]
+fn generic_parameters_without_a_name_only_report_syntax_errors() {
+    let compilation = compilation(
+        r#"
+            module app;
+
+            func read<T: Limit>(pos value: T) -> T
+            {
+                return value;
+            }
+        "#,
+    );
+
+    assert!(
+        diagnostic_kinds(compilation.check_diagnostics())
+            .iter()
+            .all(|kind| *kind == DiagnosticKind::SyntaxExpectedToken),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+
+    assert!(!compilation.check_diagnostics().is_empty());
+}

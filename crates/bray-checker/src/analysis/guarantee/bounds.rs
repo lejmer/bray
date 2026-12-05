@@ -4,6 +4,7 @@ use bray_bound_tree::{
 };
 
 use super::flow::ExecutionFlowDomain;
+use super::integer::integer;
 use super::state::ExecutionState;
 use crate::{CheckerRequestContext, ExecutionCondition};
 
@@ -18,13 +19,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             panic!("checked built-in indexing retains its structured expression");
         };
 
-        let mut ranges = super::integer::IntegerRanges::new();
+        let proves = |operator, left, right| {
+            state.ordinary_proof().proves(&ExecutionCondition::operation(operator, vec![left, right]))
+        };
 
-        if index.operands().iter().skip(1).any(|operand| {
-            self.integer_range(state, *operand, &mut ranges, &mut {
-                ExecutionCondition::WORK_LIMIT
-            })
-            .is_none_or(|(lower, _)| lower < num_bigint::BigInt::from(0))
+        if !index.operands().iter().skip(1).all(|operand| {
+            proves(BoundOperator::GreaterEqual, self.operand(state, *operand),
+                integer(num_bigint::BigInt::ZERO, self.expression_type(*operand)))
         }) {
             return false;
         }
@@ -35,24 +36,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .expect("checked indexing has a receiver");
 
         let extent = || self.sequence_extent(state, receiver);
-
-        let equalities = state.proofs.equalities(&state.assumptions, None);
-
-        let assumptions = state
-            .assumptions
-            .iter()
-            .map(|(condition, holds)| (condition.with_equalities(&equalities), *holds))
-            .collect();
-
-        let mut proves = |operator, left, right| {
-            let condition = ExecutionCondition::operation(operator, vec![left, right]);
-            let normalized = condition.with_equalities(&equalities);
-
-            normalized.prove_ordinary(&assumptions, Some(&state.proofs)) == Some(true)
-                || self.integer_condition_truth(state, &normalized, &mut ranges) == Some(true)
-                || normalized != condition
-                    && self.integer_condition_truth(state, &condition, &mut ranges) == Some(true)
-        };
 
         match index.kind() {
             BoundStructuredExpressionKind::ElementIndex => {
@@ -168,8 +151,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         // Indexing and the selected sequence call observe the same borrow descriptor.
         let view = value.clone().argument_value(true);
 
-        let length = ExecutionCondition::call(self.sequence_length?, None, [],
-            vec![view.descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference)], None);
+        let (length, returned) = self.sequence_length?;
+
+        let length = ExecutionCondition::call(length, None, [],
+            vec![view.descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference)], Some(returned));
 
         (!length.is_unknown()).then_some(length)
     }

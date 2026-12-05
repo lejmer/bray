@@ -645,12 +645,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let mut evidence = lifecycle.entry(state, value, place.as_ref(), borrow_kind);
 
-            self.preserve_integer_entry_conditions(
-                state,
-                &lifecycle.contract.preconditions,
-                &mut evidence,
-            );
-
             let requirements = self
                 .prove_trusted_requirements(&evidence, &lifecycle.contract.requirements)
                 .and_then(|()| {
@@ -914,25 +908,16 @@ impl Lifecycle {
 
         // Entry assumptions must survive the mutations made by this lifecycle invocation.
         ExecutionCallEvidence {
-            failure_rows: None,
-            outputs: Default::default(),
-            implementation_witnesses: Default::default(),
-            witness_inputs: Default::default(),
-            witness_allocations: Default::default(),
-            extracted_values: Default::default(),
-            owned_inputs: Default::default(),
+            types: state.proofs.types(),
             input_borrow_kinds,
             input_ordinals,
             borrow_owners,
             addresses,
-            anonymous_target: None,
             trusted_boundary: !state.trust_boundaries.is_empty(),
-            pending_execution: false,
-            storage_unchanged: false,
-            memory_access: None,
             arguments,
             assumptions,
             trusted_assumptions: state.trusted_assumptions.clone(),
+            ..Default::default()
         }
     }
 }

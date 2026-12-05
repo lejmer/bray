@@ -93,6 +93,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             owned_inputs: [bray_symbols::SymbolOrdinal::new(0)].into(),
             trusted_assumptions: state.call_trusted_assumptions([value.clone()]),
             assumptions: state.assumptions.clone(),
+            types: std::sync::Arc::clone(self.value_types),
             arguments: [(
                 ValueName::argument(bray_symbols::SymbolOrdinal::new(0)),
                 value,
@@ -1054,7 +1055,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     .into_iter()
                     .map(|kind| self.task_result_variant(Some(kind)))
                     .find(|variant| {
-                        proof.prove_trusted(&root.clone().matches_variant(*variant)) == Some(true)
+                        proof.decide(&root.clone().matches_variant(*variant)) == Some(true)
                     })
                 {
                     return ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(

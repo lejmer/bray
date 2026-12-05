@@ -27,7 +27,6 @@ pub(super) fn selected_condition(
     current: &(impl crate::execution_guarantees::ExecutionValues + ?Sized),
     evaluated: &impl Fn(BoundExpressionId) -> Option<ExecutionCondition>,
     expression: BoundExpressionId,
-    budget: &mut usize,
     predicates: Option<
         &BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>,
     >,
@@ -38,13 +37,9 @@ pub(super) fn selected_condition(
             predicates,
             expression,
             call,
-            |budget| {
-                call_argument_conditions(
-                    call, unit, semantics, values, known, storage, literals, patterns, current, evaluated, budget,
-                    predicates,
-                )
-            },
-            budget,
+            || call_argument_conditions(
+                call, unit, semantics, values, known, storage, literals, patterns, current, evaluated, predicates,
+            ),
         ));
     }
 
@@ -66,7 +61,6 @@ pub(super) fn selected_condition(
                     current,
                     evaluated,
                     argument.expression(),
-                    budget,
                     predicates,
                 );
 
@@ -89,7 +83,6 @@ pub(super) fn selected_condition(
                 predicate.substitution(),
             ),
             arguments.into_iter().map(|(_, value)| value).collect(),
-            budget,
         ));
     }
 
@@ -103,8 +96,7 @@ pub(crate) fn selected_call_condition(
     >,
     expression: BoundExpressionId,
     call: &bray_bound_tree::SelectedCall,
-    arguments: impl FnOnce(&mut usize) -> Vec<ExecutionCondition>,
-    budget: &mut usize,
+    arguments: impl FnOnce() -> Vec<ExecutionCondition>,
 ) -> ExecutionCondition {
     use bray_compiler_known::ImplementationHook as Hook;
 
@@ -123,14 +115,14 @@ pub(crate) fn selected_call_condition(
             bray_bound_tree::ConversionTarget::Identity
         )
     {
-        return arguments(budget)
+        return arguments()
             .into_iter()
             .next()
             .expect("pointer projection has its single input");
     }
 
-    let argument_values = |budget: &mut usize| {
-        let mut arguments = arguments(budget);
+    let argument_values = || {
+        let mut arguments = arguments();
 
         if let Some(receiver) = call.receiver() {
             arguments[0] = arguments[0].clone().argument_value(matches!(
@@ -166,8 +158,7 @@ pub(crate) fn selected_call_condition(
             values,
             predicates,
             predicate,
-            argument_values(budget),
-            budget,
+            argument_values(),
         );
     }
 
@@ -181,7 +172,7 @@ pub(crate) fn selected_call_condition(
     {
         // Predicate terms and runtime observations use the same selected borrow
         // inputs. A reference value must not become a different const-call key.
-        let mut arguments = argument_values(budget);
+        let mut arguments = argument_values();
 
         if observed_intrinsic {
             let kind = if call.implementation_hook() == Some(Hook::RawPointerIsNull) {
@@ -205,8 +196,8 @@ pub(crate) fn selected_call_condition(
                 .map(|witness| *values.implementation_instance_data(*witness)),
             arguments,
             match call.resolution().result() {
-                bray_bound_tree::BoundCallResult::Immediate(ty)
-                    if matches!(values.type_data(ty), bray_symbols::TypeData::Borrow { .. }) => Some(ty),
+                bray_bound_tree::BoundCallResult::Immediate(ty) =>
+                    Some(crate::execution_guarantees::ExecutionCallResult::new(values, ty)),
                 _ => None,
             },
         );
@@ -239,7 +230,6 @@ fn call_argument_conditions(
     >,
     current: &(impl crate::execution_guarantees::ExecutionValues + ?Sized),
     evaluated: &impl Fn(BoundExpressionId) -> Option<ExecutionCondition>,
-    budget: &mut usize,
     predicates: Option<
         &BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>,
     >,
@@ -258,7 +248,6 @@ fn call_argument_conditions(
             current,
             evaluated,
             receiver.expression(),
-            budget,
             predicates,
         ));
     }
@@ -291,7 +280,6 @@ fn call_argument_conditions(
                     current,
                     evaluated,
                     *expression,
-                    budget,
                     predicates,
                 );
 
@@ -353,7 +341,6 @@ fn call_argument_conditions(
                             .unwrap_or_else(ExecutionCondition::unknown)
                     },
                     &ExecutionCondition::unknown(),
-                    budget,
                 );
             }
         }
@@ -369,13 +356,12 @@ fn predicate_condition(
     >,
     predicate: bray_symbols::PredicateInstanceData,
     arguments: Vec<ExecutionCondition>,
-    budget: &mut usize,
 ) -> ExecutionCondition {
     if let Some(term) = predicates
         .and_then(|predicates| predicates.get(&predicate))
         .and_then(|predicate| predicate.condition())
     {
-        return crate::execution_guarantees::portable::decode(values, term, &arguments, budget)
+        return crate::execution_guarantees::portable::decode(values, term, &arguments)
             .expect("checked predicate terms belong to this semantic value store");
     }
 

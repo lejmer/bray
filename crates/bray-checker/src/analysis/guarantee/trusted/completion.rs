@@ -59,7 +59,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         .unwrap_or_else(ExecutionCondition::unknown)
                 },
                 &ExecutionCondition::unknown(),
-                &mut { ExecutionCondition::WORK_LIMIT },
             )
         };
 
@@ -776,7 +775,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         .unwrap_or_else(ExecutionCondition::unknown)
                 },
                 result,
-                &mut { ExecutionCondition::WORK_LIMIT },
             );
 
             match &transfer_equalities {
@@ -1150,8 +1148,6 @@ fn assume_normal_entry(
         return Some(Vec::new());
     }
 
-    let equalities = cache.equalities(&entry.assumptions, None);
-
     let preconditions = preconditions
         .iter()
         .map(|(condition, domain)| (condition, *domain))
@@ -1160,7 +1156,7 @@ fn assume_normal_entry(
                 .iter()
                 .map(|condition| (condition, bray_symbols::PredicateDomain::Trusted)),
         )
-        .map(|(condition, domain)| (entry.bind_entry_condition(condition, &equalities), domain))
+        .map(|(condition, domain)| (entry.bind_condition(condition, &ExecutionCondition::unknown()), domain))
         .collect::<Vec<_>>();
 
     // A disproven entry cannot complete normally. Unknown ordinary requirements

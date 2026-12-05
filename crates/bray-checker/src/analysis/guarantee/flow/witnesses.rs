@@ -119,8 +119,7 @@ pub(super) fn conditional_facts<'value>(
                     let proof = state.proofs.proof(&trusted, &ordinary);
 
                     witness.conditions.keys().filter_map(|condition| {
-                        (!witness.available || proof.prove_mixed(condition,
-                            &mut { ExecutionCondition::WORK_LIMIT }) == Some(true))
+                        (!witness.available || proof.decide(condition) == Some(true))
                         .then(|| substitution.value(condition))
                     }).flat_map(|condition| {
                         // Repeated joins may qualify the same underlying claim with
@@ -178,13 +177,13 @@ pub(super) fn conditional_facts<'value>(
 
         let proved = |clause: &ExecutionCondition| {
             predecessors.iter().zip(&proofs).all(|((_, inputs, _, _, _), proof)| {
-                proof.prove_trusted(&inputs.apply(clause)) == Some(true)
+                proof.decide(&inputs.apply(clause)) == Some(true)
             })
         };
 
         let owned = |clause: &ExecutionCondition| {
             predecessors.iter().zip(&owning_proofs).all(|((_, inputs, _, _, _), proof)| {
-                proof.prove_trusted(&inputs.apply(clause)) == Some(true)
+                proof.decide(&inputs.apply(clause)) == Some(true)
             })
         };
 
@@ -235,8 +234,8 @@ pub(super) fn conditional_facts<'value>(
                 if let Some(index) = selected {
                     let actual = predecessors[index].1.apply(&condition);
 
-                    if proofs[index].prove_trusted(&actual) == Some(true) {
-                        let owning = owning_proofs[index].prove_trusted(&actual) == Some(true);
+                    if proofs[index].decide(&actual) == Some(true) {
+                        let owning = owning_proofs[index].decide(&actual) == Some(true);
 
                         clauses.push((condition.clone(), clause, owning));
                     }
@@ -272,7 +271,7 @@ fn predecessor_evidence(
         available &= witness.available;
 
         for (condition, guarantee) in witness.conditions.iter().filter(|(condition, _)| {
-            !witness.available || proof.prove_trusted(condition) == Some(true)
+            !witness.available || proof.decide(condition) == Some(true)
         }) {
             condition.clone().assume(true, &mut evidence);
 
@@ -344,7 +343,7 @@ fn inactive_guards<'guard>(
         let negated = ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard.clone()]);
 
         if proofs.iter().zip(inputs).all(|(proof, inputs)| {
-            proof.prove_trusted(&inputs.apply(&negated)) == Some(true)
+            proof.decide(&inputs.apply(&negated)) == Some(true)
         }) {
             // Both actual predecessors establish the ordinary fact, independently of any owner.
             // Keeping it once avoids manufacturing every vacuously guarded carrier promise.
@@ -372,7 +371,7 @@ fn conditional_aliases(
     let mut aliases = BTreeSet::new();
 
     let proved = |condition: &ExecutionCondition| proofs.iter().zip(inputs).all(|(proof, inputs)| {
-        proof.prove_trusted(&inputs.apply(condition)) == Some(true)
+        proof.decide(&inputs.apply(condition)) == Some(true)
     });
 
     for value in stable.into_iter().take(ExecutionCondition::WORK_LIMIT) {
@@ -1015,6 +1014,9 @@ fn insert_snapshot(
         return;
     }
 
+    // The name of a changed value still stands for what the value held before the change.
+    if source.owner_identity() == joined && !describes(source, joined) { return; }
+
     // Predicates already observe the logical value. Physical capture coordinates
     // belong to storage transport and cannot make two proof operands disagree.
     let source = if source == joined { None } else { Some(source.without_captured_storage()) };
@@ -1031,6 +1033,23 @@ fn insert_snapshot(
             *previous = ExecutionCondition::unknown();
         }
     }).or_insert(source);
+}
+
+/// Whether a value is the one with this name, possibly with more known about it. Otherwise, it changed and kept its owner.
+fn describes(value: &ExecutionCondition, name: &ExecutionCondition) -> bool {
+    use crate::ExecutionConditionKind as Kind;
+
+    let component = |field, value: &ExecutionCondition| describes(value, &name.clone().project(field));
+
+    match value.kind() {
+        _ if value == name => true,
+        Kind::CapturedValue { value, .. } | Kind::DeferredValue { value, .. } | Kind::Tagged(_, value) => describes(value, name),
+        Kind::Present(payload) => component(bray_bound_tree::StorageProjection::NullableValue, payload),
+        Kind::Constructed(base, fields) => describes(base, name) && fields.iter().all(|(field, value)| component(*field, value)),
+        Kind::Observation { owner, contents, .. } => owner.as_ref() == name
+            && !contents.observation_path().is_some_and(|(root, _)| matches!(root.kind(), Kind::PostState(..) | Kind::Joined(..))),
+        _ => false,
+    }
 }
 
 fn insert_guard(

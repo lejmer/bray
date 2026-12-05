@@ -210,7 +210,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 );
 
                 if witness.available
-                    && proof.prove_trusted(condition)
+                    && proof.decide(condition)
                         == Some(true)
                 {
                     published.push(qualified.clone());
