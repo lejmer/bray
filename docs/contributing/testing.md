@@ -324,10 +324,11 @@ and exits with the returned value so the audit observes behavior across the nati
 Keep these fixtures independent of standard-library I/O so the compiler-to-process boundary can be validated before a
 target standard library is available.
 
-The determinism check builds the multi-unit test product in `xtask/fixtures/native-determinism/` through Tack with one,
-two, and four compiler workers and test jobs, twice each from a clean output directory. Its unused imports produce
-warnings in several units. The check requires byte-identical diagnostics, emitted artifacts, and test reports apart
-from measured durations, so diagnostics, artifacts, and test output cannot depend on thread scheduling.
+The determinism check builds and tests the multi-unit package in `xtask/fixtures/native-determinism/` through Tack with
+one, two, and four compiler workers and test jobs, twice each from a clean output directory. Its unused imports produce
+warnings in several units. The check requires identical build diagnostics, emitted files, and test reports apart from
+measured durations and the storage index's use times, so diagnostics, artifacts, and test output cannot depend on
+thread scheduling.
 
 ## Format version inventory
 

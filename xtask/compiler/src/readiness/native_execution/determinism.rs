@@ -10,13 +10,14 @@ use super::core::native_output;
 /// Compiler worker budgets and test runner jobs, each built twice from a clean output directory.
 const WORKER_COUNTS: [&str; 3] = ["1", "2", "4"];
 const REPEATS: usize = 2;
+const STORAGE_INDEX: &str = ".bray/storage-index.json";
 
 /// Observable results of one clean build and run of the determinism test product.
 #[derive(Debug)]
 struct ProductRun {
-    /// Command output written to standard error.
-    diagnostics: Vec<u8>,
-    /// The JSON test report and its structured diagnostics, without measured durations.
+    /// The JSON build report with its structured diagnostics, without measured durations.
+    diagnostics: serde_json::Value,
+    /// The JSON test report, without measured durations.
     report: serde_json::Value,
     /// Every file below the build output root, by its relative path.
     artifacts: BTreeMap<String, Vec<u8>>,
@@ -80,6 +81,42 @@ fn run_product(
     target: NativeTarget,
     workers: &str,
 ) -> Result<ProductRun, String> {
+    // A successful test report omits compiler warnings, so a build reports the diagnostics first.
+    let diagnostics = run_json(
+        workspace,
+        toolchain,
+        workers,
+        &["build", "--target", target.as_str()],
+    )?;
+
+    let report = run_json(
+        workspace,
+        toolchain,
+        workers,
+        &["test", "--target", target.as_str(), "--product", "tests", "--jobs", workers],
+    )?;
+
+    let mut artifacts = BTreeMap::new();
+
+    collect_files(&workspace.join("build"), "", &mut artifacts)?;
+
+    // Storage bookkeeping records wall-clock use times for cache eviction, not emitted content.
+    artifacts.remove(STORAGE_INDEX);
+
+    Ok(ProductRun {
+        diagnostics,
+        report,
+        artifacts,
+    })
+}
+
+fn run_json(
+    workspace: &Path,
+    toolchain: &Path,
+    workers: &str,
+    arguments: &[&str],
+) -> Result<serde_json::Value, String> {
+    let operation = format!("running bray {} for the determinism fixture", arguments[0]);
     let mut command = Command::new(crate::native_toolchain::compiler_executable("bray"));
 
     command
@@ -88,42 +125,30 @@ fn run_product(
         .arg(workspace)
         .arg("--toolchain-root")
         .arg(toolchain)
-        .args(["--cpu-count", workers, "--format", "json", "test"])
-        .args(["--target", target.as_str(), "--product", "tests", "run"])
-        .args(["--jobs", workers, "--timeout-ms", "10000"]);
+        .args(["--cpu-count", workers, "--format", "json"])
+        .args(arguments);
 
     let output = command
         .output()
-        .map_err(|error| format!("could not launch the determinism test product: {error}"))?;
+        .map_err(|error| format!("{operation}: could not launch: {error}"))?;
 
     if !output.status.success() {
-        return Err(xtask::command::failure(
-            "running the determinism test product",
-            &output,
-        ));
+        return Err(xtask::command::failure(&operation, &output));
     }
 
     let mut report: serde_json::Value = serde_json::from_slice(&output.stdout)
-        .map_err(|error| format!("could not decode the determinism test report: {error}"))?;
+        .map_err(|error| format!("{operation}: could not decode the report: {error}"))?;
 
     remove_durations(&mut report);
 
-    let mut artifacts = BTreeMap::new();
-
-    collect_files(&workspace.join("build"), "", &mut artifacts)?;
-
-    Ok(ProductRun {
-        diagnostics: output.stderr,
-        report,
-        artifacts,
-    })
+    Ok(report)
 }
 
 // Durations are measurements of the run rather than output of the tested program.
 fn remove_durations(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::Object(fields) => {
-            fields.remove("duration_nanoseconds");
+            fields.retain(|name, _| !name.starts_with("duration_"));
             fields.values_mut().for_each(remove_durations);
         }
         serde_json::Value::Array(items) => items.iter_mut().for_each(remove_durations),
@@ -167,7 +192,7 @@ fn require_complete_baseline(run: &ProductRun) -> Result<(), String> {
         ));
     }
 
-    let unused_imports = run.report["diagnostics"]
+    let unused_imports = run.diagnostics["diagnostics"]
         .as_array()
         .map_or(0, |diagnostics| {
             diagnostics
@@ -179,7 +204,7 @@ fn require_complete_baseline(run: &ProductRun) -> Result<(), String> {
     if unused_imports < 2 {
         return Err(format!(
             "determinism test product must report unused imports in several units: {}",
-            run.report["diagnostics"]
+            run.diagnostics
         ));
     }
 
@@ -194,8 +219,7 @@ fn require_same_run(expected: &ProductRun, actual: &ProductRun) -> Result<(), St
     if expected.diagnostics != actual.diagnostics {
         return Err(format!(
             "diagnostics differ:\n{}\n---\n{}",
-            String::from_utf8_lossy(&expected.diagnostics),
-            String::from_utf8_lossy(&actual.diagnostics)
+            expected.diagnostics, actual.diagnostics
         ));
     }
 
@@ -214,14 +238,31 @@ fn require_same_run(expected: &ProductRun, actual: &ProductRun) -> Result<(), St
         ));
     }
 
-    match expected
-        .artifacts
-        .iter()
-        .find(|(path, bytes)| actual.artifacts.get(*path) != Some(*bytes))
-    {
-        Some((path, _)) => Err(format!("artifact {path} differs")),
-        None => Ok(()),
+    for (path, bytes) in &expected.artifacts {
+        if actual.artifacts.get(path) != Some(bytes) {
+            return Err(format!(
+                "artifact {path} differs{}",
+                first_text_difference(bytes, &actual.artifacts[path])
+            ));
+        }
     }
+
+    Ok(())
+}
+
+// Names the first differing line of a text artifact, which is enough to locate a scheduling-dependent order.
+fn first_text_difference(expected: &[u8], actual: &[u8]) -> String {
+    let (Ok(expected), Ok(actual)) = (std::str::from_utf8(expected), std::str::from_utf8(actual)) else {
+        return String::new();
+    };
+
+    expected
+        .lines()
+        .zip(actual.lines())
+        .find(|(expected, actual)| expected != actual)
+        .map_or_else(String::new, |(expected, actual)| {
+            format!(": {expected:?} became {actual:?}")
+        })
 }
 
 #[cfg(test)]
@@ -230,7 +271,7 @@ mod tests {
 
     use super::{ProductRun, remove_durations, require_same_run};
 
-    fn run(diagnostics: &str, tests: &[&str], artifact: &[u8]) -> ProductRun {
+    fn run(diagnostics: &[&str], tests: &[&str], artifact: &[u8]) -> ProductRun {
         let mut report = serde_json::json!({
             "products": [{
                 "tests": tests
@@ -238,13 +279,13 @@ mod tests {
                     .map(|identity| serde_json::json!({ "identity": identity, "duration_nanoseconds": 7 }))
                     .collect::<Vec<_>>(),
             }],
-            "duration_nanoseconds": 11,
+            "duration_milliseconds": 11,
         });
 
         remove_durations(&mut report);
 
         ProductRun {
-            diagnostics: diagnostics.as_bytes().to_vec(),
+            diagnostics: serde_json::json!({ "diagnostics": diagnostics }),
             report,
             artifacts: BTreeMap::from([("native/tests".to_owned(), artifact.to_vec())]),
         }
@@ -252,24 +293,27 @@ mod tests {
 
     #[test]
     fn identical_runs_ignore_only_measured_durations() {
-        let mut later = run("warning: unused", &["first", "second"], b"object");
+        let mut later = run(&["unused"], &["first", "second"], b"object");
 
         later.report["products"][0]["tests"][0] = serde_json::json!({ "identity": "first" });
 
         assert_eq!(
-            require_same_run(&run("warning: unused", &["first", "second"], b"object"), &later),
+            require_same_run(&run(&["unused"], &["first", "second"], b"object"), &later),
             Ok(())
         );
     }
 
     #[test]
     fn scheduling_dependent_order_fails() {
-        let expected = run("a\nb\n", &["first", "second"], b"object");
+        let expected = run(&["first", "second"], &["first", "second"], b"object");
 
         for (actual, difference) in [
-            (run("b\na\n", &["first", "second"], b"object"), "diagnostics differ"),
-            (run("a\nb\n", &["second", "first"], b"object"), "test output differs"),
-            (run("a\nb\n", &["first", "second"], b"tcejbo"), "artifact native/tests differs"),
+            (run(&["second", "first"], &["first", "second"], b"object"), "diagnostics differ"),
+            (run(&["first", "second"], &["second", "first"], b"object"), "test output differs"),
+            (
+                run(&["first", "second"], &["first", "second"], b"tcejbo"),
+                "artifact native/tests differs: \"object\" became \"tcejbo\"",
+            ),
         ] {
             let error = require_same_run(&expected, &actual).expect_err("scheduling order must be detected");
 

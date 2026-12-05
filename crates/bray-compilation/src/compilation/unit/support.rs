@@ -9,7 +9,10 @@ use bray_bound_tree::{
     BoundWalkOutcome, CheckedControlFlow, CheckedExpressionSemantics, CheckedExpressionTypes,
     CheckedPatterns, DeclaredValueTypeTemplates, StoragePlan, walk_bound_unit_view,
 };
-use bray_checker::{ControlFlowChecker, DefaultControlFlowChecker, DefaultPatternChecker, DefaultStoragePlanner, PatternCheckInput, PatternChecker, SemanticUnitContext, StoragePlanner};
+use bray_checker::{
+    ControlFlowChecker, DefaultControlFlowChecker, DefaultPatternChecker, DefaultStoragePlanner,
+    PatternCheckInput, PatternChecker, SemanticUnitContext, StoragePlanner,
+};
 use bray_bound_tree::{ExpressionCandidateSet};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 

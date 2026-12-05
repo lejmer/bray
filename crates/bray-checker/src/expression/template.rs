@@ -11,8 +11,15 @@ use bray_symbols::{
     PredicateInstanceData, TypeData, TypeExpressionTemplate, TypeId,
 };
 
-use crate::{CallableCandidate, CallableCandidateState, CheckedConstantTerms, CheckerQueryError, CheckerQueryResult, normalize_callable_signature, resolve_callable_signature_template, resolve_type_expression_template};
-use bray_bound_tree::{CallableCandidateTemplateState, CallableDeclarationCandidateTemplate, PredicateCandidateTemplate};
+use crate::{
+    CallableCandidate, CallableCandidateState, CheckedConstantTerms, CheckerQueryError,
+    CheckerQueryResult, normalize_callable_signature, resolve_callable_signature_template,
+    resolve_type_expression_template,
+};
+use bray_bound_tree::{
+    CallableCandidateTemplateState, CallableDeclarationCandidateTemplate,
+    PredicateCandidateTemplate,
+};
 
 pub(crate) enum TemplateResolution<T> {
     Resolved(T),

@@ -97,7 +97,15 @@ pub use pattern::{
     GuardConstantEvidence, PatternCheckInput, PatternConstantEvidence, PatternSubjectType,
 };
 pub use selection::{
-    CallableCandidate, CallableCandidateState, CallableSelectionRequest, CandidateSelection, CompilerKnownOperationEvidence, ConstructionInputSurface, ImplementationSelectionEvidence, IterationSourceCandidate, IterationSourceSelectionRequest, OperationCandidate, OperationCandidateState, OperationSelectionRequest, ReceiverCapability, ReceiverSelection, SelectionCandidateKey, SelectionCandidateSignature, SelectionFailure, SelectionFailureCandidate, SelectionInaccessibility, built_in_conversion_plan, built_in_conversion_plan_for_context, built_in_operation_result_type, built_in_operator_supported, built_in_trait_operation, callable_contract_conversion_is_valid, compiler_known_operation_role, composite_conversion_children,
+    CallableCandidate, CallableCandidateState, CallableSelectionRequest, CandidateSelection,
+    CompilerKnownOperationEvidence, ConstructionInputSurface, ImplementationSelectionEvidence,
+    IterationSourceCandidate, IterationSourceSelectionRequest, OperationCandidate,
+    OperationCandidateState, OperationSelectionRequest, ReceiverCapability, ReceiverSelection,
+    SelectionCandidateKey, SelectionCandidateSignature, SelectionFailure, SelectionFailureCandidate,
+    SelectionInaccessibility, built_in_conversion_plan, built_in_conversion_plan_for_context,
+    built_in_operation_result_type, built_in_operator_supported, built_in_trait_operation,
+    callable_contract_conversion_is_valid, compiler_known_operation_role,
+    composite_conversion_children,
 };
 pub use semantic_context::{
     AnonymousCallableContext, ContractClauseContext, DeclaredUnitContext, SemanticUnitContext,

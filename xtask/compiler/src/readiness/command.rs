@@ -2,7 +2,8 @@ use std::process::ExitCode;
 
 use super::workspace::RustWorkspace;
 use super::{
-    codegen, dependencies, emission, formats, linker, lowering, memory, native_execution, parser, semantic,
+    codegen, dependencies, emission, formats, linker, lowering, memory, native_execution, parser,
+    semantic,
 };
 use xtask::{command, workspace};
 

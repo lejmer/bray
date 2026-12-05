@@ -27,8 +27,15 @@ use super::template::{
     resolve_predicate_candidate, resolve_predicate_candidate_with_arguments,
 };
 use crate::type_check::{ExpressionTypeSession, SessionProgress};
-use crate::{CallableCandidate, CallableSelectionRequest, CandidateSelection, CheckerOutcome, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView, NestedCallableEvidence};
-use bray_bound_tree::{CallableCandidateTemplate, CallableCandidateTemplates, CallableValueCandidateTemplate, CandidateAbsence, ExpressionCandidateSet};
+use crate::{
+    CallableCandidate, CallableSelectionRequest, CandidateSelection, CheckerOutcome,
+    CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider,
+    CheckerUnitView, NestedCallableEvidence,
+};
+use bray_bound_tree::{
+    CallableCandidateTemplate, CallableCandidateTemplates, CallableValueCandidateTemplate,
+    CandidateAbsence, ExpressionCandidateSet,
+};
 
 fn invalid_selection_input<Upstream>() -> CheckerQueryError<Upstream> {
     panic!(

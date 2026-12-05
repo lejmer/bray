@@ -56,6 +56,7 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
     require_enum_coverage(&fixture.unit_roots, workspace, "BoundUnitRoot")?;
     require_semantic_input_coverage(&fixture.semantics, workspace)?;
     require_contract_names(&fixture.contracts)?;
+
     require_executable_rows(&fixture.contracts, workspace)
 }
 

@@ -19,7 +19,13 @@ pub(crate) use check::{
 };
 pub(in crate::selection) use model::OperationCandidatePlan;
 pub use model::{
-    CallableCandidate, CallableCandidateState, CallableSelectionRequest, CandidateSelection, CompilerKnownOperationEvidence, ConstructionInputSurface, ImplementationSelectionEvidence, IterationSourceCandidate, IterationSourceSelectionRequest, OperationCandidate, OperationCandidateState, OperationSelectionRequest, ReceiverCapability, ReceiverSelection, SelectionCallableArgumentRejection, SelectionCandidateKey, SelectionCandidateRejectionReason, SelectionCandidateSignature, SelectionConstructionInputRejection, SelectionFailure, SelectionFailureCandidate, SelectionInaccessibility, SelectionRejectedCandidate,
+    CallableCandidate, CallableCandidateState, CallableSelectionRequest, CandidateSelection,
+    CompilerKnownOperationEvidence, ConstructionInputSurface, ImplementationSelectionEvidence,
+    IterationSourceCandidate, IterationSourceSelectionRequest, OperationCandidate,
+    OperationCandidateState, OperationSelectionRequest, ReceiverCapability, ReceiverSelection,
+    SelectionCallableArgumentRejection, SelectionCandidateKey, SelectionCandidateRejectionReason,
+    SelectionCandidateSignature, SelectionConstructionInputRejection, SelectionFailure,
+    SelectionFailureCandidate, SelectionInaccessibility, SelectionRejectedCandidate,
 };
 pub(crate) use operation::representation_supports_operator;
 pub use operation::{

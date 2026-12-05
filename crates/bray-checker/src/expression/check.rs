@@ -24,7 +24,10 @@ use crate::type_check::{
     ExpressionTypeSession, SessionProgress, finish_expression_types_with_deferred,
 };
 use crate::unit::assert_unit_inputs;
-use crate::{CheckerOutcome, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView, ExpressionTypeEvidence, NestedCallableEvidence, PatternCheckInput};
+use crate::{
+    CheckerOutcome, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
+    ExpressionTypeEvidence, NestedCallableEvidence, PatternCheckInput,
+};
 use bray_bound_tree::{ExpressionCandidateSet};
 
 pub(crate) fn check_expression_semantics<C>(
