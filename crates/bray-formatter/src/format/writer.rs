@@ -19,6 +19,7 @@ pub(super) struct FormatWriter {
     maximum_width: usize,
     final_newline: bool,
     pending: PendingWhitespace,
+    continuation_indent: u8,
     line_start: bool,
 }
 
@@ -34,6 +35,7 @@ impl FormatWriter {
             maximum_width,
             final_newline,
             pending: PendingWhitespace::None,
+            continuation_indent: 0,
             line_start: true,
         }
     }
@@ -82,10 +84,14 @@ impl FormatWriter {
     /// Returns whether the next text starts a line, or follows a list break
     /// that a required break would take with its indentation.
     pub(super) fn at_line_break(&self) -> bool {
-        self.is_line_start() || matches!(self.pending, PendingWhitespace::OptionalBreak { .. })
+        self.is_line_start() && self.continuation_indent == 0
+            || matches!(self.pending, PendingWhitespace::OptionalBreak { .. })
     }
 
+    /// Requests a structural line break, which owns the next line's indentation.
     pub(super) fn request_newlines(&mut self, count: u8) {
+        self.continuation_indent = 0;
+
         let count = match self.pending {
             PendingWhitespace::RequiredBreak(pending) => pending.max(count),
             _ => count,
@@ -95,6 +101,7 @@ impl FormatWriter {
     }
 
     pub(super) fn set_newlines(&mut self, count: u8) {
+        self.continuation_indent = 0;
         self.pending = PendingWhitespace::RequiredBreak(count);
     }
 
@@ -133,8 +140,12 @@ impl FormatWriter {
         }
     }
 
+    /// Requests a width-dependent continuation break. When a comment already
+    /// forced a line break here, that break continues the expression instead.
     pub(super) fn request_fill_break(&mut self, space_when_flat: bool, continuation_indent: u8) {
-        if !matches!(self.pending, PendingWhitespace::RequiredBreak(_)) {
+        if matches!(self.pending, PendingWhitespace::RequiredBreak(_)) {
+            self.continuation_indent = continuation_indent;
+        } else {
             self.pending = PendingWhitespace::FillBreak {
                 space_when_flat,
                 continuation_indent,
@@ -201,8 +212,21 @@ impl FormatWriter {
                 continuation_indent,
             })),
             PendingWhitespace::RequiredBreak(count) if !self.elements.is_empty() => {
+                let continuation = std::mem::take(&mut self.continuation_indent);
+
+                let indent = i8::try_from(continuation)
+                    .expect("a continuation indent must fit one layout indent change");
+
+                if indent > 0 {
+                    self.elements.push(LayoutElement::Indent(indent));
+                }
+
                 self.elements
                     .push(LayoutElement::Break(BreakKind::Required(count)));
+
+                if indent > 0 {
+                    self.elements.push(LayoutElement::Indent(-indent));
+                }
 
                 self.line_start = true;
             }
