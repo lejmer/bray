@@ -29,18 +29,7 @@ fn concrete_generic_constraints_participate_in_callable_selection() {
         accepted.check_diagnostics()
     );
 
-    let rejected = compilation(concat!(
-        "module app;\n",
-        "\n",
-        "func constrained() with(false)\n",
-        "{\n",
-        "}\n",
-        "\n",
-        "func main()\n",
-        "{\n",
-        "    constrained();\n",
-        "}\n",
-    ));
+    let rejected = compilation(&TRUE_CONSTRAINED_CALL.replace("with(true)", "with(false)"));
 
     assert!(
         diagnostic_kinds(rejected.check_diagnostics())

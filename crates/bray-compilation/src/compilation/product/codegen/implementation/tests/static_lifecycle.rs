@@ -786,25 +786,29 @@ fn static_host_orders_dependencies_reached_only_by_finalization() {
     }
 }
 
+/// A static whose asynchronous finalizer completes with an error.
+const ASYNC_FALLIBLE_FINALIZER_SOURCE: &str = concat!(
+    "module app;\n",
+    "struct Resource { mut state: i32; }\n",
+    "impl Resource\n",
+    "{\n",
+    "    async finalize() -> Result<unit, i32>\n",
+    "    {\n",
+    "        self.state = 2;\n",
+    "        return await fail();\n",
+    "    }\n",
+    "    destruct() {}\n",
+    "}\n",
+    "async func fail() -> Result<unit, i32> { return Error(42); }\n",
+    "static RESOURCE: Resource = Resource { state = 1 };\n",
+    "func main() {}\n",
+);
+
 #[test]
 #[ignore = "tier:exhaustive"]
 fn static_mapping_retains_asynchronous_fallible_finalizer() {
-    let source = concat!(
-        "module app;\n",
-        "struct Resource { mut state: i32; }\n",
-        "impl Resource\n",
-        "{\n",
-        "    async finalize() -> Result<unit, i32>\n",
-        "    {\n",
-        "        self.state = 2;\n",
-        "        return await finish();\n",
-        "    }\n",
-        "    destruct() { self.state = 3; }\n",
-        "}\n",
-        "async func finish() -> Result<unit, i32> { return Error(42); }\n",
-        "static RESOURCE: Resource = Resource { state = 1 };\n",
-        "func main() {}\n",
-    );
+    let source = ASYNC_FALLIBLE_FINALIZER_SOURCE.replace("destruct() {}", "destruct() { self.state = 3; }");
+    let source = source.as_str();
 
     let (backend, plan) = runtime_native_plan(source);
 
@@ -888,22 +892,7 @@ fn static_mapping_retains_asynchronous_fallible_finalizer() {
 #[test]
 #[ignore = "tier:native"]
 fn fallible_static_admission_retains_resolution_backing_after_lifecycle_discharge() {
-    let source = concat!(
-        "module app;\n",
-        "struct Resource { mut state: i32; }\n",
-        "impl Resource\n",
-        "{\n",
-        "    async finalize() -> Result<unit, i32>\n",
-        "    {\n",
-        "        self.state = 2;\n",
-        "        return await fail();\n",
-        "    }\n",
-        "    destruct() {}\n",
-        "}\n",
-        "async func fail() -> Result<unit, i32> { return Error(42); }\n",
-        "static RESOURCE: Resource = Resource { state = 1 };\n",
-        "func main() {}\n",
-    );
+    let source = ASYNC_FALLIBLE_FINALIZER_SOURCE;
 
     let (backend, plan) = runtime_native_plan(source);
 

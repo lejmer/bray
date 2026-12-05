@@ -1096,52 +1096,36 @@ fn copied_scalar_releases_unknown_returned_borrow_dependencies() {
 }
 
 #[test]
-fn reading_an_independent_carrier_field_does_not_retain_other_field_loans() {
-    let application = compilation(
-        r#"
-        module app;
-        struct Cell { mut value: bool; }
-        struct Holder { reference: &Cell; flag: bool; }
-        func hold(pos cell: &Cell) -> Holder {
-            return { reference = cell, flag = true };
-        }
-        func caller() -> bool {
-            let mut cell: Cell = { value = false };
-            let holder = hold(&cell);
-            cell.value = true;
-            return holder.flag;
-        }
-    "#,
-    );
+fn reading_a_carrier_retains_only_the_loans_of_the_fields_it_reads() {
+    for (read, valid) in [("holder.flag", true), ("holder.reference.value", false)] {
+        let application = compilation(&format!(
+            r#"
+            module app;
+            struct Cell {{ mut value: bool; }}
+            struct Holder {{ reference: &Cell; flag: bool; }}
+            func hold(pos cell: &Cell) -> Holder {{
+                return {{ reference = cell, flag = true }};
+            }}
+            func caller() -> bool {{
+                let mut cell: Cell = {{ value = false }};
+                let holder = hold(&cell);
+                cell.value = true;
+                return {read};
+            }}
+        "#
+        ));
 
-    let diagnostics = application.check_diagnostics();
+        let diagnostics = application.check_diagnostics();
 
-    assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
-}
-
-#[test]
-fn reading_through_a_stored_reference_retains_its_loan() {
-    let application = compilation(
-        r#"
-        module app;
-        struct Cell { mut value: bool; }
-        struct Holder { reference: &Cell; flag: bool; }
-        func hold(pos cell: &Cell) -> Holder {
-            return { reference = cell, flag = true };
+        if valid {
+            assert!(!diagnostics.has_errors(), "{read}: {diagnostics:#?}");
+        } else {
+            assert_goal_state_diagnostic_kind(
+                diagnostics,
+                DiagnosticKind::CheckingConflictingBorrow,
+            );
         }
-        func caller() -> bool {
-            let mut cell: Cell = { value = false };
-            let holder = hold(&cell);
-            cell.value = true;
-            return holder.reference.value;
-        }
-    "#,
-    );
-
-    assert_goal_state_diagnostic_kind(
-        application.check_diagnostics(),
-        DiagnosticKind::CheckingConflictingBorrow,
-    );
+    }
 }
 
 #[test]

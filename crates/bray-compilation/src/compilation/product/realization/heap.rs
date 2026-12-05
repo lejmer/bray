@@ -172,7 +172,7 @@ mod tests {
     use crate::compilation::operation::selected_storage_callable;
     use crate::compilation::substitution::named_type;
     use crate::fact::CancellationToken;
-    use crate::test_support::source_input;
+    use crate::test_support::{RUNTIME_MEMORY_SOURCE, source_input};
     use crate::{Compilation, CompilationRequest};
 
     #[test]
@@ -332,20 +332,7 @@ mod tests {
     fn heap_methods_have_valid_declaration_owned_bodies_and_failed_creation_cleans_input() {
         let request = CompilationRequest::new(
             PackageIdentity::try_new("std").expect("fixture package identity must be valid"),
-            vec![source_input(
-                r#"trusted internal module std.runtime.memory;
-
-using core.memory;
-trusted func allocate(pos bytes: usize, pos align: usize) -> DataPointer<u8>
-{
-    return core.memory.null<u8>();
-}
-trusted func deallocate(pos pointer: DataPointer<u8>, pos bytes: usize, pos align: usize)
-{
-}
-"#,
-                0,
-            )],
+            vec![source_input(RUNTIME_MEMORY_SOURCE, 0)],
         )
         .with_standard_library_source_authority();
 
