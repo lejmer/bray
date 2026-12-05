@@ -90,9 +90,9 @@ describing the controlled machine class and scheduling environment. Retain the s
 measurement artifacts. Refresh the base ref before gating. A stale global baseline cannot replace the computed merge
 base.
 
-Gating starts with merge bases that contain the schema-2 measurement producer. A merge base predating that producer,
-including this gate's introduction, cannot supply an accepted baseline; retain its absolute reports and assess the
-change manually. After the producer lands, measure both revisions with their own checkout's runner. Do not backfill
+Gating starts with merge bases that contain the identity-recording measurement producer. A merge base predating that
+producer, including this gate's introduction, cannot supply an accepted baseline; retain its absolute reports and assess
+the change manually. After the producer lands, measure both revisions with their own checkout's runner. Do not backfill
 missing identity fields, relabel an older report, or run the candidate runner against an older checkout: the runner
 embeds its compiler, so that would misidentify the measured implementation.
 
@@ -119,7 +119,7 @@ cargo xtask performance gate --base-ref origin/develop --baseline profiles/base/
 ```
 
 Reports must match corpus, compiler build profile and version, target, LLVM and Rust toolchain, optimization, runtime linkage, runtime input
-contents, standard-library manifest, worker budget, host class, and sampling configuration. Report schema 2 records
+contents, standard-library manifest, worker budget, host class, and sampling configuration. The report schema records
 these identities and measurement start time. Earlier reports need fresh measurements from a revision containing that
 producer. A runtime or bundle mismatch is an incomparable experiment and fails identity validation. Establish equivalent
 inputs before calling that difference a candidate regression. Keep whole-toolchain migration evidence separately when
