@@ -12,15 +12,16 @@ use bray_compiler_known::RepresentationRole;
 use bray_declarations::ModulePartId;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind, DiagnosticResult, SeverityKind,
+    DiagnosticLabelKind, DiagnosticLayoutMeasure, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
+    DiagnosticRelatedLocationKind, DiagnosticResult, DiagnosticTargetFact, DiagnosticTargetValue,
+    SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnyConstantDefinitionId, AnySymbolId, ConstantValueData, ConstantValueId, ConstantValueKind,
     DirectiveArgumentTemplate, DirectiveKind, DirectiveSurface, DirectiveTemplate, IntegerConstant,
     IntegerSign, ModuleContributionGate, ModuleSymbol, NamedTypeSymbolId, ProductKind,
-    StructSymbolId, TargetPropertyDependency, TypeId,
+    StructSymbolId, TargetDependency, TargetInput, TargetLayoutDependency, TargetPropertyDependency, TypeId,
 };
 use bray_target::{TargetPropertyKind, TargetPropertyValue};
 
@@ -69,23 +70,131 @@ impl Compilation {
         Ok(Arc::clone(result))
     }
 
-    pub(in crate::compilation) fn target_dependencies_hold(
+    /// Returns the first dependency that the selected target doesn't satisfy, with the selected value.
+    pub(in crate::compilation) fn target_dependency_mismatch(
         &self,
-        dependencies: &[TargetPropertyDependency],
-    ) -> Result<bool, FactQueryError> {
-        let provider = self.available_compiler_known_symbols().provider();
-
+        dependencies: &[TargetDependency],
+    ) -> Result<Option<(TargetDependency, Option<TargetDependency>)>, FactQueryError> {
         for dependency in dependencies {
-            let Some(property) = provider.symbol_target_property(dependency.property()) else {
-                return Ok(false);
-            };
+            let selected = self.target_dependency(dependency.input())?;
 
-            if self.target_property_value(property)? != dependency.value() {
-                return Ok(false);
+            if selected != Some(*dependency) {
+                return Ok(Some((*dependency, selected)));
             }
         }
 
-        Ok(true)
+        Ok(None)
+    }
+
+    /// Returns the error that rejects an imported record when one of its target facts differs here.
+    pub(in crate::compilation) fn target_mismatch_diagnostics(
+        &self,
+        owner: AnySymbolId,
+        dependencies: &[TargetDependency],
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        let mut diagnostics = DiagnosticBag::new();
+
+        let Some((recorded, selected)) = self.target_dependency_mismatch(dependencies)? else {
+            return Ok(diagnostics);
+        };
+
+        let context = self.checker_context(&self.state.cancellation)?;
+        let name = bray_checker::declaration_path(&context, owner)?.join(".");
+
+        let (fact, expected, actual) = match (recorded, selected) {
+            (TargetDependency::Property(recorded), Some(TargetDependency::Property(selected))) => {
+                let property = bray_checker::declaration_path(&context, AnySymbolId::from(recorded.property()))?;
+
+                (
+                    DiagnosticTargetFact::Property(property.join(".")),
+                    self.diagnostic_target_value(recorded.value())?,
+                    self.diagnostic_target_value(selected.value())?,
+                )
+            }
+            (TargetDependency::Layout(recorded), Some(TargetDependency::Layout(selected))) => {
+                let measures = [
+                    (DiagnosticLayoutMeasure::Size, recorded.size(), selected.size()),
+                    (DiagnosticLayoutMeasure::Alignment, recorded.alignment(), selected.alignment()),
+                    (DiagnosticLayoutMeasure::Stride, recorded.stride(), selected.stride()),
+                ];
+
+                let (measure, expected, actual) = measures
+                    .into_iter()
+                    .find(|(_, expected, actual)| expected != actual)
+                    .expect("differing layouts differ in one measure");
+
+                (
+                    DiagnosticTargetFact::Layout {
+                        ty: bray_checker::diagnostic_type(&context, recorded.ty())?,
+                        measure,
+                    },
+                    DiagnosticTargetValue::Integer(expected),
+                    DiagnosticTargetValue::Integer(actual),
+                )
+            }
+            (recorded, selected) => {
+                panic!("the selected target answers every recorded target fact: {recorded:?} {selected:?}")
+            }
+        };
+
+        diagnostics.add(
+            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::BindingInterfaceTargetMismatch, SeverityKind::Error)
+                .with_arg(DiagnosticArg::declaration_name(name))
+                .with_arg(DiagnosticArg::target_fact(fact))
+                .with_arg(DiagnosticArg::expected_target_value(expected))
+                .with_arg(DiagnosticArg::actual_target_value(actual)),
+        );
+
+        Ok(diagnostics)
+    }
+
+    fn diagnostic_target_value(&self, value: ConstantValueId) -> Result<DiagnosticTargetValue, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        Ok(match values.constant_value_data(value).kind() {
+            ConstantValueKind::String(value) => DiagnosticTargetValue::String(value.to_string()),
+            ConstantValueKind::Boolean(value) => DiagnosticTargetValue::Boolean(*value),
+            ConstantValueKind::Integer(value) => DiagnosticTargetValue::Integer(
+                value.to_u64().expect("target properties hold unsigned 64-bit integers"),
+            ),
+            kind => panic!("target properties hold strings, Booleans or integers: {kind:?}"),
+        })
+    }
+
+    /// Returns the selected target's value of one target fact, if the target has one.
+    pub(in crate::compilation) fn target_dependency(
+        &self,
+        input: TargetInput,
+    ) -> Result<Option<TargetDependency>, FactQueryError> {
+        match input {
+            TargetInput::Property(symbol) => {
+                let property = self
+                    .available_compiler_known_symbols()
+                    .provider()
+                    .symbol_target_property(symbol);
+
+                let Some(property) = property else {
+                    return Ok(None);
+                };
+
+                Ok(Some(TargetDependency::Property(TargetPropertyDependency::new(
+                    symbol,
+                    self.target_property_value(property)?,
+                ))))
+            }
+            TargetInput::Layout(ty) => {
+                let layout = self.constant_memory_layout(ty, &self.state.cancellation)?;
+
+                Ok(layout.value().map(|(layout, _)| {
+                    TargetDependency::Layout(TargetLayoutDependency::new(
+                        ty,
+                        layout.size(),
+                        layout.alignment().get(),
+                        layout.size(),
+                    ))
+                }))
+            }
+        }
     }
 
     pub(in crate::compilation) fn target_constant_value(

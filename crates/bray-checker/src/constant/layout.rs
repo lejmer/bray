@@ -5,6 +5,8 @@ use bray_symbols::{
     CallableInstanceData, ConstantValueData, ConstantValueId, ConstantValueKind, GenericArgument,
     IntegerConstant, NamedTypeSymbolId, SemanticValueStoreError, TypeData, TypeId,
 };
+use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
+use bray_symbols::{TargetInput, TargetInputs};
 use bray_target::TargetValueLayout;
 
 use super::limits::EvaluationBudget;
@@ -42,14 +44,14 @@ where
 
     let mut diagnostics = evaluated.diagnostics().clone();
 
-    let Some((value, elements)) = *evaluated.value() else {
+    let Some((value, elements, targets)) = evaluated.value().clone() else {
         return CheckerOutcome::complete(None, diagnostics);
     };
 
     let mut budget = EvaluationBudget::from_limits(limits);
-    let usage = ConstantEvaluationUsage::new(0, elements, 0);
+    let usage = ConstantEvaluationUsage::new(0, elements, 0).with_targets(targets);
 
-    if let Err(problem) = budget.try_charge_usage(usage) {
+    if let Err(problem) = budget.try_charge_usage(&usage) {
         match problem.render(context, DiagnosticId::new(0), None, || Ok(result_type)) {
             Ok(diagnostic) => diagnostics.add(diagnostic),
             Err(error) => return CheckerOutcome::from_query_error(error),
@@ -76,7 +78,7 @@ fn evaluate_layout<C>(
         DiagnosticResult<Option<ConstantMemoryLayout>>,
         C::UpstreamError,
     >,
-) -> CheckerQueryResult<DiagnosticResult<Option<(ConstantValueId, u64)>>, C::UpstreamError>
+) -> CheckerQueryResult<DiagnosticResult<Option<(ConstantValueId, u64, TargetInputs)>>, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
     C::UpstreamError: From<SemanticValueStoreError>,
@@ -141,7 +143,13 @@ where
 
         let value = integer_value(context, result_type, scalar)?;
 
-        return Ok(DiagnosticResult::new(Some((value, 0)), diagnostics));
+        let targets = if portable_layout_answer(context, kind, ty).is_some() {
+            TargetInputs::EMPTY
+        } else {
+            TargetInputs::new([TargetInput::Layout(ty)])
+        };
+
+        return Ok(DiagnosticResult::new(Some((value, 0, targets)), diagnostics));
     }
 
     let [count] = arguments else {
@@ -198,7 +206,45 @@ where
         layout.alignment().get(),
     )?;
 
-    Ok(DiagnosticResult::new(Some((value, elements)), diagnostics))
+    // The count limit also follows the pointer width and the largest allocation alignment.
+    let properties = context.available_compiler_known_symbols().provider();
+
+    let targets = TargetInputs::new(
+        [
+            bray_target::TargetPropertyKind::PointerBits,
+            bray_target::TargetPropertyKind::AlignmentMaxAllocation,
+        ]
+        .into_iter()
+        .filter_map(|property| properties.target_property_symbol(property))
+        .map(TargetInput::Property)
+        .chain([TargetInput::Layout(ty)]),
+    );
+
+    Ok(DiagnosticResult::new(Some((value, elements, targets)), diagnostics))
+}
+
+/// Returns the answer of a layout query when it is the same on every target.
+pub(crate) fn portable_layout_answer<C>(
+    context: &C,
+    kind: MemoryLayoutQueryKind,
+    ty: TypeId,
+) -> Option<u64>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let Some(IntegerRepresentation::Signed(bits) | IntegerRepresentation::Unsigned(bits)) =
+        crate::representation::type_representation_for_context(context, ty)
+            .and_then(RepresentationRole::integer_representation)
+    else {
+        return None;
+    };
+
+    match (kind, bits) {
+        (MemoryLayoutQueryKind::Size, bits) => Some(u64::from(bits / 8)),
+        // Targets choose the alignment of wider integers.
+        (MemoryLayoutQueryKind::Alignment | MemoryLayoutQueryKind::Stride, 8) => Some(1),
+        _ => None,
+    }
 }
 
 fn integer_value<C: CheckerRequestContext + ?Sized>(

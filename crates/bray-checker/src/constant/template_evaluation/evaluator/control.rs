@@ -335,7 +335,7 @@ where
                 .with_expansions(usage.expansions());
 
                 self.budget
-                    .try_charge_usage(usage)
+                    .try_charge_usage(&usage)
                     .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
                 let term = self.substitute_term(*term);

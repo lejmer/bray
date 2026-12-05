@@ -52,6 +52,8 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
     ProductIdentity(String),
     TargetTriple(String),
     TargetIdentity(String),
+    TargetFact(DiagnosticTargetFactJson),
+    TargetValue(DiagnosticTargetValueJson),
     NativeProductFailureKind(DiagnosticNativeProductFailureJson),
     EmissionFailure(DiagnosticEmissionFailureJson),
     EmissionArtifactOperation(&'static str),
@@ -173,9 +175,7 @@ impl DiagnosticArgValueJson {
             DiagnosticArgValue::CodegenBackendReport(report) => {
                 Self::CodegenBackendReport(report.to_owned())
             }
-            DiagnosticArgValue::LinkerDriverIdentity(identity) => Self::LinkerDriverIdentity(
-                DiagnosticLinkerDriverIdentityJson::from_identity(identity),
-            ),
+            DiagnosticArgValue::LinkerDriverIdentity(identity) => Self::LinkerDriverIdentity(identity.into()),
             DiagnosticArgValue::PackageIdentity(identity) => {
                 Self::PackageIdentity(identity.to_owned())
             }
@@ -185,6 +185,8 @@ impl DiagnosticArgValueJson {
             DiagnosticArgValue::SymbolKind(kind) => Self::SymbolKind(kind.to_owned()),
             DiagnosticArgValue::TargetTriple(target) => Self::TargetTriple(target.to_owned()),
             DiagnosticArgValue::TargetIdentity(target) => Self::TargetIdentity(target.to_owned()),
+            DiagnosticArgValue::TargetFact(fact) => Self::TargetFact(fact.into()),
+            DiagnosticArgValue::TargetValue(value) => Self::TargetValue(value.into()),
             DiagnosticArgValue::NativeProductFailureKind(kind) => {
                 Self::NativeProductFailureKind(DiagnosticNativeProductFailureJson::from_kind(kind))
             }
@@ -492,6 +494,43 @@ impl DiagnosticNativeProductFailureJson {
         Self {
             reason: kind.as_str(),
             context,
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(in crate::output::diagnostic::json) enum DiagnosticTargetFactJson {
+    Property { path: String },
+    Layout { r#type: DiagnosticTypeJson, measure: &'static str },
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+pub(in crate::output::diagnostic::json) enum DiagnosticTargetValueJson {
+    String(String),
+    Integer(u64),
+    Boolean(bool),
+}
+
+impl From<&bray_diagnostics::DiagnosticTargetFact> for DiagnosticTargetFactJson {
+    fn from(fact: &bray_diagnostics::DiagnosticTargetFact) -> Self {
+        match fact {
+            bray_diagnostics::DiagnosticTargetFact::Property(path) => Self::Property { path: path.clone() },
+            bray_diagnostics::DiagnosticTargetFact::Layout { ty, measure } => Self::Layout {
+                r#type: DiagnosticTypeJson::from_type(ty),
+                measure: measure.as_str(),
+            },
+        }
+    }
+}
+
+impl From<&bray_diagnostics::DiagnosticTargetValue> for DiagnosticTargetValueJson {
+    fn from(value: &bray_diagnostics::DiagnosticTargetValue) -> Self {
+        match value {
+            bray_diagnostics::DiagnosticTargetValue::String(value) => Self::String(value.clone()),
+            bray_diagnostics::DiagnosticTargetValue::Integer(value) => Self::Integer(*value),
+            bray_diagnostics::DiagnosticTargetValue::Boolean(value) => Self::Boolean(*value),
         }
     }
 }

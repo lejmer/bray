@@ -19,5 +19,6 @@ mod platform;
 mod requirements;
 mod returned_dependencies;
 mod standard_library;
+mod targets;
 mod witnesses;
 mod unused_imports;

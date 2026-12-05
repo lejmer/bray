@@ -46,10 +46,7 @@ where
         };
 
         let kind = super::super::conversion::convert_scalar(data.kind(), role, || {
-            self.context
-                .selected_target()
-                .machine()
-                .pointer_width_bits()
+            self.budget.pointer_width_bits(self.context)
         })
         .map_err(|error| self.conversion_failure(error, ty))?;
 
@@ -475,11 +472,7 @@ where
             };
 
             if !fits_integer_representation(value, representation, || {
-                evaluator
-                    .context
-                    .selected_target()
-                    .machine()
-                    .pointer_width_bits()
+                evaluator.budget.pointer_width_bits(evaluator.context)
             }) {
                 return Err(TemplateEvaluationFailure::Diagnostic(
                     ConstantDiagnostic::Literal(crate::ConstantLiteralError::NotRepresentable),

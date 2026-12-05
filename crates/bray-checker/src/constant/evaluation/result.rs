@@ -37,7 +37,7 @@ impl EvaluatedConstant {
     }
 
     /// Returns cumulative work consumed by this evaluation and its nested calls.
-    pub const fn usage(&self) -> ConstantEvaluationUsage {
-        self.usage
+    pub const fn usage(&self) -> &ConstantEvaluationUsage {
+        &self.usage
     }
 }

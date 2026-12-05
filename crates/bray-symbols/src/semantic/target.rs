@@ -31,6 +31,123 @@ impl<I: SemanticIds> TargetPropertyDependency<I> {
     }
 }
 
+/// The layout of one type on the target that checked a result.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Declaration, check = is_valid)]
+pub struct TargetLayoutDependency<I: SemanticIds = SymbolIds> {
+    ty: I::Ty,
+    size: u64,
+    alignment: u64,
+    stride: u64,
+}
+
+impl<I: SemanticIds> TargetLayoutDependency<I> {
+    /// Creates the layout of one type.
+    pub const fn new(ty: I::Ty, size: u64, alignment: u64, stride: u64) -> Self {
+        Self { ty, size, alignment, stride }
+    }
+
+    /// Returns the type.
+    pub fn ty(&self) -> I::Ty {
+        self.ty.clone()
+    }
+
+    /// Returns the size in bytes.
+    pub const fn size(&self) -> u64 {
+        self.size
+    }
+
+    /// Returns the alignment in bytes.
+    pub const fn alignment(&self) -> u64 {
+        self.alignment
+    }
+
+    /// Returns the distance between array elements in bytes.
+    pub const fn stride(&self) -> u64 {
+        self.stride
+    }
+
+    /// Whether the numbers can describe a layout.
+    pub const fn is_valid(&self) -> bool {
+        self.alignment.is_power_of_two()
+            && self.stride.is_multiple_of(self.alignment)
+            && self.stride >= self.size
+    }
+}
+
+/// One target fact and the value that a record requires from it.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum TargetDependency<I: SemanticIds = SymbolIds> {
+    /// A compiler-known `target.*` property and its value.
+    #[semantic(tag = 1)]
+    Property(TargetPropertyDependency<I>),
+    /// The layout of a type.
+    #[semantic(tag = 2)]
+    Layout(TargetLayoutDependency<I>),
+}
+
+impl Copy for TargetDependency {}
+
+impl<I: SemanticIds> TargetDependency<I> {
+    /// Returns the target fact without its value.
+    pub fn input(&self) -> TargetInput<I> {
+        match self {
+            Self::Property(property) => TargetInput::Property(property.property()),
+            Self::Layout(layout) => TargetInput::Layout(layout.ty()),
+        }
+    }
+}
+
+/// One target fact that a constant result or a proof read.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum TargetInput<I: SemanticIds = SymbolIds> {
+    /// The value of a compiler-known `target.*` property.
+    #[semantic(tag = 1)]
+    Property(I::Symbol<ConstantSymbolId>),
+    /// The size, alignment and stride of a type.
+    #[semantic(tag = 2)]
+    Layout(I::Ty),
+}
+
+/// The sorted target inputs of one result. The empty set shares no allocation.
+#[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct TargetInputs(Option<Arc<[TargetInput]>>);
+
+impl TargetInputs {
+    /// The set of a result that reads no target fact.
+    pub const EMPTY: Self = Self(None);
+
+    /// Collects target inputs into their canonical order.
+    pub fn new(inputs: impl IntoIterator<Item = TargetInput>) -> Self {
+        let inputs = sorted_unique_shared_slice(inputs);
+
+        Self((!inputs.is_empty()).then_some(inputs))
+    }
+
+    /// Returns the inputs in canonical order.
+    pub fn as_slice(&self) -> &[TargetInput] {
+        self.0.as_deref().unwrap_or_default()
+    }
+
+    /// Returns whether the result reads no target fact.
+    pub const fn is_empty(&self) -> bool {
+        self.0.is_none()
+    }
+
+    /// Returns the inputs of both sets, sharing an operand that already holds them all.
+    pub fn union(&self, other: &Self) -> Self {
+        if other.as_slice().iter().all(|input| self.as_slice().binary_search(input).is_ok()) {
+            return self.clone();
+        }
+
+        if self.as_slice().iter().all(|input| other.as_slice().binary_search(input).is_ok()) {
+            return other.clone();
+        }
+
+        Self::new(self.as_slice().iter().chain(other.as_slice()).copied())
+    }
+}
+
 /// The selected product and target result for one source module contribution.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct ModuleContributionGate {

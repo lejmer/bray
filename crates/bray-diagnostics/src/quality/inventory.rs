@@ -120,7 +120,8 @@ impl DiagnosticKind {
         use DiagnosticArgName::{
             ActualArtifactDigest, ActualByteCount, ActualCount, ActualPackageIdentity,
             ActualProductIdentity, ActualProductKind, ActualRevision, ActualRuntimeAbi, ActualSyntaxKind,
-            ActualTargetIdentity, ActualTargetPredicateValueKind, ActualTargetTriple, ActualType,
+            ActualTargetIdentity, ActualTargetPredicateValueKind, ActualTargetTriple, ActualTargetValue,
+            ActualType,
             AlignmentKind, ArrayGeneratorCardinalityProblem, ArtifactKind, ArtifactOrdinal, ArtifactPath,
             ByteCount, CallableAbi, CallableOverloadProblem, CallbackStateProblem, CodegenBackendIdentity,
             CodegenBackendReport, ConstantOperation, CopyContractProblem, DeclarationName,
@@ -128,7 +129,8 @@ impl DiagnosticKind {
             DocumentParseKind, EmissionArtifactOperation, EmissionFailure, ExpectedArtifactDigest,
             ExpectedByteCount, ExpectedCount, ExpectedNameKind, ExpectedPackageIdentity,
             ExpectedProductIdentity, ExpectedRevision, ExpectedRuntimeAbi, ExpectedSyntaxKind,
-            ExpectedTargetIdentity, ExpectedTargetPredicateValueKind, ExpectedTargetTriple, ExpectedType,
+            ExpectedTargetIdentity, ExpectedTargetPredicateValueKind, ExpectedTargetTriple,
+            ExpectedTargetValue, ExpectedType,
             ExpressionCategory, ContractObligation, ExternalToolExit, ExternalToolFailureKind,
             ExternalToolOperation, FilePath, ImplementationOverloadProblem, InputIndex, InterfaceLimit,
             InterfaceRecordIndex, InterfaceSemanticProblem, InterfaceSymbolGraphProblem,
@@ -140,7 +142,7 @@ impl DiagnosticKind {
             ProjectManifestField, ProjectPath, ProjectSelectionProblem, PropagationProblem, ReferencedName,
             RefinementCapacity, RequiredAlignment, RuntimeArtifactProblem, SelectionCandidates,
             SelectionKind, SelectionRejections, SourceCount, SourceInput, StandardLibraryManifestProblem,
-            StorageAccess, StoredTypeProblem, TargetRepresentation, TargetTriple, TextOffset, TokenText,
+            StorageAccess, StoredTypeProblem, TargetFact, TargetRepresentation, TargetTriple, TextOffset, TokenText,
             TraitFulfillmentMismatch, TraitMemberName, UnionTagProblem, UnsupportedEmissionReason,
             WorkerCount,
         };
@@ -660,6 +662,15 @@ impl DiagnosticKind {
             Self::InterfaceCompilerDeclarationExported => Self::quality_artifact(
                 &[InterfaceSymbolIdentity],
                 interface_components!(&[InterfaceSymbolIdentity]),
+            ),
+            Self::BindingInterfaceTargetMismatch => Self::quality_artifact(
+                &[DeclarationName, TargetFact, ExpectedTargetValue, ActualTargetValue],
+                primary_components!(&[
+                    DeclarationName,
+                    TargetFact,
+                    ExpectedTargetValue,
+                    ActualTargetValue
+                ]),
             ),
             Self::BindingUnusedUsing => Self::quality_source(
                 &[ReferencedName],

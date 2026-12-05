@@ -27,7 +27,7 @@ where
     let mut budget = EvaluationBudget::from_limits(limits);
     let usage = ConstantEvaluationUsage::new(string_work(values, hook, arguments), 0, 0);
 
-    if let Err(problem) = budget.try_charge_usage(usage) {
+    if let Err(problem) = budget.try_charge_usage(&usage) {
         return match problem.render(context, DiagnosticId::new(0), None, || Ok(result_type)) {
             Ok(diagnostic) => {
                 let mut diagnostics = DiagnosticBag::new();
@@ -41,7 +41,7 @@ where
         };
     }
 
-    match intrinsic_value(context, callable, hook, arguments, result_type) {
+    match intrinsic_value(context, &budget, callable, hook, arguments, result_type) {
         Ok(value) => CheckerOutcome::without_diagnostics(
             value.map(|value| EvaluatedConstantCall::new(value, budget.usage(limits))),
         ),
@@ -81,13 +81,14 @@ fn string_work(
 
 fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
     context: &C,
+    budget: &EvaluationBudget,
     callable: CallableInstanceData,
     hook: ImplementationHook,
     arguments: &[ConstantValueId],
     result_type: TypeId,
 ) -> Result<Option<ConstantValueId>, SemanticValueStoreError> {
     if hook.is_numeric_policy() {
-        return numeric_value(context, callable, hook, arguments, result_type);
+        return numeric_value(context, budget, callable, hook, arguments, result_type);
     }
 
     let values = context.semantic_values();
@@ -295,6 +296,7 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
 
 fn numeric_value<C: CheckerRequestContext + ?Sized>(
     context: &C,
+    budget: &EvaluationBudget,
     callable: CallableInstanceData,
     hook: ImplementationHook,
     arguments: &[ConstantValueId],
@@ -312,10 +314,7 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
                 values,
                 context.available_compiler_known_symbols(),
                 callable,
-                context
-                    .selected_target()
-                    .machine()
-                    .pointer_width_bits()
+                budget.pointer_width_bits(context)
                     .get(),
             )
             .is_some();
@@ -330,10 +329,7 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
                 values,
                 context.available_compiler_known_symbols(),
                 callable,
-                context
-                    .selected_target()
-                    .machine()
-                    .pointer_width_bits()
+                budget.pointer_width_bits(context)
                     .get(),
             )
             .expect("checked domain query satisfies its scalar type constraint");
@@ -384,10 +380,7 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
                 values,
                 context.available_compiler_known_symbols(),
                 callable,
-                context
-                    .selected_target()
-                    .machine()
-                    .pointer_width_bits()
+                budget.pointer_width_bits(context)
                     .get(),
             )
             .expect("checked truncation satisfies its scalar type constraint");
@@ -402,7 +395,7 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
                         value,
                         source,
                         target,
-                        context.selected_target().machine().pointer_width_bits(),
+                        budget.pointer_width_bits(context),
                     )
                 }
                 bray_symbols::NumericTruncation::RealToInteger { target, .. } => {
@@ -413,7 +406,7 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
                     super::floating::truncate_real(
                         *value,
                         target,
-                        context.selected_target().machine().pointer_width_bits(),
+                        budget.pointer_width_bits(context),
                     )
                     .expect(
                         "checked truncation requirement establishes the integer conversion domain",
@@ -426,7 +419,7 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
                         .expect("checked lossless conversion retains a scalar target");
 
                     super::conversion::convert_scalar(argument.kind(), target, || {
-                        context.selected_target().machine().pointer_width_bits()
+                        budget.pointer_width_bits(context)
                     })
                     .expect("checked lossless scalar conversion preserves every source value")
                 }

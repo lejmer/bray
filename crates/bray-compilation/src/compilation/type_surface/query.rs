@@ -6,7 +6,7 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationCoherenceQuery,
     ImplementationSymbolId, InherentImplementationSymbol, InherentImplementationSymbolId,
-    NamedTypeSymbolId, StructSymbol, SymbolQueryRequest, TargetPropertyDependency,
+    NamedTypeSymbolId, StructSymbol, SymbolQueryRequest, TargetDependency,
     TypeAssociatedImplementation, TypeAssociatedSurface, UnionSymbol,
 };
 
@@ -228,7 +228,7 @@ fn implementation_metadata(
         bray_declarations::DeclarationId,
         bray_declarations::ModulePartId,
     >,
-) -> Result<(Vec<TargetPropertyDependency>, DiagnosticBag), FactQueryError> {
+) -> Result<(Vec<TargetDependency>, DiagnosticBag), FactQueryError> {
     if let Some(address) = binding_context
         .imported_semantic_address(implementation.into())
         .map_err(binder::binding_query_error)?
@@ -258,7 +258,7 @@ fn implementation_metadata(
         implementation.into(),
     )
     .into_iter()
-    .flat_map(|gate| gate.dependencies().iter().cloned())
+    .flat_map(|gate| gate.dependencies().iter().copied().map(bray_symbols::TargetDependency::Property))
     .collect();
 
     Ok((dependencies, coherence.diagnostics().clone()))
@@ -399,7 +399,7 @@ module app
             panic!("enabled inherent implementation must contribute once");
         };
 
-        let [dependency] = implementation.target_dependencies() else {
+        let [bray_symbols::TargetDependency::Property(dependency)] = implementation.target_dependencies() else {
             panic!("target-gated implementation must retain one dependency");
         };
 

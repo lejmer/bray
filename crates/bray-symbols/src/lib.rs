@@ -192,7 +192,7 @@ pub use semantic::{
     StructFieldDefaultValue, StructFieldTypeQuery, SymbolCompletionEvaluator,
     SymbolCompletionLevel, SymbolCompletionPlan, SymbolCompletionPlanError, SymbolCompletionQuery,
     SymbolCompletionUnit, SymbolQueryContract, SymbolQueryKind, SymbolQueryRequest,
-    TargetPropertyDependency, TraitApplicationTemplate, TraitConstantFulfillmentDeclaredTypeQuery,
+    TargetDependency, TargetInput, TargetInputs, TargetLayoutDependency, TargetPropertyDependency, TraitApplicationTemplate, TraitConstantFulfillmentDeclaredTypeQuery,
     TraitConstantFulfillmentDefinitionQuery, TraitConstantMemberDeclaredTypeQuery,
     TraitConstantMemberDefinitionQuery, TraitConstraintDispatch, TraitImplementationConformance,
     TraitImplementationConformanceQuery, TraitMemberFulfillmentId, TraitMemberRequirementId,

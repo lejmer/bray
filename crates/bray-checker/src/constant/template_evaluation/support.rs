@@ -71,6 +71,7 @@ pub(super) fn constant_definition(symbol: AnySymbolId) -> Option<AnyConstantDefi
 
 pub(super) fn target_integer_width(
     context: &(impl CheckerRequestContext + ?Sized),
+    budget: &crate::constant::limits::EvaluationBudget,
     representation: Option<RepresentationRole>,
 ) -> std::num::NonZeroU16 {
     if representation.is_some_and(|role| {
@@ -79,7 +80,7 @@ pub(super) fn target_integer_width(
             Some(IntegerRepresentation::TargetSigned | IntegerRepresentation::TargetUnsigned)
         )
     }) {
-        return context.selected_target().machine().pointer_width_bits();
+        return budget.pointer_width_bits(context);
     }
 
     std::num::NonZeroU16::MIN

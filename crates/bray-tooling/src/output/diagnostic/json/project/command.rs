@@ -86,10 +86,8 @@ impl DiagnosticExternalToolStreamCaptureJson {
     }
 }
 
-impl DiagnosticLinkerDriverIdentityJson {
-    pub(in crate::output::diagnostic::json) fn from_identity(
-        identity: &DiagnosticLinkerDriverIdentity,
-    ) -> Self {
+impl From<&DiagnosticLinkerDriverIdentity> for DiagnosticLinkerDriverIdentityJson {
+    fn from(identity: &DiagnosticLinkerDriverIdentity) -> Self {
         Self {
             kind: identity.kind().as_str(),
             name: identity.name().to_owned(),

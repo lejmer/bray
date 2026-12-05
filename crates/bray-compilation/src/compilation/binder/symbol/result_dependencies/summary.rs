@@ -59,7 +59,7 @@ fn infer_reachable_results(
     root: CallableSymbolId,
 ) -> BindingQueryResult<DiagnosticResult<DependencyContractTemplateId>> {
     if let Some(address) = context.imported_semantic_address(root.into_any())? {
-        return super::super::imported::imported_result_dependencies(context, address);
+        return super::super::imported::imported_result_dependencies(context, root.into_any(), address);
     }
 
     if let Some(template) = context
@@ -344,4 +344,47 @@ pub(in crate::compilation) fn static_result_dependencies(
         template.value().dependency_contract(),
         template.diagnostics().clone(),
     ))
+}
+
+/// Returns the target facts that a callee's result relies on.
+pub(super) fn result_targets(
+    context: &CompilationBindingContext<'_>,
+    owner: &ResultDependencyOwner,
+) -> BindingQueryResult<bray_symbols::TargetInputs> {
+    if let Some(component) = source_component(context, owner)? {
+        return Ok(component.result().value()[owner].targets.clone());
+    }
+
+    let ResultDependencyOwner::Declaration(symbol) = owner else {
+        return Ok(bray_symbols::TargetInputs::EMPTY);
+    };
+
+    let Some(address) = context.imported_semantic_address(*symbol)? else {
+        return Ok(bray_symbols::TargetInputs::EMPTY);
+    };
+
+    let dependencies = super::super::imported::imported_target_dependencies(context, address)?;
+
+    Ok(bray_symbols::TargetInputs::new(
+        dependencies.iter().map(bray_symbols::TargetDependency::input),
+    ))
+}
+
+impl crate::Compilation {
+    /// Returns the target facts that a source declaration's checked result relies on.
+    pub(in crate::compilation) fn result_target_inputs(
+        &self,
+        owner: AnySymbolId,
+    ) -> Result<bray_symbols::TargetInputs, crate::fact::FactQueryError> {
+        let context = self.binding_context(&self.state.cancellation)?;
+
+        let Some(component) =
+            source_component(&context, &ResultDependencyOwner::Declaration(owner))
+                .map_err(crate::compilation::binder::binding_query_error)?
+        else {
+            return Ok(bray_symbols::TargetInputs::EMPTY);
+        };
+
+        Ok(component.result().value()[&ResultDependencyOwner::Declaration(owner)].targets.clone())
+    }
 }

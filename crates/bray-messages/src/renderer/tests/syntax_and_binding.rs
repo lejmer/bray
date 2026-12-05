@@ -413,3 +413,55 @@ fn renderer_identifies_an_undeclared_module_dependency_and_its_correction() {
         "declare the referenced package, module or declaration with using in this module"
     );
 }
+
+#[test]
+fn interface_target_mismatch_names_the_target_fact_and_both_values() {
+    use bray_diagnostics::{
+        DiagnosticLayoutMeasure, DiagnosticNamedType, DiagnosticTargetFact, DiagnosticTargetValue,
+        DiagnosticType,
+    };
+
+    let mismatch = |id, fact, expected, actual| {
+        Diagnostic::new(
+            DiagnosticId::new(id),
+            DiagnosticKind::BindingInterfaceTargetMismatch,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::declaration_name("geometry.area"))
+        .with_arg(DiagnosticArg::target_fact(fact))
+        .with_arg(DiagnosticArg::expected_target_value(expected))
+        .with_arg(DiagnosticArg::actual_target_value(actual))
+    };
+
+    let property = mismatch(
+        0,
+        DiagnosticTargetFact::Property(String::from("target.identity.SYSTEM")),
+        DiagnosticTargetValue::String(String::from("linux")),
+        DiagnosticTargetValue::String(String::from("windows")),
+    );
+
+    let layout = mismatch(
+        1,
+        DiagnosticTargetFact::Layout {
+            ty: DiagnosticType::Named(DiagnosticNamedType::new(
+                [String::from("geometry"), String::from("Point")],
+                [],
+            )),
+            measure: DiagnosticLayoutMeasure::Size,
+        },
+        DiagnosticTargetValue::Integer(16),
+        DiagnosticTargetValue::Integer(8),
+    );
+
+    let renderer = DiagnosticRenderer::english();
+
+    assert_eq!(
+        renderer.render(&property).message(),
+        "'geometry.area' was checked for a target where 'target.identity.SYSTEM' is \"linux\", but it is \"windows\" on this target"
+    );
+
+    assert_eq!(
+        renderer.render(&layout).message(),
+        "'geometry.area' was checked for a target where the size of geometry.Point is 16, but it is 8 on this target"
+    );
+}

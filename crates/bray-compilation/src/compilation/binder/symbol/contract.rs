@@ -108,7 +108,7 @@ fn bind_callable_predicate_contracts(
     owner: CallableSymbolId,
 ) -> BindingQueryResult<DiagnosticResult<std::sync::Arc<[CallableContractClause]>>> {
     if let Some(address) = context.imported_semantic_address(owner.into_any())? {
-        let imported = super::imported::imported_callable_contracts(context, address)?;
+        let imported = super::imported::imported_callable_contracts(context, owner.into_any(), address)?;
 
         return Ok(DiagnosticResult::new(
             imported
@@ -508,7 +508,7 @@ fn bind_callable_contracts(
     owner: CallableSymbolId,
 ) -> BindingQueryResult<DiagnosticResult<<CallableContractsQuery as SymbolQueryContract>::Value>> {
     if let Some(address) = context.imported_semantic_address(owner.into_any())? {
-        return super::imported::imported_callable_contracts(context, address);
+        return super::imported::imported_callable_contracts(context, owner.into_any(), address);
     }
 
     let clauses = with_declaration_root(context, owner.into_any(), |root| {
@@ -1167,6 +1167,69 @@ fn checked_callable_predicates(
     owner: AnySymbolId,
     syntax: SyntaxNodeView<'_>,
 ) -> BindingQueryResult<CheckedSourcePredicateSequence> {
+    checked_source_predicate_sequence(context, contract_clause_key(context, owner, syntax)?)
+}
+
+/// Returns the target facts that the constants in a source callable's contract read.
+pub(in crate::compilation) fn contract_target_inputs(
+    context: &CompilationBindingContext<'_>,
+    owner: CallableSymbolId,
+) -> BindingQueryResult<bray_symbols::TargetInputs> {
+    let clauses = with_declaration_root(context, owner.into_any(), |root| {
+        Ok(direct_contract_clauses(root))
+    })?;
+
+    let groups = with_declaration_root(context, owner.into_any(), |root| {
+        Ok(conditional_postconditions(root))
+    })?;
+
+    let mut targets = bray_symbols::TargetInputs::EMPTY;
+
+    let mut include = |syntax: SyntaxNodeView<'_>| -> BindingQueryResult<()> {
+        let key = contract_clause_key(context, owner.into_any(), syntax)?;
+        let compilation = context.compilation();
+
+        let bound = compilation
+            .bound_unit_with_cancellation(key.clone(), context.cancellation)
+            .map_err(super::binding::binder_error)?;
+
+        let semantics = compilation
+            .expression_semantics_with_cancellation(key, context.cancellation)
+            .map_err(super::binding::binder_error)?;
+
+        let unit = compilation
+            .constant_target_inputs(bound.result().value(), semantics.result().value(), context.cancellation)
+            .map_err(super::binding::binder_error)?;
+
+        targets = targets.union(&unit);
+
+        Ok(())
+    };
+
+    for clause in clauses {
+        match clause {
+            ContractClauseSyntax::Requires(clause) => include(syntax_node_view(&clause))?,
+            ContractClauseSyntax::Ensures(clause) => include(syntax_node_view(&clause))?,
+            ContractClauseSyntax::Uses(_) | ContractClauseSyntax::With => {}
+        }
+    }
+
+    for (guards, clause) in groups {
+        for guard in guards {
+            include(syntax_node_view(&guard))?;
+        }
+
+        include(syntax_node_view(&clause))?;
+    }
+
+    Ok(targets)
+}
+
+fn contract_clause_key(
+    context: &CompilationBindingContext<'_>,
+    owner: AnySymbolId,
+    syntax: SyntaxNodeView<'_>,
+) -> BindingQueryResult<bray_bound_tree::BoundUnitKey> {
     let owner_key = context.symbols.symbol_key(owner).cloned().ok_or_else(|| {
         query_contract(
             owner,
@@ -1180,11 +1243,9 @@ fn checked_callable_predicates(
         .bound_source(bray_declarations::SyntaxAnchor::from_node(&syntax))
         .map_err(super::binding::binder_error)?;
 
-    let key = bray_bound_tree::BoundUnitKey::contract_clause(owner_key, source).ok_or(
+    bray_bound_tree::BoundUnitKey::contract_clause(owner_key, source).ok_or(
         BindingQueryError::Binding(BindingError::InvalidUnitKey { source, owner }),
-    )?;
-
-    checked_source_predicate_sequence(context, key)
+    )
 }
 
 fn resolve_trait_satisfaction_constraint(

@@ -8,7 +8,7 @@ use bray_symbols::{
     DependencyContractTemplateId, GenericDeclarationTemplate, GenericOwnerId,
     GenericSubstitutionId, ImplementationCoherenceEvidence, ImplementationInstanceId,
     ImplementationSubject, ImplementationSymbolId, SemanticValueStore, SemanticValueStoreError,
-    SymbolKeyData, TargetPropertyDependency, TraitApplicationId, TypeId,
+    SymbolKeyData, TraitApplicationId, TypeId,
 };
 
 use crate::{InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference};
@@ -101,7 +101,7 @@ pub enum ImportedSemanticRecord {
     /// One public implementation surface.
     Implementation(ImportedImplementation),
     /// One required target property value.
-    TargetProperty(TargetPropertyDependency),
+    TargetProperty(bray_symbols::TargetDependency),
     /// One required callable ABI.
     Abi(ImportedAbiDependency),
     /// One required private runtime ABI surface.
@@ -158,7 +158,7 @@ pub struct ImportedImplementation {
     pub(super) trait_application: Option<TraitApplicationId>,
     pub(super) coherence: Option<ImplementationCoherenceEvidence>,
     pub(super) constraints: Arc<[CheckedConstraint]>,
-    pub(super) target_dependencies: Arc<[TargetPropertyDependency]>,
+    pub(super) target_dependencies: Arc<[bray_symbols::TargetDependency]>,
 }
 
 impl ImportedImplementation {
@@ -188,7 +188,7 @@ impl ImportedImplementation {
     }
 
     /// Returns the target semantics required by this implementation header.
-    pub fn target_dependencies(&self) -> &[TargetPropertyDependency] {
+    pub fn target_dependencies(&self) -> &[bray_symbols::TargetDependency] {
         &self.target_dependencies
     }
 }
