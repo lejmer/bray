@@ -54,7 +54,7 @@ impl<'a, 'view, C: CheckerRequestContext + ?Sized> ExecutionFlow<'a, 'view, C> {
         let ExecutionFlow { mut domain, states, .. } = self;
 
         drop(states);
-        domain.proofs = Arc::new(ExecutionProofCache::new(Arc::clone(domain.value_types)));
+        domain.proofs = Arc::new(ExecutionProofCache::new(Arc::clone(domain.value_types), domain.request.constant_calls()));
 
         domain
     }
@@ -165,7 +165,7 @@ pub(crate) fn prepare_execution_flow<'a, 'view, C: CheckerRequestContext + ?Size
         storage_places: Default::default(),
         consumed_completion_dependencies: Default::default(),
         // Exact immutable query results survive cleanup-feasibility rounds within this body.
-        proofs: Arc::new(ExecutionProofCache::new(Arc::clone(&prepared.value_types))),
+        proofs: Arc::new(ExecutionProofCache::new(Arc::clone(&prepared.value_types), request.constant_calls())),
         dependencies,
         liveness,
         retained_storage,

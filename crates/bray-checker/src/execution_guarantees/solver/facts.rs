@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use hashbrown::{HashMap, HashSet};
 
-use super::super::ExecutionCondition;
+use super::super::{ConstantCalls, ExecutionCondition};
 use super::graph::Graph;
 use super::range::Range;
 use super::types::ValueTypes;
@@ -20,11 +20,14 @@ struct Group {
 #[derive(Default)]
 pub(crate) struct FactGroups {
     types: Arc<ValueTypes>,
+    constant_calls: Arc<ConstantCalls>,
     groups: Mutex<HashMap<Vec<usize>, Arc<Mutex<Group>>>>,
 }
 
 impl FactGroups {
-    pub(crate) fn new(types: Arc<ValueTypes>) -> Self { Self { types, groups: Mutex::default() } }
+    pub(crate) fn new(types: Arc<ValueTypes>, constant_calls: Arc<ConstantCalls>) -> Self {
+        Self { types, constant_calls, groups: Mutex::default() }
+    }
 
     pub(crate) fn types(&self) -> Arc<ValueTypes> { Arc::clone(&self.types) }
 
@@ -36,7 +39,10 @@ impl FactGroups {
 
         if let Some(group) = self.groups.lock().expect(POISONED).get(&key) { return Arc::clone(group); }
 
-        let graph = Graph::new(facts, Arc::clone(&self.types));
+        let mut graph = Graph::new(facts, Arc::clone(&self.types));
+
+        self.constant_calls.extend(graph.take_constant_calls());
+
         let group = Arc::new(Mutex::new(Group { graph, answers: HashMap::new(), ranges: HashMap::new() }));
 
         Arc::clone(self.groups.lock().expect(POISONED).entry(key).or_insert(group))
@@ -128,6 +134,7 @@ impl Facts {
 
         let range = group.graph.range(value);
 
+        cache.constant_calls.extend(group.graph.take_constant_calls());
         group.ranges.insert(value.clone(), range.clone());
 
         range
@@ -141,6 +148,7 @@ impl Facts {
 
         let answer = group.graph.decide(goal);
 
+        cache.constant_calls.extend(group.graph.take_constant_calls());
         group.answers.insert(goal.clone(), answer);
 
         answer

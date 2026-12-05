@@ -105,6 +105,8 @@ pub(super) struct Graph {
     contradiction: bool,
     /// Follows from an assumption, which is no evidence for a trusted condition.
     assumed: bool,
+    /// Calls with constant arguments.
+    constant_calls: Vec<ExecutionCondition>,
 }
 
 impl Graph {
@@ -113,7 +115,7 @@ impl Graph {
             facts, types, nodes: Interned::new(), truth: Vec::new(), parents: Vec::new(), trail: Vec::new(), next: 0,
             conditions: Interned::new(), literals: Vec::new(), uses: HashMap::new(), replacements: BTreeMap::new(),
             replaced: Vec::new(), outdated: Vec::new(), calls: Interned::new(), arguments: Interned::new(),
-            terms: Terms::new(), compared: false, contradiction: false, assumed: false,
+            terms: Terms::new(), compared: false, contradiction: false, assumed: false, constant_calls: Vec::new(),
         };
 
         graph.add(Node::True);
@@ -130,6 +132,8 @@ impl Graph {
 
         graph
     }
+
+    pub(super) fn take_constant_calls(&mut self) -> Vec<ExecutionCondition> { std::mem::take(&mut self.constant_calls) }
 
     pub(super) fn contradicts(&self) -> bool { self.contradiction }
 
@@ -425,6 +429,12 @@ impl Graph {
 
             if !new { continue; }
 
+            if let K::Call(_, _, _, arguments, _) = call.kind() {
+                let is_constant = |argument: &ExecutionCondition| matches!(argument.computed_value().kind(), K::Literal(_) | K::Boolean(_));
+
+                if arguments.iter().all(is_constant) { self.constant_calls.push(call.clone()); } else { self.add_arguments(call); }
+            }
+
             let others = self.calls.keys()[..id].iter().filter(|other| is_same_call(call, other)).cloned().collect::<Vec<_>>();
 
             if !others.is_empty() { self.add_arguments(call); }
@@ -459,6 +469,9 @@ impl Graph {
 
             Some(self.add(Node::Same([left, right])))
         } else {
+            self.add_calls(left);
+            self.add_calls(right);
+
             None
         };
 
@@ -643,6 +656,12 @@ impl Graph {
         let mut equal = Vec::new();
 
         for (index, (left, term)) in self.arguments.keys().iter().enumerate() {
+            if !matches!(left.kind(), K::Literal(_)) && let Some(value) = limits.range(term).single()
+                && let Some(value) = self.types.literal(left, value)
+            {
+                equal.push([left.clone(), value]);
+            }
+
             for (right, other) in &self.arguments.keys()[..index] {
                 if left != right && limits.equal(term, other) { equal.push([left.clone(), right.clone()]); }
             }

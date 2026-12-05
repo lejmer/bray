@@ -242,6 +242,36 @@ fn constant_calls_count_as_their_value() {
 }
 
 #[test]
+fn requirements_evaluate_calls_whose_arguments_the_caller_fills_in() {
+    for (body, is_valid) in [
+        ("need(7, 4);", true),
+        ("need(8, 4);", false),
+        ("let limit: u32 = 4; need(7, limit);", true),
+        ("if value == 4 { need(7, value); }", true),
+        ("if value >= 4 && value < 5 { need(7, value); }", true),
+        ("if value >= 4 && value < 6 { need(7, value); }", false),
+        ("if value == 3 { need(7, value + 1); }", true),
+        ("need(7, 2 + 2);", true),
+        ("need(15, double(4));", true),
+        ("need(16, double(4));", false),
+        // Nothing is known about a call without a result.
+        ("need(0, 4000000000);", false),
+    ] {
+        let compilation = compilation(&format!("
+            module app;
+
+            const func double(pos value: u32) -> u32 {{ return value + value; }}
+
+            func need(pos left: u32, pos right: u32) requires(left < double(right)) executes(total) {{}}
+
+            func call(value: u32) executes(total) {{ {body} }}
+        "));
+
+        assert_eq!(compilation.check_diagnostics().is_empty(), is_valid, "{body}: {:#?}", compilation.check_diagnostics());
+    }
+}
+
+#[test]
 fn constant_calls_work_next_to_recursive_functions() {
     let kinds = |source: &str| compilation(&format!("module app; {source}")).check_diagnostics().iter()
         .map(bray_diagnostics::Diagnostic::kind).collect::<Vec<_>>();

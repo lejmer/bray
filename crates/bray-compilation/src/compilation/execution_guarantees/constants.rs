@@ -1,32 +1,40 @@
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use bray_checker::{
-    ConstantCallRequest, ConstantCallResolution, ConstantCallResolver, ConstantCallTarget, ExecutionCondition,
+    ConstantCalls, ConstantCallRequest, ConstantCallResolution, ConstantCallResolver, ConstantCallTarget, ExecutionCondition,
     ExecutionConditionKind,
 };
-use bray_symbols::{ConstantValueData, ConstantValueId, ConstantValueKind, TypeId};
+use bray_symbols::{ConstantValueData, ConstantValueId, ConstantValueKind};
 
 use crate::compilation::Compilation;
 use crate::compilation::constant::CompilationConstantCallResolver;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
-    /// Returns the results of the calls whose arguments are constants, such as `size_of<u8>() == 1`.
-    pub(in crate::compilation) fn constant_call_results(
+    /// Repeats a check until it knows the results of all constant calls that it comes across.
+    pub(in crate::compilation) fn check_with_constant_calls<T>(
         &self,
-        calls: BTreeSet<ExecutionCondition>,
         cancellation: &CancellationToken,
-    ) -> Result<Vec<ExecutionCondition>, FactQueryError> {
+        mut check: impl FnMut(&Arc<ConstantCalls>) -> Result<T, FactQueryError>,
+    ) -> Result<T, FactQueryError> {
         let values = self.semantic_value_store()?;
+        let mut known = BTreeSet::new();
         let mut results = Vec::new();
 
-        for call in calls {
-            if let Some(result) = self.constant_call_result(&call, cancellation)? {
-                results.extend(call.constant_result(values, result));
-            }
-        }
+        loop {
+            let calls = Arc::new(ConstantCalls::new(results.clone()));
+            let checked = check(&calls)?;
+            let count = results.len();
 
-        Ok(results)
+            for call in calls.found() {
+                if known.insert(call.clone()) && let Some(result) = self.constant_call_result(&call, cancellation)? {
+                    results.extend(call.constant_result(values, result));
+                }
+            }
+
+            if results.len() == count { return Ok(checked); }
+        }
     }
 
     fn constant_call_result(
@@ -58,9 +66,13 @@ impl Compilation {
         let mut arguments = Vec::new();
 
         for (operand, ty) in operands.iter().zip(contract.inputs()) {
-            let Some(argument) = self.constant_argument(operand, *ty, cancellation)? else { return Ok(None); };
+            let value = match operand.kind() {
+                ExecutionConditionKind::Literal(value) => value.kind().clone(),
+                ExecutionConditionKind::Boolean(value) => ConstantValueKind::Boolean(*value),
+                _ => return Ok(None),
+            };
 
-            arguments.push(argument);
+            arguments.push(values.intern_constant_value(ConstantValueData::new(*ty, value))?);
         }
 
         let request = ConstantCallRequest::new(
@@ -71,22 +83,6 @@ impl Compilation {
         Ok(match CompilationConstantCallResolver::new(self, cancellation).resolve(&request)? {
             ConstantCallResolution::Evaluated(result) if !result.diagnostics().has_errors() => Some(result.value().value()),
             _ => None,
-        })
-    }
-
-    fn constant_argument(
-        &self,
-        argument: &ExecutionCondition,
-        ty: TypeId,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<ConstantValueId>, FactQueryError> {
-        let values = self.semantic_value_store()?;
-
-        Ok(match argument.kind() {
-            ExecutionConditionKind::Literal(value) => Some(values.intern_constant_value(value.as_ref().clone())?),
-            ExecutionConditionKind::Boolean(value) =>
-                Some(values.intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Boolean(*value)))?),
-            _ => self.constant_call_result(argument, cancellation)?,
         })
     }
 }

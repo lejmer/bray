@@ -66,7 +66,7 @@ fn types() -> Arc<ValueTypes> {
     })
 }
 
-fn cache() -> ExecutionProofCache { ExecutionProofCache::new(types()) }
+fn cache() -> ExecutionProofCache { ExecutionProofCache::new(types(), None) }
 
 fn decide(facts: &[Condition], goal: &Condition) -> Option<bool> {
     let facts = facts.iter().map(|fact| (fact.clone(), true)).collect::<ExecutionAssumptions>();

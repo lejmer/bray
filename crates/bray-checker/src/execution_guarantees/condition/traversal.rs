@@ -151,13 +151,6 @@ impl ExecutionCondition {
 
         for child in self.children() { child.collect_types(components, types); }
     }
-
-    /// Adds the calls in this condition.
-    pub fn collect_calls(&self, calls: &mut BTreeSet<Self>) {
-        if matches!(self.kind(), K::Call(..)) { calls.insert(self.clone()); }
-
-        for child in self.children() { child.collect_calls(calls); }
-    }
 }
 
 impl super::ExecutionConditionKind {

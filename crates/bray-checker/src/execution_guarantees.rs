@@ -2,6 +2,7 @@ mod assumptions;
 mod clause;
 mod call_proof;
 mod condition;
+mod constants;
 mod declaration;
 mod implication;
 mod evidence;
@@ -26,6 +27,7 @@ pub(crate) use snapshot::owned_snapshot;
 pub use bray_symbols::ExecutionProperty;
 pub use condition::{ExecutionCallResult, ExecutionCondition, ExecutionConditionKind, ExecutionDescriptorKind, ExecutionJoinSite, ExecutionOperands, ExecutionObservationKind};
 pub(crate) use condition::{ ExecutionProof, ExecutionProofCache, ExecutionSubstitution, GuardSubstitution, SnapshotSubstitution, ObservationSet, RetainedSnapshots, memoize_condition, memoize_observations};
+pub use constants::ConstantCalls;
 pub use declaration::declared_execution_properties;
 pub use implication::{
     execution_condition_is_implied, map_execution_condition_references,
@@ -46,7 +48,7 @@ pub(crate) use normalize::{
     condition_literals, construction_condition, expression_condition, expression_place,
     pattern_conditions, pattern_value, selected_call_condition, storage_borrow_identity,
 };
-pub use normalize::{constant_calls, execution_conditions, predicate_conditions, predicate_conditions_with_inputs};
+pub use normalize::{execution_conditions, predicate_conditions, predicate_conditions_with_inputs};
 pub(crate) use place::ExecutionValues;
 pub(crate) use place::ExecutionStorageSelection;
 pub use place::{ComponentPath, ExecutionPlace, PlaceRoot, ValueName, ValueOrigin};

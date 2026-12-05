@@ -548,7 +548,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             )
         };
 
-        for result in contracts.into_iter().flat_map(|contracts| &contracts.constant_calls) {
+        for result in self.request.constant_calls().into_iter().flat_map(|calls| &calls.results) {
             result.clone().assume(true, &mut state.assumptions);
         }
 

@@ -80,7 +80,7 @@ pub use execution_guarantees::{
     ExecutionDependencyTarget, ExecutionDeferredInvocation, ExecutionDeferredValue, ExecutionDomain, ExecutionObligation, ExecutionVerificationFailure, ExecutionPlace, ComponentPath, PlaceRoot, ValueName, ValueOrigin,
     ExecutionProperty, declared_execution_properties, execution_condition_from_term,
     execution_condition_from_type_term, execution_condition_is_implied, execution_condition_term,
-    constant_calls, execution_conditions, map_execution_condition_references, predicate_conditions,
+    ConstantCalls, execution_conditions, map_execution_condition_references, predicate_conditions,
     predicate_conditions_with_inputs, remap_execution_condition_inputs,
     substitute_execution_condition,
 };

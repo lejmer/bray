@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use super::{ExecutionCondition, GuardSubstitution};
 use super::memo::{ConditionMemo, cached_condition};
-use crate::execution_guarantees::{ExecutionAssumptions, ExecutionWitness};
+use crate::execution_guarantees::{ConstantCalls, ExecutionAssumptions, ExecutionWitness};
 use crate::execution_guarantees::solver::{FactGroups, Facts, Range, ValueTypes};
 use crate::execution_guarantees::witness::WitnessConditions;
 
@@ -58,7 +58,9 @@ impl PartialEq for ExecutionProofCache {
 impl Eq for ExecutionProofCache {}
 
 impl ExecutionProofCache {
-    pub(crate) fn new(types: Arc<ValueTypes>) -> Self { Self { groups: FactGroups::new(types), facts: Mutex::default() } }
+    pub(crate) fn new(types: Arc<ValueTypes>, constant_calls: Option<&Arc<ConstantCalls>>) -> Self {
+        Self { groups: FactGroups::new(types, constant_calls.cloned().unwrap_or_default()), facts: Mutex::default() }
+    }
 
     pub(crate) fn types(&self) -> Arc<ValueTypes> { self.groups.types() }
 
@@ -154,7 +156,7 @@ impl<'a> ExecutionProof<'a> {
     }
 
     pub(crate) fn with_types(trusted: &'a Conditions, ordinary: &'a Conditions, types: Arc<ValueTypes>) -> Self {
-        Self { trusted, ordinary, cache: None, groups: FactGroups::new(types).into(), prepared: OnceCell::new() }
+        Self { trusted, ordinary, cache: None, groups: FactGroups::new(types, Arc::default()).into(), prepared: OnceCell::new() }
     }
 
     pub(in crate::execution_guarantees) fn cache(&self) -> Option<&ExecutionProofCache> {

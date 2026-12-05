@@ -270,7 +270,7 @@ impl BodyAnalysisInputs {
         let semantic_context =
             semantic_unit_context(context.symbols(), self.bound.result().value());
 
-        let mut unit = bray_checker::CheckerUnitView::new(
+        let unit = bray_checker::CheckerUnitView::new(
             self.bound.result().value(),
             &semantic_context,
             &context,
@@ -290,17 +290,17 @@ impl BodyAnalysisInputs {
             &settled
         };
 
-        unit = unit.with_result_dependencies(templates, recursive);
+        let unit = unit.with_result_dependencies(templates, recursive);
 
-        let result = checker_result(DefaultBodySemanticChecker.check_body_semantics(
-            unit,
+        let result = compilation.check_with_constant_calls(cancellation, |calls| checker_result(DefaultBodySemanticChecker.check_body_semantics(
+            unit.with_constant_calls(calls),
             self.prepared.result().value(),
             self.behavior.result().value(),
             self.expressions.result().value(),
             self.patterns.result().value(),
             self.storage.result().value(),
             self.memory.result().value(),
-        ))?;
+        )))?;
 
         let (semantics, mut diagnostics) = result.into_parts();
 

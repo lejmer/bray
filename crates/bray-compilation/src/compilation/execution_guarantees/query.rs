@@ -232,171 +232,166 @@ impl Compilation {
 
         diagnostics.add_range(contracts.diagnostics().iter().cloned());
 
-        with_execution_candidate_checker(
-            unit,
-            prepared.result().value(),
-            predicate,
-            contracts.value(),
-            expressions.result().value(),
-            storage.result().value(),
-            body.result().value(),
-            memory.result().value(),
-            |check| {
-                let mut evaluate =
-                    |property,
-                     assumptions: &[bray_checker::ExecutionCondition],
-                     postconditions: &[(bray_checker::ExecutionCondition, bray_source::SourceSpan)],
-                     diagnostics: &mut DiagnosticBag| {
-                        let candidate = checker_result(check(property, assumptions, postconditions))?;
+        self.check_with_constant_calls(cancellation, |calls| {
+            let mut diagnostics = diagnostics.clone();
 
-                        diagnostics.add_range(candidate.diagnostics().iter().cloned());
+            with_execution_candidate_checker(
+                unit.with_constant_calls(calls),
+                prepared.result().value(),
+                predicate,
+                contracts.value(),
+                expressions.result().value(),
+                storage.result().value(),
+                body.result().value(),
+                memory.result().value(),
+                |check| {
+                    let mut evaluate =
+                        |property,
+                         assumptions: &[bray_checker::ExecutionCondition],
+                         postconditions: &[(bray_checker::ExecutionCondition, bray_source::SourceSpan)],
+                         diagnostics: &mut DiagnosticBag| {
+                            let candidate = checker_result(check(property, assumptions, postconditions))?;
 
-                        Ok::<_, FactQueryError>(Arc::new(candidate.into_parts().0))
+                            diagnostics.add_range(candidate.diagnostics().iter().cloned());
+
+                            Ok::<_, FactQueryError>(Arc::new(candidate.into_parts().0))
+                        };
+
+                    let mut candidates = bray_checker::ExecutionCandidates::new();
+
+                    let catches = prepared.result().value().catches_panics();
+
+                    // The other checks can reuse the flow of the last property. A body that catches panics
+                    // shares its flow with purity, and any other body shares it with totality.
+                    let properties = if catches {
+                        [ExecutionProperty::Total, ExecutionProperty::Pure]
+                    } else {
+                        [ExecutionProperty::Pure, ExecutionProperty::Total]
                     };
 
-                let mut candidates = bray_checker::ExecutionCandidates::new();
-
-                let catches = prepared.result().value().catches_panics();
-
-                // The other checks can reuse the flow of the last property. A body that catches panics
-                // shares its flow with purity, and any other body shares it with totality.
-                let properties = if catches {
-                    [ExecutionProperty::Total, ExecutionProperty::Pure]
-                } else {
-                    [ExecutionProperty::Pure, ExecutionProperty::Total]
-                };
-
-                for property in properties {
-                    let candidate = evaluate(
-                        Some(bray_checker::ExecutionObligation::Property(property, None)),
-                        &requirements,
-                        &[],
-                        &mut diagnostics,
-                    )?;
-
-                    candidates.insert(
-                        bray_checker::ExecutionObligation::Property(property, None),
-                        candidate,
-                    );
-                }
-
-                {
-                    let total = &candidates
-                        [&bray_checker::ExecutionObligation::Property(ExecutionProperty::Total, None)];
-
-                    let candidate = if total_covers_termination(
-                        predicate,
-                        catches,
-                        total,
-                        trusted.value(),
-                        expressions.result().value().types(),
-                        storage.result().value(),
-                        self.semantic_value_store()?,
-                    ) {
-                        Arc::clone(total)
-                    } else {
-                        evaluate(
-                            Some(bray_checker::ExecutionObligation::Termination),
+                    for property in properties {
+                        let candidate = evaluate(
+                            Some(bray_checker::ExecutionObligation::Property(property, None)),
                             &requirements,
                             &[],
                             &mut diagnostics,
-                        )?
-                    };
+                        )?;
 
-                    candidates.insert(bray_checker::ExecutionObligation::Termination, candidate);
-                }
-
-                for domain in declaration.value().domains() {
-                    let guards = self.execution_condition_inputs(key, &domain.guards, cancellation)?;
-
-                    let posts =
-                        self.predicate_condition_inputs(key, &domain.postconditions, cancellation)?;
-
-                    diagnostics.add_range(guards.diagnostics().iter().cloned());
-                    diagnostics.add_range(posts.diagnostics().iter().cloned());
-
-                    let trusted_producer = self.trusted_predicate_producer(key)?;
-
-                    // Trusted predicate guarantees are declared sources of authority. Execution
-                    // properties and ordinary postconditions still require their independent proofs.
-                    let posts = posts
-                        .into_parts()
-                        .0
-                        .into_iter()
-                        .map(|(condition, domain, span)| {
-                            (
-                                if domain == bray_symbols::PredicateDomain::Trusted && trusted_producer {
-                                    bray_checker::ExecutionCondition::boolean(true)
-                                } else {
-                                    condition
-                                },
-                                span,
-                            )
-                        })
-                        .collect::<Vec<_>>();
-
-                    let guards = guards.into_parts().0;
-                    let mut assumptions = std::borrow::Cow::Borrowed(requirements.as_slice());
-
-                    if !guards.is_empty() {
-                        assumptions.to_mut().extend(guards.into_iter().map(|(condition, _)| condition));
+                        candidates.insert(
+                            bray_checker::ExecutionObligation::Property(property, None),
+                            candidate,
+                        );
                     }
 
-                    let mut calls = std::collections::BTreeSet::new();
+                    {
+                        let total = &candidates
+                            [&bray_checker::ExecutionObligation::Property(ExecutionProperty::Total, None)];
 
-                    posts.iter().map(|(condition, _)| condition).chain(assumptions.iter())
-                        .for_each(|condition| condition.collect_calls(&mut calls));
-
-                    let results = self.constant_call_results(calls, cancellation)?;
-
-                    if !results.is_empty() { assumptions.to_mut().extend(results); }
-
-                    if !domain.guards.is_empty() {
-                        for property in &domain.properties {
-                            let candidate = evaluate(
-                                Some(bray_checker::ExecutionObligation::Property(
-                                    property.property,
-                                    None,
-                                )),
-                                &assumptions,
+                        let candidate = if total_covers_termination(
+                            predicate,
+                            catches,
+                            total,
+                            trusted.value(),
+                            expressions.result().value().types(),
+                            storage.result().value(),
+                            self.semantic_value_store()?,
+                        ) {
+                            Arc::clone(total)
+                        } else {
+                            evaluate(
+                                Some(bray_checker::ExecutionObligation::Termination),
+                                &requirements,
                                 &[],
                                 &mut diagnostics,
-                            )?;
+                            )?
+                        };
+
+                        candidates.insert(bray_checker::ExecutionObligation::Termination, candidate);
+                    }
+
+                    for domain in declaration.value().domains() {
+                        let guards = self.execution_condition_inputs(key, &domain.guards, cancellation)?;
+
+                        let posts =
+                            self.predicate_condition_inputs(key, &domain.postconditions, cancellation)?;
+
+                        diagnostics.add_range(guards.diagnostics().iter().cloned());
+                        diagnostics.add_range(posts.diagnostics().iter().cloned());
+
+                        let trusted_producer = self.trusted_predicate_producer(key)?;
+
+                        // Trusted predicate guarantees are declared sources of authority. Execution
+                        // properties and ordinary postconditions still require their independent proofs.
+                        let posts = posts
+                            .into_parts()
+                            .0
+                            .into_iter()
+                            .map(|(condition, domain, span)| {
+                                (
+                                    if domain == bray_symbols::PredicateDomain::Trusted && trusted_producer {
+                                        bray_checker::ExecutionCondition::boolean(true)
+                                    } else {
+                                        condition
+                                    },
+                                    span,
+                                )
+                            })
+                            .collect::<Vec<_>>();
+
+                        let guards = guards.into_parts().0;
+                        let mut assumptions = std::borrow::Cow::Borrowed(requirements.as_slice());
+
+                        if !guards.is_empty() {
+                            assumptions.to_mut().extend(guards.into_iter().map(|(condition, _)| condition));
+                        }
+
+                        if !domain.guards.is_empty() {
+                            for property in &domain.properties {
+                                let candidate = evaluate(
+                                    Some(bray_checker::ExecutionObligation::Property(
+                                        property.property,
+                                        None,
+                                    )),
+                                    &assumptions,
+                                    &[],
+                                    &mut diagnostics,
+                                )?;
+
+                                candidates.insert(
+                                    bray_checker::ExecutionObligation::Property(
+                                        property.property,
+                                        Some(property.source.into()),
+                                    ),
+                                    candidate,
+                                );
+                            }
+                        }
+
+                        for source in posts
+                            .iter()
+                            .map(|(_, source)| *source)
+                            .collect::<std::collections::BTreeSet<_>>()
+                        {
+                            // Each clause proof owns shared immutable condition terms from this normalized domain.
+                            let conditions = posts
+                                .iter()
+                                .filter(|(_, span)| *span == source)
+                                .cloned()
+                                .collect::<Vec<_>>();
+
+                            let candidate = evaluate(None, &assumptions, &conditions, &mut diagnostics)?;
 
                             candidates.insert(
-                                bray_checker::ExecutionObligation::Property(
-                                    property.property,
-                                    Some(property.source.into()),
-                                ),
+                                bray_checker::ExecutionObligation::Postcondition(source.into()),
                                 candidate,
                             );
                         }
                     }
 
-                    for source in posts
-                        .iter()
-                        .map(|(_, source)| *source)
-                        .collect::<std::collections::BTreeSet<_>>()
-                    {
-                        // Each clause proof owns shared immutable condition terms from this normalized domain.
-                        let conditions = posts
-                            .iter()
-                            .filter(|(_, span)| *span == source)
-                            .cloned()
-                            .collect::<Vec<_>>();
-
-                        let candidate = evaluate(None, &assumptions, &conditions, &mut diagnostics)?;
-
-                        candidates.insert(
-                            bray_checker::ExecutionObligation::Postcondition(source.into()),
-                            candidate,
-                        );
-                    }
-                }
-
-                Ok(DiagnosticResult::new(candidates, diagnostics))
-            },
-        )
+                    Ok(DiagnosticResult::new(candidates, diagnostics))
+                },
+            )
+        })
     }
 }
 

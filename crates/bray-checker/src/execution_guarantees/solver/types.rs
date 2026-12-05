@@ -172,6 +172,18 @@ impl ValueTypes {
         }
     }
 
+    /// The literal for a number that a value has.
+    pub(super) fn literal(&self, value: &ExecutionCondition, number: &BigInt) -> Option<ExecutionCondition> {
+        let ty = value.observations().find_map(|value| self.type_of(value.computed_value()))?;
+
+        let number = match self.scalars.get(&ty) {
+            Some(ScalarType::Integer(_)) => ConstantValueKind::Integer(crate::constant::from_big_integer(number.clone())),
+            _ => return None,
+        };
+
+        Some(ExecutionCondition::new(K::Literal(Arc::new(ConstantValueData::new(ty, number)))))
+    }
+
     /// The integers of the type in which an operation calculates.
     pub(super) fn operation_range(&self, value: &ExecutionCondition) -> Option<&Range> {
         match value.computed_value().kind() {

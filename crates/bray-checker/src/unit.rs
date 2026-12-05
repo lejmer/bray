@@ -30,6 +30,7 @@ where
     source_snapshot: Option<&'view bray_source::SourceSnapshot>,
     unwind: Option<&'view bray_bound_tree::CheckedUnwind>,
     trusted_contracts: Option<&'view crate::TrustedContractInputs>,
+    constant_calls: Option<&'view std::sync::Arc<crate::ConstantCalls>>,
     result_dependencies:
         Option<&'view BTreeMap<ResultDependencyOwner, bray_symbols::DependencyContractTemplateId>>,
 }
@@ -110,6 +111,7 @@ where
             static_dependencies: None,
             unwind: None,
             trusted_contracts: None,
+            constant_calls: None,
             result_dependencies: None,
         }
     }
@@ -255,6 +257,15 @@ where
 
         self
     }
+
+    /// Supplies the results of constant calls, and notes the calls that proofs come across.
+    pub const fn with_constant_calls(mut self, calls: &'view std::sync::Arc<crate::ConstantCalls>) -> Self {
+        self.constant_calls = Some(calls);
+
+        self
+    }
+
+    pub(crate) const fn constant_calls(self) -> Option<&'view std::sync::Arc<crate::ConstantCalls>> { self.constant_calls }
 
     pub(crate) const fn trusted_contracts(self) -> Option<&'view crate::TrustedContractInputs> {
         self.trusted_contracts
