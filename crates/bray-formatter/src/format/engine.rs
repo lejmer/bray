@@ -354,7 +354,11 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         self.writer
             .write(required_token_text(token, self.source_text));
 
-        if kind == SyntaxKind::CloseBraceToken && self.empty_braced_body.take().is_some() {
+        // A group ends at its closing delimiter, so line breaks around a
+        // trailing comment cannot break the group.
+        if kind == SyntaxKind::CloseBraceToken && self.empty_braced_body.take().is_some()
+            || is_close_delimiter(kind) && list_delimiter && !callable_parameter_list
+        {
             self.writer.end_group();
         }
 
@@ -374,10 +378,6 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
 
         if is_close_delimiter(kind) && callable_parameter_list {
             self.headers.finish_parameters(&mut self.writer);
-        }
-
-        if is_close_delimiter(kind) && list_delimiter && !callable_parameter_list {
-            self.writer.end_group();
         }
 
         SyntaxWalkControl::Continue

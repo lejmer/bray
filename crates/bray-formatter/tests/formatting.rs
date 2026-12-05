@@ -1180,6 +1180,36 @@ func main()
 }
 
 #[test]
+fn trailing_comments_keep_directive_arguments_inline() {
+    assert_formats_to(
+        r#"
+module app;
+
+@abi(c) /* native */
+func exported() {}
+
+func main()
+{
+    let callback = @abi(c) /* native */ lambda() {};
+}
+"#,
+        r#"
+module app;
+
+@abi(c) /* native */
+func exported() {}
+
+func main()
+{
+    let callback =
+        @abi(c) /* native */
+        lambda() {};
+}
+"#,
+    );
+}
+
+#[test]
 fn type_annotation_directives_stay_inline() {
     assert_formats_to(
         r#"
