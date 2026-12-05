@@ -34,6 +34,13 @@ Conditions over mutable storage do not remain available across arbitrary mutatio
 
 Conditions over a borrow cannot remain available beyond the borrow.
 
+While a shared borrow is active, the storage it reaches doesn't change, unless its type allows mutation through a shared
+borrow, as atomic storage does. A condition over that storage remains available across an operation that has no mutable
+access path to the storage, even when the operation writes through raw pointers or calls foreign code.
+[Borrow rules](../ownership-and-borrowing/borrow-rules.md) suspend mutation of borrowed storage, and
+[raw memory access](../targets-layout-abi-and-raw-memory/raw-memory-access-and-copying.md) makes keeping it unchanged an
+obligation of the trusted code that writes.
+
 Conditions over raw memory cannot remain available beyond the allocation, lifetime, or epoch they refer to.
 
 ```bray

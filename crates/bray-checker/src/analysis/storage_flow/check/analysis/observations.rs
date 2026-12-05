@@ -520,10 +520,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                         )
                     });
 
+                    // The shared loan keeps the referent unchanged. Only protected
+                    // storage can change through an exposed alias.
                     if survives
                         && (!exposed_referent
-                            || observation == bray_bound_tree::StorageObservationKind::Identity
-                            || observation.is_immutable_inline())
+                            || observation != bray_bound_tree::StorageObservationKind::Mutable)
                     {
                         observation.record_preservation(
                             value.clone(),
@@ -542,7 +543,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     }
                 }
 
-                if exposed_referent || !observed && discriminants.is_none() {
+                if !observed && discriminants.is_none() {
                     continue;
                 }
 
@@ -767,9 +768,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             for (path, observation) in observations {
                 // A whole-value frame must not hide a retired marker inside it.
                 // Disjoint observations already survive the physical invalidation.
-                let immutable_value = observation.is_immutable_inline();
                 let address = *observation == bray_bound_tree::StorageObservationKind::Address;
-                let identity = *observation == bray_bound_tree::StorageObservationKind::Identity;
 
                 if !targets.is_empty()
                     && targets.iter().all(|target| {
@@ -781,27 +780,16 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                         }
 
                         match &target.origin {
-                            // These referents have stable identities, but no
-                            // freshness claim that could exclude an exposed alias.
+                            // These referents have stable identities, and the shared
+                            // loan keeps their storage unchanged. Only protected
+                            // storage can change through an exposed alias.
                             bray_bound_tree::StorageOrigin::Entry { .. }
                             | bray_bound_tree::StorageOrigin::Returned { .. }
                             | bray_bound_tree::StorageOrigin::Static { .. } => {
-                                let framed = if address {
-                                    stable_descriptors.contains(path)
-                                        || stable_values.get(path)
-                                            == Some(
-                                                &bray_bound_tree::StorageObservationKind::Address,
-                                            )
-                                } else {
-                                    stable_values.get(path).is_some_and(|kind| {
+                                *observation != bray_bound_tree::StorageObservationKind::Mutable
+                                    || stable_values.get(path).is_some_and(|kind| {
                                         *kind == *observation || kind.is_immutable_inline()
                                     })
-                                };
-
-                                framed
-                                    || immutable_value
-                                    || address
-                                    || identity
                                     || !exposed.iter().any(|raw| {
                                         memory.target_relationship(raw, &target)
                                             != StorageRelationship::Disjoint

@@ -144,9 +144,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     return true;
                 }
 
-                // Ordinary code cannot transfer a retained shared loan's inline
-                // owner. Raw operations still retain their actual reached region.
-                if borrow == Some(bray_symbols::BorrowKind::Shared) && !raw { return true; }
+                // A shared loan suspends every change to its reached storage, also
+                // through raw pointers and foreign code. Only protected storage, such
+                // as an atomic, can change through the loan.
+                if borrow == Some(bray_symbols::BorrowKind::Shared) && (!raw || observation != Observation::Mutable) {
+                    return true;
+                }
 
                 let transports = match observation {
                     Observation::Marker(marker) => ty.and_then(|ty| self.input.footprint.inline_carriers(ty))

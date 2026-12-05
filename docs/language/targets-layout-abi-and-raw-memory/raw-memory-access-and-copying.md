@@ -38,6 +38,10 @@ finalization, and ownership obligations before `write` overwrites the storage.
 
 `write` can initialize previously uninitialized storage.
 
+A raw write or copy must not change storage that an active shared borrow reaches, unless the storage's type allows
+mutation through a shared borrow. The caller of `write`, `copy` and `copy_overlapping` is responsible for this. It is part
+of the aliasing invariant that raw memory operations must preserve.
+
 The compiler-known raw memory copy declarations are under `core.memory`.
 
 ```bray
