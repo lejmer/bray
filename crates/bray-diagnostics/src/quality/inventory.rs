@@ -449,7 +449,7 @@ impl DiagnosticKind {
                     Manual
                 ),
             ),
-            Self::FormatterSourceInvalidUtf8 => {
+            Self::FormatterSourceInvalidUtf8 | Self::FormatterSourceHasSyntaxErrors => {
                 Self::quality_external(&[FilePath], primary_components!(&[FilePath]))
             }
             Self::FormatterConfigurationMalformed => Self::quality_external(

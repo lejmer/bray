@@ -1,10 +1,10 @@
-use bray_parser::parse_source_unit;
+use bray_parser::{SourceUnitSyntaxResult, parse_source_unit};
 use bray_source::{
     SourceIdentity, SourceLoadError, SourceLoader, SourceOrigin, SourceSnapshot, SourceVersion,
-    TextSizeOverflow, leading_utf8_bom_len,
+    leading_utf8_bom_len,
 };
 use bray_syntax::{
-    SourceSyntaxNode, SourceUnitSyntax, SyntaxKind, SyntaxNodeView, SyntaxText, SyntaxToken,
+    SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxText, SyntaxToken,
     SyntaxTrivia, SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit,
 };
 
@@ -15,7 +15,7 @@ use super::context::{
     list_layout_rule, semicolon_stays_inline, separation_rule, token_spacing,
 };
 use super::line_ending;
-use super::model::FormattedSource;
+use super::model::{FormatTextError, FormattedSource, SourceSyntaxErrors};
 use super::rewrite::simplify_nested_conditionals;
 use super::syntax::{
     block_expression_is_empty, compact_match_arm_body_is_empty, is_callable_declaration_header,
@@ -25,10 +25,13 @@ use super::writer::FormatWriter;
 use crate::{FormatterConfiguration, FormatterDecision, FormatterRule};
 
 /// Parses and formats one UTF-8 Bray source text.
+///
+/// Source with syntax errors is left unformatted and reported with the
+/// parser's diagnostics.
 pub fn format_text(
     source_text: &str,
     configuration: &FormatterConfiguration,
-) -> Result<FormattedSource, TextSizeOverflow> {
+) -> Result<FormattedSource, FormatTextError> {
     let has_byte_order_mark = leading_utf8_bom_len(source_text.as_bytes()) > 0;
     let mut loader = SourceLoader::new();
 
@@ -40,7 +43,7 @@ pub fn format_text(
             source_text,
         )
         .map_err(|error| match error {
-            SourceLoadError::TextTooLarge(error) => error,
+            SourceLoadError::TextTooLarge(error) => FormatTextError::SourceTooLarge(error),
             SourceLoadError::InvalidUtf8(_) => {
                 unreachable!("owned UTF-8 formatter text cannot fail UTF-8 validation")
             }
@@ -49,7 +52,8 @@ pub fn format_text(
             }
         })?;
 
-    let formatted = format_snapshot(&snapshot, configuration);
+    let formatted =
+        format_snapshot(&snapshot, configuration).map_err(FormatTextError::SyntaxErrors)?;
 
     Ok(if has_byte_order_mark {
         formatted.with_leading_byte_order_mark()
@@ -61,44 +65,46 @@ pub fn format_text(
 pub(crate) fn format_snapshot(
     snapshot: &SourceSnapshot,
     configuration: &FormatterConfiguration,
-) -> FormattedSource {
-    let result = parse_source_unit(snapshot);
-
-    format_source_unit(result.source_unit(), configuration)
+) -> Result<FormattedSource, SourceSyntaxErrors> {
+    format_source_unit(&parse_source_unit(snapshot), configuration)
 }
 
 /// Formats one parsed Bray source unit.
 ///
 /// Token spellings, comments, and skipped recovery nodes are copied from the
-/// owning source snapshot. A source unit containing recovery is returned
-/// unchanged so malformed regions remain lossless and idempotent.
+/// owning source snapshot. A source unit containing recovery is left
+/// unformatted so whitespace edits cannot move its recovery boundaries. It is
+/// reported with the parser's diagnostics.
 pub fn format_source_unit(
-    source_unit: &SourceUnitSyntax,
+    parsed: &SourceUnitSyntaxResult,
     configuration: &FormatterConfiguration,
-) -> FormattedSource {
-    let source_text = source_unit.source().text();
+) -> Result<FormattedSource, SourceSyntaxErrors> {
+    let source_unit = parsed.source_unit();
 
     if source_unit.is_recovered() {
-        return FormattedSource {
-            text: source_text.to_owned(),
-            changed: false,
-        };
+        return Err(SourceSyntaxErrors::new(
+            source_unit.source().clone(),
+            parsed.diagnostics().clone(),
+        ));
     }
+
+    let source_text = source_unit.source().text();
 
     if configuration.is_enabled(FormatterRule::SimplifyNestedIf)
         && let Some(rewritten) = simplify_nested_conditionals(source_unit)
     {
         let configuration = (*configuration).with_rule(FormatterRule::SimplifyNestedIf, false);
 
-        let formatted = format_text(&rewritten, &configuration)
-            .unwrap_or_else(|_| unreachable!("a formatter rewrite cannot enlarge valid source"));
+        let formatted = format_text(&rewritten, &configuration).unwrap_or_else(|error| {
+            panic!("a formatter rewrite of valid source must stay formattable: {error:?}")
+        });
 
         let changed = formatted.text() != source_text;
 
-        return FormattedSource {
+        return Ok(FormattedSource {
             text: formatted.into_text(),
             changed,
-        };
+        });
     }
 
     let line_ending = if configuration.is_enabled(FormatterRule::LineEndingStyle) {
@@ -114,7 +120,7 @@ pub fn format_source_unit(
     let text = formatter.finish();
     let changed = text != source_text;
 
-    FormattedSource { text, changed }
+    Ok(FormattedSource { text, changed })
 }
 
 struct Formatter<'source, 'configuration> {
