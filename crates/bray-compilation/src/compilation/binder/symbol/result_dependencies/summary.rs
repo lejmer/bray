@@ -59,7 +59,7 @@ fn infer_reachable_results(
     root: CallableSymbolId,
 ) -> BindingQueryResult<DiagnosticResult<DependencyContractTemplateId>> {
     if let Some(address) = context.imported_semantic_address(root.into_any())? {
-        return super::super::imported::imported_result_dependencies(context, root.into_any(), address);
+        return super::super::imported::imported_result_dependencies(context, address);
     }
 
     if let Some(template) = context

@@ -21,7 +21,8 @@ pub(super) fn format_english_target_fact(fact: &DiagnosticTargetFact) -> String 
             let measure = match measure {
                 DiagnosticLayoutMeasure::Size => "size",
                 DiagnosticLayoutMeasure::Alignment => "alignment",
-                DiagnosticLayoutMeasure::Stride => "stride",
+                DiagnosticLayoutMeasure::TrailingOffset => "trailing storage offset",
+                DiagnosticLayoutMeasure::TrailingStride => "trailing element stride",
             };
 
             format!("the {measure} of {}", format_english_type(ty))

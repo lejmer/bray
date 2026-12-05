@@ -41,7 +41,6 @@ pub(super) fn imported_callable_signature(
 
 pub(super) fn imported_result_dependencies(
     context: &CompilationBindingContext<'_>,
-    owner: AnySymbolId,
     address: ImportedSemanticAddress,
 ) -> BindingQueryResult<DiagnosticResult<bray_symbols::DependencyContractTemplateId>> {
     let result = imported_records(
@@ -60,7 +59,7 @@ pub(super) fn imported_result_dependencies(
 
     Ok(DiagnosticResult::new(
         signature.result_dependencies(),
-        result.diagnostics().merged(&target_mismatch(context, owner, address)?),
+        result.diagnostics().clone(),
     ))
 }
 
@@ -195,7 +194,6 @@ pub(super) fn imported_declared_type(
 
 pub(super) fn imported_callable_contract(
     context: &CompilationBindingContext<'_>,
-    owner: AnySymbolId,
     address: ImportedSemanticAddress,
 ) -> BindingQueryResult<DiagnosticResult<CallableContractTemplate>> {
     let result = imported_records(
@@ -215,13 +213,12 @@ pub(super) fn imported_callable_contract(
     // The candidate-facing result shares the imported contract and diagnostics.
     Ok(DiagnosticResult::new(
         CallableContractTemplate::Resolved(contracts.contract().clone()),
-        result.diagnostics().merged(&target_mismatch(context, owner, address)?),
+        result.diagnostics().clone(),
     ))
 }
 
 pub(super) fn imported_callable_contracts(
     context: &CompilationBindingContext<'_>,
-    owner: AnySymbolId,
     address: ImportedSemanticAddress,
 ) -> BindingQueryResult<DiagnosticResult<bray_symbols::CallableContractSet>> {
     let result = imported_records(
@@ -240,7 +237,7 @@ pub(super) fn imported_callable_contracts(
 
     Ok(DiagnosticResult::new(
         contracts.contract().clone(),
-        result.diagnostics().merged(&target_mismatch(context, owner, address)?),
+        result.diagnostics().clone(),
     ))
 }
 
@@ -387,7 +384,7 @@ pub(in crate::compilation) fn imported_target_dependencies(
 }
 
 /// Rejects an imported callable whose results or contract read target facts that differ here.
-fn target_mismatch(
+pub(super) fn target_mismatch(
     context: &CompilationBindingContext<'_>,
     owner: AnySymbolId,
     address: ImportedSemanticAddress,

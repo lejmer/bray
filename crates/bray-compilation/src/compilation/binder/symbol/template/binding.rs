@@ -293,7 +293,7 @@ fn bind_callable_contract_template(
     let symbol = owner.into_any();
 
     if let Some(address) = context.imported_semantic_address(symbol)? {
-        return imported_callable_contract(context, symbol, address);
+        return imported_callable_contract(context, address);
     }
 
     with_declaration_root(context, symbol, |root| {

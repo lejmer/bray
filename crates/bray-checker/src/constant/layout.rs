@@ -207,6 +207,7 @@ where
     )?;
 
     // The count limit also follows the pointer width and the largest allocation alignment.
+    // The layout of `ty` includes its trailing storage offset and element stride.
     let properties = context.available_compiler_known_symbols().provider();
 
     let targets = TargetInputs::new(

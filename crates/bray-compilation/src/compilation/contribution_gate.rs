@@ -21,7 +21,7 @@ use bray_symbols::{
     AnyConstantDefinitionId, AnySymbolId, ConstantValueData, ConstantValueId, ConstantValueKind,
     DirectiveArgumentTemplate, DirectiveKind, DirectiveSurface, DirectiveTemplate, IntegerConstant,
     IntegerSign, ModuleContributionGate, ModuleSymbol, NamedTypeSymbolId, ProductKind,
-    StructSymbolId, TargetDependency, TargetInput, TargetLayoutDependency, TargetPropertyDependency, TypeId,
+    StructSymbolId, TargetDependency, TargetInput, TargetLayoutDependency, TargetPropertyDependency, TargetTrailingLayout, TypeId,
 };
 use bray_target::{TargetPropertyKind, TargetPropertyValue};
 
@@ -112,10 +112,23 @@ impl Compilation {
                 )
             }
             (TargetDependency::Layout(recorded), Some(TargetDependency::Layout(selected))) => {
+                let trailing = |layout: &TargetLayoutDependency| {
+                    layout.trailing().map(|trailing| (trailing.offset(), trailing.stride()))
+                };
+
+                // A type has trailing storage on every target or on none.
+                let ((recorded_offset, recorded_stride), (selected_offset, selected_stride)) =
+                    match (trailing(&recorded), trailing(&selected)) {
+                        (Some(recorded), Some(selected)) => (recorded, selected),
+                        (None, None) => ((0, 0), (0, 0)),
+                        mismatch => panic!("a type's trailing storage doesn't depend on the target: {mismatch:?}"),
+                    };
+
                 let measures = [
                     (DiagnosticLayoutMeasure::Size, recorded.size(), selected.size()),
                     (DiagnosticLayoutMeasure::Alignment, recorded.alignment(), selected.alignment()),
-                    (DiagnosticLayoutMeasure::Stride, recorded.stride(), selected.stride()),
+                    (DiagnosticLayoutMeasure::TrailingOffset, recorded_offset, selected_offset),
+                    (DiagnosticLayoutMeasure::TrailingStride, recorded_stride, selected_stride),
                 ];
 
                 let (measure, expected, actual) = measures
@@ -185,12 +198,12 @@ impl Compilation {
             TargetInput::Layout(ty) => {
                 let layout = self.constant_memory_layout(ty, &self.state.cancellation)?;
 
-                Ok(layout.value().map(|(layout, _)| {
+                Ok(layout.value().map(|(layout, trailing)| {
                     TargetDependency::Layout(TargetLayoutDependency::new(
                         ty,
                         layout.size(),
                         layout.alignment().get(),
-                        layout.size(),
+                        trailing.map(|(offset, stride)| TargetTrailingLayout::new(offset, stride)),
                     ))
                 }))
             }

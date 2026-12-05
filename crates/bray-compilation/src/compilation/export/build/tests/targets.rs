@@ -3,9 +3,10 @@
 use bray_diagnostics::{
     DiagnosticArgValue, DiagnosticKind, DiagnosticLayoutMeasure, DiagnosticTargetFact, DiagnosticTargetValue,
 };
-use bray_symbols::{AnySymbolId, TargetDependency, TargetInput, TargetLayoutDependency};
 
 use crate::{Compilation, CompilationRequest};
+
+use bray_symbols::{AnySymbolId, TargetDependency, TargetInput, TargetLayoutDependency};
 
 use super::fixtures::{compilation, execution_consumer, execution_dependency};
 
@@ -145,9 +146,102 @@ fn a_portable_result_loads_on_another_target() {
     assert!(other.check_diagnostics().is_empty(), "{:?}", other.check_diagnostics());
 }
 
-/// Every supported target lays out types the same way, so the consumer compares a recorded layout that differs.
 #[test]
-fn a_recorded_layout_that_differs_rejects_the_import() {
+fn a_layout_in_a_result_loads_on_its_target_and_rejects_another_layout() {
+    let provider = layout_provider();
+
+    let source = r#"
+        module app;
+
+        using std.layout_fixture.pair_stride;
+
+        func caller() -> usize
+        {
+            return std.layout_fixture.pair_stride();
+        }
+    "#;
+
+    let same = execution_consumer(&provider, source);
+
+    assert!(same.check_diagnostics().is_empty(), "{:?}", same.check_diagnostics());
+
+    // A target without a code generator can't lay out types, and every supported target lays
+    // out this pair the same way. So the other target's layout is given to the comparison.
+    let owner = AnySymbolId::from(crate::test_support::source_function(&provider, "pair_stride"));
+    let inputs = provider.result_target_inputs(owner).expect("provider result targets");
+
+    // The usize result also reads the pointer width.
+    let layouts = inputs
+        .as_slice()
+        .iter()
+        .filter_map(|input| match input {
+            TargetInput::Layout(ty) => Some(*ty),
+            TargetInput::Property(_) => None,
+        })
+        .collect::<Vec<_>>();
+
+    let [pair] = layouts[..] else {
+        panic!("the stride reads one layout: {inputs:?}");
+    };
+
+    let recorded = provider.target_dependency(TargetInput::Layout(pair)).expect("provider layout");
+
+    let Some(TargetDependency::Layout(layout)) = recorded else {
+        panic!("the provider target lays out its own types: {recorded:?}");
+    };
+
+    assert_eq!((layout.size(), layout.alignment(), layout.trailing()), (16, 8, None));
+
+    // With u64 aligned to 4, the pair is 12 bytes.
+    let other = TargetDependency::Layout(TargetLayoutDependency::new(pair, 12, 4, None));
+    let diagnostics = provider.target_mismatch_diagnostics(owner, &[other]).expect("differing layout");
+
+    let [mismatch] = diagnostics.iter().collect::<Vec<_>>()[..] else {
+        panic!("one differing layout gives one error: {diagnostics:?}");
+    };
+
+    assert_eq!(mismatch.kind(), DiagnosticKind::BindingInterfaceTargetMismatch);
+
+    let values = mismatch.args().iter().map(|argument| argument.value()).collect::<Vec<_>>();
+
+    assert!(
+        values.iter().any(|value| matches!(
+            value,
+            DiagnosticArgValue::TargetFact(DiagnosticTargetFact::Layout { measure: DiagnosticLayoutMeasure::Size, .. })
+        )),
+        "{values:?}"
+    );
+
+    assert!(values.contains(&&DiagnosticArgValue::TargetValue(DiagnosticTargetValue::Integer(12))), "{values:?}");
+    assert!(values.contains(&&DiagnosticArgValue::TargetValue(DiagnosticTargetValue::Integer(16))), "{values:?}");
+}
+
+#[test]
+fn a_trailing_layout_keeps_its_offset_and_element_stride() {
+    let provider = layout_provider();
+    let owner = AnySymbolId::from(crate::test_support::source_function(&provider, "trailing_bytes"));
+    let inputs = provider.result_target_inputs(owner).expect("provider result targets");
+
+    let layouts = inputs
+        .as_slice()
+        .iter()
+        .filter_map(|input| match input {
+            TargetInput::Layout(ty) => provider.target_dependency(TargetInput::Layout(*ty)).expect("provider layout"),
+            TargetInput::Property(_) => None,
+        })
+        .collect::<Vec<_>>();
+
+    let [TargetDependency::Layout(layout)] = layouts[..] else {
+        panic!("the trailing query reads one layout: {layouts:?}");
+    };
+
+    let trailing = layout.trailing().map(|trailing| (trailing.offset(), trailing.stride()));
+
+    assert_eq!(trailing, Some((8, 8)));
+}
+
+/// Checks standard library sources with types whose layouts the tests query.
+fn layout_provider() -> Compilation {
     let provider = super::fixtures::standard_library_compilation_with_options(
         [
             include_str!("../../../../../../../standard-library/std/src/std.bray"),
@@ -165,11 +259,33 @@ fn a_recorded_layout_that_differs_rejects_the_import() {
                 byte: u8;
             }
 
+            @layout(c)
+            struct Trailing
+            {
+                byte: u8;
+                words: [u64; ..];
+            }
+
             const STRIDE: usize = std.memory.stride_of<Pair>();
+            const TRAILING: usize = trailing_layout_bytes();
+
+            const func trailing_layout_bytes() -> usize
+            {
+                match std.memory.trailing_layout_of<Trailing>(count = 3)
+                {
+                    case Ok(layout) { return layout.bytes; }
+                    case Error(_) { return 0; }
+                }
+            }
 
             func pair_stride() -> usize
             {
                 return STRIDE;
+            }
+
+            func trailing_bytes() -> usize
+            {
+                return TRAILING;
             }
             "#,
         ],
@@ -182,54 +298,7 @@ fn a_recorded_layout_that_differs_rejects_the_import() {
 
     assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
-    let owner = AnySymbolId::from(crate::test_support::source_function(&provider, "pair_stride"));
-    let inputs = provider.result_target_inputs(owner).expect("provider result targets");
-
-    // The usize result also reads the pointer width.
-    let layouts = inputs
-        .as_slice()
-        .iter()
-        .filter_map(|input| match input {
-            TargetInput::Layout(ty) => Some(ty),
-            TargetInput::Property(_) => None,
-        })
-        .collect::<Vec<_>>();
-
-    let [pair] = layouts[..] else {
-        panic!("the stride reads one layout: {inputs:?}");
-    };
-
-    let recorded = provider.target_dependency(TargetInput::Layout(*pair)).expect("provider layout");
-
-    let Some(TargetDependency::Layout(layout)) = recorded else {
-        panic!("the provider target lays out its own types: {recorded:?}");
-    };
-
-    assert_eq!((layout.size(), layout.alignment(), layout.stride()), (16, 8, 16));
-    assert!(provider.target_mismatch_diagnostics(owner, &[TargetDependency::Layout(layout)]).expect("same layout").is_empty());
-
-    // A target with 4-byte alignment for u64 gives the pair a stride of 12.
-    let other = TargetDependency::Layout(TargetLayoutDependency::new(*pair, 12, 4, 12));
-    let diagnostics = provider.target_mismatch_diagnostics(owner, &[other]).expect("differing layout");
-
-    let [diagnostic] = diagnostics.iter().collect::<Vec<_>>()[..] else {
-        panic!("one differing layout gives one error: {diagnostics:?}");
-    };
-
-    assert_eq!(diagnostic.kind(), DiagnosticKind::BindingInterfaceTargetMismatch);
-
-    let values = diagnostic.args().iter().map(|argument| argument.value()).collect::<Vec<_>>();
-
-    assert!(
-        values.iter().any(|value| matches!(
-            value,
-            DiagnosticArgValue::TargetFact(DiagnosticTargetFact::Layout { measure: DiagnosticLayoutMeasure::Size, .. })
-        )),
-        "{values:?}"
-    );
-
-    assert!(values.contains(&&DiagnosticArgValue::TargetValue(DiagnosticTargetValue::Integer(12))), "{values:?}");
-    assert!(values.contains(&&DiagnosticArgValue::TargetValue(DiagnosticTargetValue::Integer(16))), "{values:?}");
+    provider
 }
 
 /// Checks a provider whose source names the host system as `{system}`.
@@ -249,20 +318,28 @@ fn assert_loads_only_on_its_target(provider: &Compilation, source: &str) {
 
     let other = other_system_consumer(provider, source);
 
-    assert!(
-        other
-            .check_diagnostics()
-            .iter()
-            .any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingInterfaceTargetMismatch),
-        "another system must reject the interface: {:?}",
-        other.check_diagnostics()
-    );
+    only_mismatch(&other);
+}
+
+/// Returns the one error that rejects an imported callable.
+fn only_mismatch(consumer: &Compilation) -> bray_diagnostics::Diagnostic {
+    let mismatches = consumer
+        .check_diagnostics()
+        .iter()
+        .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingInterfaceTargetMismatch)
+        .cloned()
+        .collect::<Vec<_>>();
+
+    let [mismatch] = &mismatches[..] else {
+        panic!("another target must reject the callable once: {:?}", consumer.check_diagnostics());
+    };
+
+    mismatch.clone()
 }
 
 /// Checks a consumer for the baseline target with another operating system.
 fn other_system_consumer(provider: &Compilation, source: &str) -> Compilation {
-    let baseline = crate::SelectedTarget::baseline();
-    let properties = baseline.profile().properties();
+    let properties = crate::SelectedTarget::baseline().profile().properties().clone();
 
     let platform = bray_target::TargetPlatformIdentity::try_new(
         properties.identity().vendor(),
@@ -282,6 +359,8 @@ fn other_system_consumer(provider: &Compilation, source: &str) -> Compilation {
         properties.alignments(),
         properties.operations(),
     );
+
+    let baseline = crate::SelectedTarget::baseline();
 
     let identity = bray_target::TargetIdentity::try_new("alternate-test-target")
         .unwrap_or_else(|| panic!("alternate target identity must be valid"));

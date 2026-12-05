@@ -21,8 +21,10 @@ pub enum DiagnosticLayoutMeasure {
     Size,
     /// Byte alignment.
     Alignment,
-    /// Byte distance between consecutive array elements.
-    Stride,
+    /// Byte offset of the trailing storage.
+    TrailingOffset,
+    /// Byte stride of the trailing storage's elements.
+    TrailingStride,
 }
 
 impl DiagnosticLayoutMeasure {
@@ -31,7 +33,8 @@ impl DiagnosticLayoutMeasure {
         match self {
             Self::Size => "size",
             Self::Alignment => "alignment",
-            Self::Stride => "stride",
+            Self::TrailingOffset => "trailing_offset",
+            Self::TrailingStride => "trailing_stride",
         }
     }
 }

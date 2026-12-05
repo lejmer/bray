@@ -108,7 +108,7 @@ fn bind_callable_predicate_contracts(
     owner: CallableSymbolId,
 ) -> BindingQueryResult<DiagnosticResult<std::sync::Arc<[CallableContractClause]>>> {
     if let Some(address) = context.imported_semantic_address(owner.into_any())? {
-        let imported = super::imported::imported_callable_contracts(context, owner.into_any(), address)?;
+        let imported = super::imported::imported_callable_contracts(context, address)?;
 
         return Ok(DiagnosticResult::new(
             imported
@@ -508,7 +508,14 @@ fn bind_callable_contracts(
     owner: CallableSymbolId,
 ) -> BindingQueryResult<DiagnosticResult<<CallableContractsQuery as SymbolQueryContract>::Value>> {
     if let Some(address) = context.imported_semantic_address(owner.into_any())? {
-        return super::imported::imported_callable_contracts(context, owner.into_any(), address);
+        let contracts = super::imported::imported_callable_contracts(context, address)?;
+        let rejection = super::imported::target_mismatch(context, owner.into_any(), address)?;
+
+        let (contracts, diagnostics) = contracts.into_parts();
+
+        // The contract set query is cached per callable and every checked call reads it,
+        // so the callable's target facts are checked once here.
+        return Ok(DiagnosticResult::new(contracts, diagnostics.merged(&rejection)));
     }
 
     let clauses = with_declaration_root(context, owner.into_any(), |root| {
