@@ -17,6 +17,9 @@ pub(super) enum BreakKind {
 
 pub(super) enum LayoutElement {
     Text(Box<str>),
+    /// Preserved comment text. A comment does not count as an operand, so an
+    /// operator followed by a comment and a line break still continues.
+    Comment(Box<str>),
     TrailingComma,
     Space,
     Break(BreakKind),
@@ -118,7 +121,11 @@ impl Renderer<'_> {
     fn render(&mut self) {
         for (index, element) in self.elements.iter().enumerate() {
             match element {
-                LayoutElement::Text(text) => self.write_text(text),
+                LayoutElement::Text(text) => {
+                    self.settle_continuations();
+                    self.write_text(text);
+                }
+                LayoutElement::Comment(text) => self.write_text(text),
                 LayoutElement::TrailingComma
                     if matches!(self.groups.last(), Some(GroupMode::Broken)) =>
                 {
@@ -287,13 +294,17 @@ impl Renderer<'_> {
         }
     }
 
-    fn write_text(&mut self, text: &str) {
+    /// Leaves every pending continuation unindented, because operand text
+    /// follows its operator on the same line.
+    fn settle_continuations(&mut self) {
         for continuation in &mut self.continuations {
             if *continuation == Continuation::Pending {
                 *continuation = Continuation::Inert;
             }
         }
+    }
 
+    fn write_text(&mut self, text: &str) {
         self.start_block_item();
         self.output.push_str(text);
 
@@ -417,8 +428,12 @@ fn flat_width_until_break(elements: &[LayoutElement]) -> Option<usize> {
 
     for element in elements {
         match element {
-            LayoutElement::Text(text) if text.contains(['\r', '\n']) => return None,
-            LayoutElement::Text(text) => {
+            LayoutElement::Text(text) | LayoutElement::Comment(text)
+                if text.contains(['\r', '\n']) =>
+            {
+                return None;
+            }
+            LayoutElement::Text(text) | LayoutElement::Comment(text) => {
                 width = width.saturating_add(UnicodeWidthStr::width(text.as_ref()));
             }
             // A suffix comma can belong to a broken enclosing group.
@@ -444,8 +459,12 @@ fn flat_width(elements: &[LayoutElement]) -> Option<usize> {
 
     for (index, element) in elements.iter().enumerate() {
         match element {
-            LayoutElement::Text(text) if text.contains(['\r', '\n']) => return None,
-            LayoutElement::Text(text) => {
+            LayoutElement::Text(text) | LayoutElement::Comment(text)
+                if text.contains(['\r', '\n']) =>
+            {
+                return None;
+            }
+            LayoutElement::Text(text) | LayoutElement::Comment(text) => {
                 width = width.saturating_add(UnicodeWidthStr::width(text.as_ref()));
             }
             LayoutElement::TrailingComma => {}

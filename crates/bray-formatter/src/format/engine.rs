@@ -709,7 +709,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
                 self.writer.request_space();
             }
 
-            self.writer.write_exact(text);
+            self.writer.write_comment(text);
 
             if is_line_comment(item.kind()) || line_ending::contains(text) {
                 self.writer.request_newlines(1);

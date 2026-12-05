@@ -159,12 +159,14 @@ impl FormatWriter {
 
     pub(super) fn omit_trailing_comma_when_flat(&mut self) {
         for element in self.elements.iter_mut().rev() {
-            if let LayoutElement::Text(text) = element {
-                if text.as_ref() == "," {
+            match element {
+                LayoutElement::Text(text) if text.as_ref() == "," => {
                     *element = LayoutElement::TrailingComma;
-                }
 
-                break;
+                    break;
+                }
+                LayoutElement::Text(_) | LayoutElement::Comment(_) => break,
+                _ => {}
             }
         }
     }
@@ -174,6 +176,13 @@ impl FormatWriter {
         self.elements.push(LayoutElement::Text(text.into()));
         self.line_start = false;
         self.continuation_pending = false;
+    }
+
+    /// Writes a preserved comment, which leaves a pending continuation open.
+    pub(super) fn write_comment(&mut self, text: &str) {
+        self.flush_layout();
+        self.elements.push(LayoutElement::Comment(text.into()));
+        self.line_start = text.ends_with('\n');
     }
 
     pub(super) fn write_exact(&mut self, text: &str) {

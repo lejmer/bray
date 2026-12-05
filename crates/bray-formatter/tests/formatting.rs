@@ -1418,6 +1418,39 @@ func main()
 }
 
 #[test]
+fn comments_between_an_operator_and_its_operand_keep_the_continuation_indent() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main()
+{
+    let value =
+    // an own-line comment
+    5;
+    let other = /* a block comment */
+    5;
+    call(first, /* kept */);
+}
+"#,
+        r#"
+module app;
+
+func main()
+{
+    let value = // an own-line comment
+        5;
+
+    let other = /* a block comment */
+        5;
+
+    call(first, /* kept */);
+}
+"#,
+    );
+}
+
+#[test]
 fn line_comments_after_operators_keep_the_continuation_indent_without_line_wrapping() {
     let configuration =
         FormatterConfiguration::default().with_rule(FormatterRule::LineWrapping, false);
