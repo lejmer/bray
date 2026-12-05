@@ -121,30 +121,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .expect("checked indexing receiver retains its type")
             .ty();
 
-        let values = self.request.semantic_values();
+        let length = crate::representation::representation_type(
+            self.request,
+            bray_compiler_known::RepresentationRole::ScalarUsize,
+        );
 
-        if let bray_symbols::TypeData::Array { length, .. } =
-            values.type_data(values.unborrowed_type(ty))
-        {
-            return Some(if let Some(length) = values.constant_term_integer(*length) {
-                let ty = crate::representation::representation_type(
-                    self.request,
-                    bray_compiler_known::RepresentationRole::ScalarUsize,
-                );
-
-                ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(
-                    bray_symbols::ConstantValueData::new(
-                        ty,
-                        bray_symbols::ConstantValueKind::Integer(length),
-                    ),
-                )))
-            } else {
-                crate::execution_guarantees::execution_condition_from_term(values, *length, &[])
-                    .expect("checked array extent belongs to this semantic store")
-            });
-        }
-
-        self.slice_length(&self.operand_value(state, receiver))
+        crate::execution_guarantees::array_length(self.request.semantic_values(), ty, length)
+            .or_else(|| self.slice_length(&self.operand_value(state, receiver)))
     }
 
     fn slice_length(&self, value: &ExecutionCondition) -> Option<ExecutionCondition> {

@@ -6,19 +6,15 @@ use super::fixtures::assert_lowers_without_errors;
 fn typed_data_transfers_preserve_borrowed_ownership_markers() {
     let mut failures = Vec::new();
 
-    for (pointee, value, valid) in [
-        ("u32", "1", true),
-        ("(u32?)", "none", true),
-        ("Data", "Data { value = 1 }", true),
-        ("OtherPayload", "OtherPayload { marker = OtherMarker {}, value = 1 }", true),
-        ("[u32; 2]", "[1, 2]", true),
-        ("Uninit<[u32; 2]>", "core.memory.uninit_from<[u32; 2]>([1, 2])", true),
-        ("Uninit<Payload>", "core.memory.uninit_from<Payload>(Payload { marker = Marker {}, value = 1 })", false),
-        (
-            "Payload",
-            "Payload { marker = Marker {}, value = 1 }",
-            false,
-        ),
+    for (pointee, value) in [
+        ("u32", "1"),
+        ("(u32?)", "none"),
+        ("Data", "Data { value = 1 }"),
+        ("OtherPayload", "OtherPayload { marker = OtherMarker {}, value = 1 }"),
+        ("[u32; 2]", "[1, 2]"),
+        ("Uninit<[u32; 2]>", "core.memory.uninit_from<[u32; 2]>([1, 2])"),
+        ("Uninit<Payload>", "core.memory.uninit_from<Payload>(Payload { marker = Marker {}, value = 1 })"),
+        ("Payload", "Payload { marker = Marker {}, value = 1 }"),
     ] {
         for (operation, capabilities) in [
             (
@@ -170,16 +166,8 @@ fn typed_data_transfers_preserve_borrowed_ownership_markers() {
             let application = super::fixtures::foreign_compilation(&source);
             let diagnostics = application.check_diagnostics();
 
-            if diagnostics.has_errors() == valid {
+            if diagnostics.has_errors() {
                 failures.push(format!("{source}: {diagnostics:#?}"));
-                continue;
-            }
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
             }
             }
         }

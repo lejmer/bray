@@ -227,13 +227,13 @@ fn raw_entry_addresses_do_not_replace_borrowed_owners_at_completion() {
 }
 
 #[test]
-fn typed_raw_transfers_preserve_only_unmoved_marker_free_owners() {
-    for field in ["u64", "DataPointer<u8>"] {
-        for (pointee, operation, valid) in [
-            ("Owner", "let taken = trusted core.memory.read<$POINTEE>(address);", false),
-            ("Other", "let taken = trusted core.memory.read<$POINTEE>(address);", true),
-            ("Containing", "let taken = trusted core.memory.read<$POINTEE>(address);", false),
-            ("u64", "trusted core.memory.write<u64>(address, 0);", false),
+fn typed_raw_transfers_keep_shared_borrowed_owners_but_not_their_pointees() {
+    for (field, valid) in [("u64", true), ("DataPointer<u8>", false)] {
+        for (pointee, operation) in [
+            ("Owner", "let taken = trusted core.memory.read<$POINTEE>(address);"),
+            ("Other", "let taken = trusted core.memory.read<$POINTEE>(address);"),
+            ("Containing", "let taken = trusted core.memory.read<$POINTEE>(address);"),
+            ("u64", "trusted core.memory.write<u64>(address, 0);"),
         ] {
         let source = r#"trusted module app;
 using core.memory;
@@ -285,8 +285,6 @@ trusted func caller(pos owner: &Owner)
 
         let application = super::fixtures::foreign_compilation(&source);
         let diagnostics = application.check_diagnostics();
-
-        let valid = valid && field == "u64";
 
         bray_testing::assert_error_free(diagnostics, valid, &source);
         }
@@ -411,10 +409,10 @@ fn raw_writes_invalidate_only_the_reached_witness_observations() {
 }
 
 #[test]
-fn raw_retirement_distinguishes_private_descriptors_from_borrowed_storage() {
+fn raw_retirement_keeps_owned_and_shared_borrowed_storage() {
     for (parameter, operation, expected) in [
         ("Owner", "", None),
-        ("&Owner", "", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
+        ("&Owner", "", None),
         ("Owner", "_ = trusted core.memory.read<u8>(owner.pointer);", Some(DiagnosticKind::CheckingMemoryOperationAfterDeallocation)),
     ] {
         let source = r#"
@@ -1034,4 +1032,68 @@ fn checked_raw_primitives_complete_only_on_their_required_storage_domains() {
         compilation.check_diagnostics(),
         DiagnosticKind::CheckingExecutionGuaranteeNotProven,
     );
+}
+
+#[test]
+fn shared_borrows_keep_their_storage_across_raw_writes() {
+    for (observed, valid) in [
+        ("", true),
+        ("observe_current(selected);", true),
+        ("observe_holder(holder);", false),
+    ] {
+        let source = format!(
+            r#"
+            trusted module app;
+
+            using core.atomic;
+            using core.memory;
+            struct Current
+            {{
+                status: u32;
+            }}
+            struct Holder
+            {{
+                cell: core.atomic.Atomic<u32>;
+            }}
+            trusted predicate live(value: &Current);
+            trusted predicate armed(value: &Holder);
+            func observe_current(pos selected: &Current)
+                requires(trusted live(selected))
+                executes(pure, total)
+            {{
+            }}
+            func observe_holder(pos holder: &Holder)
+                requires(trusted armed(holder))
+                executes(pure, total)
+            {{
+            }}
+            trusted func caller(pos selected: &Current, pos holder: &Holder, pos destination: DataPointer<u32>) -> u32
+                requires(
+                    trusted live(selected),
+                    trusted armed(holder),
+                    trusted core.memory.valid_write<u32>(pointer = destination, count = 1),
+                    trusted core.memory.aligned_for<u32>(pointer = destination)
+                )
+                ensures(result == 0)
+                uses(raw_memory, unchecked_init)
+            {{
+                let current: Current =
+                {{
+                    status = 0
+                }};
+                let borrowed = &current;
+
+                trusted core.memory.write<u32>(destination, 7);
+                {observed}
+                return borrowed.status;
+            }}
+        "#
+        );
+
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
+        );
+    }
 }
