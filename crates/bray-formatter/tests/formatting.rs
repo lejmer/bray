@@ -553,6 +553,58 @@ func main() -> i32
 }
 
 #[test]
+fn keeps_a_leading_comment_and_its_jump_statement_together_at_the_start_of_a_block() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main() -> i32
+{
+    // Leave with the result.
+    return 1;
+}
+"#,
+        r#"
+module app;
+
+func main() -> i32
+{
+    // Leave with the result.
+    return 1;
+}
+"#,
+    );
+}
+
+#[test]
+fn leaves_match_arm_jump_statements_unseparated_when_block_paragraph_spacing_is_disabled() {
+    let source = r#"
+module app;
+
+func main(value: i32) -> i32
+{
+    match value
+    {
+        case 0
+        {
+            work();
+            return 1;
+        }
+        case _ { return 2; }
+    }
+}
+"#
+    .trim_start();
+
+    let configuration =
+        FormatterConfiguration::default().with_rule(FormatterRule::BlockParagraphSpacing, false);
+
+    let output = formatted_with_configuration(source, &configuration);
+
+    assert_eq!(output.text(), source);
+}
+
+#[test]
 fn separates_a_jump_statement_in_a_match_arm_body_with_several_statements() {
     assert_formats_to(
         r#"
