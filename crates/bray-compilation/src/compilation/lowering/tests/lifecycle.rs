@@ -1003,33 +1003,41 @@ struct Receiver<T>
 
 #[test]
 fn cleanup_materializes_every_verified_lifecycle_storage() {
-    let compilation = compilation(concat!(
-        "module app;\n",
-        "struct Resource\n",
-        "{\n",
-        "    destruct()\n",
-        "    {\n",
-        "    }\n",
-        "}\n",
-        "union OpenError\n",
-        "{\n",
-        "    Failed;\n",
-        "}\n",
-        "func open() -> Result<Resource, OpenError>\n",
-        "{\n",
-        "    return Ok(Resource {});\n",
-        "}\n",
-        "func read(pos text: &string) -> bool\n",
-        "{\n",
-        "    return true;\n",
-        "}\n",
-        "func main() -> Result<unit, OpenError>\n",
-        "{\n",
-        "    let resource: Resource = try open();\n",
-        "    let observed: bool = read(&\"borrowed\");\n",
-        "    return Ok(unit);\n",
-        "}\n",
-    ));
+    let compilation = compilation(r#"
+        module app;
+
+        struct Resource
+        {
+            destruct() {}
+        }
+
+        union OpenError
+        {
+            Failed;
+        }
+
+        func open() -> Result<Resource, OpenError>
+        {
+            return Ok(
+                Resource
+                {
+                }
+            );
+        }
+
+        func read(pos text: &string) -> bool
+        {
+            return true;
+        }
+
+        func main() -> Result<unit, OpenError>
+        {
+            let resource: Resource = try open();
+            let observed: bool = read(&"borrowed");
+
+            return Ok(unit);
+        }
+    "#);
 
     let key = source_function_body_key(&compilation, "main");
 
@@ -3245,23 +3253,26 @@ fn destructor_receiver_cleanup_uses_the_consuming_context() {
     }
 }
 
+/// A destructor whose holder owns an inactive `Future` field, consumed by an async root.
+const INACTIVE_FUTURE_DESTRUCTOR_TAIL: &str = r#"
+module app;
+
+async func body() {}
+
+struct Holder
+{
+    pending: Future<unit>;
+
+    destruct() {}
+}
+
+async func root(pos holder: Holder) {}
+"#;
+
 #[test]
 fn destructor_receiver_tail_collects_inactive_future_incidents() {
     let application = compilation(
-        r#"
-        module app;
-        async func body() {}
-        struct Holder
-        {
-            pending: Future<unit>;
-            destruct()
-            {
-            }
-        }
-        async func root(pos holder: Holder)
-        {
-        }
-    "#,
+        INACTIVE_FUTURE_DESTRUCTOR_TAIL,
     );
 
     assert!(
@@ -3308,20 +3319,7 @@ fn destructor_receiver_tail_collects_inactive_future_incidents() {
 #[test]
 fn destructor_receiver_tail_resolves_inactive_futures_as_structural_disposal() {
     let application = compilation(
-        r#"
-        module app;
-        async func body() {}
-        struct Holder
-        {
-            pending: Future<unit>;
-            destruct()
-            {
-            }
-        }
-        async func root(pos holder: Holder)
-        {
-        }
-    "#,
+        INACTIVE_FUTURE_DESTRUCTOR_TAIL,
     );
 
     assert!(

@@ -314,10 +314,18 @@ mod tests {
         assert_eq!(second.discovered_count(), 3);
     }
 
+    /// A test package with one passing `@test` function in `module tests`.
+    const WORKING_TEST: &str = r#"
+    module tests;
+
+    @test
+    func works() {}
+    "#;
+
     #[test]
     fn test_catalog_identity_can_differ_from_the_source_package() {
         let compilation = compilation_with_sources_product_and_worker_budget(
-            &["module tests;\n\n@test\nfunc works()\n{\n}\n"],
+            &[WORKING_TEST],
             ProductKind::Test,
             parallel_worker_budget(),
         );
@@ -348,14 +356,14 @@ mod tests {
     #[test]
     fn source_namespaces_survive_unrelated_source_additions_and_text_edits() {
         let first = compilation_with_sources_product_and_worker_budget(
-            &["module tests;\n\n@test\nfunc works()\n{\n}\n"],
+            &[WORKING_TEST],
             ProductKind::Test,
             parallel_worker_budget(),
         );
 
         let other_sources = compilation_with_sources_product_and_worker_budget(
             &[
-                "module tests;\n\n@test\nfunc works()\n{\n}\n",
+                WORKING_TEST,
                 "module other;\n",
             ],
             ProductKind::Test,

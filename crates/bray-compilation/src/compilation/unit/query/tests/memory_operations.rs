@@ -1,4 +1,5 @@
 use crate::test_support::{
+    NULL_POINTER_SOURCE,
     compilation_with_target_operations, only_call_selection, source_callable_body_key,
 };
 use bray_bound_tree::{CheckedMemoryOperationKind, SemanticSelection};
@@ -7,16 +8,7 @@ use std::sync::Arc;
 
 #[test]
 fn memory_operations_publish_lazily_from_compiler_known_hooks() {
-    let source = r#"module app;
-
-using core.memory;
-func main()
-{
-    let pointer = core.memory.null<i32>();
-}
-"#;
-
-    let compilation = compilation_with_target_operations(source, true, false);
+    let compilation = compilation_with_target_operations(NULL_POINTER_SOURCE, true, false);
 
     let key = source_callable_body_key(&compilation);
 

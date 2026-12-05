@@ -8,10 +8,12 @@ mod operation;
 mod rule;
 
 pub use configuration::FormatterConfiguration;
-pub use format::{FormattedSource, format_source_unit, format_text};
+pub use format::{
+    FormatTextError, FormattedSource, SourceSyntaxErrors, format_source_unit, format_text,
+};
 pub use operation::{
-    FormatBytesError, FormatBytesErrorKind, FormatFileError, FormatFileErrorKind,
-    FormatFileOutcome, FormatMode, format_bytes, format_file, format_files,
+    FormatBytesError, FormatFileError, FormatFileFailure, FormatFileOutcome, FormatMode,
+    format_bytes, format_file, format_files,
 };
 pub use rule::{
     FormatterDecision, FormatterDependency, FormatterParameter, FormatterParameterSchema,

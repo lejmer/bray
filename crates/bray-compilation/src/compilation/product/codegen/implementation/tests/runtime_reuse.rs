@@ -1,7 +1,8 @@
 use super::support::compilation::test_product_identity;
 use super::support::compilation::{codegen_compilation, source_request_with_runtime};
 use super::support::dependencies::{
-    GenericDependencyFixture, dependency_from_fixture_with_native, native_fixture_compilation,
+    GenericDependencyFixture, HOT_INCREMENT_DEPENDENCY, dependency_from_fixture_with_native,
+    native_fixture_compilation,
 };
 use super::support::linker::test_linker;
 use super::support::runtime::runtime_artifact;
@@ -197,13 +198,7 @@ fn static_cleanup_retains_runtime_providers_without_ordering_co_emitted_trivial_
 #[ignore = "tier:native"]
 fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
     let fixture = GenericDependencyFixture {
-        source: r#"
-                module templates;
-
-                public func hot(pos value: i32) -> i32 {
-                    return value + 1;
-                }
-            "#,
+        source: HOT_INCREMENT_DEPENDENCY,
         runtime_frames: &[],
         executable_templates: 1,
         platform_service: None,
@@ -430,13 +425,7 @@ fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
 #[ignore = "tier:native"]
 fn runtime_native_references_select_ordinary_library_dependencies() {
     let fixture = GenericDependencyFixture {
-        source: r#"
-                module templates;
-
-                public func hot(pos value: i32) -> i32 {
-                    return value + 1;
-                }
-            "#,
+        source: HOT_INCREMENT_DEPENDENCY,
         runtime_frames: &[],
         executable_templates: 1,
         platform_service: None,

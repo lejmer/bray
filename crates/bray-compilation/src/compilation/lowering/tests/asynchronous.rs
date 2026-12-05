@@ -3,25 +3,25 @@ use bray_runtime_interface::ExecutionLaneRequirement;
 use bray_symbols::TypeData;
 
 use super::support::lowered_mir;
-use crate::test_support::{compilation, source_callable_body_key};
+use crate::test_support::{BLOCKING_ASYNC_REQUIREMENT_SOURCE, compilation, source_callable_body_key};
 
-const ASYNC_LOWERING_SOURCE: &str = concat!(
-    "module app;\n",
-    "\n",
-    "async func main() -> i32\n",
-    "{\n",
-    "    let retained: i32 = 1;\n",
-    "    let pending = child();\n",
-    "    let ignored: i32 = await pending;\n",
-    "\n",
-    "    return retained;\n",
-    "}\n",
-    "\n",
-    "async func child() -> i32\n",
-    "{\n",
-    "    return 1;\n",
-    "}\n",
-);
+const ASYNC_LOWERING_SOURCE: &str = r#"
+module app;
+
+async func main() -> i32
+{
+    let retained: i32 = 1;
+    let pending = child();
+    let ignored: i32 = await pending;
+
+    return retained;
+}
+
+async func child() -> i32
+{
+    return 1;
+}
+"#;
 
 #[test]
 fn construction_inputs_survive_a_later_await() {
@@ -305,13 +305,7 @@ async func partial(pos values: [[Guard; 2]; 2], pos index: usize, pos pending: F
 
 #[test]
 fn async_callable_frames_retain_declared_execution_lanes() {
-    let compilation = compilation(concat!(
-        "module app;\n",
-        "async func wait()\n",
-        "    requires(blocking_execution())\n",
-        "{\n",
-        "}\n",
-    ));
+    let compilation = compilation(BLOCKING_ASYNC_REQUIREMENT_SOURCE);
 
     let result = compilation
         .lowered_unit(source_callable_body_key(&compilation))
