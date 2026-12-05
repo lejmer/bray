@@ -146,7 +146,6 @@ For crate layout, crate ownership, and workspace structure, see the crate respon
 
 See [Compiler diagnostics](diagnostics.md) for the structured producer, rendering, suggestion, and readiness contracts.
 
-- Compiler logic must emit structured diagnostics, not hardcoded user-facing English strings.
 - Use diagnostic codes, severities, spans, labels, notes, suggestions, related locations, message IDs, and typed message
   arguments.
 - User-facing text must be rendered through the locale-aware `bray-messages` infrastructure.
@@ -156,15 +155,12 @@ See [Compiler diagnostics](diagnostics.md) for the structured producer, renderin
   when it names a defined uniqueness or normalization property.
 - CLI and LSP output must use localized messages.
 - Diagnostic data must be designed so multiple locales can be added without changing compiler logic.
-- Do not construct user-facing prose inside parser, binder, checker, lowering, codegen, emitter, or linker logic.
-- Do not pre-render diagnostic arguments into any one language before passing them to message rendering.
 - Pass typed arguments such as symbols, types, declaration kinds, operator kinds, spans, counts, and source snippets to
-  the renderer.
+  the renderer. Names, snippets, and external reports use the [typed text](diagnostics.md#typed-text) types.
 - Let localization handle argument ordering, plural forms, list formatting, quotation style, and grammar-specific
   phrasing.
 - Diagnostics should explain the cause, point at the relevant source locations, and prefer actionable suggestions when
   the suggestion is mechanically reliable.
-- Do not emit vague diagnostics when the compiler has enough structure to be precise.
 - Snapshot tests for diagnostics should validate diagnostic structure and rendered output where appropriate.
 
 ## Errors and panics
@@ -454,7 +450,6 @@ Before finishing a change:
 - Verify `lib.rs` files remain thin.
 - Verify no unsafe operation was introduced and every unsafe attribute follows the native ABI exception.
 - Verify equivalent behavior was not duplicated.
-- Verify hardcoded user-facing English text was not introduced.
 - Verify diagnostics use structured message IDs and typed arguments.
 - Verify error handling uses explicit error types and boundary error conversion.
 - Verify impossible internal states use contextual assertions or panics, and legitimate failures retain typed errors.
