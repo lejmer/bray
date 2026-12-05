@@ -358,7 +358,7 @@ impl Compilation {
         }
 
         if types.iter().any(|(source, target)| source != target)
-            && !bray_codegen::demanded_constant_terms(body).is_empty()
+            && !body.referenced_constant_terms().is_empty()
         {
             return Ok(None);
         }

@@ -5,7 +5,7 @@ use bray_ir::{
     MirHostOperation, MirOperand, MirOperationKind, MirPanicCause, MirPatternPredicate, MirPlace,
     MirProjectionKind, MirTerminatorKind, MirUnit,
 };
-use bray_symbols::{ConstantTermId, ConstantValueId, ConstantValueKind, TypeId};
+use bray_symbols::{ConstantValueId, ConstantValueKind, TypeId};
 
 /// Constant values and exact use-site types demanded by one code generation unit.
 pub struct ConstantDemands {
@@ -43,66 +43,6 @@ pub fn demanded_constants<'a>(units: impl IntoIterator<Item = &'a MirUnit>) -> C
     }
 
     demands
-}
-
-/// Returns closed constant terms retained by one MIR unit.
-pub fn demanded_constant_terms(unit: &MirUnit) -> BTreeSet<ConstantTermId> {
-    let mut terms = BTreeSet::new();
-
-    for operation in unit.operations() {
-        operation.kind().for_each_operand(|operand| {
-            if let MirOperand::ConstantTerm { term, .. } = operand {
-                terms.insert(*term);
-            }
-        });
-    }
-
-    for block in unit.blocks() {
-        let mut terminator = block.terminator().kind().clone();
-
-        terminator.for_each_input(|operand| {
-            if let MirOperand::ConstantTerm { term, .. } = operand {
-                terms.insert(*term);
-            }
-        });
-
-        if let MirTerminatorKind::CheckCallOutcome {
-            panicked,
-            cancelled,
-            completed_report,
-            ..
-        } = &terminator
-        {
-            for report in [panicked.report(), cancelled.report()]
-                .into_iter()
-                .chain(completed_report)
-            {
-                report.for_each_operand(|operand| {
-                    if let MirOperand::ConstantTerm { term, .. } = operand {
-                        terms.insert(*term);
-                    }
-                });
-            }
-        }
-
-        let _ = terminator.try_for_each_edge_mut::<()>(|edge| {
-            for argument in edge.arguments() {
-                argument.for_each_operand(|operand| {
-                    if let MirOperand::ConstantTerm { term, .. } = operand {
-                        terms.insert(*term);
-                    }
-                });
-            }
-
-            Ok(())
-        });
-
-        if let Some(term) = block.terminator().kind().pattern_constant_term() {
-            terms.insert(term);
-        }
-    }
-
-    terms
 }
 
 /// Returns constant values directly retained by one aggregate constant.

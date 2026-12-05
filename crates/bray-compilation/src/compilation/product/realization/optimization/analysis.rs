@@ -1,6 +1,5 @@
 use std::collections::{BTreeMap, VecDeque};
 
-use bray_codegen::demanded_constant_terms;
 use bray_ir::{
     MirBlockId, MirEdge, MirImmediateValue, MirOperand, MirOperationKind, MirPatternPredicate,
     MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit, MirValueId, MirValueOrigin,
@@ -51,7 +50,7 @@ impl Compilation {
         let values = self.semantic_value_store()?;
         let mut terms = BTreeMap::new();
 
-        for term in demanded_constant_terms(unit) {
+        for term in unit.referenced_constant_terms() {
             let resolved =
                 self.substitute_codegen_constant_term(term, Some(realization), cancellation)?;
 

@@ -13,6 +13,7 @@ mod lowering;
 mod numeric;
 mod operand;
 mod predicate;
+mod realization;
 mod result;
 mod synthetic;
 
@@ -21,6 +22,9 @@ pub use identity::executable_unit_kind;
 pub use input::{DeclarationPreconditions, LoweringInput};
 pub use lowering::{LoweringError, lower_execution_requirements, lower_unit};
 pub use predicate::{PredicateLoweringContext, lower_predicate};
+pub use realization::{
+    ConcreteMirContext, InlineSignature, InlineSitePolicy, InliningContext,
+};
 pub use result::{CompileTimeUnit, LoweredUnit};
 pub use synthetic::{
     DestructionBody, HeapStorageLoweringInput, HeapStorageMethod, SyntheticLoweringContext,
