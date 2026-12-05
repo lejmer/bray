@@ -23,9 +23,7 @@ internal static INACTIVE_BODIES: core.atomic.Atomic<u32> = core.atomic.initializ
 
 internal static SCOPED_EXITS: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
 
-struct Marker
-{
-}
+struct Marker {}
 
 trusted predicate retained(marker: &Marker);
 
@@ -87,9 +85,7 @@ trusted func acquire(pos cancelled: bool) -> ChildCleanup
 {
     return
     {
-        marker = Marker
-        {
-        },
+        marker = Marker {},
         cancelled = cancelled,
         visits = 0
     };
@@ -242,9 +238,7 @@ async func main() -> i32
 {
     assert(FINAL_OBSERVER.value == 1);
 
-    let cleanup = RootCleanup
-    {
-    };
+    let cleanup = RootCleanup {};
 
     await dispose_returned();
     assert(core.atomic.load<u32, 1>(&RETURNED_FINALIZED) == 1);

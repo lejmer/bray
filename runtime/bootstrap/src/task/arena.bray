@@ -10,9 +10,7 @@ using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.host;
 
 @layout(c)
-internal struct ArenaMarker
-{
-}
+internal struct ArenaMarker {}
 
 @layout(c)
 internal struct ArenaReference
@@ -147,9 +145,7 @@ trusted internal func initialize_arena(pos allocation: std.memory.RawAllocation,
 
     return
     {
-        marker = ArenaMarker
-        {
-        },
+        marker = ArenaMarker {},
         pointer = pointer
     };
 }
@@ -202,9 +198,7 @@ trusted internal func retain_arena(pos owner: &ArenaReference) -> ArenaReference
         {
             return
             {
-                marker = ArenaMarker
-                {
-                },
+                marker = ArenaMarker {},
                 pointer = owner.pointer
             };
         }

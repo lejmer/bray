@@ -18,7 +18,7 @@ use super::line_ending;
 use super::model::{FormatTextError, FormattedSource, SourceSyntaxErrors};
 use super::rewrite::simplify_nested_conditionals;
 use super::syntax::{
-    block_expression_is_empty, compact_match_arm_body_is_empty, is_callable_declaration_header,
+    braced_body_is_empty, compact_match_arm_body_is_empty, is_callable_declaration_header,
     is_close_delimiter, is_declaration_clause_keyword, is_open_delimiter,
 };
 use super::writer::FormatWriter;
@@ -137,7 +137,7 @@ struct Formatter<'source, 'configuration> {
     callable_header_group_indented: bool,
     callable_clause_indent_open: bool,
     compact_match_arms: Vec<CompactMatchArm>,
-    compact_empty_blocks: Vec<usize>,
+    empty_braced_body: Option<usize>,
     block_paragraphs: BlockParagraphs,
 }
 
@@ -172,7 +172,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             callable_header_group_indented: false,
             callable_clause_indent_open: false,
             compact_match_arms: Vec::new(),
-            compact_empty_blocks: Vec::new(),
+            empty_braced_body: None,
             block_paragraphs: BlockParagraphs::new(
                 configuration.is_enabled(FormatterRule::BlockParagraphSpacing),
             ),
@@ -233,12 +233,8 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             });
         }
 
-        if node.kind() == SyntaxKind::BlockExpression
-            && self.configuration.is_enabled(FormatterRule::BlockBraces)
-            && block_expression_is_empty(node)
-        {
-            self.writer.begin_group();
-            self.compact_empty_blocks.push(self.nodes.len());
+        if self.configuration.is_enabled(FormatterRule::BlockBraces) && braced_body_is_empty(node) {
+            self.empty_braced_body = Some(self.nodes.len());
         }
 
         self.nodes.push(node.kind());
@@ -294,16 +290,6 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             self.writer.end_group();
             self.writer.request_newlines(1);
             self.compact_match_arms.pop();
-        }
-
-        if node.kind() == SyntaxKind::BlockExpression
-            && self
-                .compact_empty_blocks
-                .last()
-                .is_some_and(|depth| *depth == self.nodes.len())
-        {
-            self.writer.end_group();
-            self.compact_empty_blocks.pop();
         }
 
         SyntaxWalkControl::Continue
@@ -362,6 +348,10 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         self.writer
             .write(required_token_text(token, self.source_text));
 
+        if kind == SyntaxKind::CloseBraceToken && self.empty_braced_body.take().is_some() {
+            self.writer.end_group();
+        }
+
         self.previous_token = Some(kind);
         self.previous_operator_was_prefix = operator_is_prefix;
         self.previous_was_generic_delimiter = generic_delimiter;
@@ -411,6 +401,10 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             self.close_callable_header();
         }
 
+        if kind == SyntaxKind::OpenBraceToken && self.empty_braced_body.is_some() {
+            self.writer.begin_group();
+        }
+
         if is_declaration_clause_keyword(kind)
             && self.nodes.iter().any(|kind| {
                 matches!(
@@ -444,7 +438,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
 
         let block_braces_enabled = self.configuration.is_enabled(FormatterRule::BlockBraces);
         let compact_match_arm_body = self.compact_match_arm_body();
-        let compact_empty_block = self.inside_compact_empty_block();
+        let compact_empty_block = self.empty_braced_body.is_some();
 
         let preserve_block_paragraph = self.block_paragraphs.preserves_source_separation(
             kind,
@@ -514,7 +508,9 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         } else if kind == SyntaxKind::OpenBraceToken
             && (compact_empty_block || compact_match_arm_body.is_some())
         {
-            self.writer.request_optional_break(true);
+            if !self.writer.is_line_start() {
+                self.writer.request_optional_break(true);
+            }
         } else if block_braces_enabled
             && (kind == SyntaxKind::OpenBraceToken
                 || matches!(self.previous_token, Some(SyntaxKind::CloseBraceToken))
@@ -594,7 +590,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
 
                 self.writer.request_optional_break(false);
             }
-            SyntaxKind::OpenBraceToken if self.inside_compact_empty_block() => {
+            SyntaxKind::OpenBraceToken if self.empty_braced_body.is_some() => {
                 if self.configuration.is_enabled(FormatterRule::Indentation) {
                     self.writer.increase_indent();
                 }
@@ -771,12 +767,6 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
                 .count()
                 == 1
     }
-
-    fn inside_compact_empty_block(&self) -> bool {
-        self.compact_empty_blocks
-            .last()
-            .is_some_and(|depth| self.nodes.get(*depth) == Some(&SyntaxKind::BlockExpression))
-    }
 }
 
 fn required_token_text<'source>(token: &SyntaxToken, source_text: &'source str) -> &'source str {
@@ -896,7 +886,7 @@ mod tests {
         );
 
         assert!(
-            output.text().contains("\nstruct S\n{\n}\n"),
+            output.text().contains("\nstruct S {}\n"),
             "{}",
             output.text(),
         );

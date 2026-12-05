@@ -50,11 +50,7 @@ trusted async func main()
     {
         // Prepare the inactive owner before denying the independent start.
         // Successful registrations stay live to force control-slab growth.
-        let pending = complete(
-            Capture
-            {
-            }
-        );
+        let pending = complete(Capture {});
 
         let before = deny_allocation();
         let acquired = catch pending.start();

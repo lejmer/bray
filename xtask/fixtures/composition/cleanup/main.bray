@@ -362,9 +362,7 @@ func take_default_inputs(
     }
     ),
     value: usize = rejected_default(),
-)
-{
-}
+) {}
 
 func evaluated_call_input_cleanup()
 {

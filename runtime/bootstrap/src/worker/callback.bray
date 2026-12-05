@@ -255,9 +255,7 @@ trusted internal func retain_descriptor(pos formation: Descriptor) -> (Descripto
 {
     let observer: WorkerReference =
     {
-        marker = WorkerMarker
-        {
-        },
+        marker = WorkerMarker {},
         pointer = formation.reference.pointer
     };
 

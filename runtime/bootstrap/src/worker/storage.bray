@@ -223,9 +223,7 @@ trusted internal func initialize(
 
     return
     {
-        marker = Marker
-        {
-        },
+        marker = Marker {},
         pointer = pointer
     };
 }

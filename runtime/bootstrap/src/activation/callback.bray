@@ -39,9 +39,7 @@ internal union Operation
 }
 
 @layout(c)
-internal struct CallAcquisition
-{
-}
+internal struct CallAcquisition {}
 
 // This noncopy call scope binds the retained execution/descriptor providers to
 // the exact producer context and its independent, exclusively owned outputs.
@@ -133,9 +131,7 @@ trusted internal func prepare_invocation(
 
     return
     {
-        acquisition = CallAcquisition
-        {
-        },
+        acquisition = CallAcquisition {},
         execution = std.memory.address_of<bray.runtime.bootstrap.activation.requirements.Execution>(execution),
         descriptor = descriptor,
         context = context,

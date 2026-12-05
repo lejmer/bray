@@ -106,9 +106,7 @@ internal struct Context
 // One acquisition belongs to the complete Current carrier. It is never lent
 // with a separately supplied pointer. Its factory counts a real view first.
 @layout(c)
-internal struct ViewAcquisition
-{
-}
+internal struct ViewAcquisition {}
 
 internal struct Current
 {
@@ -167,9 +165,7 @@ trusted internal func current() -> Current
         {
             return
             {
-                acquisition = ViewAcquisition
-                {
-                },
+                acquisition = ViewAcquisition {},
                 pointer = std.memory.null<Context>(),
                 status = status
             };
@@ -180,9 +176,7 @@ trusted internal func current() -> Current
     {
         return
         {
-            acquisition = ViewAcquisition
-            {
-            },
+            acquisition = ViewAcquisition {},
             pointer = std.memory.null<Context>(),
             status = 1
         };
@@ -225,9 +219,7 @@ trusted internal func current() -> Current
 
     return
     {
-        acquisition = ViewAcquisition
-        {
-        },
+        acquisition = ViewAcquisition {},
         pointer = pointer,
         status = 0
     };

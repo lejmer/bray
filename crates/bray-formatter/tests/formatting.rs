@@ -1129,6 +1129,418 @@ fn keeps_empty_blocks_inline_only_when_they_fit() {
 }
 
 #[test]
+fn writes_empty_function_body_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+func invalid()
+{
+}
+"#,
+        r#"
+module app;
+
+func invalid() {}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_function_body_after_the_last_declaration_clause() {
+    assert_formats_to(
+        r#"
+module app;
+func provider()
+    executes(pure, total)
+{
+}
+"#,
+        r#"
+module app;
+
+func provider()
+    executes(pure, total) {}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_lambda_body_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+func build()
+{
+    let callback = lambda()
+    {
+    };
+}
+"#,
+        r#"
+module app;
+
+func build()
+{
+    let callback = lambda() {};
+}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_conditional_bodies_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+func check(ready: bool)
+{
+    if ready
+    {
+    }
+    else
+    {
+    }
+}
+"#,
+        r#"
+module app;
+
+func check(ready: bool)
+{
+    if ready {}
+    else {}
+}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_while_body_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+func spin(ready: bool)
+{
+    while ready
+    {
+    }
+}
+"#,
+        r#"
+module app;
+
+func spin(ready: bool)
+{
+    while ready {}
+}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_for_body_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+func skip(items: Items)
+{
+    for item in items
+    {
+    }
+}
+"#,
+        r#"
+module app;
+
+func skip(items: Items)
+{
+    for item in items {}
+}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_match_case_body_on_the_case_line() {
+    assert_formats_to(
+        r#"
+module app;
+func pick(value: i32)
+{
+    match value
+    {
+        case 0
+        {
+        }
+    }
+}
+"#,
+        r#"
+module app;
+
+func pick(value: i32)
+{
+    match value
+    {
+        case 0 {}
+    }
+}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_struct_body_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+struct Empty
+{
+}
+"#,
+        r#"
+module app;
+
+struct Empty {}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_union_body_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+union Empty
+{
+}
+"#,
+        r#"
+module app;
+
+union Empty {}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_trait_body_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+trait Marker
+{
+}
+"#,
+        r#"
+module app;
+
+trait Marker {}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_implementation_body_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+impl Empty(Marker)
+{
+}
+"#,
+        r#"
+module app;
+
+impl Empty(Marker) {}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_block_module_body_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+module inner
+{
+}
+"#,
+        r#"
+module app;
+
+module inner {}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_block_statement_at_the_statement_indentation() {
+    assert_formats_to(
+        r#"
+module app;
+func scope()
+{
+    {
+    }
+}
+"#,
+        r#"
+module app;
+
+func scope()
+{
+    {}
+}
+"#,
+    );
+}
+
+#[test]
+fn keeps_block_layout_for_a_struct_body_that_holds_only_a_comment() {
+    assert_formats_to(
+        r#"
+module app;
+struct Documented
+{
+    // Reserved.
+}
+"#,
+        r#"
+module app;
+
+struct Documented
+{
+    // Reserved.
+}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_body_after_a_wrapped_parameter_list() {
+    assert_formats_to(
+        r#"
+module app;
+func scalar_types(first: DataPointer<SecurityAttributes>, second: DataPointer<SecurityAttributes>, third: usize, fourth: u32)
+{
+}
+"#,
+        r#"
+module app;
+
+func scalar_types(
+    first: DataPointer<SecurityAttributes>,
+    second: DataPointer<SecurityAttributes>,
+    third: usize,
+    fourth: u32
+) {}
+"#,
+    );
+}
+
+#[test]
+fn keeps_a_trailing_comment_after_an_empty_body_on_its_line() {
+    assert_formats_to(
+        r#"
+module app;
+func first()
+{
+} // Reserved.
+func second() {}
+"#,
+        r#"
+module app;
+
+func first() {} // Reserved.
+
+func second() {}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_struct_construction_on_the_type_line() {
+    assert_formats_to(
+        r#"
+module app;
+func build() -> Marker
+{
+    return Marker
+    {
+    };
+}
+"#,
+        r#"
+module app;
+
+func build() -> Marker
+{
+    return Marker {};
+}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_struct_construction_field_inline() {
+    assert_formats_to(
+        r#"
+module app;
+func build() -> Pair
+{
+    return Pair
+    {
+        marker = Marker
+        {
+        },
+        count = 1,
+    };
+}
+"#,
+        r#"
+module app;
+
+func build() -> Pair
+{
+    return Pair
+    {
+        marker = Marker {},
+        count = 1,
+    };
+}
+"#,
+    );
+}
+
+#[test]
+fn keeps_block_layout_for_a_struct_construction_that_holds_only_a_comment() {
+    assert_formats_to(
+        r#"
+module app;
+func build() -> Marker
+{
+    return Marker
+    {
+        // Reserved.
+    };
+}
+"#,
+        r#"
+module app;
+
+func build() -> Marker
+{
+    return Marker
+    {
+        // Reserved.
+    };
+}
+"#,
+    );
+}
+
+#[test]
 fn wraps_parenthesized_and_bracketed_lists_at_configured_width() {
     let source = concat!(
         "module app;",
@@ -1315,7 +1727,7 @@ fn declaration_contract_clauses_use_continuation_lines() {
     assert!(
         output
             .text()
-            .contains("impl Buffer<T>\n    with(T: Copyable)\n{")
+            .contains("impl Buffer<T>\n    with(T: Copyable) {}")
     );
 
     assert!(!formatted(output.text()).changed());
@@ -1517,6 +1929,13 @@ fn formatted_with_width(source: &str, width: u16) -> FormattedSource {
         Ok(formatted) => formatted,
         Err(error) => panic!("test source should format: {error:?}"),
     }
+}
+
+fn assert_formats_to(source: &str, expected: &str) {
+    let output = formatted(source.trim_start());
+
+    assert_eq!(output.text(), expected.trim_start());
+    assert_valid_and_idempotent(&output);
 }
 
 fn assert_valid_and_idempotent(output: &FormattedSource) {

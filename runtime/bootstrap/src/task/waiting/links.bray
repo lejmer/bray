@@ -41,9 +41,7 @@ trusted internal func wait_link(pos owner: &Reference) -> WaitLink
 
 // The resident lease prevents recycling and final arena extraction. A producer
 // first establishes actual list membership from its complete retained owner.
-internal struct LinkAcquisition
-{
-}
+internal struct LinkAcquisition {}
 
 internal struct LinkAccess
 {
@@ -72,9 +70,7 @@ trusted internal func task_slot_access(
 {
     return
     {
-        acquisition = LinkAcquisition
-        {
-        },
+        acquisition = LinkAcquisition {},
         lease = lease,
         pointer = owner.pointer
     };
@@ -96,9 +92,7 @@ trusted internal func previous_link_access(
 {
     return
     {
-        acquisition = LinkAcquisition
-        {
-        },
+        acquisition = LinkAcquisition {},
         lease = lease,
         pointer = owner.previous.pointer
     };
@@ -120,9 +114,7 @@ trusted internal func next_link_access(
 {
     return
     {
-        acquisition = LinkAcquisition
-        {
-        },
+        acquisition = LinkAcquisition {},
         lease = lease,
         pointer = owner.next.pointer
     };
@@ -143,9 +135,7 @@ trusted internal func delivery_link_access(
 {
     return
     {
-        acquisition = LinkAcquisition
-        {
-        },
+        acquisition = LinkAcquisition {},
         lease = lease,
         pointer = owner.next.pointer
     };
@@ -169,9 +159,7 @@ trusted internal func event_tail_access(
 {
     return
     {
-        acquisition = LinkAcquisition
-        {
-        },
+        acquisition = LinkAcquisition {},
         lease = lease,
         pointer = owner.tail.pointer
     };
@@ -237,9 +225,7 @@ trusted internal func task_head_access(
 
     return
     {
-        acquisition = LinkAcquisition
-        {
-        },
+        acquisition = LinkAcquisition {},
         lease = lease,
         pointer = head.pointer
     };

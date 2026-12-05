@@ -60,9 +60,7 @@ trusted internal func acquire_resolution(
 
     return
     {
-        acquisition = bray.runtime.bootstrap.task.Marker
-        {
-        },
+        acquisition = bray.runtime.bootstrap.task.Marker {},
         task = task,
         native = native,
         layout = layout
@@ -102,9 +100,7 @@ trusted internal func take_resolution(
 
     return
     {
-        acquisition = bray.runtime.bootstrap.task.Marker
-        {
-        },
+        acquisition = bray.runtime.bootstrap.task.Marker {},
         native = entry.native,
         source = source,
         outcome = value,

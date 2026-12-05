@@ -211,9 +211,7 @@ trusted internal func prepare_provider(pos key: usize, pos binding: &ProviderBin
 
     owner.native =
     {
-        acquisition = bray.runtime.bootstrap.provider.Acquisition
-        {
-        },
+        acquisition = bray.runtime.bootstrap.provider.Acquisition {},
         context = binding.provider.context,
         callbacks = binding.provider.callbacks
     };

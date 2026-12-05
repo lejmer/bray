@@ -380,9 +380,7 @@ trusted internal func pool_storage() -> &Uninit<bray.runtime.bootstrap.pool.Repo
 
 // The native caller lends one exclusive destination through the whole export.
 // Its immutable acquisition remains live while resident setup mutates globals.
-internal struct ExportAcquisition
-{
-}
+internal struct ExportAcquisition {}
 
 internal struct ExportSlot
 {
@@ -399,9 +397,7 @@ trusted internal func export_slot(pos pointer: DataPointer<View>) -> ExportSlot
 {
     return
     {
-        acquisition = ExportAcquisition
-        {
-        },
+        acquisition = ExportAcquisition {},
         pointer = pointer
     };
 }

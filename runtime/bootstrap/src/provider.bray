@@ -34,9 +34,7 @@ internal struct Callbacks
 // A borrowed native view acquires no ownership. The native supplier keeps its
 // immutable resident table and context alive through every acquisition.
 @layout(c)
-internal struct Acquisition
-{
-}
+internal struct Acquisition {}
 
 @layout(c)
 internal struct Reference
@@ -60,9 +58,7 @@ trusted internal func resident_reference() -> Reference
 {
     return
     {
-        acquisition = Acquisition
-        {
-        },
+        acquisition = Acquisition {},
         context = 0,
         callbacks = std.memory.null<Callbacks>()
     };

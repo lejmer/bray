@@ -164,9 +164,7 @@ func state_address() -> DataPointer<i32>
     return std.memory.address_of<i32>(&STATE.live);
 }
 
-struct ReportAcquisition
-{
-}
+struct ReportAcquisition {}
 
 struct ReportSlot
 {
@@ -183,9 +181,7 @@ trusted func report_slot(pos pointer: DataPointer<PanicReport>) -> ReportSlot
 {
     return
     {
-        acquisition = ReportAcquisition
-        {
-        },
+        acquisition = ReportAcquisition {},
         pointer = pointer
     };
 }
