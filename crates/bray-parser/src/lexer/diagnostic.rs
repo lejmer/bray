@@ -87,7 +87,7 @@ fn character_diagnostic(
 }
 
 pub(super) fn invalid_identifier(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
-    lexical_diagnostic(
+    token_diagnostic(
         snapshot,
         DiagnosticKind::LexicalInvalidIdentifier,
         DiagnosticLabelKind::InvalidIdentifier,
@@ -102,7 +102,7 @@ pub(super) fn invalid_operator_or_punctuation(
     snapshot: &SourceSnapshot,
     range: TextRange,
 ) -> Diagnostic {
-    lexical_diagnostic(
+    token_diagnostic(
         snapshot,
         DiagnosticKind::LexicalInvalidOperatorOrPunctuation,
         DiagnosticLabelKind::InvalidOperatorOrPunctuation,
@@ -124,7 +124,7 @@ pub(super) fn invalid_numeric_suffix(
     range: TextRange,
     suffix_start: Option<char>,
 ) -> Diagnostic {
-    let mut diagnostic = lexical_diagnostic(
+    let mut diagnostic = token_diagnostic(
         snapshot,
         DiagnosticKind::LexicalInvalidNumericSuffix,
         DiagnosticLabelKind::InvalidNumericSuffix,
@@ -209,7 +209,7 @@ pub(super) fn unknown_escape(
 }
 
 pub(super) fn invalid_unicode_escape(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
-    lexical_diagnostic(
+    token_diagnostic(
         snapshot,
         DiagnosticKind::LexicalInvalidUnicodeEscape,
         DiagnosticLabelKind::InvalidUnicodeEscape,
@@ -260,6 +260,19 @@ fn lexical_diagnostic(
     Diagnostic::new(diagnostic_id(range.start()), kind, SeverityKind::Error)
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(label_kind, span))
+}
+
+fn token_diagnostic(
+    snapshot: &SourceSnapshot,
+    kind: DiagnosticKind,
+    label_kind: DiagnosticLabelKind,
+    range: TextRange,
+) -> Diagnostic {
+    let text = snapshot
+        .text_slice(range)
+        .unwrap_or_else(|| panic!("lexical token range {range:?} must lie on character boundaries"));
+
+    lexical_diagnostic(snapshot, kind, label_kind, range).with_arg(DiagnosticArg::token_text(text))
 }
 
 fn span(snapshot: &SourceSnapshot, range: TextRange) -> SourceSpan {
