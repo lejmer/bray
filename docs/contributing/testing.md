@@ -235,7 +235,9 @@ bray test --no-build [selection options]
 A no-build rerun succeeds only when every selected test target has a current retained generation whose source, project,
 compiler, toolchain, standard-library, runtime, and protocol identities still match. A mismatch identifies the stale
 identity category and requires a normal `bray test` invocation to publish a matching generation. JSON reports identify
-the retained generations and state whether compilation, emission, or linking occurred during the command.
+the retained generations and state whether compilation, emission, or linking occurred during the command. Like build
+reports, they carry the build diagnostics, such as warnings, in a `diagnostics` array. Text output prints them before
+the test results.
 
 ## Native composition tests
 
@@ -324,11 +326,11 @@ and exits with the returned value so the audit observes behavior across the nati
 Keep these fixtures independent of standard-library I/O so the compiler-to-process boundary can be validated before a
 target standard library is available.
 
-The determinism check builds and tests the multi-unit package in `xtask/fixtures/native-determinism/` through Tack with
-one, two, and four compiler workers and test jobs, twice each from a clean output directory. Its unused imports produce
-warnings in several units. The check requires identical build diagnostics, emitted files, and test reports apart from
-measured durations and the storage index's use times, so diagnostics, artifacts, and test output cannot depend on
-thread scheduling.
+The determinism check runs `bray test` on the multi-unit package in `xtask/fixtures/native-determinism/` through Tack
+with one, two, and four compiler workers and test jobs, twice each from a clean output directory. Its unused imports
+produce warnings in several units. The check requires identical test reports, including their build diagnostics, and
+identical emitted files apart from measured durations and the storage index's use times, so diagnostics, artifacts, and
+test output cannot depend on thread scheduling.
 
 ## Format version inventory
 

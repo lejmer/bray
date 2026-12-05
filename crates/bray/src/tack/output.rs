@@ -52,6 +52,36 @@ pub(super) fn result_from_outputs(
     )
 }
 
+/// Returns the structured diagnostics, such as warnings, that a successful compiler JSON report published.
+pub(super) fn json_report_diagnostics(
+    stdout: &str,
+) -> Result<Vec<serde_json::Value>, DiagnosticBag> {
+    if stdout.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let invalid = |problem, detail| {
+        operation_diagnostics(DiagnosticProjectCommandFailure::Document {
+            operation: DiagnosticProjectOperation::CompilerJsonOutput,
+            path: None,
+            problem,
+            detail,
+        })
+    };
+
+    let mut report = serde_json::from_str::<serde_json::Value>(stdout).map_err(|error| {
+        invalid(
+            DiagnosticDocumentParseKind::from(error.classify()),
+            Some(error.to_string()),
+        )
+    })?;
+
+    match report.get_mut("diagnostics").map(serde_json::Value::take) {
+        Some(serde_json::Value::Array(diagnostics)) => Ok(diagnostics),
+        _ => Err(invalid(DiagnosticDocumentParseKind::Schema, None)),
+    }
+}
+
 pub(super) fn result_from_output(output: ToolOutput, output_format: OutputFormat) -> TackRunResult {
     let (success, _, _, stdout, stderr) = output.into_parts();
 
@@ -253,8 +283,39 @@ mod tests {
     };
     use bray_tooling::OutputFormat;
 
-    use super::result_from_outputs;
+    use super::{json_report_diagnostics, result_from_outputs};
+    use crate::tack::error::operation_diagnostics;
     use crate::tack::tool::ToolOutput;
+
+    #[test]
+    fn json_report_diagnostics_keep_successful_build_warnings() {
+        let warning = serde_json::json!({ "kind": "binding_unused_using", "severity": "warning" });
+
+        let report = serde_json::json!({
+            "has_errors": false,
+            "diagnostics": [warning.clone()],
+        });
+
+        assert_eq!(json_report_diagnostics(&report.to_string()), Ok(vec![warning]));
+        assert_eq!(json_report_diagnostics(""), Ok(Vec::new()));
+
+        for (stdout, problem) in [
+            ("{\"has_errors\": false}", DiagnosticDocumentParseKind::Schema),
+            ("{\"diagnostics\": {}}", DiagnosticDocumentParseKind::Schema),
+        ] {
+            assert_eq!(
+                json_report_diagnostics(stdout),
+                Err(operation_diagnostics(DiagnosticProjectCommandFailure::Document {
+                    operation: bray_diagnostics::DiagnosticProjectOperation::CompilerJsonOutput,
+                    path: None,
+                    problem,
+                    detail: None,
+                }))
+            );
+        }
+
+        assert!(json_report_diagnostics("{").is_err());
+    }
 
     #[test]
     fn aggregated_build_json_retains_complete_artifact_paths() {

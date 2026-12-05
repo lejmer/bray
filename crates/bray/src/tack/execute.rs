@@ -22,7 +22,8 @@ use crate::tack::model::{
     TackCommand, TackInspection, TackInvocation, TackProfileConfiguration, TackSelection,
 };
 use crate::tack::output::{
-    failure, result_from_operation, result_from_output, result_from_outputs,
+    failure, json_report_diagnostics, result_from_operation, result_from_output,
+    result_from_outputs,
 };
 use crate::tack::profile::run_profile_command;
 use crate::tack::progress::WorkflowProgress;
@@ -785,6 +786,15 @@ fn run_tests(
 
     if result.exit_code() != ExitCode::SUCCESS {
         return result;
+    }
+
+    // The test report replaces the build report, so it carries the build's diagnostics.
+    // Text output keeps them on stderr.
+    if output_format == OutputFormat::Json {
+        match json_report_diagnostics(result.stdout()) {
+            Ok(diagnostics) => build_provenance.set_diagnostics(diagnostics),
+            Err(diagnostics) => return failure(diagnostics, output_format),
+        }
     }
 
     if let Some(batch_request) = batch_request {
