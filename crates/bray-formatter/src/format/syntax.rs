@@ -1,7 +1,5 @@
 use bray_syntax::{MatchArmSyntax, SyntaxKind, SyntaxNodeView, SyntaxToken, SyntaxTrivia};
 
-use super::context::is_callable_declaration;
-
 const fn is_braced_body(kind: SyntaxKind) -> bool {
     matches!(
         kind,
@@ -68,25 +66,6 @@ pub(super) const fn is_declaration_clause_keyword(kind: SyntaxKind) -> bool {
             | SyntaxKind::WithKeyword
             | SyntaxKind::UsesKeyword
     )
-}
-
-pub(super) fn is_callable_declaration_header(nodes: &[SyntaxKind]) -> bool {
-    nodes
-        .iter()
-        .rev()
-        .skip(1)
-        .copied()
-        .find(|kind| {
-            is_callable_declaration(*kind)
-                || matches!(
-                    kind,
-                    SyntaxKind::ParameterList
-                        | SyntaxKind::CallableBodyBlockExpression
-                        | SyntaxKind::BlockExpression
-                        | SyntaxKind::LambdaExpression
-                )
-        })
-        .is_some_and(is_callable_declaration)
 }
 
 pub(super) const fn is_open_delimiter(kind: SyntaxKind) -> bool {

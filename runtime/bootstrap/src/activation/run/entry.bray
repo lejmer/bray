@@ -52,11 +52,11 @@ trusted internal func dispatch(
         pos records: DataPointer<bray.runtime.bootstrap.ReportRecords>,
         pos incidents: DataPointer<bray.runtime.bootstrap.ReportRecords>,
     ) -> (
-        bray.runtime.bootstrap.activation.Progress,
-        bray.runtime.bootstrap.ReportRecords,
-        bray.runtime.bootstrap.ReportRecords,
-        u32
-    )
+            bray.runtime.bootstrap.activation.Progress,
+            bray.runtime.bootstrap.ReportRecords,
+            bray.runtime.bootstrap.ReportRecords,
+            u32
+        )
         requires(
             trusted owned(root = root),
             trusted destinations(root = root, output = output, records = records, incidents = incidents),

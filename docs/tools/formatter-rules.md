@@ -58,7 +58,7 @@ Default: `true`. Order: `16`.
 
 ### `directive-line-breaks`
 
-Line breaks following directives.
+Line breaks around directives outside type annotations.
 
 Default: `true`. Order: `17`.
 

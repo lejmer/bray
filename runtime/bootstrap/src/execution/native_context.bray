@@ -10,14 +10,17 @@ using internal bray.runtime.bootstrap.activation.callback;
 
 // Native context admission transfers the actual task storage reference. Its
 // cell retains execution backing until the last callback or requester releases.
-internal callable AdmitContext = @abi(c) trusted func(pos task: bray.runtime.bootstrap.task.Reference, pos root: u32) ->
-    u32
-    requires(
-        trusted bray.runtime.bootstrap.task.retained(owner = &task),
-        trusted bray.runtime.bootstrap.task.owned_reference(owner = &task)
-    );
+internal callable AdmitContext =
+    @abi(c)
+    trusted func(pos task: bray.runtime.bootstrap.task.Reference, pos root: u32) -> u32
+        requires(
+            trusted bray.runtime.bootstrap.task.retained(owner = &task),
+            trusted bray.runtime.bootstrap.task.owned_reference(owner = &task)
+        );
 
-internal callable ReleaseContext = @abi(c) trusted func(pos context: usize);
+internal callable ReleaseContext =
+    @abi(c)
+    trusted func(pos context: usize);
 
 trusted internal func native_invocation(
     pos owner: &Reference

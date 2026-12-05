@@ -18,26 +18,34 @@ internal struct DrivingResult
     value: u32;
 }
 
-internal callable Poll = @abi(c) trusted func(pos owner: DataPointer<Reference>) -> DrivingResult
-    requires(trusted reference_slot(pointer = owner));
+internal callable Poll =
+    @abi(c)
+    trusted func(pos owner: DataPointer<Reference>) -> DrivingResult
+        requires(trusted reference_slot(pointer = owner));
 
-internal callable Wait = @abi(c) trusted func(pos owner: DataPointer<Reference>, pos maximum: u32) -> DrivingResult
-    requires(trusted reference_slot(pointer = owner));
+internal callable Wait =
+    @abi(c)
+    trusted func(pos owner: DataPointer<Reference>, pos maximum: u32) -> DrivingResult
+        requires(trusted reference_slot(pointer = owner));
 
-internal callable Destroy = @abi(c) trusted func(pos pointer: DataPointer<Reference>)
-    requires(trusted reference_slot(pointer = pointer), trusted retirement_entry(pointer = pointer));
+internal callable Destroy =
+    @abi(c)
+    trusted func(pos pointer: DataPointer<Reference>)
+        requires(trusted reference_slot(pointer = pointer), trusted retirement_entry(pointer = pointer));
 
 // The last execution service owner authorizes this exact broker's backing pin.
 trusted internal predicate backing_retirement(pointer: DataPointer<Reference>);
 
-internal callable Retire = @abi(c) trusted func(pos pointer: DataPointer<Reference>)
-    requires(
-        trusted reference_slot(pointer = pointer),
-        trusted backing_retirement(pointer = pointer),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    );
+internal callable Retire =
+    @abi(c)
+    trusted func(pos pointer: DataPointer<Reference>)
+        requires(
+            trusted reference_slot(pointer = pointer),
+            trusted backing_retirement(pointer = pointer),
+            trusted bray.runtime.bootstrap.host.product.native_host(),
+            trusted bray.runtime.bootstrap.entry.native_entry(),
+            trusted bray.runtime.bootstrap.pool.protocol_access()
+        );
 
 trusted internal func poll(pos owner: &Reference) -> Result<u32, std.platform.PlatformStatus>
     requires(trusted retained(owner = owner))

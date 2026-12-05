@@ -6,7 +6,9 @@ using std.ffi;
 using std.path;
 using std.testing;
 
-callable CStringLength = @abi(c) func(pos text: DataPointer<std.ffi.c.Char>) -> std.ffi.c.Size;
+callable CStringLength =
+    @abi(c)
+    func(pos text: DataPointer<std.ffi.c.Char>) -> std.ffi.c.Size;
 
 @test
 trusted func dynamic_libraries_resolve_typed_symbols_and_close_owners() -> Result<unit, std.ffi.ForeignError>

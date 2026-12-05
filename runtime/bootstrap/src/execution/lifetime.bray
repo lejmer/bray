@@ -13,14 +13,16 @@ using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.heap;
 
-internal callable CloseRoot = @abi(c) trusted func(pos owner: Owner) -> Reference
-    requires(
-        trusted retained(owner = &owner.execution),
-        trusted pinned(owner = &owner.execution),
-        trusted service_owner(owner = &owner),
-        blocking_execution()
-    )
-    ensures(trusted retained(owner = &result), trusted pinned(owner = &result));
+internal callable CloseRoot =
+    @abi(c)
+    trusted func(pos owner: Owner) -> Reference
+        requires(
+            trusted retained(owner = &owner.execution),
+            trusted pinned(owner = &owner.execution),
+            trusted service_owner(owner = &owner),
+            blocking_execution()
+        )
+        ensures(trusted retained(owner = &result), trusted pinned(owner = &result));
 
 trusted internal func own_binding(pos selected: &Current, pos owner: Owner) -> Binding
     requires(
@@ -316,15 +318,17 @@ trusted internal func retire_pin(pos owner: &Reference) -> u32
 trusted internal func destroy_domain(pos owner: &Reference)
     requires(trusted retained(owner = owner), trusted retiring(owner = owner))
 {
-    let take = trusted lambda(pos owner: &Reference) -> (
-        bray.runtime.bootstrap.scheduler.Reference,
-        std.sync.Once<bray.runtime.bootstrap.worker.Reference>,
-        std.sync.Once<bray.runtime.bootstrap.deadline.Reference>,
-        std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>,
-        std.sync.SpinLock<bray.runtime.bootstrap.report.sink.State>,
-        std.memory.RawAllocation,
-        bray.runtime.bootstrap.task.ArenaReference
-    )
+    let take = trusted lambda(
+        pos owner: &Reference
+    ) -> (
+            bray.runtime.bootstrap.scheduler.Reference,
+            std.sync.Once<bray.runtime.bootstrap.worker.Reference>,
+            std.sync.Once<bray.runtime.bootstrap.deadline.Reference>,
+            std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>,
+            std.sync.SpinLock<bray.runtime.bootstrap.report.sink.State>,
+            std.memory.RawAllocation,
+            bray.runtime.bootstrap.task.ArenaReference
+        )
         requires(trusted retained(owner = owner), trusted retiring(owner = owner))
         ensures(
             trusted std.sync.once.valid(&result.1.prepared.instance),

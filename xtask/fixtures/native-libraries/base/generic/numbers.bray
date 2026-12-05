@@ -142,22 +142,22 @@ const func observe_generated(
         }
     )
 ) -> bool
+{
+    let mut finished = false;
+
+    let values =
     {
-        let mut finished = false;
-
-        let values =
+        each item in 0..3
         {
-            each item in 0..3
-            {
-                yield false;
+            yield false;
 
-                finished = item == 2;
+            finished = item == 2;
 
-                yield flag;
-            }
-        };
+            yield flag;
+        }
+    };
 
-        let alias = values;
+    let alias = values;
 
-        return finished && !all(alias) && any(alias) == flag && expected == flag;
-    }
+    return finished && !all(alias) && any(alias) == flag && expected == flag;
+}

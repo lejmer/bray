@@ -26,15 +26,15 @@ internal const func native_provider_value(pos owner: &(NativeProviderScope?)) ->
     };
 }
 
-internal callable NativeProviderEnter = @abi(c) trusted func(
-    pos storage: DataPointer<[u64; 16]>,
-    pos bytes: usize,
-    pos align: usize
-) -> u32
-    requires(trusted native_provider_output(pointer = storage));
+internal callable NativeProviderEnter =
+    @abi(c)
+    trusted func(pos storage: DataPointer<[u64; 16]>, pos bytes: usize, pos align: usize) -> u32
+        requires(trusted native_provider_output(pointer = storage));
 
-internal callable NativeProviderFinish = @abi(c) trusted func(pos storage: DataPointer<[u64; 16]>)
-    requires(trusted native_provider_storage(pointer = storage));
+internal callable NativeProviderFinish =
+    @abi(c)
+    trusted func(pos storage: DataPointer<[u64; 16]>)
+        requires(trusted native_provider_storage(pointer = storage));
 
 // This is the complete native exact-thread scope, including its provider claim.
 // Only its native constructor and consuming callback interpret these bytes.

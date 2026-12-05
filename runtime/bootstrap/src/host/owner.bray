@@ -15,16 +15,20 @@ using internal std.platform;
 using internal std.memory;
 using internal std.thread;
 
-internal callable AttachmentCleanup = @abi(c) func(pos identity: u64) -> u32;
+internal callable AttachmentCleanup =
+    @abi(c)
+    func(pos identity: u64) -> u32;
 
 // Product host support registers this with its first product. Only products create
 // thread domains, so a host without one leaves no domain for thread exit to clean.
-internal callable DomainCleanup = @abi(c) trusted func(pos identity: u64)
-    requires(
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-    uses(intrinsic, raw_memory);
+internal callable DomainCleanup =
+    @abi(c)
+    trusted func(pos identity: u64)
+        requires(
+            trusted bray.runtime.bootstrap.host.product.native_host(),
+            trusted bray.runtime.bootstrap.pool.protocol_access()
+        )
+        uses(intrinsic, raw_memory);
 
 @layout(c)
 internal struct ExecutionAcquisition {}
@@ -58,12 +62,16 @@ trusted internal predicate execution_exit();
 
 // Native attachment callbacks contain their incidents before returning the
 // complete owner to the attachment or consuming it during retirement.
-internal callable ExecutionEnter = @abi(c) trusted func(pos owner: ExecutionOwner) -> ExecutionOwner
-    requires(trusted execution_owned(owner = &owner))
-    ensures(trusted execution_owned(owner = &result));
+internal callable ExecutionEnter =
+    @abi(c)
+    trusted func(pos owner: ExecutionOwner) -> ExecutionOwner
+        requires(trusted execution_owned(owner = &owner))
+        ensures(trusted execution_owned(owner = &result));
 
-internal callable ExecutionRetire = @abi(c) trusted func(pos owner: ExecutionOwner, pos identity: u64) -> u32
-    requires(trusted execution_owned(owner = &owner), identity == 0 || trusted execution_exit());
+internal callable ExecutionRetire =
+    @abi(c)
+    trusted func(pos owner: ExecutionOwner, pos identity: u64) -> u32
+        requires(trusted execution_owned(owner = &owner), identity == 0 || trusted execution_exit());
 
 @layout(c)
 internal struct ExecutionOwner
@@ -140,10 +148,10 @@ internal static HOST_OWNER: Uninit<HostOwner> = core.memory.uninit_from<HostOwne
 
 trusted internal func initialize_host() -> u32
 {
-    let begin_host_formation_locked = trusted lambda(pos lease: &HostLease, pos anchor: &mut HostAnchor) -> Result<
-        bool,
-        u32
-    >
+    let begin_host_formation_locked = trusted lambda(
+        pos lease: &HostLease,
+        pos anchor: &mut HostAnchor
+    ) -> Result<bool, u32>
         requires(
             lease.active,
             trusted host_access_live(owner = &lease.acquisition),

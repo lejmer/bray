@@ -9,12 +9,11 @@ using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.report.incident;
 
-internal callable SynchronousStart = @abi(c) trusted func(
-    pos destination: usize,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-) -> u32
-    requires(trusted native_host())
-    ensures(trusted bray.runtime.bootstrap.report.incident.returned(pointer = outcome));
+internal callable SynchronousStart =
+    @abi(c)
+    trusted func(pos destination: usize, pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>) -> u32
+        requires(trusted native_host())
+        ensures(trusted bray.runtime.bootstrap.report.incident.returned(pointer = outcome));
 
 internal union Finalization
 {
@@ -143,9 +142,9 @@ trusted internal func drain_incident(pos incident: &mut bray.runtime.bootstrap.r
         return 0;
     }
 
-    let published = trusted lambda(pos record: &mut bray.runtime.bootstrap.report.incident.Record) -> DataPointer<
-        bray.runtime.bootstrap.report.incident.Record
-    >
+    let published = trusted lambda(
+        pos record: &mut bray.runtime.bootstrap.report.incident.Record
+    ) -> DataPointer<bray.runtime.bootstrap.report.incident.Record>
         requires(trusted native_host(), record.payload != 0)
         ensures(trusted bray.runtime.bootstrap.report.incident.owned(pointer = result))
         executes(pure, total)

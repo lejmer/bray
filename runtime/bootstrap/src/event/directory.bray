@@ -239,8 +239,10 @@ trusted internal func retain_entry(
     )
     ensures(trusted retained(owner = &result), trusted owned_reference(owner = &result))
 {
-    let borrow_entry = trusted lambda(pos entry: &DirectoryEntry, pos lease: &bray.runtime.bootstrap.host.HostLease) ->
-        &Reference
+    let borrow_entry = trusted lambda(
+        pos entry: &DirectoryEntry,
+        pos lease: &bray.runtime.bootstrap.host.HostLease
+    ) -> &Reference
         requires(
             entry.owner matches ?_,
             lease.active,

@@ -8,8 +8,10 @@ using internal std.platform;
 using internal std.os.windows;
 using internal std.thread;
 
-internal callable NativeEntry = @abi(system) trusted func(pos context: DataPointer<u8>) -> u32
-    requires(trusted native_entry(), blocking_execution(), compute_execution());
+internal callable NativeEntry =
+    @abi(system)
+    trusted func(pos context: DataPointer<u8>) -> u32
+        requires(trusted native_entry(), blocking_execution(), compute_execution());
 
 trusted internal func start_native(pos descriptor: Descriptor) -> (std.platform.PlatformStatus, u64, i64)
     requires(

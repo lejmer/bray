@@ -19,8 +19,10 @@ internal struct Reference
     acquisition: ReferenceAcquisition;
 }
 
-internal callable Wake = @abi(c) trusted func(pos context: usize, pos notify: u32) -> u32
-    executes(total);
+internal callable Wake =
+    @abi(c)
+    trusted func(pos context: usize, pos notify: u32) -> u32
+        executes(total);
 
 @layout(c)
 internal struct Callback

@@ -992,45 +992,608 @@ fn reports_syntax_errors_instead_of_formatting_recovered_source() {
 }
 
 #[test]
-fn callable_type_directives_stay_with_the_signature() {
-    let source = concat!(
-        "module app;",
-        "internal callable PanicMessageCopy = @abi(c)\n",
-        "trusted func(pos address: usize, pos offset: usize, pos destination: DataPointer<u8>, pos length: usize,) -> u32;",
-        "internal callable PanicMessageRelease = @abi(c)\n",
-        "trusted func(pos address: usize, pos length: usize);",
+fn parameter_callable_type_clauses_stay_inside_their_parameter() {
+    assert_formats_to(
+        r#"
+module app;
+
+extern trusted func f(pos callback: @abi(c) trusted func(pos value: i32) -> i32 uses(raw_memory), pos value: i32,) -> i32;
+
+func g()
+{
+    return;
+}
+"#,
+        r#"
+module app;
+
+extern trusted func f(
+    pos callback: @abi(c) trusted func(pos value: i32) -> i32
+        uses(raw_memory),
+    pos value: i32,
+) -> i32;
+
+func g()
+{
+    return;
+}
+"#,
     );
-
-    let output = formatted(source);
-
-    assert_eq!(
-        output.text(),
-        concat!(
-            "module app;\n\n",
-            "internal callable PanicMessageCopy = @abi(c) trusted func(\n",
-            "    pos address: usize,\n",
-            "    pos offset: usize,\n",
-            "    pos destination: DataPointer<u8>,\n",
-            "    pos length: usize,\n",
-            ") -> u32;\n\n",
-            "internal callable PanicMessageRelease = @abi(c) trusted func(pos address: usize, pos length: usize);\n",
-        )
-    );
-
-    assert_valid_and_idempotent(&output);
 }
 
 #[test]
-fn nested_callable_and_lambda_directives_stay_inline() {
-    let output = formatted(concat!(
-        "module app;",
-        "func accept(callback: @abi(c) trusted func(pos address: usize)) {}",
-        "func create() { let callback = @abi(c) trusted lambda(pos address: usize) {}; }",
-    ));
+fn callable_result_types_keep_the_declaration_header_inline() {
+    assert_formats_to(
+        r#"
+module app;
 
-    assert!(output.text().contains("callback: @abi(c) trusted func("));
-    assert!(output.text().contains("callback = @abi(c) trusted lambda("));
-    assert_valid_and_idempotent(&output);
+func make() -> func(pos value: i32) -> i32 { return value; }
+
+func restricted() -> func() uses(raw_memory) { return value; }
+"#,
+        r#"
+module app;
+
+func make() -> func(pos value: i32) -> i32
+{
+    return value;
+}
+
+func restricted() -> func()
+    uses(raw_memory)
+{
+    return value;
+}
+"#,
+    );
+}
+
+#[test]
+fn long_callable_result_types_wrap_the_declaration_parameters() {
+    assert_formats_to(
+        r#"
+module app;
+
+func make(pos alpha_parameter: i32, pos beta_parameter: i32, pos gamma_parameter: i32) -> func(pos gamma_parameter: i32, pos delta: i32) -> i32 { return inner; }
+"#,
+        r#"
+module app;
+
+func make(
+    pos alpha_parameter: i32,
+    pos beta_parameter: i32,
+    pos gamma_parameter: i32
+) -> func(pos gamma_parameter: i32, pos delta: i32) -> i32
+{
+    return inner;
+}
+"#,
+    );
+}
+
+#[test]
+fn default_value_bodies_do_not_close_the_declaration_header() {
+    assert_formats_to(
+        r#"
+module app;
+
+func apply(pos value: func(pos input: i32) -> i32 = lambda(pos input: i32) -> i32 { return input; }) {}
+
+func observe(expected: bool = any({ each item in 0..3 { yield item > 0; } })) -> bool { return expected; }
+
+func last() {}
+"#,
+        r#"
+module app;
+
+func apply(
+    pos value: func(pos input: i32) -> i32 = lambda(pos input: i32) -> i32
+    {
+        return input;
+    }
+) {}
+
+func observe(
+    expected: bool = any(
+        {
+            each item in 0..3
+            {
+                yield item > 0;
+            }
+        }
+    )
+) -> bool
+{
+    return expected;
+}
+
+func last() {}
+"#,
+    );
+}
+
+#[test]
+fn callable_alias_directives_take_their_own_line() {
+    assert_formats_to(
+        r#"
+module app;
+
+internal callable Cancel = @abi(c) trusted func();
+
+callable Unary<T> = @abi(c) func(pos value: T) -> T;
+
+internal callable CleanupContext = @abi(c) trusted func(pos resource: usize, pos context: usize, pos callback: CleanupBody, pos attachment: u64) -> CleanupResult
+    requires(trusted native_host());
+
+callable Plain = func(pos value: i32) -> i32;
+"#,
+        r#"
+module app;
+
+internal callable Cancel =
+    @abi(c)
+    trusted func();
+
+callable Unary<T> =
+    @abi(c)
+    func(pos value: T) -> T;
+
+internal callable CleanupContext =
+    @abi(c)
+    trusted func(
+        pos resource: usize,
+        pos context: usize,
+        pos callback: CleanupBody,
+        pos attachment: u64
+    ) -> CleanupResult
+        requires(trusted native_host());
+
+callable Plain = func(pos value: i32) -> i32;
+"#,
+    );
+}
+
+#[test]
+fn lambda_directives_take_their_own_line() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main()
+{
+    let callback: @abi(c) func(pos value: i32) -> i32 = @abi(c) lambda(pos value: i32) -> i32 { return value; };
+    let cancel = @abi(c) trusted lambda() {};
+    let restricted = @abi(c) trusted lambda(pos pointer: DataPointer<u8>) -> u8 uses(raw_memory) { return read(pointer); };
+}
+"#,
+        r#"
+module app;
+
+func main()
+{
+    let callback: @abi(c) func(pos value: i32) -> i32 =
+        @abi(c)
+        lambda(pos value: i32) -> i32
+        {
+            return value;
+        };
+
+    let cancel =
+        @abi(c)
+        trusted lambda() {};
+
+    let restricted =
+        @abi(c)
+        trusted lambda(pos pointer: DataPointer<u8>) -> u8
+            uses(raw_memory)
+        {
+            return read(pointer);
+        };
+}
+"#,
+    );
+}
+
+#[test]
+fn lambda_directives_take_their_own_line_in_every_value_position() {
+    assert_formats_to(
+        r#"
+module app;
+
+func make() -> @abi(c) func()
+{
+    return @abi(c) lambda() {};
+}
+
+func main()
+{
+    accept(@abi(c) trusted lambda(pos address: usize) {});
+    register(callback = @abi(c) lambda() {});
+    let holder = Holder { callback = @abi(c) lambda() {} };
+    let outer = lambda() { let inner = @abi(c) lambda() {}; };
+}
+"#,
+        r#"
+module app;
+
+func make() -> @abi(c) func()
+{
+    return
+        @abi(c)
+        lambda() {};
+}
+
+func main()
+{
+    accept(
+        @abi(c)
+        trusted lambda(pos address: usize) {}
+    );
+
+    register(
+        callback =
+            @abi(c)
+            lambda() {}
+    );
+
+    let holder = Holder
+    {
+        callback =
+            @abi(c)
+            lambda() {}
+    };
+
+    let outer = lambda()
+    {
+        let inner =
+            @abi(c)
+            lambda() {};
+    };
+}
+"#,
+    );
+}
+
+#[test]
+fn trailing_comments_keep_directive_arguments_inline() {
+    assert_formats_to(
+        r#"
+module app;
+
+@abi(c) /* native */
+func exported() {}
+
+func main()
+{
+    let callback = @abi(c) /* native */ lambda() {};
+}
+"#,
+        r#"
+module app;
+
+@abi(c) /* native */
+func exported() {}
+
+func main()
+{
+    let callback =
+        @abi(c) /* native */
+        lambda() {};
+}
+"#,
+    );
+}
+
+#[test]
+fn value_directives_after_a_line_comment_stay_indented() {
+    assert_formats_to(
+        r#"
+module app;
+
+callable Native = // the native callback
+    @abi(c) func(pos value: i32) -> i32;
+
+func main()
+{
+    let callback = // the native callback
+        // with its own ABI
+        @abi(c) lambda() {};
+    accept( // the native callback
+        @abi(c) lambda() {}, other);
+}
+"#,
+        r#"
+module app;
+
+callable Native = // the native callback
+    @abi(c)
+    func(pos value: i32) -> i32;
+
+func main()
+{
+    let callback = // the native callback
+        // with its own ABI
+        @abi(c)
+        lambda() {};
+
+    accept( // the native callback
+        @abi(c)
+        lambda() {},
+        other
+    );
+}
+"#,
+    );
+}
+
+#[test]
+fn value_directives_take_their_own_line_without_line_wrapping() {
+    let configuration =
+        FormatterConfiguration::default().with_rule(FormatterRule::LineWrapping, false);
+
+    let output = formatted_with_configuration(
+        r#"
+module app;
+
+func main()
+{
+    accept(@abi(c) lambda() {}, other);
+}
+"#
+        .trim_start(),
+        &configuration,
+    );
+
+    assert_eq!(
+        output.text(),
+        r#"
+module app;
+
+func main()
+{
+    accept(
+        @abi(c)
+        lambda() {}, other);
+}
+"#
+        .trim_start()
+    );
+
+    let second = formatted_with_configuration(output.text(), &configuration);
+
+    assert_eq!(second.text(), output.text());
+}
+
+#[test]
+fn line_comments_after_operators_keep_the_continuation_indent() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main()
+{
+    let value = // the initial value
+    5;
+    let documented = // first note
+    // second note
+    5;
+    let callback = // a block-shaped value
+    lambda() { return; };
+    let block = // a block keeps its brace layout
+    {
+        yield 1;
+    };
+    let total = first + // the second term
+    second + third;
+}
+"#,
+        r#"
+module app;
+
+func main()
+{
+    let value = // the initial value
+        5;
+
+    let documented = // first note
+        // second note
+        5;
+
+    let callback = // a block-shaped value
+        lambda()
+        {
+            return;
+        };
+
+    let block = // a block keeps its brace layout
+    {
+        yield 1;
+    };
+
+    let total = first + // the second term
+        second + third;
+}
+"#,
+    );
+}
+
+#[test]
+fn comments_between_an_operator_and_its_operand_keep_the_continuation_indent() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main()
+{
+    let value =
+    // an own-line comment
+    5;
+    let other = /* a block comment */
+    5;
+    call(first, /* kept */);
+}
+"#,
+        r#"
+module app;
+
+func main()
+{
+    let value = // an own-line comment
+        5;
+
+    let other = /* a block comment */
+        5;
+
+    call(first, /* kept */);
+}
+"#,
+    );
+}
+
+#[test]
+fn line_comments_after_operators_keep_the_continuation_indent_without_line_wrapping() {
+    let configuration =
+        FormatterConfiguration::default().with_rule(FormatterRule::LineWrapping, false);
+
+    let source = r#"
+module app;
+
+func main()
+{
+    let value = // the initial value
+    5;
+}
+"#
+    .trim_start();
+
+    let output = formatted_with_configuration(source, &configuration);
+
+    assert_eq!(
+        output.text(),
+        r#"
+module app;
+
+func main()
+{
+    let value = // the initial value
+        5;
+}
+"#
+        .trim_start()
+    );
+
+    let second = formatted_with_configuration(output.text(), &configuration);
+
+    assert_eq!(second.text(), output.text());
+}
+
+#[test]
+fn nested_operator_continuations_share_one_indentation_level() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main()
+{
+    if first_condition || // reason
+    second_value < // detail
+    third_value
+    {
+        return;
+    }
+}
+"#,
+        r#"
+module app;
+
+func main()
+{
+    if first_condition || // reason
+        second_value < // detail
+        third_value
+    {
+        return;
+    }
+}
+"#,
+    );
+}
+
+#[test]
+fn wrapped_operands_keep_their_lists_inside_the_continuation() {
+    let output = formatted_with_width(
+        r#"
+module app;
+
+func main()
+{
+    let pointer: DataPointer<Value> = trusted from_exposed_address<Value>(address = context);
+}
+"#
+        .trim_start(),
+        60,
+    );
+
+    assert_eq!(
+        output.text(),
+        r#"
+module app;
+
+func main()
+{
+    let pointer: DataPointer<Value> =
+        trusted from_exposed_address<Value>(
+            address = context
+        );
+}
+"#
+        .trim_start()
+    );
+
+    assert_eq!(formatted_with_width(output.text(), 60).text(), output.text());
+}
+
+#[test]
+fn type_annotation_directives_stay_inline() {
+    assert_formats_to(
+        r#"
+module app;
+
+struct Holder
+{
+    callback: @abi(c) func(pos value: i32) -> i32;
+}
+
+func accept(pos callback: @abi(c) trusted func(pos address: usize)) {}
+
+func main()
+{
+    let callback: @abi(c) func(pos left: i32, pos right: i32) -> i32 = compare;
+    let long_callback_name: @abi(c) trusted func(pos resource: usize, pos context: usize, pos attachment: u64) -> CleanupResult = cleanup;
+}
+"#,
+        r#"
+module app;
+
+struct Holder
+{
+    callback: @abi(c) func(pos value: i32) -> i32;
+}
+
+func accept(pos callback: @abi(c) trusted func(pos address: usize)) {}
+
+func main()
+{
+    let callback: @abi(c) func(pos left: i32, pos right: i32) -> i32 = compare;
+
+    let long_callback_name: @abi(c) trusted func(
+        pos resource: usize,
+        pos context: usize,
+        pos attachment: u64
+    ) -> CleanupResult = cleanup;
+}
+"#,
+    );
 }
 
 #[test]

@@ -34,7 +34,9 @@ public struct Owner
     }
 }
 
-internal callable MakeOwner = @abi(c) trusted func() -> Owner;
+internal callable MakeOwner =
+    @abi(c)
+    trusted func() -> Owner;
 
 @abi(c)
 @symbol(name = "bray_entry_value")

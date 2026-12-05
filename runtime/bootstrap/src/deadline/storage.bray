@@ -314,11 +314,9 @@ trusted internal func destroy_storage(pos owner: Reference)
     uses(intrinsic)
 {
     // Only the actual retiring reference can transfer allocation ownership.
-    let take = trusted lambda(pos owner: Reference) -> (
-        bray.runtime.bootstrap.scheduler.Reference,
-        std.sync.SpinLock<State>,
-        std.memory.RawAllocation
-    )
+    let take = trusted lambda(
+        pos owner: Reference
+    ) -> (bray.runtime.bootstrap.scheduler.Reference, std.sync.SpinLock<State>, std.memory.RawAllocation)
         requires(trusted retained(owner = &owner), trusted retiring(owner = &owner))
         ensures(
             trusted std.sync.spin_lock.valid(&result.1.prepared.instance),

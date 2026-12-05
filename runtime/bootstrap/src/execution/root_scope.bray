@@ -232,8 +232,10 @@ trusted internal func suspend_binding(pos pointer: DataPointer<Context>) -> u32
     );
 }
 
-internal callable ResumeRoot = @abi(c) trusted func(pos pointer: DataPointer<Context>)
-    requires(trusted driver_binding_entry(context = pointer), blocking_execution());
+internal callable ResumeRoot =
+    @abi(c)
+    trusted func(pos pointer: DataPointer<Context>)
+        requires(trusted driver_binding_entry(context = pointer), blocking_execution());
 
 trusted internal func resume_operation() -> BindingResume
     uses(layout_reinterpret)

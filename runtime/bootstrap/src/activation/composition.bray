@@ -315,8 +315,9 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
         ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &owner.parent))
         uses(raw_memory, unchecked_init)
     {
-        let acquire = trusted lambda(pos pointer: DataPointer<bray.runtime.bootstrap.activation.Header>) ->
-            bray.runtime.bootstrap.activation.run.Cursor
+        let acquire = trusted lambda(
+            pos pointer: DataPointer<bray.runtime.bootstrap.activation.Header>
+        ) -> bray.runtime.bootstrap.activation.run.Cursor
             ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &result))
             executes(pure, total)
         {
