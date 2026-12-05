@@ -1649,13 +1649,12 @@ mod tests {
 
     #[test]
     fn trusted_callable_contracts_reject_unused_capabilities() {
-        let compilation = compilation(concat!(
-            "trusted module app;\n",
-            "trusted func unused()\n",
-            "    uses(foreign_call)\n",
-            "{\n",
-            "}\n",
-        ));
+        let compilation = compilation(r#"trusted module app;
+trusted func unused()
+    uses(foreign_call)
+{
+}
+"#);
 
         let contracts = callable_contracts(&compilation, "unused");
 
@@ -1684,13 +1683,12 @@ mod tests {
 
     #[test]
     fn trusted_capabilities_require_trusted_callable_declarations() {
-        let compilation = compilation(concat!(
-            "module app;\n",
-            "func ordinary()\n",
-            "    uses(foreign_call)\n",
-            "{\n",
-            "}\n",
-        ));
+        let compilation = compilation(r#"module app;
+func ordinary()
+    uses(foreign_call)
+{
+}
+"#);
 
         let contracts = callable_contracts(&compilation, "ordinary");
 
@@ -1771,13 +1769,12 @@ mod tests {
 
     #[test]
     fn callable_contracts_retain_checked_predicate_dependencies() {
-        let compilation = compilation(concat!(
-            "module app;\n",
-            "func checked(pos value: bool)\n",
-            "    requires(value)\n",
-            "{\n",
-            "}\n",
-        ));
+        let compilation = compilation(r#"module app;
+func checked(pos value: bool)
+    requires(value)
+{
+}
+"#);
 
         let contracts = callable_contracts(&compilation, "checked");
 
@@ -1843,17 +1840,16 @@ mod tests {
 
     #[test]
     fn execution_predicates_apply_to_the_phase_that_executes_the_body() {
-        let compilation = compilation(concat!(
-            "module app;\n",
-            "func synchronous()\n",
-            "    requires(blocking_execution())\n",
-            "{\n",
-            "}\n",
-            "async func asynchronous()\n",
-            "    requires(blocking_execution())\n",
-            "{\n",
-            "}\n",
-        ));
+        let compilation = compilation(r#"module app;
+func synchronous()
+    requires(blocking_execution())
+{
+}
+async func asynchronous()
+    requires(blocking_execution())
+{
+}
+"#);
 
         let synchronous = callable_contracts(&compilation, "synchronous");
         let asynchronous = callable_contracts(&compilation, "asynchronous");
@@ -1905,19 +1901,18 @@ mod tests {
 
     #[test]
     fn selected_calls_retain_preconditions_and_normal_completion_postconditions() {
-        let compilation = compilation(concat!(
-            "module app;\n",
-            "func caller()\n",
-            "{\n",
-            "    checked(true);\n",
-            "}\n",
-            "func checked(pos value: bool) -> bool\n",
-            "    requires(value)\n",
-            "    ensures(result)\n",
-            "{\n",
-            "    return value;\n",
-            "}\n",
-        ));
+        let compilation = compilation(r#"module app;
+func caller()
+{
+    checked(true);
+}
+func checked(pos value: bool) -> bool
+    requires(value)
+    ensures(result)
+{
+    return value;
+}
+"#);
 
         let selections = compilation
             .semantic_selections(source_callable_body_key(&compilation))
@@ -1950,13 +1945,12 @@ mod tests {
 
     #[test]
     fn callable_contract_predicates_must_be_boolean() {
-        let compilation = compilation(concat!(
-            "module app;\n",
-            "func checked()\n",
-            "    requires(1)\n",
-            "{\n",
-            "}\n",
-        ));
+        let compilation = compilation(r#"module app;
+func checked()
+    requires(1)
+{
+}
+"#);
 
         let contracts = callable_contracts(&compilation, "checked");
 
@@ -1974,19 +1968,16 @@ mod tests {
 
     fn trusted_capability_compilation_with_body(outer_contract: &str, body: &str) -> Compilation {
         let source = format!(
-            concat!(
-                "trusted module app;\n",
-                "@link(name = \"native\")\n",
-                "@symbol(name = \"native_call\")\n",
-                "@abi(c)\n",
-                "extern trusted func native_call()\n",
-                "    uses(foreign_call);\n",
-                "trusted func outer()\n",
-                "{outer_contract}",
-                "{{\n",
-                "{body}",
-                "}}\n",
-            ),
+            r#"trusted module app;
+@link(name = "native")
+@symbol(name = "native_call")
+@abi(c)
+extern trusted func native_call()
+    uses(foreign_call);
+trusted func outer()
+{outer_contract}{{
+{body}}}
+"#,
             outer_contract = outer_contract,
             body = body,
         );
