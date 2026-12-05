@@ -1049,6 +1049,29 @@ func restricted() -> func()
 }
 
 #[test]
+fn long_callable_result_types_wrap_the_declaration_parameters() {
+    assert_formats_to(
+        r#"
+module app;
+
+func make(pos alpha_parameter: i32, pos beta_parameter: i32, pos gamma_parameter: i32) -> func(pos gamma_parameter: i32, pos delta: i32) -> i32 { return inner; }
+"#,
+        r#"
+module app;
+
+func make(
+    pos alpha_parameter: i32,
+    pos beta_parameter: i32,
+    pos gamma_parameter: i32
+) -> func(pos gamma_parameter: i32, pos delta: i32) -> i32
+{
+    return inner;
+}
+"#,
+    );
+}
+
+#[test]
 fn default_value_bodies_do_not_close_the_declaration_header() {
     assert_formats_to(
         r#"

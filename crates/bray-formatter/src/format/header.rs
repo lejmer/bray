@@ -23,6 +23,7 @@ pub(super) struct Headers {
 struct Header {
     depth: usize,
     callable: bool,
+    result_type: bool,
     open: bool,
     parameter_group: ParameterGroup,
     clause_indent: bool,
@@ -72,15 +73,11 @@ impl Headers {
             return;
         }
 
-        // A callable result type lays out its own lists and clauses, so the
-        // enclosing callable's parameter group ends where that type starts.
-        if parent == Some(SyntaxKind::CallableResultClause)
-            && let Some(header) = self.headers.last_mut()
-            && header.callable
-            && header.depth + 2 == depth
-        {
-            close_parameter_group(header, writer);
-        }
+        let result_type = parent == Some(SyntaxKind::CallableResultClause)
+            && self
+                .headers
+                .last()
+                .is_some_and(|header| header.callable && header.depth + 2 == depth);
 
         let directives = if self.directive_line_breaks && has_value_directives(node, parent) {
             // A construct that already starts a line, or takes a list break,
@@ -101,6 +98,7 @@ impl Headers {
         self.headers.push(Header {
             depth,
             callable: is_callable_form(node),
+            result_type,
             open: true,
             parameter_group: ParameterGroup::Closed,
             clause_indent: false,
@@ -175,11 +173,23 @@ impl Headers {
     pub(super) fn begin_clause(&mut self, writer: &mut FormatWriter) {
         let indentation = self.indentation;
 
-        let Some(header) = self.headers.last_mut().filter(|header| header.open) else {
+        let Some((header, enclosing)) = self
+            .headers
+            .split_last_mut()
+            .filter(|(header, _)| header.open)
+        else {
             return;
         };
 
         close_parameter_group(header, writer);
+
+        // A clause of a callable result type also ends the enclosing callable's
+        // parameter group, which would otherwise have to break its parameters.
+        if header.result_type
+            && let Some(enclosing) = enclosing.last_mut()
+        {
+            close_parameter_group(enclosing, writer);
+        }
 
         if !header.clause_indent && indentation {
             writer.increase_indent();
