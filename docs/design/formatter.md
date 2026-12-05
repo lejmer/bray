@@ -40,8 +40,9 @@ Syntax-changing rewrites are separate, explicitly enabled operations. They requi
 scope, lifecycle, control flow, and comment ownership are preserved. An unproven rewrite leaves the original form
 intact, without invoking semantic analysis to justify a formatting change.
 
-Recovered source remains lossless. The formatter preserves a recovered source unit rather than letting whitespace edits
-change its recovery boundaries. Parser diagnostics stay parser-owned.
+Recovered source remains lossless. The formatter leaves a recovered source unit unformatted rather than letting
+whitespace edits change its recovery boundaries. It reports that source as a typed failure that carries the parser's
+diagnostics, so callers never mistake it for formatted source. Parser diagnostics stay parser-owned.
 
 ## Library and tool boundaries
 

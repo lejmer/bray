@@ -28,6 +28,18 @@ struct Receipt
 trusted predicate held(owner: &Marker);
 "#;
 
+/// Declarations of an `Owner` with a mutable epoch and its `live` predicate.
+pub(super) const MUTABLE_OWNER_DECLARATIONS: &str = r#"
+trusted module app;
+
+struct Owner
+{
+    mut epoch: u64;
+}
+
+trusted predicate live(owner: &Owner);
+"#;
+
 /// A producer for tests that declare an Owner and its live predicate.
 pub(super) const LIVE_OWNER_PRODUCER: &str = r#"
 trusted func owner() -> Owner

@@ -1,4 +1,5 @@
 use crate::test_support::compilation;
+use bray_compilation::Compilation;
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -47,23 +48,28 @@ fn generic_reference_arity_recovers_without_disabling_call_inference() {
     }
 }
 
-#[test]
-fn generic_calls_reject_excess_explicit_arguments() {
-    let application = compilation(
+/// A program whose `check` binds `let value = {call};` with a one-parameter generic `identity`.
+fn compilation_calling_identity(call: &str) -> Compilation {
+    compilation(&format!(
         r#"
             module app;
 
             func identity<T>(pos value: T) -> T
-            {
+            {{
                 return value;
-            }
+            }}
 
             func check()
-            {
-                let value = identity<bool, bool>(true);
-            }
-        "#,
-    );
+            {{
+                let value = {call};
+            }}
+        "#
+    ))
+}
+
+#[test]
+fn generic_calls_reject_excess_explicit_arguments() {
+    let application = compilation_calling_identity("identity<bool, bool>(true)");
 
     assert_goal_state_diagnostic_kind(
         application.check_diagnostics(),
@@ -73,21 +79,7 @@ fn generic_calls_reject_excess_explicit_arguments() {
 
 #[test]
 fn malformed_generic_call_type_arguments_preserve_the_binding_error() {
-    let application = compilation(
-        r#"
-            module app;
-
-            func identity<T>(pos value: T) -> T
-            {
-                return value;
-            }
-
-            func check()
-            {
-                let value = identity<1>(true);
-            }
-        "#,
-    );
+    let application = compilation_calling_identity("identity<1>(true)");
 
     bray_testing::assert_goal_state_diagnostic_kind(
         application.check_diagnostics(),

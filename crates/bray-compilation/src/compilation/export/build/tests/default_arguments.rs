@@ -1,4 +1,6 @@
-use super::fixtures::{compilation, compilation_from_sources, execution_consumer, export};
+use super::fixtures::{
+    DISABLED_TARGET_GATED_MODULE, compilation, compilation_from_sources, execution_consumer, export,
+};
 
 #[test]
 fn imported_construction_defaults_use_the_declaring_type_specialization() {
@@ -182,14 +184,7 @@ fn qualified_union_case_and_generic_constructor_defaults_export() {
 #[test]
 fn runtime_defaults_export_after_disabled_target_gated_contributions() {
     let compilation = compilation_from_sources([
-        r#"
-            @target(false)
-            module app;
-
-            func disabled()
-            {
-            }
-        "#,
+        DISABLED_TARGET_GATED_MODULE,
         r#"
             module app;
 

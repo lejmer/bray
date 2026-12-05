@@ -12,7 +12,8 @@ use bray_symbols::{
 use crate::{Compilation, CompilationProfileConfiguration, CompilationProfileMode, WorkerBudget};
 
 use super::fixtures::{
-    compilation, compilation_from_sources, compilation_from_sources_for_product,
+    DISABLED_TARGET_GATED_MODULE, compilation, compilation_from_sources,
+    compilation_from_sources_for_product,
     compilation_from_sources_for_product_with_platform_services_and_worker_budget, export,
 };
 
@@ -488,14 +489,7 @@ fn non_library_products_cannot_export_package_interfaces() {
 #[test]
 fn target_gated_contributions_do_not_invalidate_package_interface_export() {
     let compilation = compilation_from_sources([
-        r#"
-            @target(false)
-            module app;
-
-            func disabled()
-            {
-            }
-        "#,
+        DISABLED_TARGET_GATED_MODULE,
         r#"
             @target(target.pointer.BITS == 64)
             module app;

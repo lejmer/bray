@@ -2,9 +2,11 @@ use std::num::NonZeroU16;
 
 use bray_formatter::FormatterRule;
 use bray_formatter::{
-    FormatBytesErrorKind, FormattedSource, FormatterConfiguration, format_bytes, format_text,
+    FormatBytesError, FormatTextError, FormattedSource, FormatterConfiguration, format_bytes,
+    format_text,
 };
 use bray_parser::parse_source_unit;
+use bray_source::SourceOrigin;
 use bray_testing::test_source_snapshot;
 
 #[test]
@@ -592,12 +594,16 @@ fn preserves_trailing_whitespace_in_exact_line_comments() {
 }
 
 #[test]
-fn preserves_skipped_and_invalid_recovery_text() {
+fn reports_syntax_errors_instead_of_formatting_recovered_source() {
     let source = "module app; func main(){let value=$ badly ???;return value;}";
-    let output = formatted(source);
 
-    assert_eq!(output.text(), source);
-    assert!(!output.changed());
+    let errors = match format_text(source, &FormatterConfiguration::default()) {
+        Err(FormatTextError::SyntaxErrors(errors)) => errors,
+        result => panic!("recovered source must report syntax errors, got {result:?}"),
+    };
+
+    assert_eq!(errors.source().text(), source);
+    assert!(errors.diagnostics().has_errors());
 }
 
 #[test]
@@ -1728,19 +1734,15 @@ fn declaration_contract_clauses_use_continuation_lines() {
 }
 
 #[test]
-fn empty_and_comment_only_standard_input_are_stable() {
-    let empty = formatted("");
-    let whitespace = formatted(" \t\r\n");
-    let comment = formatted("// retained");
+fn empty_and_comment_only_sources_report_syntax_errors() {
+    for source in ["", " \t\r\n", "// retained"] {
+        let result = format_text(source, &FormatterConfiguration::default());
 
-    assert_eq!(empty.text(), "");
-    assert_eq!(whitespace.text(), " \t\r\n");
-    assert_eq!(comment.text(), "// retained");
-
-    assert!(!empty.changed());
-    assert!(!whitespace.changed());
-    assert!(!comment.changed());
-    assert!(!formatted(comment.text()).changed());
+        assert!(
+            matches!(result, Err(FormatTextError::SyntaxErrors(_))),
+            "{source:?}: {result:?}"
+        );
+    }
 }
 
 #[test]
@@ -1779,21 +1781,41 @@ fn editor_text_preserves_utf8_byte_order_mark() {
 fn standard_input_bytes_preserve_bom_and_report_invalid_utf8() {
     let configuration = FormatterConfiguration::default();
 
-    let output = match format_bytes(b"\xef\xbb\xbfmodule editor;func main(){}", &configuration) {
+    let output = match format_bytes(
+        b"\xef\xbb\xbfmodule editor;func main(){}",
+        SourceOrigin::stdin(),
+        &configuration,
+    ) {
         Ok(output) => output,
         Err(error) => panic!("BOM input should format: {error:?}"),
     };
 
     assert!(output.text().as_bytes().starts_with(b"\xef\xbb\xbf"));
 
-    let error = match format_bytes(&[b'm', 0xff, b'x'], &configuration) {
-        Ok(output) => panic!("invalid UTF-8 should fail, got {output:?}"),
-        Err(error) => error,
+    let error = format_bytes(&[b'm', 0xff, b'x'], SourceOrigin::stdin(), &configuration);
+
+    assert!(
+        matches!(error, Err(FormatBytesError::InvalidUtf8 { valid_up_to: 1 })),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn source_bytes_with_syntax_errors_report_parser_diagnostics_at_their_origin() {
+    let source = b"module app; func main(){let value=$;}";
+
+    let errors = match format_bytes(
+        source,
+        SourceOrigin::stdin(),
+        &FormatterConfiguration::default(),
+    ) {
+        Err(FormatBytesError::SyntaxErrors(errors)) => errors,
+        result => panic!("recovered source must report syntax errors, got {result:?}"),
     };
 
-    assert_eq!(error.kind(), FormatBytesErrorKind::InvalidUtf8);
-    assert_eq!(error.byte_count(), 3);
-    assert_eq!(error.invalid_utf8_at(), Some(1));
+    assert_eq!(errors.source().origin(), &SourceOrigin::stdin());
+    assert_eq!(errors.source().text().as_bytes(), source);
+    assert!(errors.diagnostics().has_errors());
 }
 
 #[test]
@@ -1895,7 +1917,7 @@ fn formatted_with_configuration(
 ) -> FormattedSource {
     match format_text(source, configuration) {
         Ok(formatted) => formatted,
-        Err(error) => panic!("test source should fit in formatter ranges: {error:?}"),
+        Err(error) => panic!("test source should format: {error:?}"),
     }
 }
 
@@ -1905,7 +1927,7 @@ fn formatted_with_width(source: &str, width: u16) -> FormattedSource {
 
     match format_text(source, &configuration) {
         Ok(formatted) => formatted,
-        Err(error) => panic!("test source should fit in formatter ranges: {error:?}"),
+        Err(error) => panic!("test source should format: {error:?}"),
     }
 }
 

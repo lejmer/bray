@@ -137,6 +137,8 @@ define_diagnostic_kinds! {
     FormatterSourceTooLarge,
     /// Formatted Bray source could not be written to its selected file.
     FormatterSourceWriteFailed,
+    /// Selected Bray source was left unformatted because it has syntax errors.
+    FormatterSourceHasSyntaxErrors,
     /// An explicitly selected formatter configuration could not be read.
     FormatterConfigurationReadFailed,
     /// An explicitly selected formatter configuration is malformed.
@@ -784,6 +786,7 @@ impl DiagnosticKind {
             Self::FormatterConfigurationMalformed => 1306,
             Self::FormatterConfigurationUnknownRule => 1307,
             Self::FormatterConfigurationInvalidMaximumWidth => 1308,
+            Self::FormatterSourceHasSyntaxErrors => 1309,
             Self::LexicalInvalidCharacter => 2001,
             Self::LexicalMisplacedBom => 2002,
             Self::LexicalLoneCarriageReturn => 2003,
@@ -1161,6 +1164,7 @@ impl DiagnosticKind {
             Self::FormatterSourceInvalidUtf8 => "formatter_source_invalid_utf8",
             Self::FormatterSourceTooLarge => "formatter_source_too_large",
             Self::FormatterSourceWriteFailed => "formatter_source_write_failed",
+            Self::FormatterSourceHasSyntaxErrors => "formatter_source_has_syntax_errors",
             Self::FormatterConfigurationReadFailed => "formatter_configuration_read_failed",
             Self::FormatterConfigurationMalformed => "formatter_configuration_malformed",
             Self::FormatterConfigurationUnknownRule => "formatter_configuration_unknown_rule",

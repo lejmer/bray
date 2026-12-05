@@ -2,8 +2,8 @@ use std::num::NonZeroUsize;
 use std::path::Path;
 
 use bray_formatter::{
-    FormatFileError, FormatFileErrorKind, FormatFileOutcome, FormatMode, FormatterConfiguration,
-    format_file, format_files,
+    FormatBytesError, FormatFileError, FormatFileFailure, FormatFileOutcome, FormatMode,
+    FormatterConfiguration, format_file, format_files,
 };
 use bray_testing::TemporaryFile;
 
@@ -68,11 +68,13 @@ fn write_mode_preserves_utf8_byte_order_mark_and_crlf() {
 fn concurrent_source_sets_return_mixed_results_in_input_order() {
     let changed = TemporaryFile::write("changed.bray", b"module changed;");
     let invalid = TemporaryFile::write("invalid.bray", &[b'm', 0xff, b'x']);
+    let broken = TemporaryFile::write("broken.bray", b"module broken;func main(){let value=$;}");
     let unchanged = TemporaryFile::write("unchanged.bray", b"module unchanged;\n");
 
     let paths = vec![
         changed.path().to_path_buf(),
         invalid.path().to_path_buf(),
+        broken.path().to_path_buf(),
         unchanged.path().to_path_buf(),
     ];
 
@@ -92,11 +94,26 @@ fn concurrent_source_sets_return_mixed_results_in_input_order() {
         panic!("invalid source must retain the second result position");
     };
 
-    assert_eq!(error.kind(), FormatFileErrorKind::InvalidUtf8);
+    assert!(matches!(
+        error.failure(),
+        FormatFileFailure::Source(FormatBytesError::InvalidUtf8 { .. })
+    ));
+
     assert_eq!(error.path(), invalid.path());
 
+    let Some(Err(error)) = results.get(2) else {
+        panic!("source with syntax errors must retain the third result position");
+    };
+
     assert!(matches!(
-        results.get(2),
+        error.failure(),
+        FormatFileFailure::Source(FormatBytesError::SyntaxErrors(_))
+    ));
+
+    assert_eq!(error.path(), broken.path());
+
+    assert!(matches!(
+        results.get(3),
         Some(Ok(FormatFileOutcome::Unchanged))
     ));
 }
@@ -111,10 +128,39 @@ fn invalid_utf8_returns_a_typed_failure_without_writing() {
         Err(error) => error,
     };
 
-    assert_eq!(error.kind(), FormatFileErrorKind::InvalidUtf8);
+    assert!(
+        matches!(
+            error.failure(),
+            FormatFileFailure::Source(FormatBytesError::InvalidUtf8 { valid_up_to: 1 })
+        ),
+        "{error:?}"
+    );
+
     assert_eq!(error.path(), file.path());
-    assert_eq!(error.invalid_utf8_at(), Some(1));
     assert_eq!(read(file.path()), original);
+}
+
+#[test]
+fn syntax_errors_return_a_typed_failure_without_writing() {
+    let file = TemporaryFile::write("main.bray", b"module app;func main(){let value=$;}");
+    let original = read(file.path());
+
+    for mode in [FormatMode::Write, FormatMode::Check] {
+        let error = match format_test_file(file.path(), mode) {
+            Ok(outcome) => panic!("source with syntax errors should fail, got {outcome:?}"),
+            Err(error) => error,
+        };
+
+        let FormatFileFailure::Source(FormatBytesError::SyntaxErrors(errors)) = error.failure()
+        else {
+            panic!("source with syntax errors must report them, got {error:?}");
+        };
+
+        assert_eq!(error.path(), file.path());
+        assert_eq!(errors.source().origin().file_path(), Some(file.path()));
+        assert!(errors.diagnostics().has_errors());
+        assert_eq!(read(file.path()), original);
+    }
 }
 
 #[cfg(windows)]
@@ -146,7 +192,11 @@ fn failed_atomic_replacement_preserves_original_source() {
         Err(error) => error,
     };
 
-    assert_eq!(error.kind(), FormatFileErrorKind::Write);
+    assert!(
+        matches!(error.failure(), FormatFileFailure::Write(_)),
+        "{error:?}"
+    );
+
     assert_eq!(read(file.path()), original);
 
     assert_eq!(
