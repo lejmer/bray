@@ -91,6 +91,7 @@ func count_generated<T>(pos element: T) -> usize
         each item in 0..6
         {
             yield element;
+
             yield element;
         }
     };
@@ -149,7 +150,9 @@ const func observe_generated(
             each item in 0..3
             {
                 yield false;
+
                 finished = item == 2;
+
                 yield flag;
             }
         };

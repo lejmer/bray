@@ -218,6 +218,7 @@ async func normal(pos asynchronous: bool, pos fail_entry: bool, pos fail_exit: b
             };
 
             body = true;
+
             yield 42;
         };
     }
@@ -236,6 +237,7 @@ async func normal(pos asynchronous: bool, pos fail_entry: bool, pos fail_exit: b
             };
 
             body = true;
+
             yield 42;
         };
     };
@@ -281,6 +283,7 @@ trusted async func transfer_sync(pos mode: usize) -> Result<i32, Failure>
             if mode == 1
             {
                 value = 29;
+
                 break;
             }
 
@@ -323,6 +326,7 @@ trusted async func transfer_async(pos mode: usize) -> Result<i32, Failure>
             if mode == 1
             {
                 value = 29;
+
                 break;
             }
 
@@ -359,6 +363,7 @@ struct ReplacingTaskScope
     exit(pos capability: bool) -> Result<unit, u32>
     {
         assert(capability);
+
         return Error(83);
     }
 }
@@ -456,6 +461,7 @@ async func propagate_error() -> Result<unit, Failure>
     return with capability = scope
     {
         try failed;
+
         yield unit;
     };
 }
@@ -475,6 +481,7 @@ async func panic_scope(pos forward: bool)
                 catch
                 {
                     panic("");
+
                     yield unit;
                 }
             );
@@ -683,6 +690,7 @@ trusted async func main()
             catch
             {
                 await panic_scope(forward);
+
                 yield unit;
             }
         );

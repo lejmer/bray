@@ -111,6 +111,7 @@ trusted internal func active(
     let mut result: Execution? = none;
 
     result = execution;
+
     return result;
 }
 
@@ -169,5 +170,6 @@ trusted internal func snapshot(
     };
 
     trusted std.memory.write<Execution>(output, execution);
+
     return bray.runtime.bootstrap.STATUS_SUCCESS;
 }

@@ -225,6 +225,9 @@ Inside an executable block, use blank lines as semantic paragraph boundaries. Ke
 from the work it guards, and separate a final returned expression from the statements that prepare it. Do not put a
 blank line between near-identical statements that form one conceptual group.
 
+Separate a `return`, `break`, `continue`, or `yield` statement from the previous statement in the same block with one
+blank line. Do not put a blank line before one that is the first item in its block.
+
 Place one blank line before a standalone comment inside a block when a statement, expression, or declaration precedes
 it. Do not require that blank line when the comment is the block's first content. Keep the comment attached to the
 statement or expression it documents without a blank line between them.

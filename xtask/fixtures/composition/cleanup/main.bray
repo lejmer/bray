@@ -11,6 +11,7 @@ func default_observation() -> usize
     let previous = core.atomic.load<usize, 1>(&DEFAULTS);
 
     core.atomic.store<usize, 4>(&DEFAULTS, previous + 1);
+
     return previous;
 }
 
@@ -91,6 +92,7 @@ func generator_cleanup()
         for value in move values
         {
             assert(value.id == 1);
+
             break;
         }
     }
@@ -389,6 +391,7 @@ func evaluated_call_input_cleanup()
     let default_result = catch
     {
         take_default_inputs();
+
         yield unit;
     };
 
@@ -477,5 +480,6 @@ func discard_early_return()
     };
 
     assert(core.atomic.load<usize, 1>(&COUNT) == 0);
+
     return;
 }

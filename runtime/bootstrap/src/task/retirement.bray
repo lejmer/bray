@@ -72,6 +72,7 @@ trusted internal func read_disposing_reference(pos owner: &DataPointer<Reference
         executes(pure, total) {};
 
     trusted permit(owner, pointer);
+
     return trusted std.memory.read<Reference>(pointer);
 }
 
@@ -142,6 +143,7 @@ trusted internal func dispose_retired_cell(pos owner: RetiredCell) -> u32
     let status = trusted bray.runtime.bootstrap.execution.release_task_pin(owner.execution);
 
     trusted release_arena(owner.arena);
+
     return status;
 }
 

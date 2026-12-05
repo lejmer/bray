@@ -42,6 +42,7 @@ public trusted func value(pos input: u64) -> u64
     uses(foreign_call)
 {
     record(1);
+
     return input + 1;
 }
 
@@ -89,6 +90,7 @@ public trusted func returned_owner() -> u64
     }
 
     assert(count(2) == before + 1);
+
     return 73;
 }
 

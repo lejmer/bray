@@ -109,6 +109,7 @@ trusted internal func queue_for(pos state: &mut State, pos lane: Lane, pos cache
     current.tail = 0;
     state.free_queue = next;
     trusted append_queue(state, free_index);
+
     return free_index;
 }
 
@@ -251,10 +252,12 @@ trusted internal func wake_registration(
         if row.phase == 2
         {
             row.pending = cause;
+
             return 0;
         }
 
         trusted enqueue(state, index, cause, now);
+
         yield trusted prepare_signal(value, &state);
     };
 
@@ -302,6 +305,7 @@ trusted internal func withdraw_registration(pos owner: &Reference, pos registrat
         }
 
         state.free = index;
+
         yield trusted prepare_signal(value, &state);
     };
 

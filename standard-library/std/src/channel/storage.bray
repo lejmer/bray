@@ -113,6 +113,7 @@ internal struct ChannelState<T>
             executes(pure, total) {};
 
         authorize(pointer);
+
         return trusted std.memory.read<std.memory.RawBuffer<T>>(pointer);
     }
 

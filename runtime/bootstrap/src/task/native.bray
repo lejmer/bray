@@ -35,6 +35,7 @@ trusted internal func new_arena_identity() -> u64
     let identity = host.next_identity;
 
     host.next_identity += 1;
+
     return identity;
 }
 
@@ -60,6 +61,7 @@ trusted internal func creation(pos output: DataPointer<ArenaReference>) -> u64
     let identity = (trusted arena(&owner)).identity;
 
     trusted bray.runtime.bootstrap.host.product.publish_provider<ArenaReference>(output, owner);
+
     return identity;
 }
 

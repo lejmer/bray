@@ -34,6 +34,7 @@ trusted internal func creation(
         case Ok(owner)
         {
             trusted bray.runtime.bootstrap.host.product.publish_provider<Reference>(output, owner);
+
             return 0;
         }
         case Error((rejected, execution, status))
@@ -44,6 +45,7 @@ trusted internal func creation(
             }
 
             trusted bray.runtime.bootstrap.scheduler.destroy_reference(rejected);
+
             return status;
         }
     }
@@ -300,6 +302,7 @@ trusted internal func destruction(pos pointer: DataPointer<Reference>)
             executes(pure, total) {};
 
         trusted permit(slot);
+
         return trusted std.memory.read<Reference>(slot);
     };
 
@@ -343,6 +346,7 @@ trusted internal func destroy_storage(pos owner: Reference)
                 executes(pure, total) {};
 
             trusted permit(owner);
+
             return trusted std.memory.read<Domain>(owner.pointer);
         };
 

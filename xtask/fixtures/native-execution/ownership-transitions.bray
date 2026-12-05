@@ -82,10 +82,12 @@ func update_state(pos mut state: State, pos choose_high: bool) -> State
     if choose_high
     {
         state.progress = 9;
+
         return state;
     }
 
     state.progress = 4;
+
     return state;
 }
 
@@ -176,5 +178,6 @@ func main() -> i32
     exercise_return(progress, true);
     exercise_scope(progress, false);
     exercise_scope(progress, true);
+
     return 0;
 }

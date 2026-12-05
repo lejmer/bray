@@ -25,6 +25,7 @@ A catch expression can use a block expression as its operand:
 let parsed: Result<Item, PanicReport> = catch
 {
     let item = parse(input);
+
     yield item;
 };
 ```

@@ -30,6 +30,7 @@ trusted internal func retention(
     let reference = trusted take_retained(acquired);
 
     trusted bray.runtime.bootstrap.host.product.publish_provider<Reference>(output, reference);
+
     return 0;
 }
 
@@ -196,6 +197,7 @@ trusted internal func borrow_reference(pos owner: &DataPointer<Reference>) -> &R
         executes(pure, total) {};
 
     trusted permit(owner, pointer);
+
     return trusted std.memory.borrow_from<Reference, DataPointer<Reference>>(owner, pointer);
 }
 
@@ -259,6 +261,7 @@ trusted internal func lock_cell(pos owner: &Reference) -> std.sync.SpinLockGuard
             executes(pure, total) {};
 
         trusted initialized(owner, lock);
+
         return trusted lock.lock();
     }
 

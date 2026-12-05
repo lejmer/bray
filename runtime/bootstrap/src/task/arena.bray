@@ -70,6 +70,7 @@ trusted internal func create_arena() -> ArenaReference?
         let retained_arena = trusted initialize_arena(allocation, identity);
 
         arena_admission.active = false;
+
         yield retained_arena;
     };
 }
@@ -170,6 +171,7 @@ trusted internal func arena(pos owner: &ArenaReference) -> &Arena
         executes(pure, total) {};
 
     trusted permit(owner);
+
     return trusted std.memory.borrow_from<Arena, ArenaReference>(owner, owner.pointer);
 }
 
@@ -259,6 +261,7 @@ trusted internal func arena_entries(pos anchor: &mut ArenaAnchor) -> &mut Entrie
         executes(pure, total) {};
 
     trusted permit(&anchor, pointer);
+
     return trusted std.memory.borrow_mut_from<Entries, ArenaAnchor>(anchor, pointer);
 }
 
@@ -359,6 +362,7 @@ trusted internal func take_retired_arena(
         executes(pure, total) {};
 
     trusted permit(&owner);
+
     return trusted std.memory.read<Arena>(owner.pointer);
 }
 
@@ -390,6 +394,7 @@ trusted internal func borrow_arena_reference(pos input: &DataPointer<ArenaRefere
         executes(pure, total) {};
 
     trusted permit(input, pointer);
+
     return trusted std.memory.borrow_from<ArenaReference, DataPointer<ArenaReference>>(input, pointer);
 }
 
@@ -420,6 +425,7 @@ trusted internal func arena_reference_release(pos input: DataPointer<ArenaRefere
             executes(pure, total) {};
 
         trusted permit(input, pointer);
+
         return trusted std.memory.read<ArenaReference>(pointer);
     };
 

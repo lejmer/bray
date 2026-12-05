@@ -74,6 +74,7 @@ trusted internal func retire_dispatch(pos owner: &Dispatch) -> u32
     trusted transfer_service(trusted dispatch_services(owner), &execution, &mut unused, &mut incidents);
     trusted finish_retirement(owner);
     trusted notify_waiters(owner, 1);
+
     return 3;
 }
 

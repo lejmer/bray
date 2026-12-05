@@ -41,6 +41,7 @@ trusted internal func current_task(pos selected: &Current) -> (&bray.runtime.boo
         executes(pure, total) {};
 
     trusted permit(selected, pointer);
+
     return trusted std.memory.borrow_from<bray.runtime.bootstrap.task.Reference, Current>(selected, pointer);
 }
 
@@ -160,6 +161,7 @@ trusted internal func dispatch_task(
     core.atomic.store<u64, 0>(&value.registration, previous_registration);
     core.atomic.store<usize, 0>(&value.task, previous_task);
     trusted bray.runtime.bootstrap.task.release_dispatch(claim, &failure);
+
     return returned;
 }
 

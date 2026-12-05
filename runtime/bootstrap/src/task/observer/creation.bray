@@ -122,6 +122,7 @@ trusted internal func reserve_records(pos owner: &mut Prepared) -> bool
     );
 
     owner.records = records;
+
     return status == 0;
 }
 
@@ -142,6 +143,7 @@ trusted internal func acquire_provider(pos owner: &mut Prepared) -> bool
     }
 
     owner.provider = provider;
+
     return true;
 }
 

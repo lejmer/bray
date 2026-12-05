@@ -357,6 +357,7 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
     let child = trusted core.target.from_exposed_address<bray.runtime.bootstrap.activation.Header>(address = address);
 
     trusted connect(&mut admitted, child, execution, address);
+
     return address;
 }
 

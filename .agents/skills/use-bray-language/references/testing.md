@@ -13,6 +13,7 @@ func parses_minimal_input() -> Result<unit, ParseError>
 {
     let value = try parse(minimal_input());
     assert(value.count() == 1);
+
     return Ok(unit);
 }
 ```

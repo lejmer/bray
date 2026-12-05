@@ -106,6 +106,7 @@ struct ScopedOwner
         ensures(trusted retained(marker = &result.marker))
     {
         await direct();
+
         return self.owner;
     }
 
@@ -201,6 +202,7 @@ async func transport(pos mut owner: ChildCleanup, pos early: bool) -> ChildClean
     }
 
     await direct();
+
     return owner;
 }
 
@@ -219,6 +221,7 @@ async func produce() -> Future<unit>
 
     await returned_owner.advance();
     observe_whole(&returned_owner);
+
     return inactive(returned_owner);
 }
 
@@ -256,5 +259,6 @@ async func main() -> i32
     }
 
     core.atomic.store<u32, 2>(&BODY_RETURNED, 1);
+
     return 0;
 }

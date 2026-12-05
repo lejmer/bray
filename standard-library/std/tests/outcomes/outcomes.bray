@@ -318,6 +318,7 @@ func channel_close_finishes_each_panicking_element_once()
     let caught: Result<unit, PanicReport> = catch
     {
         receiver.close();
+
         yield unit;
     };
 

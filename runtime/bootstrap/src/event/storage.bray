@@ -191,6 +191,7 @@ trusted internal func read_owned_reference(pos input: &DataPointer<Reference>) -
         executes(pure, total) {};
 
     trusted permit(input, pointer);
+
     return trusted std.memory.read<Reference>(pointer);
 }
 

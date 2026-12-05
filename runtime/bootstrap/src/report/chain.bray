@@ -75,6 +75,7 @@ trusted internal func admit(pos count: usize) -> Owner
     let (status, records) = trusted bray.runtime.bootstrap.admit_record_values(count, destination, pointer);
 
     trusted commit(&mut owner, status, records);
+
     return owner;
 }
 
@@ -119,6 +120,7 @@ trusted internal func invoke(
 
     trusted callback(context, output, pointer);
     remaining = trusted std.memory.read<bray.runtime.bootstrap.ReportRecords>(pointer);
+
     return trusted bray.runtime.bootstrap.consume_record_values(remaining, 0);
 }
 
@@ -131,5 +133,6 @@ trusted internal func take(pos owner: &mut Owner) -> bray.runtime.bootstrap.Repo
     let records = owner.records;
 
     owner.records = bray.runtime.bootstrap.empty_records();
+
     return records;
 }

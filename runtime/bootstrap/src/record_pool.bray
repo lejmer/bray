@@ -143,6 +143,7 @@ trusted internal func reserve_records(
             pool.free = head;
             pool.available += additional;
             pool.total += additional;
+
             return Ok(true);
         }
         case none { return Ok(false); }
@@ -199,11 +200,13 @@ trusted internal func activate_record(pos pool: &mut ReportPool) -> usize
         let next: usize = entry.next;
 
         entry.next = 0;
+
         yield next;
     };
 
     pool.free = next;
     pool.available -= 1;
+
     return head;
 }
 
@@ -222,6 +225,7 @@ trusted internal func report_records_admit(pos count: usize, pos destination: Da
     let (status, updated) = trusted admit_record_values(count, output, destination);
 
     trusted std.memory.write<ReportRecords>(destination, updated);
+
     return status;
 }
 

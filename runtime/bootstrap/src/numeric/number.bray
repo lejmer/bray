@@ -30,6 +30,7 @@ trusted internal func special(pos kind: u8, pos negative: bool) -> Number
     let mut result = trusted zero(negative);
 
     result.kind = kind;
+
     return result;
 }
 
@@ -71,6 +72,7 @@ trusted internal func negate(pos value: &Number) -> Number
     let mut result = trusted duplicate(value);
 
     result.negative = !result.negative;
+
     return result;
 }
 
@@ -79,6 +81,7 @@ trusted internal func absolute(pos value: &Number) -> Number
     let mut result = trusted duplicate(value);
 
     result.negative = false;
+
     return result;
 }
 
@@ -87,6 +90,7 @@ trusted internal func scale_by(pos value: &Number, pos amount: i64) -> Number
     let mut result = trusted duplicate(value);
 
     result.scale += amount;
+
     return result;
 }
 

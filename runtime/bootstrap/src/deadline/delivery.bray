@@ -116,6 +116,7 @@ trusted internal func withdrawal(pos pointer: DataPointer<Reference>, pos identi
     _ = trusted release(&owner, trusted take_entry(pending), false);
 
     trusted notify(&owner);
+
     return 1;
 }
 
@@ -137,6 +138,7 @@ trusted internal func scope_withdrawal(pos pointer: DataPointer<Reference>, pos 
         if pending matches none
         {
             trusted notify(&owner);
+
             return;
         }
 
@@ -151,6 +153,7 @@ trusted internal func next(pos pointer: DataPointer<Reference>, pos output: Data
     if let ?deadline = trusted next_deadline(trusted borrow_reference(&pointer, pointer))
     {
         trusted bray.runtime.bootstrap.host.product.publish_provider<u64>(output, deadline);
+
         return 1;
     }
 

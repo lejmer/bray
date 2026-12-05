@@ -119,6 +119,7 @@ trusted internal func deliver_waiter(pos owner: &Dispatch, pos delivery: Deliver
     let next = trusted wake_waiter(owner, &registration, remaining);
 
     trusted release_wait(registration);
+
     return next;
 }
 

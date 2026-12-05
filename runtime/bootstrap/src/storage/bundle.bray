@@ -31,6 +31,7 @@ trusted internal func reserve_bundle(
             case Error(request)
             {
                 trusted discharge_bundle(pool, descriptors, acquired);
+
                 return Error(request);
             }
         };
@@ -38,6 +39,7 @@ trusted internal func reserve_bundle(
         if !accepted
         {
             trusted discharge_bundle(pool, descriptors, acquired);
+
             return Ok(false);
         }
 
@@ -45,6 +47,7 @@ trusted internal func reserve_bundle(
     }
 
     pool.remaining_epochs -= count as u64 * 2;
+
     return Ok(true);
 }
 
@@ -134,5 +137,6 @@ trusted internal func reserve_requirement(
     }
 
     shape.credits += 1;
+
     return Ok(true);
 }

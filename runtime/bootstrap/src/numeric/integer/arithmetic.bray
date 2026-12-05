@@ -29,6 +29,7 @@ trusted internal func shift_left(pos value: &Natural, pos count: usize) -> Natur
     }
 
     destination[source.length() + whole] = std.numeric.truncate_to<u64>(carry);
+
     return trusted trim(result);
 }
 
@@ -99,6 +100,7 @@ trusted internal func add(pos left: &Natural, pos right: &Natural) -> Natural
     }
 
     destination[count] = std.numeric.truncate_to<u64>(carry);
+
     return trusted trim(result);
 }
 
@@ -126,6 +128,7 @@ trusted internal func increment(pos value: &mut Natural)
     {
         value.count += 1;
         trusted put(value, previous, 1);
+
         return;
     }
 
@@ -141,6 +144,7 @@ trusted internal func subtract(pos left: &Natural, pos right: &Natural) -> Natur
     let mut result = trusted duplicate(left);
 
     trusted subtract_shifted(&mut result, right, 0, false);
+
     return trusted trim(result);
 }
 
@@ -163,6 +167,7 @@ trusted internal func multiply(pos left: &Natural, pos right: &Natural) -> Natur
     let destination = trusted write_words(&mut result);
 
     multiply_to(a, b, destination);
+
     return trusted trim(result);
 }
 

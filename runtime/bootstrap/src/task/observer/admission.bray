@@ -217,6 +217,7 @@ trusted internal func input_shape(
         executes(pure, total) {};
 
     trusted permit(owner, descriptor);
+
     return trusted std.memory.read<bray.runtime.bootstrap.storage.Descriptor>(descriptor);
 }
 

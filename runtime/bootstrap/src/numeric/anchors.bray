@@ -728,5 +728,6 @@ trusted internal func logarithm_anchor(
     let mut result = trusted table_constant(&LOG_ANCHORS[ordinal], -1024, precision);
 
     result.negative = index < 16;
+
     return result;
 }

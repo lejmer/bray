@@ -67,6 +67,7 @@ internal func combine(pos own: State, pos origin: u64, pos retained: State, pos 
     let mut result: State? = none;
 
     result = requirements;
+
     return result;
 }
 

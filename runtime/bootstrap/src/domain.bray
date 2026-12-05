@@ -204,6 +204,7 @@ trusted internal func domain_access(pos output: DataPointer<View>) -> u32
     if selection.address > 1
     {
         trusted std.memory.write<View>(trusted export_destination(&destination), trusted read(&selection));
+
         return 0;
     }
 

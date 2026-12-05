@@ -42,6 +42,7 @@ trusted internal func activation(
     let (handle, lease) = trusted acquire(value, destination);
 
     trusted std.memory.write<bray.runtime.bootstrap.storage.Lease>(destination, lease);
+
     return handle;
 }
 

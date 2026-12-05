@@ -124,6 +124,7 @@ struct Once<T>
             executes(pure, total) {};
 
         authorize(pointer);
+
         return trusted std.memory.borrow_from<T, Self>(&self, pointer);
     }
 }

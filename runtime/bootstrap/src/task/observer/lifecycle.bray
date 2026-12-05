@@ -65,6 +65,7 @@ trusted internal func cleanup_shape(
         executes(pure, total) {};
 
     trusted permit(owner, pointer);
+
     return trusted std.memory.read<bray.runtime.bootstrap.storage.Descriptor>(pointer);
 }
 
@@ -273,6 +274,7 @@ trusted internal func begin_helper(pos owner: &mut Invocation) -> bray.runtime.b
     );
 
     trusted native_compose(token, 1, destination, 0);
+
     return progress(0, state = 1);
 }
 
@@ -397,6 +399,7 @@ trusted internal func access_outcomes(pos owner: &mut Invocation) -> &mut Outcom
         executes(pure, total) {};
 
     trusted permit(&owner, pointer);
+
     return trusted std.memory.borrow_mut_from<Outcomes, Projection>(&mut owner.projection, pointer);
 }
 
@@ -547,6 +550,7 @@ trusted internal func constructed_token(
         executes(pure, total) {};
 
     trusted permit(token, outcome);
+
     return trusted std.memory.read<bray.runtime.bootstrap.activation.Inactive>(token);
 }
 
@@ -571,6 +575,7 @@ trusted internal func construction_status(
         executes(pure, total) {};
 
     trusted permit(token, outcome);
+
     return (trusted std.memory.read<bray.runtime.bootstrap.ReportOutcome>(outcome)).state;
 }
 

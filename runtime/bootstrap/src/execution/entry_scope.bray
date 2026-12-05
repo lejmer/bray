@@ -149,6 +149,7 @@ trusted internal func borrow_native_scope_output(
         executes(pure, total) {};
 
     trusted permit(&storage, pointer, bytes, align);
+
     return trusted std.memory.borrow_mut_from<Uninit<EntryScope>, DataPointer<u8>>(storage, pointer);
 }
 
@@ -199,6 +200,7 @@ trusted internal func borrow_native_scope(pos input: &DataPointer<u8>) -> &Entry
         executes(pure, total) {};
 
     trusted owned(input, owner);
+
     return owner;
 }
 
@@ -225,6 +227,7 @@ trusted internal func native_scope_finish(pos storage: DataPointer<u8>) -> u32
             executes(pure, total) {};
 
         trusted permit(storage, pointer);
+
         return trusted std.memory.read<EntryScope>(pointer);
     };
 
@@ -451,6 +454,7 @@ trusted internal func suspend_current(pos selected: &Current) -> bool
     if let ?binding = trusted binding_storage(selected)
     {
         trusted authorize_binding_entry(selected);
+
         return trusted binding.suspend(selected.pointer) != 0;
     }
 
@@ -471,6 +475,7 @@ trusted internal func resume_current(pos selected: &Current)
     {
         trusted authorize_binding_entry(selected);
         trusted binding.resume(selected.pointer);
+
         return;
     }
 

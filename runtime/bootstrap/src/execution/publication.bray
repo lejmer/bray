@@ -70,6 +70,7 @@ trusted internal func take_previous(pos owner: &Current) -> bray.runtime.bootstr
     let previous = trusted std.memory.read<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer);
 
     trusted std.memory.write<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer, none);
+
     return previous;
 }
 

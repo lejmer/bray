@@ -31,6 +31,7 @@ trusted internal func binding_storage(pos owner: &Current) -> &(Binding?)
         executes(pure, total) {};
 
     trusted permit(owner, pointer);
+
     return trusted std.memory.borrow_from<(Binding?), Current>(owner, pointer);
 }
 
@@ -115,6 +116,7 @@ trusted internal func take_retiring_binding(pos owner: &bray.runtime.bootstrap.h
         let previous = trusted std.memory.read<(Binding?)>(pointer);
 
         trusted std.memory.write<(Binding?)>(pointer, none);
+
         return previous;
     };
 

@@ -173,6 +173,7 @@ trusted internal func withdraw_waiter<T>(pos shared: &ChannelCore<T>, pos ticket
                 let mut result: T? = none;
 
                 result = trusted channel.take_committed_rendezvous(ticket);
+
                 yield result;
             }
             case WaiterKind.Sender

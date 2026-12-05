@@ -56,6 +56,7 @@ trusted internal func invoke_producer(pos mut owner: Invocation) -> Invocation
     ensures(trusted returned(owner = &result.acquisition))
 {
     trusted execute_producer(&mut owner);
+
     return owner;
 }
 
@@ -177,6 +178,7 @@ internal func completed_producer_progress() -> bray.runtime.bootstrap.activation
     let mut progress = bray.runtime.bootstrap.activation.empty_progress();
 
     progress.kind = 1;
+
     return progress;
 }
 

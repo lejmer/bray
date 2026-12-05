@@ -153,6 +153,7 @@ trusted internal func create_native_provider(pos configuration: &Configuration) 
         executes(pure, total) {};
 
     trusted publish_scope(configuration, &scope, status);
+
     return Ok(scope);
 }
 
@@ -238,5 +239,6 @@ trusted internal func take_native_provider(
     let provider = trusted std.memory.read<(NativeProviderScope?)>(pointer);
 
     trusted std.memory.write<(NativeProviderScope?)>(pointer, none);
+
     return provider;
 }

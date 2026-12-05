@@ -57,6 +57,7 @@ trusted internal func complex_square_root(
     {
         small.negative = false;
         large.negative = imaginary.negative;
+
         return[small, large];
     }
 
@@ -205,6 +206,7 @@ trusted internal func argument(
     }
 
     angle.negative = imaginary.negative;
+
     return angle;
 }
 

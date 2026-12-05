@@ -421,6 +421,7 @@ internal func append_record_metadata(
 
     left.tail = right.tail;
     left.count += right.count;
+
     return (left, empty_records());
 }
 

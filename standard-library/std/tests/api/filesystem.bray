@@ -487,6 +487,7 @@ trusted func rename_accepts_mixed_owned_and_length_delimited_paths() -> Result<u
     assert(second.category == 0);
     try assert_renamed_byte(&destination, &source, value = 7);
     try std.fs.remove_file(&source);
+
     return Ok(unit);
 }
 
@@ -569,6 +570,7 @@ trusted func length_delimited_native_paths_remain_supported()
     else
     {
         assert(prepared_address == base + 1);
+
         yield 1;
     };
 

@@ -90,6 +90,7 @@ trusted internal func snapshot(pos pointer: DataPointer<Reference>, pos output: 
     };
 
     trusted bray.runtime.bootstrap.host.product.publish_provider<Snapshot>(output, value);
+
     return 0;
 }
 
@@ -142,6 +143,7 @@ trusted internal func publication(
     let mut guard = trusted lock_cell(reference);
 
     trusted publish(trusted guard.get(), root, value);
+
     return 0;
 }
 

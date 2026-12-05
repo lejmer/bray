@@ -47,6 +47,7 @@ trusted internal func windows_command_line(
     }
 
     trusted internal write_windows_unit(destination, index = written, value = 0);
+
     return Ok(storage);
 }
 
@@ -157,5 +158,6 @@ trusted internal func write_quoted_windows_argument(pos destination: &mut [u16],
     }
 
     trusted internal write_windows_unit(destination, index = written, value = 34);
+
     return written + 1;
 }

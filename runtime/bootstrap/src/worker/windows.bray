@@ -53,5 +53,6 @@ trusted internal func word_entry(pos context: DataPointer<u8>) -> u32
     requires(trusted native_entry(), blocking_execution(), compute_execution())
 {
     trusted run_entry(context);
+
     return 0;
 }
