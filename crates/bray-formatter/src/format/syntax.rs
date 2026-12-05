@@ -11,6 +11,7 @@ const fn is_braced_body(kind: SyntaxKind) -> bool {
             | SyntaxKind::UnionBody
             | SyntaxKind::TraitBody
             | SyntaxKind::ImplementationBody
+            | SyntaxKind::StructConstructionBody
     )
 }
 

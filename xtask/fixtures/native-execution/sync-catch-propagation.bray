@@ -154,13 +154,9 @@ func main()
             digit = 8,
         };
 
-        let left: PanickingNumber = PanickingNumber
-        {
-        };
+        let left: PanickingNumber = PanickingNumber {};
 
-        let right: PanickingNumber = PanickingNumber
-        {
-        };
+        let right: PanickingNumber = PanickingNumber {};
 
         yield left + right;
     };

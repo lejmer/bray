@@ -101,9 +101,7 @@ trusted internal func retain_locked(
     {
         return
         {
-            acquisition = bray.runtime.bootstrap.task.Marker
-            {
-            },
+            acquisition = bray.runtime.bootstrap.task.Marker {},
             pointer = std.memory.address_of<Slot>(slot),
             runtime = runtime,
             handle = handle
@@ -299,9 +297,7 @@ trusted internal func duplicate_reference(pos owner: &Reference) -> Reference
 
     return
     {
-        acquisition = Marker
-        {
-        },
+        acquisition = Marker {},
         pointer = owner.pointer,
         runtime = owner.runtime,
         handle = owner.handle

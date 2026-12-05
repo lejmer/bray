@@ -21,15 +21,11 @@ trusted internal func acquire_invocation(pos context: usize, pos operation: u32)
     {
         acquisition =
         {
-            claim = CallbackMarker
-            {
-            },
+            claim = CallbackMarker {},
             context = trusted core.target.from_exposed_address<Context>(address = context),
             operation = operation
         },
-        projection = Projection
-        {
-        }
+        projection = Projection {}
     };
 }
 

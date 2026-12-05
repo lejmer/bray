@@ -146,9 +146,7 @@ trusted internal func initialize_arena(pos allocation: std.memory.RawAllocation,
 
     return
     {
-        marker = ArenaMarker
-        {
-        },
+        marker = ArenaMarker {},
         pointer = pointer
     };
 }
@@ -202,9 +200,7 @@ trusted internal func retain_arena(pos owner: &ArenaReference) -> ArenaReference
         {
             return
             {
-                marker = ArenaMarker
-                {
-                },
+                marker = ArenaMarker {},
                 pointer = owner.pointer
             };
         }

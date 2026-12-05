@@ -85,9 +85,7 @@ trusted func acquire(pos cancelled: bool) -> ChildCleanup
 {
     return
     {
-        marker = Marker
-        {
-        },
+        marker = Marker {},
         cancelled = cancelled,
         visits = 0
     };
@@ -243,9 +241,7 @@ async func main() -> i32
 {
     assert(FINAL_OBSERVER.value == 1);
 
-    let cleanup = RootCleanup
-    {
-    };
+    let cleanup = RootCleanup {};
 
     await dispose_returned();
     assert(core.atomic.load<u32, 1>(&RETURNED_FINALIZED) == 1);

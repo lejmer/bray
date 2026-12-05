@@ -398,9 +398,7 @@ trusted internal func export_slot(pos pointer: DataPointer<View>) -> ExportSlot
 {
     return
     {
-        acquisition = ExportAcquisition
-        {
-        },
+        acquisition = ExportAcquisition {},
         pointer = pointer
     };
 }

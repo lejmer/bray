@@ -208,11 +208,7 @@ trusted async func fail()
 {
     let owner = FailingOwner
     {
-        pending = retained_body(
-            RetainedCapture
-            {
-            }
-        )
+        pending = retained_body(RetainedCapture {})
     };
 
     core.atomic.store<u32, 4>(&ALLOCATIONS, deny_allocation());
@@ -271,9 +267,7 @@ async func reject_generator_admission()
         {
             each item in 0..0
             {
-                yield FirstAdmissionOwner
-                {
-                };
+                yield FirstAdmissionOwner {};
             }
         };
 
@@ -502,11 +496,7 @@ trusted async func generator_failure()
             {
                 yield FailingOwner
                 {
-                    pending = retained_body(
-                        RetainedCapture
-                        {
-                        }
-                    )
+                    pending = retained_body(RetainedCapture {})
                 };
             }
         };

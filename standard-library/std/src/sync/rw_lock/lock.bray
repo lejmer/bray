@@ -15,9 +15,7 @@ struct RwLock<T>
     {
         return
         {
-            instance = std.sync.rw_lock.Marker
-            {
-            },
+            instance = std.sync.rw_lock.Marker {},
             storage = std.memory.uninit_from<std.sync.rw_lock.State<T>>(
                 {
                     state = core.atomic.initialize<u32>(0),
@@ -104,9 +102,7 @@ struct RwLock<T>
                     let guard: RwLockReadGuard<T> =
                     {
                         lock = &self,
-                        acquisition = std.sync.rw_lock.Marker
-                        {
-                        },
+                        acquisition = std.sync.rw_lock.Marker {},
                     };
 
                     return guard;
@@ -164,9 +160,7 @@ struct RwLock<T>
                     let guard: RwLockWriteGuard<T> =
                     {
                         lock = &self,
-                        acquisition = std.sync.rw_lock.Marker
-                        {
-                        },
+                        acquisition = std.sync.rw_lock.Marker {},
                     };
 
                     return guard;
@@ -226,9 +220,7 @@ struct RwLock<T>
         let guard: RwLockReadGuard<T> =
         {
             lock = &self,
-            acquisition = std.sync.rw_lock.Marker
-            {
-            },
+            acquisition = std.sync.rw_lock.Marker {},
         };
 
         return guard;
@@ -275,9 +267,7 @@ struct RwLock<T>
         let guard: RwLockWriteGuard<T> =
         {
             lock = &self,
-            acquisition = std.sync.rw_lock.Marker
-            {
-            },
+            acquisition = std.sync.rw_lock.Marker {},
         };
 
         return guard;

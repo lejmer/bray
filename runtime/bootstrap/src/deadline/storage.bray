@@ -189,9 +189,7 @@ trusted internal func initialize(
 
     return
     {
-        acquisition = Marker
-        {
-        },
+        acquisition = Marker {},
         pointer = pointer
     };
 }

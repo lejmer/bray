@@ -177,9 +177,7 @@ trusted internal func take_transfer(
 
     return
     {
-        acquisition = bray.runtime.bootstrap.task.Marker
-        {
-        },
+        acquisition = bray.runtime.bootstrap.task.Marker {},
         native = destination,
         source = source,
         outcome = value,

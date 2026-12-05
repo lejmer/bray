@@ -87,14 +87,10 @@ trusted internal func initialize_domain(
 
     return
     {
-        acquisition = Acquisition
-        {
-        },
+        acquisition = Acquisition {},
         execution =
         {
-            acquisition = Acquisition
-            {
-            },
+            acquisition = Acquisition {},
             pointer = pointer
         }
     };
@@ -172,9 +168,7 @@ trusted internal func pin(
         {
             return
             {
-                acquisition = Acquisition
-                {
-                },
+                acquisition = Acquisition {},
                 pointer = owner.pointer
             };
         }

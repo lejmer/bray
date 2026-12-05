@@ -114,9 +114,7 @@ struct BufferTaskParticipant
 
 async func buffer_task()
 {
-    let participant = BufferTaskParticipant
-    {
-    };
+    let participant = BufferTaskParticipant {};
 
     _ = core.atomic.fetch_add<usize, 3>(&BUFFER_STARTED, 1);
 
@@ -243,9 +241,7 @@ async func cancelled_generator()
     {
         each item in 0..8
         {
-            let participant = BufferTaskParticipant
-            {
-            };
+            let participant = BufferTaskParticipant {};
 
             if item == 4
             {

@@ -40,14 +40,10 @@ trusted internal func run_entry(pos context: DataPointer<u8>)
     {
         return
         {
-            marker = FormationMarker
-            {
-            },
+            marker = FormationMarker {},
             reference =
             {
-                marker = WorkerMarker
-                {
-                },
+                marker = WorkerMarker {},
                 pointer = trusted std.memory.reinterpret<Worker, u8>(context)
             }
         };
@@ -89,9 +85,7 @@ trusted internal func run_entry(pos context: DataPointer<u8>)
     {
         return
         {
-            marker = ScopeMarker
-            {
-            },
+            marker = ScopeMarker {},
             worker = worker,
             execution = core.memory.uninit_from<(bray.runtime.bootstrap.host.ExecutionOwner?)>(none),
             attachment = attachment.identity,

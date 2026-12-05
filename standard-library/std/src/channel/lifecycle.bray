@@ -138,9 +138,7 @@ trusted internal func register_waiter<T>(pos shared: &ChannelCore<T>, pos kind: 
     return
     {
         shared = shared,
-        instance = std.channel.owner.Marker
-        {
-        },
+        instance = std.channel.owner.Marker {},
         ticket = ticket,
         kind = kind,
         active = true,

@@ -204,9 +204,7 @@ trusted internal func try_retain_owner(pos owner: &Reference) -> Owner?
         {
             return
             {
-                acquisition = Acquisition
-                {
-                },
+                acquisition = Acquisition {},
                 execution = trusted pin(owner)
             };
         }

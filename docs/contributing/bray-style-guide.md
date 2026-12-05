@@ -184,6 +184,13 @@ func provider()
 struct Marker {}
 ```
 
+Write an empty struct construction the same way. A construction that holds only a comment keeps the normal block
+layout.
+
+```bray
+let marker: Marker = Marker {};
+```
+
 Write continuation keywords such as `else` on the line after the preceding closing brace.
 
 ```bray

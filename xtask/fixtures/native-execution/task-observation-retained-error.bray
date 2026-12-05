@@ -70,11 +70,7 @@ async func prepare(pos outcome: Child) -> Future<unit>
         }
     }
 
-    let captured = inactive(
-        Capture
-        {
-        }
-    );
+    let captured = inactive(Capture {});
 
     core.atomic.store<bool, 2>(&CHILD_REACHED_OUTCOME, true);
 

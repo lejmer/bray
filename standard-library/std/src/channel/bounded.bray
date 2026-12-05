@@ -62,9 +62,7 @@ func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelErro
 
     let state: ChannelState<T> =
     {
-        instance = std.channel.owner.Marker
-        {
-        },
+        instance = std.channel.owner.Marker {},
         storage = storage,
         capacity = capacity,
         head = 0,
@@ -77,9 +75,7 @@ func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelErro
 
     let shared: ChannelCore<T> =
     {
-        instance = std.channel.owner.Marker
-        {
-        },
+        instance = std.channel.owner.Marker {},
         owners = core.atomic.initialize<usize>(2),
         senders = core.atomic.initialize<usize>(1),
         generation = core.atomic.initialize<u32>(0),

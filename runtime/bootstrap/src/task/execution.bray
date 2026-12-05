@@ -243,9 +243,7 @@ trusted internal func acquire_dispatch(
         {
             return
             {
-                acquisition = DispatchAcquisition
-                {
-                },
+                acquisition = DispatchAcquisition {},
                 reference = reference,
                 services = services,
                 root = 0,
@@ -263,9 +261,7 @@ trusted internal func acquire_dispatch(
 
     return
     {
-        acquisition = DispatchAcquisition
-        {
-        },
+        acquisition = DispatchAcquisition {},
         reference = reference,
         services = services,
         root = root,

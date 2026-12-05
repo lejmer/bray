@@ -97,14 +97,10 @@ trusted internal func compose(
         {
             request = Request
             {
-                acquisition = RequestAcquisition
-                {
-                },
+                acquisition = RequestAcquisition {},
                 producer = bray.runtime.bootstrap.activation.Producer
                 {
-                    acquisition = bray.runtime.bootstrap.activation.ProducerAcquisition
-                    {
-                    },
+                    acquisition = bray.runtime.bootstrap.activation.ProducerAcquisition {},
                     token = trusted std.memory.read<bray.runtime.bootstrap.activation.Inactive>(token)
                 },
                 state = state,

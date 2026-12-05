@@ -50,9 +50,7 @@ struct Generated
 
 func create_generated() -> Generated
 {
-    return Generated
-    {
-    };
+    return Generated {};
 }
 
 func generated_destructions() -> usize
