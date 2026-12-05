@@ -43,7 +43,7 @@ pub struct PreparedBodyAnalysis {
     pub(crate) literals: BTreeMap<BoundExpressionId, crate::ExecutionCondition>,
     pub(crate) pattern_conditions: BTreeMap<
         bray_bound_tree::BoundPatternId,
-        (bray_bound_tree::BoundOperator, crate::ExecutionCondition),
+        crate::execution_guarantees::PatternMeaning,
     >,
     kind: BoundUnitKind,
     cleanup_shapes: Arc<BTreeMap<TypeId, CleanupShape>>,

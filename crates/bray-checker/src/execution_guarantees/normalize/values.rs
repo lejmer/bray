@@ -195,7 +195,7 @@ pub(crate) fn condition_literals(
 pub(super) fn pattern_condition(
     patterns: &BTreeMap<
         bray_bound_tree::BoundPatternId,
-        (bray_bound_tree::BoundOperator, ExecutionCondition),
+        crate::execution_guarantees::PatternMeaning,
     >,
     semantics: &CheckedExpressionSemantics,
     values: &SemanticValueStore,
@@ -225,13 +225,7 @@ pub(super) fn pattern_condition(
                 return None;
             };
 
-            let (operator, expected) = patterns.get(pattern)?;
-
-            Some(ExecutionCondition::pattern(
-                value(*subject),
-                *operator,
-                expected.clone(),
-            ))
+            Some(patterns.get(pattern)?.condition(&value(*subject)))
         }
         _ => None,
     }
@@ -282,26 +276,110 @@ pub(crate) fn pattern_value(
     Some((operator, expected))
 }
 
+/// What a pattern states about the parts of its subject.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(crate) enum PatternMeaning {
+    /// The part reached through these projections compares to a value or has a variant.
+    Test(
+        std::sync::Arc<[bray_bound_tree::StorageProjection]>,
+        bray_bound_tree::BoundOperator,
+        ExecutionCondition,
+    ),
+    /// Every meaning holds. Without meanings, the pattern states nothing.
+    All(std::sync::Arc<[PatternMeaning]>),
+    /// One of the alternatives holds.
+    Any(std::sync::Arc<[PatternMeaning]>),
+}
+
+impl PatternMeaning {
+    /// The condition that this meaning states about one subject.
+    pub(crate) fn condition(&self, subject: &ExecutionCondition) -> ExecutionCondition {
+        let combine = |operator, parts: &[Self], empty| {
+            parts
+                .iter()
+                .map(|part| part.condition(subject))
+                .reduce(|left, right| ExecutionCondition::operation(operator, vec![left, right]))
+                .unwrap_or_else(|| ExecutionCondition::boolean(empty))
+        };
+
+        match self {
+            Self::Test(path, operator, expected) => ExecutionCondition::pattern(
+                path.iter().fold(subject.clone(), |part, projection| part.project(*projection)),
+                *operator,
+                expected.clone(),
+            ),
+            Self::All(parts) => combine(bray_bound_tree::BoundOperator::LogicalAnd, parts, true),
+            Self::Any(parts) => combine(bray_bound_tree::BoundOperator::LogicalOr, parts, false),
+        }
+    }
+}
+
+/// Returns the meaning of every pattern whose tests all have a known condition.
 pub(crate) fn pattern_conditions(
     unit: &BoundUnit,
     patterns: &bray_bound_tree::CheckedPatterns,
     values: &SemanticValueStore,
-) -> BTreeMap<bray_bound_tree::BoundPatternId, (bray_bound_tree::BoundOperator, ExecutionCondition)>
-{
+) -> BTreeMap<bray_bound_tree::BoundPatternId, PatternMeaning> {
     patterns
         .patterns()
         .iter()
         .filter_map(|entry| {
-            Some((
-                entry.pattern(),
-                pattern_value(
-                    values,
-                    entry.input_type(),
-                    patterns.complete_test(unit, entry.pattern())?,
-                )?,
-            ))
+            Some((entry.pattern(), pattern_meaning(unit, patterns, values, entry.pattern(), &[])?))
         })
         .collect()
+}
+
+/// Returns what a pattern states about the part of the subject at `path`.
+fn pattern_meaning(
+    unit: &BoundUnit,
+    patterns: &bray_bound_tree::CheckedPatterns,
+    values: &SemanticValueStore,
+    pattern: bray_bound_tree::BoundPatternId,
+    path: &[bray_bound_tree::StorageProjection],
+) -> Option<PatternMeaning> {
+    use bray_bound_tree::{BoundPatternKind, PatternPredicate, PatternRefutability};
+
+    let entry = patterns.pattern(pattern)?;
+
+    if entry.refutability() == PatternRefutability::Irrefutable {
+        return Some(PatternMeaning::All([].into()));
+    }
+
+    let bound = unit.view().pattern(pattern).expect("checked pattern is bound");
+
+    let children = bound.children().iter().map(|child| {
+        let projection = patterns.pattern(*child).expect("checked child pattern exists").projection();
+        let path = path.iter().copied().chain(projection.map(Into::into)).collect::<Vec<_>>();
+
+        pattern_meaning(unit, patterns, values, *child, &path)
+    });
+
+    if bound.kind() == BoundPatternKind::Alternative {
+        return Some(PatternMeaning::Any(children.collect::<Option<_>>()?));
+    }
+
+    // A shape test holds for every value of the input type.
+    let own = match entry.test() {
+        Some(
+            PatternPredicate::ProductShape(_)
+            | PatternPredicate::TupleShape(_)
+            | PatternPredicate::ArrayShape(_)
+            | PatternPredicate::OwnedTarget,
+        ) => None,
+        Some(test) => {
+            let (operator, expected) = pattern_value(values, entry.input_type(), test)?;
+
+            Some(PatternMeaning::Test(path.into(), operator, expected))
+        }
+        None if bound.kind() == BoundPatternKind::Grouped => None,
+        None => return None,
+    };
+
+    let mut parts = own.into_iter().map(Some).chain(children).collect::<Option<Vec<_>>>()?;
+
+    parts.retain(|part| !matches!(part, PatternMeaning::All(parts) if parts.is_empty()));
+
+    Some(if parts.len() == 1 { parts.remove(0) } else { PatternMeaning::All(parts.into()) })
 }
 
 pub(super) fn conversion_condition(
