@@ -64,6 +64,19 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
             ));
         }
 
+        let constants =
+            production_constants(&exemption.path, &workspace.read_text(&exemption.path)?)?;
+
+        if !constants
+            .iter()
+            .any(|(constant, _)| *constant == exemption.constant)
+        {
+            return Err(format!(
+                "stale format version exemption: {} is not in {}",
+                exemption.constant, exemption.path
+            ));
+        }
+
         require_unique(&mut listed, &exemption.path, &exemption.constant)?;
     }
 
