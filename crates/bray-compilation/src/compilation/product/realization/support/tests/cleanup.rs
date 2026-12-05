@@ -300,6 +300,9 @@ fn source_standard_buffer_cleanup_uses_the_imported_structural_allowance() {
                     "../../../../../../../../standard-library/std/src/memory/allocation.bray"
                 ),
                 include_str!(
+                    "../../../../../../../../standard-library/std/src/numeric/policy.bray"
+                ),
+                include_str!(
                     "../../../../../../../../standard-library/std/src/numeric/limits.bray"
                 ),
                 include_str!("../../../../../../../../standard-library/std/src/memory/buffer.bray"),
@@ -1072,6 +1075,7 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
             include_str!("../../../../../../../../standard-library/std/src/memory/pointer.bray"),
             include_str!("../../../../../../../../standard-library/std/src/memory/storage.bray"),
             include_str!("../../../../../../../../standard-library/std/src/memory/allocation.bray"),
+            include_str!("../../../../../../../../standard-library/std/src/numeric/policy.bray"),
             include_str!("../../../../../../../../standard-library/std/src/numeric/limits.bray"),
             include_str!("../../../../../../../../standard-library/std/src/memory/buffer.bray"),
             include_str!("../../../../../../../../standard-library/std/src/memory/function.bray"),

@@ -37,6 +37,7 @@ fn raw_move_from_distinct_input_preserves_nullable_heap_refinement() {
         repository_text!("standard-library/std/src/memory/pointer.bray"),
         repository_text!("standard-library/std/src/memory/storage.bray"),
         repository_text!("standard-library/std/src/memory/allocation.bray"),
+        repository_text!("standard-library/std/src/numeric/policy.bray"),
         repository_text!("standard-library/std/src/numeric/limits.bray"),
         repository_text!("standard-library/std/src/memory/buffer.bray"),
         repository_text!("standard-library/std/src/memory/function.bray"),
