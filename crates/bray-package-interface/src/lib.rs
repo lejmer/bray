@@ -1,4 +1,12 @@
 //! Deterministic wire encoding and bounded validation for compiled package interfaces.
+//!
+//! MIR construction authority stays with `bray-mir-construction`, so this crate does not reexport
+//! it and a crate without that dependency cannot name it here.
+//!
+//! ```compile_fail
+//! // Fails to compile while the capability stays unreachable through this crate.
+//! use bray_package_interface::MirConstructionCapability;
+//! ```
 
 #![forbid(unsafe_code)]
 
