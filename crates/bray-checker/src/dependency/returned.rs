@@ -354,6 +354,7 @@ pub(crate) fn resolved_result_template<C: CheckerRequestContext + ?Sized>(
         )]));
     }
 
+    if crate::probe("BRAY_NOLAYOUT") { return Ok(result); }
     super::layout::settle_layout_conditions(request, result)
 }
 

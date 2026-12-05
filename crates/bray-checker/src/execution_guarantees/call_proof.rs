@@ -58,12 +58,12 @@ impl<'entry> ExecutionCallProof<'entry> {
         &self,
         conditions: impl IntoIterator<Item = &'a ExecutionCondition>,
     ) -> Result<(), UnprovenExecutionCondition> {
-        self.prove_from(conditions, self.assumptions.as_ref(), &[])
+        self.prove_from(conditions, self.assumptions.as_ref(), &[], Arc::default())
     }
 
     /// Proves every trusted obligation from the captured live evidence.
-    pub fn prove_trusted_requirements(&self, conditions: &[ExecutionCondition]) -> Result<(), UnprovenExecutionCondition> {
-        self.prove_from(conditions, self.trusted_assumptions.as_ref(), &[])
+    pub(super) fn prove_trusted_requirements(&self, conditions: &[ExecutionCondition]) -> Result<(), UnprovenExecutionCondition> {
+        self.prove_from(conditions, self.trusted_assumptions.as_ref(), &[], Arc::default())
     }
 
     /// Checks a declaration's own inputs against captured receiver-first arguments.
@@ -71,8 +71,9 @@ impl<'entry> ExecutionCallProof<'entry> {
         &self,
         conditions: &[ExecutionCondition],
         inputs: &[bray_bound_tree::BoundReferenceTarget],
+        constant_calls: &Arc<super::ConstantCalls>,
     ) -> Result<(), UnprovenExecutionCondition> {
-        self.prove_from(conditions, self.trusted_assumptions.as_ref(), inputs)
+        self.prove_from(conditions, self.trusted_assumptions.as_ref(), inputs, Arc::clone(constant_calls))
     }
 
     fn prove_from<'a>(
@@ -80,6 +81,7 @@ impl<'entry> ExecutionCallProof<'entry> {
         conditions: impl IntoIterator<Item = &'a ExecutionCondition>,
         authority: &ExecutionAssumptions,
         references: &[bray_bound_tree::BoundReferenceTarget],
+        constant_calls: Arc<super::ConstantCalls>,
     ) -> Result<(), UnprovenExecutionCondition> {
         let mut conditions = conditions.into_iter().peekable();
 
@@ -91,7 +93,7 @@ impl<'entry> ExecutionCallProof<'entry> {
 
         let proof = match self.cache {
             Some(cache) if std::ptr::eq(authority, self.assumptions.as_ref()) => cache.proof(authority, authority),
-            _ => super::ExecutionProof::with_types(&facts, self.assumptions.as_ref(), Arc::clone(&self.types)),
+            _ => super::ExecutionProof::with_types(&facts, self.assumptions.as_ref(), Arc::clone(&self.types), constant_calls),
         };
 
         for required in conditions {

@@ -256,7 +256,9 @@ impl Compilation {
                     let evidence = evidence.unwrap_or(&empty);
                     let requirements = decode(behavior.predicate_requirements())?;
 
-                    if !evidence.prove_trusted_requirements(&requirements).is_ok() {
+                    let evidence = evidence.proof_inputs();
+
+                    if !self.proves_call(&evidence, &requirements, &[], cancellation)? {
                         return Ok(None);
                     }
 
@@ -268,7 +270,7 @@ impl Compilation {
                             .iter()
                             .filter(|promise| promise.properties().contains(&property))
                         {
-                            if evidence.prove_trusted_requirements(&decode(promise.entry())?).is_ok() {
+                            if self.proves_call(&evidence, &decode(promise.entry())?, &[], cancellation)? {
                                 applicable = true;
                                 break;
                             }

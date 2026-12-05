@@ -43,6 +43,8 @@ pub struct TrustedContractInputs {
     pub statics: std::collections::BTreeSet<bray_symbols::StaticReferenceSelection>,
     /// Closed declaration constants used by this body's conditions.
     pub constants: BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
+    /// The calls with constant arguments in these conditions.
+    pub constant_calls: std::collections::BTreeSet<ExecutionCondition>,
     /// Checked predicate meanings and opaque declaration authority.
     pub predicates:
         BTreeMap<bray_symbols::PredicateInstanceData, PredicateConditionInput>,

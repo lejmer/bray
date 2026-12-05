@@ -608,9 +608,7 @@ impl Compilation {
 
         let inputs = self.execution_unit_inputs(body, cancellation)?;
 
-        let proves = |conditions: &[ExecutionCondition]| {
-            evidence.prove_trusted_with_inputs(conditions, &inputs).is_ok()
-        };
+        let proves = |conditions: &[ExecutionCondition]| self.proves_call(&evidence, conditions, &inputs, cancellation);
 
         let requirements = requirements
             .into_parts()
@@ -657,7 +655,7 @@ impl Compilation {
                     .map(|(condition, _)| condition),
             );
 
-            if proves(&conditions) {
+            if proves(&conditions)? {
                 return Ok(Some(
                     (!domain.guards.is_empty()).then_some(obligation.source),
                 ));
@@ -669,7 +667,7 @@ impl Compilation {
                 Some(callable) => self.is_constant_callable(callable, cancellation)?,
                 None => self.unit_requires_constant_evaluation(body, cancellation)?,
             }
-            && proves(&requirements)
+            && proves(&requirements)?
         {
             return Ok(Some(None));
         }

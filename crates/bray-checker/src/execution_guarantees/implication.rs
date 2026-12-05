@@ -10,6 +10,7 @@ pub fn execution_condition_is_implied(
     condition: &ExecutionCondition,
     assumptions: &[ExecutionCondition],
     inputs: &BTreeMap<BoundReferenceTarget, BoundReferenceTarget>,
+    constant_calls: &std::sync::Arc<super::ConstantCalls>,
 ) -> bool {
     let condition = remap_execution_condition_inputs(condition, inputs);
     let mut known = Default::default();
@@ -19,7 +20,9 @@ pub fn execution_condition_is_implied(
         assumption.clone().assume(true, &mut known);
     }
 
-    condition.prove(&known) == Some(true)
+    let calls = std::sync::Arc::clone(constant_calls);
+
+    super::ExecutionProof::with_types(&known, &Default::default(), Default::default(), calls).proves(&condition)
 }
 
 /// Matches callable input identities while preserving field paths and completion results.
@@ -262,7 +265,15 @@ mod tests {
     use bray_bound_tree::BoundOperator;
     use bray_symbols::{CallableParameterSymbolId, SymbolId};
 
-    use super::{BoundReferenceTarget, ExecutionCondition, execution_condition_is_implied};
+    use super::{BTreeMap, BoundReferenceTarget, ExecutionCondition};
+
+    fn is_implied(
+        condition: &ExecutionCondition,
+        assumptions: &[ExecutionCondition],
+        inputs: &BTreeMap<BoundReferenceTarget, BoundReferenceTarget>,
+    ) -> bool {
+        super::execution_condition_is_implied(condition, assumptions, inputs, &Default::default())
+    }
 
     #[test]
     fn implication_maps_inputs_and_preserves_unknowns() {
@@ -276,16 +287,16 @@ mod tests {
         let target = ExecutionCondition::new(crate::ExecutionConditionKind::Input(input(2).into()));
         let mapping = [(input(1), input(2))].into();
 
-        assert!(execution_condition_is_implied(&source, &[target], &mapping));
-        assert!(!execution_condition_is_implied(&source, &[], &mapping));
+        assert!(is_implied(&source, &[target], &mapping));
+        assert!(!is_implied(&source, &[], &mapping));
 
-        assert!(!execution_condition_is_implied(
+        assert!(!is_implied(
             &ExecutionCondition::unknown(),
             &[ExecutionCondition::unknown()],
             &mapping,
         ));
 
-        assert!(!execution_condition_is_implied(
+        assert!(!is_implied(
             &source,
             std::slice::from_ref(&source),
             &Default::default(),
@@ -305,7 +316,7 @@ mod tests {
             vec![condition.clone(), ExecutionCondition::boolean(true)],
         );
 
-        assert!(execution_condition_is_implied(
+        assert!(is_implied(
             &condition,
             &[conjunction],
             &[(input, input)].into(),

@@ -435,7 +435,7 @@ fn the_order_of_facts_does_not_matter() {
         let backward = forward.iter().rev().cloned().collect();
 
         let [forward, backward] = [forward, backward]
-            .map(|facts| super::graph::Graph::new(facts, types()).decide(&goal));
+            .map(|facts| super::graph::Graph::new(facts, types(), Arc::default()).decide(&goal));
 
         assert_eq!(forward, backward, "{facts:?} {goal:?}");
     }

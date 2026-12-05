@@ -292,10 +292,9 @@ impl Compilation {
 
                 let inputs = self.execution_unit_inputs(&owner, cancellation)?;
 
-                Ok(evidence
-                    .unwrap_or(&bray_checker::ExecutionCallEvidence::default())
-                    .prove_trusted_with_inputs(&conditions, &inputs).is_ok()
-                    .then_some(required))
+                let proof = evidence.map(bray_checker::ExecutionCallEvidence::proof_inputs).unwrap_or_default();
+
+                Ok(self.proves_call(&proof, &conditions, &inputs, cancellation)?.then_some(required))
             }
             _ => Ok(None),
         }

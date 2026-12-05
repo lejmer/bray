@@ -178,7 +178,7 @@ impl Compilation {
                     )?;
 
                     if !diagnostics.has_errors()
-                        && evidence.prove_trusted_with_inputs(&entry, &inputs).is_ok()
+                        && self.proves_call(&evidence, &entry, &inputs, cancellation)?
                     {
                         collected.add_range(diagnostics);
 

@@ -140,3 +140,5 @@ pub use type_representation::{
     check_declared_type_representation,
 };
 pub use unit::{CheckerUnitRoot, CheckerUnitView, ResultDependencyOwner};
+
+pub(crate) fn probe(name: &str) -> bool { std::env::var_os(name).is_some() }

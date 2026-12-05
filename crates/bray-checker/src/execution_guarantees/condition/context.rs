@@ -152,11 +152,16 @@ pub(crate) struct ExecutionProof<'a> {
 
 impl<'a> ExecutionProof<'a> {
     pub(crate) fn new(trusted: &'a Conditions, ordinary: &'a Conditions) -> Self {
-        Self::with_types(trusted, ordinary, Arc::default())
+        Self::with_types(trusted, ordinary, Arc::default(), Arc::default())
     }
 
-    pub(crate) fn with_types(trusted: &'a Conditions, ordinary: &'a Conditions, types: Arc<ValueTypes>) -> Self {
-        Self { trusted, ordinary, cache: None, groups: FactGroups::new(types, Arc::default()).into(), prepared: OnceCell::new() }
+    pub(crate) fn with_types(
+        trusted: &'a Conditions,
+        ordinary: &'a Conditions,
+        types: Arc<ValueTypes>,
+        constant_calls: Arc<ConstantCalls>,
+    ) -> Self {
+        Self { trusted, ordinary, cache: None, groups: FactGroups::new(types, constant_calls).into(), prepared: OnceCell::new() }
     }
 
     pub(in crate::execution_guarantees) fn cache(&self) -> Option<&ExecutionProofCache> {

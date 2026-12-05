@@ -292,7 +292,7 @@ impl BodyAnalysisInputs {
 
         let unit = unit.with_result_dependencies(templates, recursive);
 
-        let result = compilation.check_with_constant_calls(cancellation, |calls| checker_result(DefaultBodySemanticChecker.check_body_semantics(
+        let result = compilation.check_with_constant_calls(self.contracts.value().constant_calls.clone(), cancellation, |calls| checker_result(DefaultBodySemanticChecker.check_body_semantics(
             unit.with_constant_calls(calls),
             self.prepared.result().value(),
             self.behavior.result().value(),

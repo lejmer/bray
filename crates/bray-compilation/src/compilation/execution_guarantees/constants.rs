@@ -1,10 +1,11 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_checker::{
     ConstantCalls, ConstantCallRequest, ConstantCallResolution, ConstantCallResolver, ConstantCallTarget, ExecutionCondition,
-    ExecutionConditionKind,
+    ExecutionCallProof, ExecutionConditionKind,
 };
+use bray_bound_tree::BoundReferenceTarget;
 use bray_symbols::{ConstantValueData, ConstantValueId, ConstantValueKind};
 
 use crate::compilation::Compilation;
@@ -12,29 +13,60 @@ use crate::compilation::constant::CompilationConstantCallResolver;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
-    /// Repeats a check until it knows the results of all constant calls that it comes across.
+    /// Repeats a check until it knows the results of all constant calls that its proofs need.
     pub(in crate::compilation) fn check_with_constant_calls<T>(
         &self,
+        calls: BTreeSet<ExecutionCondition>,
         cancellation: &CancellationToken,
         mut check: impl FnMut(&Arc<ConstantCalls>) -> Result<T, FactQueryError>,
     ) -> Result<T, FactQueryError> {
         let values = self.semantic_value_store()?;
-        let mut known = BTreeSet::new();
-        let mut results = Vec::new();
+        let mut results = ConstantCalls::default();
+
+        let add = |calls: BTreeSet<_>, results: &mut ConstantCalls| calls.into_iter().try_fold(false, |is_known, call| {
+            let result = self.constant_call_result(&call, cancellation)?;
+
+            Ok::<_, FactQueryError>(results.insert(values, call, result) || is_known)
+        });
+
+        add(calls, &mut results)?;
 
         loop {
-            let calls = Arc::new(ConstantCalls::new(results.clone()));
-            let checked = check(&calls)?;
-            let count = results.len();
+            let shared = Arc::new(results);
+            let checked = check(&shared)?;
 
-            for call in calls.found() {
-                if known.insert(call.clone()) && let Some(result) = self.constant_call_result(&call, cancellation)? {
-                    results.extend(call.constant_result(values, result));
-                }
-            }
+            results = Arc::into_inner(shared).expect("a finished check keeps no results of constant calls");
 
-            if results.len() == count { return Ok(checked); }
+            let missing = results.take_missing();
+
+            if !add(missing, &mut results)? { return Ok(checked); }
         }
+    }
+
+    /// Whether a condition follows from others after matching the inputs of two functions.
+    pub(super) fn implies(
+        &self,
+        assumptions: &[ExecutionCondition],
+        condition: &ExecutionCondition,
+        inputs: &BTreeMap<BoundReferenceTarget, BoundReferenceTarget>,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        self.check_with_constant_calls(BTreeSet::new(), cancellation, |calls| {
+            Ok(bray_checker::execution_condition_is_implied(condition, assumptions, inputs, calls))
+        })
+    }
+
+    /// Whether the facts of a call satisfy conditions of the called function.
+    pub(super) fn proves_call(
+        &self,
+        proof: &ExecutionCallProof,
+        conditions: &[ExecutionCondition],
+        inputs: &[BoundReferenceTarget],
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        self.check_with_constant_calls(BTreeSet::new(), cancellation, |calls| {
+            Ok(proof.prove_trusted_with_inputs(conditions, inputs, calls).is_ok())
+        })
     }
 
     fn constant_call_result(

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundReferenceTarget, BoundUnitKey};
 use bray_checker::{
-    ExecutionObligation, execution_condition_is_implied, remap_execution_condition_inputs,
+    ExecutionObligation, remap_execution_condition_inputs,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{AnySymbolId, CallableSignatureQuery, CallableSymbolId, SymbolQueryRequest};
@@ -59,9 +59,11 @@ impl Compilation {
             let mut postconditions = Vec::new();
 
             for candidate in provided.value() {
-                if candidate.entry.iter().all(|condition| {
-                    execution_condition_is_implied(condition, &domain.entry, inputs.value())
-                }) {
+                let applies = candidate.entry.iter().try_fold(true, |applies, condition| {
+                    Ok::<_, FactQueryError>(applies && self.implies(&domain.entry, condition, inputs.value(), cancellation)?)
+                })?;
+
+                if applies {
                     properties.extend(candidate.properties.iter().copied());
 
                     postconditions.extend(candidate.postconditions.iter().map(|(condition, _)| {
@@ -76,13 +78,13 @@ impl Compilation {
                 .filter(|property| !properties.contains(property))
                 .map(|property| ExecutionObligation::Property(*property, None));
 
-            let missing_posts = domain
-                .postconditions
-                .iter()
-                .filter(|(condition, _)| {
-                    !execution_condition_is_implied(condition, &postconditions, &identity)
-                })
-                .map(|(_, clause)| ExecutionObligation::Postcondition(*clause));
+            let mut missing_posts = Vec::new();
+
+            for (condition, clause) in &domain.postconditions {
+                if !self.implies(&postconditions, condition, &identity, cancellation)? {
+                    missing_posts.push(ExecutionObligation::Postcondition(*clause));
+                }
+            }
 
             for obligation in missing_properties.chain(missing_posts) {
                 valid = false;

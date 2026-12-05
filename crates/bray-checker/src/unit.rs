@@ -258,7 +258,7 @@ where
         self
     }
 
-    /// Supplies the results of constant calls, and notes the calls that proofs come across.
+    /// Supplies the results of constant calls.
     pub const fn with_constant_calls(mut self, calls: &'view std::sync::Arc<crate::ConstantCalls>) -> Self {
         self.constant_calls = Some(calls);
 

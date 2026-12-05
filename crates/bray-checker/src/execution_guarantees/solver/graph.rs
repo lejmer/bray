@@ -6,7 +6,7 @@ use bray_symbols::UnionVariantSymbolId;
 use hashbrown::HashMap;
 use num_bigint::BigInt;
 
-use super::super::{ExecutionCondition, ExecutionConditionKind as K};
+use super::super::{ConstantCalls, ExecutionCondition, ExecutionConditionKind as K};
 use super::interned::Interned;
 use super::order::{Comparison, Limits, Term, Terms};
 use super::range::Range;
@@ -105,17 +105,19 @@ pub(super) struct Graph {
     contradiction: bool,
     /// Follows from an assumption, which is no evidence for a trusted condition.
     assumed: bool,
-    /// Calls with constant arguments.
-    constant_calls: Vec<ExecutionCondition>,
+    constant_calls: Arc<ConstantCalls>,
+    /// Calls with constant arguments whose result is missing.
+    pending_calls: Vec<ExecutionCondition>,
 }
 
 impl Graph {
-    pub(super) fn new(facts: Vec<Fact>, types: Arc<ValueTypes>) -> Self {
+    pub(super) fn new(facts: Vec<Fact>, types: Arc<ValueTypes>, constant_calls: Arc<ConstantCalls>) -> Self {
         let mut graph = Self {
             facts, types, nodes: Interned::new(), truth: Vec::new(), parents: Vec::new(), trail: Vec::new(), next: 0,
             conditions: Interned::new(), literals: Vec::new(), uses: HashMap::new(), replacements: BTreeMap::new(),
             replaced: Vec::new(), outdated: Vec::new(), calls: Interned::new(), arguments: Interned::new(),
-            terms: Terms::new(), compared: false, contradiction: false, assumed: false, constant_calls: Vec::new(),
+            terms: Terms::new(), compared: false, contradiction: false, assumed: false, constant_calls,
+            pending_calls: Vec::new(),
         };
 
         graph.add(Node::True);
@@ -132,8 +134,6 @@ impl Graph {
 
         graph
     }
-
-    pub(super) fn take_constant_calls(&mut self) -> Vec<ExecutionCondition> { std::mem::take(&mut self.constant_calls) }
 
     pub(super) fn contradicts(&self) -> bool { self.contradiction }
 
@@ -249,6 +249,7 @@ impl Graph {
         for value in self.replaced.drain(mark.replaced..) { self.replacements.remove(&value); }
 
         self.outdated.clear();
+        self.pending_calls.clear();
         self.conditions.truncate(mark.conditions);
         self.literals.truncate(mark.conditions);
         self.calls.truncate(mark.calls);
@@ -429,10 +430,10 @@ impl Graph {
 
             if !new { continue; }
 
-            if let K::Call(_, _, _, arguments, _) = call.kind() {
-                let is_constant = |argument: &ExecutionCondition| matches!(argument.computed_value().kind(), K::Literal(_) | K::Boolean(_));
-
-                if arguments.iter().all(is_constant) { self.constant_calls.push(call.clone()); } else { self.add_arguments(call); }
+            if call.is_constant_call() {
+                self.pending_calls.push(call.clone());
+            } else if matches!(call.kind(), K::Call(..)) {
+                self.add_arguments(call);
             }
 
             let others = self.calls.keys()[..id].iter().filter(|other| is_same_call(call, other)).cloned().collect::<Vec<_>>();
@@ -619,6 +620,12 @@ impl Graph {
 
             if let Some(condition) = self.outdated.pop() {
                 self.rewrite(condition);
+            } else if let Some(call) = self.pending_calls.pop() {
+                if let Some(result) = Arc::clone(&self.constant_calls).result(&call) {
+                    let result = self.literal(result);
+
+                    self.establish(result);
+                }
             } else if self.compared {
                 return;
             } else {

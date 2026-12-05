@@ -254,15 +254,39 @@ fn requirements_evaluate_calls_whose_arguments_the_caller_fills_in() {
         ("need(7, 2 + 2);", true),
         ("need(15, double(4));", true),
         ("need(16, double(4));", false),
-        // Nothing is known about a call without a result.
-        ("need(0, 4000000000);", false),
+        ("if value == 4 { flagged(7, value > 3); }", true),
+        ("flagged(8, value > 3);", false),
+        ("named(7, 'a');", true),
+        ("named(8, 'a');", false),
+        // This takes more steps than constants can.
+        ("counted(0, 2000000);", false),
+        ("counted(0, 20);", true),
     ] {
         let compilation = compilation(&format!("
             module app;
 
             const func double(pos value: u32) -> u32 {{ return value + value; }}
 
+            const func select(pos first: bool) -> u32 {{ return if first {{ yield 8; }} else {{ yield 1; }}; }}
+
+            const func length(pos name: char) -> u32 {{ return if name == 'a' {{ yield 8; }} else {{ yield 1; }}; }}
+
+            const func count(pos steps: u32) -> u32
+            {{
+                let mut result: u32 = 0;
+
+                for step in 0..steps {{ result = result + 1; }}
+
+                return result;
+            }}
+
             func need(pos left: u32, pos right: u32) requires(left < double(right)) executes(total) {{}}
+
+            func flagged(pos left: u32, pos right: bool) requires(left < select(right)) executes(total) {{}}
+
+            func named(pos left: u32, pos right: char) requires(left < length(right)) executes(total) {{}}
+
+            func counted(pos left: u32, pos right: u32) requires(left < count(right)) executes(total) {{}}
 
             func call(value: u32) executes(total) {{ {body} }}
         "));

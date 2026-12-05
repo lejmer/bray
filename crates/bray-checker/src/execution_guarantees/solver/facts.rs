@@ -39,10 +39,7 @@ impl FactGroups {
 
         if let Some(group) = self.groups.lock().expect(POISONED).get(&key) { return Arc::clone(group); }
 
-        let mut graph = Graph::new(facts, Arc::clone(&self.types));
-
-        self.constant_calls.extend(graph.take_constant_calls());
-
+        let graph = Graph::new(facts, Arc::clone(&self.types), Arc::clone(&self.constant_calls));
         let group = Arc::new(Mutex::new(Group { graph, answers: HashMap::new(), ranges: HashMap::new() }));
 
         Arc::clone(self.groups.lock().expect(POISONED).entry(key).or_insert(group))
@@ -134,7 +131,6 @@ impl Facts {
 
         let range = group.graph.range(value);
 
-        cache.constant_calls.extend(group.graph.take_constant_calls());
         group.ranges.insert(value.clone(), range.clone());
 
         range
@@ -148,7 +144,6 @@ impl Facts {
 
         let answer = group.graph.decide(goal);
 
-        cache.constant_calls.extend(group.graph.take_constant_calls());
         group.answers.insert(goal.clone(), answer);
 
         answer

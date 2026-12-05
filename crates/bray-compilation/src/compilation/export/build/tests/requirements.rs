@@ -1543,6 +1543,11 @@ fn imported_const_local_updates_preserve_branch_values_and_snapshots() {
             {
                 example.package.api.require_selected(true, false);
             }
+
+            func check_selected(pos first: bool, pos second: bool)
+            {
+                example.package.api.require_selected(first, second);
+            }
         "#,
         [implementation_dependency(export(&provider))],
     );
@@ -1643,6 +1648,11 @@ fn imported_const_machine_updates_wrap_before_later_contract_arithmetic() {
                 requires(WRAPPED == 0, POWER == 0)
             {
                 example.package.api.selected(255);
+            }
+
+            func check_selected(pos value: u8)
+            {
+                example.package.api.selected(value);
             }
         "#,
         [implementation_dependency(bundle)],

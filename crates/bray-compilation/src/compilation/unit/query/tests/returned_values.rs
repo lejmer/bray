@@ -1436,6 +1436,18 @@ fn known_layouts_leave_only_possible_outcomes_in_a_callers_contract() {
                 return pick<usize>(first, second);
             }
 
+            const POINTER: usize = std.memory.size_of<usize>();
+
+            func constant_sized(pos first: u32, pos second: u32) -> u32
+            {
+                if POINTER == 1
+                {
+                    return first;
+                }
+
+                return second;
+            }
+
             func small(pos value: u32)
                 requires(value < 10)
                 executes(pure, total)
@@ -1475,6 +1487,6 @@ fn known_layouts_leave_only_possible_outcomes_in_a_callers_contract() {
         .expect("fixture callable must complete its execution checks")
         .has_errors();
 
-    assert_eq!(["pick", "bytes", "wide", "target_sized"].map(outcomes), [2, 1, 1, 2]);
+    assert_eq!(["pick", "bytes", "wide", "target_sized", "constant_sized"].map(outcomes), [2, 1, 1, 2, 2]);
     assert_eq!(["selected", "rejected", "unknown"].map(accepted), [true, false, false]);
 }

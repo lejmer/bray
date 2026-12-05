@@ -921,16 +921,6 @@ impl ExecutionCallEvidence {
     ) -> Result<(), UnprovenExecutionCondition> {
         self.proof_inputs().prove_trusted_requirements(conditions)
     }
-
-    /// Checks a declaration's own inputs against captured receiver-first arguments.
-    pub fn prove_trusted_with_inputs(
-        &self,
-        conditions: &[super::ExecutionCondition],
-        inputs: &[bray_bound_tree::BoundReferenceTarget],
-    ) -> Result<(), UnprovenExecutionCondition> {
-        self.proof_inputs()
-            .prove_trusted_with_inputs(conditions, inputs)
-    }
 }
 
 #[cfg(test)]

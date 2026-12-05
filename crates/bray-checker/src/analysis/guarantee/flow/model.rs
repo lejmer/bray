@@ -548,10 +548,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             )
         };
 
-        for result in self.request.constant_calls().into_iter().flat_map(|calls| &calls.results) {
-            result.clone().assume(true, &mut state.assumptions);
-        }
-
         for assumption in self.input_invariants.iter().chain(self.assumptions.iter()) {
             let assumption = bind(assumption, &state);
 

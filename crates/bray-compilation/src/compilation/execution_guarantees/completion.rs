@@ -429,7 +429,7 @@ impl Compilation {
         let mut postconditions = Vec::new();
 
         for contract in contracts.into_parts().0 {
-            if !proof.prove_trusted_requirements(&contract.entry).is_ok() {
+            if !self.proves_call(&proof, &contract.entry, &[], cancellation)? {
                 continue;
             }
 
@@ -452,6 +452,7 @@ impl Compilation {
             &expected,
             &postconditions,
             &std::collections::BTreeMap::new(),
+            &std::sync::Arc::default(),
         ))
     }
 
