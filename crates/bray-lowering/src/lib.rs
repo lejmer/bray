@@ -24,7 +24,7 @@ pub use lowering::{LoweringError, lower_execution_requirements, lower_unit};
 pub use predicate::{PredicateLoweringContext, lower_predicate};
 pub use realization::{
     ConcreteMirContext, InlineSignature, InlineSitePolicy, InliningContext, inline_concrete_mir,
-    simplify_concrete_mir,
+    resolve_empty_admissions, simplify_concrete_mir,
 };
 pub use result::{CompileTimeUnit, LoweredUnit};
 pub use synthetic::{

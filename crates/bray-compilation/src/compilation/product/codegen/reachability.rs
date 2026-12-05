@@ -192,13 +192,14 @@ impl Compilation {
                         synchronous.and_then(|synchronous| {
                             let raw = synchronous.as_ref().unwrap_or(raw);
 
-                            let admitted = self.resolve_empty_admissions(
+                            let empty = self.empty_outgoing_operations(
                                 realization,
                                 raw,
                                 target,
                                 cancellation,
                             )?;
 
+                            let admitted = bray_lowering::resolve_empty_admissions(raw, &empty)?;
                             let raw = admitted.as_ref().unwrap_or(raw);
 
                             self.expand_lifecycle_mir(realization, raw, cancellation)
