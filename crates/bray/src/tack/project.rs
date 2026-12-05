@@ -84,7 +84,7 @@ pub(crate) fn select_products(
 
     if products.is_empty() {
         return Err(selection_diagnostics(
-            DiagnosticProjectSelectionProblem::NoMatchingProduct(selection_text(selection)),
+            DiagnosticProjectSelectionProblem::NoMatchingProduct(bray_diagnostics::DiagnosticSnippet::new(&selection_text(selection))),
         ));
     }
 
@@ -134,13 +134,13 @@ fn select_packages<'graph>(
 
     let Some(identity) = PackageIdentity::try_new(selected) else {
         return Err(selection_diagnostics(
-            DiagnosticProjectSelectionProblem::InvalidPackageSelector(selected.to_owned()),
+            DiagnosticProjectSelectionProblem::InvalidPackageSelector(bray_diagnostics::DiagnosticSnippet::new(&selected)),
         ));
     };
 
     let Some(package) = graph.package(&identity) else {
         return Err(selection_diagnostics(
-            DiagnosticProjectSelectionProblem::UnknownPackage(selected.to_owned()),
+            DiagnosticProjectSelectionProblem::UnknownPackage(bray_diagnostics::DiagnosticSnippet::new(&selected)),
         ));
     };
 
@@ -162,7 +162,7 @@ pub(crate) fn select_target<'graph>(
         .map(Some)
         .ok_or_else(|| {
             selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(
-                selected.to_owned(),
+                bray_diagnostics::DiagnosticSnippet::new(&selected),
             ))
         })
 }
@@ -191,8 +191,8 @@ fn product_targets(
         Some(target) => {
             return Err(selection_diagnostics(
                 DiagnosticProjectSelectionProblem::ProductTargetUnavailable {
-                    product: product.identity().name().to_owned(),
-                    target: target.name().to_owned(),
+                    product: bray_diagnostics::DiagnosticName::new(&product.identity().name()),
+                    target: bray_diagnostics::DiagnosticName::new(&target.name()),
                 },
             ));
         }
@@ -206,7 +206,7 @@ fn product_targets(
                     .find(|target| target.identity() == identity)
                     .ok_or_else(|| {
                         selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(
-                            identity.as_str().to_owned(),
+                            bray_diagnostics::DiagnosticSnippet::new(identity.as_str()),
                         ))
                     })
             })

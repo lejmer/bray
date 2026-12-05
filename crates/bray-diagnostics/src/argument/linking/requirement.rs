@@ -13,7 +13,7 @@ impl DiagnosticArg {
 /// Locale-neutral native link requirement with category-correct values.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticLinkRequirement {
-    Target(String),
+    Target(crate::DiagnosticName),
     ProductExecutable,
     ProductSharedLibrary,
     ProductStaticLibrary,
@@ -118,7 +118,7 @@ impl DiagnosticLinkRequirement {
     /// Returns the exact stable domain value.
     pub fn value(&self) -> &str {
         match self {
-            Self::Target(value) => value,
+            Self::Target(value) => value.as_str(),
             Self::ProductExecutable | Self::OutputExecutable => "executable",
             Self::ProductSharedLibrary | Self::OutputSharedLibrary => "shared_library",
             Self::ProductStaticLibrary | Self::OutputStaticLibrary => "static_library",

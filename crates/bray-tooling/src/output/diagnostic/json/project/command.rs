@@ -24,11 +24,11 @@ impl DiagnosticProjectDependencyCycleMemberJson {
 
         match member {
             Member::Package { identity } => Self::Package {
-                identity: identity.clone(),
+                identity: identity.as_str().to_owned(),
             },
             Member::Product { package, product } => Self::Product {
-                package: package.clone(),
-                product: product.clone(),
+                package: package.as_str().to_owned(),
+                product: product.as_str().to_owned(),
             },
         }
     }
@@ -77,7 +77,7 @@ struct DiagnosticExternalToolStreamCaptureJson {
 impl DiagnosticExternalToolStreamCaptureJson {
     fn from_capture(capture: &bray_diagnostics::DiagnosticExternalToolStreamCapture) -> Self {
         Self {
-            text: capture.text().to_owned(),
+            text: capture.text().into(),
             original_byte_count: capture.original_byte_count(),
             captured_byte_count: capture.captured_byte_count(),
             omitted_byte_count: capture.omitted_byte_count(),
@@ -131,8 +131,8 @@ impl DiagnosticSourceInputOriginJson {
             bray_diagnostics::DiagnosticSourceInputOrigin::File(path) => {
                 Self::File(path_to_output_string(path))
             }
-            bray_diagnostics::DiagnosticSourceInputOrigin::Name(name) => Self::Name(name.clone()),
-            bray_diagnostics::DiagnosticSourceInputOrigin::Uri(uri) => Self::Uri(uri.clone()),
+            bray_diagnostics::DiagnosticSourceInputOrigin::Name(name) => Self::Name(name.source().to_owned()),
+            bray_diagnostics::DiagnosticSourceInputOrigin::Uri(uri) => Self::Uri(uri.source().to_owned()),
             bray_diagnostics::DiagnosticSourceInputOrigin::Missing => Self::Missing,
         }
     }
@@ -334,13 +334,13 @@ impl DiagnosticProjectCommandFailureJson {
             Failure::DuplicateTestCatalogEntry { path, identity } => {
                 Self::DuplicateTestCatalogEntry {
                     path: path_to_output_string(path),
-                    identity: identity.clone(),
+                    identity: identity.as_str().to_owned(),
                 }
             }
             Failure::TestCatalogResultMismatch { path, identity } => {
                 Self::TestCatalogResultMismatch {
                     path: path_to_output_string(path),
-                    identity: identity.clone(),
+                    identity: identity.as_str().to_owned(),
                 }
             }
             Failure::UnsupportedTestCatalogVersion {
@@ -417,14 +417,14 @@ impl DiagnosticProjectCommandFailureJson {
                 operation: operation.as_str(),
                 path: path.as_ref().map(|path| path_to_output_string(path)),
                 problem: problem.as_str(),
-                detail: detail.clone(),
+                detail: detail.as_ref().map(String::from),
             },
             Failure::CompilerOutputMissing {
                 product,
                 program,
                 code,
             } => Self::CompilerOutputMissing {
-                product: product.clone(),
+                product: product.as_str().to_owned(),
                 program: path_to_output_string(program),
                 code: *code,
             },
@@ -435,11 +435,11 @@ impl DiagnosticProjectCommandFailureJson {
                 problem,
                 detail,
             } => Self::CompilerOutputInvalid {
-                product: product.clone(),
+                product: product.as_str().to_owned(),
                 program: path_to_output_string(program),
                 code: *code,
                 problem: problem.as_str(),
-                detail: detail.clone(),
+                detail: detail.as_ref().map(String::from),
             },
             Failure::TestExecutionPlan(problem) => test_execution_plan_failure_json(problem),
             Failure::TestScheduling(problem) => {
@@ -452,7 +452,7 @@ impl DiagnosticProjectCommandFailureJson {
                     ) => ("result_identity_mismatch", test.clone()),
                 };
 
-                Self::TestScheduling { reason, test }
+                Self::TestScheduling { reason, test: test.as_str().to_owned() }
             }
             Failure::ProfileComparison(problem) => Self::ProfileComparison {
                 problem: DiagnosticProfileComparisonProblemJson::from_problem(problem),
@@ -462,7 +462,7 @@ impl DiagnosticProjectCommandFailureJson {
                 problem: DiagnosticProfileValidationProblemJson::from_problem(problem),
             },
             Failure::MissingTestHostLocation(test) => {
-                Self::MissingTestHostLocation { test: test.clone() }
+                Self::MissingTestHostLocation { test: test.as_str().to_owned() }
             }
             Failure::CapacityExceeded(operation) => Self::CapacityExceeded {
                 operation: operation.as_str(),
@@ -503,14 +503,14 @@ mod tests {
             (
                 DiagnosticProjectCommandFailure::DuplicateTestCatalogEntry {
                     path: "catalog.braytest".into(),
-                    identity: "sample/tests::checks.works".into(),
+                    identity: bray_diagnostics::DiagnosticName::new("sample/tests::checks.works"),
                 },
                 "duplicate_test_catalog_entry",
             ),
             (
                 DiagnosticProjectCommandFailure::TestCatalogResultMismatch {
                     path: "catalog.braytest".into(),
-                    identity: "sample/tests::checks.works".into(),
+                    identity: bray_diagnostics::DiagnosticName::new("sample/tests::checks.works"),
                 },
                 "test_catalog_result_mismatch",
             ),

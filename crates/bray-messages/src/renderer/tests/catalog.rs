@@ -1,14 +1,41 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
     DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
     DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticSourceInput,
     DiagnosticSourceInputOrigin, DiagnosticSuggestion, DiagnosticSuggestionKind, SeverityKind,
 };
 use bray_source::{SourceId, SourceSpan, TextRange, TextSize};
 
-use crate::RenderedDiagnosticNoteKind;
-use crate::catalog::{forbidden_internal_term, forbidden_ordinary_diagnostic_term};
+use crate::catalog::{
+    forbidden_internal_term, forbidden_ordinary_diagnostic_term, vague_predicate,
+};
 use crate::renderer::DiagnosticRenderer;
+use crate::{DiagnosticLocale, RenderedDiagnosticNoteKind};
+
+/// Arguments that identify the construct a vague predicate such as `invalid` applies to.
+///
+/// Names, identities, paths, types, and source spellings identify a construct directly. The
+/// structured causes listed here identify the affected symbol, record, or overload arm.
+const CONSTRUCT_NAMING_ARGUMENTS: &[DiagnosticArgName] = &[
+    DiagnosticArgName::ActualProductIdentity,
+    DiagnosticArgName::ActualType,
+    DiagnosticArgName::ArtifactOrdinal,
+    DiagnosticArgName::ArtifactPath,
+    DiagnosticArgName::CallableOverloadProblem,
+    DiagnosticArgName::Character,
+    DiagnosticArgName::DeclarationName,
+    DiagnosticArgName::FilePath,
+    DiagnosticArgName::ImplementationOverloadProblem,
+    DiagnosticArgName::InputIndex,
+    DiagnosticArgName::InterfaceRecordIndex,
+    DiagnosticArgName::InterfaceSemanticProblem,
+    DiagnosticArgName::InterfaceSymbolGraphProblem,
+    DiagnosticArgName::MemoryOperation,
+    DiagnosticArgName::ReferencedName,
+    DiagnosticArgName::SourceInput,
+    DiagnosticArgName::TargetTriple,
+    DiagnosticArgName::TokenText,
+];
 
 #[test]
 fn primary_templates_render_every_required_contract_argument() {
@@ -27,8 +54,12 @@ fn primary_templates_render_every_required_contract_argument() {
 
 #[test]
 fn renderer_renders_every_diagnostic_kind() {
-    let renderer = DiagnosticRenderer::english();
+    for &locale in DiagnosticLocale::ALL {
+        render_every_diagnostic_kind(DiagnosticRenderer::new(locale));
+    }
+}
 
+fn render_every_diagnostic_kind(renderer: DiagnosticRenderer) {
     for (index, &kind) in DiagnosticKind::ALL.iter().enumerate() {
         let id = u32::try_from(index)
             .map(DiagnosticId::new)
@@ -59,6 +90,18 @@ fn renderer_renders_every_diagnostic_kind() {
 
         assert_eq!(rendered.kind(), kind);
         assert!(!rendered.message().is_empty(), "{kind:?}");
+
+        if let Some(predicate) = vague_predicate(rendered.message()) {
+            let arguments = renderer.diagnostic_argument_names(kind);
+
+            assert!(
+                arguments
+                    .iter()
+                    .any(|name| CONSTRUCT_NAMING_ARGUMENTS.contains(name)),
+                "{kind:?} primary message uses {predicate:?} without naming the affected construct: {:?}",
+                rendered.message(),
+            );
+        }
 
         for (component, message) in std::iter::once(("primary", rendered.message()))
             .chain(
@@ -94,7 +137,8 @@ fn renderer_renders_every_diagnostic_kind() {
 
             assert_eq!(
                 forbidden, None,
-                "{kind:?} {component} exposes compiler implementation language: {message:?}"
+                "{:?} {kind:?} {component} exposes compiler implementation language: {message:?}",
+                renderer.locale(),
             );
         }
     }

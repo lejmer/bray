@@ -241,7 +241,9 @@ const LINKER_RESOURCE_EXHAUSTED: &[MessageTemplatePart] = &[MessageTemplatePart:
     "the native linker could not acquire an external-process slot",
 )];
 const LINKER_OPTIMIZATION_REPORT_INVALID: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("the native linker optimization report is invalid because "),
+    MessageTemplatePart::Text("the native linker optimization report for product "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualProductIdentity),
+    MessageTemplatePart::Text(" is invalid because "),
     MessageTemplatePart::Arg(DiagnosticArgName::LinkOptimizationReportProblem),
 ];
 
@@ -518,7 +520,7 @@ const PROJECT_DEPENDENCY_CYCLE: &[MessageTemplatePart] = &[
 ];
 
 const PROJECT_COMMAND_SELECTION_INVALID: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("invalid project command selection: "),
+    MessageTemplatePart::Text("project command selection rejected: "),
     MessageTemplatePart::Arg(DiagnosticArgName::ProjectSelectionProblem),
 ];
 
@@ -1504,16 +1506,25 @@ const LEXICAL_NON_ASCII_IDENTIFIER: &[MessageTemplatePart] = &[
 ];
 
 const LEXICAL_INVALID_IDENTIFIER: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("invalid identifier")];
+    &[
+        MessageTemplatePart::Text("invalid identifier "),
+        MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
+    ];
 
 const LEXICAL_INVALID_OPERATOR_OR_PUNCTUATION: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("invalid operator or punctuation")];
+    &[
+        MessageTemplatePart::Text("invalid operator or punctuation "),
+        MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
+    ];
 
 const LEXICAL_MALFORMED_NUMERIC_LITERAL: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("malformed numeric literal")];
 
 const LEXICAL_INVALID_NUMERIC_SUFFIX: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("invalid numeric literal suffix")];
+    &[
+        MessageTemplatePart::Text("invalid numeric literal suffix in "),
+        MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
+    ];
 
 const LEXICAL_MALFORMED_CHARACTER_LITERAL: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("malformed character literal")];
@@ -1528,7 +1539,10 @@ const LEXICAL_UNKNOWN_ESCAPE: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("unknown escape sequence")];
 
 const LEXICAL_INVALID_UNICODE_ESCAPE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("invalid Unicode escape")];
+    &[
+        MessageTemplatePart::Text("invalid Unicode escape "),
+        MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
+    ];
 
 const LEXICAL_UNTERMINATED_BLOCK_COMMENT: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("unterminated block comment")];

@@ -2,7 +2,7 @@ use std::process::ExitCode;
 
 use bray_diagnostics::{
     DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticProjectCommandFailure,
-    DiagnosticProjectOperation,
+    DiagnosticForeignText, DiagnosticProjectOperation,
 };
 use bray_tooling::OutputFormat;
 
@@ -150,7 +150,7 @@ fn aggregate_json_outputs(outputs: Vec<ToolOutput>, output_format: OutputFormat)
                     operation: DiagnosticProjectOperation::CompilerJsonOutput,
                     path: None,
                     problem: DiagnosticDocumentParseKind::Serialization,
-                    detail: Some(error.to_string()),
+                    detail: Some(bray_diagnostics::DiagnosticForeignText::new(&error.to_string())),
                 }),
                 output_format,
                 String::new(),
@@ -191,7 +191,7 @@ fn missing_compiler_output(
     TackRunResult::with_output(
         ExitCode::FAILURE,
         operation_diagnostics(DiagnosticProjectCommandFailure::CompilerOutputMissing {
-            product: subject.unwrap_or_else(|| "unknown product".to_owned()),
+            product: bray_diagnostics::DiagnosticName::new(&subject.unwrap_or_else(|| "unknown product".to_owned())),
             program: std::path::PathBuf::from("brayc"),
             code,
         }),
@@ -208,11 +208,11 @@ fn compiler_json_failure(
     detail: Option<String>,
 ) -> DiagnosticBag {
     operation_diagnostics(DiagnosticProjectCommandFailure::CompilerOutputInvalid {
-        product,
+        product: bray_diagnostics::DiagnosticName::new(&product),
         program: std::path::PathBuf::from("brayc"),
         code,
         problem,
-        detail,
+        detail: detail.as_deref().map(DiagnosticForeignText::new),
     })
 }
 
@@ -371,7 +371,7 @@ mod tests {
         assert_eq!(program, &std::path::PathBuf::from("brayc"));
         assert_eq!(*code, Some(17));
         assert_eq!(*problem, DiagnosticDocumentParseKind::Syntax);
-        assert!(detail.as_deref().is_some_and(|detail| !detail.is_empty()));
+        assert!(detail.as_ref().is_some_and(|detail| !detail.as_str().is_empty()));
     }
 
     fn empty_output() -> ToolOutput {
@@ -409,7 +409,7 @@ mod tests {
         assert_eq!(
             failure,
             &DiagnosticProjectCommandFailure::CompilerOutputMissing {
-                product: product.to_owned(),
+                product: bray_diagnostics::DiagnosticName::new(&product),
                 program: std::path::PathBuf::from("brayc"),
                 code,
             }

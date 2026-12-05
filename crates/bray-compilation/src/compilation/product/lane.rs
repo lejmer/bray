@@ -106,7 +106,7 @@ fn lane_diagnostic(
         .expect("an ambient execution predicate retains its source name");
 
     let condition = || DiagnosticCondition::Application {
-        path: vec![name.as_str().to_owned()],
+        path: vec![bray_diagnostics::DiagnosticName::new(name.as_str())],
         types: Vec::new(),
         arguments: Vec::new(),
     };
@@ -210,7 +210,7 @@ mod tests {
                     .find('\n')
                     .map_or(source.len(), |index| start + index);
 
-                (source[line_start..line_end].trim().to_owned(), path.join("."))
+                (source[line_start..line_end].trim().to_owned(), bray_diagnostics::DiagnosticName::qualified(path).as_str().to_owned())
             })
             .collect()
     }

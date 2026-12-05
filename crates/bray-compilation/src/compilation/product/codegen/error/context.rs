@@ -1,5 +1,6 @@
 use bray_diagnostics::{
-    DiagnosticFailureField, DiagnosticFailureValue, DiagnosticNativeProductFailureDetail,
+    DiagnosticFailureField, DiagnosticFailureValue, DiagnosticForeignText, DiagnosticName,
+    DiagnosticNativeProductFailureDetail,
 };
 
 pub(super) fn failure_detail(
@@ -9,11 +10,23 @@ pub(super) fn failure_detail(
     DiagnosticNativeProductFailureDetail::new(reason, context)
 }
 
-pub(super) fn text_failure_field(
-    name: &'static str,
-    value: impl Into<String>,
-) -> DiagnosticFailureField {
-    DiagnosticFailureField::new(name, DiagnosticFailureValue::Text(value.into()))
+pub(super) fn key_failure_field(name: &'static str, value: &'static str) -> DiagnosticFailureField {
+    DiagnosticFailureField::new(name, DiagnosticFailureValue::Key(value))
+}
+
+pub(super) fn natural_failure_field(name: &'static str, value: u128) -> DiagnosticFailureField {
+    DiagnosticFailureField::new(name, DiagnosticFailureValue::Natural(value))
+}
+
+pub(super) fn foreign_failure_field(name: &'static str, value: &str) -> DiagnosticFailureField {
+    DiagnosticFailureField::new(
+        name,
+        DiagnosticFailureValue::Foreign(DiagnosticForeignText::new(value)),
+    )
+}
+
+pub(super) fn text_failure_field(name: &'static str, value: &str) -> DiagnosticFailureField {
+    DiagnosticFailureField::new(name, DiagnosticFailureValue::Name(DiagnosticName::new(value)))
 }
 
 pub(super) fn path_failure_field(

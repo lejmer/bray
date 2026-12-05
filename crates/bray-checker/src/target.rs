@@ -475,7 +475,7 @@ impl TargetViolation {
                 DiagnosticLabelKind::UnsupportedTargetRequirement,
                 span,
             ))
-            .with_arg(DiagnosticArg::target_triple(target))
+            .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(target)))
     }
 }
 
@@ -652,7 +652,7 @@ mod tests {
             diagnostic.args(),
             [
                 DiagnosticArg::target_representation(DiagnosticTargetRepresentation::R16),
-                DiagnosticArg::target_triple("x86_64-unknown-linux-gnu"),
+                DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("x86_64-unknown-linux-gnu")),
             ]
         );
 

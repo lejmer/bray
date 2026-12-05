@@ -28,7 +28,7 @@ fn layout_overflow_identifies_the_source_type_and_target() {
         SeverityKind::Error,
     )
     .with_arg(DiagnosticArg::actual_type(DiagnosticType::Array))
-    .with_arg(DiagnosticArg::target_triple("x86_64-unknown-linux-gnu"));
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("x86_64-unknown-linux-gnu")));
 
     assert_eq!(
         DiagnosticRenderer::english().render(&diagnostic).message(),
@@ -48,7 +48,7 @@ fn recursive_cleanup_limit_identifies_the_callable_and_recovery() {
         DiagnosticKind::CheckingCleanupRecursionLimitExceeded,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::declaration_name("discard"))
+    .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new("discard")))
     .with_arg(DiagnosticArg::actual_count(257))
     .with_arg(DiagnosticArg::maximum_count(256))
     .with_primary_span(span)
@@ -182,8 +182,8 @@ fn renderer_localizes_checker_diagnostics() {
                 ),
                 DiagnosticSelectionRejectionReason::ConstructionInput(
                     DiagnosticConstructionInputRejection::UnknownName {
-                        provided: String::from("y"),
-                        accepted: Box::new([String::from("x")]),
+                        provided: bray_diagnostics::DiagnosticName::new("y"),
+                        accepted: Box::new([bray_diagnostics::DiagnosticName::new("x")]),
                     },
                 ),
             )],
@@ -204,7 +204,7 @@ fn renderer_localizes_checker_diagnostics() {
     .with_arg(DiagnosticArg::maximum_alignment(16));
 
     let target_alignment =
-        target_alignment.with_arg(DiagnosticArg::target_triple("x86_64-unknown-linux-gnu"));
+        target_alignment.with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("x86_64-unknown-linux-gnu")));
 
     let incompatible_pattern = Diagnostic::new(
         DiagnosticId::new(6),
@@ -235,13 +235,13 @@ fn renderer_localizes_checker_diagnostics() {
     )
     .with_arg(DiagnosticArg::expected_type(DiagnosticType::Named(
         DiagnosticNamedType::new(
-            [String::from("collection"), String::from("MoveCursor")],
+            [bray_diagnostics::DiagnosticName::new("collection"), bray_diagnostics::DiagnosticName::new("MoveCursor")],
             [DiagnosticTypeArgument::Type(DiagnosticType::I32)],
         ),
     )))
     .with_arg(DiagnosticArg::actual_type(DiagnosticType::Named(
         DiagnosticNamedType::new(
-            [String::from("collection"), String::from("ReadCursor")],
+            [bray_diagnostics::DiagnosticName::new("collection"), bray_diagnostics::DiagnosticName::new("ReadCursor")],
             [DiagnosticTypeArgument::Type(DiagnosticType::I32)],
         ),
     )));
@@ -437,7 +437,7 @@ fn renderer_localizes_propagation_and_array_cardinality_causes() {
     .with_arg(DiagnosticArg::array_generator_cardinality_problem(
         DiagnosticArrayGeneratorCardinalityProblem::SourceCountUnavailable {
             source: DiagnosticType::Named(DiagnosticNamedType::new(
-                [String::from("app"), String::from("Items")],
+                [bray_diagnostics::DiagnosticName::new("app"), bray_diagnostics::DiagnosticName::new("Items")],
                 [],
             )),
             element: DiagnosticType::Boolean,
@@ -515,7 +515,7 @@ fn renderer_names_raw_buffer_prefix_operations() {
             DiagnosticKind::CheckingTargetMemoryOperationUnavailable,
             SeverityKind::Error,
         )
-        .with_arg(DiagnosticArg::target_triple("wasm32-unknown-unknown"))
+        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("wasm32-unknown-unknown")))
         .with_arg(DiagnosticArg::memory_operation(operation));
 
         assert_eq!(
@@ -532,7 +532,7 @@ fn renderer_localizes_memory_operation_and_callback_causes() {
         DiagnosticKind::CheckingTargetMemoryOperationUnavailable,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::target_triple("wasm32-unknown-unknown"))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("wasm32-unknown-unknown")))
     .with_arg(DiagnosticArg::memory_operation(
         DiagnosticMemoryOperation::PointerRead,
     ));
@@ -542,7 +542,7 @@ fn renderer_localizes_memory_operation_and_callback_causes() {
         DiagnosticKind::CheckingInvalidTargetControlContract,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::target_triple("x86_64-unknown-linux-gnu"))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("x86_64-unknown-linux-gnu")))
     .with_arg(DiagnosticArg::memory_operation(
         DiagnosticMemoryOperation::InlineAssembly,
     ));
@@ -590,7 +590,7 @@ fn renderer_localizes_exact_storage_access_path() {
         DiagnosticStorageAccessPurpose::MutableBorrow,
         DiagnosticStorageRoot::Parameter,
         [
-            DiagnosticStorageProjection::ProductField(String::from("payload")),
+            DiagnosticStorageProjection::ProductField(bray_diagnostics::DiagnosticName::new("payload")),
             DiagnosticStorageProjection::TupleElement(1),
         ],
         DiagnosticType::I32,
@@ -619,7 +619,7 @@ fn renderer_formats_typed_arguments_for_utf8_diagnostics() {
     .with_arg(DiagnosticArg::source_input(DiagnosticSourceInput::new(
         0,
         bray_source::SourceInputKind::VirtualText,
-        DiagnosticSourceInputOrigin::Name("test source".to_owned()),
+        DiagnosticSourceInputOrigin::Name(bray_diagnostics::DiagnosticSnippet::new("test source")),
     )))
     .with_arg(DiagnosticArg::text_offset(TextSize::new(4)))
     .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceMustBeUtf8));
@@ -645,7 +645,7 @@ fn renderer_identifies_indirection_and_protected_payload_in_a_storage_path() {
         DiagnosticStorageAccessPurpose::MutableBorrow,
         DiagnosticStorageRoot::Parameter,
         [
-            DiagnosticStorageProjection::ProductField(String::from("value")),
+            DiagnosticStorageProjection::ProductField(bray_diagnostics::DiagnosticName::new("value")),
             DiagnosticStorageProjection::AddressTarget,
             DiagnosticStorageProjection::UninitPayload,
         ],

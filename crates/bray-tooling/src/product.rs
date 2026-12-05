@@ -353,7 +353,7 @@ fn unsupported_emission_diagnostic(
         DiagnosticKind::RequestUnsupportedProductEmission,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::target_triple(target))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(target)))
     .with_arg(DiagnosticArg::unsupported_emission_reason(reason))
 }
 

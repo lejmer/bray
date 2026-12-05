@@ -212,7 +212,7 @@ impl Compilation {
         let symbols = self.symbol_graph()?;
         let owner = symbols.symbol_for_key(key.declared_owner()).expect("a condition has an owner");
         let context = self.checker_context(cancellation)?;
-        let name = bray_checker::declaration_path(&context, owner)?.join(".");
+        let name = bray_diagnostics::DiagnosticName::qualified(&bray_checker::declaration_path(&context, owner)?);
 
         Ok(Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
             .with_primary_span(span)

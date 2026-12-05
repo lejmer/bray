@@ -1,16 +1,8 @@
 use bray_source::TextSize;
 
-use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
+use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticSnippet};
 
 impl DiagnosticArg {
-    /// Creates a source-name argument.
-    pub fn source_name(name: impl Into<String>) -> Self {
-        Self::new(
-            DiagnosticArgName::SourceName,
-            DiagnosticArgValue::SourceName(name.into()),
-        )
-    }
-
     /// Creates a source text-offset argument.
     pub const fn text_offset(offset: TextSize) -> Self {
         Self::new(
@@ -20,16 +12,11 @@ impl DiagnosticArg {
     }
 
     /// Creates an exact source-token text argument.
-    pub fn token_text(text: impl Into<String>) -> Self {
+    pub const fn token_text(text: DiagnosticSnippet) -> Self {
         Self::new(
             DiagnosticArgName::TokenText,
-            DiagnosticArgValue::TokenText(text.into()),
+            DiagnosticArgValue::TokenText(text),
         )
-    }
-
-    /// Creates a URI argument.
-    pub fn uri(uri: impl Into<String>) -> Self {
-        Self::new(DiagnosticArgName::Uri, DiagnosticArgValue::Uri(uri.into()))
     }
 
     /// Creates a worker-count argument.

@@ -25,7 +25,7 @@ pub(in crate::output::diagnostic::json) fn native_link_directive_problem_json(
         LinkProblem::Argument(problem) => directive_argument_problem_json(problem),
         LinkProblem::UnsupportedKind { provided } => DiagnosticProblemJson {
             reason: "unsupported_kind",
-            context: vec![problem_text("provided", provided.clone())],
+            context: vec![problem_text("provided", provided.source())],
         },
         LinkProblem::AmbiguousInput {
             name,
@@ -33,7 +33,7 @@ pub(in crate::output::diagnostic::json) fn native_link_directive_problem_json(
             matches,
         } => {
             let mut context = vec![
-                problem_text("name", name.clone()),
+                problem_text("name", name),
                 problem_count_u64("matches", *matches),
             ];
 
@@ -59,17 +59,17 @@ pub(in crate::output::diagnostic::json) fn native_symbol_directive_problem_json(
         SymbolProblem::UnsupportedValue { name, provided } => DiagnosticProblemJson {
             reason: "unsupported_value",
             context: vec![
-                problem_text("name", name.clone()),
-                problem_text("provided", provided.clone()),
+                problem_text("name", name),
+                problem_text("provided", provided.source()),
             ],
         },
         SymbolProblem::UnsupportedTargetOption { name } => DiagnosticProblemJson {
             reason: "unsupported_target_option",
-            context: vec![problem_text("name", name.clone())],
+            context: vec![problem_text("name", name)],
         },
         SymbolProblem::IncompatiblePolicy { name } => DiagnosticProblemJson {
             reason: "incompatible_policy",
-            context: vec![problem_text("name", name.clone())],
+            context: vec![problem_text("name", name)],
         },
     }
 }
@@ -184,19 +184,19 @@ fn directive_argument_problem_json(
         },
         ArgumentProblem::Unknown { name } => DiagnosticProblemJson {
             reason: "unknown_argument",
-            context: vec![problem_text("name", name.clone())],
+            context: vec![problem_text("name", name)],
         },
         ArgumentProblem::Duplicate { name } => DiagnosticProblemJson {
             reason: "duplicate_argument",
-            context: vec![problem_text("name", name.clone())],
+            context: vec![problem_text("name", name)],
         },
         ArgumentProblem::Missing { name } => DiagnosticProblemJson {
             reason: "missing_argument",
-            context: vec![problem_text("name", name.clone())],
+            context: vec![problem_text("name", name)],
         },
         ArgumentProblem::EmptyString { name } => DiagnosticProblemJson {
             reason: "empty_string",
-            context: vec![problem_text("name", name.clone())],
+            context: vec![problem_text("name", name)],
         },
     }
 }

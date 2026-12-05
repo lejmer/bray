@@ -1,3 +1,5 @@
+use crate::{DiagnosticForeignText, DiagnosticName};
+
 /// Stable category of a selected native linker or archiver driver.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticLinkerDriverKind {
@@ -30,24 +32,24 @@ impl DiagnosticLinkerDriverKind {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticLinkerDriverIdentity {
     kind: DiagnosticLinkerDriverKind,
-    name: String,
-    capability_revision: String,
-    toolchain_revision: String,
+    name: DiagnosticName,
+    capability_revision: DiagnosticName,
+    toolchain_revision: DiagnosticName,
 }
 
 impl DiagnosticLinkerDriverIdentity {
     /// Creates a complete selected-driver identity.
-    pub fn new(
+    pub const fn new(
         kind: DiagnosticLinkerDriverKind,
-        name: impl Into<String>,
-        capability_revision: impl Into<String>,
-        toolchain_revision: impl Into<String>,
+        name: DiagnosticName,
+        capability_revision: DiagnosticName,
+        toolchain_revision: DiagnosticName,
     ) -> Self {
         Self {
             kind,
-            name: name.into(),
-            capability_revision: capability_revision.into(),
-            toolchain_revision: toolchain_revision.into(),
+            name,
+            capability_revision,
+            toolchain_revision,
         }
     }
 
@@ -58,24 +60,24 @@ impl DiagnosticLinkerDriverIdentity {
 
     /// Returns the stable selected driver name.
     pub fn name(&self) -> &str {
-        &self.name
+        self.name.as_str()
     }
 
     /// Returns the driver capability-contract revision.
     pub fn capability_revision(&self) -> &str {
-        &self.capability_revision
+        self.capability_revision.as_str()
     }
 
     /// Returns the compatible native toolchain revision.
     pub fn toolchain_revision(&self) -> &str {
-        &self.toolchain_revision
+        self.toolchain_revision.as_str()
     }
 }
 
 /// Bounded captured output from one external native-link tool stream.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticExternalToolStreamCapture {
-    text: String,
+    text: DiagnosticForeignText,
     original_byte_count: u64,
     captured_byte_count: u64,
     omitted_byte_count: u64,
@@ -116,7 +118,7 @@ impl DiagnosticExternalToolStreamCapture {
         let captured_byte_count = u64::try_from(captured_byte_count).unwrap_or(u64::MAX);
 
         Self {
-            text,
+            text: DiagnosticForeignText::new(&text),
             original_byte_count,
             captured_byte_count,
             omitted_byte_count: original_byte_count.saturating_sub(captured_byte_count),
@@ -124,8 +126,8 @@ impl DiagnosticExternalToolStreamCapture {
         }
     }
 
-    /// Returns the bounded rendered stream prefix.
-    pub fn text(&self) -> &str {
+    /// Returns the bounded captured stream output.
+    pub const fn text(&self) -> &DiagnosticForeignText {
         &self.text
     }
 
@@ -250,7 +252,7 @@ mod tests {
         assert_eq!(capture.captured_byte_count(), 16 * 1024);
         assert_eq!(capture.omitted_byte_count(), 3);
         assert!(capture.is_lossy_utf8());
-        assert!(capture.text().starts_with('\u{fffd}'));
+        assert!(capture.text().as_str().starts_with('\u{fffd}'));
     }
 
     #[test]
@@ -270,8 +272,8 @@ mod tests {
 
         assert_eq!(capture.omitted_byte_count(), 3);
         assert!(!capture.is_lossy_utf8());
-        assert!(capture.text().starts_with(&"x".repeat(8 * 1024)));
-        assert!(capture.text().ends_with('y'));
+        assert!(capture.text().as_str().starts_with(&"x".repeat(8 * 1024)));
+        assert!(capture.text().as_str().ends_with('y'));
     }
 
     #[test]
@@ -285,8 +287,8 @@ mod tests {
         assert_eq!(capture.captured_byte_count(), 16 * 1024);
         assert_eq!(capture.omitted_byte_count(), 1);
         assert!(capture.is_lossy_utf8());
-        assert!(capture.text().starts_with(&"x".repeat(8 * 1024)));
-        assert!(capture.text().ends_with('\u{fffd}'));
+        assert!(capture.text().as_str().starts_with(&"x".repeat(8 * 1024)));
+        assert!(capture.text().as_str().ends_with('\u{fffd}'));
     }
 
     #[test]
@@ -306,8 +308,8 @@ mod tests {
 
         assert_eq!(capture.omitted_byte_count(), 3);
         assert!(capture.is_lossy_utf8());
-        assert!(capture.text().starts_with(&"x".repeat(8 * 1024)));
-        assert!(capture.text().ends_with('\u{fffd}'));
+        assert!(capture.text().as_str().starts_with(&"x".repeat(8 * 1024)));
+        assert!(capture.text().as_str().ends_with('\u{fffd}'));
     }
 
     #[test]
@@ -318,8 +320,8 @@ mod tests {
 
         let capture = DiagnosticExternalToolStreamCapture::from_bytes(&bytes);
 
-        assert!(capture.text().starts_with(&"w".repeat(8 * 1024)));
-        assert!(capture.text().ends_with("linker failure"));
+        assert!(capture.text().as_str().starts_with(&"w".repeat(8 * 1024)));
+        assert!(capture.text().as_str().ends_with("linker failure"));
         assert_eq!(capture.captured_byte_count(), 16 * 1024);
         assert_eq!(capture.omitted_byte_count(), 14);
     }

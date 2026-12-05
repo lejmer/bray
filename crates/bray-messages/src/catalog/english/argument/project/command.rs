@@ -189,7 +189,9 @@ pub(crate) fn format_english_project_command_failure(
 
             let detail = detail
                 .as_ref()
-                .map_or_else(String::new, |detail| format!(": {detail}"));
+                .map_or_else(String::new, |detail| {
+                    format!(": {}", super::super::source::format_english_foreign_text(detail))
+                });
 
             format!(
                 "the compiler process for {product} produced an invalid structured report {exit} ({}) because of {}{}",
@@ -210,7 +212,9 @@ pub(crate) fn format_english_project_command_failure(
 
             let detail = detail
                 .as_ref()
-                .map_or_else(String::new, |detail| format!(": {detail}"));
+                .map_or_else(String::new, |detail| {
+                    format!(": {}", super::super::source::format_english_foreign_text(detail))
+                });
 
             format!(
                 "could not {}{} because of {}{}",
@@ -225,13 +229,13 @@ pub(crate) fn format_english_project_command_failure(
             bray_diagnostics::DiagnosticTestSchedulingProblem::InvocationNotActive(test) => {
                 format!(
                     "received a result for inactive test {}",
-                    format_english_quoted_text(test)
+                    format_english_quoted_text(test.as_str())
                 )
             }
             bray_diagnostics::DiagnosticTestSchedulingProblem::ResultIdentityMismatch(test) => {
                 format!(
                     "received a result for {} while completing a different test",
-                    format_english_quoted_text(test)
+                    format_english_quoted_text(test.as_str())
                 )
             }
         },
@@ -272,7 +276,7 @@ pub(crate) fn format_english_project_command_failure(
         ),
         Failure::MissingTestHostLocation(test) => format!(
             "selected test {} has no published host executable",
-            format_english_quoted_text(test)
+            format_english_quoted_text(test.as_str())
         ),
         Failure::CapacityExceeded(operation) => format!(
             "could not {} because its compact count range was exceeded",
@@ -345,24 +349,24 @@ fn format_english_profile_validation_problem(
         }
         Problem::NonCanonicalRuntimeArtifacts { first, second } => format!(
             "contains non-canonical runtime artifact identities {} followed by {}",
-            format_english_quoted_text(first),
-            format_english_quoted_text(second)
+            format_english_quoted_text(first.bounded()),
+            format_english_quoted_text(second.bounded())
         ),
         Problem::InvalidRuntimeRole { index } => {
             format!("contains an empty runtime role at index {index}")
         }
         Problem::NonCanonicalRuntimeRoles { first, second } => format!(
             "contains non-canonical runtime roles {} followed by {}",
-            format_english_quoted_text(first),
-            format_english_quoted_text(second)
+            format_english_quoted_text(first.bounded()),
+            format_english_quoted_text(second.bounded())
         ),
         Problem::InvalidNativeCallbackEntry { index } => {
             format!("contains an empty native callback entry at index {index}")
         }
         Problem::NonCanonicalNativeCallbackEntries { first, second } => format!(
             "contains non-canonical native callback entries {} followed by {}",
-            format_english_quoted_text(first),
-            format_english_quoted_text(second)
+            format_english_quoted_text(first.bounded()),
+            format_english_quoted_text(second.bounded())
         ),
         Problem::InvalidSchedulerStatistics => {
             "contains inconsistent scheduler statistics".to_owned()
@@ -409,11 +413,11 @@ fn format_english_test_plan_problem(
         ),
         Problem::InvocationIdentityMismatch(test) => format!(
             "test invocation {} does not match its selected entry",
-            format_english_quoted_text(test)
+            format_english_quoted_text(test.as_str())
         ),
         Problem::DuplicateIdentity(test) => format!(
             "test identity {} is selected more than once",
-            format_english_quoted_text(test)
+            format_english_quoted_text(test.as_str())
         ),
         Problem::CaptureBudgetExceeded {
             test,
@@ -421,7 +425,7 @@ fn format_english_test_plan_problem(
             maximum_bytes,
         } => format!(
             "test {} requires {required_bytes} output-capture bytes, but the command budget is {maximum_bytes} bytes",
-            format_english_quoted_text(test)
+            format_english_quoted_text(test.as_str())
         ),
     }
 }

@@ -538,7 +538,7 @@ fn path_diagnostic(path: &PathSyntax, kind: DiagnosticKind) -> Diagnostic {
     if let Some(token) = token
         && let Some(text) = token.text(path.source().text())
     {
-        diagnostic = diagnostic.with_arg(DiagnosticArg::referenced_name(text));
+        diagnostic = diagnostic.with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(text)));
     }
 
     diagnostic
@@ -561,7 +561,7 @@ fn export_conflict_diagnostic(
         DiagnosticLabelKind::ModuleExport,
         primary_span,
     ))
-    .with_arg(DiagnosticArg::referenced_name(name.as_str()));
+    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(name.as_str())));
 
     for prior in prior_spans.into_iter().filter(|span| *span != primary_span) {
         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(

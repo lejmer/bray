@@ -46,7 +46,7 @@ pub(super) fn callable_abi_diagnostic(
         SeverityKind::Error,
     )
     .with_primary_span(span)
-    .with_arg(DiagnosticArg::token_text(spelling))
+    .with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::new(spelling)))
     .with_label(DiagnosticLabel::primary(
         DiagnosticLabelKind::CallableAbiDirective,
         span,
@@ -61,7 +61,7 @@ pub(super) fn cyclic_type_definition_diagnostic(
 
     span_diagnostic(span, DiagnosticKind::BindingCyclicTypeDefinition)
         .with_arg(DiagnosticArg::referenced_name(
-            source.text_slice(reference).unwrap_or_default(),
+            bray_diagnostics::DiagnosticName::new(source.text_slice(reference).unwrap_or_default()),
         ))
         .with_label(DiagnosticLabel::primary(
             DiagnosticLabelKind::NameReference,
@@ -94,7 +94,7 @@ pub(super) fn generic_diagnostic(
 
     span_diagnostic(span, kind)
         .with_arg(DiagnosticArg::token_text(
-            source.text_slice(reference).unwrap_or_default(),
+            bray_diagnostics::DiagnosticSnippet::new(source.text_slice(reference).unwrap_or_default()),
         ))
         .with_label(DiagnosticLabel::primary(
             DiagnosticLabelKind::GenericApplication,

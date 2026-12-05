@@ -2,7 +2,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticFailureField, DiagnosticFailureValue,
+    DiagnosticId, DiagnosticKind, DiagnosticName, SeverityKind,
 };
 
 use crate::{
@@ -19,7 +20,7 @@ pub enum CodegenFailure {
     /// One exact target constraint cannot represent the requested value.
     UnsupportedTargetValue {
         constraint: &'static str,
-        actual: Arc<str>,
+        actual: u128,
     },
     /// The selected backend does not support one requested artifact kind.
     UnsupportedArtifact(BackendArtifactKind),
@@ -32,7 +33,7 @@ pub enum CodegenFailure {
     /// One exact code generation resource cannot represent the requested value.
     ResourceLimit {
         resource: &'static str,
-        actual: Arc<str>,
+        actual: u128,
     },
     /// The backend library failed while processing a valid request and retained its exact report.
     BackendLibrary { report: Arc<str> },
@@ -175,23 +176,34 @@ impl CodegenFailure {
     }
 
     /// Retains an exact value that exceeds one target constraint.
-    pub fn unsupported_target_value(
-        constraint: &'static str,
-        actual: impl std::fmt::Display,
-    ) -> Self {
+    pub fn unsupported_target_value(constraint: &'static str, actual: impl TryInto<u128>) -> Self {
         Self::UnsupportedTargetValue {
             constraint,
-            actual: Arc::from(actual.to_string()),
+            actual: exact_natural(actual),
         }
     }
 
     /// Retains an exact value that exceeds one code generation resource.
-    pub fn resource_limit(resource: &'static str, actual: impl std::fmt::Display) -> Self {
+    pub fn resource_limit(resource: &'static str, actual: impl TryInto<u128>) -> Self {
         Self::ResourceLimit {
             resource,
-            actual: Arc::from(actual.to_string()),
+            actual: exact_natural(actual),
         }
     }
+}
+
+fn exact_natural(value: impl TryInto<u128>) -> u128 {
+    value
+        .try_into()
+        .unwrap_or_else(|_| panic!("code generation limits retain unsigned values"))
+}
+
+fn key_field(name: &'static str, value: &'static str) -> DiagnosticFailureField {
+    DiagnosticFailureField::new(name, DiagnosticFailureValue::Key(value))
+}
+
+fn natural_field(name: &'static str, value: u128) -> DiagnosticFailureField {
+    DiagnosticFailureField::new(name, DiagnosticFailureValue::Natural(value))
 }
 
 /// Returns a structured terminal diagnostic for one exact backend request failure.
@@ -247,8 +259,8 @@ pub fn codegen_failure_diagnostic(
     };
 
     let mut diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
-        .with_arg(DiagnosticArg::codegen_backend_identity(backend))
-        .with_arg(DiagnosticArg::target_triple(target));
+        .with_arg(DiagnosticArg::codegen_backend_identity(DiagnosticName::new(backend)))
+        .with_arg(DiagnosticArg::target_triple(DiagnosticName::new(target)));
 
     if let Some(artifact) = artifact {
         diagnostic = diagnostic.with_arg(DiagnosticArg::artifact_kind(artifact.diagnostic_kind()));
@@ -258,26 +270,30 @@ pub fn codegen_failure_diagnostic(
         CodegenFailure::BackendLibrary { report }
         | CodegenFailure::InvalidConfigurationReport { report } => {
             diagnostic =
-                diagnostic.with_arg(DiagnosticArg::codegen_backend_report(report.as_ref()));
+                diagnostic.with_arg(DiagnosticArg::codegen_backend_report(bray_diagnostics::DiagnosticForeignText::new(report.as_ref())));
         }
         CodegenFailure::UnsupportedTargetReport { report }
         | CodegenFailure::ArtifactSerialization { report, .. } => {
             diagnostic =
-                diagnostic.with_arg(DiagnosticArg::codegen_backend_report(report.as_ref()));
+                diagnostic.with_arg(DiagnosticArg::codegen_backend_report(bray_diagnostics::DiagnosticForeignText::new(report.as_ref())));
         }
         CodegenFailure::UnsupportedTargetValue { constraint, actual } => {
-            diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_backend_report(format!(
-                "{constraint}={actual}"
-            )));
+            diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_failure_detail([
+                key_field("constraint", constraint),
+                natural_field("actual", *actual),
+            ]));
         }
         CodegenFailure::ResourceLimit { resource, actual } => {
-            diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_backend_report(format!(
-                "{resource}={actual}"
-            )));
+            diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_failure_detail([
+                key_field("resource", resource),
+                natural_field("actual", *actual),
+            ]));
         }
         CodegenFailure::InvalidArtifactContent { cause, .. } => {
-            diagnostic =
-                diagnostic.with_arg(DiagnosticArg::codegen_backend_report(format!("{cause:?}")));
+            diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_failure_detail([key_field(
+                "cause",
+                cause.as_str(),
+            )]));
         }
         CodegenFailure::ArtifactRead { kind, .. } => {
             diagnostic = diagnostic.with_arg(DiagnosticArg::io_error_kind((*kind).into()));
@@ -464,19 +480,25 @@ mod tests {
             DiagnosticBag::new(),
         );
 
-        let report = outcome
+        let detail = outcome
             .diagnostics()
             .iter()
             .flat_map(|diagnostic| diagnostic.args())
             .find_map(|argument| match argument.value() {
-                bray_diagnostics::DiagnosticArgValue::CodegenBackendReport(report) => {
-                    Some(report.as_str())
-                }
+                bray_diagnostics::DiagnosticArgValue::CodegenFailureDetail(detail) => Some(detail),
                 _ => None,
-            });
+            })
+            .expect("resource limits must retain their exact context");
 
-        let expected = format!("callbr_argument_count={}", usize::MAX);
-
-        assert_eq!(report, Some(expected.as_str()));
+        assert_eq!(
+            detail.as_ref(),
+            [
+                super::key_field("resource", "callbr_argument_count"),
+                super::natural_field(
+                    "actual",
+                    u128::try_from(usize::MAX).expect("usize fits in u128"),
+                ),
+            ],
+        );
     }
 }

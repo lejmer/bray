@@ -18,7 +18,7 @@ pub enum DiagnosticOutputSink {
     /// Filesystem artifact path.
     Filesystem(PathBuf),
     /// Host-owned in-memory collector identity.
-    Memory(String),
+    Memory(crate::DiagnosticSnippet),
     /// Host-owned writable stream identity.
-    Stream(String),
+    Stream(crate::DiagnosticSnippet),
 }

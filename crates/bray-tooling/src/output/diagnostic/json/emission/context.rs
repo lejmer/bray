@@ -111,7 +111,7 @@ pub(super) fn package_interface_failure_context(
             let mut context = evaluation_failure_context(cause);
 
             if !cycle.is_empty() {
-                context.push(text_field("query_cycle", cycle.join(" -> ")));
+                context.push(text_field("query_cycle", cycle.iter().map(String::from).collect::<Vec<_>>().join(" -> ")));
             }
 
             context
@@ -224,7 +224,7 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_context(
                     DiagnosticEmissionFieldValueJson::IoErrorKind(value.as_str())
                 }
                 bray_diagnostics::DiagnosticFailureValue::Natural(value) => {
-                    DiagnosticEmissionFieldValueJson::Natural(value.clone())
+                    DiagnosticEmissionFieldValueJson::Natural(value.to_string())
                 }
                 bray_diagnostics::DiagnosticFailureValue::Path(value) => {
                     DiagnosticEmissionFieldValueJson::Path(
@@ -234,11 +234,19 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_context(
                 bray_diagnostics::DiagnosticFailureValue::Signed(value) => {
                     DiagnosticEmissionFieldValueJson::Signed(*value)
                 }
-                bray_diagnostics::DiagnosticFailureValue::Text(value) => {
-                    DiagnosticEmissionFieldValueJson::Text(value.clone())
+                bray_diagnostics::DiagnosticFailureValue::Key(value) => {
+                    DiagnosticEmissionFieldValueJson::Text((*value).to_owned())
                 }
-                bray_diagnostics::DiagnosticFailureValue::TextList(values) => {
-                    DiagnosticEmissionFieldValueJson::TextList(values.to_vec())
+                bray_diagnostics::DiagnosticFailureValue::Name(value) => {
+                    DiagnosticEmissionFieldValueJson::Text(value.into())
+                }
+                bray_diagnostics::DiagnosticFailureValue::NameList(values) => {
+                    DiagnosticEmissionFieldValueJson::TextList(
+                        values.iter().map(String::from).collect(),
+                    )
+                }
+                bray_diagnostics::DiagnosticFailureValue::Foreign(value) => {
+                    DiagnosticEmissionFieldValueJson::Foreign(value.into())
                 }
             };
 
@@ -428,7 +436,7 @@ mod tests {
     };
 
     fn package(name: &str) -> DiagnosticInterfaceSymbolIdentity {
-        DiagnosticInterfaceSymbolIdentity::Package(name.to_owned())
+        DiagnosticInterfaceSymbolIdentity::Package(bray_diagnostics::DiagnosticSnippet::new(&name))
     }
 
     #[test]

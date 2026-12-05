@@ -39,14 +39,14 @@ impl DiagnosticArg {
 /// One source-visible named type retained by structured diagnostics.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticNamedType {
-    path: Arc<[String]>,
+    path: Arc<[crate::DiagnosticName]>,
     arguments: Arc<[DiagnosticTypeArgument]>,
 }
 
 impl DiagnosticNamedType {
     /// Creates a named type from its qualified path and ordered generic arguments.
     pub fn new(
-        path: impl IntoIterator<Item = String>,
+        path: impl IntoIterator<Item = crate::DiagnosticName>,
         arguments: impl IntoIterator<Item = DiagnosticTypeArgument>,
     ) -> Self {
         Self {
@@ -56,7 +56,7 @@ impl DiagnosticNamedType {
     }
 
     /// Returns the qualified source path components.
-    pub fn path(&self) -> &[String] {
+    pub fn path(&self) -> &[crate::DiagnosticName] {
         &self.path
     }
 

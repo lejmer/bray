@@ -175,13 +175,13 @@ impl GitInstallPlan {
     fn new(workspace_root: &Path, name: &str, repository: &str) -> Result<Self, DiagnosticBag> {
         if !workspace_root.is_absolute() || name.contains('/') || repository.is_empty() {
             return Err(selection_diagnostics(
-                DiagnosticProjectSelectionProblem::InvalidInstallName(name.to_owned()),
+                DiagnosticProjectSelectionProblem::InvalidInstallName(bray_diagnostics::DiagnosticSnippet::new(&name)),
             ));
         }
 
         let portable = ProjectPath::try_relative(format!("vendor/{name}")).ok_or_else(|| {
             selection_diagnostics(DiagnosticProjectSelectionProblem::InvalidInstallName(
-                name.to_owned(),
+                bray_diagnostics::DiagnosticSnippet::new(&name),
             ))
         })?;
 

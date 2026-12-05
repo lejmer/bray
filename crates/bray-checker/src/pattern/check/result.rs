@@ -386,7 +386,7 @@ where
                 SeverityKind::Error,
             )
             .with_primary_span(span)
-            .with_arg(DiagnosticArg::referenced_name(name)),
+            .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(name))),
         );
 
         Ok(())

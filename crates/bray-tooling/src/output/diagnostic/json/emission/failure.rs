@@ -108,6 +108,7 @@ pub(super) enum DiagnosticEmissionFieldValueJson {
     Signed(i64),
     Text(String),
     TextList(Vec<String>),
+    Foreign(String),
 }
 
 #[derive(Serialize)]

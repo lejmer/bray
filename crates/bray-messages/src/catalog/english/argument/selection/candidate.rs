@@ -146,7 +146,7 @@ fn format_english_callable_argument_rejection(
         ),
         Reason::UnknownName { provided, accepted } => format!(
             "argument name {provided} is not accepted. Candidate parameter names are {}",
-            accepted.join(", ")
+            super::super::source::join_text(accepted, ", ")
         ),
         Reason::PositionalUnavailable { ordinal } => format!(
             "argument {} has no positional parameter",
@@ -155,7 +155,7 @@ fn format_english_callable_argument_rejection(
         Reason::Duplicate { name, ordinal } => format!(
             "argument {} supplies {} more than once",
             ordinal.saturating_add(1),
-            name.as_deref().unwrap_or("the same parameter")
+            name.as_ref().map_or("the same parameter", bray_diagnostics::DiagnosticName::as_str)
         ),
         Reason::Type {
             name,
@@ -191,7 +191,7 @@ fn format_english_construction_input_rejection(
         Reason::PositionalAfterNamed => "a positional input follows a named input".to_owned(),
         Reason::UnknownName { provided, accepted } => format!(
             "input name {provided} is not accepted. Candidate input names are {}",
-            accepted.join(", ")
+            super::super::source::join_text(accepted, ", ")
         ),
         Reason::PositionalUnavailable { ordinal } => format!(
             "input {} has no positional construction input",
@@ -200,7 +200,7 @@ fn format_english_construction_input_rejection(
         Reason::Duplicate { name, ordinal } => format!(
             "input {} supplies {} more than once",
             ordinal.saturating_add(1),
-            name.as_deref().unwrap_or("the same construction input")
+            name.as_ref().map_or("the same construction input", bray_diagnostics::DiagnosticName::as_str)
         ),
         Reason::Type {
             name,

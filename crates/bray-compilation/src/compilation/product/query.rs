@@ -3,7 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_binder::SymbolQueryProvider;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabelKind, DiagnosticNote,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabelKind, DiagnosticName,
+    DiagnosticNote,
     DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticResult,
 };
 use bray_source::SourceSpan;
@@ -186,10 +187,13 @@ impl Compilation {
                             declaration,
                             DiagnosticKind::CheckingDuplicateTestIdentity,
                         )
-                        .with_arg(DiagnosticArg::declaration_name(format!(
-                            "{}::{}",
-                            module.path().segments().collect::<Vec<_>>().join("::"),
-                            name.as_str()
+                        .with_arg(DiagnosticArg::declaration_name(DiagnosticName::new(
+                            &module
+                                .path()
+                                .segments()
+                                .chain([name.as_str()])
+                                .collect::<Vec<_>>()
+                                .join("::"),
                         )))
                         .with_related_location(DiagnosticRelatedLocation::new(
                             DiagnosticRelatedLocationKind::FirstDeclaration,
@@ -344,7 +348,7 @@ impl Compilation {
                 .with_arg(DiagnosticArg::actual_count(
                     u64::try_from(directive.arguments().len()).unwrap_or(u64::MAX),
                 ))
-                .with_arg(DiagnosticArg::token_text(text))
+                .with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::new(text)))
                 .with_note(DiagnosticNote::new(
                     DiagnosticNoteKind::TestDirectiveRequirements,
                 )),

@@ -189,16 +189,16 @@ mod tests {
 
         assert_eq!(
             representation[1].value(),
-            &bray_diagnostics::DiagnosticFailureValue::Text("ScalarBool".to_owned())
+            &bray_diagnostics::DiagnosticFailureValue::Name(bray_diagnostics::DiagnosticName::new("ScalarBool"))
         );
 
         assert_eq!(platform[1].name(), "platform_service_role");
 
         assert_eq!(
             platform[1].value(),
-            &bray_diagnostics::DiagnosticFailureValue::Text(
-                "platform.standard_output.write".to_owned(),
-            )
+            &bray_diagnostics::DiagnosticFailureValue::Name(bray_diagnostics::DiagnosticName::new(
+                "platform.standard_output.write",
+            ))
         );
     }
 }

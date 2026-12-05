@@ -25,6 +25,12 @@ use crate::compilation::substitution::named_type;
 use crate::compilation::{ForeignDataKind, ForeignQueryContext, ForeignQueryFailure};
 use crate::fact::{CancellationToken, FactQueryError};
 
+/// Source name of the trusted capability that foreign calls require.
+const FOREIGN_CALL_CAPABILITY: &str = "foreign_call";
+
+/// Directive argument that names a native link input.
+const NAME_ARGUMENT: &str = "name";
+
 pub(in crate::compilation) fn foreign_call_capability(
     compilation: &Compilation,
 ) -> Option<TrustedCapabilitySymbolId> {
@@ -59,7 +65,7 @@ pub(super) fn validate_foreign_import_requirements(
                 anchor,
                 DiagnosticKind::CheckingForeignCallableRequiresCapability,
             )
-            .with_arg(DiagnosticArg::referenced_name("foreign_call")),
+            .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(FOREIGN_CALL_CAPABILITY))),
         );
     }
 }
@@ -122,7 +128,7 @@ pub(super) fn foreign_link_requirements(
     let mut links = Vec::new();
 
     for directive in &link_directives {
-        let arguments = match named_arguments(directive, &["name", "kind"]) {
+        let arguments = match named_arguments(directive, &[NAME_ARGUMENT, "kind"]) {
             Ok(arguments) => arguments,
             Err(error) => {
                 diagnostics.add(invalid_native_link_directive(
@@ -135,12 +141,12 @@ pub(super) fn foreign_link_requirements(
             }
         };
 
-        let Some(name_argument) = arguments.get("name") else {
+        let Some(name_argument) = arguments.get(NAME_ARGUMENT) else {
             diagnostics.add(invalid_native_link_directive(
                 directive.syntax(),
                 DiagnosticNativeLinkDirectiveProblem::Argument(
                     DiagnosticDirectiveArgumentProblem::Missing {
-                        name: String::from("name"),
+                        name: bray_diagnostics::DiagnosticName::new(NAME_ARGUMENT),
                     },
                 ),
                 None,
@@ -161,7 +167,7 @@ pub(super) fn foreign_link_requirements(
             Err((anchor, provided)) => {
                 diagnostics.add(invalid_native_link_directive(
                     anchor,
-                    DiagnosticNativeLinkDirectiveProblem::UnsupportedKind { provided },
+                    DiagnosticNativeLinkDirectiveProblem::UnsupportedKind { provided: bray_diagnostics::DiagnosticSnippet::new(&provided) },
                     None,
                 ));
 
@@ -180,7 +186,7 @@ pub(super) fn foreign_link_requirements(
                 name_argument.expression().syntax(),
                 DiagnosticNativeLinkDirectiveProblem::Argument(
                     DiagnosticDirectiveArgumentProblem::EmptyString {
-                        name: String::from("name"),
+                        name: bray_diagnostics::DiagnosticName::new(NAME_ARGUMENT),
                     },
                 ),
                 None,
@@ -320,7 +326,7 @@ pub(super) fn foreign_symbol_contract(
         diagnostics.add(invalid_native_symbol_directive(
             anchor,
             DiagnosticNativeSymbolDirectiveProblem::UnsupportedTargetOption {
-                name: name.to_owned(),
+                name: bray_diagnostics::DiagnosticName::new(&name),
             },
             None,
         ));
@@ -350,7 +356,7 @@ fn directive_nonempty_string_argument(
             argument.expression().syntax(),
             DiagnosticNativeSymbolDirectiveProblem::Argument(
                 DiagnosticDirectiveArgumentProblem::EmptyString {
-                    name: name.to_owned(),
+                    name: bray_diagnostics::DiagnosticName::new(&name),
                 },
             ),
             None,
@@ -432,8 +438,8 @@ fn directive_choice<T: Copy>(
     diagnostics.add(invalid_native_symbol_directive(
         syntax,
         DiagnosticNativeSymbolDirectiveProblem::UnsupportedValue {
-            name: name.to_owned(),
-            provided: provided.to_owned(),
+            name: bray_diagnostics::DiagnosticName::new(&name),
+            provided: bray_diagnostics::DiagnosticSnippet::new(&provided),
         },
         None,
     ));
@@ -562,7 +568,7 @@ fn native_link_requirement(
                 directive.syntax(),
                 DiagnosticKind::CheckingUnavailableNativeLinkInput,
             )
-            .with_arg(DiagnosticArg::referenced_name(name.as_str())),
+            .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(name.as_str()))),
         );
 
         return None;
@@ -576,7 +582,7 @@ fn native_link_requirement(
         diagnostics.add(invalid_native_link_directive(
             directive.syntax(),
             DiagnosticNativeLinkDirectiveProblem::AmbiguousInput {
-                name: name.as_str().to_owned(),
+                name: bray_diagnostics::DiagnosticName::new(name.as_str()),
                 kind: kind.map(diagnostic_native_link_kind),
                 matches,
             },
@@ -610,7 +616,7 @@ fn named_arguments<'directive>(
             return Err(NamedArgumentError {
                 anchor: argument.expression().syntax(),
                 problem: DiagnosticDirectiveArgumentProblem::Unknown {
-                    name: name.to_owned(),
+                    name: bray_diagnostics::DiagnosticName::new(&name),
                 },
                 previous: None,
             });
@@ -620,7 +626,7 @@ fn named_arguments<'directive>(
             return Err(NamedArgumentError {
                 anchor: argument.expression().syntax(),
                 problem: DiagnosticDirectiveArgumentProblem::Duplicate {
-                    name: name.to_owned(),
+                    name: bray_diagnostics::DiagnosticName::new(&name),
                 },
                 previous: Some(previous.expression().syntax()),
             });
@@ -667,7 +673,7 @@ pub(super) fn invalid_symbol_policy(
     invalid_native_symbol_directive(
         anchor,
         DiagnosticNativeSymbolDirectiveProblem::IncompatiblePolicy {
-            name: name.to_owned(),
+            name: bray_diagnostics::DiagnosticName::new(&name),
         },
         None,
     )

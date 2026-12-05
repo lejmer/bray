@@ -19,7 +19,7 @@ fn binding_construction_retains_capacity_cause() {
 
     assert_eq!(
         failure.context()[0].value(),
-        &DiagnosticFailureValue::Text("expression".to_owned())
+        &DiagnosticFailureValue::Name(bray_diagnostics::DiagnosticName::new("expression"))
     );
 }
 
@@ -52,6 +52,6 @@ fn symbol_graph_failures_retain_exact_capacity_index() {
 
     assert_eq!(
         failure.context()[0].value(),
-        &DiagnosticFailureValue::Natural("47".to_owned())
+        &DiagnosticFailureValue::Natural(47)
     );
 }

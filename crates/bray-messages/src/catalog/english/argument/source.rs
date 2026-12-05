@@ -1,10 +1,12 @@
 use bray_diagnostics::{
     DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticArtifactKind,
+    DiagnosticForeignText,
     DiagnosticIoErrorKind, DiagnosticModuleTrust, DiagnosticNameKind, DiagnosticOutputSink,
+    DiagnosticSnippet,
 };
 use bray_source::{SourceInputKind, SourceLocation, SourceOrigin, SourceSpan};
 use bray_syntax::SyntaxKind;
-use std::fmt::Write as _;
+use std::fmt::{Display, Write as _};
 use std::path::Path;
 
 pub(super) fn format_english_type(ty: &bray_diagnostics::DiagnosticType) -> String {
@@ -38,7 +40,7 @@ pub(super) fn format_english_type(ty: &bray_diagnostics::DiagnosticType) -> Stri
         DiagnosticType::C128 => "c128".to_owned(),
         DiagnosticType::C256 => "c256".to_owned(),
         DiagnosticType::Named(named) => {
-            let path = named.path().join(".");
+            let path = join_text(named.path(), ".");
 
             if named.arguments().is_empty() {
                 return path;
@@ -163,10 +165,10 @@ pub(super) fn format_english_output_sink(sink: &DiagnosticOutputSink) -> String 
     match sink {
         DiagnosticOutputSink::Filesystem(path) => path.display().to_string(),
         DiagnosticOutputSink::Memory(identity) => {
-            format!("memory collector {}", format_english_quoted_text(identity))
+            format!("memory collector {}", format_english_quoted_text(identity.bounded()))
         }
         DiagnosticOutputSink::Stream(identity) => {
-            format!("stream {}", format_english_quoted_text(identity))
+            format!("stream {}", format_english_quoted_text(identity.bounded()))
         }
     }
 }
@@ -208,11 +210,33 @@ pub(super) fn format_english_quoted_text(text: &str) -> String {
     format!("'{}'", text.escape_default())
 }
 
-pub(super) fn format_english_quoted_code(text: &str) -> String {
-    let snippet = crate::code_snippet::format_code_snippet(text);
-    let escaped = snippet.escape_debug().to_string();
+/// Presents text reported by an external tool as quoted output rather than message prose.
+pub(super) fn format_english_foreign_text(text: &DiagnosticForeignText) -> String {
+    format!("\"{}\"", text.as_str().escape_debug())
+}
 
-    format!("'{}'", crate::code_snippet::format_code_snippet(&escaped))
+/// Presents multi-line output from an external tool as a quoted block, one `> ` line per line.
+pub(super) fn format_english_foreign_block(text: &DiagnosticForeignText) -> String {
+    text.as_str()
+        .lines()
+        .map(|line| format!("> {line}"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+pub(super) fn format_english_quoted_code(text: &str) -> String {
+    let escaped = DiagnosticSnippet::new(text).bounded().escape_debug().to_string();
+
+    format!("'{}'", DiagnosticSnippet::new(&escaped).bounded())
+}
+
+/// Joins typed names or snippets with `separator`.
+pub(super) fn join_text(values: &[impl Display], separator: &str) -> String {
+    values
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(separator)
 }
 
 pub(super) fn format_english_path(path: &Path) -> String {
@@ -311,7 +335,7 @@ mod tests {
 
         let mut ty = DiagnosticType::Callable {
             parameters: vec![DiagnosticCallableParameter {
-                name: "value".to_owned(), position: DiagnosticCallablePosition::PositionalOrNamed,
+                name: bray_diagnostics::DiagnosticName::new("value"), position: DiagnosticCallablePosition::PositionalOrNamed,
                 mode: DiagnosticCallableParameterMode::Mutable, ty: DiagnosticType::U32,
             }],
             variadic: false, result: Box::new(DiagnosticType::Boolean),
@@ -336,7 +360,7 @@ mod tests {
             (DiagnosticBorrowKind::Mutable, "&mut std.memory.Uninit<i32>")]
         {
             let target = DiagnosticType::Named(DiagnosticNamedType::new(
-                ["std".to_owned(), "memory".to_owned(), "Uninit".to_owned()],
+                [bray_diagnostics::DiagnosticName::new("std"), bray_diagnostics::DiagnosticName::new("memory"), bray_diagnostics::DiagnosticName::new("Uninit")],
                 [DiagnosticTypeArgument::Type(DiagnosticType::I32)],
             ));
 

@@ -5,3 +5,9 @@ pub enum DiagnosticLocale {
     #[default]
     English,
 }
+
+#[cfg(test)]
+impl DiagnosticLocale {
+    /// Every supported locale, for whole-catalog rendering checks.
+    pub(crate) const ALL: &[Self] = &[Self::English];
+}

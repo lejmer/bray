@@ -49,7 +49,7 @@ fn main() -> ExitCode {
                 SeverityKind::Error,
             )
             .with_arg(DiagnosticArg::project_selection_problem(
-                DiagnosticProjectSelectionProblem::UnknownTarget(cli.target),
+                DiagnosticProjectSelectionProblem::UnknownTarget(bray_diagnostics::DiagnosticSnippet::new(&cli.target)),
             )),
         ));
     };

@@ -47,6 +47,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
     ReferencedName(String),
     CodegenBackendIdentity(String),
     CodegenBackendReport(String),
+    CodegenFailureDetail(Vec<DiagnosticEmissionFieldJson>),
     LinkerDriverIdentity(DiagnosticLinkerDriverIdentityJson),
     PackageIdentity(String),
     ProductIdentity(String),
@@ -105,14 +106,12 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
     OutputSink(DiagnosticOutputSinkJson),
     Visibility(&'static str),
     ModuleTrust(&'static str),
-    SourceName(String),
     SourceCount(u64),
     SourceInputKind(&'static str),
     SourceInput(DiagnosticSourceInputJson),
     SyntaxKind(&'static str),
     TextOffset(u32),
     TokenText(String),
-    Uri(String),
     SourceSpan(SourceSpanJson),
     WorkerCount(u64),
     Revision(u64),
@@ -167,24 +166,25 @@ impl DiagnosticArgValueJson {
             DiagnosticArgValue::CallableAbi(abi) => Self::CallableAbi((*abi).as_str()),
             DiagnosticArgValue::AlignmentKind(kind) => Self::AlignmentKind((*kind).as_str()),
             DiagnosticArgValue::Character(character) => Self::Character(*character),
-            DiagnosticArgValue::DeclarationName(name) => Self::DeclarationName(name.to_owned()),
-            DiagnosticArgValue::ReferencedName(name) => Self::ReferencedName(name.to_owned()),
+            DiagnosticArgValue::DeclarationName(name) => Self::DeclarationName(name.as_str().to_owned()),
+            DiagnosticArgValue::ReferencedName(name) => Self::ReferencedName(name.as_str().to_owned()),
             DiagnosticArgValue::CodegenBackendIdentity(identity) => {
-                Self::CodegenBackendIdentity(identity.to_owned())
+                Self::CodegenBackendIdentity(identity.as_str().to_owned())
             }
-            DiagnosticArgValue::CodegenBackendReport(report) => {
-                Self::CodegenBackendReport(report.to_owned())
+            DiagnosticArgValue::CodegenBackendReport(report) => Self::CodegenBackendReport(report.into()),
+            DiagnosticArgValue::CodegenFailureDetail(fields) => {
+                Self::CodegenFailureDetail(diagnostic_failure_context(fields))
             }
             DiagnosticArgValue::LinkerDriverIdentity(identity) => Self::LinkerDriverIdentity(identity.into()),
             DiagnosticArgValue::PackageIdentity(identity) => {
-                Self::PackageIdentity(identity.to_owned())
+                Self::PackageIdentity(identity.as_str().to_owned())
             }
             DiagnosticArgValue::ProductIdentity(identity) => {
-                Self::ProductIdentity(identity.to_owned())
+                Self::ProductIdentity(identity.as_str().to_owned())
             }
-            DiagnosticArgValue::SymbolKind(kind) => Self::SymbolKind(kind.to_owned()),
-            DiagnosticArgValue::TargetTriple(target) => Self::TargetTriple(target.to_owned()),
-            DiagnosticArgValue::TargetIdentity(target) => Self::TargetIdentity(target.to_owned()),
+            DiagnosticArgValue::SymbolKind(kind) => Self::SymbolKind(kind.as_str().to_owned()),
+            DiagnosticArgValue::TargetTriple(target) => Self::TargetTriple(target.as_str().to_owned()),
+            DiagnosticArgValue::TargetIdentity(target) => Self::TargetIdentity(target.as_str().to_owned()),
             DiagnosticArgValue::TargetFact(fact) => Self::TargetFact(fact.into()),
             DiagnosticArgValue::TargetValue(value) => Self::TargetValue(value.into()),
             DiagnosticArgValue::NativeProductFailureKind(kind) => {
@@ -295,7 +295,6 @@ impl DiagnosticArgValueJson {
             }
             DiagnosticArgValue::Visibility(visibility) => Self::Visibility((*visibility).as_str()),
             DiagnosticArgValue::ModuleTrust(trust) => Self::ModuleTrust((*trust).as_str()),
-            DiagnosticArgValue::SourceName(name) => Self::SourceName(name.clone()),
             DiagnosticArgValue::SourceCount(source_count) => Self::SourceCount(*source_count),
             DiagnosticArgValue::SourceInputKind(kind) => Self::SourceInputKind((*kind).as_str()),
             DiagnosticArgValue::SourceInput(input) => {
@@ -303,8 +302,7 @@ impl DiagnosticArgValueJson {
             }
             DiagnosticArgValue::SyntaxKind(kind) => Self::SyntaxKind((*kind).as_str()),
             DiagnosticArgValue::TextOffset(offset) => Self::TextOffset(offset.bytes()),
-            DiagnosticArgValue::TokenText(text) => Self::TokenText(text.clone()),
-            DiagnosticArgValue::Uri(uri) => Self::Uri(uri.clone()),
+            DiagnosticArgValue::TokenText(text) => Self::TokenText(text.source().to_owned()),
             DiagnosticArgValue::SourceSpan(span) => {
                 Self::SourceSpan(SourceSpanJson::from_span(*span, source_map))
             }
@@ -516,7 +514,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticTargetValueJson {
 impl From<&bray_diagnostics::DiagnosticTargetFact> for DiagnosticTargetFactJson {
     fn from(fact: &bray_diagnostics::DiagnosticTargetFact) -> Self {
         match fact {
-            bray_diagnostics::DiagnosticTargetFact::Property(path) => Self::Property { path: path.clone() },
+            bray_diagnostics::DiagnosticTargetFact::Property(path) => Self::Property { path: path.as_str().to_owned() },
             bray_diagnostics::DiagnosticTargetFact::Layout { ty, measure } => Self::Layout {
                 r#type: DiagnosticTypeJson::from_type(ty),
                 measure: measure.as_str(),
@@ -528,7 +526,7 @@ impl From<&bray_diagnostics::DiagnosticTargetFact> for DiagnosticTargetFactJson 
 impl From<&bray_diagnostics::DiagnosticTargetValue> for DiagnosticTargetValueJson {
     fn from(value: &bray_diagnostics::DiagnosticTargetValue) -> Self {
         match value {
-            bray_diagnostics::DiagnosticTargetValue::String(value) => Self::String(value.clone()),
+            bray_diagnostics::DiagnosticTargetValue::String(value) => Self::String(value.source().to_owned()),
             bray_diagnostics::DiagnosticTargetValue::Integer(value) => Self::Integer(*value),
             bray_diagnostics::DiagnosticTargetValue::Boolean(value) => Self::Boolean(*value),
         }

@@ -3,7 +3,7 @@ use bray_diagnostics::{
 };
 
 use super::diagnostic_context::{
-    count_field, identity_field, natural_field, signed_field, text_field,
+    count_field, identity_field, natural_field, foreign_text_field, signed_field, text_field,
 };
 
 use crate::fact::{CompilationFactKey, FactRuntimeError, FactRuntimeFailure};
@@ -66,7 +66,7 @@ fn worker_pool_creation_context(
             DiagnosticIoErrorKind::from(host.kind()).as_str(),
         ));
 
-        context.push(text_field("host_error_message", host.message()));
+        context.push(foreign_text_field("host_error_message", host.message()));
 
         if let Some(raw_os_error) = host.raw_os_error() {
             context.push(signed_field("host_raw_os_error", i64::from(raw_os_error)));
@@ -268,10 +268,10 @@ mod tests {
         diagnostic: &'a bray_diagnostics::DiagnosticFactRuntimeFailure,
         name: &str,
     ) -> &'a str {
-        let DiagnosticFailureValue::Text(value) = field(diagnostic, name) else {
+        let DiagnosticFailureValue::Name(value) = field(diagnostic, name) else {
             panic!("diagnostic field {name} must contain text")
         };
 
-        value
+        value.as_str()
     }
 }

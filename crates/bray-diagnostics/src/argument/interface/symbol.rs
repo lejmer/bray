@@ -1,19 +1,19 @@
-use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
+use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticName};
 
 impl DiagnosticArg {
     /// Creates an exact symbol-category argument.
-    pub fn actual_symbol_kind(kind: impl Into<String>) -> Self {
+    pub const fn actual_symbol_kind(kind: DiagnosticName) -> Self {
         Self::new(
             DiagnosticArgName::ActualSymbolKind,
-            DiagnosticArgValue::SymbolKind(kind.into()),
+            DiagnosticArgValue::SymbolKind(kind),
         )
     }
 
     /// Creates the symbol category required by an artifact contract.
-    pub fn expected_symbol_kind(kind: impl Into<String>) -> Self {
+    pub const fn expected_symbol_kind(kind: DiagnosticName) -> Self {
         Self::new(
             DiagnosticArgName::ExpectedSymbolKind,
-            DiagnosticArgValue::SymbolKind(kind.into()),
+            DiagnosticArgValue::SymbolKind(kind),
         )
     }
 

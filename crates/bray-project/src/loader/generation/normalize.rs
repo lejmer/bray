@@ -121,7 +121,7 @@ pub(in super::super) fn normalize_generators(
                         .is_some_and(|extension| extension == "bray")
                 });
 
-                output.ok_or_else(|| failure(Failure::InvalidOutput { path }))
+                output.ok_or_else(|| failure(Failure::InvalidOutput { path: bray_diagnostics::DiagnosticSnippet::new(&path) }))
             })
             .collect::<Result<Vec<_>, _>>()?;
 
@@ -140,7 +140,7 @@ pub(in super::super) fn normalize_generators(
                 .any(|other| paths_overlap(output, other))
             {
                 return Err(failure(Failure::OutputCollision {
-                    path: output.as_str().into(),
+                    path: bray_diagnostics::DiagnosticSnippet::new(output.as_str()),
                 }));
             }
         }
@@ -149,7 +149,7 @@ pub(in super::super) fn normalize_generators(
 
         for (name, value) in manifest.environment {
             if name.is_empty() || name.contains(['=', '\0']) || value.contains('\0') {
-                return Err(failure(Failure::InvalidEnvironment { name }));
+                return Err(failure(Failure::InvalidEnvironment { name: bray_diagnostics::DiagnosticSnippet::new(&name) }));
             }
 
             environment.insert(Arc::from(name), Arc::from(value));
@@ -191,7 +191,9 @@ pub(in super::super) fn normalize_generators(
                     path: manifest_path.to_path_buf(),
                     generator: generator.identity.qualified_name(),
                     failure: Failure::UnknownReference {
-                        name: format!("{}/{}", input.qualified_name(), output.as_str()),
+                        name: bray_diagnostics::DiagnosticSnippet::new(
+                            &[input.qualified_name().as_str(), output.as_str()].join("/"),
+                        ),
                     },
                 });
             }

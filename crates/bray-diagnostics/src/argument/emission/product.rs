@@ -1,4 +1,4 @@
-use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
+use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticName};
 
 impl DiagnosticArg {
     /// Creates an exact unsupported native-emission reason argument.
@@ -10,18 +10,18 @@ impl DiagnosticArg {
     }
 
     /// Creates an actual package-identity argument.
-    pub fn actual_package_identity(identity: impl Into<String>) -> Self {
+    pub const fn actual_package_identity(identity: DiagnosticName) -> Self {
         Self::new(
             DiagnosticArgName::ActualPackageIdentity,
-            DiagnosticArgValue::PackageIdentity(identity.into()),
+            DiagnosticArgValue::PackageIdentity(identity),
         )
     }
 
     /// Creates an actual package-product identity argument.
-    pub fn actual_product_identity(identity: impl Into<String>) -> Self {
+    pub const fn actual_product_identity(identity: DiagnosticName) -> Self {
         Self::new(
             DiagnosticArgName::ActualProductIdentity,
-            DiagnosticArgValue::ProductIdentity(identity.into()),
+            DiagnosticArgValue::ProductIdentity(identity),
         )
     }
 
@@ -94,13 +94,13 @@ pub enum DiagnosticNativeLinkInputFailure {
     /// A source or platform native-link requirement could not form a linker input.
     InvalidRequirement {
         /// Exact requested native input name.
-        name: String,
+        name: crate::DiagnosticSnippet,
         /// Stable requested native-link category.
-        link_kind: String,
+        link_kind: crate::DiagnosticName,
         /// Exact retained provider identity.
         provenance_kind: &'static str,
         /// Stable provider identity when the provenance names one.
-        provenance_identity: Option<String>,
+        provenance_identity: Option<crate::DiagnosticName>,
     },
 }
 

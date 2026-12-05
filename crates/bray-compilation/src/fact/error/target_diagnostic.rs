@@ -80,14 +80,14 @@ fn push_target_properties_with_names(
         push_boolean_property(
             context,
             names,
-            format!("scalar.{scalar_name}.available"),
+            &format!("scalar.{scalar_name}.available"),
             scalars.supports(scalar),
         );
 
         push_natural_property(
             context,
             names,
-            format!("scalar.{scalar_name}.alignment"),
+            &format!("scalar.{scalar_name}.alignment"),
             scalars.alignment(scalar).get(),
         );
     }
@@ -210,7 +210,7 @@ fn push_atomic_properties(
             push_boolean_property(
                 context,
                 names,
-                format!("atomic.{representation_name}.{operation_name}"),
+                &format!("atomic.{representation_name}.{operation_name}"),
                 available,
             );
         }
@@ -218,28 +218,28 @@ fn push_atomic_properties(
         push_natural_property(
             context,
             names,
-            format!("atomic.{representation_name}.alignment"),
+            &format!("atomic.{representation_name}.alignment"),
             support.required_alignment().get(),
         );
 
         push_boolean_property(
             context,
             names,
-            format!("atomic.{representation_name}.always_lock_free"),
+            &format!("atomic.{representation_name}.always_lock_free"),
             support.always_lock_free(),
         );
 
         push_boolean_property(
             context,
             names,
-            format!("atomic.{representation_name}.wait_notify"),
+            &format!("atomic.{representation_name}.wait_notify"),
             support.wait_notify(),
         );
 
         push_boolean_property(
             context,
             names,
-            format!("atomic.{representation_name}.cross_process"),
+            &format!("atomic.{representation_name}.cross_process"),
             support.cross_process(),
         );
     }
@@ -254,7 +254,7 @@ fn push_abi_properties(
     push_boolean_property(
         context,
         names,
-        format!("{abi_name}.available"),
+        &format!("{abi_name}.available"),
         contract.is_some(),
     );
 
@@ -266,7 +266,7 @@ fn push_abi_properties(
         push_boolean_property(
             context,
             names,
-            format!("{abi_name}.scalar.{}", scalar.as_str()),
+            &format!("{abi_name}.scalar.{}", scalar.as_str()),
             contract.scalars().supports(scalar),
         );
     }
@@ -278,13 +278,13 @@ fn push_abi_properties(
         ("transparent_layout", contract.transparent_layout()),
         ("variadic", contract.variadic()),
     ] {
-        push_boolean_property(context, names, format!("{abi_name}.{property_name}"), value);
+        push_boolean_property(context, names, &format!("{abi_name}.{property_name}"), value);
     }
 
     push_natural_property(
         context,
         names,
-        format!("{abi_name}.max_alignment"),
+        &format!("{abi_name}.max_alignment"),
         contract.max_alignment().get(),
     );
 }
@@ -301,7 +301,7 @@ fn push_c_properties(
         push_boolean_property(
             context,
             names,
-            format!("c.{c_name}.available"),
+            &format!("c.{c_name}.available"),
             mapping.is_some(),
         );
 
@@ -309,7 +309,7 @@ fn push_c_properties(
             push_text_property(
                 context,
                 names,
-                format!("c.{c_name}.mapping"),
+                &format!("c.{c_name}.mapping"),
                 mapping.as_str(),
             );
         }
@@ -319,7 +319,7 @@ fn push_c_properties(
 fn push_boolean_property(
     context: &mut Vec<DiagnosticFailureField>,
     names: &TargetPropertyFieldNames,
-    property: impl Into<String>,
+    property: &str,
     value: bool,
 ) {
     context.push(text_field(names.name, property));
@@ -329,22 +329,22 @@ fn push_boolean_property(
 fn push_natural_property(
     context: &mut Vec<DiagnosticFailureField>,
     names: &TargetPropertyFieldNames,
-    property: impl Into<String>,
+    property: &str,
     value: u64,
 ) {
     context.push(text_field(names.name, property));
 
     context.push(DiagnosticFailureField::new(
         names.natural,
-        DiagnosticFailureValue::Natural(value.to_string()),
+        DiagnosticFailureValue::Natural(u128::from(value)),
     ));
 }
 
 fn push_text_property(
     context: &mut Vec<DiagnosticFailureField>,
     names: &TargetPropertyFieldNames,
-    property: impl Into<String>,
-    value: impl Into<String>,
+    property: &str,
+    value: &str,
 ) {
     context.push(text_field(names.name, property));
     context.push(text_field(names.text, value));
@@ -381,7 +381,7 @@ mod tests {
 
         assert_eq!(
             property_value(&fields, "identity.vendor"),
-            &DiagnosticFailureValue::Text("unknown".to_owned())
+            &DiagnosticFailureValue::Name(bray_diagnostics::DiagnosticName::new("unknown"))
         );
     }
 
@@ -423,7 +423,7 @@ mod tests {
         fields
             .windows(2)
             .find_map(|fields| match (fields[0].name(), fields[0].value()) {
-                ("target_property_name", DiagnosticFailureValue::Text(name))
+                ("target_property_name", DiagnosticFailureValue::Name(name))
                     if name == property =>
                 {
                     Some(fields[1].value())

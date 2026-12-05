@@ -389,8 +389,8 @@ fn test_discovery_failure(
         DiagnosticKind::EmissionFailed,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::actual_product_identity(product.to_string()))
-    .with_arg(DiagnosticArg::target_triple(target))
+    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::new(&product.to_string())))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(target)))
     .with_arg(DiagnosticArg::emission_failure(
         DiagnosticEmissionFailure::Evaluation(error.diagnostic_evaluation_failure()),
     ))
@@ -411,8 +411,8 @@ fn test_catalog_failure(
         DiagnosticKind::EmissionFailed,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::actual_product_identity(product.to_string()))
-    .with_arg(DiagnosticArg::target_triple(target))
+    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::new(&product.to_string())))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(target)))
     .with_arg(DiagnosticArg::emission_failure(
         DiagnosticEmissionFailure::TestCatalogCapacityExceeded,
     ))

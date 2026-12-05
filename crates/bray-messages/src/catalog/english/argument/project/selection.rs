@@ -16,19 +16,19 @@ pub(crate) fn format_english_project_selection_problem(
         ),
         Problem::InvalidPackageIdentity(value) => format!(
             "{} is not a valid package identity",
-            format_english_quoted_text(value)
+            format_english_quoted_text(value.bounded())
         ),
         Problem::InvalidSourcePackageIdentity(value) => format!(
             "{} is not a valid source-package identity",
-            format_english_quoted_text(value)
+            format_english_quoted_text(value.bounded())
         ),
         Problem::InvalidPackageVersion(value) => format!(
             "{} is not a valid semantic package version",
-            format_english_quoted_text(value)
+            format_english_quoted_text(value.bounded())
         ),
         Problem::InvalidProductIdentity(value) => format!(
             "{} cannot form a valid product identity",
-            format_english_quoted_text(value)
+            format_english_quoted_text(value.bounded())
         ),
         Problem::DependencyArgumentCountMismatch {
             products,
@@ -39,39 +39,39 @@ pub(crate) fn format_english_project_selection_problem(
         ),
         Problem::InvalidDependencyProduct(value) => format!(
             "{} is not a valid dependency product identity",
-            format_english_quoted_text(value)
+            format_english_quoted_text(value.bounded())
         ),
         Problem::InvalidPlatformServiceBinding(value) => format!(
             "{} is not a valid platform-service binding",
-            format_english_quoted_text(value)
+            format_english_quoted_text(value.bounded())
         ),
         Problem::NoMatchingProduct(selection) => format!(
             "no product and target match selection {}",
-            format_english_quoted_text(selection)
+            format_english_quoted_text(selection.bounded())
         ),
         Problem::SingleProductRequired { actual } => {
             format!("this command requires exactly one product and target, but {actual} matched")
         }
         Problem::InvalidPackageSelector(value) => format!(
             "{} is not a valid package selector",
-            format_english_quoted_text(value)
+            format_english_quoted_text(value.bounded())
         ),
         Problem::UnknownPackage(value) => format!(
             "project has no package {}",
-            format_english_quoted_text(value)
+            format_english_quoted_text(value.bounded())
         ),
         Problem::UnknownTarget(value) => format!(
             "project has no target {}",
-            format_english_quoted_text(value)
+            format_english_quoted_text(value.bounded())
         ),
         Problem::ProductTargetUnavailable { product, target } => format!(
             "product {} is not available for target {}",
-            format_english_quoted_text(product),
-            format_english_quoted_text(target)
+            format_english_quoted_text(product.as_str()),
+            format_english_quoted_text(target.as_str())
         ),
         Problem::InvalidInstallName(value) => format!(
             "{} is not a portable dependency installation name",
-            format_english_quoted_text(value)
+            format_english_quoted_text(value.bounded())
         ),
         Problem::MissingExecutable => {
             "the completed build did not publish an executable artifact".to_owned()
@@ -87,21 +87,21 @@ pub(crate) fn format_english_project_selection_problem(
         }
         Problem::MissingReusableBuildIdentity(product) => format!(
             "the retained test product {} has no reusable build identity",
-            format_english_quoted_text(product),
+            format_english_quoted_text(product.as_str()),
         ),
         Problem::ReusableBuildIdentityMismatch { product, part } => format!(
             "the retained test product {} has a mismatched {} identity",
-            format_english_quoted_text(product),
+            format_english_quoted_text(product.as_str()),
             part.as_str().replace('_', " ")
         ),
         Problem::UnsupportedInspectionProduct(value) => format!(
             "inspection is unavailable for product {}",
-            format_english_quoted_text(value)
+            format_english_quoted_text(value.as_str())
         ),
         Problem::TargetRequired => "this command requires an explicit target".to_owned(),
         Problem::InvalidTestFilter(value) => format!(
             "{} is not a valid test-name filter",
-            format_english_quoted_text(value)
+            format_english_quoted_text(value.bounded())
         ),
     }
 }

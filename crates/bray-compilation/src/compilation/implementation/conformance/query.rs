@@ -529,8 +529,8 @@ impl Compilation {
                 provided,
             } => DiagnosticTraitFulfillmentMismatch::CallableParameterName {
                 ordinal: diagnostic_count(ordinal)?,
-                required,
-                provided,
+                required: bray_diagnostics::DiagnosticName::new(&required),
+                provided: bray_diagnostics::DiagnosticName::new(&provided),
             },
             TraitFulfillmentMismatch::CallableParameterPosition {
                 ordinal,
@@ -603,8 +603,8 @@ impl Compilation {
                 provided,
             } => DiagnosticTraitFulfillmentMismatch::PredicateParameterName {
                 ordinal: diagnostic_count(ordinal)?,
-                required,
-                provided,
+                required: bray_diagnostics::DiagnosticName::new(&required),
+                provided: bray_diagnostics::DiagnosticName::new(&provided),
             },
             TraitFulfillmentMismatch::PredicateParameterType {
                 ordinal,
@@ -1294,7 +1294,7 @@ fn conformance_diagnostic(
         })?;
 
     let member = match slot {
-        MemberSlot::Named(_, name) => DiagnosticArg::trait_member_name(name.as_str()),
+        MemberSlot::Named(_, name) => DiagnosticArg::trait_member_name(bray_diagnostics::DiagnosticName::new(name.as_str())),
         MemberSlot::Constructor => {
             DiagnosticArg::trait_member_kind(bray_syntax::SyntaxKind::ConstructKeyword)
         }

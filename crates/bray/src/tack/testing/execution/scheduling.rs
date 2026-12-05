@@ -41,17 +41,17 @@ fn test_execution_plan_problem(
             invocations: u32::try_from(invocations).unwrap_or(u32::MAX),
         },
         TestExecutionPlanBuildError::InvocationIdentityMismatch(test) => {
-            DiagnosticTestExecutionPlanProblem::InvocationIdentityMismatch(test_identity(&test))
+            DiagnosticTestExecutionPlanProblem::InvocationIdentityMismatch(bray_diagnostics::DiagnosticName::new(&test_identity(&test)))
         }
         TestExecutionPlanBuildError::DuplicateIdentity(test) => {
-            DiagnosticTestExecutionPlanProblem::DuplicateIdentity(test_identity(&test))
+            DiagnosticTestExecutionPlanProblem::DuplicateIdentity(bray_diagnostics::DiagnosticName::new(&test_identity(&test)))
         }
         TestExecutionPlanBuildError::CaptureBudgetExceeded {
             test,
             required,
             maximum,
         } => DiagnosticTestExecutionPlanProblem::CaptureBudgetExceeded {
-            test: test_identity(&test),
+            test: bray_diagnostics::DiagnosticName::new(&test_identity(&test)),
             required_bytes: required,
             maximum_bytes: maximum,
         },
@@ -244,7 +244,7 @@ fn selection_query(options: &TackTestOptions) -> Result<TestSelectionQuery, Diag
         .map(|filter| {
             bray_test_protocol::TestFilter::name_contains(filter.as_str()).ok_or_else(|| {
                 selection_diagnostics(DiagnosticProjectSelectionProblem::InvalidTestFilter(
-                    filter.clone(),
+                    bray_diagnostics::DiagnosticSnippet::new(&filter),
                 ))
             })
         })
@@ -302,9 +302,9 @@ fn run_schedule(
         while let Some(admission) = schedule.admit_next() {
             let Some(location) = locations.get(admission.invocation().identity()).cloned() else {
                 return Err(operation_diagnostics(
-                    DiagnosticProjectCommandFailure::MissingTestHostLocation(test_identity(
+                    DiagnosticProjectCommandFailure::MissingTestHostLocation(bray_diagnostics::DiagnosticName::new(&test_identity(
                         admission.invocation().identity(),
-                    )),
+                    ))),
                 ));
             };
 
@@ -359,10 +359,10 @@ fn run_schedule(
         schedule.complete(&admission, result).map_err(|error| {
             let problem = match error {
                 TestSchedulingError::InvocationNotActive(test) => {
-                    DiagnosticTestSchedulingProblem::InvocationNotActive(test_identity(&test))
+                    DiagnosticTestSchedulingProblem::InvocationNotActive(bray_diagnostics::DiagnosticName::new(&test_identity(&test)))
                 }
                 TestSchedulingError::ResultIdentityMismatch(test) => {
-                    DiagnosticTestSchedulingProblem::ResultIdentityMismatch(test_identity(&test))
+                    DiagnosticTestSchedulingProblem::ResultIdentityMismatch(bray_diagnostics::DiagnosticName::new(&test_identity(&test)))
                 }
             };
 

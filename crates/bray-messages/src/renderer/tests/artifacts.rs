@@ -17,8 +17,8 @@ fn required_standard_library_diagnostic_names_the_product_and_recovery() {
         DiagnosticKind::NativeProductPreparationFailed,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::actual_product_identity("example.output"))
-    .with_arg(DiagnosticArg::target_triple("x86_64-unknown-linux-gnu"))
+    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::new("example.output")))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("x86_64-unknown-linux-gnu")))
     .with_arg(DiagnosticArg::native_product_failure_kind(
         bray_diagnostics::DiagnosticNativeProductFailureKind::MissingStandardLibrary,
     ))
@@ -55,8 +55,8 @@ fn native_artifact_read_failures_identify_output_and_io_cause() {
         DiagnosticKind::EmissionFailed,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::actual_product_identity("example.math"))
-    .with_arg(DiagnosticArg::target_triple("x86_64-pc-windows-msvc"))
+    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::new("example.math")))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("x86_64-pc-windows-msvc")))
     .with_arg(DiagnosticArg::emission_failure(
         DiagnosticEmissionFailure::NativeRead {
             path: std::path::PathBuf::from("build/math.lib"),
@@ -78,8 +78,8 @@ fn native_artifact_read_failures_identify_output_and_io_cause() {
         DiagnosticKind::CodegenArtifactReadFailed,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::target_triple("x86_64-pc-windows-msvc"))
-    .with_arg(DiagnosticArg::codegen_backend_identity("llvm"))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("x86_64-pc-windows-msvc")))
+    .with_arg(DiagnosticArg::codegen_backend_identity(bray_diagnostics::DiagnosticName::new("llvm")))
     .with_arg(DiagnosticArg::artifact_kind(
         bray_diagnostics::DiagnosticArtifactKind::BackendBitcode,
     ))
@@ -104,8 +104,8 @@ fn backend_support_program_failures_render_captured_output_as_text() {
         DiagnosticKind::CodegenBackendToolExited,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::target_triple("x86_64-pc-windows-msvc"))
-    .with_arg(DiagnosticArg::codegen_backend_identity("llvm"))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("x86_64-pc-windows-msvc")))
+    .with_arg(DiagnosticArg::codegen_backend_identity(bray_diagnostics::DiagnosticName::new("llvm")))
     .with_arg(DiagnosticArg::file_path("C:/toolchain/opt.exe"))
     .with_arg(DiagnosticArg::external_tool_exit(
         DiagnosticExternalToolExit::new(Some(1), &[], b"permission denied\n"),
@@ -131,7 +131,7 @@ fn renderer_localizes_structured_emission_diagnostics() {
     ))
     .with_arg(DiagnosticArg::artifact_ordinal(0))
     .with_arg(DiagnosticArg::output_sink(DiagnosticOutputSink::Memory(
-        "host.output".to_owned(),
+        bray_diagnostics::DiagnosticSnippet::new("host.output"),
     )))
     .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::Other));
 
@@ -190,7 +190,7 @@ fn renderer_localizes_standard_library_artifact_and_abi_failures() {
         DiagnosticKind::StandardLibraryRuntimeAbiMismatch,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::target_triple("test-target"))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("test-target")))
     .with_arg(DiagnosticArg::expected_runtime_abi(
         DiagnosticRuntimeAbiVersion::new(2, 1),
     ))
@@ -255,9 +255,9 @@ fn renderer_localizes_dependency_interface_context() {
     .with_note(
         DiagnosticNote::new(DiagnosticNoteKind::InterfaceDependencyContext)
             .with_arg(DiagnosticArg::expected_package_identity(
-                "example.dependency",
+                bray_diagnostics::DiagnosticName::new("example.dependency"),
             ))
-            .with_arg(DiagnosticArg::expected_product_identity("library"))
+            .with_arg(DiagnosticArg::expected_product_identity(bray_diagnostics::DiagnosticName::new("library")))
             .with_arg(DiagnosticArg::artifact_path("dependency.brayi")),
     );
 
@@ -282,8 +282,8 @@ fn contract_integer_capacity_identifies_the_product_and_both_widths() {
         DiagnosticKind::NativeProductPreparationFailed,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::actual_product_identity("example.math.app"))
-    .with_arg(DiagnosticArg::target_triple("x86_64-pc-windows-msvc"))
+    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::new("example.math.app")))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("x86_64-pc-windows-msvc")))
     .with_arg(DiagnosticArg::native_product_failure_kind(
         bray_diagnostics::DiagnosticNativeProductFailureKind::CodegenExactIntegerCapacity {
             minimum_bits: 65536,
@@ -364,7 +364,7 @@ fn runtime_role_abi_failure_preserves_the_rejected_entry_and_signature_context()
             [
                 DiagnosticFailureField::new(
                     "role",
-                    DiagnosticFailureValue::Text("scheduler_admission".to_owned()),
+                    DiagnosticFailureValue::Name(bray_diagnostics::DiagnosticName::new("scheduler_admission")),
                 ),
                 DiagnosticFailureField::new(
                     "expected_panic_report_context",
@@ -382,8 +382,8 @@ fn runtime_role_abi_failure_preserves_the_rejected_entry_and_signature_context()
             DiagnosticKind::NativeProductPreparationFailed,
             SeverityKind::Error,
         )
-        .with_arg(DiagnosticArg::actual_product_identity("example.runtime"))
-        .with_arg(DiagnosticArg::target_triple("x86_64-unknown-linux-gnu"))
+        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::new("example.runtime")))
+        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("x86_64-unknown-linux-gnu")))
         .with_arg(DiagnosticArg::native_product_failure_kind(
             DiagnosticNativeProductFailureKind::CodegenInvalidAbiMapping(Some(detail)),
         ));

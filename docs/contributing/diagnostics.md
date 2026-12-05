@@ -2,18 +2,28 @@
 
 Bray diagnostics are a locale-neutral protocol between compiler producers and user-facing tools. A producer reports a
 `DiagnosticKind`, typed arguments, source relationships, and mechanically valid corrections. `bray-messages` owns the
-text seen by users. Compiler crates must not assemble English messages or encode English phrases as generic string
-arguments.
-
-Render source code embedded in messages through the shared `bray-messages` code-snippet formatter. It limits each
-snippet to 80 characters and stops at a line break, marking omitted code with `…`. Apply this to individual source
-operands, tokens, names, and literals. Keep the surrounding condition and explanatory text complete. Structured
-diagnostic data and source spans retain their original contents.
+text seen by users.
 
 This protocol covers source diagnostics and legitimate external or operational failures. Impossible internal states
 and violated compiler phase contracts must assert or panic with developer debugging context, rather than becoming
 recoverable diagnostics. Assertion and panic messages are outside this user-facing text protocol. Follow
 [Errors and panics](coding-conventions.md#errors-and-panics).
+
+## Typed text
+
+Names, identities, source spellings, and external reports in diagnostic arguments use three types:
+
+- `DiagnosticName` holds a source name or project identity, such as a declaration, package, product, or target
+- `DiagnosticSnippet` holds an exact spelling from source, a command line, or an external artifact. Its constructor is
+  the shared snippet formatter, which keeps at most 80 characters, stops at a line break, and marks omitted text with
+  `…`. Messages embed only this bounded form. Structured output such as JSON keeps the complete spelling
+- `DiagnosticForeignText` holds a report from an external tool or library. Renderers quote it as foreign output
+
+Build these values from the names, identities, and reports the producer holds. `cargo xtask readiness diagnostics`
+rejects string literals and `format!` results passed to their constructors in production code. It also rejects renderer
+code that reads a complete snippet source. The `bray-messages` renderer tests reject listed compiler implementation
+terms in any locale. They also reject a vague predicate such as `invalid` or `missing` in a primary message that renders
+no argument naming the affected construct.
 
 ## Choose exact structure
 

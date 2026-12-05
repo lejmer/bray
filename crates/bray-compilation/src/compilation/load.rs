@@ -105,7 +105,7 @@ pub(super) fn package_source_authority_diagnostic(
     };
 
     Diagnostic::new(id, kind, SeverityKind::Error)
-        .with_arg(DiagnosticArg::referenced_name(package.as_str()))
+        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(package.as_str())))
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -123,15 +123,15 @@ impl SourceInputDiagnosticContext {
                 None => DiagnosticSourceInputOrigin::Missing,
             },
             SourceInputKind::VirtualText => match input.virtual_name() {
-                Some(name) => DiagnosticSourceInputOrigin::Name(name.to_owned()),
+                Some(name) => DiagnosticSourceInputOrigin::Name(bray_diagnostics::DiagnosticSnippet::new(&name)),
                 None => DiagnosticSourceInputOrigin::Missing,
             },
             SourceInputKind::GeneratedText => match input.generated_name() {
-                Some(name) => DiagnosticSourceInputOrigin::Name(name.to_owned()),
+                Some(name) => DiagnosticSourceInputOrigin::Name(bray_diagnostics::DiagnosticSnippet::new(&name)),
                 None => DiagnosticSourceInputOrigin::Missing,
             },
             SourceInputKind::LspOpenDocument => match input.lsp_uri() {
-                Some(uri) => DiagnosticSourceInputOrigin::Uri(uri.to_owned()),
+                Some(uri) => DiagnosticSourceInputOrigin::Uri(bray_diagnostics::DiagnosticSnippet::new(&uri)),
                 None => DiagnosticSourceInputOrigin::Missing,
             },
         };
@@ -226,7 +226,7 @@ mod tests {
             SourceInputDiagnosticContext {
                 input_index: 9,
                 kind: SourceInputKind::VirtualText,
-                origin: DiagnosticSourceInputOrigin::Name(String::from("buffer")),
+                origin: DiagnosticSourceInputOrigin::Name(bray_diagnostics::DiagnosticSnippet::new("buffer")),
             },
             SourceLoadError::TooManySources { count: 10 },
         );
@@ -243,7 +243,7 @@ mod tests {
                     DiagnosticArgValue::SourceInput(DiagnosticSourceInput::new(
                         9,
                         SourceInputKind::VirtualText,
-                        DiagnosticSourceInputOrigin::Name(String::from("buffer"))
+                        DiagnosticSourceInputOrigin::Name(bray_diagnostics::DiagnosticSnippet::new("buffer"))
                     ))
                 )
             ]
@@ -259,7 +259,7 @@ mod tests {
             SourceInputDiagnosticContext {
                 input_index: 3,
                 kind: SourceInputKind::LspOpenDocument,
-                origin: DiagnosticSourceInputOrigin::Uri(String::from("file:///main.bray")),
+                origin: DiagnosticSourceInputOrigin::Uri(bray_diagnostics::DiagnosticSnippet::new("file:///main.bray")),
             },
             SourceLoadError::TextTooLarge(TextSizeOverflow::new(usize::MAX)),
         );
@@ -275,7 +275,7 @@ mod tests {
             DiagnosticSourceInput::new(
                 3,
                 SourceInputKind::LspOpenDocument,
-                DiagnosticSourceInputOrigin::Uri(String::from("file:///main.bray"))
+                DiagnosticSourceInputOrigin::Uri(bray_diagnostics::DiagnosticSnippet::new("file:///main.bray"))
             )
         )));
 

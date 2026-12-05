@@ -1,7 +1,7 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
     DiagnosticLinkOptimizationReportProblem, DiagnosticLinkerDriverIdentity,
-    DiagnosticLinkerDriverKind, SeverityKind,
+    DiagnosticLinkerDriverKind, DiagnosticName, SeverityKind,
 };
 
 use crate::{LinkOptimizationReportProblem, LinkerDriverIdentity};
@@ -19,9 +19,9 @@ pub(super) fn diagnostic_driver_identity(
 
     DiagnosticLinkerDriverIdentity::new(
         kind,
-        driver.name(),
-        driver.capability_revision(),
-        driver.toolchain_revision(),
+        DiagnosticName::new(driver.name()),
+        DiagnosticName::new(driver.capability_revision()),
+        DiagnosticName::new(driver.toolchain_revision()),
     )
 }
 

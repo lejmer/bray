@@ -106,7 +106,7 @@ pub(crate) fn configuration_error_diagnostic(error: ConfigurationError) -> Diagn
             .with_arg(DiagnosticArg::document_column(column)),
         ConfigurationError::UnknownRule { path, rule_name } => {
             path_diagnostic(id, DiagnosticKind::FormatterConfigurationUnknownRule, &path)
-                .with_arg(DiagnosticArg::referenced_name(rule_name))
+                .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(&rule_name)))
         }
         ConfigurationError::InvalidMaximumLineWidth {
             path,

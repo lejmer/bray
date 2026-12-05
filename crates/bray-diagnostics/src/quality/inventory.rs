@@ -492,15 +492,20 @@ impl DiagnosticKind {
             Self::LexicalNonAsciiIdentifier => {
                 Self::quality_source(&[], note_components!(&[], IdentifiersMustBeAscii))
             }
-            Self::LexicalInvalidIdentifier => {
-                Self::quality_source(&[], note_components!(&[], IdentifierSpellingMustBeValid))
+            Self::LexicalInvalidIdentifier => Self::quality_source(
+                &[TokenText],
+                note_components!(&[TokenText], IdentifierSpellingMustBeValid),
+            ),
+            Self::LexicalInvalidOperatorOrPunctuation => {
+                Self::quality_source(&[TokenText], primary_components!(&[TokenText]))
             }
-            Self::LexicalInvalidOperatorOrPunctuation | Self::LexicalMalformedNumericLiteral => {
+            Self::LexicalMalformedNumericLiteral => {
                 Self::quality_source(&[], primary_components!(&[]))
             }
-            Self::LexicalInvalidNumericSuffix => {
-                Self::quality_source(&[], note_components!(&[], OnlyImaginaryNumericSuffix))
-            }
+            Self::LexicalInvalidNumericSuffix => Self::quality_source(
+                &[TokenText],
+                note_components!(&[TokenText], OnlyImaginaryNumericSuffix),
+            ),
             Self::LexicalMalformedCharacterLiteral => Self::quality_source(
                 &[],
                 note_components!(&[], CharacterLiteralMustContainOneScalar),
@@ -526,9 +531,10 @@ impl DiagnosticKind {
             Self::LexicalUnknownEscape => {
                 Self::quality_source(&[], note_components!(&[], EscapeMustBeKnown))
             }
-            Self::LexicalInvalidUnicodeEscape => {
-                Self::quality_source(&[], note_components!(&[], UnicodeEscapeMustBeScalar))
-            }
+            Self::LexicalInvalidUnicodeEscape => Self::quality_source(
+                &[TokenText],
+                note_components!(&[TokenText], UnicodeEscapeMustBeScalar),
+            ),
             Self::LexicalUnterminatedBlockComment => Self::quality_source(
                 &[],
                 note_suggestion_components!(
@@ -1524,7 +1530,7 @@ impl DiagnosticKind {
                     ActualProductIdentity,
                     LinkerDriverIdentity,
                 ],
-                link_plan_components!(&[LinkOptimizationReportProblem]),
+                link_plan_components!(&[ActualProductIdentity, LinkOptimizationReportProblem]),
             ),
             Self::LinkerResponseFileFailed => Self::quality_artifact(
                 &[
@@ -1701,7 +1707,7 @@ mod tests {
             SeverityKind::Error,
         )
         .with_primary_span(span)
-        .with_arg(DiagnosticArg::declaration_name("native_write"))
+        .with_arg(DiagnosticArg::declaration_name(crate::DiagnosticName::new("native_write")))
         .with_label(DiagnosticLabel::primary(
             DiagnosticLabelKind::InvalidForeignBoundary,
             span,
@@ -1726,8 +1732,8 @@ mod tests {
             DiagnosticKind::RequestReservedPackageIdentity,
             SeverityKind::Error,
         )
-        .with_arg(DiagnosticArg::referenced_name("first"))
-        .with_arg(DiagnosticArg::referenced_name("second"));
+        .with_arg(DiagnosticArg::referenced_name(crate::DiagnosticName::new("first")))
+        .with_arg(DiagnosticArg::referenced_name(crate::DiagnosticName::new("second")));
 
         assert_eq!(
             duplicate_argument

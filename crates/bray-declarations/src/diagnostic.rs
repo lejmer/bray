@@ -303,7 +303,7 @@ fn duplicate_name_diagnostic(
         SeverityKind::Error,
     )
     .with_primary_span(duplicate_span)
-    .with_arg(DiagnosticArg::declaration_name(name))
+    .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new(name)))
     .with_label(DiagnosticLabel::primary(
         DiagnosticLabelKind::DuplicateDeclaration,
         duplicate_span,
@@ -328,7 +328,7 @@ fn conflicting_module_visibility_diagnostic(
         conflicting,
         DiagnosticKind::DeclarationConflictingModuleVisibility,
         [
-            DiagnosticArg::declaration_name(module_name),
+            DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new(module_name)),
             DiagnosticArg::expected_visibility(expected),
             DiagnosticArg::actual_visibility(actual),
         ],
@@ -347,7 +347,7 @@ fn conflicting_module_trust_diagnostic(
         conflicting,
         DiagnosticKind::DeclarationConflictingModuleTrust,
         [
-            DiagnosticArg::declaration_name(module_name),
+            DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new(module_name)),
             DiagnosticArg::expected_module_trust(expected),
             DiagnosticArg::actual_module_trust(actual),
         ],
@@ -592,7 +592,7 @@ mod tests {
         assert_eq!(
             visibility.args(),
             &[
-                bray_diagnostics::DiagnosticArg::declaration_name("core"),
+                bray_diagnostics::DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new("core")),
                 bray_diagnostics::DiagnosticArg::expected_visibility(DiagnosticVisibility::Public),
                 bray_diagnostics::DiagnosticArg::actual_visibility(DiagnosticVisibility::Internal),
             ]
@@ -616,7 +616,7 @@ mod tests {
         assert_eq!(
             trust.args(),
             &[
-                bray_diagnostics::DiagnosticArg::declaration_name("core"),
+                bray_diagnostics::DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new("core")),
                 bray_diagnostics::DiagnosticArg::expected_module_trust(
                     DiagnosticModuleTrust::Trusted
                 ),
@@ -1012,7 +1012,7 @@ mod tests {
             .find(|arg| arg.name() == DiagnosticArgName::DeclarationName)
             .map(|arg| arg.value())
         {
-            Some(DiagnosticArgValue::DeclarationName(name)) => name,
+            Some(DiagnosticArgValue::DeclarationName(name)) => name.as_str(),
             value => panic!("expected declaration-name argument: {value:?}"),
         }
     }

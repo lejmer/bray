@@ -67,22 +67,22 @@ fn imported_requirement_diagnostics_retain_actual_fields_and_arguments() {
             panic!("{obligation:#?}");
         };
 
-        assert_eq!(path.last().map(String::as_str), Some("live"));
+        assert_eq!(path.last().map(bray_diagnostics::DiagnosticName::as_str), Some("live"));
 
         let owner = if operand == "actual_owner" {
-            bray_diagnostics::DiagnosticCondition::Source(operand.to_owned())
+            bray_diagnostics::DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new(&operand))
         } else {
             bray_diagnostics::DiagnosticCondition::Application {
-                path: vec!["example.package".to_owned(), "api".to_owned(), "Owner".to_owned()], types: Vec::new(), arguments: Vec::new(),
+                path: vec![bray_diagnostics::DiagnosticName::new("example.package"), bray_diagnostics::DiagnosticName::new("api"), bray_diagnostics::DiagnosticName::new("Owner")], types: Vec::new(), arguments: Vec::new(),
             }
         };
 
         assert_eq!(arguments, &[
             bray_diagnostics::DiagnosticCondition::Projection {
                 value: Box::new(owner),
-                projection: bray_diagnostics::DiagnosticConditionProjection::Field("token".to_owned()),
+                projection: bray_diagnostics::DiagnosticConditionProjection::Field(bray_diagnostics::DiagnosticName::new("token")),
             },
-            bray_diagnostics::DiagnosticCondition::Literal("42".to_owned()),
+            bray_diagnostics::DiagnosticCondition::Literal(bray_diagnostics::DiagnosticSnippet::new("42")),
         ]);
     }
 }

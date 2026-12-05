@@ -62,9 +62,9 @@ fn link_failure_diagnostics_for_plan(plan: &LinkPlan, failure: &LinkFailure) -> 
 
 fn with_plan_context(diagnostic: Diagnostic, plan: &LinkPlan) -> Diagnostic {
     diagnostic
-        .with_arg(DiagnosticArg::target_triple(plan.target().triple()))
+        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(plan.target().triple())))
         .with_arg(DiagnosticArg::actual_product_identity(
-            plan.product().to_string(),
+            bray_diagnostics::DiagnosticName::new(&plan.product().to_string()),
         ))
         .with_arg(DiagnosticArg::linker_driver_identity(
             diagnostic_driver_identity(plan.driver()),
@@ -72,9 +72,9 @@ fn with_plan_context(diagnostic: Diagnostic, plan: &LinkPlan) -> Diagnostic {
         .with_note(
             DiagnosticNote::new(DiagnosticNoteKind::LinkPlanContext)
                 .with_arg(DiagnosticArg::actual_product_identity(
-                    plan.product().to_string(),
+                    bray_diagnostics::DiagnosticName::new(&plan.product().to_string()),
                 ))
-                .with_arg(DiagnosticArg::target_triple(plan.target().triple()))
+                .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(plan.target().triple())))
                 .with_arg(DiagnosticArg::linker_driver_identity(
                     diagnostic_driver_identity(plan.driver()),
                 )),
@@ -248,7 +248,7 @@ fn diagnostic_link_requirement(
 ) -> DiagnosticLinkRequirement {
     match requirement {
         UnsupportedLinkRequirement::Target { triple, .. } => {
-            DiagnosticLinkRequirement::Target(triple.to_string())
+            DiagnosticLinkRequirement::Target(bray_diagnostics::DiagnosticName::new(&triple.to_string()))
         }
         UnsupportedLinkRequirement::Product(value) => diagnostic_product_requirement(*value),
         UnsupportedLinkRequirement::Input(value) => diagnostic_input_requirement(*value),

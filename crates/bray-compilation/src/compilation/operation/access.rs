@@ -2219,7 +2219,7 @@ impl Compilation {
                         DiagnosticLabelKind::SelectionFailure,
                         span,
                     ))
-                    .with_arg(DiagnosticArg::referenced_name(role.as_str())),
+                    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(role.as_str()))),
                 );
 
                 let result_type = shared.operation.result_type().ok_or_else(|| {

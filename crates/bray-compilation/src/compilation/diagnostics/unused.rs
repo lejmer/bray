@@ -181,7 +181,7 @@ impl Compilation {
                         SeverityKind::Warning,
                     )
                     .with_primary_span(span)
-                    .with_arg(DiagnosticArg::referenced_name(name))
+                    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(&name)))
                     .with_label(DiagnosticLabel::primary(
                         DiagnosticLabelKind::NameReference,
                         span,

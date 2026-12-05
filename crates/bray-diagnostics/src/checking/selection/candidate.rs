@@ -12,7 +12,7 @@ pub enum DiagnosticSelectionCandidateIdentity {
         /// Stable recursive declaration identity.
         identity: DiagnosticInterfaceSymbolIdentity,
         /// Name used to select this declaration.
-        name: String,
+        name: crate::DiagnosticName,
     },
     /// One iterable and iterator implementation pair.
     Iteration {
@@ -34,7 +34,7 @@ pub enum DiagnosticSelectionCandidateIdentity {
         /// Stable recursive declaration identity.
         identity: DiagnosticInterfaceSymbolIdentity,
         /// Name used to select this value.
-        name: String,
+        name: crate::DiagnosticName,
     },
 }
 
@@ -170,9 +170,9 @@ pub enum DiagnosticConstructionInputRejection {
     /// A named input does not occur in the candidate surface.
     UnknownName {
         /// Name supplied by the source expression.
-        provided: String,
+        provided: crate::DiagnosticName,
         /// Accepted candidate input names in declaration order.
-        accepted: Box<[String]>,
+        accepted: Box<[crate::DiagnosticName]>,
     },
     /// A positional input maps to no positional candidate input.
     PositionalUnavailable {
@@ -182,14 +182,14 @@ pub enum DiagnosticConstructionInputRejection {
     /// The same candidate input is supplied more than once.
     Duplicate {
         /// Candidate input name when supplied by name.
-        name: Option<String>,
+        name: Option<crate::DiagnosticName>,
         /// Zero-based source input ordinal of the duplicate.
         ordinal: u64,
     },
     /// A source input has the wrong value type.
     Type {
         /// Candidate input name when supplied by name.
-        name: Option<String>,
+        name: Option<crate::DiagnosticName>,
         /// Zero-based source input ordinal.
         ordinal: u64,
         /// Candidate input type.
@@ -200,7 +200,7 @@ pub enum DiagnosticConstructionInputRejection {
     /// A required candidate input was not supplied.
     Missing {
         /// Missing candidate input name.
-        name: String,
+        name: crate::DiagnosticName,
         /// Zero-based candidate input ordinal.
         ordinal: u64,
         /// Required input type.
@@ -232,9 +232,9 @@ pub enum DiagnosticCallableArgumentRejection {
     /// A named argument does not occur in the callable surface.
     UnknownName {
         /// Name supplied by the source expression.
-        provided: String,
+        provided: crate::DiagnosticName,
         /// Accepted parameter names in declaration order.
-        accepted: Box<[String]>,
+        accepted: Box<[crate::DiagnosticName]>,
     },
     /// A positional argument maps to no positional parameter.
     PositionalUnavailable {
@@ -244,14 +244,14 @@ pub enum DiagnosticCallableArgumentRejection {
     /// The same parameter is supplied more than once.
     Duplicate {
         /// Parameter name when supplied by name.
-        name: Option<String>,
+        name: Option<crate::DiagnosticName>,
         /// Zero-based source argument ordinal of the duplicate.
         ordinal: u64,
     },
     /// One argument has the wrong value type.
     Type {
         /// Parameter name when supplied by name.
-        name: Option<String>,
+        name: Option<crate::DiagnosticName>,
         /// Zero-based source argument ordinal.
         ordinal: u64,
         /// Candidate parameter type.
@@ -262,7 +262,7 @@ pub enum DiagnosticCallableArgumentRejection {
     /// A required parameter was not supplied.
     Missing {
         /// Missing parameter name.
-        name: String,
+        name: crate::DiagnosticName,
         /// Zero-based parameter ordinal.
         ordinal: u64,
         /// Required parameter type.

@@ -8,9 +8,9 @@ pub enum DiagnosticSourceInputOrigin {
     /// Host filesystem path selected by a file input.
     File(PathBuf),
     /// Stable name selected by a virtual or generated input.
-    Name(String),
+    Name(crate::DiagnosticSnippet),
     /// Document URI selected by an editor input.
-    Uri(String),
+    Uri(crate::DiagnosticSnippet),
     /// The rejected input did not provide the identity required by its category.
     Missing,
 }

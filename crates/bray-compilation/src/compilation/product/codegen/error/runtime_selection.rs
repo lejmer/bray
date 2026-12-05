@@ -70,7 +70,7 @@ pub(super) fn native_resolution_detail(
                 reason,
                 [text_failure_field(
                     "symbol",
-                    symbol
+                    &symbol
                         .identity()
                         .name()
                         .map(str::to_owned)

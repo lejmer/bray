@@ -23,7 +23,7 @@ pub(crate) fn render_project_inspection(
                     operation: DiagnosticProjectOperation::ProjectInspectionJson,
                     path: None,
                     problem: DiagnosticDocumentParseKind::Serialization,
-                    detail: Some(error.to_string()),
+                    detail: Some(bray_diagnostics::DiagnosticForeignText::new(&error.to_string())),
                 })
             }),
     }

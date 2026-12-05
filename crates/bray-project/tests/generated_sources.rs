@@ -348,25 +348,25 @@ fn output_inventory_is_validated_before_publication() {
         (
             vec![],
             Failure::MissingOutput {
-                path: "bindings.bray".into(),
+                path: bray_diagnostics::DiagnosticSnippet::new("bindings.bray"),
             },
         ),
         (
             vec!["extra.bray"],
             Failure::UndeclaredOutput {
-                path: "extra.bray".into(),
+                path: bray_diagnostics::DiagnosticSnippet::new("extra.bray"),
             },
         ),
         (
             vec!["../bindings.bray"],
             Failure::InvalidOutput {
-                path: "../bindings.bray".into(),
+                path: bray_diagnostics::DiagnosticSnippet::new("../bindings.bray"),
             },
         ),
         (
             vec!["bindings.bray", "bindings.bray"],
             Failure::OutputCollision {
-                path: "bindings.bray".into(),
+                path: bray_diagnostics::DiagnosticSnippet::new("bindings.bray"),
             },
         ),
     ] {
@@ -407,7 +407,7 @@ fn output_inventory_is_validated_before_publication() {
     assert_eq!(
         failure(fixture.load(&mut GeneratorCache::default(), &executor)),
         Failure::NonUtf8Output {
-            path: "bindings.bray".into()
+            path: bray_diagnostics::DiagnosticSnippet::new("bindings.bray")
         }
     );
 }
@@ -556,28 +556,28 @@ fn generator_permissions_tool_selection_and_environment_are_closed() {
             "environment",
             json!({"BAD=NAME": "value"}),
             Failure::InvalidEnvironment {
-                name: "BAD=NAME".into(),
+                name: bray_diagnostics::DiagnosticSnippet::new("BAD=NAME"),
             },
         ),
         (
             "outputs",
             json!(["file.bray", "file.bray/nested.bray"]),
             Failure::OutputCollision {
-                path: "file.bray".into(),
+                path: bray_diagnostics::DiagnosticSnippet::new("file.bray"),
             },
         ),
         (
             "outputs",
             json!(["out.txt"]),
             Failure::InvalidOutput {
-                path: "out.txt".into(),
+                path: bray_diagnostics::DiagnosticSnippet::new("out.txt"),
             },
         ),
         (
             "generated_inputs",
             json!([{"generator": "absent", "output": "out.bray"}]),
             Failure::UnknownReference {
-                name: "test.app/absent/out.bray".into(),
+                name: bray_diagnostics::DiagnosticSnippet::new("test.app/absent/out.bray"),
             },
         ),
     ] {
@@ -607,7 +607,7 @@ fn source_input_io_preserves_its_exact_cause() {
     assert_eq!(
         failure(fixture.load(&mut GeneratorCache::default(), &Executor::new(outputs))),
         Failure::InputIo {
-            path: "absent".into(),
+            path: bray_diagnostics::DiagnosticSnippet::new("absent"),
             kind: DiagnosticIoErrorKind::NotFound
         }
     );
@@ -632,7 +632,7 @@ fn generator_inputs_cannot_follow_symlinks_even_in_parent_components() {
     assert_eq!(
         failure(fixture.load(&mut GeneratorCache::default(), &Executor::new(outputs))),
         Failure::InputNotRegular {
-            path: "linked/src/main.bray".into()
+            path: bray_diagnostics::DiagnosticSnippet::new("linked/src/main.bray")
         }
     );
 }
@@ -764,7 +764,7 @@ fn sandbox_rejections_are_preserved_without_publication() {
     for expected in [
         Failure::SandboxUnavailable,
         Failure::AccessDenied {
-            resource: "network".into(),
+            resource: bray_diagnostics::DiagnosticSnippet::new("network"),
         },
         Failure::ExecutorIo {
             kind: DiagnosticIoErrorKind::PermissionDenied,
@@ -951,7 +951,7 @@ fn tools_must_be_exact_executable_products_for_the_execution_host() {
     fixture.save();
 
     assert!(
-        matches!(failure(fixture.load(&mut GeneratorCache::default(), &Executor::new(outputs))), Failure::ToolNotExecutable { tool } if tool.starts_with("test.tool/generator/"))
+        matches!(failure(fixture.load(&mut GeneratorCache::default(), &Executor::new(outputs))), Failure::ToolNotExecutable { tool } if tool.as_str().starts_with("test.tool/generator/"))
     );
 
     fixture.tool["products"][0]["kind"] = json!("executable");
@@ -974,13 +974,10 @@ fn tools_must_be_exact_executable_products_for_the_execution_host() {
     assert_eq!(
         failure(fixture.load(&mut GeneratorCache::default(), &Executor::new(outputs))),
         Failure::ToolTargetMismatch {
-            target: other.into(),
-            host_target: Some(
-                NativeTarget::current()
-                    .expect("supported host")
-                    .as_str()
-                    .into()
-            ),
+            target: bray_diagnostics::DiagnosticName::new(other),
+            host_target: Some(bray_diagnostics::DiagnosticName::new(
+                NativeTarget::current().expect("supported host").as_str()
+            )),
         }
     );
 }
