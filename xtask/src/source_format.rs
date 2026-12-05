@@ -229,7 +229,12 @@ mod tests {
     fn check_fails_and_names_a_maintained_source_with_syntax_errors() {
         let workspace = crate::workspace::temporary_directory();
 
-        let broken = workspace.path().join("examples/demo/src/broken.bray");
+        // Discovered paths use the platform separator, so build the expected one by component.
+        let broken = ["examples", "demo", "src", "broken.bray"]
+            .iter()
+            .fold(workspace.path().to_path_buf(), |path, component| {
+                path.join(component)
+            });
 
         write_source(
             &broken,

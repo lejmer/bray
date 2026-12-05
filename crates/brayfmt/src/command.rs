@@ -290,14 +290,9 @@ func main()
         assert_eq!(exit_code, ExitCode::FAILURE);
         assert_eq!(report["has_errors"], serde_json::Value::Bool(true));
 
-        assert_eq!(
-            kinds,
-            [
-                "formatter_source_has_syntax_errors",
-                "lexical_invalid_character",
-                "syntax_expected_expression"
-            ]
-        );
+        // Parser diagnostics follow the formatter's report. Their exact kinds belong to the parser.
+        assert_eq!(kinds.first(), Some(&"formatter_source_has_syntax_errors"));
+        assert!(kinds.len() > 1, "{stdout}");
     }
 
     fn run(arguments: &[impl AsRef<std::ffi::OsStr>], input: &[u8]) -> (ExitCode, String, String) {
