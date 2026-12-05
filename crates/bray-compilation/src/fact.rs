@@ -53,9 +53,9 @@ pub(crate) use priority::QueryPriorityDemand;
 pub(crate) use runtime::FactEvaluationTestObserver;
 pub(crate) use runtime::{EvaluationCommit, FactRuntime};
 pub(crate) use runtime_error::{
-    CancellationStateKind, CapacityResource, FactRuntimeFailure, FactTaskPhase, HostIoFailure,
+    CancellationStateKind, CapacityResource, FactRuntimeFailure, FactTaskPhase,
     LocalStateFailure, SchedulerCounter, SchedulerLocalOperation, SynchronizationComponent,
-    TaskLocalOperation, TaskOperation, WorkerPoolKind,
+    TaskLocalOperation, TaskOperation,
 };
 pub(crate) use symbol::SymbolQueryCache;
 pub(crate) use task::FactTaskIdentity;

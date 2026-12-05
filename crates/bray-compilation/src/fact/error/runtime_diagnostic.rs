@@ -1,10 +1,6 @@
-use bray_diagnostics::{
-    DiagnosticFactRuntimeFailure, DiagnosticFailureField, DiagnosticIoErrorKind,
-};
+use bray_diagnostics::{DiagnosticFactRuntimeFailure, DiagnosticFailureField};
 
-use super::diagnostic_context::{
-    count_field, identity_field, natural_field, signed_field, text_field,
-};
+use super::diagnostic_context::{count_field, identity_field, natural_field, text_field};
 
 use crate::fact::{CompilationFactKey, FactRuntimeError, FactRuntimeFailure};
 
@@ -26,11 +22,6 @@ pub(crate) fn diagnostic_fact_runtime_failure(
 
             ("capacity_exhausted", context)
         }
-        Failure::WorkerPoolCreation {
-            pool,
-            workers,
-            host,
-        } => worker_pool_creation_context(*pool, *workers, host.as_ref()),
         Failure::UnitSourceCapacityExhausted { source_count } => (
             "unit_source_capacity_exhausted",
             vec![natural_field("source_count", *source_count)],
@@ -48,32 +39,6 @@ pub(crate) fn diagnostic_fact_runtime_failure(
     };
 
     DiagnosticFactRuntimeFailure::new(reason, context)
-}
-
-fn worker_pool_creation_context(
-    pool: crate::fact::WorkerPoolKind,
-    workers: usize,
-    host: Option<&crate::fact::HostIoFailure>,
-) -> (&'static str, Vec<DiagnosticFailureField>) {
-    let mut context = vec![
-        text_field("pool", worker_pool_key(pool)),
-        natural_field("workers", workers),
-    ];
-
-    if let Some(host) = host {
-        context.push(text_field(
-            "host_error_kind",
-            DiagnosticIoErrorKind::from(host.kind()).as_str(),
-        ));
-
-        context.push(text_field("host_error_message", host.message()));
-
-        if let Some(raw_os_error) = host.raw_os_error() {
-            context.push(signed_field("host_raw_os_error", i64::from(raw_os_error)));
-        }
-    }
-
-    ("worker_pool_creation", context)
 }
 
 fn push_fact(
@@ -123,13 +88,6 @@ fn capacity_resource_key(value: crate::fact::CapacityResource) -> &'static str {
         Value::SchedulerWaitRegistrations => "scheduler_wait_registrations",
         Value::SchedulerActiveSlots => "scheduler_active_slots",
         Value::TaskIdentity => "task_identity",
-    }
-}
-
-fn worker_pool_key(value: crate::fact::WorkerPoolKind) -> &'static str {
-    match value {
-        crate::fact::WorkerPoolKind::Interactive => "interactive",
-        crate::fact::WorkerPoolKind::Ordinary => "ordinary",
     }
 }
 
@@ -212,66 +170,5 @@ pub(super) fn compilation_fact_kind(value: &CompilationFactKey) -> &'static str 
         Value::SymbolGraph => "symbol_graph",
         Value::Symbol(_) => "symbol",
         Value::SyntaxTree => "syntax_tree",
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use bray_diagnostics::DiagnosticFailureValue;
-
-    use super::diagnostic_fact_runtime_failure;
-    use crate::fact::{FactRuntimeError, FactRuntimeFailure, HostIoFailure, WorkerPoolKind};
-
-    #[test]
-    fn worker_pool_diagnostics_preserve_exact_host_io_cause() {
-        let host_error = std::io::Error::from_raw_os_error(5);
-
-        let error = FactRuntimeError::from(FactRuntimeFailure::WorkerPoolCreation {
-            pool: WorkerPoolKind::Ordinary,
-            workers: 4,
-            host: Some(HostIoFailure::from(&host_error)),
-        });
-
-        let diagnostic = diagnostic_fact_runtime_failure(&error);
-
-        assert_eq!(diagnostic.reason(), "worker_pool_creation");
-
-        assert_eq!(
-            field_text(&diagnostic, "host_error_kind"),
-            bray_diagnostics::DiagnosticIoErrorKind::from(host_error.kind()).as_str()
-        );
-
-        assert_eq!(
-            field_text(&diagnostic, "host_error_message"),
-            host_error.to_string()
-        );
-
-        assert_eq!(
-            field(&diagnostic, "host_raw_os_error"),
-            &DiagnosticFailureValue::Signed(5)
-        );
-    }
-
-    fn field<'a>(
-        diagnostic: &'a bray_diagnostics::DiagnosticFactRuntimeFailure,
-        name: &str,
-    ) -> &'a DiagnosticFailureValue {
-        diagnostic
-            .context()
-            .iter()
-            .find(|field| field.name() == name)
-            .unwrap_or_else(|| panic!("missing diagnostic field {name}"))
-            .value()
-    }
-
-    fn field_text<'a>(
-        diagnostic: &'a bray_diagnostics::DiagnosticFactRuntimeFailure,
-        name: &str,
-    ) -> &'a str {
-        let DiagnosticFailureValue::Text(value) = field(diagnostic, name) else {
-            panic!("diagnostic field {name} must contain text")
-        };
-
-        value
     }
 }

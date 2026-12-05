@@ -219,10 +219,11 @@ pub(crate) enum ProfileMetricKind {
     OptimizationActiveWorkers,
     EmittedArtifacts,
     EmittedBytes,
+    SchedulerHelpers,
 }
 
 impl ProfileMetricKind {
-    pub(crate) const COUNT: usize = 34;
+    pub(crate) const COUNT: usize = 35;
 
     pub(crate) const fn index(self) -> usize {
         self as usize
@@ -322,6 +323,7 @@ impl ProfileMetricKind {
             ),
             Self::EmittedArtifacts => ("compiler.emitted.artifacts", CompilationProfileUnit::Count),
             Self::EmittedBytes => ("compiler.emitted.bytes", CompilationProfileUnit::Bytes),
+            Self::SchedulerHelpers => ("compiler.scheduler.helpers", CompilationProfileUnit::Count),
         }
     }
 
@@ -379,6 +381,7 @@ impl ProfileMetricKind {
             Self::OptimizationActiveWorkers => 2_032,
             Self::EmittedArtifacts => 2_014,
             Self::EmittedBytes => 2_015,
+            Self::SchedulerHelpers => 2_034,
         }
     }
 
@@ -390,6 +393,7 @@ impl ProfileMetricKind {
         match self {
             Self::SourceUnits | Self::SourceBytes | Self::SyntaxTokens => &[SourceUnit],
             Self::Declarations => &[Compilation, SourceUnit],
+            Self::SchedulerHelpers => &[Compilation],
             Self::BoundUnits
             | Self::CheckedBodies
             | Self::MirUnits
@@ -457,6 +461,7 @@ impl ProfileMetricKind {
             Self::OptimizationActiveWorkers,
             Self::EmittedArtifacts,
             Self::EmittedBytes,
+            Self::SchedulerHelpers,
         ]
     }
 }
@@ -703,7 +708,7 @@ mod tests {
             [
                 2_000, 2_001, 2_002, 2_003, 2_004, 2_005, 2_006, 2_007, 2_008, 2_009, 2_010, 2_011,
                 2_012, 2_013, 2_016, 2_017, 2_018, 2_033, 2_019, 2_020, 2_021, 2_022, 2_023, 2_024,
-                2_025, 2_026, 2_027, 2_028, 2_029, 2_030, 2_031, 2_032, 2_014, 2_015,
+                2_025, 2_026, 2_027, 2_028, 2_029, 2_030, 2_031, 2_032, 2_014, 2_015, 2_034,
             ]
         );
 

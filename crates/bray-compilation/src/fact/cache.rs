@@ -482,7 +482,8 @@ impl<T> FactCell<T> {
                     );
 
                     if same_evaluation {
-                        // A waiting task holds no slot, so the owner and its lanes can always run.
+                        // A waiting task holds no slot, so the owner and its helpers can always
+                        // run.
                         // The cell lock is released before the slot is taken back.
                         runtime.wait_without_slot(|| {
                             let waited = self
@@ -1908,7 +1909,7 @@ mod tests {
 
     #[test]
     fn top_level_demands_never_run_inside_a_waiting_evaluation() {
-        // With two workers, the outer fact's second item runs in a lane of its own.
+        // With two workers, the outer fact's second item runs on a helper thread.
         let runtime = runtime(2);
         let cancellation = CancellationToken::new();
 
@@ -1928,7 +1929,7 @@ mod tests {
                         runtime.map_indexed(2, |index| {
                             items_started.wait();
 
-                            // The lane stays busy until the inner demand runs, so the outer
+                            // The helper stays busy until the inner demand runs, so the outer
                             // evaluation waits for it after finishing the first item.
                             if index == 1 {
                                 inner_running
@@ -1961,6 +1962,99 @@ mod tests {
             assert_eq!(value, Ok(43));
             assert_eq!(join(outer_request), Ok(42));
         });
+    }
+
+    #[test]
+    fn a_fact_owner_finishes_its_items_while_other_callers_wait_on_its_fact() {
+        const WATCHDOG: Duration = Duration::from_secs(10);
+
+        let runtime = Arc::new(runtime(2));
+        let fact = Arc::new(FactCell::new());
+        let key = CompilationFactKey::SyntaxTree;
+
+        let (waiting_sender, waiting) = mpsc::channel();
+
+        let waiting_threads = Mutex::new(Vec::new());
+
+        let observer = FactCellTestObserver::new(move |event| {
+            let thread = std::thread::current().id();
+            let mut threads = waiting_threads.lock().expect("waiting threads");
+
+            if event == FactCellTestEvent::Waiting && !threads.contains(&thread) {
+                threads.push(thread);
+                waiting_sender.send(()).expect("waiting notification");
+            }
+        });
+
+        assert_eq!(fact.set_test_observer(observer), Ok(()));
+
+        let (started_sender, started) = mpsc::channel();
+
+        let (release, released) = mpsc::channel();
+
+        let (done_sender, done) = mpsc::channel();
+
+        {
+            let runtime = Arc::clone(&runtime);
+            let fact = Arc::clone(&fact);
+            let key = key.clone();
+            let done_sender = done_sender.clone();
+
+            // The owner holds a slot while it computes the fact, then spreads two items.
+            std::thread::spawn(move || {
+                let items_runtime = Arc::clone(&runtime);
+
+                let value = fact
+                    .get_or_compute(&runtime, key, &CancellationToken::new(), move || {
+                        started_sender.send(()).expect("owner start notification");
+                        released.recv().expect("owner release");
+
+                        let items = items_runtime.map_indexed(2, |index| index)?;
+
+                        Ok(u32::try_from(items.iter().sum::<usize>()).expect("small sum") + 41)
+                    })
+                    .copied();
+
+                done_sender.send(value).expect("owner result");
+            });
+        }
+
+        started.recv_timeout(WATCHDOG).expect("owner must start");
+
+        // Two callers outside any demand take every other slot and wait on the fact.
+        for _ in 0..2 {
+            let runtime = Arc::clone(&runtime);
+            let fact = Arc::clone(&fact);
+            let key = key.clone();
+            let done_sender = done_sender.clone();
+
+            std::thread::spawn(move || {
+                let value = runtime
+                    .map_indexed(1, |_| {
+                        fact.get_or_compute(&runtime, key.clone(), &CancellationToken::new(), || {
+                            Ok(0_u32)
+                        })
+                        .copied()
+                    })
+                    .and_then(|mut values| values.remove(0));
+
+                done_sender.send(value).expect("caller result");
+            });
+        }
+
+        for _ in 0..2 {
+            waiting.recv_timeout(WATCHDOG).expect("caller must wait on the fact");
+        }
+
+        release.send(()).expect("owner release");
+
+        for _ in 0..3 {
+            let value = done
+                .recv_timeout(WATCHDOG)
+                .expect("waiting callers must not starve the fact's owner");
+
+            assert_eq!(value, Ok(42));
+        }
     }
 
     #[test]
