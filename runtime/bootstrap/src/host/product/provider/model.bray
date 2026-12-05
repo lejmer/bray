@@ -42,7 +42,6 @@ internal struct LoadedProvider
 {
     services: u32;
     mut native: bray.runtime.bootstrap.provider.Reference;
-    activation: DataPointer<core.atomic.Atomic<usize>>;
     mut residency: std.memory.RawBuffer<Residency>;
     mut dependencies: std.memory.RawBuffer<ProviderDependency>?;
     mut observing: bool;
@@ -201,19 +200,12 @@ trusted internal func stamp_provider(pos provider: &mut LoadedProvider, pos epoc
     rows[0].epoch = epoch;
 }
 
-trusted internal func publish_activation(pos product: &Product)
+trusted internal func publish_activation(pos slot: &core.atomic.Atomic<usize>, pos product: &Product)
     requires(trusted native_host())
     uses(intrinsic)
 {
     if let ?provider = product.provider
     {
-        let selected = match product.descriptor
-        {
-            case ?selected_descriptor { yield selected_descriptor; }
-            case none { yield trusted core.target.abort(); }
-        };
-
-        let slot = trusted activation_value(&selected);
         let context = trusted core.target.expose_address<Residency>(provider.residency.pointer);
 
         core.atomic.store<usize, 2>(slot, context);

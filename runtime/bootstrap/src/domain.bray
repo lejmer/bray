@@ -151,12 +151,15 @@ trusted internal func bind(pos pointer: DataPointer<View>) -> u32
         return 0;
     }
 
-    if previous == 1
+    // A published selection never changes, so this reads the same value as previous.
+    let selection = trusted selected();
+
+    // One seals process-local storage, which no native view can join.
+    if selection.address == 1
     {
         return 3;
     }
 
-    let selection = trusted selected();
     let established = trusted read(&selection);
 
     let same_host = (trusted core.target.expose_address<Uninit<bray.runtime.bootstrap.host.HostOwner>>(

@@ -133,20 +133,59 @@ trusted internal func scalar_slice(
 {
     assert(start <= end, "string scalar slice start must not exceed its end");
 
-    let start_offset: usize? = trusted scalar_offset(data, length = length, index = start);
-    let end_offset: usize? = trusted scalar_offset(data, length = length, index = end);
+    let range: (bool, usize, usize) = trusted scalar_range(data, length = length, start = start, end = end);
 
-    match (start_offset, end_offset)
+    assert(range.0, "string scalar slice bounds must identify existing scalar boundaries");
+
+    return trusted copy_text(
+        trusted scalar_slice_data(data, length = length, start = range.1, end = range.2),
+        length = range.2 - range.1,
+    );
+}
+
+// Finds the byte offsets of scalars `start` and `end` in one scan. `result.0` is false when the text has fewer than
+// `end` scalars.
+trusted internal func scalar_range(
+    pos data: DataPointer<u8>,
+    length: usize,
+    start: usize,
+    end: usize,
+) -> (bool, usize, usize)
+    requires(
+        start <= end,
+        trusted core.memory.valid_read<u8>(pointer = data, count = length),
+        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
+    )
+    ensures(
+        trusted core.memory.valid_read<u8>(pointer = data, count = length),
+        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
+    )
+{
+    let mut offset: usize = 0;
+    let mut scalar_index: usize = 0;
+    let mut start_offset: usize = 0;
+
+    while offset < length && scalar_index < end
     {
-        case (?start_byte, ?end_byte)
+        if scalar_index == start
         {
-            return trusted copy_text(
-                trusted scalar_slice_data(data, length = length, start = start_byte, end = end_byte),
-                length = end_byte - start_byte,
-            );
+            start_offset = offset;
         }
-        case _ { assert(false, "string scalar slice bounds must identify existing scalar boundaries"); }
+
+        let width: usize = trusted scalar_width(data, length = length, offset = offset);
+
+        assert(width != 0, "string storage must contain valid UTF-8");
+
+        offset += width;
+        scalar_index += 1;
     }
+
+    if scalar_index == start
+    {
+        start_offset = offset;
+    }
+
+    return (scalar_index == end, start_offset, offset);
 }
 
 trusted internal func scalar_slice_data(
@@ -217,47 +256,13 @@ trusted internal func valid_utf8(pos data: DataPointer<u8>, pos length: usize) -
     return true;
 }
 
-trusted internal func scalar_offset(pos data: DataPointer<u8>, pos length: usize, pos index: usize) -> usize?
-    requires(
-        trusted core.memory.valid_read<u8>(pointer = data, count = length),
-        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
-    )
-    ensures(
-        trusted core.memory.valid_read<u8>(pointer = data, count = length),
-        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
-    )
-{
-    let mut offset: usize = 0;
-    let mut scalar_index: usize = 0;
-
-    while offset < length && scalar_index < index
-    {
-        let width: usize = trusted scalar_width(data, length = length, offset = offset);
-
-        assert(width != 0, "string storage must contain valid UTF-8");
-
-        offset += width;
-        scalar_index += 1;
-    }
-
-    if scalar_index == index
-    {
-        let mut result: usize? = none;
-
-        result = offset;
-
-        return result;
-    }
-
-    return none;
-}
-
 trusted internal func scalar_width(pos data: DataPointer<u8>, pos length: usize, pos offset: usize) -> usize
     requires(
         trusted core.memory.valid_read<u8>(pointer = data, count = length),
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
     )
     ensures(
+        result == 0 || offset + result <= length,
         trusted core.memory.valid_read<u8>(pointer = data, count = length),
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
     )
@@ -286,7 +291,7 @@ trusted internal func scalar_width(pos data: DataPointer<u8>, pos length: usize,
 
     if first >= 0xe0 && first <= 0xef
     {
-        if offset + 2 >= length
+        if length - offset <= 2
         {
             return 0;
         }
@@ -308,7 +313,7 @@ trusted internal func scalar_width(pos data: DataPointer<u8>, pos length: usize,
 
     if first >= 0xf0 && first <= 0xf4
     {
-        if offset + 3 >= length
+        if length - offset <= 3
         {
             return 0;
         }

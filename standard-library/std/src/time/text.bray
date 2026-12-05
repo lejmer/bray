@@ -68,10 +68,13 @@ trusted internal func fill_temporal_value(
     pos value: PlatformTemporalValue,
     pos buffer: &mut std.memory.RawBuffer<u8>,
 ) -> (std.platform.PlatformStatus, u32, usize)
-    ensures(trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer, count = result.2))
+    ensures(
+        result.2 <= buffer.capacity,
+        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer, count = result.2),
+    )
     uses(foreign_call, raw_memory)
 {
-    let initialized: usize = buffer.initialized;
+    let initialized: usize = std.memory.initialized_count<u8>(&buffer);
     let capacity: usize = buffer.capacity - initialized;
     let mut written: u64 = 0;
     let mut outcome: u32 = TEMPORAL_SUCCESS;

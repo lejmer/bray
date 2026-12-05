@@ -98,16 +98,21 @@ trusted internal func observe_provider(pos key: usize, pos rollback: bool = fals
 
     trusted borrowed(&probe.callback, &reference);
 
-    let operations = trusted bray.runtime.bootstrap.provider.callbacks(&reference);
-
     // Failed formation never publishes entry. Roll back its admitted statics
     // while the native caller still holds the input. retain the binding itself.
+    // A cell without a native callback table has no reference count to observe.
     let native_ready = if rollback && probe.failed_formation
     {
         yield true;
     }
+    else if core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(reference.callbacks)
+    {
+        yield false;
+    }
     else
     {
+        let operations = trusted bray.runtime.bootstrap.provider.callbacks(&reference);
+
         yield (trusted operations.references(reference.context)) == 1;
     };
 
@@ -226,9 +231,11 @@ trusted internal func retire_value(pos key: usize, pos epoch: u64) -> ProviderRe
                                 // Publish invalidation before returning final residency.
                                 let selected = trusted descriptor(key);
 
-                                let slot = trusted activation_value(&selected);
+                                if !core.memory.is_null<core.atomic.Atomic<usize>>(selected.activation)
+                                {
+                                    core.atomic.store<usize, 2>(trusted activation_value(&selected), 1);
+                                }
 
-                                core.atomic.store<usize, 2>(slot, 1);
                                 trusted retire_thread_domains(&mut host.storage, key);
 
                                 result.observation = product.state.observation(0);

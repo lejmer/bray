@@ -17,23 +17,12 @@ struct RawBuffer<T>
             return Ok(trusted internal allocate_buffer<T>(capacity = 0, bytes = 0, align = align_of<T>()));
         }
 
-        if size_of<T>() == 1 && align_of<T>() == 1
-        {
-            let buffer: RawBuffer<T> = trusted internal allocate_buffer<T>(
-                capacity = capacity,
-                bytes = capacity,
-                align = 1,
-            );
-
-            return Ok(buffer);
-        }
-
-        let layout: MemoryLayout = try layout_of<T>(count = capacity);
+        try check_layout<T>(count = capacity);
 
         let buffer: RawBuffer<T> = trusted internal allocate_buffer<T>(
             capacity = capacity,
-            bytes = layout.bytes,
-            align = layout.align,
+            bytes = stride_of<T>() * capacity,
+            align = align_of<T>(),
         );
 
         return Ok(buffer);
@@ -124,10 +113,12 @@ extern func initialized_count<T>(pos buffer: &RawBuffer<T>) -> usize
 extern func pointer<T>(pos buffer: &RawBuffer<T>) -> DataPointer<T>;
 
 extern trusted func initialized_slice<T>(pos buffer: &RawBuffer<T>) -> &[T]
+    ensures(result.length() == buffer.initialized)
     executes(pure, total)
     uses(raw_memory);
 
 extern trusted func initialized_slice_mut<T>(pos buffer: &mut RawBuffer<T>) -> &mut [T]
+    ensures(result.length() == buffer.initialized)
     executes(pure, total)
     uses(raw_memory);
 
@@ -177,15 +168,18 @@ trusted internal func reserve_raw_buffer<T>(
     additional: usize,
     growth: CapacityGrowth,
 ) -> Result<unit, MemoryLayoutError>
+    ensures(result matches Error(_) || buffer.initialized + additional <= buffer.capacity)
 {
-    let current_length: usize = buffer.initialized;
+    let current_length: usize = initialized_count<T>(&buffer);
 
     if additional <= buffer.capacity - current_length
     {
         return Ok(unit);
     }
 
-    return trusted internal grow_raw_buffer<T>(buffer, additional = additional, growth = growth);
+    try trusted internal grow_raw_buffer<T>(&mut buffer, additional = additional, growth = growth);
+
+    return Ok(unit);
 }
 
 trusted internal func grow_raw_buffer<T>(
@@ -193,30 +187,27 @@ trusted internal func grow_raw_buffer<T>(
     additional: usize,
     growth: CapacityGrowth,
 ) -> Result<unit, MemoryLayoutError>
+    ensures(result matches Error(_) || buffer.initialized + additional <= buffer.capacity)
     uses(manual_alloc, raw_memory, unchecked_init)
 {
-    let replacement_capacity: usize = try growth_capacity(
+    if additional > std.numeric.USIZE_MAX - buffer.initialized
+    {
+        return Error(MemoryLayoutError.SizeOverflow);
+    }
+
+    let replacement_capacity: usize = growth_capacity(
         current_length = buffer.initialized,
         current_capacity = buffer.capacity,
         additional = additional,
         growth = growth,
     );
 
-    let mut replacement_bytes: usize = replacement_capacity;
-    let mut replacement_align: usize = 1;
-
-    if size_of<T>() != 1 || align_of<T>() != 1
-    {
-        let layout: MemoryLayout = try layout_of<T>(count = replacement_capacity);
-
-        replacement_bytes = layout.bytes;
-        replacement_align = layout.align;
-    }
+    try check_layout<T>(count = replacement_capacity);
 
     let mut replacement: RawBuffer<T> = trusted internal allocate_buffer<T>(
         capacity = replacement_capacity,
-        bytes = replacement_bytes,
-        align = replacement_align,
+        bytes = stride_of<T>() * replacement_capacity,
+        align = align_of<T>(),
     );
 
     trusted raw_buffer_relocate<T>(source = &mut buffer, destination = &mut replacement);

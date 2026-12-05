@@ -192,7 +192,11 @@ trusted internal func append_slice(
         return Ok(unit);
     }
 
-    try reserve(additional = byte_count, buffer = &mut buffer);
+    try trusted internal std.memory.reserve_raw_buffer<u8>(
+        buffer = &mut buffer.storage,
+        additional = byte_count,
+        growth = internal std.memory.CapacityGrowth.Amortized,
+    );
 
     let initialized: usize = trusted internal std.memory.copy_spare_bytes(
         &mut buffer.storage,
