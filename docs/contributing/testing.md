@@ -303,20 +303,16 @@ cargo xtask readiness native-execution
 ```
 
 The default readiness command excludes native execution. Pass `parser`, `semantic`, `diagnostics`, `dependencies`,
-`lowering`, `memory`, `codegen`, `emission`, `linker`, or `formats` to run one structural audit. The command parses the Rust workspace once and shares
-that corpus across every selected audit. Pass `native-execution` to compile Bray fixtures twice, inspect their native
-objects, and execute the linked products. Ordinary Rust test runs do not run these comparatively expensive
-repository-wide and toolchain checks. Compiler CI runs the structural audits on Linux and Windows for every pull request
-that changes code or the grammar.
+`lowering`, `memory`, `codegen`, `emission`, or `linker` to run one structural audit. The command parses the Rust
+workspace once and shares that corpus across every selected audit. Pass `native-execution` to compile Bray fixtures
+twice, inspect their native objects, and execute the linked products. Ordinary Rust test runs do not run these
+comparatively expensive repository-wide and toolchain checks. Compiler CI runs the structural audits on Linux and
+Windows for every pull request that changes code or the grammar.
 
-The dependency audit checks one table of production dependency boundaries derived from phase responsibilities. Syntax
-crates stay below semantic, lowering, and backend crates. The binder does not depend on the checker, and the checker
-does not depend on lowering or code generation. Code generation consumes MIR, and only the composition root selects the
-LLVM backend. The emitter and linker receive typed artifacts and plans. Command packages reach the compiler through
-their owned driver. `rust-style` depends on no workspace package, `xtask` uses only the parser, the formatter, and the
-compiler crates they depend on, and `bray-runtime-abi` has no dependencies. The audit inspects Cargo's normal and build
-declarations across all targets using package identities, including renamed and inherited dependencies. Development-only
-fixtures are excluded from production boundaries.
+The dependency audit checks the production dependency boundaries that `BOUNDARIES` in
+`xtask/compiler/src/readiness/dependencies/boundaries.rs` derives from phase and package responsibilities. It inspects
+Cargo's normal and build declarations across all targets using package identities, including renamed and inherited
+dependencies. Development-only fixtures are excluded from production boundaries.
 
 The native execution fixtures live under `xtask/fixtures/native-execution/`. The startup fixture verifies deterministic
 objects and executables, the expected ELF structure and direct-call relocation, and a successful process exit. The ABI
@@ -331,15 +327,6 @@ with one, two, and four compiler workers and test jobs, twice each from a clean 
 produce warnings in several units. The check requires identical test reports, including their build diagnostics, and
 identical emitted files apart from measured durations and the storage index's use times, so diagnostics, artifacts, and
 test output cannot depend on thread scheduling.
-
-## Format version inventory
-
-`xtask/fixtures/readiness/format-versions.json` lists every persisted format, schema, protocol, cache, and ABI with the
-source constant of its current version and the versions it still decodes. `cargo xtask readiness formats` requires the
-decoded versions to be contiguous and end at the current version. A format that decodes only its current version stays
-at version 1, so introduce a format at version 1 and increment it only while an earlier version stays supported.
-Regenerate in-repository artifacts and disposable caches in place when compatibility is not required. The audit also
-rejects version-named constants in compiler crates that have neither an inventory row nor an exemption with a reason.
 
 ## Semantic coverage fixture
 

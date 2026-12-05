@@ -2,12 +2,12 @@ use std::process::ExitCode;
 
 use super::workspace::RustWorkspace;
 use super::{
-    codegen, dependencies, emission, formats, linker, lowering, memory, native_execution, parser,
+    codegen, dependencies, emission, linker, lowering, memory, native_execution, parser,
     semantic,
 };
 use xtask::{command, workspace};
 
-const USAGE: &str = "usage: cargo xtask readiness [parser | semantic | diagnostics | dependencies | lowering | memory | codegen | emission | linker | formats | native-execution]";
+const USAGE: &str = "usage: cargo xtask readiness [parser | semantic | diagnostics | dependencies | lowering | memory | codegen | emission | linker | native-execution]";
 
 pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
     let audit = arguments.next();
@@ -69,11 +69,7 @@ fn run_audit(audit: Option<&str>, workspace: &RustWorkspace) -> Result<(), Strin
 
             audit_phase("Auditing emission readiness", || emission::audit(workspace))?;
 
-            audit_phase("Auditing linker readiness", || linker::audit(workspace))?;
-
-            audit_phase("Auditing format version readiness", || {
-                formats::audit(workspace)
-            })
+            audit_phase("Auditing linker readiness", || linker::audit(workspace))
         }
         Some("parser") => audit_phase("Auditing parser readiness", || parser::audit(workspace)),
         Some("semantic") => audit_phase("Auditing semantic readiness", || {
@@ -96,9 +92,6 @@ fn run_audit(audit: Option<&str>, workspace: &RustWorkspace) -> Result<(), Strin
             audit_phase("Auditing emission readiness", || emission::audit(workspace))
         }
         Some("linker") => audit_phase("Auditing linker readiness", || linker::audit(workspace)),
-        Some("formats") => audit_phase("Auditing format version readiness", || {
-            formats::audit(workspace)
-        }),
         Some("native-execution") => unreachable!("native execution does not load the Rust corpus"),
         Some(_) => Err(USAGE.to_owned()),
     }

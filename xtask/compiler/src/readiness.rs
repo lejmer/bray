@@ -2,7 +2,6 @@ mod codegen;
 mod command;
 mod dependencies;
 mod emission;
-mod formats;
 mod linker;
 mod lowering;
 mod memory;
