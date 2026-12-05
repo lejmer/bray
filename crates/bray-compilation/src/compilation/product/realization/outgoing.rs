@@ -667,15 +667,15 @@ async func abandon(pos owner: Owner) { panic("body"); }
 
         for (body, valid) in [
             (
-                "let selected = trusted take_attachment_exit(lease, slot, none);",
+                "let selected = trusted take_attachment_exit(lease, slot);",
                 true,
             ),
             (
-                "let copied: AttachmentSlot = { value = slot.value, storage = slot.storage }; let selected = trusted take_attachment_exit(lease, &copied, none);",
+                "let copied: AttachmentSlot = { value = slot.value, storage = slot.storage }; let selected = trusted take_attachment_exit(lease, &copied);",
                 false,
             ),
             (
-                "let selected = trusted take_attachment_exit(other, slot, none);",
+                "let selected = trusted take_attachment_exit(other, slot);",
                 false,
             ),
         ] {
