@@ -296,6 +296,20 @@ func transfer<Source, Destination>(
     requires(blocking_execution()) {}
 ```
 
+Lambda and callable type headers follow the same layout. When a header does not fit, its parameter list wraps before
+its result type.
+
+```bray
+let take = trusted lambda(
+    pos owner: &Reference,
+    pos lease: &HostLease,
+) -> Result<bool, u32>
+    requires(retained(owner = owner))
+{
+    return Ok(true);
+};
+```
+
 Write each `with(...)`, `requires(...)`, `ensures(...)`, and `uses(...)` clause on its own continuation line after the
 declaration header. This rule applies to every declaration form that accepts clauses, including callables, types, and
 implementations.
