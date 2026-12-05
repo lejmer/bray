@@ -23,9 +23,7 @@ fn in_place_write_returns_initialized_borrowed_storage() {
         "#,
     );
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "main"))
-        .expect("in-place initialization must lower");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
     assert!(
         lowered.diagnostics().is_empty(),

@@ -266,9 +266,7 @@ func main(pos value: &(Guard?, Guard?)) -> usize
         assert!(diagnostics.is_empty(), "{valid_source}: {diagnostics:?}");
 
         assert!(
-            valid
-                .lowered_unit(source_function_body_key(&valid, "main"))
-                .expect("fixture callable must lower successfully")
+            crate::test_support::source_function_lowering(&valid, "main")
                 .value()
                 .is_some()
         );
@@ -457,12 +455,7 @@ fn implementation_self_parameter_storage_uses_the_checked_body_type() {
                 .lowered_unit(key.clone())
                 .expect("fixture callable must lower successfully");
 
-            let mir = lowered
-                .value()
-                .as_ref()
-                .expect("fixture optional value must be present")
-                .mir()
-                .expect("fixture instance must retain its MIR");
+            let mir = crate::test_support::lowered_mir(&lowered);
 
             assert_eq!(
                 mir.storages()

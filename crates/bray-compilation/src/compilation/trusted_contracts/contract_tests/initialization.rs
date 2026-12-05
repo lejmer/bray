@@ -26,14 +26,7 @@ fn initialized_protected_storage_transfers_and_consumes_its_witness() {
             "#,
         );
 
-        let compilation = compilation(&source);
-        let diagnostics = compilation.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
-        );
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 
@@ -64,14 +57,7 @@ fn closed_writes_preserve_storage_validity_but_opaque_calls_revoke_it() {
         "#
         );
 
-        let compilation = compilation(&source);
-        let diagnostics = compilation.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:?}"
-        );
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 
@@ -112,14 +98,7 @@ fn returned_terminal_storage_keeps_initialization_with_its_owner() {
         "#
         );
 
-        let compilation = compilation(&source);
-
-        assert_eq!(
-            !compilation.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:#?}",
-            compilation.check_diagnostics()
-        );
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 
@@ -193,14 +172,7 @@ fn conditional_initialization_guarantees_from_field_observers() {
         "#
         );
 
-        let compilation = compilation(&source);
-
-        assert_eq!(
-            !compilation.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:#?}",
-            compilation.check_diagnostics()
-        );
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 
@@ -246,14 +218,7 @@ fn conditional_initialization_guarantees_reach_borrowed_fields() {
         "#
         );
 
-        let compilation = compilation(&source);
-
-        assert_eq!(
-            !compilation.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:#?}",
-            compilation.check_diagnostics()
-        );
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 

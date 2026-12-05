@@ -606,7 +606,8 @@ mod tests {
     use bray_symbols::{DependencyRequirement, DependencySubjectRoot, StaticStorageDuration};
     use bray_testing::{assert_goal_state_diagnostic_kind, diagnostics_of_kind};
 
-    use super::super::super::test_support::{source_id, symbol_graph};
+    use super::super::super::test_support::source_id;
+    use crate::test_support::symbol_graph;
     use crate::test_support::{compilation, compilation_with_target_operations};
 
     #[test]

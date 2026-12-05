@@ -87,7 +87,7 @@ fn source_and_imported_namespace_paths_require_matching_using() {
 
             let diagnostics = consumer.check_diagnostics();
 
-            assert_eq!(diagnostics.is_empty(), valid, "{source}\n{diagnostics:?}");
+            bray_testing::assert_diagnostic_free(diagnostics, valid, &source);
 
             if !valid {
                 assert!(
@@ -162,11 +162,7 @@ fn type_and_contract_paths_obey_the_same_dependency_policy() {
 
             let diagnostics = consumer.check_diagnostics();
 
-            assert_eq!(
-                diagnostics.is_empty(),
-                declared,
-                "{source}\n{diagnostics:?}"
-            );
+            bray_testing::assert_diagnostic_free(diagnostics, declared, &source);
 
             if !declared {
                 assert!(diagnostics.iter().any(|diagnostic| {
@@ -197,7 +193,7 @@ fn split_contributions_share_dependencies_but_other_modules_do_not() {
 
         let diagnostics = consumer.check_diagnostics();
 
-        assert_eq!(diagnostics.is_empty(), valid, "{module}\n{diagnostics:?}");
+        bray_testing::assert_diagnostic_free(diagnostics, valid, &module);
     }
 }
 
@@ -214,7 +210,7 @@ fn disabled_contributions_do_not_supply_dependencies() {
 
         let diagnostics = consumer.check_diagnostics();
 
-        assert_eq!(diagnostics.is_empty(), enabled, "{diagnostics:?}");
+        bray_testing::assert_diagnostic_free(diagnostics, enabled, "");
 
         if !enabled {
             assert!(diagnostics.iter().any(|diagnostic| {
@@ -266,7 +262,7 @@ fn internal_and_trusted_access_do_not_supply_dependency_declarations() {
 
         let diagnostics = consumer.check_diagnostics();
 
-        assert_eq!(diagnostics.is_empty(), valid, "{source}\n{diagnostics:?}");
+        bray_testing::assert_diagnostic_free(diagnostics, valid, &source);
 
         if !valid {
             assert!(diagnostics.iter().any(|diagnostic| {
@@ -333,7 +329,7 @@ fn reexports_and_definition_site_bodies_do_not_import_provider_dependencies() {
 
             let diagnostics = consumer.check_diagnostics();
 
-            assert_eq!(diagnostics.is_empty(), valid, "{source}\n{diagnostics:?}");
+            bray_testing::assert_diagnostic_free(diagnostics, valid, &source);
 
             if !valid {
                 assert!(diagnostics.iter().any(|diagnostic| {
@@ -474,11 +470,7 @@ fn named_patterns_and_trait_projections_require_declared_namespaces() {
 
                 let diagnostics = consumer.check_diagnostics();
 
-                assert_eq!(
-                    diagnostics.is_empty(),
-                    declared,
-                    "{source}\n{diagnostics:?}"
-                );
+                bray_testing::assert_diagnostic_free(diagnostics, declared, &source);
 
                 if !declared {
                     assert!(diagnostics.iter().any(|diagnostic| {

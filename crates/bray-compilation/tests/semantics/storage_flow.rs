@@ -1190,12 +1190,7 @@ fn operation_cleanup_native_fixture_lowers_its_checked_inputs() {
         .lowered_unit(key)
         .expect("fixture callable must lower successfully");
 
-    let mir = lowered
-        .value()
-        .as_ref()
-        .expect("fixture optional value must be present")
-        .mir()
-        .expect("checked fixture produces MIR");
+    let mir = crate::test_support::lowered_mir(&lowered);
 
     assert!(
         mir.is_valid(),

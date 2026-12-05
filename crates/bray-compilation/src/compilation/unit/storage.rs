@@ -349,9 +349,7 @@ mod tests {
 
             let compilation = compilation(&source);
 
-            let flow = compilation
-                .storage_flow(source_function_body_key(&compilation, "caller"))
-                .expect("dense scalar body must check");
+            let flow = crate::test_support::source_function_storage_flow(&compilation, "caller");
 
             assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
             assert_eq!(flow.value().replacements().len(), count);
@@ -496,9 +494,7 @@ mod tests {
         "#,
         );
 
-        let flow = compilation
-            .storage_flow(source_function_body_key(&compilation, "caller"))
-            .expect("borrowed scalar temporary must check");
+        let flow = crate::test_support::source_function_storage_flow(&compilation, "caller");
 
         assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
     }
@@ -536,9 +532,7 @@ mod tests {
         "#,
         );
 
-        let flow = compilation
-            .storage_flow(source_function_body_key(&compilation, "caller"))
-            .expect("joined and looped scalar body must check");
+        let flow = crate::test_support::source_function_storage_flow(&compilation, "caller");
 
         assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
         assert_eq!(flow.value().replacements().len(), 3);
@@ -645,9 +639,7 @@ mod tests {
 
             let compilation = compilation(&source);
 
-            let flow = compilation
-                .storage_flow(source_function_body_key(&compilation, "caller"))
-                .expect("unused scalar locals must check");
+            let flow = crate::test_support::source_function_storage_flow(&compilation, "caller");
 
             assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
 
@@ -858,9 +850,7 @@ mod tests {
 
                 let compilation = compilation(&source);
 
-                let flow = compilation
-                    .storage_flow(source_function_body_key(&compilation, "caller"))
-                    .expect("optional uses must check");
+                let flow = crate::test_support::source_function_storage_flow(&compilation, "caller");
 
                 assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
 
@@ -974,9 +964,7 @@ mod tests {
 
             let compilation = compilation(&source);
 
-            let flow = compilation
-                .storage_flow(source_function_body_key(&compilation, "caller"))
-                .expect("discarded borrow results must check");
+            let flow = crate::test_support::source_function_storage_flow(&compilation, "caller");
 
             assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
 

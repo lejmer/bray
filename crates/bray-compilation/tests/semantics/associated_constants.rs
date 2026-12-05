@@ -1,4 +1,4 @@
-use crate::test_support::{compilation, source_constant_value, source_function_body_key};
+use crate::test_support::{compilation, source_constant_value};
 use bray_symbols::ConstantValueKind;
 
 #[test]
@@ -54,9 +54,7 @@ fn associated_constants_preserve_direct_and_inherent_generic_arguments() {
         assert_eq!(value.to_u64(), Some(expected), "{name}");
     }
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "main"))
-        .expect("associated constant value references must lower");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
     assert!(
         lowered.diagnostics().is_empty(),
@@ -158,9 +156,7 @@ fn associated_constants_select_trait_overrides_and_defaults() {
         assert_eq!(value.to_u64(), Some(expected), "{name}");
     }
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "main"))
-        .expect("trait constant value references must lower");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
     assert!(
         lowered.diagnostics().is_empty(),
@@ -283,9 +279,7 @@ fn associated_constants_report_rejected_and_recovered_references() {
 
         let compilation = compilation(&source);
 
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, "rejected"))
-            .expect("invalid associated references recover with diagnostics");
+        let lowered = crate::test_support::source_function_lowering(&compilation, "rejected");
 
         assert!(
             lowered.diagnostics().has_errors(),
@@ -567,9 +561,7 @@ fn associated_constants_follow_type_valued_qualifiers() {
         matches!(projected.kind(), ConstantValueKind::Integer(value) if value.to_u64() == Some(3))
     );
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "main"))
-        .expect("type-qualified references lower");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
     assert!(
         lowered.diagnostics().is_empty(),
@@ -614,9 +606,7 @@ fn type_valued_qualifiers_reject_runtime_uses() {
 
         let compilation = compilation(&source);
 
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, "rejected"))
-            .expect("invalid type qualifiers recover");
+        let lowered = crate::test_support::source_function_lowering(&compilation, "rejected");
 
         assert!(
             lowered

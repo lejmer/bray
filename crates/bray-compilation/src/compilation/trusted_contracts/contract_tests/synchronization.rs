@@ -34,23 +34,13 @@ fn production_mutex_requires_acquisition_authority() {
 
         let compilation = production_sync_compilation(&caller);
 
-        let checked = compilation
-            .lowered_unit(source_function_body_key(&compilation, "production_probe"))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&compilation, "production_probe");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{caller}: {:?}",
-            checked.diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            checked.diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &caller,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                checked.diagnostics(),
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -148,9 +138,7 @@ fn barrier_preserves_its_nested_mutex_authority() {
     "#,
     );
 
-    let checked = compilation
-        .lowered_unit(source_function_body_key(&compilation, "caller"))
-        .expect("fixture callable must lower successfully");
+    let checked = crate::test_support::source_function_lowering(&compilation, "caller");
 
     assert!(
         !checked.diagnostics().has_errors(),
@@ -314,9 +302,7 @@ fn production_owner_transport_and_async_observations_preserve_authority() {
     ]
     .into_iter()
     .filter_map(|name| {
-        let checked = application
-            .lowered_unit(source_function_body_key(&application, name))
-            .expect("fixture callable must lower successfully");
+        let checked = crate::test_support::source_function_lowering(&application, name);
 
         checked.diagnostics().has_errors().then(|| {
             format!(
@@ -360,9 +346,7 @@ fn production_synchronization_api_cleanup_checks() {
     let failures = names
         .into_iter()
         .filter_map(|name| {
-            let checked = application
-                .lowered_unit(source_function_body_key(&application, name))
-                .expect("fixture callable must lower successfully");
+            let checked = crate::test_support::source_function_lowering(&application, name);
 
             checked
                 .diagnostics()

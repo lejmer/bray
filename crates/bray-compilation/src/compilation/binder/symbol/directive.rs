@@ -475,9 +475,7 @@ mod tests {
             ProductKind::Test,
         );
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"));
+        let symbols = crate::test_support::symbol_graph(&compilation);
 
         let Some(function) = symbols
             .functions()
@@ -542,9 +540,7 @@ mod tests {
             "extern func read();\n",
         ));
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"));
+        let symbols = crate::test_support::symbol_graph(&compilation);
 
         let Some(function) = symbols
             .functions()
@@ -587,9 +583,7 @@ mod tests {
             "}\n",
         ));
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"));
+        let symbols = crate::test_support::symbol_graph(&compilation);
 
         let Some(union) = symbols
             .unions()
@@ -628,9 +622,7 @@ mod tests {
             WorkerBudget::serial(),
         );
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"));
+        let symbols = crate::test_support::symbol_graph(&compilation);
 
         let Some(module) = symbols
             .modules()
@@ -692,9 +684,7 @@ mod tests {
             "}\n",
         ));
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"));
+        let symbols = crate::test_support::symbol_graph(&compilation);
 
         let Some(structure) = symbols
             .structures()
@@ -756,9 +746,7 @@ mod tests {
             "}\n",
         ));
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"));
+        let symbols = crate::test_support::symbol_graph(&compilation);
 
         let Some(function) = symbols
             .functions()

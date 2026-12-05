@@ -1,5 +1,7 @@
 use super::support::artifacts::generated_artifacts;
-use super::support::compilation::{codegen_compilation, source_request_with_runtime};
+use super::support::compilation::{
+    codegen_compilation, product_codegen_reachability, source_request_with_runtime,
+};
 use super::support::dependencies::{
     GenericDependencyFixture, generic_consumer_for_target_with_source,
     generic_dependency_from_fixture,
@@ -9,7 +11,7 @@ use super::support::runtime::{
     runtime_native_plan, runtime_native_plan_for_product, runtime_native_plan_for_sources_target,
     runtime_native_plan_for_target,
 };
-use crate::{CancellationToken, CompilationOptions, SelectedTarget, WorkerBudget};
+use crate::{CompilationOptions, SelectedTarget, WorkerBudget};
 
 use bray_codegen::{CodegenOptions, OptimizationLevel};
 use bray_runtime_interface::RuntimeAbiRole;
@@ -106,40 +108,18 @@ fn contextual_self_generic_statics_share_the_concrete_instance() {
             compilation.check_diagnostics()
         );
 
-        let cancellation = CancellationToken::new();
-
-        let target = compilation
-            .selected_target()
-            .target()
-            .codegen_target()
-            .expect("test target must support codegen");
-
-        let semantics = compilation
-            .product_semantics()
-            .expect("static consumer semantics must resolve");
-
         for optimization in [
             OptimizationLevel::None,
             OptimizationLevel::Basic,
             OptimizationLevel::Full,
         ] {
-            let roots = compilation
-                .product_root_instances(semantics.value(), None, &target, &cancellation)
-                .expect("static consumer roots must resolve");
+            let reachability = product_codegen_reachability(
+                compilation,
+                CodegenOptions::default().with_optimization(optimization),
+            )
+            .expect("contextual Self static instances must close");
 
-            let reachability = compilation
-                .codegen_reachability(
-                    roots,
-                    None,
-                    &target,
-                    CodegenOptions::default().with_optimization(optimization),
-                    false,
-                    &cancellation,
-                )
-                .expect("contextual Self static instances must close");
-
-            let mappings =
-                realize_codegen_mappings(compilation, &target, &reachability, &cancellation);
+            let mappings = realize_codegen_mappings(compilation, &reachability);
 
             let instances = mappings
                 .iter()

@@ -1037,8 +1037,7 @@ fn generic_borrowed_fields_observe_current_referents() {
                     crate::test_support::with_fixture_caller(&provider, &source)
                 };
 
-                let checked = consumer.lowered_unit(crate::test_support::source_function_body_key(&consumer, "caller"))
-                    .expect("borrowed transport caller reaches lowering");
+                let checked = crate::test_support::source_function_lowering(&consumer, "caller");
 
                 let diagnostics = checked.diagnostics();
                 let expected = if nullable { "inspect(value)".into() } else { format!("inspect(result{projection})") };
@@ -2302,8 +2301,7 @@ fn check(
         crate::test_support::with_fixture_caller(provider, &source)
     };
 
-    let checked = consumer.lowered_unit(crate::test_support::source_function_body_key(&consumer, "caller"))
-            .expect("matrix caller must lower");
+    let checked = crate::test_support::source_function_lowering(&consumer, "caller");
 
     let diagnostics = checked.diagnostics();
 
@@ -2905,13 +2903,10 @@ fn produced_owned_results_survive_enclosing_scope_cleanup() {
 
             let diagnostics = application.check_diagnostics();
 
-            assert_eq!(!diagnostics.has_errors(), valid,
-                "complex={complex}, region={region}, guard={guard}, cleanup={cleanup}, imported={imported}: {source}\n{diagnostics:#?}");
+            bray_testing::assert_error_free(diagnostics, valid, format_args!("complex={complex}, region={region}, guard={guard}, cleanup={cleanup}, imported={imported}: {source}"));
 
             if valid {
-                let lowered = application.lowered_unit(
-                    crate::test_support::source_function_body_key(&application, "caller"))
-                    .expect("produced result survives cleanup through lowering");
+                let lowered = crate::test_support::source_function_lowering(&application, "caller");
 
                 assert!(!lowered.diagnostics().has_errors(), "{lowered:#?}");
                 assert!(lowered.value().is_some(), "valid composition produces MIR: {lowered:#?}");
@@ -3026,11 +3021,10 @@ fn caught_nullable_results_preserve_container_evidence() {
 
             let diagnostics = application.check_diagnostics();
 
-            assert_eq!(!diagnostics.has_errors(), valid, "{name}, asynchronous={asynchronous}, imported={imported}: {source}\n{diagnostics:#?}");
+            bray_testing::assert_error_free(diagnostics, valid, format_args!("{name}, asynchronous={asynchronous}, imported={imported}: {source}"));
 
             if valid {
-                let lowered = application.lowered_unit(crate::test_support::source_function_body_key(&application, "caller"))
-                    .expect("caught result has a checked lowering");
+                let lowered = crate::test_support::source_function_lowering(&application, "caller");
 
                 assert!(!lowered.diagnostics().has_errors(), "{lowered:#?}");
                 assert!(lowered.value().is_some(), "{lowered:#?}");
@@ -3069,15 +3063,7 @@ fn values_moved_out_of_a_consumed_owner_do_not_depend_on_it() {
         }
     "#;
 
-    let application = super::fixtures::standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+    let application = super::fixtures::memory_library_compilation([
         source,
     ]);
 
@@ -3237,8 +3223,7 @@ async func pause()
                 bray_testing::assert_goal_state_diagnostic_kind(diagnostics,
                     bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven);
             } else {
-                let lowered = application.lowered_unit(crate::test_support::source_function_body_key(&application, "caller"))
-                    .expect("borrowed owner scope composition lowers");
+                let lowered = crate::test_support::source_function_lowering(&application, "caller");
 
                 assert!(!lowered.diagnostics().has_errors(), "{lowered:#?}");
                 assert!(lowered.value().is_some(), "{lowered:#?}");

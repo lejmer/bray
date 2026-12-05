@@ -254,9 +254,7 @@ fn imported_finalizers_use_verified_entry_conditions() {
 
             assert_eq!(!selected.is_empty(), completed);
 
-            let lowered = consumer
-                .lowered_unit(source_function_body_key(&consumer, "root"))
-                .expect("fixture callable must lower successfully");
+            let lowered = crate::test_support::source_function_lowering(&consumer, "root");
 
             assert!(
                 lowered
@@ -675,12 +673,7 @@ fn imported_union_cleanup_retains_members_without_exported_field_identities() {
         .lowered_unit(key)
         .expect("fixture callable must lower successfully");
 
-    let mir = lowered
-        .value()
-        .as_ref()
-        .expect("fixture optional value must be present")
-        .mir()
-        .expect("fixture instance must retain its MIR");
+    let mir = crate::test_support::lowered_mir(&lowered);
 
     assert!(mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::Cleanup { place, .. } if place.projections().iter().any(|projection| matches!(projection.kind(), MirProjectionKind::ActiveUnionPayloadElement { ordinal, .. } if ordinal.raw() == 1)))), "{mir:?}");
 
@@ -1459,16 +1452,9 @@ fn imported_async_finalizers_compose_in_the_consuming_frame() {
             consumer.check_diagnostics()
         );
 
-        let lowered = consumer
-            .lowered_unit(source_function_body_key(&consumer, "root"))
-            .expect("fixture callable must lower successfully");
+        let lowered = crate::test_support::source_function_lowering(&consumer, "root");
 
-        let mir = lowered
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR");
+        let mir = crate::test_support::lowered_mir(&lowered);
 
         assert!(mir.is_valid());
 
@@ -1550,16 +1536,9 @@ fn imported_inactive_futures_retain_capture_cleanup_suspensions() {
         consumer.check_diagnostics()
     );
 
-    let lowered = consumer
-        .lowered_unit(source_function_body_key(&consumer, "root"))
-        .expect("fixture callable must lower successfully");
+    let lowered = crate::test_support::source_function_lowering(&consumer, "root");
 
-    let mir = lowered
-        .value()
-        .as_ref()
-        .expect("fixture optional value must be present")
-        .mir()
-        .expect("fixture instance must retain its MIR");
+    let mir = crate::test_support::lowered_mir(&lowered);
 
     assert!(mir.is_valid());
 
@@ -1819,17 +1798,10 @@ fn imported_generic_destructor_tails_retain_their_execution_context() {
                 consumer.check_diagnostics()
             );
 
-            let lowered = consumer
-                .lowered_unit(source_function_body_key(&consumer, "root"))
-                .expect("fixture callable must lower successfully");
+            let lowered = crate::test_support::source_function_lowering(&consumer, "root");
 
             assert!(
-                lowered
-                    .value()
-                    .as_ref()
-                    .expect("fixture optional value must be present")
-                    .mir()
-                    .expect("fixture instance must retain its MIR")
+                crate::test_support::lowered_mir(&lowered)
                     .is_valid()
             );
         } else {
@@ -1896,7 +1868,7 @@ fn imported_scoped_calls_enforce_requirements_on_the_entered_capability() {
 
         let diagnostics = consumer.check_diagnostics();
 
-        assert_eq!(!diagnostics.has_errors(), valid, "{diagnostics:?}");
+        bray_testing::assert_error_free(diagnostics, valid, "");
 
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
@@ -1973,18 +1945,11 @@ fn imported_scoped_exit_must_explicitly_transfer_trusted_authority() {
 
         let diagnostics = consumer.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{exit_contract}: {diagnostics:?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            diagnostics,
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            &exit_contract,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -2035,12 +2000,7 @@ fn imported_scoped_exit_retains_its_owned_error_quiescence() {
             .lowered_unit(key)
             .expect("fixture callable must lower successfully");
 
-        let mir = lowered
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR");
+        let mir = crate::test_support::lowered_mir(&lowered);
 
         let mut retained = 0;
 
@@ -2404,21 +2364,11 @@ fn static_local_aliases_preserve_addresses_without_observing_runtime_contents() 
         "#
         );
 
-        let checked = compilation(&source);
-
-        assert_eq!(
-            !checked.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:#?}",
-            checked.check_diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingInvalidConstantExpression),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                checked.check_diagnostics(),
-                bray_diagnostics::DiagnosticKind::CheckingInvalidConstantExpression,
-            );
-        }
     }
 }
 
@@ -2493,21 +2443,11 @@ fn static_formation_defers_retained_cleanup_but_rejects_temporary_cleanup() {
         "#
         );
 
-        let checked = compilation(&source);
-
-        assert_eq!(
-            !checked.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:#?}",
-            checked.check_diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingInvalidConstantExpression),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                checked.check_diagnostics(),
-                bray_diagnostics::DiagnosticKind::CheckingInvalidConstantExpression,
-            );
-        }
     }
 }
 

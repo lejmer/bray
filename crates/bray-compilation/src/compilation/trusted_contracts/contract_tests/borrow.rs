@@ -1,5 +1,5 @@
 use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation, source_function_body_key};
+use crate::test_support::compilation;
 
 #[test]
 fn typed_data_transfers_preserve_borrowed_ownership_markers() {
@@ -225,21 +225,11 @@ fn borrowed_payload_writes_preserve_marker_evidence_without_retiring_the_carrier
             "#
             );
 
-            let application = compilation(&source);
-            let diagnostics = application.check_diagnostics();
-
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:#?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
         }
     }
 }
@@ -270,9 +260,7 @@ fn consuming_wrapper_transfers_a_forwarded_stored_borrow() {
     "#,
     );
 
-    let checked = application
-        .lowered_unit(source_function_body_key(&application, "caller"))
-        .expect("fixture callable must lower successfully");
+    let checked = crate::test_support::source_function_lowering(&application, "caller");
 
     assert!(
         !checked.diagnostics().has_errors(),

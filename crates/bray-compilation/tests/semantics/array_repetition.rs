@@ -1,4 +1,4 @@
-use crate::test_support::{compilation, source_function_body_key};
+use crate::test_support::compilation;
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -96,9 +96,7 @@ fn repeated_arrays_require_copyable_elements_at_every_extent() {
             DiagnosticKind::CheckingRepeatedArrayElementNotCopyable,
         );
 
-        let result = compilation
-            .lowered_unit(source_function_body_key(&compilation, "main"))
-            .expect("rejected repetition must return source diagnostics");
+        let result = crate::test_support::source_function_lowering(&compilation, "main");
 
         assert!(result.diagnostics().iter().any(|diagnostic| {
             diagnostic.kind() == DiagnosticKind::CheckingRepeatedArrayElementNotCopyable
@@ -293,8 +291,7 @@ fn repeated_arrays_check_and_infer_constant_counts_in_their_lexical_context() {
 
     assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
-    let lowered = compilation.lowered_unit(source_function_body_key(&compilation, "main"))
-        .expect("valid repeated arrays lower");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
     assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 }
@@ -348,9 +345,7 @@ fn repeated_array_construction_inputs_receive_element_context_before_count_facts
         compilation.check_diagnostics()
     );
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "main"))
-        .expect("contextually typed repeated-array inputs lower");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
     assert!(
         lowered.diagnostics().is_empty(),
@@ -626,8 +621,7 @@ fn repeated_arrays_check_inline_pattern_counts() {
 
         assert!(compilation.check_diagnostics().is_empty(), "{count}: {:#?}", compilation.check_diagnostics());
 
-        let lowered = compilation.lowered_unit(source_function_body_key(&compilation, "main"))
-            .expect("pattern count retains its checked unit");
+        let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
         assert!(lowered.diagnostics().is_empty(), "{count}: {:#?}", lowered.diagnostics());
     }

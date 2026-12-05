@@ -1358,16 +1358,9 @@ fn receiver_tails_continue_the_lifecycle_resolution_that_destroys_their_owner() 
         compilation.check_diagnostics()
     );
 
-    let lowered = compilation
-        .lowered_unit(crate::test_support::source_function_body_key(&compilation, "fail"))
-        .expect("abnormal owner exit must lower");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "fail");
 
-    let mir = lowered
-        .value()
-        .as_ref()
-        .expect("checked owner exit has a body")
-        .mir()
-        .expect("owner exit retains source MIR");
+    let mir = crate::test_support::lowered_mir(&lowered);
 
     let cancellation = CancellationToken::new();
 
@@ -1399,16 +1392,9 @@ fn inactive_frame_broadcast_completes_without_retaining_a_report() {
         compilation.check_diagnostics()
     );
 
-    let lowered = compilation
-        .lowered_unit(crate::test_support::source_function_body_key(&compilation, "hold"))
-        .expect("inactive local must lower");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "hold");
 
-    let mir = lowered
-        .value()
-        .as_ref()
-        .expect("checked function has a body")
-        .mir()
-        .expect("function retains source MIR");
+    let mir = crate::test_support::lowered_mir(&lowered);
 
     let future = mir
         .operations()

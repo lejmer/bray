@@ -891,7 +891,7 @@ impl Compilation {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_support::{compilation, source_function_body_key};
+    use crate::test_support::compilation;
     use bray_diagnostics::DiagnosticKind;
 
     #[test]
@@ -967,9 +967,7 @@ mod tests {
 
             let app = compilation(&source);
 
-            let checked = app
-                .lowered_unit(source_function_body_key(&app, "forward"))
-                .expect("borrowed owner forwarding has a checked body");
+            let checked = crate::test_support::source_function_lowering(&app, "forward");
 
             assert_eq!(
                 !checked.diagnostics().has_errors(),
@@ -1005,9 +1003,7 @@ mod tests {
 
             let app = compilation(&source);
 
-            let checked = app
-                .lowered_unit(source_function_body_key(&app, "forward"))
-                .expect("shared-slot forwarding has a checked body");
+            let checked = crate::test_support::source_function_lowering(&app, "forward");
 
             assert_eq!(
                 !checked.diagnostics().has_errors(),
@@ -1067,14 +1063,7 @@ mod tests {
             "#
             );
 
-            let compilation = compilation(&source);
-            let diagnostics = compilation.check_diagnostics();
-
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:?}"
-            );
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -1112,11 +1101,7 @@ mod tests {
 
             let diagnostics = checked.diagnostics();
 
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:?}"
-            );
+            bray_testing::assert_error_free(diagnostics, valid, &source);
         }
     }
 
@@ -1170,21 +1155,11 @@ mod tests {
             "#
             );
 
-            let compilation = compilation(&source);
-            let diagnostics = compilation.check_diagnostics();
-
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingPostconditionNotProven),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingPostconditionNotProven,
-                );
-            }
         }
     }
 
@@ -1235,21 +1210,11 @@ mod tests {
             "#
             );
 
-            let compilation = compilation(&source);
-            let diagnostics = compilation.check_diagnostics();
-
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-                );
-            }
         }
     }
 
@@ -1338,21 +1303,11 @@ mod tests {
             "#
             );
 
-            let compilation = compilation(&source);
-            let diagnostics = compilation.check_diagnostics();
-
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingPostconditionNotProven),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingPostconditionNotProven,
-                );
-            }
         }
     }
 
@@ -1383,21 +1338,11 @@ mod tests {
             "#
             );
 
-            let compilation = compilation(&source);
-            let diagnostics = compilation.check_diagnostics();
-
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingPostconditionNotProven),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingPostconditionNotProven,
-                );
-            }
         }
     }
 
@@ -1438,18 +1383,11 @@ mod tests {
             "#
             );
 
-            let compilation = compilation(&source);
-            let diagnostics = compilation.check_diagnostics();
-
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(failure),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(diagnostics, failure);
-            }
         }
     }
 
@@ -1469,21 +1407,11 @@ mod tests {
             "#
             );
 
-            let compilation = compilation(&source);
-            let diagnostics = compilation.check_diagnostics();
-
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingMissingMutationAuthority),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingMissingMutationAuthority,
-                );
-            }
         }
     }
 
@@ -1568,21 +1496,11 @@ mod tests {
             "#
             );
 
-            let compilation = compilation(&source);
-            let diagnostics = compilation.check_diagnostics();
-
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingPostconditionNotProven),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingPostconditionNotProven,
-                );
-            }
         }
     }
 
@@ -1609,14 +1527,7 @@ mod tests {
             "#
             .replace("REQUIREMENT", requirement);
 
-            let compilation = compilation(&source);
-
-            assert_eq!(
-                compilation.check_diagnostics().is_empty(),
-                valid,
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -1639,14 +1550,7 @@ mod tests {
             "#
             .replace("PREDICATE", predicate);
 
-            let compilation = compilation(&source);
-
-            assert_eq!(
-                compilation.check_diagnostics().is_empty(),
-                valid,
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -1668,14 +1572,7 @@ mod tests {
             "#
             .replace("PROMISE", promise);
 
-            let compilation = compilation(&source);
-
-            assert_eq!(
-                compilation.check_diagnostics().is_empty(),
-                valid,
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -1703,14 +1600,7 @@ mod tests {
             "#
             .replace("FIELD", field);
 
-            let compilation = compilation(&source);
-
-            assert_eq!(
-                compilation.check_diagnostics().is_empty(),
-                valid,
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -1984,14 +1874,7 @@ func other(pos x: u32) {{ let y = f(x); }}");
             "#
             .replace("ARGUMENT", argument);
 
-            let compilation = compilation(&source);
-
-            assert_eq!(
-                compilation.check_diagnostics().is_empty(),
-                valid,
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), valid, &source);
 
         }
     }
@@ -2058,14 +1941,7 @@ func other(pos x: u32) {{ let y = f(x); }}");
             "#
             .replace("RETURNED", returned);
 
-            let compilation = compilation(&source);
-
-            assert_eq!(
-                compilation.check_diagnostics().is_empty(),
-                valid,
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -2179,12 +2055,7 @@ func other(pos x: u32) {{ let y = f(x); }}");
 
             let compilation = compilation(&source);
 
-            assert_eq!(
-                compilation.check_diagnostics().is_empty(),
-                valid,
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_diagnostic_free(compilation.check_diagnostics(), valid, &source);
 
             if !valid {
                 let failure = compilation.check_diagnostics().iter().find(|diagnostic|
@@ -2317,14 +2188,7 @@ func other(pos x: u32) {{ let y = f(x); }}");
             "#
             .replace("ALTERNATIVE", alternative);
 
-            let compilation = compilation(&source);
-
-            assert_eq!(
-                compilation.check_diagnostics().is_empty(),
-                valid,
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -2430,12 +2294,7 @@ func other(pos x: u32) {{ let y = f(x); }}");
 
             let compilation = compilation(&source);
 
-            assert_eq!(
-                compilation.check_diagnostics().is_empty(),
-                valid,
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_diagnostic_free(compilation.check_diagnostics(), valid, &source);
 
             if !valid {
                 bray_testing::assert_goal_state_diagnostic_kind(
@@ -2495,11 +2354,11 @@ func other(pos x: u32) {{ let y = f(x); }}");
 
             let diagnostics = compilation.check_diagnostics();
 
-            assert_eq!(!diagnostics.has_errors(), valid, "{condition}: {diagnostics:?}");
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingPostconditionNotProven);
-            }
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(DiagnosticKind::CheckingPostconditionNotProven),
+                &condition,
+            );
         }
     }
 }

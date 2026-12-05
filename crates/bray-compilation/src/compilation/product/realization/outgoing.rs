@@ -599,12 +599,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
 
             assert!(!lowered.diagnostics().has_errors(), "{name}: {lowered:#?}");
 
-            let unit = lowered
-                .value()
-                .as_ref()
-                .expect("fixture optional value must be present")
-                .mir()
-                .expect("fixture instance must retain its MIR");
+            let unit = crate::test_support::lowered_mir(&lowered);
 
             let parameter = unit
                 .storages()
@@ -674,12 +669,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
 
         assert!(!lowered.diagnostics().has_errors(), "{lowered:#?}");
 
-        let unit = lowered
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR");
+        let unit = crate::test_support::lowered_mir(&lowered);
 
         for block in unit.blocks() {
             for operation in block.operations() {
@@ -732,12 +722,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
                 );
 
                 if name != "prepare_attachment_cleanup" {
-                    let unit = lowered
-                        .value()
-                        .as_ref()
-                        .expect("fixture optional value must be present")
-                        .mir()
-                        .expect("fixture instance must retain its MIR");
+                    let unit = crate::test_support::lowered_mir(&lowered);
 
                     for operation in unit
                         .blocks()
@@ -839,12 +824,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
 
             assert!(!lowered.diagnostics().has_errors(), "{name}: {lowered:#?}");
 
-            let unit = lowered
-                .value()
-                .as_ref()
-                .expect("fixture optional value must be present")
-                .mir()
-                .expect("fixture instance must retain its MIR");
+            let unit = crate::test_support::lowered_mir(&lowered);
 
             for operation in unit
                 .blocks()

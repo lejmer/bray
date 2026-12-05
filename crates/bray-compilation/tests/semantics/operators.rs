@@ -136,12 +136,7 @@ fn custom_operator_output_does_not_constrain_its_operand_to_a_scalar() {
         lowered.diagnostics()
     );
 
-    let mir = lowered
-        .value()
-        .as_ref()
-        .expect("fixture optional value must be present")
-        .mir()
-        .expect("fixture instance must retain its MIR");
+    let mir = crate::test_support::lowered_mir(&lowered);
 
     assert!(mir.is_valid());
 

@@ -87,11 +87,7 @@ fn completed_value_requirements_preserve_snapshots_without_restoring_mutated_bor
         let application = compilation(&source);
         let diagnostics = application.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
-        );
+        bray_testing::assert_error_free(diagnostics, valid, &source);
 
         if !valid {
             assert!(
@@ -479,12 +475,7 @@ fn equal_scalar_values_do_not_share_borrowed_authority() {
     "#
         ));
 
-        assert_eq!(
-            !compilation.check_diagnostics().has_errors(),
-            valid,
-            "{:?}",
-            compilation.check_diagnostics()
-        );
+        bray_testing::assert_error_free(compilation.check_diagnostics(), valid, "");
     }
 }
 

@@ -34,9 +34,7 @@ fn box_construction_transfers_its_noncopyable_input_storage() {
         if valid {
             assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 
-            let lowered = compilation
-                .lowered_unit(source_function_body_key(&compilation, "box_input"))
-                .expect("valid boxed transfer lowers");
+            let lowered = crate::test_support::source_function_lowering(&compilation, "box_input");
 
             assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
         } else {
@@ -80,12 +78,7 @@ fn partially_moved_box_projects_through_policy_and_releases_on_reachable_exits()
         .lowered_unit(key)
         .expect("fixture callable must lower successfully");
 
-    let mir = lowered
-        .value()
-        .as_ref()
-        .expect("fixture optional value must be present")
-        .mir()
-        .expect("fixture instance must retain its MIR");
+    let mir = crate::test_support::lowered_mir(&lowered);
 
     let reaches_release = |entry| {
         let mut pending = vec![entry];
@@ -205,12 +198,7 @@ fn box_patterns_select_borrows_independently_of_partial_cleanup() {
             .lowered_unit(key.clone())
             .expect("fixture callable must lower successfully");
 
-        let mir = lowered
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR");
+        let mir = crate::test_support::lowered_mir(&lowered);
 
         assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
                 MirOperationKind::Call(call) if matches!(call.target(),
@@ -278,12 +266,7 @@ fn guarded_part_fixture_preserves_payload_and_nullable_cleanup() {
         assert!(lowered.value().is_some(), "{name}: {lowered:?}");
 
         if matches!(name, "payload" | "nullable") {
-            let mir = lowered
-                .value()
-                .as_ref()
-                .expect("fixture optional value must be present")
-                .mir()
-                .expect("fixture instance must retain its MIR");
+            let mir = crate::test_support::lowered_mir(&lowered);
 
             assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
                     bray_ir::MirOperationKind::Cleanup { place, .. } if !place.projections().is_empty()

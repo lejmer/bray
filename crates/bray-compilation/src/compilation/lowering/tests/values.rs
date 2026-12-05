@@ -4,7 +4,7 @@ use bray_lowering::LoweredUnit;
 use bray_symbols::ConstantValueKind;
 
 use super::support::{declared_unit_key, lowered_mir};
-use crate::test_support::{compilation, source_callable_body_key, source_function_body_key};
+use crate::test_support::{compilation, source_callable_body_key};
 
 const UNIT_ROOT_LOWERING_SOURCE: &str = concat!(
     "module app;\n",
@@ -73,9 +73,7 @@ fn negative_integer_literals_publish_representable_mir_constants() {
         ("ordinary", bray_symbols::IntegerSign::Negative, vec![42]),
         ("zero", bray_symbols::IntegerSign::NonNegative, vec![]),
     ] {
-        let lowered = compilation
-            .lowered_unit(source_function_body_key(&compilation, name))
-            .expect("fixture callable must lower successfully");
+        let lowered = crate::test_support::source_function_lowering(&compilation, name);
 
         let mir = lowered_mir(&lowered);
 
@@ -244,9 +242,7 @@ fn construction_inputs_lower_nullable_values_before_aggregate_transfer() {
     );
 
     for name in ["structure", "variant"] {
-        let lowered = application
-            .lowered_unit(source_function_body_key(&application, name))
-            .expect("fixture callable must lower successfully");
+        let lowered = crate::test_support::source_function_lowering(&application, name);
 
         let mir = lowered_mir(&lowered);
 
@@ -290,8 +286,7 @@ fn returned_temporary_is_borrowable_after_call_completion() {
 
     assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
 
-    let lowered = compilation.lowered_unit(source_function_body_key(&compilation, "main"))
-        .expect("checked caller lowers");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
     lowered_mir(&lowered);
 }
@@ -335,8 +330,7 @@ fn trust_boundary_preserves_a_completed_call_result() {
     assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
 
     for name in ["main", "forward"] {
-        let lowered = compilation.lowered_unit(source_function_body_key(&compilation, name))
-            .expect("trusted result caller lowers");
+        let lowered = crate::test_support::source_function_lowering(&compilation, name);
 
         lowered_mir(&lowered);
     }
@@ -390,8 +384,7 @@ fn returned_borrow_survives_field_and_index_projection() {
     assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 
     for name in ["borrow_field", "read_index"] {
-        let lowered = compilation.lowered_unit(source_function_body_key(&compilation, name))
-            .expect("projection through a returned borrow lowers");
+        let lowered = crate::test_support::source_function_lowering(&compilation, name);
 
         lowered_mir(&lowered);
     }

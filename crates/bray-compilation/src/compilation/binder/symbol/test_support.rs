@@ -3,7 +3,7 @@ use std::sync::Arc;
 use bray_binder::{SymbolQueryErrorProvider, SymbolQueryProvider};
 use bray_symbols::{
     DependencyContractTemplateId, DependencyRequirement, DependencyRequirementKind,
-    DependencySubjectRoot, SymbolGraph, SymbolOrdinal, SymbolOrigin, SymbolQueryContract,
+    DependencySubjectRoot, SymbolOrdinal, SymbolOrigin, SymbolQueryContract,
     SymbolQueryRequest, TypeData, TypeExpressionTemplate, TypeId,
 };
 
@@ -48,13 +48,6 @@ where
     match binding_context.resolve_symbol_query(request) {
         Ok(result) => result,
         Err(error) => panic!("test symbol query must bind: {error:?}"),
-    }
-}
-
-pub(super) fn symbol_graph(compilation: &Compilation) -> &SymbolGraph {
-    match compilation.symbol_graph() {
-        Ok(symbols) => symbols,
-        Err(error) => panic!("test symbol graph must build: {error:?}"),
     }
 }
 

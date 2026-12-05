@@ -110,9 +110,7 @@ fn panic_arguments_accept_one_string_with_an_optional_trailing_comma() {
                 compilation.check_diagnostics()
             );
 
-            let lowered = compilation
-                .lowered_unit(source_function_body_key(&compilation, "main"))
-                .expect("valid panic message lowers");
+            let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
             let mir = lowered
                 .value()
@@ -597,9 +595,7 @@ fn embedded_type_equality_extents_do_not_assume_their_unchecked_header() {
     );
 
     assert!(
-        compilation
-            .lowered_unit(source_function_body_key(&compilation, "caller"))
-            .expect("fixture callable must lower successfully")
+        crate::test_support::source_function_lowering(&compilation, "caller")
             .value()
             .is_some()
     );
@@ -643,9 +639,7 @@ fn source_predicate_extents_reuse_checked_type_and_trait_headers() {
         );
 
         assert!(
-            compilation
-                .lowered_unit(source_function_body_key(&compilation, "caller"))
-                .expect("fixture callable must lower successfully")
+            crate::test_support::source_function_lowering(&compilation, "caller")
                 .value()
                 .is_some()
         );
@@ -693,9 +687,7 @@ fn inherited_trait_premises_follow_scoped_type_equalities() {
             assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
 
             assert!(
-                compilation
-                    .lowered_unit(source_function_body_key(&compilation, "caller"))
-                    .expect("fixture callable must lower successfully")
+                crate::test_support::source_function_lowering(&compilation, "caller")
                     .value()
                     .is_some()
             );

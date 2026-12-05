@@ -46,21 +46,11 @@ fn callable_fields_borrow_their_owning_context_in_contracts() {
             "#
             );
 
-            let application = compilation(&source);
-            let diagnostics = application.check_diagnostics();
-
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{source}: {diagnostics:#?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
         }
     }
 
@@ -86,21 +76,11 @@ fn callable_fields_borrow_their_owning_context_in_contracts() {
         "#
         );
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert_eq!(
-            !diagnostics.has_errors(),
-            valid,
-            "{source}: {diagnostics:#?}"
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
     }
 }
 
@@ -122,9 +102,7 @@ fn invoking_a_callable_does_not_publish_its_code_address() {
     "#,
     );
 
-    let checked = application
-        .lowered_unit(source_function_body_key(&application, "invoke"))
-        .expect("callable invocation must lower successfully");
+    let checked = crate::test_support::source_function_lowering(&application, "invoke");
 
     assert!(
         !checked.diagnostics().has_errors(),
@@ -204,18 +182,11 @@ fn callable_fields_do_not_expose_their_containing_owner() {
 
             let diagnostics = application.check_diagnostics();
 
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{abi} {operation}: {diagnostics:?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+                format_args!("{abi} {operation}"),
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
         }
     }
 }
@@ -328,14 +299,7 @@ fn named_callable_contracts_preserve_and_enforce_obligations() {
         "#
         );
 
-        let compilation = compilation(&source);
-
-        assert_eq!(
-            !compilation.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            compilation.check_diagnostics()
-        );
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 
@@ -397,14 +361,7 @@ fn anonymous_calls_preserve_trusted_requirements() {
         "#
         );
 
-        let compilation = compilation(&source);
-
-        assert_eq!(
-            !compilation.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:?}",
-            compilation.check_diagnostics()
-        );
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 

@@ -1,7 +1,5 @@
 use super::support::artifacts::generated_artifacts;
-use super::support::compilation::{
-    codegen_compilation, source_request_with_runtime, test_product_identity,
-};
+use super::support::compilation::{codegen_compilation, development_native_plan, product_roots, source_request_with_runtime, test_product_identity};
 use super::support::specialization::{CONCRETE_GENERIC_SOURCE, concrete_generic_specializations};
 use crate::compilation::product::codegen::{ConcreteCodegenRoot, NativeDemandReason};
 use crate::compilation::product::specialization::ConcreteCodegenInstance;
@@ -252,13 +250,7 @@ fn generic_method_self_uses_its_declaring_instances_layout() {
         ),
     ));
 
-    let plan = compilation.native_product_plan(
-        test_product_identity(),
-        crate::BuildConfiguration::Development,
-        None,
-        [],
-        None,
-    ).expect("both nominal Self specializations realize native layouts");
+    let plan = development_native_plan(&compilation).expect("both nominal Self specializations realize native layouts");
 
     assert!(generated_artifacts(&backend, &plan).iter().any(|artifact| !artifact.is_empty()));
 }
@@ -287,20 +279,7 @@ fn library_roots_exclude_members_of_open_generic_containers() {
         compilation.check_diagnostics()
     );
 
-    let cancellation = CancellationToken::new();
-
-    let target = compilation
-        .selected_target()
-        .target()
-        .codegen_target()
-        .unwrap_or_else(|error| panic!("test codegen target must validate: {error:?}"));
-
-    let semantic = compilation
-        .product_semantics()
-        .unwrap_or_else(|error| panic!("test product plan must resolve: {error:?}"));
-
-    let roots = compilation
-        .product_root_instances(semantic.value(), None, &target, &cancellation)
+    let roots = product_roots(&compilation)
         .unwrap_or_else(|error| panic!("test roots must resolve: {error:?}"));
 
     assert!(roots.is_empty());
@@ -338,20 +317,7 @@ fn library_roots_include_public_implementation_fulfillments() {
         compilation.check_diagnostics()
     );
 
-    let cancellation = CancellationToken::new();
-
-    let target = compilation
-        .selected_target()
-        .target()
-        .codegen_target()
-        .unwrap_or_else(|error| panic!("test codegen target must validate: {error:?}"));
-
-    let semantic = compilation
-        .product_semantics()
-        .unwrap_or_else(|error| panic!("test product plan must resolve: {error:?}"));
-
-    let roots = compilation
-        .product_root_instances(semantic.value(), None, &target, &cancellation)
+    let roots = product_roots(&compilation)
         .unwrap_or_else(|error| panic!("test roots must resolve: {error:?}"));
 
     let symbols = compilation
@@ -450,14 +416,7 @@ fn trait_owned_default_bodies_specialize_with_the_selected_implementation() {
         )
         .unwrap_or_else(|error| panic!("trait default reachability must close: {error:?}"));
 
-    let plan = compilation
-        .native_product_plan(
-            test_product_identity(),
-            crate::BuildConfiguration::Development,
-            None,
-            [],
-            None,
-        )
+    let plan = development_native_plan(&compilation)
         .unwrap_or_else(|error| panic!("trait default body must realize: {error:?}"));
 
     assert!(
@@ -541,14 +500,7 @@ fn constrained_trait_owned_default_bodies_dispatch_required_members() {
         )
         .unwrap_or_else(|error| panic!("constrained trait reachability must close: {error:?}"));
 
-    let plan = compilation
-        .native_product_plan(
-            test_product_identity(),
-            crate::BuildConfiguration::Development,
-            None,
-            [],
-            None,
-        )
+    let plan = development_native_plan(&compilation)
         .unwrap_or_else(|error| panic!("constrained trait default body must realize: {error:?}"));
 
     assert!(

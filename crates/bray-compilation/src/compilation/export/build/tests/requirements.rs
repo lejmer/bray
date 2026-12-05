@@ -634,12 +634,7 @@ fn string_requirement_lowering_preserves_imported_and_erased_checks() {
             lowered.diagnostics()
         );
 
-        let mir = lowered
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR");
+        let mir = crate::test_support::lowered_mir(&lowered);
 
         let requirements = mir
             .operations()
@@ -910,12 +905,7 @@ fn default_observations_substitute_preceding_inputs_before_checking_entry() {
         );
 
         for checked in [&source, &imported] {
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{condition}: {:#?}",
-                checked.check_diagnostics()
-            );
+            bray_testing::assert_error_free(checked.check_diagnostics(), valid, &condition);
         }
     }
 }
@@ -1818,18 +1808,11 @@ fn staged_reborrows_follow_source_and_imported_result_contracts() {
         for checked in [&source, &imported] {
             let diagnostics = checked.check_diagnostics();
 
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{declaration}\n{caller}: {diagnostics:#?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingConflictingBorrow),
+                format_args!("{declaration}\n{caller}"),
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingConflictingBorrow,
-                );
-            }
         }
     }
 }
@@ -1895,18 +1878,11 @@ fn joined_result_bounds_and_checked_arithmetic_compose_across_interfaces() {
         for checked in [&source, &imported] {
             let diagnostics = checked.check_diagnostics();
 
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{caller}: {diagnostics:#?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingPostconditionNotProven),
+                &caller,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingPostconditionNotProven,
-                );
-            }
         }
     }
 }
@@ -1948,12 +1924,7 @@ fn exact_memory_writes_establish_nullable_contents_across_interfaces() {
 
         let provider = compilation(&source);
 
-        assert_eq!(
-            !provider.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:#?}",
-            provider.check_diagnostics()
-        );
+        bray_testing::assert_error_free(provider.check_diagnostics(), valid, &source);
 
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
@@ -2106,19 +2077,11 @@ fn wrapping_power_uses_its_machine_domain_and_preserves_exact_predicate_limits()
 
         let consumer = execution_consumer(&provider, &source);
 
-        assert_eq!(
-            !consumer.check_diagnostics().has_errors(),
-            valid,
-            "{source}: {:#?}",
-            consumer.check_diagnostics()
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            consumer.check_diagnostics(),
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+            &source,
         );
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                consumer.check_diagnostics(),
-                bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-            );
-        }
     }
 
     for source in [
@@ -2320,18 +2283,11 @@ fn generic_execution_conditions_preserve_instantiated_proofs() {
         for (origin, checked) in [("source", &source), ("import", &imported)] {
             let diagnostics = checked.check_diagnostics();
 
-            assert_eq!(
-                !diagnostics.has_errors(),
-                valid,
-                "{origin}, {argument}: {diagnostics:#?}"
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                format_args!("{origin}, {argument}"),
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-                );
-            }
         }
     }
 }

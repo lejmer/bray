@@ -164,9 +164,7 @@ fn deferred_and_scoped_calls_without_normal_returns_do_not_create_result_origins
         assert!(!result.normal_completion(), "{name}: {result:#?}");
         assert!(result.borrows().is_empty(), "{name}: {result:#?}");
 
-        let lowered = application
-            .lowered_unit(source_function_body_key(&application, name))
-            .expect("fixture callable must lower successfully");
+        let lowered = crate::test_support::source_function_lowering(&application, name);
 
         assert!(lowered.value().is_some(), "{name}: {lowered:#?}");
     }
@@ -338,9 +336,7 @@ fn abstract_dependencies_do_not_expand_unneeded_recursive_arguments() {
                     }
                 });
 
-                let result = compilation
-                    .storage_flow(source_function_body_key(&compilation, "caller"))
-                    .expect("abstract dependencies must not expand unused recursive arguments");
+                let result = crate::test_support::source_function_storage_flow(&compilation, "caller");
 
                 assert!(
                     !result.diagnostics().has_errors(),
@@ -348,9 +344,7 @@ fn abstract_dependencies_do_not_expand_unneeded_recursive_arguments() {
                     result.diagnostics()
                 );
 
-                let result = compilation
-                    .storage_flow(source_function_body_key(&compilation, "bad"))
-                    .expect("fixture callable must complete storage-flow analysis");
+                let result = crate::test_support::source_function_storage_flow(&compilation, "bad");
 
                 assert_goal_state_diagnostic_kind(
                     result.diagnostics(),

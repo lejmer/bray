@@ -1,3 +1,4 @@
+use super::support::compilation::product_codegen_reachability;
 use super::support::dependencies::{
     GenericDependencyFixture, dependency_from_fixture_with_native, generic_dependency_from_fixture,
     native_fixture_compilation,
@@ -130,7 +131,7 @@ fn timed_callable_reuse_matches_ordinary_bindings_while_memory_observation_keeps
                 observation,
             );
 
-            let reachability = native_fixture_reachability_with_options(&compilation, options)
+            let reachability = product_codegen_reachability(&compilation, options)
                 .expect("observed callable must close its exact native or MIR demand");
 
             assert_eq!(
@@ -650,27 +651,7 @@ fn native_fixture_reachability_for_product_with_codegen(
 ) -> Result<ConcreteCodegenReachability, NativeProductPlanningError> {
     let compilation = native_fixture_compilation(dependency, product_kind, codegen);
 
-    native_fixture_reachability_with_options(&compilation, CodegenOptions::default())
-}
-
-fn native_fixture_reachability_with_options(
-    compilation: &crate::Compilation,
-    options: CodegenOptions,
-) -> Result<ConcreteCodegenReachability, NativeProductPlanningError> {
-    let cancellation = CancellationToken::new();
-
-    let target = compilation
-        .selected_target()
-        .target()
-        .codegen_target()
-        .expect("test target must support codegen");
-
-    let semantic = compilation.product_semantics()?;
-
-    let roots =
-        compilation.product_root_instances(semantic.value(), None, &target, &cancellation)?;
-
-    compilation.codegen_reachability(roots, None, &target, options, false, &cancellation)
+    product_codegen_reachability(&compilation, CodegenOptions::default())
 }
 
 fn native_fixture_payloads(
@@ -770,12 +751,7 @@ fn reused_native_c_body_retains_its_distinct_callable_address() {
             .has_panic_report_context()
     );
 
-    super::support::mappings::realize_codegen_mappings(
-        &compilation,
-        &target,
-        &reachability,
-        &cancellation,
-    );
+    super::support::mappings::realize_codegen_mappings(&compilation, &reachability);
 }
 
 #[test]
@@ -861,12 +837,7 @@ fn imported_async_companions_keep_the_selected_native_constructor_identity() {
     let constructor = bray_runtime_interface::BinarySymbolName::try_new(selected.symbol.as_str())
         .expect("fixture binary symbol name must be valid");
 
-    let mappings = super::support::mappings::realize_codegen_mappings(
-        &compilation,
-        &target,
-        &reachability,
-        &cancellation,
-    );
+    let mappings = super::support::mappings::realize_codegen_mappings(&compilation, &reachability);
 
     for (category, symbol) in [
         (

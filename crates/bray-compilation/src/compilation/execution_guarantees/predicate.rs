@@ -289,21 +289,11 @@ mod tests {
             "
             );
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:#?}",
-                checked.check_diagnostics()
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    checked.check_diagnostics(),
-                    DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-                );
-            }
         }
     }
 
@@ -338,21 +328,11 @@ mod tests {
                 "
                 );
 
-                let checked = compilation(&source);
-
-                assert_eq!(
-                    !checked.check_diagnostics().has_errors(),
-                    valid,
-                    "{source}: {:#?}",
-                    checked.check_diagnostics()
+                bray_testing::assert_goal_state_diagnostic_outcome(
+                    compilation(&source).check_diagnostics(),
+                    (!valid).then_some(DiagnosticKind::CheckingPostconditionNotProven),
+                    &source,
                 );
-
-                if !valid {
-                    bray_testing::assert_goal_state_diagnostic_kind(
-                        checked.check_diagnostics(),
-                        DiagnosticKind::CheckingPostconditionNotProven,
-                    );
-                }
             }
         }
     }
@@ -405,14 +385,7 @@ mod tests {
             "#
             );
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:#?}",
-                checked.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -498,21 +471,11 @@ mod tests {
             "#
             );
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:#?}",
-                checked.check_diagnostics()
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    checked.check_diagnostics(),
-                    DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-                );
-            }
         }
     }
 
@@ -537,14 +500,7 @@ mod tests {
             "#
             );
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:#?}",
-                checked.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -579,21 +535,11 @@ mod tests {
             "#
             );
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:#?}",
-                checked.check_diagnostics()
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    checked.check_diagnostics(),
-                    DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-                );
-            }
         }
     }
 
@@ -618,21 +564,11 @@ mod tests {
             "#
             );
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:#?}",
-                checked.check_diagnostics()
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingPredicateBlockNotAllowed),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    checked.check_diagnostics(),
-                    DiagnosticKind::CheckingPredicateBlockNotAllowed,
-                );
-            }
         }
     }
 
@@ -705,14 +641,7 @@ mod tests {
             "#
             );
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:#?}",
-                checked.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -746,16 +675,11 @@ mod tests {
                 predicate selected(value: &Choice, other: &Choice) = {guard} || first(value);
             "#);
 
-            let checked = compilation(&source);
-
-            assert_eq!(!checked.check_diagnostics().has_errors(), valid,
-                "{source}: {:#?}", checked.check_diagnostics());
-
-            if !valid
-            {
-                bray_testing::assert_goal_state_diagnostic_kind(checked.check_diagnostics(),
-                    DiagnosticKind::CheckingExecutionGuaranteeNotProven);
-            }
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                &source,
+            );
         }
     }
 
@@ -813,21 +737,11 @@ mod tests {
             "#
                 );
 
-                let checked = compilation(&source);
-
-                assert_eq!(
-                    !checked.check_diagnostics().has_errors(),
-                    valid,
-                    "{source}: {:#?}",
-                    checked.check_diagnostics()
+                bray_testing::assert_goal_state_diagnostic_outcome(
+                    compilation(&source).check_diagnostics(),
+                    (!valid).then_some(DiagnosticKind::CheckingExecutionRequirementNotProven),
+                    &source,
                 );
-
-                if !valid {
-                    bray_testing::assert_goal_state_diagnostic_kind(
-                        checked.check_diagnostics(),
-                        DiagnosticKind::CheckingExecutionRequirementNotProven,
-                    );
-                }
             }
         }
     }
@@ -849,14 +763,7 @@ mod tests {
             "#
             );
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:#?}",
-                checked.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -981,14 +888,7 @@ mod tests {
             "#
             );
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:#?}",
-                checked.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -1014,21 +914,11 @@ mod tests {
             "#
             );
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:#?}",
-                checked.check_diagnostics()
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingConstantCallRequirementNotProven),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    checked.check_diagnostics(),
-                    DiagnosticKind::CheckingConstantCallRequirementNotProven,
-                );
-            }
         }
     }
 
@@ -1051,14 +941,7 @@ mod tests {
             "#
             );
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:#?}",
-                checked.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -1090,21 +973,11 @@ mod tests {
             "
             );
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:#?}",
-                checked.check_diagnostics()
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                &source,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    checked.check_diagnostics(),
-                    DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-                );
-            }
         }
     }
 
@@ -1150,14 +1023,7 @@ mod tests {
             "
             );
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:#?}",
-                checked.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -1193,14 +1059,7 @@ mod tests {
             "
             );
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:#?}",
-                checked.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -1242,14 +1101,7 @@ mod tests {
             "
             );
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:#?}",
-                checked.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -1325,14 +1177,7 @@ mod tests {
             "#
             );
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:#?}",
-                checked.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -1357,14 +1202,7 @@ mod tests {
         "#
             .replace("ERROR_BODY", error_body);
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:#?}",
-                checked.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -1439,12 +1277,7 @@ mod tests {
 
             let checked = compilation(&source);
 
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{body}: {:#?}",
-                checked.check_diagnostics()
-            );
+            bray_testing::assert_error_free(checked.check_diagnostics(), valid, &body);
 
             if valid {
                 crate::test_support::assert_boolean_constants(&checked, &[("RESULT", true)]);
@@ -1466,21 +1299,12 @@ mod tests {
             ("self.remaining += 1; return true;", false),
         ] {
             let source = crate::test_support::finite_iterator_source(step);
-            let checked = compilation(&source);
 
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{step}: {:#?}",
-                checked.check_diagnostics()
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                &step,
             );
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    checked.check_diagnostics(),
-                    DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-                );
-            }
         }
     }
 
@@ -1597,14 +1421,7 @@ mod tests {
             "#
             );
 
-            let checked = compilation(&source);
-
-            assert_eq!(
-                !checked.check_diagnostics().has_errors(),
-                valid,
-                "{source}: {:#?}",
-                checked.check_diagnostics()
-            );
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 }

@@ -1,9 +1,7 @@
 use super::support::artifacts::{
     generated_artifacts, generated_artifacts_of_kind, generated_artifacts_of_kind_with_options,
 };
-use super::support::compilation::{
-    codegen_compilation, source_request_with_runtime, test_product_identity,
-};
+use super::support::compilation::{codegen_compilation, development_native_plan, source_request_with_runtime, test_product_identity};
 use super::support::linker::test_linker;
 use super::support::runtime::{
     runtime_artifact, runtime_native_plan, runtime_native_plan_for_sources_target,
@@ -363,14 +361,7 @@ fn direct_checked_calls_forward_outcomes_without_copying_reports() {
         ),
     ));
 
-    let plan = compilation
-        .native_product_plan(
-            test_product_identity(),
-            crate::BuildConfiguration::Development,
-            None,
-            [],
-            None,
-        )
+    let plan = development_native_plan(&compilation)
         .unwrap_or_else(|error| panic!("direct checked calls must realize: {error:?}"));
 
     let artifacts = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr);

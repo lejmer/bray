@@ -376,14 +376,7 @@ mod tests {
             .replace("SOURCE", source_contract)
             .replace("TARGET", target_contract);
 
-            let compilation = compilation(&source);
-
-            assert_eq!(
-                compilation.check_diagnostics().is_empty(),
-                valid,
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -408,14 +401,7 @@ mod tests {
             "#
             .replace("PROPERTIES", properties);
 
-            let compilation = compilation(&source);
-
-            assert_eq!(
-                compilation.check_diagnostics().is_empty(),
-                valid,
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -437,14 +423,7 @@ mod tests {
             .replace("SUPPLIED", supplied)
             .replace("PROMISED", promised);
 
-            let compilation = compilation(&source);
-
-            assert_eq!(
-                compilation.check_diagnostics().is_empty(),
-                valid,
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), valid, &source);
         }
     }
 
@@ -493,9 +472,7 @@ struct Owner<T> {{ value: u32; }}
 impl Owner<u32> {{ {member} }}
 func f(number: &Owner<u32>, flag: &Owner<bool>) {{ let result = {call}; }}");
 
-            let checked = compilation(&source);
-
-            assert_eq!(checked.check_diagnostics().is_empty(), available, "{source}: {:?}", checked.check_diagnostics());
+            bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), available, &source);
         }
     }
 }

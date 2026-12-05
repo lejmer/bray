@@ -486,12 +486,7 @@ func reinitialized(pos flag: bool, pos mut guard: Guard) -> i32
 
         assert!(lowered.value().is_some(), "{name}: {lowered:?}");
 
-        let mir = lowered
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR");
+        let mir = crate::test_support::lowered_mir(&lowered);
 
         if name == "conditional" {
             assert!(mir.blocks().iter().any(|block| {
@@ -557,12 +552,7 @@ func tupled(pos flag: bool, pos pair: (Guard, Guard)) -> i32
 
         assert!(lowered.value().is_some(), "{name}: {lowered:?}");
 
-        let mir = lowered
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR");
+        let mir = crate::test_support::lowered_mir(&lowered);
 
         assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
                 bray_ir::MirOperationKind::Cleanup { place, .. } if !place.projections().is_empty()
@@ -648,8 +638,7 @@ fn assert_moved_storage_cleanup(compilation: &Compilation, expected: usize) {
 
     let lowered = compilation.lowered_unit(key).expect("the checked return lowers");
 
-    let mir = lowered.value().as_ref().expect("finish has a lowered body")
-        .mir().expect("finish retains its MIR");
+    let mir = crate::test_support::lowered_mir(&lowered);
 
     let mut disposed_parameters = std::collections::BTreeSet::new();
 

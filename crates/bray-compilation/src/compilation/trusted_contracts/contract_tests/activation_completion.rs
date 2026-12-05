@@ -1,4 +1,3 @@
-use crate::test_support::{source_function_body_key};
 use super::fixtures::production_host_compilation;
 
 #[test]
@@ -71,9 +70,7 @@ fn activation_deferred_retirement_preserves_dispatch_ownership() {
         "#,
     );
 
-    let lowered = compilation
-        .lowered_unit(source_function_body_key(&compilation, "production_probe"))
-        .expect("fixture callable must lower successfully");
+    let lowered = crate::test_support::source_function_lowering(&compilation, "production_probe");
 
     assert!(
         !lowered.diagnostics().has_errors(),
