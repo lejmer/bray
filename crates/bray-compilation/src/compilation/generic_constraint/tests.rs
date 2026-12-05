@@ -28,17 +28,7 @@ fn concrete_generic_constraints_participate_in_callable_selection() {
         accepted.check_diagnostics()
     );
 
-    let rejected = compilation(r#"
-        module app;
-
-        func constrained()
-            with(false) {}
-
-        func main()
-        {
-            constrained();
-        }
-    "#);
+    let rejected = compilation(&TRUE_CONSTRAINED_CALL.replace("with(true)", "with(false)"));
 
     assert!(
         diagnostic_kinds(rejected.check_diagnostics())

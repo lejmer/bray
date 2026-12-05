@@ -883,21 +883,8 @@ extern trusted internal async func flush(pos handle: i32, pos extra: bool) -> i3
     #[test]
     fn platform_service_implementations_require_the_closed_abi_shape() {
         let compilation = compilation_with_platform_service(
-            r#"trusted module app;
-
-@layout(c)
-internal struct PlatformStatus
-{
-    category: u32;
-    reserved: u32;
-    native_code: i64;
-}
-
-trusted internal func flush() -> PlatformStatus
-{
-    return { category = 0, reserved = 0, native_code = 0 };
-}
-"#,
+            // The valid implementation without its `@abi(c)` attribute.
+            &PLATFORM_FLUSH_IMPLEMENTATION_SOURCE.replace("@abi(c)\n", ""),
             PlatformServiceRole::StandardOutputFlush,
             "app.flush",
         );
@@ -938,28 +925,21 @@ trusted internal func flush() -> PlatformStatus
     #[test]
     fn replaceable_platform_service_bodies_publish_no_result_values() {
         let compilation = compilation_with_platform_service(
-            r#"trusted module app;
-
-@layout(c)
-internal struct PlatformStatus
-{
-    category: u32;
-    reserved: u32;
-    native_code: i64;
-}
-
-@abi(c)
-trusted internal func flush() -> PlatformStatus
-{
-    return { category = 0, reserved = 0, native_code = 0 };
-}
-
-@abi(c)
-trusted internal func fixed() -> PlatformStatus
-{
-    return { category = 0, reserved = 0, native_code = 0 };
-}
-"#,
+            &format!(
+                "{PLATFORM_FLUSH_IMPLEMENTATION_SOURCE}{}",
+                r#"
+                @abi(c)
+                trusted internal func fixed() -> PlatformStatus
+                {
+                    return
+                    {
+                        category = 0,
+                        reserved = 0,
+                        native_code = 0
+                    };
+                }
+                "#
+            ),
             PlatformServiceRole::StandardOutputFlush,
             "app.flush",
         );
