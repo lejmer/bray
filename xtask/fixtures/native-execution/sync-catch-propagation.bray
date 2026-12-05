@@ -21,9 +21,7 @@ internal struct BorrowContext
     internal value: &mut usize;
 }
 
-struct PanickingNumber
-{
-}
+struct PanickingNumber {}
 
 impl PanickingNumberAdd = PanickingNumber(Add<PanickingNumber>)
 {

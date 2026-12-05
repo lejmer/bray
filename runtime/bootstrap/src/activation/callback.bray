@@ -39,9 +39,7 @@ internal union Operation
 }
 
 @layout(c)
-internal struct CallAcquisition
-{
-}
+internal struct CallAcquisition {}
 
 // This noncopy call scope binds the retained execution/descriptor providers to
 // the exact producer context and its independent, exclusively owned outputs.

@@ -6,9 +6,7 @@ using std.channel;
 using std.memory;
 using std.sync.spin_lock;
 
-struct Marker
-{
-}
+struct Marker {}
 
 trusted predicate live(marker: &Marker);
 

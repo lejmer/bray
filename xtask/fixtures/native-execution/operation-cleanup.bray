@@ -108,9 +108,7 @@ struct MutationSource
     value: &mut MutableValue;
 }
 
-struct MutationTarget
-{
-}
+struct MutationTarget {}
 
 impl MutationConversion = MutationSource(ConvertTo<MutationTarget>)
 {
@@ -127,9 +125,7 @@ impl MutationConversion = MutationSource(ConvertTo<MutationTarget>)
 }
 
 @copy
-struct Doomed
-{
-}
+struct Doomed {}
 
 impl DoomedConversion = Doomed(ConvertTo<Target>)
 {
@@ -692,13 +688,9 @@ func verify_generator_iteration()
     assert(count_cursor(make_cursor(shared)) == 9);
 }
 
-struct InterruptedIterable
-{
-}
+struct InterruptedIterable {}
 
-struct InterruptedCursor
-{
-}
+struct InterruptedCursor {}
 
 impl &InterruptedIterable(Iterable)
 {

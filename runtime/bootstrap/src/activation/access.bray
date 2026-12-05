@@ -13,9 +13,7 @@ using std.memory;
 // their declared ABI and context and retain the provider through return.
 trusted internal predicate producer(token: &Inactive);
 
-internal struct ProducerAcquisition
-{
-}
+internal struct ProducerAcquisition {}
 
 // This exclusive permission ends before activation or destruction can release
 // the provider. The copied ABI token alone cannot recreate it.

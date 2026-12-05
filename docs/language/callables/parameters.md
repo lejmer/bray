@@ -204,29 +204,17 @@ func fill(pos buffer: &mut Buffer)
 Nested borrow type forms can appear in parameter types.
 
 ```bray
-func f(x: &T)
-{
-}
+func f(x: &T) {}
 
-func f(x: &mut T)
-{
-}
+func f(x: &mut T) {}
 
-func f(x: &&T)
-{
-}
+func f(x: &&T) {}
 
-func f(x: &&mut T)
-{
-}
+func f(x: &&mut T) {}
 
-func f(x: &mut &T)
-{
-}
+func f(x: &mut &T) {}
 
-func f(x: &mut &mut T)
-{
-}
+func f(x: &mut &mut T) {}
 ```
 
 The borrow type forms section of the Types chapter defines nested borrow capability and reachable-operation rules.

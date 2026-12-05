@@ -152,9 +152,7 @@ trusted internal func publication(
 // the actual cell reservation. It stays within the complete Dispatch carrier.
 // No operation accepts it with an independently supplied storage pointer.
 @layout(c)
-internal struct DispatchAcquisition
-{
-}
+internal struct DispatchAcquisition {}
 
 trusted internal predicate dispatch_acquired(owner: &DispatchAcquisition);
 

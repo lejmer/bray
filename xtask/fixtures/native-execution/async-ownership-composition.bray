@@ -23,9 +23,7 @@ internal static INACTIVE_BODIES: core.atomic.Atomic<u32> = core.atomic.initializ
 
 internal static SCOPED_EXITS: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
 
-struct Marker
-{
-}
+struct Marker {}
 
 trusted predicate retained(marker: &Marker);
 

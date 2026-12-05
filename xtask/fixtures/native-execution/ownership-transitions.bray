@@ -1,8 +1,6 @@
 trusted module ownership_transitions;
 
-struct Marker
-{
-}
+struct Marker {}
 
 trusted predicate retained(marker: &Marker);
 

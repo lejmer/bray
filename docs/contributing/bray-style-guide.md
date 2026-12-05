@@ -169,8 +169,20 @@ func classify(value: i32) -> Result<Category, Error>
 }
 ```
 
-Place a closing brace on its own line at the indentation of the construct it closes. Write empty bodies with the opening
-and closing braces on separate lines.
+Place a closing brace on its own line at the indentation of the construct it closes.
+
+Write an empty body as `{}` on the same line as its header, with one space before it and nothing inside. When a function
+has declaration clauses, `{}` follows the last clause. A body that holds only a comment is not empty and keeps the normal
+block layout.
+
+```bray
+func invalid() {}
+
+func provider()
+    executes(pure, total) {}
+
+struct Marker {}
+```
 
 Write continuation keywords such as `else` on the line after the preceding closing brace.
 
@@ -185,7 +197,7 @@ else
 }
 ```
 
-Do not write single-line braced bodies.
+Do not write single-line braced bodies that are not empty.
 
 ## Blank lines
 
@@ -221,9 +233,7 @@ together.
 /// Runs one isolated test case.
 @test
 @target(testing_enabled())
-func isolated_case()
-{
-}
+func isolated_case() {}
 ```
 
 Use the required modifier order defined for a declaration form. Module modifiers use `trusted` before visibility. Where
@@ -241,18 +251,16 @@ func transfer<Source, Destination>(
 ) -> Result<usize, TransferError>
     with(Source: Reader)
     with(Destination: Writer)
-    requires(blocking_execution())
-{
-}
+    requires(blocking_execution()) {}
 ```
 
 Write each `with(...)`, `requires(...)`, `ensures(...)`, and `uses(...)` clause on its own continuation line after the
 declaration header. This rule applies to every declaration form that accepts clauses, including callables, types, and
 implementations.
 
-Keep a match arm body on the same line as its case when the body is empty or contains exactly one expression and the
-complete arm fits within the configured line width. Put one space inside nonempty inline braces and no space inside
-empty braces. This is the only exception to the block-brace placement rule.
+Keep a match arm body on the same line as its case when it contains exactly one expression and the complete arm fits
+within the configured line width. Put one space inside the inline braces. This is the only exception to the block-brace
+placement rule for nonempty bodies. An empty arm body follows the empty-body rule.
 
 ```bray
 case 0 { yield 48; }

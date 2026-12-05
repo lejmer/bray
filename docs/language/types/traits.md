@@ -543,9 +543,7 @@ struct File
     }
 }
 
-impl File(Finalizable)
-{
-}
+impl File(Finalizable) {}
 ```
 
 A `destruct` requirement is satisfied by destruction behavior on the implementing subject that meets the lifecycle

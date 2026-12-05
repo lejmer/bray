@@ -9,9 +9,7 @@ struct State<T>
     value: Uninit<T>;
 }
 
-struct Marker
-{
-}
+struct Marker {}
 
 trusted predicate acquired(marker: &Marker);
 

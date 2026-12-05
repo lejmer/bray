@@ -27,9 +27,7 @@ internal callable DomainCleanup = @abi(c) trusted func(pos identity: u64)
     uses(intrinsic, raw_memory);
 
 @layout(c)
-internal struct ExecutionAcquisition
-{
-}
+internal struct ExecutionAcquisition {}
 
 // The attachment owns this complete, thread-bound record independently of
 // native TLS key order. Binding borrows that owner, retirement consumes it.

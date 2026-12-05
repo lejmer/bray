@@ -106,9 +106,7 @@ internal struct Context
 // One acquisition belongs to the complete Current carrier. It is never lent
 // with a separately supplied pointer. Its factory counts a real view first.
 @layout(c)
-internal struct ViewAcquisition
-{
-}
+internal struct ViewAcquisition {}
 
 internal struct Current
 {

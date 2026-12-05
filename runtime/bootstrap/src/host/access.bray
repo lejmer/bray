@@ -10,9 +10,7 @@ using internal bray.runtime.bootstrap;
 using internal std.thread;
 
 @layout(c)
-internal struct Acquisition
-{
-}
+internal struct Acquisition {}
 
 trusted internal predicate host_access_live(owner: &Acquisition);
 

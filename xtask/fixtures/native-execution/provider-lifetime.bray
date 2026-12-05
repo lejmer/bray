@@ -164,9 +164,7 @@ func state_address() -> DataPointer<i32>
     return std.memory.address_of<i32>(&STATE.live);
 }
 
-struct ReportAcquisition
-{
-}
+struct ReportAcquisition {}
 
 struct ReportSlot
 {

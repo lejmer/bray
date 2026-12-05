@@ -16,13 +16,9 @@ trusted internal predicate creation_entry(
     outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 );
 
-internal struct InputMarker
-{
-}
+internal struct InputMarker {}
 
-internal struct PreparationMarker
-{
-}
+internal struct PreparationMarker {}
 
 internal struct Input
 {
