@@ -2,7 +2,7 @@ use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget, BoundUnit,
     BoundUnitView,
 };
-use bray_checker::{CallableCandidateTemplate, CallableCandidateTemplateState, CandidateAbsence};
+use bray_bound_tree::{CallableCandidateTemplate, CallableCandidateTemplateState, CandidateAbsence};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     AnySymbolId, CallableContractTemplateQuery, CallableOverloadTemplateQuery,

@@ -6,6 +6,8 @@ use serde::Serialize;
 
 use super::inventory::SelectedTest;
 
+pub(super) const REPORT_SCHEMA: u32 = 1;
+
 #[derive(Serialize)]
 pub(super) struct TestTiming {
     binary: String,
@@ -166,7 +168,7 @@ mod tests {
     #[test]
     fn reference_timing_does_not_fail_complete_correct_results() {
         let mut report = super::Report {
-            schema: 1,
+            schema: super::REPORT_SCHEMA,
             tier: "fast".to_owned(),
             shard: 1,
             shards: 1,

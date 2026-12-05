@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bray_binder::semantic_unit_context;
+use bray_checker::semantic_unit_context;
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey};
 use bray_checker::{
     CheckedConstantTerms, ConstantEvaluationInput, ConstantEvaluator, DefaultConstantEvaluator,

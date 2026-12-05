@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use bray_binder::semantic_unit_context;
+use bray_checker::semantic_unit_context;
 use bray_binder::{BinderDependency, BoundUnitComputation};
 use bray_bound_tree::{
     AnyBoundNodeId, BoundExpression, BoundUnit, BoundUnitKey, BoundWalkControl, BoundWalkEvent,

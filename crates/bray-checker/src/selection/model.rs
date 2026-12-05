@@ -2,7 +2,6 @@ mod call;
 mod iteration;
 mod operation;
 mod result;
-mod template;
 
 pub use call::{
     CallableCandidate, CallableCandidateState, CallableSelectionRequest,
@@ -19,10 +18,4 @@ pub use result::{
     SelectionCandidateRejectionReason, SelectionCandidateSignature,
     SelectionConstructionInputRejection, SelectionFailure, SelectionFailureCandidate,
     SelectionInaccessibility, SelectionRejectedCandidate,
-};
-pub use template::{
-    CallableCandidateTemplate, CallableCandidateTemplateState, CallableCandidateTemplates,
-    CallableDeclarationCandidateTemplate, CallableParameterDefaultTemplate,
-    CallableValueCandidateTemplate, CandidateAbsence, ExpressionCandidateSet,
-    OperationCandidateSource, PredicateCandidateTemplate,
 };

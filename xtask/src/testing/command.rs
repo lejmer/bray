@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use super::inventory::{inventory, select};
 use super::options::Options;
-use super::report::{Report, write};
+use super::report::{REPORT_SCHEMA, Report, write};
 use crate::{json, workspace};
 
 pub(crate) fn run(arguments: impl Iterator<Item = String>) -> ExitCode {
@@ -52,7 +52,7 @@ fn execute(root: &Path, options: &Options) -> Result<(), String> {
     let reference_target = options.tier.reference_target();
 
     let mut report = Report {
-        schema: 2,
+        schema: REPORT_SCHEMA,
         tier: options.tier.name().to_owned(),
         shard: options.shard,
         shards: options.shards,

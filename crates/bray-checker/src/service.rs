@@ -11,10 +11,11 @@ use crate::target::check_target_validity;
 use crate::type_check::check_expression_types;
 use crate::{
     CallableSelectionRequest, CandidateSelection, CheckerOutcome, CheckerRequestContext,
-    CheckerUnitView, ConstantEvaluationInput, ControlFlowCheckResult, ExpressionCandidateSet,
-    ExpressionTypeInput, IterationSourceSelectionRequest, NestedCallableEvidence,
-    OperationSelectionRequest, PatternCheckInput, TargetValidity, TargetValidityRequest,
+    CheckerUnitView, ConstantEvaluationInput, ControlFlowCheckResult, ExpressionTypeInput,
+    IterationSourceSelectionRequest, NestedCallableEvidence, OperationSelectionRequest,
+    PatternCheckInput, TargetValidity, TargetValidityRequest,
 };
+use bray_bound_tree::{ExpressionCandidateSet};
 use bray_bound_tree::{
     BodyBehaviorContributions, CheckedBodySemantics, CheckedExpressionSemantics,
     CheckedExpressionTypes, CheckedLiteralValues, CheckedMemoryOperations, CheckedPatterns,

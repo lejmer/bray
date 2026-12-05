@@ -300,16 +300,21 @@ cargo xtask readiness semantic
 cargo xtask readiness native-execution
 ```
 
-The default readiness command excludes native execution. Pass `parser`, `semantic`, `diagnostics`, `lowering`, `memory`,
-`codegen`, `emission`, or `linker` to run one structural audit. The command parses the Rust workspace once and shares
+The default readiness command excludes native execution. Pass `parser`, `semantic`, `diagnostics`, `dependencies`,
+`lowering`, `memory`, `codegen`, `emission`, `linker`, or `formats` to run one structural audit. The command parses the Rust workspace once and shares
 that corpus across every selected audit. Pass `native-execution` to compile Bray fixtures twice, inspect their native
 objects, and execute the linked products. Ordinary Rust test runs do not run these comparatively expensive
 repository-wide and toolchain checks. Compiler CI runs the structural audits on Linux and Windows for every pull request
 that changes code or the grammar.
 
-Dependency audits inspect Cargo's normal and build declarations across all targets using package identities, including
-renamed and inherited dependencies. Development-only fixtures are excluded from production boundaries. The lowering
-audit also requires `bray-ir` as a normal dependency.
+The dependency audit checks one table of production dependency boundaries derived from phase responsibilities. Syntax
+crates stay below semantic, lowering, and backend crates. The binder does not depend on the checker, and the checker
+does not depend on lowering or code generation. Code generation consumes MIR, and only the composition root selects the
+LLVM backend. The emitter and linker receive typed artifacts and plans. Command packages reach the compiler through
+their owned driver. `rust-style` depends on no workspace package, `xtask` uses only the parser, the formatter, and the
+compiler crates they depend on, and `bray-runtime-abi` has no dependencies. The audit inspects Cargo's normal and build
+declarations across all targets using package identities, including renamed and inherited dependencies. Development-only
+fixtures are excluded from production boundaries.
 
 The native execution fixtures live under `xtask/fixtures/native-execution/`. The startup fixture verifies deterministic
 objects and executables, the expected ELF structure and direct-call relocation, and a successful process exit. The ABI
@@ -318,6 +323,21 @@ and exits with the returned value so the audit observes behavior across the nati
 
 Keep these fixtures independent of standard-library I/O so the compiler-to-process boundary can be validated before a
 target standard library is available.
+
+The determinism check builds and tests the multi-unit package in `xtask/fixtures/native-determinism/` through Tack with
+one, two, and four compiler workers and test jobs, twice each from a clean output directory. Its unused imports produce
+warnings in several units. The check requires identical build diagnostics, emitted files, and test reports apart from
+measured durations and the storage index's use times, so diagnostics, artifacts, and test output cannot depend on
+thread scheduling.
+
+## Format version inventory
+
+`xtask/fixtures/readiness/format-versions.json` lists every persisted format, schema, protocol, cache, and ABI with the
+source constant of its current version and the versions it still decodes. `cargo xtask readiness formats` requires the
+decoded versions to be contiguous and end at the current version. A format that decodes only its current version stays
+at version 1, so introduce a format at version 1 and increment it only while an earlier version stays supported.
+Regenerate in-repository artifacts and disposable caches in place when compatibility is not required. The audit also
+rejects version-named constants in compiler crates that have neither an inventory row nor an exemption with a reason.
 
 ## Semantic coverage fixture
 
@@ -337,8 +357,7 @@ test anchors.
 `xtask/fixtures/readiness/lowering-coverage.json` is the machine-checked lowering boundary inventory. It maps every
 bound-expression variant, structured-expression kind, pattern form, bound-unit root, and required semantic input to its
 production lowering owner and an executable test. Cross-cutting rows cover MIR validation, lazy publication,
-worker-count determinism, and recovery. The lowering readiness audit directly enforces the MIR-only codegen dependency
-boundary.
+worker-count determinism, and recovery.
 
 Update the fixture whenever one of those closed enums or its lowering owner changes. The lowering readiness audit
 rejects missing, duplicate, placeholder, stale production, and non-executable test anchors.
@@ -373,8 +392,8 @@ capability failures, exact target and runtime mappings, cancellation, lazy publi
 deterministic serial and parallel demand.
 
 Update the fixture whenever one of those closed enums or its backend handling changes. The code generation readiness
-audit rejects missing, duplicate, placeholder, stale production, and non-executable test anchors. It also guards the
-backend-neutral dependency and public API boundaries of `bray-codegen` and `bray-compilation`.
+audit rejects missing, duplicate, placeholder, stale production, and non-executable test anchors. It also keeps
+backend-specific text out of the `bray-codegen` sources.
 
 ## Emission coverage fixture
 
@@ -382,16 +401,15 @@ backend-neutral dependency and public API boundaries of `bray-codegen` and `bray
 immutable planning, deterministic contribution merging, output validation and publication failures, cancellation
 boundaries, bounded work, runtime compatibility, executable-host artifacts, and structured shutdown to production owners
 and executable tests. The emission readiness audit rejects missing, reordered, placeholder, stale production, and
-non-executable test anchors. It also guards the emitter boundary against source-semantic, MIR,
-compilation-orchestration, and driver dependencies.
+non-executable test anchors.
 
 ## Linker coverage fixture
 
 `xtask/fixtures/readiness/linker-coverage.json` is the machine-checked native-linking contract inventory. It maps plan
 validation, driver selection, deterministic invocation, product, output, failure, cancellation, and executable-host
 contracts to their production owners and executable tests. The linker readiness audit rejects missing, duplicate,
-placeholder, stale production, and non-executable test anchors. It also guards the typed linker boundary against
-source-semantic dependencies and interpretations.
+placeholder, stale production, and non-executable test anchors. It also keeps source-semantic
+interpretations out of the linker sources.
 
 ## Parser coverage
 

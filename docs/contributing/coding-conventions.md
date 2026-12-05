@@ -201,8 +201,8 @@ See [Compiler diagnostics](diagnostics.md) for the structured producer, renderin
 - Validate external input at serialization boundaries.
 - Keep serialized contracts explicit and typed.
 - Keep compiler logic separate from loosely typed payload handling.
-- Introduce a serialized format, schema, protocol, cache, corpus, or ABI at version 1.
-- Increment a version only when an earlier version remains a supported compatibility contract.
+- Record every serialized format, schema, protocol, cache, corpus, or ABI version in the [format version
+  inventory](testing.md#format-version-inventory).
 - Regenerate in-repository artifacts and disposable local caches in place when compatibility is not required.
 - Treat every supported persisted format as a compatibility contract.
 
@@ -216,7 +216,6 @@ See [Compiler diagnostics](diagnostics.md) for the structured producer, renderin
 - Do not introduce global mutable state.
 - If a global is truly needed, use immutable data or one-time initialization and document why.
 - Keep concurrent compiler work deterministic unless nondeterminism is explicitly part of the contract.
-- Diagnostics, emitted artifacts, and test output must not depend on thread scheduling.
 
 ## Logging and telemetry
 

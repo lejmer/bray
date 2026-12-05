@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bray_binder::BindingQueryContext;
-use bray_binder::semantic_unit_context;
+use bray_checker::semantic_unit_context;
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundIterationSource, BoundOperator,
     BoundStructuredExpressionKind, BoundUnit, BoundUnitKey, CheckedLiteralValues,
