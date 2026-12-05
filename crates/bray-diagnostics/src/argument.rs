@@ -43,7 +43,10 @@ pub use semantic::{
 };
 pub use source::{DiagnosticModuleTrust, DiagnosticNameKind, DiagnosticVisibility};
 pub use standard_library::DiagnosticStandardLibraryManifestProblem;
-pub use target::DiagnosticTargetRepresentation;
+pub use target::{
+    DiagnosticLayoutMeasure, DiagnosticTargetFact, DiagnosticTargetRepresentation,
+    DiagnosticTargetValue,
+};
 
 #[cfg(test)]
 mod tests;

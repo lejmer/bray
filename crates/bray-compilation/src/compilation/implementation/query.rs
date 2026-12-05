@@ -168,7 +168,7 @@ impl super::super::Compilation {
                 generic,
                 contribution_gate
                     .into_iter()
-                    .flat_map(|gate| gate.dependencies().iter().cloned()),
+                    .flat_map(|gate| gate.dependencies().iter().copied().map(bray_symbols::TargetDependency::Property)),
                 diagnostics,
             ));
         }
@@ -208,7 +208,7 @@ impl super::super::Compilation {
         for header in compatible {
             cancellation.check()?;
 
-            if !self.target_dependencies_hold(header.target_dependencies())? {
+            if self.target_dependency_mismatch(header.target_dependencies())?.is_some() {
                 continue;
             }
 
@@ -404,7 +404,7 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
             panic!("enabled target-gated implementation must produce one candidate");
         };
 
-        let [dependency] = candidate.target_dependencies() else {
+        let [bray_symbols::TargetDependency::Property(dependency)] = candidate.target_dependencies() else {
             panic!("target-gated implementation must retain one target dependency");
         };
 

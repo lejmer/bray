@@ -38,14 +38,14 @@ pub use argument::{
     DiagnosticEmissionArtifactOperation, DiagnosticExternalToolFailureKind,
     DiagnosticExternalToolOperation, DiagnosticIoErrorKind, DiagnosticLinkInputKind,
     DiagnosticLinkOptimizationReportProblem, DiagnosticLinkRequirement,
-    DiagnosticLinkRequirementKind, DiagnosticLinkedArtifactKind, DiagnosticLinkedProductKind,
-    DiagnosticModuleTrust, DiagnosticNameKind, DiagnosticNamedType,
+    DiagnosticLayoutMeasure, DiagnosticLinkRequirementKind, DiagnosticLinkedArtifactKind,
+    DiagnosticLinkedProductKind, DiagnosticModuleTrust, DiagnosticNameKind, DiagnosticNamedType,
     DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail,
     DiagnosticNativeProductFailureKind, DiagnosticOutputSink, DiagnosticProductKind,
     DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem,
     DiagnosticRuntimeArtifactPurpose, DiagnosticSelectionKind,
-    DiagnosticStandardLibraryManifestProblem, DiagnosticTargetRepresentation, DiagnosticType,
-    DiagnosticTypeArgument, DiagnosticVisibility,
+    DiagnosticStandardLibraryManifestProblem, DiagnosticTargetFact, DiagnosticTargetRepresentation,
+    DiagnosticTargetValue, DiagnosticType, DiagnosticTypeArgument, DiagnosticVisibility,
 };
 pub use bag::DiagnosticBag;
 pub use checking::{

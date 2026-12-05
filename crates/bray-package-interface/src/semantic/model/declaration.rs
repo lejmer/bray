@@ -7,7 +7,7 @@ use bray_symbols::{
     CallableSignatureTemplate, CallableSymbolId, CheckedConstraint, DeclaredTypeRepresentation,
     GenericOwnerId, GenericParameterSymbolId, ImplementationSymbolId, PredicateDefinitionState,
     PredicateSignatureTemplate, SemanticIds, SemanticValue, SymbolIds, SymbolOrdinal,
-    TargetPropertyDependency, UnevaluatedDefaultTemplate,
+    TargetDependency, UnevaluatedDefaultTemplate,
 };
 
 use super::InterfaceIds;
@@ -330,12 +330,12 @@ impl<I: SemanticIds> CoherenceRecord<I> {
     }
 }
 
-/// One target property value that a declaration depends on.
+/// One target fact that a declaration depends on.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 #[semantic(family = Declaration)]
 pub struct TargetPropertyRecord<I: SemanticIds = SymbolIds> {
     pub(crate) owner: I::Symbol<AnySymbolId>,
-    pub(crate) dependency: TargetPropertyDependency<I>,
+    pub(crate) dependency: TargetDependency<I>,
 }
 
 /// A `TargetPropertyRecord` with artifact-local identities.
@@ -346,7 +346,7 @@ pub type ImportedTargetProperty = TargetPropertyRecord;
 
 impl<I: SemanticIds> TargetPropertyRecord<I> {
     /// Creates the record.
-    pub const fn new(owner: I::Symbol<AnySymbolId>, dependency: TargetPropertyDependency<I>) -> Self {
+    pub const fn new(owner: I::Symbol<AnySymbolId>, dependency: TargetDependency<I>) -> Self {
         Self { owner, dependency }
     }
 
@@ -355,8 +355,8 @@ impl<I: SemanticIds> TargetPropertyRecord<I> {
         &self.owner
     }
 
-    /// Returns the required target property and value.
-    pub const fn dependency(&self) -> &TargetPropertyDependency<I> {
+    /// Returns the required target fact and value.
+    pub const fn dependency(&self) -> &TargetDependency<I> {
         &self.dependency
     }
 }

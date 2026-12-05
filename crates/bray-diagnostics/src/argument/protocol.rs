@@ -60,6 +60,8 @@ pub enum DiagnosticArgName {
     ActualRuntimeAbi,
     /// Target identity supplied by a runtime artifact.
     ActualTargetIdentity,
+    /// Value of a target fact on the target being compiled for.
+    ActualTargetValue,
     /// Semantic type found by checking.
     ActualType,
     /// Byte that participates in the diagnostic.
@@ -110,6 +112,8 @@ pub enum DiagnosticArgName {
     ActualProductIdentity,
     /// Exact selected target triple.
     TargetTriple,
+    /// Target property or type layout measure that a checked result relied on.
+    TargetFact,
     /// Target triple required by a request or compilation.
     ExpectedTargetTriple,
     /// Target triple that conflicted with a request or compilation.
@@ -234,6 +238,8 @@ pub enum DiagnosticArgName {
     ExpectedRuntimeAbi,
     /// Target identity required by a runtime artifact contract.
     ExpectedTargetIdentity,
+    /// Value of a target fact that a dependency interface recorded.
+    ExpectedTargetValue,
     /// Typed runtime-artifact metadata or catalog failure.
     RuntimeArtifactProblem,
     /// Semantic type required by checking.
@@ -324,6 +330,7 @@ impl DiagnosticArgName {
             Self::ActualTargetPredicateValueKind => "actual_target_predicate_value_kind",
             Self::ActualRuntimeAbi => "actual_runtime_abi",
             Self::ActualTargetIdentity => "actual_target_identity",
+            Self::ActualTargetValue => "actual_target_value",
             Self::ActualType => "actual_type",
             Self::Byte => "byte",
             Self::ByteCount => "byte_count",
@@ -349,6 +356,7 @@ impl DiagnosticArgName {
             Self::ExpectedProductIdentity => "expected_product_identity",
             Self::ActualProductIdentity => "actual_product_identity",
             Self::TargetTriple => "target_triple",
+            Self::TargetFact => "target_fact",
             Self::ExpectedTargetTriple => "expected_target_triple",
             Self::ActualTargetTriple => "actual_target_triple",
             Self::NativeProductFailureKind => "native_product_failure_kind",
@@ -411,6 +419,7 @@ impl DiagnosticArgName {
             Self::ExpectedTargetPredicateValueKind => "expected_target_predicate_value_kind",
             Self::ExpectedRuntimeAbi => "expected_runtime_abi",
             Self::ExpectedTargetIdentity => "expected_target_identity",
+            Self::ExpectedTargetValue => "expected_target_value",
             Self::RuntimeArtifactProblem => "runtime_artifact_problem",
             Self::ExpectedType => "expected_type",
             Self::SourceName => "source_name",
@@ -520,6 +529,10 @@ pub enum DiagnosticArgValue {
     TargetTriple(String),
     /// Canonical compilation target identity.
     TargetIdentity(String),
+    /// Target property or type layout measure that a checked result relied on.
+    TargetFact(crate::DiagnosticTargetFact),
+    /// Value of one target fact.
+    TargetValue(crate::DiagnosticTargetValue),
     /// Exact structured reason native product planning could not complete.
     NativeProductFailureKind(DiagnosticNativeProductFailureKind),
     /// Exact terminal phase of an unsuccessful emission operation.

@@ -9,7 +9,7 @@ use bray_symbols::{
 };
 
 use super::discovery::{body_callees, body_key};
-use super::summary::summary;
+use super::summary::{result_targets, summary};
 
 /// The body and its dependency summary are settled and published by the same component.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -17,6 +17,8 @@ pub(in crate::compilation) struct BodyAnalysis {
     pub(in crate::compilation) dependencies: DependencyContractTemplateId,
     pub(in crate::compilation) body:
         DiagnosticResult<std::sync::Arc<bray_bound_tree::CheckedBodySemantics>>,
+    /// The target facts that the results of the whole component rely on.
+    pub(in crate::compilation) targets: bray_symbols::TargetInputs,
 }
 
 pub(super) type Component = BTreeMap<ResultDependencyOwner, BodyAnalysis>;
@@ -84,9 +86,34 @@ pub(super) fn infer_component(
         .map(|callable| (callable.clone(), empty))
         .collect::<BTreeMap<_, _>>();
 
+    // Every member can reach every other one, so the component shares one set of target facts.
+    let mut targets = bray_symbols::TargetInputs::EMPTY;
+
+    for (callable, inputs) in &units {
+        let body = compilation.constant_target_inputs(
+            inputs.bound.result().value(),
+            inputs.expressions.result().value(),
+            cancellation,
+        )?;
+
+        targets = targets.union(&body);
+
+        if let ResultDependencyOwner::Declaration(symbol) = callable
+            && let Some(callable) = CallableSymbolId::try_from_any(*symbol)
+        {
+            let contract = crate::compilation::binder::symbol::contract::contract_target_inputs(
+                &context, callable,
+            )
+            .map_err(binding_query_error)?;
+
+            targets = targets.union(&contract);
+        }
+    }
+
     for callee in callees {
         let result = summary(&context, &callee).map_err(binding_query_error)?;
 
+        targets = targets.union(&result_targets(&context, &callee).map_err(binding_query_error)?);
         templates.insert(callee, *result.value());
         diagnostics = diagnostics.merged(result.diagnostics());
     }
@@ -139,7 +166,7 @@ pub(super) fn infer_component(
             .intern_dependency_contract_template(template)
             .expect("checked component summary has established semantic identities");
 
-        bodies.insert(callable.clone(), BodyAnalysis { dependencies, body });
+        bodies.insert(callable.clone(), BodyAnalysis { dependencies, body, targets: targets.clone() });
 
         let changed = templates.insert(callable.clone(), dependencies) != Some(dependencies);
 

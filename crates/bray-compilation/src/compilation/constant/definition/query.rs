@@ -343,6 +343,13 @@ impl Compilation {
             )));
         }
 
+        if let Some(value) = self.target_constant_value(definition)? {
+            return Ok(Some((
+                ty,
+                ConstantReferenceResolution::Evaluated(target_constant(definition, value)),
+            )));
+        }
+
         let term_data = self.semantic_value_store()?.constant_term_data(term);
 
         if let ConstantTermData::Value(value) = term_data {
@@ -736,9 +743,10 @@ impl Compilation {
         }
 
         if let Some(value) = self.target_constant_value(instance.definition())? {
-            return Ok(DiagnosticResult::without_diagnostics(
-                EvaluatedConstantCall::new(value, Default::default()),
-            ));
+            return Ok(DiagnosticResult::without_diagnostics(target_constant(
+                instance.definition(),
+                value,
+            )));
         }
 
         let Some(key) = self.constant_template_key(instance.definition())? else {
@@ -849,7 +857,7 @@ impl Compilation {
         ]);
 
         Ok(DiagnosticResult::new(
-            EvaluatedConstantCall::new(evaluated.value().value(), evaluated.value().usage()),
+            EvaluatedConstantCall::new(evaluated.value().value(), evaluated.value().usage().clone()),
             diagnostics,
         ))
     }
@@ -3000,4 +3008,17 @@ const RESULT: Holder<i32> = Holder<i32>.make();
             assert_eq!(integer_value(&checked, value.value().value()), expected);
         }
     }
+}
+
+/// The value of a `target.*` property, which depends on that property.
+fn target_constant(definition: AnyConstantDefinitionId, value: ConstantValueId) -> EvaluatedConstantCall {
+    let AnyConstantDefinitionId::Constant(property) = definition else {
+        panic!("only a declared constant exposes a target property: {definition:?}");
+    };
+
+    EvaluatedConstantCall::new(
+        value,
+        bray_checker::ConstantEvaluationUsage::default()
+            .with_targets(bray_symbols::TargetInputs::new([bray_symbols::TargetInput::Property(property)])),
+    )
 }

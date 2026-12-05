@@ -249,10 +249,7 @@ where
                 let representation = self.integer_constant_representation(data.ty(), expression)?;
 
                 if !fits_integer_representation(integer, representation, || {
-                    self.request
-                        .selected_target()
-                        .machine()
-                        .pointer_width_bits()
+                    self.pointer_width_bits()
                 }) {
                     return Err(EvaluationFailure::operation(
                         expression,
@@ -334,6 +331,11 @@ where
         self.integer_constant_representation(value_type, expression)
     }
 
+    /// Returns the target pointer width and records that the result depends on it.
+    pub(super) fn pointer_width_bits(&self) -> std::num::NonZeroU16 {
+        self.budget.pointer_width_bits(self.request.context())
+    }
+
     pub(super) fn target_integer_width(
         &self,
         representation: Option<bray_compiler_known::RepresentationRole>,
@@ -344,11 +346,7 @@ where
                 Some(IntegerRepresentation::TargetSigned | IntegerRepresentation::TargetUnsigned)
             )
         }) {
-            return self
-                .request
-                .selected_target()
-                .machine()
-                .pointer_width_bits();
+            return self.pointer_width_bits();
         }
 
         std::num::NonZeroU16::MIN

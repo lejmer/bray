@@ -52,7 +52,10 @@ use super::source::{
     format_english_source_input_kind, format_english_syntax_kind,
     format_english_syntax_kind_without_suffix, format_english_type, format_source_span,
 };
-use super::target::format_english_target_predicate_value_kind;
+use super::target::{
+    format_english_target_fact, format_english_target_predicate_value_kind,
+    format_english_target_value,
+};
 use bray_diagnostics::{DiagnosticArgName, DiagnosticArgValue};
 
 pub(crate) fn format_value(name: DiagnosticArgName, value: &DiagnosticArgValue) -> String {
@@ -100,6 +103,8 @@ pub(crate) fn format_value(name: DiagnosticArgName, value: &DiagnosticArgValue) 
         DiagnosticArgValue::SymbolKind(kind) => format_english_quoted_text(&kind.replace('_', " ")),
         DiagnosticArgValue::TargetTriple(target) => format_english_quoted_text(target),
         DiagnosticArgValue::TargetIdentity(target) => format_english_quoted_text(target),
+        DiagnosticArgValue::TargetFact(fact) => format_english_target_fact(fact),
+        DiagnosticArgValue::TargetValue(value) => format_english_target_value(value),
         DiagnosticArgValue::NativeProductFailureKind(kind) => {
             format_english_native_product_failure(kind)
         }

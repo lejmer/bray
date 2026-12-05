@@ -126,6 +126,49 @@ impl Compilation {
     > {
         let values = self.semantic_value_store()?;
         let mut constants = std::collections::BTreeMap::new();
+
+        self.constant_references(bound, semantics, cancellation, diagnostics, |place, value| {
+            let condition = match value {
+                Some(value) => ExecutionCondition::from_constant(values, value.value()),
+                None => ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(
+                    bray_checker::ValueName::initial(&place.constant),
+                )),
+            };
+
+            constants.insert(place.key, condition);
+        })?;
+
+        Ok(constants)
+    }
+
+    /// Returns the target facts that the constant values in one unit read.
+    pub(in crate::compilation) fn constant_target_inputs(
+        &self,
+        bound: &bray_bound_tree::BoundUnit,
+        semantics: &bray_bound_tree::CheckedExpressionSemantics,
+        cancellation: &CancellationToken,
+    ) -> Result<bray_symbols::TargetInputs, FactQueryError> {
+        let mut targets = bray_symbols::TargetInputs::EMPTY;
+        let mut diagnostics = DiagnosticBag::new();
+
+        self.constant_references(bound, semantics, cancellation, &mut diagnostics, |_, value| {
+            if let Some(value) = value {
+                targets = targets.union(value.usage().targets());
+            }
+        })?;
+
+        Ok(targets)
+    }
+
+    /// Resolves each constant that a unit references, with its value where it has one.
+    fn constant_references(
+        &self,
+        bound: &bray_bound_tree::BoundUnit,
+        semantics: &bray_bound_tree::CheckedExpressionSemantics,
+        cancellation: &CancellationToken,
+        diagnostics: &mut DiagnosticBag,
+        mut each: impl FnMut(ConstantPlace, Option<bray_checker::EvaluatedConstantCall>),
+    ) -> Result<(), FactQueryError> {
         let mut visited = std::collections::BTreeSet::new();
 
         for (expression, node) in bound.tree().expressions() {
@@ -142,23 +185,13 @@ impl Compilation {
                     diagnostics,
                 )?;
 
-                let value = match resolution {
-                    bray_checker::ConstantReferenceResolution::Value(value) => Some(value),
-                    bray_checker::ConstantReferenceResolution::Evaluated(value) => {
-                        Some(value.value())
-                    }
-                    _ => None,
-                };
-
                 let place = bray_checker::ExecutionPlace::constant_reference(term);
 
-                let condition = value
-                    .map(|value| ExecutionCondition::from_constant(values, value))
-                    .unwrap_or_else(|| ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(
-                        bray_checker::ValueName::initial(&place),
-                    )));
+                each(
+                    ConstantPlace { key: place.clone(), constant: place },
+                    evaluated(resolution),
+                );
 
-                constants.insert(place, condition);
                 continue;
             }
 
@@ -174,14 +207,17 @@ impl Compilation {
                 continue;
             }
 
+            let key = bray_bound_tree::BoundReferenceTarget::Surface(symbol).into();
+
             if matches!(symbol, bray_symbols::AnySymbolId::TraitConstantMember(_)) {
                 let term = self.constant_reference_term(symbol)?;
 
-                constants.insert(
-                    bray_bound_tree::BoundReferenceTarget::Surface(symbol).into(),
-                    ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(
-                        bray_checker::ValueName::initial(&bray_checker::ExecutionPlace::constant_reference(term)),
-                    )),
+                each(
+                    ConstantPlace {
+                        key,
+                        constant: bray_checker::ExecutionPlace::constant_reference(term),
+                    },
+                    None,
                 );
 
                 continue;
@@ -193,21 +229,12 @@ impl Compilation {
                 continue;
             };
 
-            let value = match resolution {
-                bray_checker::ConstantReferenceResolution::Value(value) => value,
-                bray_checker::ConstantReferenceResolution::Evaluated(value) => value.value(),
-                _ => continue,
-            };
-
-            let condition = ExecutionCondition::from_constant(self.semantic_value_store()?, value);
-
-            constants.insert(
-                bray_bound_tree::BoundReferenceTarget::Surface(symbol).into(),
-                condition,
-            );
+            if let Some(value) = evaluated(resolution) {
+                each(ConstantPlace { key: key.clone(), constant: key }, Some(value));
+            }
         }
 
-        Ok(constants)
+        Ok(())
     }
 
     pub(super) fn execution_condition_inputs(
@@ -2474,5 +2501,24 @@ func other(pos x: u32) {{ let y = f(x); }}");
                 bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingPostconditionNotProven);
             }
         }
+    }
+}
+
+/// Where a constant's condition is stored, and the place its unknown value is named after.
+struct ConstantPlace {
+    key: bray_checker::ExecutionPlace,
+    constant: bray_checker::ExecutionPlace,
+}
+
+/// The value of a resolved constant reference, with the target facts it read.
+fn evaluated(
+    resolution: bray_checker::ConstantReferenceResolution,
+) -> Option<bray_checker::EvaluatedConstantCall> {
+    match resolution {
+        bray_checker::ConstantReferenceResolution::Value(value) => Some(
+            bray_checker::EvaluatedConstantCall::new(value, Default::default()),
+        ),
+        bray_checker::ConstantReferenceResolution::Evaluated(value) => Some(value),
+        _ => None,
     }
 }

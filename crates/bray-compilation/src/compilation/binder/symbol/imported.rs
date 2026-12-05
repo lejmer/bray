@@ -1,11 +1,11 @@
 use crate::compilation::binder::BindingQueryResult;
 use bray_binder::BindingQueryError;
-use bray_diagnostics::DiagnosticResult;
+use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_package_interface::{
     ImportedImplementation, ImportedSemanticRecord, InterfaceSemanticRecordKind,
 };
 use bray_symbols::{
-    CallableContractTemplate, CallableSignatureTemplate, GenericArgumentTemplate,
+    AnySymbolId, CallableContractTemplate, CallableSignatureTemplate, GenericArgumentTemplate,
     GenericDeclarationTemplate, GenericOwnerId, ImportedSemanticAddress, PredicateDefinitionState,
     TraitApplicationTemplate, UnevaluatedDefaultTemplate,
 };
@@ -364,6 +364,37 @@ pub(super) fn imported_implemented_trait_application(
         Some(template),
         result.diagnostics().clone(),
     ))
+}
+
+/// Returns the target properties and layouts that an imported record depends on.
+pub(in crate::compilation) fn imported_target_dependencies(
+    context: &CompilationBindingContext<'_>,
+    address: ImportedSemanticAddress,
+) -> BindingQueryResult<Vec<bray_symbols::TargetDependency>> {
+    let result = imported_records(context, address, InterfaceSemanticRecordKind::TargetProperty)?;
+
+    Ok(result
+        .value()
+        .iter()
+        .map(|record| match record {
+            ImportedSemanticRecord::TargetProperty(dependency) => *dependency,
+            _ => panic!("target property records hold only target dependencies: {record:?}"),
+        })
+        .collect())
+}
+
+/// Rejects an imported callable whose results or contract read target facts that differ here.
+pub(super) fn target_mismatch(
+    context: &CompilationBindingContext<'_>,
+    owner: AnySymbolId,
+    address: ImportedSemanticAddress,
+) -> BindingQueryResult<DiagnosticBag> {
+    let dependencies = imported_target_dependencies(context, address)?;
+
+    context
+        .compilation
+        .target_mismatch_diagnostics(owner, &dependencies)
+        .map_err(super::binding::binder_error)
 }
 
 fn imported_records(

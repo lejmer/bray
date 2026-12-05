@@ -265,10 +265,7 @@ where
                 };
 
                 convert_scalar(data.kind(), target, || {
-                    self.request
-                        .selected_target()
-                        .machine()
-                        .pointer_width_bits()
+                    self.pointer_width_bits()
                 })
                 .map_err(|error| {
                     EvaluationFailure::operation(

@@ -6,7 +6,7 @@ use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     BorrowKind, GenericConstraintTemplate, GenericDeclarationTemplate, GenericParameterSymbolId,
     ImplementationSymbolId, NamedTypeSymbolId, SemanticValueStore, SymbolKey,
-    TargetPropertyDependency, TraitApplicationId, TraitSymbolId, TypeData, TypeId,
+    TargetDependency, TraitApplicationId, TraitSymbolId, TypeData, TypeId,
 };
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -65,7 +65,7 @@ pub(in crate::compilation) struct ImplementationHeader {
     subject: TypeId,
     trait_application: TraitApplicationId,
     generic: GenericDeclarationTemplate,
-    target_dependencies: Arc<[TargetPropertyDependency]>,
+    target_dependencies: Arc<[TargetDependency]>,
     diagnostics: DiagnosticBag,
 }
 
@@ -76,7 +76,7 @@ impl ImplementationHeader {
         subject: TypeId,
         trait_application: TraitApplicationId,
         generic: GenericDeclarationTemplate,
-        target_dependencies: impl IntoIterator<Item = TargetPropertyDependency>,
+        target_dependencies: impl IntoIterator<Item = TargetDependency>,
         diagnostics: DiagnosticBag,
     ) -> Self {
         Self {
@@ -118,7 +118,7 @@ impl ImplementationHeader {
         self.generic.constraints()
     }
 
-    pub(super) fn target_dependencies(&self) -> &[TargetPropertyDependency] {
+    pub(super) fn target_dependencies(&self) -> &[TargetDependency] {
         &self.target_dependencies
     }
 

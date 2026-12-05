@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::{
     AnySymbolId, GenericDeclarationTemplate, InherentImplementationSymbolId, MemberEntry,
-    MemberLookupIndex, MemberLookupResult, NamedTypeSymbolId, TargetPropertyDependency,
+    MemberLookupIndex, MemberLookupResult, NamedTypeSymbolId, TargetDependency,
 };
 
 /// Cleanup declared by a named type, before inspecting its represented parts.
@@ -192,7 +192,7 @@ impl TypeAssociatedLifecycleMember {
 pub struct TypeAssociatedImplementation {
     implementation: InherentImplementationSymbolId,
     generic: GenericDeclarationTemplate,
-    target_dependencies: Arc<[TargetPropertyDependency]>,
+    target_dependencies: Arc<[TargetDependency]>,
     members: Arc<[TypeAssociatedMember]>,
     lifecycle_members: Arc<[TypeAssociatedLifecycleMember]>,
 }
@@ -202,7 +202,7 @@ impl TypeAssociatedImplementation {
     pub fn new(
         implementation: InherentImplementationSymbolId,
         generic: GenericDeclarationTemplate,
-        target_dependencies: impl IntoIterator<Item = TargetPropertyDependency>,
+        target_dependencies: impl IntoIterator<Item = TargetDependency>,
         members: impl IntoIterator<Item = (AnySymbolId, Option<MemberEntry<AnySymbolId>>)>,
         lifecycle_members: impl IntoIterator<Item = (AnySymbolId, TypeAssociatedLifecycleSlot)>,
     ) -> Self {
@@ -238,7 +238,7 @@ impl TypeAssociatedImplementation {
     }
 
     /// Returns target properties required by this contribution.
-    pub fn target_dependencies(&self) -> &[TargetPropertyDependency] {
+    pub fn target_dependencies(&self) -> &[TargetDependency] {
         &self.target_dependencies
     }
 

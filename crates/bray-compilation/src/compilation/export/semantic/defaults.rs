@@ -6,7 +6,7 @@ use bray_package_interface::{
 };
 use bray_symbols::{
     AnySymbolId, GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId,
-    StaticStorageDuration, SymbolQueryRequest, TargetPropertyDependency,
+    StaticStorageDuration, SymbolQueryRequest, TargetDependency, TargetPropertyDependency,
 };
 use bray_target::TargetPropertyKind;
 
@@ -41,9 +41,25 @@ pub(super) fn target_dependencies(
             for dependency in gate.dependencies() {
                 dependencies.push(InterfaceTargetPropertyDependency::new(
                     export.symbol_reference(owner)?,
-                    export.value(dependency)?,
+                    export.value(&TargetDependency::Property(*dependency))?,
                 ));
             }
+        }
+
+        let targets = compilation
+            .result_target_inputs(owner)
+            .map_err(super::super::fact_query_export_error)?;
+
+        for input in targets.as_slice() {
+            dependencies.push(InterfaceTargetPropertyDependency::new(
+                export.symbol_reference(owner)?,
+                export.value(
+                    &compilation
+                        .target_dependency(*input)
+                        .map_err(super::super::fact_query_export_error)?
+                        .expect("the checking target answers the facts its results read"),
+                )?,
+            ));
         }
 
         let AnySymbolId::Static(declaration) = owner else {
@@ -78,7 +94,10 @@ pub(super) fn target_dependencies(
 
         dependencies.push(InterfaceTargetPropertyDependency::new(
             export.symbol_reference(owner)?,
-            export.value(&TargetPropertyDependency::new(property_symbol, value))?,
+            export.value(&TargetDependency::Property(TargetPropertyDependency::new(
+                property_symbol,
+                value,
+            )))?,
         ));
     }
 

@@ -129,7 +129,7 @@ impl InterfaceSemantics {
                 .all(|pair| pair[0].implementation < pair[1].implementation)
             || !is_strictly_sorted(&self.coherence)
             || !self.target_dependencies.windows(2).all(|pair| {
-                (&pair[0].owner, pair[0].dependency.property()) < (&pair[1].owner, pair[1].dependency.property())
+                (&pair[0].owner, pair[0].dependency.input()) < (&pair[1].owner, pair[1].dependency.input())
             })
             || !self
                 .abi_dependencies

@@ -4,7 +4,7 @@ use bray_base::{shared_slice, sorted_unique_shared_slice};
 
 use crate::{
     GenericConstraintTemplate, GenericSubstitutionId, ImplementationRequirementKey,
-    ImplementationSymbolId, SymbolKey, TargetPropertyDependency,
+    ImplementationSymbolId, SymbolKey, TargetDependency,
 };
 
 /// Reports malformed evidence for one exact implementation coherence key.
@@ -118,7 +118,7 @@ pub struct ImplementationCandidate {
     implementation: ImplementationSymbolId,
     substitution: GenericSubstitutionId,
     constraints: Arc<[GenericConstraintTemplate]>,
-    target_dependencies: Arc<[TargetPropertyDependency]>,
+    target_dependencies: Arc<[TargetDependency]>,
     coherence: ImplementationCoherenceEvidence,
 }
 
@@ -132,7 +132,7 @@ impl ImplementationCandidate {
         implementation: ImplementationSymbolId,
         substitution: GenericSubstitutionId,
         constraints: impl IntoIterator<Item = GenericConstraintTemplate>,
-        target_dependencies: impl IntoIterator<Item = TargetPropertyDependency>,
+        target_dependencies: impl IntoIterator<Item = TargetDependency>,
         coherence: ImplementationCoherenceEvidence,
     ) -> Result<Self, ImplementationCandidateError> {
         let participant = coherence
@@ -161,7 +161,7 @@ impl ImplementationCandidate {
 
         let target_dependencies = sorted_unique_shared_slice(target_dependencies);
 
-        if target_dependencies.windows(2).any(|pair| pair[0].property() == pair[1].property()) {
+        if target_dependencies.windows(2).any(|pair| pair[0].input() == pair[1].input()) {
             return Err(ImplementationCandidateError::ConflictingTargetProperty);
         }
 
@@ -196,7 +196,7 @@ impl ImplementationCandidate {
     }
 
     /// Returns target-property dependencies in canonical order.
-    pub fn target_dependencies(&self) -> &[TargetPropertyDependency] {
+    pub fn target_dependencies(&self) -> &[TargetDependency] {
         &self.target_dependencies
     }
 
@@ -275,7 +275,7 @@ mod tests {
         DependencyRequirementKind, DependencySubject, DependencySubjectRoot, GenericConstraintTemplate,
         GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId, ImplementationRequirementKey,
         NamedTraitImplementationSymbolId, PackageIdentity, PredicateSemanticSummary,
-        SemanticValueStore, SymbolId, SymbolKey, SymbolKind, SymbolOrdinal, TargetPropertyDependency,
+        SemanticValueStore, SymbolId, SymbolKey, SymbolKind, SymbolOrdinal, TargetDependency, TargetPropertyDependency,
         TraitApplicationData, TraitSymbolId, TypeData,
     };
 
@@ -707,11 +707,11 @@ mod tests {
         evidence
     }
 
-    fn target_dependency(declaration: u32, value: ConstantValueId) -> TargetPropertyDependency {
-        TargetPropertyDependency::new(
+    fn target_dependency(declaration: u32, value: ConstantValueId) -> TargetDependency {
+        TargetDependency::Property(TargetPropertyDependency::new(
             ConstantSymbolId::from_symbol_id(SymbolId::new(declaration)),
             value,
-        )
+        ))
     }
 
     fn implementation_key(declaration: u32) -> SymbolKey {

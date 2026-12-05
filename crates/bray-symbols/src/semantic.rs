@@ -111,7 +111,7 @@ pub use static_storage::{
     StaticInstanceKey, StaticInstanceTemplate, StaticInstanceTemplateId, StaticReferenceSelection,
     StaticStorageDuration,
 };
-pub use target::{ModuleContributionGate, TargetPropertyDependency};
+pub use target::{ModuleContributionGate, TargetDependency, TargetInput, TargetInputs, TargetLayoutDependency, TargetPropertyDependency, TargetTrailingLayout};
 pub use template::{
     CallableContractExpressionTemplate, CallableContractTemplate, DeclarationCapabilityTemplate,
     DeclarationExpressionTemplate, DeclarationPredicateClauseKind, GenericConstraintTemplate,

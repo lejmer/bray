@@ -1000,7 +1000,7 @@ mod tests {
         semantics = semantics.with_target_dependencies(
             [InterfaceTargetPropertyDependency::new(
                 symbol_reference(&surface, SymbolKind::Function),
- bray_symbols::TargetPropertyDependency::new(dependency_record, InterfaceConstantValueId::new(0)),
+ bray_symbols::TargetDependency::Property(bray_symbols::TargetPropertyDependency::new(dependency_record, InterfaceConstantValueId::new(0))),
             )],
             abi_dependencies,
         );
@@ -1337,7 +1337,7 @@ mod tests {
             .with_target_dependencies(
                 [InterfaceTargetPropertyDependency::new(
                     function_reference.clone(),
- bray_symbols::TargetPropertyDependency::new(constant_reference, InterfaceConstantValueId::new(0)),
+ bray_symbols::TargetDependency::Property(bray_symbols::TargetPropertyDependency::new(constant_reference, InterfaceConstantValueId::new(0))),
                 )],
                 [InterfaceAbiDependency::new(
                     function_reference,

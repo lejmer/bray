@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::MemoryLayoutQueryKind;
-use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
+use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
     CallableInstanceData, ConstantBinaryOperation, ConstantTermData, ConstantTermId, ConstantUnaryOperation,
     ConstantValueData, ConstantValueKind, DependencyContractTemplateData, GenericArgument, IntegerConstant,
@@ -200,18 +200,7 @@ impl<C: CheckerRequestContext + ?Sized> Layouts<'_, C> {
             panic!("a layout query has a type argument: {callable:?}");
         };
 
-        let Some(IntegerRepresentation::Signed(bits) | IntegerRepresentation::Unsigned(bits)) =
-            crate::representation::type_representation(self.request, ty).and_then(RepresentationRole::integer_representation)
-        else {
-            return Ok(None);
-        };
-
-        Ok(match (kind, bits) {
-            (MemoryLayoutQueryKind::Size, bits) => Some(u64::from(bits / 8)),
-            // Targets choose the alignment of wider integers.
-            (MemoryLayoutQueryKind::Alignment | MemoryLayoutQueryKind::Stride, 8) => Some(1),
-            _ => None,
-        })
+        Ok(crate::constant::portable_layout_answer(self.request.context(), kind, ty))
     }
 
     /// Returns the condition that a layout query has this answer.

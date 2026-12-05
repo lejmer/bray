@@ -242,7 +242,7 @@ where
             unary_operator(operation),
             operand.kind(),
             representation,
-            target_integer_width(self.context, representation),
+            target_integer_width(self.context, &self.budget, representation),
         )
         .map_err(|error| {
             operation_failure(diagnostic_operation(unary_operator(operation)), error)
@@ -275,10 +275,7 @@ where
                 unary_operator(operation),
                 value,
                 role,
-                self.context
-                    .selected_target()
-                    .machine()
-                    .pointer_width_bits(),
+                self.budget.pointer_width_bits(self.context),
             );
 
             return Ok(self.intern_value(ty, kind));
@@ -330,10 +327,7 @@ where
                 left,
                 right,
                 representation,
-                self.context
-                    .selected_target()
-                    .machine()
-                    .pointer_width_bits(),
+                self.budget.pointer_width_bits(self.context),
             ) {
                 return Ok(self.intern_value(ty, kind));
             }
@@ -509,10 +503,7 @@ where
         }
 
         let kind = convert_scalar(data.kind(), representation, || {
-            self.context
-                .selected_target()
-                .machine()
-                .pointer_width_bits()
+            self.budget.pointer_width_bits(self.context)
         })
         .map_err(|error| self.conversion_failure(error, target))?;
 

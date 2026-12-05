@@ -48,8 +48,8 @@ impl EvaluatedConstantCall {
     }
 
     /// Returns work consumed by the complete nested evaluation.
-    pub const fn usage(&self) -> ConstantEvaluationUsage {
-        self.usage
+    pub const fn usage(&self) -> &ConstantEvaluationUsage {
+        &self.usage
     }
 }
 

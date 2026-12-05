@@ -584,10 +584,7 @@ where
         }
 
         let kind = parse_literal(literal.kind(), spelling, representation, || {
-            self.request
-                .selected_target()
-                .machine()
-                .pointer_width_bits()
+            self.pointer_width_bits()
         })
         .map_err(|error| EvaluationFailure::literal(expression, error))?;
 
@@ -1563,7 +1560,7 @@ mod tests {
 
             Ok(ConstantCallResolution::Evaluated(
                 bray_diagnostics::DiagnosticResult::without_diagnostics(
-                    EvaluatedConstantCall::new(self.result, self.usage),
+                    EvaluatedConstantCall::new(self.result, self.usage.clone()),
                 ),
             ))
         }

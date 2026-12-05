@@ -112,9 +112,9 @@ and no others, so the same program is accepted everywhere.
 5. **Arithmetic.** These rules are for integers.
    - **Sums.** Sums and differences are the same when they have the same terms in any order. `(a + b) + c` is the same
      as `c + (b + a)`, and `a + b - b` is the same as `a`.
-   - **Products.** When `a`, `b` and `c` are not negative, `a * b <= c` means the same as `b == 0 || a <= c / b`. This
-     is for comparisons that are written in a condition or the requirement, not for comparisons that follow from these
-     rules.
+   - **Products.** `1 * a` is the same as `a`. When `a`, `b` and `c` are not negative, `a * b <= c` means the same as
+     `b == 0 || a <= c / b`. This is for comparisons that are written in a condition or the requirement, not for
+     comparisons that follow from these rules.
    - **Levels.** Everything else goes level by level. A value without an operation has level 0. An operation is one
      level above its highest operand, so `a * b` has level 1 and `(a * b) * c` has level 2. A variable that was given
      the result of an operation counts as that operation. Adding or subtracting a constant isn't an operation. Each

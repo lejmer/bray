@@ -898,6 +898,17 @@ const BINDING_CYCLIC_TYPE_DEFINITION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" depends on itself"),
 ];
 
+const BINDING_INTERFACE_TARGET_MISMATCH: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+    MessageTemplatePart::Text(" was checked for a target where "),
+    MessageTemplatePart::Arg(DiagnosticArgName::TargetFact),
+    MessageTemplatePart::Text(" is "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ExpectedTargetValue),
+    MessageTemplatePart::Text(", but it is "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualTargetValue),
+    MessageTemplatePart::Text(" on this target"),
+];
+
 const BINDING_CONFLICTING_MODULE_EXPORT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("module export name "),
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
@@ -2878,6 +2889,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         }
         DiagnosticKind::BindingCyclicTypeDefinition => {
             MessageTemplate::new(BINDING_CYCLIC_TYPE_DEFINITION)
+        }
+        DiagnosticKind::BindingInterfaceTargetMismatch => {
+            MessageTemplate::new(BINDING_INTERFACE_TARGET_MISMATCH)
         }
         DiagnosticKind::BindingConflictingModuleExport => {
             MessageTemplate::new(BINDING_CONFLICTING_MODULE_EXPORT)

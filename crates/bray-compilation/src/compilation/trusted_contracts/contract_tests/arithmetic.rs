@@ -181,3 +181,32 @@ fn machine_arithmetic_totality_distinguishes_wrapping_from_trapping_operations()
         }
     }
 }
+
+#[test]
+fn a_factor_of_one_changes_nothing() {
+    let unproven = |cases: &[(&str, &str)]| {
+        let functions = cases.iter().enumerate().map(|(index, (left, right))| format!("
+            func left{index}(value: u32) -> u32
+                when(value < 100) {{ ensures(result == {left}) }}
+            {{
+                return {right};
+            }}
+        ")).collect::<String>();
+
+        let compilation = compilation(&format!("module app;\n{functions}"));
+        let diagnostics = compilation.check_diagnostics();
+
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingPostconditionNotProven),
+            "{diagnostics:#?}");
+
+        diagnostics.iter().count()
+    };
+
+    let proven = [("1 * value", "value"), ("value * 1", "value"), ("1 * (value + 2)", "value + 2"), ("value", "1 * value")];
+
+    for case in proven { assert_eq!(unproven(&[case]), 0, "{case:?}"); }
+
+    let rejected = [("2 * value", "value"), ("1 * value", "value + 1")];
+
+    assert_eq!(unproven(&rejected), rejected.len());
+}

@@ -533,19 +533,19 @@ fn template_semantics(
             [
                 InterfaceTargetPropertyDependency::new(
                     structure,
-                    TargetPropertyDependency::new(target_record.clone(), InterfaceConstantValueId::new(0)),
+                    bray_symbols::TargetDependency::Property(TargetPropertyDependency::new(target_record.clone(), InterfaceConstantValueId::new(0))),
                 ),
                 InterfaceTargetPropertyDependency::new(
                     trait_definition,
-                    TargetPropertyDependency::new(target_record.clone(), InterfaceConstantValueId::new(0)),
+                    bray_symbols::TargetDependency::Property(TargetPropertyDependency::new(target_record.clone(), InterfaceConstantValueId::new(0))),
                 ),
                 InterfaceTargetPropertyDependency::new(
                     implementation,
-                    TargetPropertyDependency::new(target_record.clone(), InterfaceConstantValueId::new(0)),
+                    bray_symbols::TargetDependency::Property(TargetPropertyDependency::new(target_record.clone(), InterfaceConstantValueId::new(0))),
                 ),
                 InterfaceTargetPropertyDependency::new(
                     target_record.clone(),
-                    TargetPropertyDependency::new(target_record, InterfaceConstantValueId::new(0)),
+                    bray_symbols::TargetDependency::Property(TargetPropertyDependency::new(target_record, InterfaceConstantValueId::new(0))),
                 ),
             ],
             [],

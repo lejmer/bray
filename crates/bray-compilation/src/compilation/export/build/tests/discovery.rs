@@ -540,7 +540,11 @@ fn target_gated_contributions_do_not_invalidate_package_interface_export() {
 
     assert_eq!(dependency.owner(), &InterfaceSymbolReference::Local(owner));
 
-    let InterfaceSymbolReference::CompilerKnown(semantics) = dependency.dependency().property() else {
+    let bray_symbols::TargetDependency::Property(property) = dependency.dependency() else {
+        panic!("a target gate depends on a target property");
+    };
+
+    let InterfaceSymbolReference::CompilerKnown(semantics) = property.property() else {
         panic!("target dependency must retain its compiler-known semantics");
     };
 
@@ -556,7 +560,7 @@ fn target_gated_contributions_do_not_invalidate_package_interface_export() {
         .semantics()
         .constant_values()
         .get(
-            usize::try_from(dependency.dependency().value().raw())
+            usize::try_from(property.value().raw())
                 .unwrap_or_else(|_| panic!("target dependency value ID must fit usize")),
         )
         .unwrap_or_else(|| panic!("target dependency value must be exported"));

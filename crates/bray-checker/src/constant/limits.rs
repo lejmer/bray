@@ -1,4 +1,5 @@
 use bray_bound_tree::BoundExpressionId;
+use bray_symbols::{TargetInput, TargetInputs};
 
 use super::diagnostic::{ConstantDiagnostic, ConstantLimitKind};
 use super::{ConstantEvaluationInput, evaluation::EvaluationFailure};
@@ -14,13 +15,14 @@ pub struct ConstantEvaluationLimits {
     call_depth: u32,
 }
 
-/// Deterministic cumulative work consumed by one constant evaluation.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+/// Deterministic cumulative work and target inputs of one constant evaluation.
+#[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ConstantEvaluationUsage {
     steps: u64,
     aggregate_elements: u64,
     literal_bytes: u64,
     expansions: u64,
+    targets: TargetInputs,
 }
 
 impl ConstantEvaluationUsage {
@@ -31,6 +33,7 @@ impl ConstantEvaluationUsage {
             aggregate_elements,
             literal_bytes,
             expansions: 0,
+            targets: TargetInputs::EMPTY,
         }
     }
 
@@ -41,24 +44,36 @@ impl ConstantEvaluationUsage {
         self
     }
 
+    /// Records the target facts that the evaluation read.
+    pub fn with_targets(mut self, targets: TargetInputs) -> Self {
+        self.targets = targets;
+
+        self
+    }
+
     /// Returns the number of evaluated expression operations.
-    pub const fn steps(self) -> u64 {
+    pub const fn steps(&self) -> u64 {
         self.steps
     }
 
     /// Returns the number of aggregate elements materialized.
-    pub const fn aggregate_elements(self) -> u64 {
+    pub const fn aggregate_elements(&self) -> u64 {
         self.aggregate_elements
     }
 
     /// Returns the number of source literal bytes decoded.
-    pub const fn literal_bytes(self) -> u64 {
+    pub const fn literal_bytes(&self) -> u64 {
         self.literal_bytes
     }
 
     /// Returns the number of elements produced through constant expansion.
-    pub const fn expansions(self) -> u64 {
+    pub const fn expansions(&self) -> u64 {
         self.expansions
+    }
+
+    /// Returns the target facts that the evaluation read.
+    pub const fn targets(&self) -> &TargetInputs {
+        &self.targets
     }
 }
 
@@ -149,6 +164,8 @@ pub(super) struct EvaluationBudget {
     maximum_elements: u64,
     maximum_literal_bytes: u64,
     maximum_expansions: u64,
+    targets: TargetInputs,
+    pointer_width: std::cell::Cell<Option<TargetInput>>,
 }
 
 impl EvaluationBudget {
@@ -166,6 +183,8 @@ impl EvaluationBudget {
             maximum_elements: limits.aggregate_elements(),
             maximum_literal_bytes: limits.literal_bytes(),
             maximum_expansions: limits.expansions(),
+            targets: TargetInputs::EMPTY,
+            pointer_width: std::cell::Cell::new(None),
         }
     }
 
@@ -219,7 +238,7 @@ impl EvaluationBudget {
     pub(super) fn charge_usage(
         &mut self,
         expression: BoundExpressionId,
-        usage: ConstantEvaluationUsage,
+        usage: &ConstantEvaluationUsage,
     ) -> Result<(), EvaluationFailure> {
         self.try_charge_usage(usage)
             .map_err(|diagnostic| EvaluationFailure::Source {
@@ -266,8 +285,10 @@ impl EvaluationBudget {
 
     pub(super) fn try_charge_usage(
         &mut self,
-        usage: ConstantEvaluationUsage,
+        usage: &ConstantEvaluationUsage,
     ) -> Result<(), ConstantDiagnostic> {
+        self.targets = self.targets.union(usage.targets());
+
         charge(
             &mut self.remaining_steps,
             self.maximum_steps,
@@ -311,13 +332,36 @@ impl EvaluationBudget {
         }
     }
 
-    pub(super) const fn usage(&self, limits: ConstantEvaluationLimits) -> ConstantEvaluationUsage {
+    /// Returns the selected pointer width and records that the evaluation read it.
+    pub(super) fn pointer_width_bits<C>(&self, context: &C) -> std::num::NonZeroU16
+    where
+        C: crate::CheckerRequestContext + ?Sized,
+    {
+        let property = context
+            .available_compiler_known_symbols()
+            .provider()
+            .target_property_symbol(bray_target::TargetPropertyKind::PointerBits);
+
+        if let Some(property) = property {
+            self.pointer_width.set(Some(TargetInput::Property(property)));
+        }
+
+        context.selected_target().machine().pointer_width_bits()
+    }
+
+    pub(super) fn usage(&self, limits: ConstantEvaluationLimits) -> ConstantEvaluationUsage {
+        let targets = match self.pointer_width.get() {
+            Some(input) => self.targets.union(&TargetInputs::new([input])),
+            None => self.targets.clone(),
+        };
+
         ConstantEvaluationUsage::new(
             limits.steps - self.remaining_steps,
             limits.aggregate_elements - self.remaining_elements,
             limits.literal_bytes - self.remaining_literal_bytes,
         )
         .with_expansions(limits.expansions - self.remaining_expansions)
+        .with_targets(targets)
     }
 }
 
@@ -392,7 +436,7 @@ mod tests {
             let mut budget = EvaluationBudget::from_limits(limits);
 
             assert_eq!(
-                budget.try_charge_usage(usage),
+                budget.try_charge_usage(&usage),
                 Err(ConstantDiagnostic::limit(expected, 4, 3))
             );
         }
@@ -408,7 +452,7 @@ mod tests {
         let mut budget = EvaluationBudget::from_limits(limits);
 
         budget
-            .try_charge_usage(ConstantEvaluationUsage::new(1, 2, 3).with_expansions(4))
+            .try_charge_usage(&ConstantEvaluationUsage::new(1, 2, 3).with_expansions(4))
             .unwrap_or_else(|kind| panic!("usage must fit the available budget: {kind:?}"));
 
         let remaining = budget.remaining_limits(limits);
