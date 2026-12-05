@@ -52,36 +52,6 @@ pub(super) fn result_from_outputs(
     )
 }
 
-/// Returns the structured diagnostics, such as warnings, that a successful compiler JSON report published.
-pub(super) fn json_report_diagnostics(
-    stdout: &str,
-) -> Result<Vec<serde_json::Value>, DiagnosticBag> {
-    if stdout.trim().is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let invalid = |problem, detail| {
-        operation_diagnostics(DiagnosticProjectCommandFailure::Document {
-            operation: DiagnosticProjectOperation::CompilerJsonOutput,
-            path: None,
-            problem,
-            detail,
-        })
-    };
-
-    let mut report = serde_json::from_str::<serde_json::Value>(stdout).map_err(|error| {
-        invalid(
-            DiagnosticDocumentParseKind::from(error.classify()),
-            Some(error.to_string()),
-        )
-    })?;
-
-    match report.get_mut("diagnostics").map(serde_json::Value::take) {
-        Some(serde_json::Value::Array(diagnostics)) => Ok(diagnostics),
-        _ => Err(invalid(DiagnosticDocumentParseKind::Schema, None)),
-    }
-}
-
 pub(super) fn result_from_output(output: ToolOutput, output_format: OutputFormat) -> TackRunResult {
     let (success, _, _, stdout, stderr) = output.into_parts();
 
@@ -95,107 +65,145 @@ pub(super) fn result_from_output(output: ToolOutput, output_format: OutputFormat
 }
 
 fn aggregate_json_outputs(outputs: Vec<ToolOutput>, output_format: OutputFormat) -> TackRunResult {
-    let success = outputs.iter().all(ToolOutput::success);
-    let mut diagnostics = Vec::new();
-    let mut artifacts = Vec::new();
-    let mut stderr = String::new();
+    match CompilerJsonReports::collect(outputs, output_format) {
+        Ok(reports) => reports.into_result(output_format).0,
+        Err(failure) => failure,
+    }
+}
 
-    for output in outputs {
-        let (child_success, exit_code, subject, stdout, child_stderr) = output.into_parts();
+/// Returns the result of test product builds and, for JSON output, the build diagnostics that the test report carries.
+///
+/// JSON outputs are validated and aggregated for every product count, so the diagnostics come from the same checked
+/// compiler reports as the aggregated build result.
+pub(super) fn test_build_result(
+    outputs: Vec<ToolOutput>,
+    output_format: OutputFormat,
+) -> (TackRunResult, Vec<serde_json::Value>) {
+    if output_format != OutputFormat::Json || outputs.is_empty() {
+        return (result_from_outputs(outputs, output_format), Vec::new());
+    }
 
-        stderr.push_str(&child_stderr);
+    match CompilerJsonReports::collect(outputs, output_format) {
+        Ok(reports) => reports.into_result(output_format),
+        Err(failure) => (failure, Vec::new()),
+    }
+}
 
-        if compiler_output_missing(child_success, output_format, &stdout, &child_stderr) {
-            return missing_compiler_output(
-                subject,
-                exit_code,
-                output_format,
-                String::new(),
-                stderr,
-            );
-        }
+/// The diagnostics and artifacts that compiler JSON reports published, with the compilers' standard error.
+struct CompilerJsonReports {
+    success: bool,
+    diagnostics: Vec<serde_json::Value>,
+    artifacts: Vec<serde_json::Value>,
+    stderr: String,
+}
 
-        let product = subject.unwrap_or_else(|| "unknown product".to_owned());
+impl CompilerJsonReports {
+    fn collect(outputs: Vec<ToolOutput>, output_format: OutputFormat) -> Result<Self, TackRunResult> {
+        let success = outputs.iter().all(ToolOutput::success);
+        let mut diagnostics = Vec::new();
+        let mut artifacts = Vec::new();
+        let mut stderr = String::new();
 
-        let mut report = match serde_json::from_str::<serde_json::Value>(&stdout) {
-            Ok(report) => report,
-            Err(error) => {
-                append_invalid_compiler_stdout(&mut stderr, &stdout);
+        for output in outputs {
+            let (child_success, exit_code, subject, stdout, child_stderr) = output.into_parts();
 
-                return TackRunResult::with_output(
-                    ExitCode::FAILURE,
-                    compiler_json_failure(
-                        product,
-                        exit_code,
-                        DiagnosticDocumentParseKind::Syntax,
-                        Some(error.to_string()),
-                    ),
+            stderr.push_str(&child_stderr);
+
+            if compiler_output_missing(child_success, output_format, &stdout, &child_stderr) {
+                return Err(missing_compiler_output(
+                    subject,
+                    exit_code,
                     output_format,
                     String::new(),
                     stderr,
+                ));
+            }
+
+            let product = subject.unwrap_or_else(|| "unknown product".to_owned());
+
+            let invalid = |problem, detail, mut stderr: String| {
+                append_invalid_compiler_stdout(&mut stderr, &stdout);
+
+                TackRunResult::with_output(
+                    ExitCode::FAILURE,
+                    compiler_json_failure(product.clone(), exit_code, problem, detail),
+                    output_format,
+                    String::new(),
+                    stderr,
+                )
+            };
+
+            let mut report = match serde_json::from_str::<serde_json::Value>(&stdout) {
+                Ok(report) => report,
+                Err(error) => {
+                    return Err(invalid(
+                        DiagnosticDocumentParseKind::Syntax,
+                        Some(error.to_string()),
+                        stderr,
+                    ));
+                }
+            };
+
+            let Some(entries) = report
+                .get_mut("diagnostics")
+                .and_then(serde_json::Value::as_array_mut)
+            else {
+                return Err(invalid(DiagnosticDocumentParseKind::Schema, None, stderr));
+            };
+
+            diagnostics.append(entries);
+
+            if let Some(entries) = report
+                .get_mut("artifacts")
+                .and_then(serde_json::Value::as_array_mut)
+            {
+                artifacts.append(entries);
+            }
+        }
+
+        Ok(Self {
+            success,
+            diagnostics,
+            artifacts,
+            stderr,
+        })
+    }
+
+    fn into_result(self, output_format: OutputFormat) -> (TackRunResult, Vec<serde_json::Value>) {
+        let stdout = match serde_json::to_string_pretty(&serde_json::json!({
+            "has_errors": !self.success,
+            "diagnostics": &self.diagnostics,
+            "artifacts": &self.artifacts,
+        })) {
+            Ok(stdout) => format!("{stdout}\n"),
+            Err(error) => {
+                let failure = TackRunResult::with_output(
+                    ExitCode::FAILURE,
+                    operation_diagnostics(DiagnosticProjectCommandFailure::Document {
+                        operation: DiagnosticProjectOperation::CompilerJsonOutput,
+                        path: None,
+                        problem: DiagnosticDocumentParseKind::Serialization,
+                        detail: Some(error.to_string()),
+                    }),
+                    output_format,
+                    String::new(),
+                    self.stderr,
                 );
+
+                return (failure, Vec::new());
             }
         };
 
-        let Some(entries) = report
-            .get_mut("diagnostics")
-            .and_then(serde_json::Value::as_array_mut)
-        else {
-            append_invalid_compiler_stdout(&mut stderr, &stdout);
+        let result = TackRunResult::with_output(
+            exit_code(self.success),
+            DiagnosticBag::new(),
+            output_format,
+            stdout,
+            self.stderr,
+        );
 
-            return TackRunResult::with_output(
-                ExitCode::FAILURE,
-                compiler_json_failure(
-                    product,
-                    exit_code,
-                    DiagnosticDocumentParseKind::Schema,
-                    None,
-                ),
-                output_format,
-                String::new(),
-                stderr,
-            );
-        };
-
-        diagnostics.append(entries);
-
-        if let Some(entries) = report
-            .get_mut("artifacts")
-            .and_then(serde_json::Value::as_array_mut)
-        {
-            artifacts.append(entries);
-        }
+        (result, self.diagnostics)
     }
-
-    let stdout = match serde_json::to_string_pretty(&serde_json::json!({
-        "has_errors": !success,
-        "diagnostics": diagnostics,
-        "artifacts": artifacts,
-    })) {
-        Ok(stdout) => format!("{stdout}\n"),
-        Err(error) => {
-            return TackRunResult::with_output(
-                ExitCode::FAILURE,
-                operation_diagnostics(DiagnosticProjectCommandFailure::Document {
-                    operation: DiagnosticProjectOperation::CompilerJsonOutput,
-                    path: None,
-                    problem: DiagnosticDocumentParseKind::Serialization,
-                    detail: Some(error.to_string()),
-                }),
-                output_format,
-                String::new(),
-                stderr,
-            );
-        }
-    };
-
-    TackRunResult::with_output(
-        exit_code(success),
-        DiagnosticBag::new(),
-        output_format,
-        stdout,
-        stderr,
-    )
 }
 
 fn compiler_output_missing(
@@ -283,38 +291,70 @@ mod tests {
     };
     use bray_tooling::OutputFormat;
 
-    use super::{json_report_diagnostics, result_from_outputs};
-    use crate::tack::error::operation_diagnostics;
+    use super::{result_from_outputs, test_build_result};
     use crate::tack::tool::ToolOutput;
 
     #[test]
-    fn json_report_diagnostics_keep_successful_build_warnings() {
+    fn single_product_test_builds_return_their_json_warnings() {
         let warning = serde_json::json!({ "kind": "binding_unused_using", "severity": "warning" });
 
-        let report = serde_json::json!({
-            "has_errors": false,
-            "diagnostics": [warning.clone()],
-        });
+        let output = ToolOutput::new(
+            true,
+            serde_json::json!({
+                "has_errors": false,
+                "diagnostics": [warning.clone()],
+            })
+            .to_string(),
+            "progress\n".to_owned(),
+        )
+        .with_subject("example/tests");
 
-        assert_eq!(json_report_diagnostics(&report.to_string()), Ok(vec![warning]));
-        assert_eq!(json_report_diagnostics(""), Ok(Vec::new()));
+        let (result, diagnostics) = test_build_result(vec![output], OutputFormat::Json);
 
-        for (stdout, problem) in [
-            ("{\"has_errors\": false}", DiagnosticDocumentParseKind::Schema),
-            ("{\"diagnostics\": {}}", DiagnosticDocumentParseKind::Schema),
-        ] {
-            assert_eq!(
-                json_report_diagnostics(stdout),
-                Err(operation_diagnostics(DiagnosticProjectCommandFailure::Document {
-                    operation: bray_diagnostics::DiagnosticProjectOperation::CompilerJsonOutput,
-                    path: None,
-                    problem,
-                    detail: None,
-                }))
-            );
+        assert_eq!(result.exit_code(), std::process::ExitCode::SUCCESS);
+        assert_eq!(result.stderr(), "progress\n");
+        assert_eq!(diagnostics, [warning]);
+
+        let (result, diagnostics) = test_build_result(Vec::new(), OutputFormat::Json);
+
+        assert_eq!(result.exit_code(), std::process::ExitCode::SUCCESS);
+        assert!(diagnostics.is_empty());
+    }
+
+    #[test]
+    fn single_product_test_builds_report_invalid_json_with_product_and_exit_code() {
+        for stdout in ["{not-json", "{\"has_errors\": false}"] {
+            let output = ToolOutput::from_process(true, Some(0), stdout.to_owned(), String::new())
+                .with_subject("example/tests");
+
+            let (result, diagnostics) = test_build_result(vec![output], OutputFormat::Json);
+
+            assert!(diagnostics.is_empty());
+            assert_eq!(result.stderr(), format!("compiler structured output:\n{stdout}\n"));
+
+            let failure = result
+                .diagnostics()
+                .by_kind(DiagnosticKind::ProjectCommandFailed)
+                .next()
+                .and_then(|diagnostic| {
+                    diagnostic.args().iter().find_map(|argument| match argument.value() {
+                        DiagnosticArgValue::ProjectCommandFailure(failure) => {
+                            Some(failure.clone())
+                        }
+                        _ => None,
+                    })
+                })
+                .expect("invalid test build output must keep its structured cause");
+
+            assert!(matches!(
+                failure,
+                DiagnosticProjectCommandFailure::CompilerOutputInvalid {
+                    ref product,
+                    code: Some(0),
+                    ..
+                } if product == "example/tests"
+            ));
         }
-
-        assert!(json_report_diagnostics("{").is_err());
     }
 
     #[test]
