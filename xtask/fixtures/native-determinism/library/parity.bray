@@ -1,0 +1,18 @@
+module parity;
+
+using determinism.numbers;
+
+public func is_even(pos value: i32) -> bool
+{
+    return value % 2 == 0;
+}
+
+public func classify(pos value: i32) -> i32
+{
+    if is_even(value)
+    {
+        return 0;
+    }
+
+    return 1;
+}

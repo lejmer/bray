@@ -1,0 +1,23 @@
+module determinism.tests.numbers;
+
+using determinism.numbers;
+
+@test
+func squares()
+{
+    assert(determinism.numbers.square(7) == 49);
+}
+
+@test
+func sums()
+{
+    assert(determinism.numbers.sum_to(10) == 55);
+}
+
+@test
+async func doubles()
+{
+    let value = await determinism.numbers.doubled(21);
+
+    assert(value == 42);
+}

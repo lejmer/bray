@@ -4,12 +4,14 @@ use std::process::Command;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
-pub(super) struct CargoMetadata {
+pub(in crate::readiness) struct CargoMetadata {
+    #[serde(skip)]
+    root: PathBuf,
     packages: Vec<PackageDependencies>,
 }
 
 impl CargoMetadata {
-    pub(super) fn load(root: &Path) -> Result<Self, String> {
+    pub(in crate::readiness) fn load(root: &Path) -> Result<Self, String> {
         let mut command = Command::new("cargo");
 
         // Inspect declarations on every target without resolving or downloading dependencies.
@@ -25,6 +27,8 @@ impl CargoMetadata {
 
         let mut metadata: Self = serde_json::from_slice(&output.stdout)
             .map_err(|error| format!("could not decode readiness dependencies: {error}"))?;
+
+        metadata.root = root.to_owned();
 
         for package in &mut metadata.packages {
             package.manifest_path = package.manifest_path.canonicalize().map_err(|error| {
@@ -48,7 +52,20 @@ impl CargoMetadata {
         Ok(metadata)
     }
 
-    pub(super) fn package(&self, manifest: &Path) -> Result<&PackageDependencies, String> {
+    /// Returns whether a workspace package lives under `crates/`, the compiler crate directory.
+    pub(in crate::readiness) fn is_compiler_crate(&self, name: &str) -> bool {
+        let crates = self.root.join("crates");
+
+        self.packages
+            .iter()
+            .any(|package| package.name == name && package.manifest_path.starts_with(&crates))
+    }
+
+    pub(in crate::readiness) fn is_workspace_package(&self, name: &str) -> bool {
+        self.packages.iter().any(|package| package.name == name)
+    }
+
+    pub(in crate::readiness) fn package(&self, manifest: &Path) -> Result<&PackageDependencies, String> {
         self.packages
             .iter()
             .find(|package| package.manifest_path == manifest)
@@ -62,33 +79,40 @@ impl CargoMetadata {
 }
 
 #[derive(Deserialize)]
-pub(super) struct PackageDependencies {
+pub(in crate::readiness) struct PackageDependencies {
+    name: String,
     manifest_path: PathBuf,
     dependencies: Vec<Dependency>,
     targets: Vec<CargoTarget>,
 }
 
 #[derive(Deserialize)]
-pub(super) struct CargoTarget {
-    pub(super) name: String,
-    pub(super) kind: Vec<String>,
-    pub(super) src_path: PathBuf,
-    pub(super) test: bool,
+pub(in crate::readiness) struct CargoTarget {
+    pub(in crate::readiness) name: String,
+    pub(in crate::readiness) kind: Vec<String>,
+    pub(in crate::readiness) src_path: PathBuf,
+    pub(in crate::readiness) test: bool,
 }
 
 impl PackageDependencies {
-    pub(super) fn targets(&self) -> &[CargoTarget] {
+    pub(in crate::readiness) fn targets(&self) -> &[CargoTarget] {
         &self.targets
     }
 
     // Build dependencies also belong to the production boundary, even on another target.
-    pub(super) fn contains_production(&self, name: &str) -> bool {
-        self.dependencies.iter().any(|dependency| {
-            dependency.name == name && dependency.kind != Some(DependencyKind::Dev)
-        })
+    pub(in crate::readiness) fn contains_production(&self, name: &str) -> bool {
+        self.production().any(|dependency| dependency == name)
     }
 
-    pub(super) fn contains_normal(&self, name: &str) -> bool {
+    /// Returns the package identities of normal and build dependencies on every target.
+    pub(in crate::readiness) fn production(&self) -> impl Iterator<Item = &str> {
+        self.dependencies
+            .iter()
+            .filter(|dependency| dependency.kind != Some(DependencyKind::Dev))
+            .map(|dependency| dependency.name.as_str())
+    }
+
+    pub(in crate::readiness) fn contains_normal(&self, name: &str) -> bool {
         self.dependencies
             .iter()
             .any(|dependency| dependency.name == name && dependency.kind.is_none())
@@ -110,40 +134,7 @@ enum DependencyKind {
 
 #[cfg(test)]
 mod tests {
-    use super::super::workspace::dependency_workspace;
-
-    #[test]
-    fn command_packages_depend_only_on_their_owned_driver() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .canonicalize().expect("resolve the repository root");
-
-        let metadata = super::CargoMetadata::load(&root).expect("read workspace dependency declarations");
-
-        for (name, required, forbidden) in [
-            ("bray", Some("bray-tooling"), &["bray-compilation", "bray-formatter", "bray-lsp"][..]),
-            ("brayc", Some("bray-driver"), &["bray-tooling"][..]),
-            ("brayfmt", Some("bray-formatter"), &["bray-compilation", "bray-driver", "bray"][..]),
-            ("bray-driver", Some("bray-tooling"), &["bray"][..]),
-            ("bray-tooling", None, &["bray", "bray-driver"][..]),
-        ] {
-            let package = metadata.package(&root.join("crates").join(name).join("Cargo.toml"))
-                .unwrap_or_else(|error| panic!("load {name} metadata: {error}"));
-
-            if let Some(required) = required {
-                assert!(package.contains_normal(required), "{name} must depend on {required}");
-            }
-
-            if name == "bray" {
-                assert!(!package.contains_normal("bray-driver"), "bray-driver is a development dependency");
-            }
-
-            for forbidden in forbidden {
-                assert!(package.dependencies.iter().all(|dependency| dependency.name != *forbidden),
-                    "unexpected {name} dependency on {forbidden}");
-            }
-        }
-    }
+    use super::super::super::workspace::dependency_workspace;
 
     #[test]
     fn cargo_dependency_identity_ignores_text_and_preserves_declaration_kinds() {

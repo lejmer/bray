@@ -9,6 +9,7 @@ use super::buffer::{
     standard_library_compilation,
 };
 use super::built_fixture::BuiltFixture;
+use super::determinism::audit_deterministic_test_product;
 use super::fixtures::{
     ASYNC_ERROR_FIXTURE, ASYNC_I32_FIXTURE, ASYNC_TASK_PANIC_SHUTDOWN_FIXTURE, ASYNC_TASKS_FIXTURE,
     ASYNC_UNIT_FIXTURE, ATOMIC_FIXTURE, CALL_REBORROWS_FIXTURE, ENTRY_RESULT_FIXTURE,
@@ -44,6 +45,10 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
 
     xtask::progress::run("Checking transitive native libraries through Tack", || {
         audit_native_libraries(root, target, &runtime.metadata)
+    })?;
+
+    xtask::progress::run("Checking deterministic test product output", || {
+        audit_deterministic_test_product(root, target, &runtime.metadata)
     })?;
 
     xtask::progress::run("Checking standard-library hello world execution", || {

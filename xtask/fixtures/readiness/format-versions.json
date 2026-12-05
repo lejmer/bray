@@ -1,0 +1,41 @@
+{
+  "formats": [
+    { "name": "package interface artifact", "path": "crates/bray-package-interface/src/header.rs", "constant": "CURRENT_FORMAT_REVISION", "decodes": [1] },
+    { "name": "package interface section", "path": "crates/bray-package-interface/src/section.rs", "constant": "InterfaceSectionRevision::CURRENT", "decodes": [1] },
+    { "name": "package interface declaration semantics", "path": "crates/bray-package-interface/src/semantic/codec/common.rs", "constant": "DECLARATION_SEMANTICS_FORMAT_VERSION", "decodes": [1] },
+    { "name": "package interface declaration templates", "path": "crates/bray-package-interface/src/semantic/codec/common.rs", "constant": "DECLARATION_TEMPLATE_FORMAT_VERSION", "decodes": [1] },
+    { "name": "package interface implementation templates", "path": "crates/bray-package-interface/src/implementation/identity.rs", "constant": "CURRENT_TEMPLATE_SCHEMA_REVISION", "decodes": [1] },
+    { "name": "package interface pre-specialized MIR", "path": "crates/bray-package-interface/src/implementation/specialization.rs", "constant": "CURRENT_MIR_SCHEMA_REVISION", "decodes": [1] },
+    { "name": "package interface executable payload", "path": "crates/bray-package-interface/src/implementation/executable/support.rs", "constant": "FORMAT_VERSION", "decodes": [1] },
+    { "name": "native artifact index", "path": "crates/bray-native-artifact/src/wire.rs", "constant": "REVISION", "decodes": [1] },
+    { "name": "runtime artifact catalog", "path": "crates/bray-runtime-interface/src/artifact/catalog.rs", "constant": "FORMAT_VERSION", "decodes": [1] },
+    { "name": "runtime execution ABI", "path": "crates/bray-runtime-interface/src/signature.rs", "constant": "EXECUTION_ABI_VERSION", "decodes": [1] },
+    { "name": "product host ABI", "path": "crates/bray-runtime-abi/src/product/model.rs", "constant": "PRODUCT_HOST_ABI_VERSION", "decodes": [1] },
+    { "name": "standard library bundle manifest", "path": "crates/bray-standard-library/src/manifest/wire.rs", "constant": "MANIFEST_FORMAT_REVISION", "decodes": [1] },
+    { "name": "project manifest", "path": "crates/bray-project/src/manifest.rs", "constant": "MANIFEST_FORMAT_REVISION", "decodes": [1] },
+    { "name": "compiler-known catalog grammar", "path": "crates/bray-compiler-known/src/catalog/generated/compiler_known.rs", "constant": "CATALOG_GRAMMAR_REVISION", "decodes": [1] },
+    { "name": "compilation profile report", "path": "crates/bray-profile/src/model.rs", "constant": "COMPILATION_PROFILE_SCHEMA_REVISION", "decodes": [1] },
+    { "name": "test protocol", "path": "crates/bray-test-protocol/src/codec/support.rs", "constant": "PROTOCOL_VERSION", "decodes": [1] },
+    { "name": "retained generation manifest", "path": "crates/bray-emitter/src/publication/generation/transaction.rs", "constant": "MANIFEST_REVISION", "decodes": [1] },
+    { "name": "retained generation reference", "path": "crates/bray-emitter/src/publication/generation/reference.rs", "constant": "REFERENCE_REVISION", "decodes": [1] },
+    { "name": "retained generation recovery record", "path": "crates/bray-emitter/src/publication/generation/recovery.rs", "constant": "REVISION", "decodes": [1] },
+    { "name": "artifact storage index", "path": "crates/bray-emitter/src/storage/record.rs", "constant": "INDEX_REVISION", "decodes": [1] },
+    { "name": "link optimization report", "path": "crates/bray-linker/src/optimization.rs", "constant": "FORMAT", "decodes": [1] },
+    { "name": "compiler semantic fingerprint cache", "path": "crates/bray-compilation/src/fact/fingerprint.rs", "constant": "COMPILER_SEMANTIC_REVISION", "decodes": [1] },
+    { "name": "async frame identity cache", "path": "crates/bray-lowering/src/identity.rs", "constant": "ASYNC_FRAME_IDENTITY_REVISION", "decodes": [1] },
+    { "name": "concrete frame identity cache", "path": "crates/bray-codegen/src/unit/instance.rs", "constant": "CONCRETE_FRAME_IDENTITY_REVISION", "decodes": [1] },
+    { "name": "MIR structure cost model cache", "path": "crates/bray-codegen/src/unit/policy.rs", "constant": "MIR_STRUCTURE_COST_MODEL_REVISION", "decodes": [1] },
+    { "name": "LLVM backend artifact cache", "path": "crates/bray-codegen-llvm/src/backend.rs", "constant": "BACKEND_REVISION", "decodes": [1] },
+    { "name": "task input identity cache", "path": "xtask/compiler/src/input_identity.rs", "constant": "CACHE_FORMAT_REVISION", "decodes": [1] },
+    { "name": "performance report", "path": "xtask/compiler/src/performance/model.rs", "constant": "SCHEMA_REVISION", "decodes": [1] },
+    { "name": "performance corpus", "path": "xtask/compiler/src/performance/corpus/model.rs", "constant": "CORPUS_REVISION", "decodes": [1] },
+    { "name": "generated Unicode data tables", "path": "xtask/compiler/src/standard_library/unicode_data/command.rs", "constant": "GENERATOR_REVISION", "decodes": [1] },
+    { "name": "compiler test report", "path": "xtask/src/testing/report.rs", "constant": "REPORT_SCHEMA", "decodes": [1] }
+  ],
+  "exemptions": [
+    { "path": "crates/bray-codegen-llvm/build.rs", "constant": "LLVM_REVISION", "reason": "Version of the pinned external LLVM toolchain." },
+    { "path": "crates/bray-codegen-llvm/src/backend.rs", "constant": "LLVM_REVISION", "reason": "Version of the pinned external LLVM toolchain." },
+    { "path": "crates/bray-messages/src/command_help.rs", "constant": "PACKAGE_VERSION", "reason": "Command help text for the package version option." },
+    { "path": "crates/bray-tooling/src/source.rs", "constant": "FILE_ARGUMENT_SOURCE_VERSION", "reason": "Snapshot version of an in-memory source, not a persisted format." }
+  ]
+}

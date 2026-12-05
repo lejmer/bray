@@ -1,0 +1,18 @@
+module determinism.tests.combined;
+
+using determinism.numbers;
+using determinism.parity;
+
+@test
+func even_squares()
+{
+    assert(determinism.parity.is_even(determinism.numbers.square(6)));
+}
+
+@test
+async func doubled_sums_are_even()
+{
+    let value = await determinism.numbers.doubled(determinism.numbers.sum_to(5));
+
+    assert(determinism.parity.is_even(value));
+}
