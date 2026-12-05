@@ -231,11 +231,9 @@ trusted internal func retire_value(pos key: usize, pos epoch: u64) -> ProviderRe
                                 // Publish invalidation before returning final residency.
                                 let selected = trusted descriptor(key);
 
-                                if !core.memory.is_null<core.atomic.Atomic<usize>>(selected.activation)
-                                {
-                                    core.atomic.store<usize, 2>(trusted activation_value(&selected), 1);
-                                }
+                                let slot = trusted activation_value(&selected);
 
+                                core.atomic.store<usize, 2>(slot, 1);
                                 trusted retire_thread_domains(&mut host.storage, key);
 
                                 result.observation = product.state.observation(0);
