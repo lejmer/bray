@@ -1793,17 +1793,7 @@ mod tests {
             "}\n",
         ));
 
-        let result = compilation
-            .trait_implementation_conformance(source_implementation(&compilation))
-            .unwrap_or_else(|error| panic!("conformance must publish: {error:?}"));
-
-        assert!(
-            result.diagnostics().is_empty(),
-            "{:?}",
-            result.diagnostics()
-        );
-
-        assert!(result.value().is_valid());
+        assert_valid_conformance(&compilation);
     }
 
     #[test]
@@ -1895,17 +1885,7 @@ mod tests {
             "}\n",
         ));
 
-        let result = compilation
-            .trait_implementation_conformance(source_implementation(&compilation))
-            .unwrap_or_else(|error| panic!("conformance must publish: {error:?}"));
-
-        assert!(
-            result.diagnostics().is_empty(),
-            "{:?}",
-            result.diagnostics()
-        );
-
-        assert!(result.value().is_valid());
+        assert_valid_conformance(&compilation);
     }
 
     #[test]
@@ -1937,17 +1917,7 @@ mod tests {
             "}\n",
         ));
 
-        let result = compilation
-            .trait_implementation_conformance(source_implementation(&compilation))
-            .unwrap_or_else(|error| panic!("conformance must publish: {error:?}"));
-
-        assert!(
-            result.diagnostics().is_empty(),
-            "{:?}",
-            result.diagnostics()
-        );
-
-        assert!(result.value().is_valid());
+        assert_valid_conformance(&compilation);
 
         assert!(
             compilation.check_diagnostics().is_empty(),
@@ -2059,6 +2029,22 @@ mod tests {
             entry.resolution(),
             TraitRequirementResolution::SubjectLifecycle(_)
         )));
+    }
+
+    /// Asserts that the only source implementation conforms without diagnostics.
+    #[track_caller]
+    fn assert_valid_conformance(compilation: &crate::Compilation) {
+        let result = compilation
+            .trait_implementation_conformance(source_implementation(compilation))
+            .unwrap_or_else(|error| panic!("conformance must publish: {error:?}"));
+
+        assert!(
+            result.diagnostics().is_empty(),
+            "{:?}",
+            result.diagnostics()
+        );
+
+        assert!(result.value().is_valid());
     }
 
     fn source_implementation(compilation: &crate::Compilation) -> ImplementationSymbolId {

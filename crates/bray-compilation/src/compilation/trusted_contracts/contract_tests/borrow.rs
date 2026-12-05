@@ -1,5 +1,6 @@
 use bray_diagnostics::{DiagnosticKind};
 use crate::test_support::compilation;
+use super::fixtures::assert_lowers_without_errors;
 
 #[test]
 fn typed_data_transfers_preserve_borrowed_ownership_markers() {
@@ -272,11 +273,5 @@ fn consuming_wrapper_transfers_a_forwarded_stored_borrow() {
     "#,
     );
 
-    let checked = crate::test_support::source_function_lowering(&application, "caller");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&application, "caller");
 }

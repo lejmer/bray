@@ -1,5 +1,6 @@
 use bray_diagnostics::{DiagnosticKind};
 use crate::test_support::compilation;
+use super::fixtures::assert_lowers_without_errors;
 
 #[test]
 fn copied_pointer_components_keep_storage_facts_without_owning_the_tuple() {
@@ -184,9 +185,7 @@ fn custom_index_copy_waits_for_the_returned_borrow() {
 
     assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 
-    let lowered = crate::test_support::source_function_lowering(&compilation, "copy");
-
-    assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
+    assert_lowers_without_errors(&compilation, "copy");
 }
 
 #[test]

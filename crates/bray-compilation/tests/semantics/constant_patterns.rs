@@ -167,17 +167,5 @@ fn patterns_evaluate_closed_local_constant_patterns() {
         "    }\n",
     ));
 
-    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
-
-    let [coverage] = analysis.value().matches() else {
-        panic!("test source must contain one match expression");
-    };
-
-    assert!(coverage.is_exhaustive(), "{analysis:?}");
-
-    assert!(
-        analysis.diagnostics().is_empty(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    crate::support::fixtures::assert_exhaustive_single_match(&compilation);
 }

@@ -15,7 +15,7 @@ use crate::{
 };
 
 use super::fixtures::{
-    compilation, compilation_from_sources,
+    assert_execution_consumer_checks, compilation, compilation_from_sources,
     compilation_from_sources_for_product_with_platform_services_and_worker_budget,
     execution_bundle_dependency, execution_consumer, execution_dependency, export, with_execution,
 };
@@ -483,7 +483,7 @@ fn raw_slot_moves_preserve_only_live_disjoint_initialization() {
 
 #[test]
 fn spare_capacity_proofs_keep_contract_only_scalar_input_types() {
-    let provider = compilation(
+    assert_execution_consumer_checks(
         r"
         module api;
         public func accepted(pos initialized: usize, pos count: usize, pos capacity: usize) -> usize
@@ -492,16 +492,6 @@ fn spare_capacity_proofs_keep_contract_only_scalar_input_types() {
             executes(pure, total)
         { return initialized + count; }
     ",
-    );
-
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
-
-    let consumer = execution_consumer(
-        &provider,
         r"
         module app;
         using example.package.api;
@@ -511,12 +501,6 @@ fn spare_capacity_proofs_keep_contract_only_scalar_input_types() {
             executes(pure, total)
         { return example.package.api.accepted(initialized, count, capacity); }
     ",
-    );
-
-    assert!(
-        !consumer.check_diagnostics().has_errors(),
-        "{:?}",
-        consumer.check_diagnostics()
     );
 }
 
@@ -2535,7 +2519,7 @@ fn imported_predicate_iteration_reuses_checked_producer_bodies_and_finite_eviden
 
 #[test]
 fn imported_const_trait_calls_retain_their_declared_generic_premises() {
-    let provider = compilation(
+    assert_execution_consumer_checks(
         r#"
         module api;
 
@@ -2549,16 +2533,6 @@ fn imported_const_trait_calls_retain_their_declared_generic_premises() {
             return value.read();
         }
     "#,
-    );
-
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:#?}",
-        provider.check_diagnostics()
-    );
-
-    let consumer = execution_consumer(
-        &provider,
         r#"
         module app;
 
@@ -2581,12 +2555,6 @@ fn imported_const_trait_calls_retain_their_declared_generic_premises() {
         {
         }
     "#,
-    );
-
-    assert!(
-        !consumer.check_diagnostics().has_errors(),
-        "{:#?}",
-        consumer.check_diagnostics()
     );
 }
 
@@ -3109,7 +3077,7 @@ fn imported_generator_predicates_reuse_eager_checked_loop_state() {
 
 #[test]
 fn interleaved_guarded_postconditions_round_trip_in_source_order() {
-    let provider = compilation(
+    assert_execution_consumer_checks(
         r"
         trusted module api;
         struct Reference { address: usize; }
@@ -3126,16 +3094,6 @@ fn interleaved_guarded_postconditions_round_trip_in_source_order() {
             ensures(trusted available(owner = owner))
         {}
         ",
-    );
-
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
-
-    let consumer = execution_consumer(
-        &provider,
         r"
         trusted module app;
         using example.package.api;
@@ -3149,12 +3107,6 @@ fn interleaved_guarded_postconditions_round_trip_in_source_order() {
             ensures(trusted example.package.api.available(owner = owner))
         { trusted example.package.api.preserve(owner); }
         ",
-    );
-
-    assert!(
-        !consumer.check_diagnostics().has_errors(),
-        "{:?}",
-        consumer.check_diagnostics()
     );
 }
 

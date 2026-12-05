@@ -1,7 +1,7 @@
 use bray_diagnostics::{DiagnosticKind};
 use bray_symbols::{DependencyMutationKind, DependencyStorageEffect};
 use crate::test_support::{source_function_body_key};
-use super::fixtures::production_host_compilation;
+use super::fixtures::{assert_lowers_without_errors, production_host_compilation};
 
 #[test]
 fn production_byte_copy_does_not_publish_its_input_addresses() {
@@ -164,9 +164,7 @@ fn production_formatted_bytes_retain_the_buffer_owner() {
     let compilation = crate::test_support::production_standard_library_compilation(
         crate::SelectedTarget::baseline(), "module app;");
 
-    let lowered = crate::test_support::source_function_lowering(&compilation, "bytes");
-
-    assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
+    assert_lowers_without_errors(&compilation, "bytes");
 }
 
 #[test]
@@ -253,11 +251,8 @@ fn production_channel_storage_publishes_its_taken_pending_value() {
         crate::SelectedTarget::baseline(), "module app;");
 
     let key = crate::test_support::source_type_callable_member_body_key(&compilation, "store_message");
-    let properties = compilation.execution_properties(key.clone()).expect("channel storage is certified");
-    let body = compilation.lowered_unit(key).expect("channel storage lowers");
 
-    assert!(!properties.diagnostics().has_errors(), "{:?}", properties.diagnostics());
-    assert!(!body.diagnostics().has_errors(), "{:?}", body.diagnostics());
+    assert_certified_and_lowered_without_errors(&compilation, key);
 }
 
 #[test]
@@ -323,11 +318,8 @@ fn production_byte_reads_keep_their_loop_entry_evidence() {
         crate::SelectedTarget::baseline(), "module app;");
 
     let key = source_function_body_key(&compilation, "read_native_u64");
-    let properties = compilation.execution_properties(key.clone()).expect("native byte reads are certified");
-    let body = compilation.lowered_unit(key).expect("native byte reads lower");
 
-    assert!(!properties.diagnostics().has_errors(), "{:?}", properties.diagnostics());
-    assert!(!body.diagnostics().has_errors(), "{:?}", body.diagnostics());
+    assert_certified_and_lowered_without_errors(&compilation, key);
 }
 
 #[test]
@@ -413,11 +405,8 @@ fn production_spare_fill_preserves_its_descriptor_bound() {
         crate::SelectedTarget::baseline(), "module app;");
 
     let key = source_function_body_key(&compilation, "fill_spare_bytes");
-    let properties = compilation.execution_properties(key.clone()).expect("production fill is certified");
-    let body = compilation.lowered_unit(key).expect("production fill lowers");
 
-    assert!(!properties.diagnostics().has_errors(), "{:?}", properties.diagnostics());
-    assert!(!body.diagnostics().has_errors(), "{:?}", body.diagnostics());
+    assert_certified_and_lowered_without_errors(&compilation, key);
 }
 
 #[test]
@@ -547,4 +536,19 @@ fn allocation_disposal_retires_its_backing_without_reaching_another_owner() {
                 "retired allocation must fail at its observation: {:?}", checked.diagnostics());
         }
     }
+}
+
+/// Asserts that a body's execution properties and lowering both publish without errors.
+#[track_caller]
+fn assert_certified_and_lowered_without_errors(compilation: &crate::Compilation, key: bray_bound_tree::BoundUnitKey) {
+    let properties = compilation
+        .execution_properties(key.clone())
+        .unwrap_or_else(|error| panic!("{key:?} must publish execution properties: {error:?}"));
+
+    let body = compilation
+        .lowered_unit(key.clone())
+        .unwrap_or_else(|error| panic!("{key:?} must lower: {error:?}"));
+
+    assert!(!properties.diagnostics().has_errors(), "{:?}", properties.diagnostics());
+    assert!(!body.diagnostics().has_errors(), "{:?}", body.diagnostics());
 }

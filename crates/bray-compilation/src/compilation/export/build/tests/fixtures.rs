@@ -41,6 +41,18 @@ pub(super) fn execution_consumer(provider: &Compilation, source: &str) -> Compil
     crate::test_support::compilation_with_dependencies(source, [execution_dependency(provider)])
 }
 
+/// Checks a provider and a consumer of its execution interface, requiring both to be error-free.
+#[track_caller]
+pub(super) fn assert_execution_consumer_checks(provider: &str, consumer: &str) {
+    let provider = compilation(provider);
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    let consumer = execution_consumer(&provider, consumer);
+
+    assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
+}
+
 pub(super) fn execution_dependency(provider: &Compilation) -> DependencyInterfaceInput {
     execution_bundle_dependency(export(provider))
 }

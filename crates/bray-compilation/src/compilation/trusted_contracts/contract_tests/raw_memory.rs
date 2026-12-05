@@ -1,7 +1,7 @@
 use bray_diagnostics::{DiagnosticKind};
 use crate::compilation::result_dependencies::{callable_dependencies};
 use crate::test_support::{compilation, source_function, source_function_body_key};
-use super::fixtures::{diagnostic_at_call, production_sync_compilation};
+use super::fixtures::{assert_lowers_without_errors, diagnostic_at_call, production_sync_compilation};
 
 #[test]
 fn copied_addresses_keep_value_dependencies_without_the_container_loan() {
@@ -91,13 +91,7 @@ fn returned_address_origin_is_independent_of_its_lifetime_anchor() {
     "#,
     );
 
-    let checked = crate::test_support::source_function_lowering(&application, "exact");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&application, "exact");
 
     let callable = crate::test_support::source_function(&application, "exact");
 
@@ -633,9 +627,7 @@ fn returned_raw_allocation_retains_the_exact_preceding_discharge() {
 
     let application = compilation(source);
 
-    let checked = crate::test_support::source_function_lowering(&application, "probe");
-
-    assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
+    assert_lowers_without_errors(&application, "probe");
 }
 
 #[test]
@@ -753,9 +745,7 @@ fn nullable_allocation_publication_uses_its_declared_result_owner() {
         "the trusted producer publishes its declared nullable allocation owner: {producer:#?}"
     );
 
-    let checked = crate::test_support::source_function_lowering(&application, "caller");
-
-    assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
+    assert_lowers_without_errors(&application, "caller");
 }
 
 #[test]
@@ -798,9 +788,7 @@ fn copyable_access_from_an_owner_survives_the_temporary_loan() {
 
     let application = compilation(source);
 
-    let checked = crate::test_support::source_function_lowering(&application, "probe");
-
-    assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
+    assert_lowers_without_errors(&application, "probe");
 }
 
 #[test]

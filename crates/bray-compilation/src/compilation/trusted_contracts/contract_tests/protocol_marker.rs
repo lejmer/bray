@@ -1,5 +1,6 @@
 use bray_diagnostics::{DiagnosticKind};
 use crate::test_support::compilation;
+use super::fixtures::assert_lowers_without_errors;
 
 #[test]
 fn complete_protocol_owners_survive_unrelated_calls_until_their_storage_is_exposed() {
@@ -399,11 +400,5 @@ fn shared_component_borrow_preserves_only_its_marker_observations() {
     "#,
     );
 
-    let checked = crate::test_support::source_function_lowering(&application, "caller");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&application, "caller");
 }

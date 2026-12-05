@@ -54,19 +54,7 @@ fn patterns_compose_nested_nullable_coverage() {
         "    }\n",
     ));
 
-    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
-
-    let [coverage] = analysis.value().matches() else {
-        panic!("test source must contain one match expression");
-    };
-
-    assert!(coverage.is_exhaustive(), "{analysis:?}");
-
-    assert!(
-        analysis.diagnostics().is_empty(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    crate::support::fixtures::assert_exhaustive_single_match(&compilation);
 }
 
 #[test]

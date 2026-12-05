@@ -1,6 +1,6 @@
 use bray_diagnostics::{DiagnosticKind};
 use crate::test_support::{source_function_body_key};
-use super::fixtures::{body_belongs_to, production_sync_compilation};
+use super::fixtures::{assert_lowers_without_errors, body_belongs_to, production_sync_compilation};
 
 #[test]
 #[ignore = "tier:proof"]
@@ -138,13 +138,7 @@ fn barrier_preserves_its_nested_mutex_authority() {
     "#,
     );
 
-    let checked = crate::test_support::source_function_lowering(&compilation, "caller");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&compilation, "caller");
 
     let symbols = compilation.symbol_graph().expect("production synchronization has a symbol graph");
 

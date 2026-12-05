@@ -778,11 +778,13 @@ fn coherence_limit_diagnostic(
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::DiagnosticKind;
+    use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 
     use crate::fact::CompilationFactKey;
     use crate::test_support::{compilation, compilation_with_options, diagnostic_kinds};
-    use crate::{CompilationOptions, SelectedTarget, SemanticAnalysisLimits, WorkerBudget};
+    use crate::{
+        Compilation, CompilationOptions, SelectedTarget, SemanticAnalysisLimits, WorkerBudget,
+    };
 
     const OVERLOAD_SURFACE: &str = concat!(
         "module app;\n",
@@ -830,9 +832,7 @@ mod tests {
             )
         ));
 
-        let diagnostics = compilation
-            .implementation_coherence_diagnostics(&compilation.state.cancellation)
-            .unwrap_or_else(|error| panic!("coherence validation must complete: {error:?}"));
+        let diagnostics = coherence_diagnostics(&compilation);
 
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
 
@@ -934,9 +934,7 @@ mod tests {
 
         let compilation = compilation_with_options(&source, options);
 
-        let diagnostics = compilation
-            .implementation_coherence_diagnostics(&compilation.state.cancellation)
-            .unwrap_or_else(|error| panic!("limited coherence validation must finish: {error:?}"));
+        let diagnostics = coherence_diagnostics(&compilation);
 
         assert_eq!(
             diagnostic_kinds(diagnostics),
@@ -1045,9 +1043,7 @@ mod tests {
             concat!("\n", "overload Reader(Buffer) =\n", "{\n", "}\n",)
         ));
 
-        let diagnostics = compilation
-            .implementation_coherence_diagnostics(&compilation.state.cancellation)
-            .unwrap_or_else(|error| panic!("coherence validation must complete: {error:?}"));
+        let diagnostics = coherence_diagnostics(&compilation);
 
         assert_eq!(
             diagnostic_kinds(diagnostics),
@@ -1081,9 +1077,7 @@ mod tests {
             )
         ));
 
-        let diagnostics = compilation
-            .implementation_coherence_diagnostics(&compilation.state.cancellation)
-            .unwrap_or_else(|error| panic!("coherence validation must complete: {error:?}"));
+        let diagnostics = coherence_diagnostics(&compilation);
 
         assert_eq!(
             diagnostic_kinds(diagnostics),
@@ -1115,9 +1109,7 @@ mod tests {
             )
         ));
 
-        let diagnostics = compilation
-            .implementation_coherence_diagnostics(&compilation.state.cancellation)
-            .unwrap_or_else(|error| panic!("coherence validation must complete: {error:?}"));
+        let diagnostics = coherence_diagnostics(&compilation);
 
         let duplicates = diagnostics
             .iter()
@@ -1149,9 +1141,7 @@ mod tests {
             )
         ));
 
-        let diagnostics = compilation
-            .implementation_coherence_diagnostics(&compilation.state.cancellation)
-            .unwrap_or_else(|error| panic!("coherence validation must complete: {error:?}"));
+        let diagnostics = coherence_diagnostics(&compilation);
 
         assert_eq!(
             diagnostic_kinds(diagnostics),
@@ -1162,5 +1152,11 @@ mod tests {
             diagnostics,
             DiagnosticKind::CheckingInvalidImplementationOverloadArm,
         );
+    }
+
+    fn coherence_diagnostics(compilation: &Compilation) -> &DiagnosticBag {
+        compilation
+            .implementation_coherence_diagnostics(&compilation.state.cancellation)
+            .unwrap_or_else(|error| panic!("coherence validation must complete: {error:?}"))
     }
 }

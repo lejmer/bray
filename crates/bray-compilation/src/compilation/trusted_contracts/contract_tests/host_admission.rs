@@ -1,6 +1,6 @@
 use bray_diagnostics::{DiagnosticKind};
 use crate::test_support::{source_function_body_key};
-use super::fixtures::{assert_production_probes, production_host_compilation};
+use super::fixtures::{assert_lowers_without_errors, assert_production_probes, production_host_compilation};
 
 #[test]
 #[ignore = "tier:proof"]
@@ -322,12 +322,7 @@ fn production_host_lease_retains_authority_across_fallible_preparation() {
         "#,
     );
 
-    let checked = crate::test_support::source_function_lowering(&compilation, "production_probe");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "a private acquisition survives unrelated preparation: {checked:#?}"
-    );
+    assert_lowers_without_errors(&compilation, "production_probe");
 }
 
 #[test]

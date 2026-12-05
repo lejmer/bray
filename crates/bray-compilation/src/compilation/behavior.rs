@@ -908,6 +908,17 @@ mod tests {
         assert_body_execution_requirement(&compilation, ImplementationHook::BlockingExecution);
     }
 
+    /// Asserts that the only source callable summarizes its behavior without diagnostics or recovery.
+    #[track_caller]
+    fn assert_unrecovered_behavior(compilation: &Compilation) {
+        let behavior = compilation
+            .body_behavior(source_callable_body_key(compilation))
+            .unwrap_or_else(|error| panic!("body behavior must summarize: {error:?}"));
+
+        assert!(behavior.diagnostics().is_empty());
+        assert!(!behavior.value().is_recovered());
+    }
+
     #[test]
     fn source_runtime_defaults_participate_without_eager_default_queries() {
         let compilation = compilation(concat!(
@@ -925,14 +936,7 @@ mod tests {
             "}\n",
         ));
 
-        let key = source_callable_body_key(&compilation);
-
-        let behavior = compilation
-            .body_behavior(key)
-            .unwrap_or_else(|error| panic!("source defaults must participate: {error:?}"));
-
-        assert!(behavior.diagnostics().is_empty());
-        assert!(!behavior.value().is_recovered());
+        assert_unrecovered_behavior(&compilation);
     }
 
     #[test]
@@ -945,14 +949,7 @@ mod tests {
             "}\n",
         ));
 
-        let key = source_callable_body_key(&compilation);
-
-        let behavior = compilation
-            .body_behavior(key)
-            .unwrap_or_else(|error| panic!("indirect behavior must summarize: {error:?}"));
-
-        assert!(behavior.diagnostics().is_empty());
-        assert!(!behavior.value().is_recovered());
+        assert_unrecovered_behavior(&compilation);
     }
 
     #[test]
@@ -969,14 +966,7 @@ mod tests {
             "}\n",
         ));
 
-        let key = source_callable_body_key(&compilation);
-
-        let behavior = compilation
-            .body_behavior(key)
-            .unwrap_or_else(|error| panic!("recursive defaults must converge: {error:?}"));
-
-        assert!(behavior.diagnostics().is_empty());
-        assert!(!behavior.value().is_recovered());
+        assert_unrecovered_behavior(&compilation);
     }
 
     #[test]
