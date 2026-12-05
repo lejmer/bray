@@ -34,9 +34,7 @@ trusted internal func host_anchor(pos lease: &HostLease) -> HostAnchor
 {
     return
     {
-        acquisition = Acquisition
-        {
-        },
+        acquisition = Acquisition {},
         owner = lease.owner
     };
 }
@@ -118,9 +116,7 @@ trusted internal func host_access() -> HostLease
     {
         return
         {
-            acquisition = Acquisition
-            {
-            },
+            acquisition = Acquisition {},
             synchronization = trusted bray.runtime.bootstrap.domain.synchronization_storage(),
             owner = trusted bray.runtime.bootstrap.domain.host_storage(),
             active = false
@@ -139,9 +135,7 @@ trusted internal func host_access() -> HostLease
         {
             return
             {
-                acquisition = Acquisition
-                {
-                },
+                acquisition = Acquisition {},
                 synchronization = trusted bray.runtime.bootstrap.domain.synchronization_storage(),
                 owner = trusted bray.runtime.bootstrap.domain.host_storage(),
                 active = true
@@ -154,9 +148,7 @@ trusted internal func host_access() -> HostLease
         {
             return
             {
-                acquisition = Acquisition
-                {
-                },
+                acquisition = Acquisition {},
                 synchronization = trusted bray.runtime.bootstrap.domain.synchronization_storage(),
                 owner = trusted bray.runtime.bootstrap.domain.host_storage(),
                 active = false

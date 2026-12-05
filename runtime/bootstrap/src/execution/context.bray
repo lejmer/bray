@@ -165,9 +165,7 @@ trusted internal func current() -> Current
         {
             return
             {
-                acquisition = ViewAcquisition
-                {
-                },
+                acquisition = ViewAcquisition {},
                 pointer = std.memory.null<Context>(),
                 status = status
             };
@@ -178,9 +176,7 @@ trusted internal func current() -> Current
     {
         return
         {
-            acquisition = ViewAcquisition
-            {
-            },
+            acquisition = ViewAcquisition {},
             pointer = std.memory.null<Context>(),
             status = 1
         };
@@ -223,9 +219,7 @@ trusted internal func current() -> Current
 
     return
     {
-        acquisition = ViewAcquisition
-        {
-        },
+        acquisition = ViewAcquisition {},
         pointer = pointer,
         status = 0
     };

@@ -910,14 +910,7 @@ func check_finalization(pos fails: bool) -> i32
         let finalizing: box[InlineStorage<FinalizingPair>] FinalizingPair = box(
             FinalizingPair
             {
-                parts = (
-                    FinalizedChild
-                    {
-                    },
-                    FinalizedChild
-                    {
-                    }
-                ),
+                parts = (FinalizedChild {}, FinalizedChild {}),
             }
         );
 

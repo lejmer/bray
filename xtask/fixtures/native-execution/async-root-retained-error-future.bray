@@ -90,11 +90,7 @@ trusted func fail()
 {
     let owner = Owner
     {
-        pending = inactive(
-            Capture
-            {
-            }
-        )
+        pending = inactive(Capture {})
     };
 
     core.atomic.store<u32, 4>(&ALLOCATIONS, deny_allocation());

@@ -33,11 +33,7 @@ async func inactive(pos capture: Capture)
 
 async func child() -> Future<unit>
 {
-    return inactive(
-        Capture
-        {
-        }
-    );
+    return inactive(Capture {});
 }
 
 async func observe()

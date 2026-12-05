@@ -381,9 +381,7 @@ async func replace_task_result(pos panics: bool)
 {
     let observed = catch
     {
-        let scope = ReplacingTaskScope
-        {
-        };
+        let scope = ReplacingTaskScope {};
 
         let outcome: Result<Task<unit>, u32> = with capability = scope
         {

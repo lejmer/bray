@@ -31,9 +31,7 @@ trusted func acquire() -> Owner
 {
     return
     {
-        marker = Marker
-        {
-        },
+        marker = Marker {},
         value = 7
     };
 }

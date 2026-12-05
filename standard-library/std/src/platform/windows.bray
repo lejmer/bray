@@ -373,9 +373,7 @@ trusted internal func native_arguments() -> LocalAllocation
 
     return
     {
-        identity = NativeTextOwner
-        {
-        },
+        identity = NativeTextOwner {},
         pointer = trusted std.memory.reinterpret<u8, DataPointer<u16>>(arguments),
         count = std.numeric.truncate_to<usize>(count)
     };
@@ -466,9 +464,7 @@ trusted internal func native_environment() -> EnvironmentBlock
 
     return
     {
-        identity = NativeTextOwner
-        {
-        },
+        identity = NativeTextOwner {},
         pointer = pointer,
         current = std.memory.uninit_from<DataPointer<u16>>(pointer)
     };

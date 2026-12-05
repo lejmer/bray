@@ -79,9 +79,7 @@ impl SourceConversion = Source(ConvertTo<Target>)
             panic("conversion stops before the next owner is initialized");
         }
 
-        let resource = Resource
-        {
-        };
+        let resource = Resource {};
 
         _ = with lease = resource
         {
@@ -118,9 +116,7 @@ impl MutationConversion = MutationSource(ConvertTo<MutationTarget>)
 
         reference.active = true;
 
-        return MutationTarget
-        {
-        };
+        return MutationTarget {};
     }
 }
 
@@ -137,9 +133,7 @@ impl DoomedConversion = Doomed(ConvertTo<Target>)
 
 func default_value() -> usize
 {
-    let resource = Resource
-    {
-    };
+    let resource = Resource {};
 
     _ = with lease = resource
     {
@@ -157,9 +151,7 @@ struct Constructed
     {
         assert(extra == 619, "type-form default lost its value");
 
-        let resource = Resource
-        {
-        };
+        let resource = Resource {};
 
         _ = with lease = resource
         {
@@ -202,9 +194,7 @@ impl ElementAccess = Indexed(ElementIndex<usize>)
 
     func index(pos selector: &usize) -> &usize
     {
-        let resource = Resource
-        {
-        };
+        let resource = Resource {};
 
         _ = with lease = resource
         {
@@ -221,9 +211,7 @@ impl SliceAccess = Indexed(SliceIndex<usize>)
 
     func slice(pos start: usize?, pos end: usize?) -> &usize
     {
-        let resource = Resource
-        {
-        };
+        let resource = Resource {};
 
         _ = with lease = resource
         {
@@ -290,11 +278,7 @@ trusted func main() -> i32
     let never_present: Doomed? = none;
     let absent_target = never_present as Target?;
 
-    let empty: [Doomed; 0] = [
-        Doomed
-        {
-        }; 0
-    ];
+    let empty: [Doomed; 0] = [Doomed {}; 0];
 
     let empty_targets = empty as[Target; 0];
 
@@ -339,9 +323,7 @@ trusted func main() -> i32
             let converted_absent = absent as Target?;
             let constructed = Constructed(619);
 
-            let defaulted = Defaulted
-            {
-            };
+            let defaulted = Defaulted {};
 
             let variant: DefaultUnion = Value();
 
@@ -699,9 +681,7 @@ impl &InterruptedIterable(Iterable)
 
     consume func iterate() -> InterruptedCursor
     {
-        return InterruptedCursor
-        {
-        };
+        return InterruptedCursor {};
     }
 }
 
@@ -712,9 +692,7 @@ impl InterruptedIterable(Iterable)
 
     consume func iterate() -> InterruptedCursor
     {
-        return InterruptedCursor
-        {
-        };
+        return InterruptedCursor {};
     }
 }
 

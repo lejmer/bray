@@ -131,9 +131,7 @@ trusted internal func prepare_invocation(
 
     return
     {
-        acquisition = CallAcquisition
-        {
-        },
+        acquisition = CallAcquisition {},
         execution = std.memory.address_of<bray.runtime.bootstrap.activation.requirements.Execution>(execution),
         descriptor = descriptor,
         context = context,

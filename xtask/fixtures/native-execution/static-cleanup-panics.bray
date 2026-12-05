@@ -100,11 +100,7 @@ struct Fallible
 
     finalize() -> Result<unit, CleanupError>
     {
-        return Error(
-            CleanupError
-            {
-            }
-        );
+        return Error(CleanupError {});
     }
 
     destruct() {}

@@ -240,9 +240,7 @@ trusted internal func start_root_callback(pos owner: RootBorrow) -> RootCallback
 
     return
     {
-        acquisition = RootAcquisition
-        {
-        },
+        acquisition = RootAcquisition {},
         context = owner.context
     };
 }

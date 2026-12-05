@@ -37,9 +37,7 @@ impl Inactive
     {
         return
         {
-            acquisition = ProducerAcquisition
-            {
-            },
+            acquisition = ProducerAcquisition {},
             token = trusted std.memory.read<Inactive>(std.memory.address_of<Inactive>(&self))
         };
     }

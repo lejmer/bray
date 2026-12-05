@@ -152,9 +152,7 @@ trusted internal func ensure(pos reference: &Reference, pos workload: u32) -> Fa
                             {
                                 return
                                 {
-                                    marker = WorkerMarker
-                                    {
-                                    },
+                                    marker = WorkerMarker {},
                                     pointer = std.memory.pointer<Worker>(&rows[index])
                                 };
                             }
@@ -220,14 +218,10 @@ trusted internal func ensure(pos reference: &Reference, pos workload: u32) -> Fa
 
                                 return
                                 {
-                                    marker = FormationMarker
-                                    {
-                                    },
+                                    marker = FormationMarker {},
                                     reference =
                                     {
-                                        marker = WorkerMarker
-                                        {
-                                        },
+                                        marker = WorkerMarker {},
                                         pointer = pointer
                                     }
                                 };
@@ -326,9 +320,7 @@ trusted internal func prepare_worker(pos reference: &Reference, pos workload: u3
             {
                 pool =
                 {
-                    marker = Marker
-                    {
-                    },
+                    marker = Marker {},
                     pointer = reference.pointer
                 },
                 workload = workload,

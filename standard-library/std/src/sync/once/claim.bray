@@ -60,9 +60,7 @@ impl Once<T>
                 {
                     once = &self,
                     thread = thread,
-                    acquisition = std.sync.once.Marker
-                    {
-                    }
+                    acquisition = std.sync.once.Marker {}
                 };
 
                 return attempt;

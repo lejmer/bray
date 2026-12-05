@@ -107,9 +107,7 @@ trusted internal func binding_driver(pos context: DataPointer<Context>) -> Curre
 
     return
     {
-        acquisition = ViewAcquisition
-        {
-        },
+        acquisition = ViewAcquisition {},
         pointer = context,
         status = 0
     };

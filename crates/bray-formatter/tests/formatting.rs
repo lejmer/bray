@@ -1454,6 +1454,87 @@ func second() {}
 }
 
 #[test]
+fn writes_empty_struct_construction_on_the_type_line() {
+    assert_formats_to(
+        r#"
+module app;
+func build() -> Marker
+{
+    return Marker
+    {
+    };
+}
+"#,
+        r#"
+module app;
+
+func build() -> Marker
+{
+    return Marker {};
+}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_struct_construction_field_inline() {
+    assert_formats_to(
+        r#"
+module app;
+func build() -> Pair
+{
+    return Pair
+    {
+        marker = Marker
+        {
+        },
+        count = 1,
+    };
+}
+"#,
+        r#"
+module app;
+
+func build() -> Pair
+{
+    return Pair
+    {
+        marker = Marker {},
+        count = 1,
+    };
+}
+"#,
+    );
+}
+
+#[test]
+fn keeps_block_layout_for_a_struct_construction_that_holds_only_a_comment() {
+    assert_formats_to(
+        r#"
+module app;
+func build() -> Marker
+{
+    return Marker
+    {
+        // Reserved.
+    };
+}
+"#,
+        r#"
+module app;
+
+func build() -> Marker
+{
+    return Marker
+    {
+        // Reserved.
+    };
+}
+"#,
+    );
+}
+
+#[test]
 fn wraps_parenthesized_and_bracketed_lists_at_configured_width() {
     let source = concat!(
         "module app;",

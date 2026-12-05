@@ -181,9 +181,7 @@ trusted func report_slot(pos pointer: DataPointer<PanicReport>) -> ReportSlot
 {
     return
     {
-        acquisition = ReportAcquisition
-        {
-        },
+        acquisition = ReportAcquisition {},
         pointer = pointer
     };
 }

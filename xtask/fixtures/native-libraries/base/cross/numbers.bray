@@ -37,6 +37,4 @@ impl Hidden
     }
 }
 
-internal static HIDDEN_RESOURCE: Hidden = Hidden
-{
-};
+internal static HIDDEN_RESOURCE: Hidden = Hidden {};
