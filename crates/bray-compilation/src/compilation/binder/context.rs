@@ -570,9 +570,7 @@ mod tests {
         BoundWalkEvent, DeclaredValueTypeTerm, SelectionKind, testing::push_expression,
         walk_bound_unit_view,
     };
-    use bray_checker::{
-        CallableCandidateTemplate, CallableCandidateTemplates, ExpressionCandidateSet,
-    };
+    use bray_bound_tree::{CallableCandidateTemplate, CallableCandidateTemplates, ExpressionCandidateSet};
     use bray_diagnostics::DiagnosticKind;
     use bray_package_interface::{
         InterfaceLanguageRevision, InterfaceValidationPolicy,

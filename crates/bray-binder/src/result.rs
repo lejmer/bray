@@ -49,41 +49,7 @@ impl BoundUnitComputation {
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
-
     use super::BoundUnitComputation;
-    use crate::BindingOutcome;
-
-    #[test]
-    fn binding_outcomes_publish_values_and_diagnostics_together() {
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(5),
-            DiagnosticKind::DeclarationDuplicateName,
-            SeverityKind::Error,
-        );
-
-        let outcome: BindingOutcome<u32> =
-            BindingOutcome::complete(7_u32, DiagnosticBag::single(diagnostic.clone()));
-
-        let Some(result) = outcome.result() else {
-            panic!("completed binding must retain its atomic result");
-        };
-
-        assert_eq!(result.value(), &7);
-
-        assert_eq!(
-            result.diagnostics().iter().cloned().collect::<Vec<_>>(),
-            [diagnostic]
-        );
-    }
-
-    #[test]
-    fn binding_cancellation_exposes_no_partial_result() {
-        let outcome = BindingOutcome::<u32>::Cancelled;
-
-        assert!(outcome.is_cancelled());
-        assert_eq!(outcome.into_result(), None);
-    }
 
     #[test]
     fn bound_unit_computations_are_send_and_sync() {

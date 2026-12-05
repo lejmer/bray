@@ -8,7 +8,6 @@ rust-version.workspace = true
 [dependencies]
 bray-base = { path = "../bray-base" }
 bray-bound-tree = { path = "../bray-bound-tree" }
-bray-checker = { path = "../bray-checker" }
 bray-compiler-known = { path = "../bray-compiler-known" }
 bray-declarations = { path = "../bray-declarations" }
 bray-diagnostics = { path = "../bray-diagnostics" }
@@ -18,6 +17,7 @@ bray-syntax = { path = "../bray-syntax" }
 bray-target = { path = "../bray-target" }
 
 [dev-dependencies]
+bray-checker = { path = "../bray-checker" }
 bray-declarations = { path = "../bray-declarations" }
 bray-parser = { path = "../bray-parser" }
 bray-symbols = { path = "../bray-symbols", features = ["test-support"] }

@@ -24,10 +24,8 @@ use crate::type_check::{
     ExpressionTypeSession, SessionProgress, finish_expression_types_with_deferred,
 };
 use crate::unit::assert_unit_inputs;
-use crate::{
-    CheckerOutcome, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
-    ExpressionCandidateSet, ExpressionTypeEvidence, NestedCallableEvidence, PatternCheckInput,
-};
+use crate::{CheckerOutcome, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView, ExpressionTypeEvidence, NestedCallableEvidence, PatternCheckInput};
+use bray_bound_tree::{ExpressionCandidateSet};
 
 pub(crate) fn check_expression_semantics<C>(
     request: CheckerUnitView<'_, C>,
@@ -462,7 +460,8 @@ mod tests {
     use crate::test_support::{
         TestCheckerContext, callable_entry, integer_expression_unit,
     };
-    use crate::{CheckerUnitView, ExpressionCandidateSet};
+    use crate::{CheckerUnitView};
+    use bray_bound_tree::{ExpressionCandidateSet};
 
     #[test]
     #[should_panic(expected = "Semantic-selection inputs")]

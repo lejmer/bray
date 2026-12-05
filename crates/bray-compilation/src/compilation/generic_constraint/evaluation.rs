@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use bray_binder::semantic_unit_context;
+use bray_checker::semantic_unit_context;
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey};
 use bray_checker::{
     CheckedConstantTerms, ConstantChecker, ConstantEvaluationInput, ConstantEvaluator,

@@ -1,4 +1,5 @@
 mod call;
+mod candidate;
 mod input;
 mod iteration;
 mod operation;
@@ -9,6 +10,11 @@ mod table;
 mod template;
 
 pub use call::{SelectedArgument, SelectedCall, SelectedImplementationWitness, SelectedReceiver};
+pub use candidate::{
+    CallableCandidateTemplate, CallableCandidateTemplateState, CallableCandidateTemplates,
+    CallableDeclarationCandidateTemplate, CallableValueCandidateTemplate, CandidateAbsence,
+    ExpressionCandidateSet, OperationCandidateSource, PredicateCandidateTemplate,
+};
 pub use input::SelectedInput;
 pub use iteration::{
     SelectedIterationProtocolOperation, SelectedIterationSource, SelectedIterationTypes,
