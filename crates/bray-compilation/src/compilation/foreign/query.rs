@@ -928,12 +928,17 @@ extern trusted internal async func flush(pos handle: i32, pos extra: bool) -> i3
             &format!(
                 "{PLATFORM_FLUSH_IMPLEMENTATION_SOURCE}{}",
                 r#"
-@abi(c)
-trusted internal func fixed() -> PlatformStatus
-{
-    return { category = 0, reserved = 0, native_code = 0 };
-}
-"#
+                @abi(c)
+                trusted internal func fixed() -> PlatformStatus
+                {
+                    return
+                    {
+                        category = 0,
+                        reserved = 0,
+                        native_code = 0
+                    };
+                }
+                "#
             ),
             PlatformServiceRole::StandardOutputFlush,
             "app.flush",

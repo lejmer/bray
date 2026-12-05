@@ -1112,19 +1112,24 @@ pub(crate) fn diagnostic_source_fragments(
 
 /// Provider declarations for address fields that keep independent origins. The caller supplies the
 /// module header.
-pub(crate) const FIELD_ORIGIN_ADDRESS_DECLARATIONS: &str = r#"using core.memory;
+pub(crate) const FIELD_ORIGIN_ADDRESS_DECLARATIONS: &str = r#"
+using core.memory;
+
 struct Addresses
 {
     mut left: DataPointer<u32>;
     mut right: DataPointer<u32>;
 }
+
 func empty() -> Addresses
 {
     return
     {
-        left = core.memory.null<u32>(), right = core.memory.null<u32>()
+        left = core.memory.null<u32>(),
+        right = core.memory.null<u32>()
     };
 }
+
 trusted func set(pos values: &mut Addresses, pos left: &u32, pos right: &u32)
     ensures(
         trusted core.memory.valid_read<u32>(pointer = values.left, count = 1),
@@ -1134,10 +1139,10 @@ trusted func set(pos values: &mut Addresses, pos left: &u32, pos right: &u32)
     values.left = core.memory.address_of<u32>(left);
     values.right = core.memory.address_of<u32>(right);
 }
+
 func observe(pos pointer: DataPointer<u32>)
-    requires(trusted core.memory.valid_read<u32>(pointer = pointer, count = 1))
-{
-}
+    requires(trusted core.memory.valid_read<u32>(pointer = pointer, count = 1)) {}
+
 impl Addresses
 {
     trusted mut func set(pos left: &u32, pos right: &u32)
@@ -1149,6 +1154,7 @@ impl Addresses
         set(&mut self, left, right);
     }
 }
+
 trusted func produce(pos left: &u32, pos right: &u32) -> Addresses
     ensures(
         trusted core.memory.valid_read<u32>(pointer = result.left, count = 1),
@@ -1157,9 +1163,11 @@ trusted func produce(pos left: &u32, pos right: &u32) -> Addresses
 {
     return
     {
-        left = core.memory.address_of<u32>(left), right = core.memory.address_of<u32>(right)
+        left = core.memory.address_of<u32>(left),
+        right = core.memory.address_of<u32>(right)
     };
 }
+
 trusted func copy_owned(pos values: &mut Addresses, pos sources: Addresses)
     requires(
         trusted core.memory.valid_read<u32>(pointer = sources.left, count = 1),
@@ -1173,6 +1181,7 @@ trusted func copy_owned(pos values: &mut Addresses, pos sources: Addresses)
     values.left = sources.left;
     values.right = sources.right;
 }
+
 trusted func copy_borrowed(pos values: &mut Addresses, pos sources: &Addresses)
     requires(
         trusted core.memory.valid_read<u32>(pointer = sources.left, count = 1),
@@ -1186,6 +1195,7 @@ trusted func copy_borrowed(pos values: &mut Addresses, pos sources: &Addresses)
     values.left = sources.left;
     values.right = sources.right;
 }
+
 trusted func copy_from(pos sources: &Addresses) -> Addresses
     requires(
         trusted core.memory.valid_read<u32>(pointer = sources.left, count = 1),
@@ -1198,7 +1208,8 @@ trusted func copy_from(pos sources: &Addresses) -> Addresses
 {
     return
     {
-        left = sources.left, right = sources.right
+        left = sources.left,
+        right = sources.right
     };
 }
 
@@ -1233,11 +1244,14 @@ trusted func derive_borrowed(pos values: &mut Addresses, pos sources: &Addresses
 
 /// Provider declarations for address sources that are mutated and transferred. The caller supplies
 /// the module header.
-pub(crate) const MUTATED_ADDRESS_SOURCE_DECLARATIONS: &str = r#"using core.memory;
+pub(crate) const MUTATED_ADDRESS_SOURCE_DECLARATIONS: &str = r#"
+using core.memory;
+
 struct Addresses
 {
     mut pointer: DataPointer<u32>;
 }
+
 func empty() -> Addresses
 {
     return
@@ -1245,6 +1259,7 @@ func empty() -> Addresses
         pointer = core.memory.null<u32>()
     };
 }
+
 trusted func produce(pos payload: &u32) -> Addresses
     ensures(trusted core.memory.valid_read<u32>(pointer = result.pointer, count = 1))
 {
@@ -1253,6 +1268,7 @@ trusted func produce(pos payload: &u32) -> Addresses
         pointer = core.memory.address_of<u32>(payload)
     };
 }
+
 trusted func transfer(pos destination: &mut Addresses, pos source: &mut Addresses)
     requires(trusted core.memory.valid_read<u32>(pointer = source.pointer, count = 1))
     ensures(trusted core.memory.valid_read<u32>(pointer = destination.pointer, count = 1))
@@ -1260,21 +1276,24 @@ trusted func transfer(pos destination: &mut Addresses, pos source: &mut Addresse
     destination.pointer = source.pointer;
     source.pointer = core.memory.null<u32>();
 }
+
 trusted func take(pos source: &mut Addresses) -> Addresses
     requires(trusted core.memory.valid_read<u32>(pointer = source.pointer, count = 1))
     ensures(trusted core.memory.valid_read<u32>(pointer = result.pointer, count = 1))
 {
     let pointer = source.pointer;
+
     source.pointer = core.memory.null<u32>();
+
     return
     {
         pointer = pointer
     };
 }
+
 func observe(pos pointer: DataPointer<u32>)
-    requires(trusted core.memory.valid_read<u32>(pointer = pointer, count = 1))
-{
-}
+    requires(trusted core.memory.valid_read<u32>(pointer = pointer, count = 1)) {}
+
 impl Addresses
 {
     trusted mut func take() -> Addresses
@@ -1283,6 +1302,7 @@ impl Addresses
     {
         return take(&mut self);
     }
+
     trusted mut func receive(pos source: &mut Addresses)
         requires(trusted core.memory.valid_read<u32>(pointer = source.pointer, count = 1))
         ensures(trusted core.memory.valid_read<u32>(pointer = self.pointer, count = 1))

@@ -460,8 +460,10 @@ fn forwarding_keeps_sibling_address_lifetimes_distinct() {
 #[test]
 fn input_address_postconditions_preserve_independent_field_origins() {
     let provider = format!(
-        r#"trusted module app;
-{FIELD_ORIGIN_ADDRESS_DECLARATIONS}"#
+        r#"
+        trusted module app;
+        {FIELD_ORIGIN_ADDRESS_DECLARATIONS}
+    "#
     );
 
     for (call, returned) in [
@@ -520,8 +522,10 @@ fn input_address_postconditions_preserve_independent_field_origins() {
 #[test]
 fn mutated_address_sources_preserve_their_entry_bounds() {
     let provider = format!(
-        r#"trusted module app;
-{MUTATED_ADDRESS_SOURCE_DECLARATIONS}"#
+        r#"
+        trusted module app;
+        {MUTATED_ADDRESS_SOURCE_DECLARATIONS}
+    "#
     );
 
     for operation in [

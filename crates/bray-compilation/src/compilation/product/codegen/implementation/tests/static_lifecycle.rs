@@ -106,14 +106,30 @@ fn static_roots_exclude_unused_trivial_aggregate_storage() {
 #[test]
 #[ignore = "tier:native"]
 fn library_preserves_main_thread_cleanup_without_selecting_a_runtime() {
-    let source = r#"module app;
-public struct Resource { mut state: i32; }
-impl Resource {
-    async finalize() requires(main_thread_execution()) { self.state = 2; }
-    destruct() {}
-}
-public static RESOURCE: Resource = Resource { state = 1 };
-"#;
+    let source = r#"
+        module app;
+
+        public struct Resource
+        {
+            mut state: i32;
+        }
+
+        impl Resource
+        {
+            async finalize()
+                requires(main_thread_execution())
+            {
+                self.state = 2;
+            }
+
+            destruct() {}
+        }
+
+        public static RESOURCE: Resource = Resource
+        {
+            state = 1
+        };
+    "#;
 
     let (_, compilation) = codegen_compilation(source_request_with_runtime(
         &[source],
@@ -427,10 +443,11 @@ fn shared_library_tls_retains_only_demanded_worker_execution() {
 #[test]
 #[ignore = "tier:native"]
 fn public_library_static_contributes_a_linked_host_table_entry() {
-    let source = r#"module app;
+    let source = r#"
+        module app;
 
-public static EXPORTED_VALUE: i32 = 42;
-"#;
+        public static EXPORTED_VALUE: i32 = 42;
+    "#;
 
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &[source],
@@ -486,19 +503,24 @@ public static EXPORTED_VALUE: i32 = 42;
 #[test]
 #[ignore = "tier:native"]
 fn private_lifecycle_static_is_a_retained_product_root() {
-    let source = r#"module app;
-internal struct Resource {}
-impl Resource
-{
-    finalize()
-    {
-    }
-}
-internal static HIDDEN_RESOURCE: Resource = Resource {};
-func main()
-{
-}
-"#;
+    let source = r#"
+        module app;
+
+        internal struct Resource
+        {
+        }
+
+        impl Resource
+        {
+            finalize() {}
+        }
+
+        internal static HIDDEN_RESOURCE: Resource = Resource
+        {
+        };
+
+        func main() {}
+    "#;
 
     let compilation =
         crate::test_support::compilation_with_product(source, ProductKind::Executable);
@@ -573,17 +595,49 @@ func main()
 #[ignore = "tier:native"]
 fn static_mapping_retains_selected_lifecycle_helpers() {
     // Lifecycles that can unwind admit capacity for their incidents.
-    let source = r#"module app;
-func fail() { panic("cleanup"); }
-struct Resource { mut state: i32; }
-impl Resource
-{
-    finalize() { if self.state == 0 { fail(); } self.state = 2; }
-    destruct() { if self.state == 0 { fail(); } self.state = 3; }
-}
-static RESOURCE: Resource = Resource { state = 1 };
-func main() {}
-"#;
+    let source = r#"
+        module app;
+
+        func fail()
+        {
+            panic("cleanup");
+        }
+
+        struct Resource
+        {
+            mut state: i32;
+        }
+
+        impl Resource
+        {
+            finalize()
+            {
+                if self.state == 0
+                {
+                    fail();
+                }
+
+                self.state = 2;
+            }
+
+            destruct()
+            {
+                if self.state == 0
+                {
+                    fail();
+                }
+
+                self.state = 3;
+            }
+        }
+
+        static RESOURCE: Resource = Resource
+        {
+            state = 1
+        };
+
+        func main() {}
+    "#;
 
     let (backend, plan) = runtime_native_plan(source);
 
@@ -712,18 +766,39 @@ fn uninit_static_payloads_preserve_relocations_without_cleanup_admission() {
 #[ignore = "tier:native"]
 fn static_host_orders_dependencies_reached_only_by_finalization() {
     for finalizer in ["", "impl Provider { finalize() {} }\n"] {
-        let source = r#"module app;
-struct Provider { mut state: i32; }
-static PROVIDER: Provider = Provider { state = 1 };
-static UNRELATED: i32 = 7;
-struct Consumer {}
-impl Consumer
-{
-    finalize() { if PROVIDER.state == 1 {} }
-}
-static CONSUMER: Consumer = Consumer {};
-func main() {}
-"#;
+        let source = r#"
+            module app;
+
+            struct Provider
+            {
+                mut state: i32;
+            }
+
+            static PROVIDER: Provider = Provider
+            {
+                state = 1
+            };
+
+            static UNRELATED: i32 = 7;
+
+            struct Consumer
+            {
+            }
+
+            impl Consumer
+            {
+                finalize()
+                {
+                    if PROVIDER.state == 1 {}
+                }
+            }
+
+            static CONSUMER: Consumer = Consumer
+            {
+            };
+
+            func main() {}
+        "#;
 
         let (_, plan) = runtime_native_plan(&format!("{source}\n{finalizer}"));
 
@@ -769,21 +844,37 @@ func main() {}
 /// A static whose asynchronous finalizer completes with an error and whose destructor is `destructor`.
 fn async_fallible_finalizer_source(destructor: &str) -> String {
     format!(
-        r#"module app;
-struct Resource {{ mut state: i32; }}
-impl Resource
-{{
-    async finalize() -> Result<unit, i32>
-    {{
-        self.state = 2;
-        return await fail();
-    }}
-    destruct() {destructor}
-}}
-async func fail() -> Result<unit, i32> {{ return Error(42); }}
-static RESOURCE: Resource = Resource {{ state = 1 }};
-func main() {{}}
-"#
+        r#"
+        module app;
+
+        struct Resource
+        {{
+            mut state: i32;
+        }}
+
+        impl Resource
+        {{
+            async finalize() -> Result<unit, i32>
+            {{
+                self.state = 2;
+                return await fail();
+            }}
+
+            destruct() {destructor}
+        }}
+
+        async func fail() -> Result<unit, i32>
+        {{
+            return Error(42);
+        }}
+
+        static RESOURCE: Resource = Resource
+        {{
+            state = 1
+        }};
+
+        func main() {{}}
+        "#
     )
 }
 
