@@ -14,9 +14,9 @@ const REPEATS: usize = 2;
 /// Observable results of one clean build and run of the determinism test product.
 #[derive(Debug)]
 struct ProductRun {
-    /// Rendered diagnostics and other command output written to standard error.
+    /// Command output written to standard error.
     diagnostics: Vec<u8>,
-    /// The JSON test report without measured durations.
+    /// The JSON test report and its structured diagnostics, without measured durations.
     report: serde_json::Value,
     /// Every file below the build output root, by its relative path.
     artifacts: BTreeMap<String, Vec<u8>>,
@@ -167,8 +167,20 @@ fn require_complete_baseline(run: &ProductRun) -> Result<(), String> {
         ));
     }
 
-    if run.diagnostics.is_empty() {
-        return Err("determinism test product must report its unused imports".to_owned());
+    let unused_imports = run.report["diagnostics"]
+        .as_array()
+        .map_or(0, |diagnostics| {
+            diagnostics
+                .iter()
+                .filter(|diagnostic| diagnostic["kind"] == "binding_unused_using")
+                .count()
+        });
+
+    if unused_imports < 2 {
+        return Err(format!(
+            "determinism test product must report unused imports in several units: {}",
+            run.report["diagnostics"]
+        ));
     }
 
     if run.artifacts.is_empty() {

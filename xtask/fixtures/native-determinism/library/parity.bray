@@ -1,6 +1,6 @@
 module parity;
 
-using determinism.numbers;
+using numbers;
 
 public func is_even(pos value: i32) -> bool
 {
