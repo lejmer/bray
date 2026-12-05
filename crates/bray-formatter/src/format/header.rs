@@ -57,7 +57,7 @@ impl Headers {
         node: SyntaxNodeView<'_>,
         parent: Option<SyntaxKind>,
         depth: usize,
-        starts_line: bool,
+        indent_directives: bool,
         writer: &mut FormatWriter,
     ) {
         let kind = node.kind();
@@ -81,9 +81,7 @@ impl Headers {
                 .is_some_and(|header| header.callable && header.depth + 2 == depth);
 
         let directives = if self.directive_line_breaks && has_value_directives(node, parent) {
-            // A construct that starts a statement or a list entry keeps that
-            // line's indentation for its directives.
-            let indented = self.indentation && !starts_line;
+            let indented = self.indentation && indent_directives;
 
             if indented {
                 writer.increase_indent();

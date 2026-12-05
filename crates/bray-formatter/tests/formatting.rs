@@ -1365,6 +1365,162 @@ func main()
 }
 
 #[test]
+fn line_comments_after_operators_keep_the_continuation_indent() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main()
+{
+    let value = // the initial value
+    5;
+    let documented = // first note
+    // second note
+    5;
+    let callback = // a block-shaped value
+    lambda() { return; };
+    let block = // a block keeps its brace layout
+    {
+        yield 1;
+    };
+    let total = first + // the second term
+    second + third;
+}
+"#,
+        r#"
+module app;
+
+func main()
+{
+    let value = // the initial value
+        5;
+
+    let documented = // first note
+        // second note
+        5;
+
+    let callback = // a block-shaped value
+        lambda()
+        {
+            return;
+        };
+
+    let block = // a block keeps its brace layout
+    {
+        yield 1;
+    };
+
+    let total = first + // the second term
+        second + third;
+}
+"#,
+    );
+}
+
+#[test]
+fn line_comments_after_operators_keep_the_continuation_indent_without_line_wrapping() {
+    let configuration =
+        FormatterConfiguration::default().with_rule(FormatterRule::LineWrapping, false);
+
+    let source = r#"
+module app;
+
+func main()
+{
+    let value = // the initial value
+    5;
+}
+"#
+    .trim_start();
+
+    let output = formatted_with_configuration(source, &configuration);
+
+    assert_eq!(
+        output.text(),
+        r#"
+module app;
+
+func main()
+{
+    let value = // the initial value
+        5;
+}
+"#
+        .trim_start()
+    );
+
+    let second = formatted_with_configuration(output.text(), &configuration);
+
+    assert_eq!(second.text(), output.text());
+}
+
+#[test]
+fn nested_operator_continuations_share_one_indentation_level() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main()
+{
+    if first_condition || // reason
+    second_value < // detail
+    third_value
+    {
+        return;
+    }
+}
+"#,
+        r#"
+module app;
+
+func main()
+{
+    if first_condition || // reason
+        second_value < // detail
+        third_value
+    {
+        return;
+    }
+}
+"#,
+    );
+}
+
+#[test]
+fn wrapped_operands_keep_their_lists_inside_the_continuation() {
+    let output = formatted_with_width(
+        r#"
+module app;
+
+func main()
+{
+    let pointer: DataPointer<Value> = trusted from_exposed_address<Value>(address = context);
+}
+"#
+        .trim_start(),
+        60,
+    );
+
+    assert_eq!(
+        output.text(),
+        r#"
+module app;
+
+func main()
+{
+    let pointer: DataPointer<Value> =
+        trusted from_exposed_address<Value>(
+            address = context
+        );
+}
+"#
+        .trim_start()
+    );
+
+    assert_eq!(formatted_with_width(output.text(), 60).text(), output.text());
+}
+
+#[test]
 fn type_annotation_directives_stay_inline() {
     assert_formats_to(
         r#"

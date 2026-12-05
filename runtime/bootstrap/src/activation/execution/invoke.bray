@@ -87,15 +87,15 @@ trusted internal func invoke(
 
     let execution: bray.runtime.bootstrap.activation.requirements.Execution =
         match consume trusted bray.runtime.bootstrap.activation.requirements.active(
-        cursor,
-        header.state,
-        operation,
-        argument
-    )
-    {
-        case ?execution { yield execution; }
-        case none { yield trusted core.target.abort(); }
-    };
+            cursor,
+            header.state,
+            operation,
+            argument
+        )
+        {
+            case ?execution { yield execution; }
+            case none { yield trusted core.target.abort(); }
+        };
 
     // Preparation borrows the same invocation that passed readiness. Its
     // output destinations remain owned while frame records transfer into them.

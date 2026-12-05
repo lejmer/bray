@@ -12,7 +12,6 @@ pub(super) enum BreakKind {
     },
     Fill {
         space_when_flat: bool,
-        continuation_indent: u8,
     },
 }
 
@@ -22,6 +21,12 @@ pub(super) enum LayoutElement {
     Space,
     Break(BreakKind),
     Indent(i8),
+    /// Starts an operator's continuation. When the operator is followed
+    /// directly by a line break, every later line until the matching end is
+    /// indented one more level. A continuation inside another active
+    /// continuation at the same indentation adds no further level.
+    ContinuationStart,
+    ContinuationEnd,
     GroupStart,
     GroupEnd,
     BlockItemStart {
@@ -41,6 +46,23 @@ struct ActiveBlockItem {
     has_previous: bool,
     previous_multiline: bool,
     category_boundary: bool,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Continuation {
+    Pending,
+    Indented { indent: usize },
+    Absorbed { indent: usize },
+    Inert,
+}
+
+impl Continuation {
+    const fn active_indent(self) -> Option<usize> {
+        match self {
+            Self::Indented { indent } | Self::Absorbed { indent } => Some(indent),
+            Self::Pending | Self::Inert => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -68,6 +90,7 @@ pub(super) fn render(
         line_start_offset: 0,
         multiline_block_items: Vec::new(),
         active_block_items: Vec::new(),
+        continuations: Vec::new(),
     };
 
     renderer.render();
@@ -88,6 +111,7 @@ struct Renderer<'layout> {
     line_start_offset: usize,
     multiline_block_items: Vec<bool>,
     active_block_items: Vec<ActiveBlockItem>,
+    continuations: Vec<Continuation>,
 }
 
 impl Renderer<'_> {
@@ -104,6 +128,8 @@ impl Renderer<'_> {
                 LayoutElement::Space => self.write_space(),
                 LayoutElement::Break(kind) => self.write_break(index, *kind),
                 LayoutElement::Indent(change) => self.change_indent(*change),
+                LayoutElement::ContinuationStart => self.continuations.push(Continuation::Pending),
+                LayoutElement::ContinuationEnd => self.end_continuation(),
                 LayoutElement::GroupStart => self.begin_group(index),
                 LayoutElement::GroupEnd => {
                     self.groups.pop();
@@ -215,7 +241,59 @@ impl Renderer<'_> {
         self.groups.push(mode);
     }
 
+    fn end_continuation(&mut self) {
+        let continuation = self
+            .continuations
+            .pop()
+            .expect("continuation layout must remain balanced");
+
+        if matches!(continuation, Continuation::Indented { .. }) {
+            self.indent = self.indent.saturating_sub(1);
+        }
+    }
+
+    /// Activates the innermost continuation whose operator is followed directly
+    /// by the line break being written.
+    fn break_continuations(&mut self) {
+        let Some(innermost) = self
+            .continuations
+            .iter()
+            .rposition(|continuation| *continuation == Continuation::Pending)
+        else {
+            return;
+        };
+
+        let enclosing = self.continuations[..innermost]
+            .iter()
+            .rev()
+            .find_map(|continuation| continuation.active_indent());
+
+        self.continuations[innermost] = if enclosing == Some(self.indent) {
+            Continuation::Absorbed {
+                indent: self.indent,
+            }
+        } else {
+            self.indent = self.indent.saturating_add(1);
+
+            Continuation::Indented {
+                indent: self.indent,
+            }
+        };
+
+        for continuation in &mut self.continuations[..innermost] {
+            if *continuation == Continuation::Pending {
+                *continuation = Continuation::Inert;
+            }
+        }
+    }
+
     fn write_text(&mut self, text: &str) {
+        for continuation in &mut self.continuations {
+            if *continuation == Continuation::Pending {
+                *continuation = Continuation::Inert;
+            }
+        }
+
         self.start_block_item();
         self.output.push_str(text);
 
@@ -244,10 +322,7 @@ impl Renderer<'_> {
     fn write_break(&mut self, index: usize, kind: BreakKind) {
         match kind {
             BreakKind::Required(count) => self.write_newlines(count),
-            BreakKind::Fill {
-                space_when_flat,
-                continuation_indent,
-            } => {
+            BreakKind::Fill { space_when_flat } => {
                 let following_width = flat_width_until_break(&self.elements[index + 1..]);
                 let flat_space = usize::from(space_when_flat);
 
@@ -259,7 +334,7 @@ impl Renderer<'_> {
                         self.write_space();
                     }
                 } else {
-                    self.write_newlines_with_indent(1, continuation_indent.into());
+                    self.write_newlines(1);
                 }
             }
             BreakKind::Optional { space_when_flat }
@@ -274,10 +349,8 @@ impl Renderer<'_> {
     }
 
     fn write_newlines(&mut self, count: u8) {
-        self.write_newlines_with_indent(count, 0);
-    }
+        self.break_continuations();
 
-    fn write_newlines_with_indent(&mut self, count: u8, additional_indent: usize) {
         let count = if let Some(line_start) = self.output.rfind(['\r', '\n']).map(|index| index + 1)
             && self.output[line_start..].bytes().all(|byte| byte == b' ')
         {
@@ -295,7 +368,7 @@ impl Renderer<'_> {
         self.line = self.line.saturating_add(usize::from(count));
         self.line_start_offset = self.output.len();
 
-        let indent = self.indent.saturating_add(additional_indent);
+        let indent = self.indent;
 
         for _ in 0..indent {
             self.output.push_str(INDENT);
@@ -353,6 +426,8 @@ fn flat_width_until_break(elements: &[LayoutElement]) -> Option<usize> {
             LayoutElement::Space => width = width.saturating_add(1),
             LayoutElement::Break(_) => return Some(width),
             LayoutElement::Indent(_)
+            | LayoutElement::ContinuationStart
+            | LayoutElement::ContinuationEnd
             | LayoutElement::GroupStart
             | LayoutElement::GroupEnd
             | LayoutElement::BlockItemStart { .. }
@@ -379,10 +454,12 @@ fn flat_width(elements: &[LayoutElement]) -> Option<usize> {
             LayoutElement::Break(BreakKind::Optional { space_when_flat }) => {
                 width = width.saturating_add(usize::from(*space_when_flat));
             }
-            LayoutElement::Break(BreakKind::Fill {
-                space_when_flat, ..
-            }) => width = width.saturating_add(usize::from(*space_when_flat)),
-            LayoutElement::Indent(_) => {}
+            LayoutElement::Break(BreakKind::Fill { space_when_flat }) => {
+                width = width.saturating_add(usize::from(*space_when_flat));
+            }
+            LayoutElement::Indent(_)
+            | LayoutElement::ContinuationStart
+            | LayoutElement::ContinuationEnd => {}
             LayoutElement::GroupStart => depth = depth.saturating_add(1),
             LayoutElement::GroupEnd if depth == 0 => {
                 let suffix = flat_width_until_break(&elements[index + 1..]).unwrap_or(0);

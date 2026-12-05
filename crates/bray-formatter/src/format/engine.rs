@@ -136,6 +136,7 @@ struct Formatter<'source, 'configuration> {
     source_space_pending: bool,
     source_line_breaks_pending: u8,
     headers: Headers,
+    continuations: Vec<usize>,
     compact_match_arms: Vec<CompactMatchArm>,
     empty_braced_body: Option<usize>,
     block_paragraphs: BlockParagraphs,
@@ -173,6 +174,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
                 configuration.is_enabled(FormatterRule::Indentation),
                 configuration.is_enabled(FormatterRule::DirectiveLineBreaks),
             ),
+            continuations: Vec::new(),
             compact_match_arms: Vec::new(),
             empty_braced_body: None,
             block_paragraphs: BlockParagraphs::new(
@@ -235,8 +237,11 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             });
         }
 
-        let starts_line = self.previous_starts_list_entry
-            || matches!(
+        // A construct that starts a statement or a list entry keeps that
+        // line's indentation, and an operator's continuation indents the rest.
+        let indent_directives = !self.previous_starts_list_entry
+            && !self.writer.continues_operator()
+            && !matches!(
                 self.previous_token,
                 None | Some(
                     SyntaxKind::OpenBraceToken
@@ -249,7 +254,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             node,
             self.nodes.last().copied(),
             self.nodes.len(),
-            starts_line,
+            indent_directives,
             &mut self.writer,
         );
 
@@ -283,6 +288,11 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         );
 
         self.headers.leave_node(self.nodes.len(), &mut self.writer);
+
+        while self.continuations.last() == Some(&self.nodes.len()) {
+            self.continuations.pop();
+            self.writer.end_continuation();
+        }
 
         if is_directive(node.kind())
             && (self.nodes.last() != Some(&SyntaxKind::CallableDirectives)
@@ -413,6 +423,14 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         if kind == SyntaxKind::SemicolonToken {
             self.headers
                 .terminate(self.nodes.len() - 1, &mut self.writer);
+        }
+
+        // A brace that starts an operand is block layout, not a continuation.
+        if kind == SyntaxKind::OpenBraceToken
+            && self.writer.continues_operator()
+            && self.continuations.pop().is_some()
+        {
+            self.writer.end_continuation();
         }
 
         if kind == SyntaxKind::OpenBraceToken && self.empty_braced_body.is_some() {
@@ -642,13 +660,13 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             kind if is_operator(kind)
                 && kind != SyntaxKind::DotDotToken
                 && !operator_is_prefix
-                && !generic_delimiter
-                && self.configuration.is_enabled(FormatterRule::LineWrapping) =>
+                && !generic_delimiter =>
             {
-                self.writer.request_fill_break(
-                    false,
-                    u8::from(self.configuration.is_enabled(FormatterRule::Indentation)),
-                );
+                if self.configuration.is_enabled(FormatterRule::LineWrapping) {
+                    self.writer.request_fill_break(false);
+                }
+
+                self.begin_continuation();
             }
             _ => {}
         }
@@ -721,6 +739,24 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
     fn enabled_list_layout(&self, parent: Option<SyntaxKind>) -> bool {
         list_layout_rule(parent)
             .is_some_and(|(rule, decision)| self.configuration.applies_to(rule, decision))
+    }
+
+    /// Continues the operator's parent node, so the scope ends with that node.
+    /// A second operator of the same node replaces the earlier continuation.
+    fn begin_continuation(&mut self) {
+        if !self.configuration.is_enabled(FormatterRule::Indentation) {
+            return;
+        }
+
+        let owner = self.nodes.len() - 1;
+
+        if self.continuations.last() == Some(&owner) {
+            self.continuations.pop();
+            self.writer.end_continuation();
+        }
+
+        self.continuations.push(owner);
+        self.writer.begin_continuation();
     }
 
     fn compact_match_arm_body(&self) -> Option<CompactMatchArm> {
