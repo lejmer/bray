@@ -45,8 +45,6 @@ use crate::{
 
 const FACT_OBSERVATION_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// A valid platform service implementation. It satisfies the closed `StandardOutputFlush` ABI shape
-/// as the trusted C function `app.flush`.
 /// A trusted caller of a callee that uses `foreign_call`. The caller does not inherit the capability.
 pub(crate) const TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE: &str = r#"trusted module app;
 trusted func outer()
@@ -67,7 +65,7 @@ async func wait()
 }
 "#;
 
-/// Two callables with indistinguishable arms in one overload family, which the comparison limit stops.
+/// Two callables with indistinguishable arms in one overload family.
 pub(crate) const INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE: &str = r#"module app;
 
 func first(pos value: bool)
@@ -85,6 +83,8 @@ overload choose =
 }
 "#;
 
+/// A valid platform service implementation. It satisfies the closed `StandardOutputFlush` ABI shape
+/// as the trusted C function `app.flush`.
 pub(crate) const PLATFORM_FLUSH_IMPLEMENTATION_SOURCE: &str = r#"trusted module app;
 
 @layout(c)
