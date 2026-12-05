@@ -1,5 +1,7 @@
+use std::borrow::Cow;
+
 use bray_diagnostics::{
-    DiagnosticCallableAbi, DiagnosticName, DiagnosticSnippet, DiagnosticCallableExecution, DiagnosticCallableConstness,
+    DiagnosticCallableAbi, DiagnosticName, DiagnosticNameSource, DiagnosticSnippet, DiagnosticCallableExecution, DiagnosticCallableConstness,
     DiagnosticCallableTrust, DiagnosticCallablePosition, DiagnosticCallableParameterMode,
     DiagnosticCallableParameter, DiagnosticType, DiagnosticInterfaceDeclarationIdentity,
     DiagnosticInterfaceRelationshipKind, DiagnosticInterfaceSymbolIdentity,
@@ -9,7 +11,7 @@ use bray_diagnostics::{
 use crate::{
     CallableAbi, CallableExecution, ExternalDeclarationIdentity, ExternalSymbolKey,
     ExternalSymbolKeyData, ModulePathKey, SymbolKey, SymbolKeyData, SymbolKind, SymbolOrdinal,
-    SymbolRelationshipKind, SymbolRootKey, SynthesizedSymbolRole,
+    SymbolName, SymbolRelationshipKind, SymbolRootKey, SynthesizedSymbolRole,
 };
 
 /// Converts a semantic relationship category into its closed diagnostic category.
@@ -64,7 +66,7 @@ pub fn diagnostic_callable_parameter(
     ty: DiagnosticType,
 ) -> DiagnosticCallableParameter {
     DiagnosticCallableParameter {
-        name: DiagnosticName::new(name.as_str()),
+        name: DiagnosticName::of(&name),
         position: diagnostic_callable_position(position),
         mode: diagnostic_callable_parameter_mode(mode),
         ty,
@@ -292,5 +294,52 @@ fn diagnostic_synthesized_identity(
         (Role::StructFieldDefaultProvider, None) => Diagnostic::StructFieldDefaultProvider,
         (Role::UnionPayloadDefaultProvider, None) => Diagnostic::UnionPayloadDefaultProvider,
         _ => unreachable!("symbol keys enforce synthesized-role ordinal shape"),
+    }
+}
+
+impl DiagnosticNameSource for SymbolName {
+    fn diagnostic_name(&self) -> Cow<'_, str> {
+        Cow::Borrowed(self.as_str())
+    }
+}
+
+impl DiagnosticNameSource for crate::CallableParameterName {
+    fn diagnostic_name(&self) -> Cow<'_, str> {
+        Cow::Borrowed(self.as_str())
+    }
+}
+
+impl DiagnosticNameSource for crate::PackageIdentity {
+    fn diagnostic_name(&self) -> Cow<'_, str> {
+        Cow::Borrowed(self.as_str())
+    }
+}
+
+impl DiagnosticNameSource for crate::ProductIdentity {
+    fn diagnostic_name(&self) -> Cow<'_, str> {
+        Cow::Owned(self.to_string())
+    }
+}
+
+/// Execution properties are named in source by their stable spelling.
+impl DiagnosticNameSource for crate::ExecutionProperty {
+    fn diagnostic_name(&self) -> Cow<'_, str> {
+        Cow::Borrowed((*self).as_str())
+    }
+}
+
+impl DiagnosticNameSource for ModulePathKey {
+    fn diagnostic_name(&self) -> Cow<'_, str> {
+        Cow::Owned(self.segments().collect::<Vec<_>>().join("."))
+    }
+}
+
+/// Ordinal native symbols use the `@ordinal` export spelling.
+impl DiagnosticNameSource for crate::NativeSymbolIdentity {
+    fn diagnostic_name(&self) -> Cow<'_, str> {
+        match self {
+            Self::Name(name) => Cow::Borrowed(name.as_str()),
+            Self::Ordinal(ordinal) => Cow::Owned(format!("@{ordinal}")),
+        }
     }
 }

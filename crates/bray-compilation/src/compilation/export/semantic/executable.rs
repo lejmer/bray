@@ -130,7 +130,7 @@ fn export_executable_template_family(
         PackageInterfaceExportError::InvalidCompilationCause(
             super::super::PackageInterfaceInvalidCompilationCause::Capacity {
                 field: "executable_template_family_size",
-                actual: family.len().to_string(),
+                actual: u128::try_from(family.len()).expect("template counts fit in u128"),
             },
         )
     })?;
@@ -147,7 +147,7 @@ fn export_executable_template_family(
                     PackageInterfaceExportError::InvalidCompilationCause(
                         super::super::PackageInterfaceInvalidCompilationCause::Capacity {
                             field: "executable_template_identity",
-                            actual: index.to_string(),
+                            actual: u128::try_from(index).expect("template indexes fit in u128"),
                         },
                     )
                 })

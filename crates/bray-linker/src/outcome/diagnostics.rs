@@ -19,9 +19,9 @@ pub(super) fn diagnostic_driver_identity(
 
     DiagnosticLinkerDriverIdentity::new(
         kind,
-        DiagnosticName::new(driver.name()),
-        DiagnosticName::new(driver.capability_revision()),
-        DiagnosticName::new(driver.toolchain_revision()),
+        DiagnosticName::toolchain_component(driver.name()),
+        DiagnosticName::toolchain_component(driver.capability_revision()),
+        DiagnosticName::toolchain_component(driver.toolchain_revision()),
     )
 }
 

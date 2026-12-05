@@ -220,7 +220,10 @@ fn format_english_package_interface_failure(
             format_english_package_interface_semantic_value(*failure)
         }
         Failure::RecoveredPublicSymbol(kind) => {
-            format!("a recovered public {kind} declaration has no stable external identity")
+            format!(
+                "a recovered public {} declaration has no stable external identity",
+                super::super::interface::format_english_interface_symbol_kind(*kind),
+            )
         }
         Failure::ConstantCallableEvaluation { declaration, cause } => format!(
             "constant evaluation for {} could not complete because {}",

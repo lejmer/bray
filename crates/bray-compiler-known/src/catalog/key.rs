@@ -27,6 +27,13 @@ macro_rules! define_catalog_key {
                 Self(Cow::Borrowed(value))
             }
         }
+
+        /// Catalog keys are named by their stable catalog identifier.
+        impl bray_diagnostics::DiagnosticNameSource for $name {
+            fn diagnostic_name(&self) -> Cow<'_, str> {
+                Cow::Borrowed(self.as_str())
+            }
+        }
     };
 }
 

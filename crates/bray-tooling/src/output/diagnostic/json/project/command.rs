@@ -13,7 +13,7 @@ use crate::output::path_to_output_string;
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(in crate::output::diagnostic::json) enum DiagnosticProjectDependencyCycleMemberJson {
     Package { identity: String },
-    Product { package: String, product: String },
+    Product { identity: String },
 }
 
 impl DiagnosticProjectDependencyCycleMemberJson {
@@ -26,9 +26,8 @@ impl DiagnosticProjectDependencyCycleMemberJson {
             Member::Package { identity } => Self::Package {
                 identity: identity.as_str().to_owned(),
             },
-            Member::Product { package, product } => Self::Product {
-                package: package.as_str().to_owned(),
-                product: product.as_str().to_owned(),
+            Member::Product { identity } => Self::Product {
+                identity: identity.as_str().to_owned(),
             },
         }
     }
@@ -503,14 +502,14 @@ mod tests {
             (
                 DiagnosticProjectCommandFailure::DuplicateTestCatalogEntry {
                     path: "catalog.braytest".into(),
-                    identity: bray_diagnostics::DiagnosticName::new("sample/tests::checks.works"),
+                    identity: bray_testing::diagnostic_name("sample/tests::checks.works"),
                 },
                 "duplicate_test_catalog_entry",
             ),
             (
                 DiagnosticProjectCommandFailure::TestCatalogResultMismatch {
                     path: "catalog.braytest".into(),
-                    identity: bray_diagnostics::DiagnosticName::new("sample/tests::checks.works"),
+                    identity: bray_testing::diagnostic_name("sample/tests::checks.works"),
                 },
                 "test_catalog_result_mismatch",
             ),

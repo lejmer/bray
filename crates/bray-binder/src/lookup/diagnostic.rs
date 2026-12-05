@@ -87,7 +87,7 @@ pub(crate) fn lookup_diagnostic<T, C>(
         DiagnosticLabelKind::NameReference,
         reference.span(),
     ))
-    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(reference.text())));
+    .with_arg(DiagnosticArg::spelling(bray_diagnostics::DiagnosticArgName::ReferencedName, bray_diagnostics::DiagnosticSnippet::new(reference.text())));
 
     if kind == DiagnosticKind::BindingUndeclaredDependency {
         diagnostic = diagnostic.with_note(bray_diagnostics::DiagnosticNote::new(

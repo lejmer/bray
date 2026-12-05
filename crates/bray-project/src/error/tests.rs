@@ -40,7 +40,11 @@ fn diagnostic_bag(error: ProjectLoadError) -> DiagnosticBag {
 fn generator_load_failures_preserve_their_execution_cause() {
     let diagnostics = diagnostic_bag(ProjectLoadError::Generator {
         path: PathBuf::from("bray-package.json"),
-        generator: String::from("sample/bindings"),
+        generator: crate::GeneratorIdentity {
+            package: bray_symbols::PackageIdentity::try_new("sample")
+                .expect("fixture package identity must be valid"),
+            name: std::sync::Arc::from("bindings"),
+        },
         failure: bray_diagnostics::DiagnosticProjectGeneratorFailure::ExecutionFailed {
             code: Some(7),
         },

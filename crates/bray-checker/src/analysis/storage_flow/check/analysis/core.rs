@@ -3508,7 +3508,7 @@ where
     ) -> Result<DiagnosticStorageProjection, CheckerQueryError<C::UpstreamError>> {
         let projection = match projection {
             StorageProjection::ProductField(field) => DiagnosticStorageProjection::ProductField(
-                bray_diagnostics::DiagnosticName::new(&self.diagnostic_symbol_name(field.into())?),
+                self.diagnostic_symbol_name(field.into())?,
             ),
             StorageProjection::TupleElement(ordinal) => {
                 DiagnosticStorageProjection::TupleElement(u64::from(ordinal.raw()))
@@ -3521,8 +3521,8 @@ where
             }
             StorageProjection::ActiveUnionPayloadField { variant, field } => {
                 DiagnosticStorageProjection::ActiveUnionPayloadField {
-                    variant: bray_diagnostics::DiagnosticName::new(&self.diagnostic_symbol_name(variant.into())?),
-                    field: bray_diagnostics::DiagnosticName::new(&self.diagnostic_symbol_name(field.into())?),
+                    variant: self.diagnostic_symbol_name(variant.into())?,
+                    field: self.diagnostic_symbol_name(field.into())?,
                 }
             }
             StorageProjection::Element(_)
@@ -3546,11 +3546,11 @@ where
     fn diagnostic_symbol_name(
         &self,
         symbol: AnySymbolId,
-    ) -> Result<String, CheckerQueryError<C::UpstreamError>> {
+    ) -> Result<bray_diagnostics::DiagnosticName, CheckerQueryError<C::UpstreamError>> {
         Ok(self
             .request
             .member_name(symbol)?
-            .map(|name| name.as_str().to_owned())
+            .map(bray_diagnostics::DiagnosticName::of)
             .unwrap_or_else(|| {
                 panic!("checked storage symbol {symbol:?} must retain its member name")
             }))

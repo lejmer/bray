@@ -106,7 +106,7 @@ fn lane_diagnostic(
         .expect("an ambient execution predicate retains its source name");
 
     let condition = || DiagnosticCondition::Application {
-        path: vec![bray_diagnostics::DiagnosticName::new(name.as_str())],
+        path: vec![bray_diagnostics::DiagnosticName::of(&name)],
         types: Vec::new(),
         arguments: Vec::new(),
     };

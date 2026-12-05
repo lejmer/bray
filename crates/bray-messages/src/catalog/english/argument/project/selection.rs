@@ -94,10 +94,6 @@ pub(crate) fn format_english_project_selection_problem(
             format_english_quoted_text(product.as_str()),
             part.as_str().replace('_', " ")
         ),
-        Problem::UnsupportedInspectionProduct(value) => format!(
-            "inspection is unavailable for product {}",
-            format_english_quoted_text(value.as_str())
-        ),
         Problem::TargetRequired => "this command requires an explicit target".to_owned(),
         Problem::InvalidTestFilter(value) => format!(
             "{} is not a valid test-name filter",

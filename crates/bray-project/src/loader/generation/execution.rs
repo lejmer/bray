@@ -64,7 +64,7 @@ pub(in super::super) fn generate_sources(
 
         let executable = host.executables.get(generator.tool()).ok_or_else(|| {
             error(Failure::ToolUnavailable {
-                tool: bray_diagnostics::DiagnosticName::new(&generator.tool().qualified_name()),
+                tool: bray_diagnostics::DiagnosticName::of(generator.tool()),
             })
         })?;
 

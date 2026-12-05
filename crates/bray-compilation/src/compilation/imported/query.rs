@@ -608,10 +608,10 @@ fn load_dependency_interface(
                 SeverityKind::Error,
             )
             .with_arg(DiagnosticArg::expected_package_identity(
-                bray_diagnostics::DiagnosticName::new(input.package().as_str()),
+                bray_diagnostics::DiagnosticName::of(&input.package()),
             ))
             .with_arg(DiagnosticArg::actual_package_identity(
-                bray_diagnostics::DiagnosticName::new(surface.identity().package().as_str()),
+                bray_diagnostics::DiagnosticName::of(&surface.identity().package()),
             )),
             input,
         );
@@ -627,10 +627,10 @@ fn load_dependency_interface(
                 SeverityKind::Error,
             )
             .with_arg(DiagnosticArg::expected_product_identity(
-                bray_diagnostics::DiagnosticName::new(input.product().as_str()),
+                bray_diagnostics::DiagnosticName::of(&input.product()),
             ))
             .with_arg(DiagnosticArg::actual_product_identity(
-                bray_diagnostics::DiagnosticName::new(surface.identity().product().as_str()),
+                bray_diagnostics::DiagnosticName::of(&surface.identity().product()),
             )),
             input,
         );
@@ -656,7 +656,7 @@ fn dependency_graph_capacity_diagnostics(
             SeverityKind::Error,
         )
         .with_arg(DiagnosticArg::actual_package_identity(
-            bray_diagnostics::DiagnosticName::new(compilation.package_identity().as_str()),
+            bray_diagnostics::DiagnosticName::of(&compilation.package_identity()),
         ))
         .with_arg(DiagnosticArg::interface_limit(limit))
         .with_arg(DiagnosticArg::actual_count(actual))
@@ -717,13 +717,13 @@ fn imported_symbol_diagnostic(
             duplicate,
         } => (
             DiagnosticKind::InterfaceDuplicatePackage,
-            vec![DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::new(package.as_str()))],
+            vec![DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::of(&package))],
             Some(duplicate),
             Some(first),
         ),
         ImportedSymbolConstructionError::MissingDependency { importing, package } => (
             DiagnosticKind::InterfaceMissingDependency,
-            vec![DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::new(package.as_str()))],
+            vec![DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(&package))],
             Some(importing),
             None,
         ),
@@ -735,8 +735,8 @@ fn imported_symbol_diagnostic(
         } => (
             DiagnosticKind::InterfaceDependencyProductMismatch,
             vec![
-                DiagnosticArg::expected_product_identity(bray_diagnostics::DiagnosticName::new(expected.as_str())),
-                DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::new(actual.as_str())),
+                DiagnosticArg::expected_product_identity(bray_diagnostics::DiagnosticName::of(&expected)),
+                DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&actual)),
             ],
             Some(importing),
             None,
@@ -783,7 +783,7 @@ fn imported_symbol_diagnostic(
         } => (
             DiagnosticKind::InterfaceDependencySymbolMissing,
             vec![
-                DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::new(package.as_str())),
+                DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(&package)),
                 DiagnosticArg::interface_symbol_identity(diagnostic_external_symbol_identity(&key)),
             ],
             Some(importing),
@@ -802,7 +802,7 @@ fn imported_symbol_diagnostic(
         ) => (
             DiagnosticKind::InterfaceSymbolCapacityExceeded,
             vec![
-                DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::new(package.as_str())),
+                DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::of(&package)),
                 DiagnosticArg::interface_limit(DiagnosticInterfaceLimit::CompilationSymbolCount),
                 DiagnosticArg::actual_count(actual),
                 DiagnosticArg::maximum_count(maximum),
@@ -1325,7 +1325,7 @@ mod tests {
 
         assert_eq!(
             unavailable_diagnostic.args(),
-            [DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(selected_target_name))]
+            [DiagnosticArg::target_triple(bray_testing::diagnostic_name(selected_target_name))]
         );
 
         bray_testing::assert_goal_state_diagnostic(unavailable_diagnostic);
@@ -1787,7 +1787,7 @@ mod tests {
         assert_eq!(
             interface_diagnostic.args(),
             [
-                DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::new("example.current")),
+                DiagnosticArg::actual_package_identity(bray_testing::diagnostic_name("example.current")),
                 DiagnosticArg::interface_limit(DiagnosticInterfaceLimit::LoadedInterfaceCount),
                 DiagnosticArg::actual_count(ImportedInterfaceId::CAPACITY + 1),
                 DiagnosticArg::maximum_count(ImportedInterfaceId::CAPACITY),
@@ -1811,7 +1811,7 @@ mod tests {
         assert_eq!(
             symbol_diagnostic.args(),
             [
-                DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::new("example.current")),
+                DiagnosticArg::actual_package_identity(bray_testing::diagnostic_name("example.current")),
                 DiagnosticArg::interface_limit(DiagnosticInterfaceLimit::CompilationSymbolCount,),
                 DiagnosticArg::actual_count(SymbolId::CAPACITY + 7),
                 DiagnosticArg::maximum_count(SymbolId::CAPACITY),

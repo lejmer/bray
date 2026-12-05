@@ -62,7 +62,7 @@ pub(crate) fn check_callable_result<C: CheckerRequestContext + ?Sized>(
                     DiagnosticArgValue::SyntaxKind(anchor.syntax_kind()),
                 )
             },
-            |name| DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new(name.as_str())),
+            |name| DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::of(&name)),
         );
 
     diagnostics.add(

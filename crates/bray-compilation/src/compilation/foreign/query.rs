@@ -335,9 +335,11 @@ impl Compilation {
                     entry.insert(vec![anchor]);
                 }
                 std::collections::btree_map::Entry::Occupied(mut entry) => {
-                    let display = native_symbol_display(contract.symbol().identity());
-
-                    diagnostics.add(duplicate_native_symbol(anchor, &display, entry.get()));
+                    diagnostics.add(duplicate_native_symbol(
+                        anchor,
+                        contract.symbol().identity(),
+                        entry.get(),
+                    ));
 
                     entry.get_mut().push(anchor);
                 }
@@ -381,9 +383,12 @@ impl Compilation {
                     entry.insert(vec![anchor]);
                 }
                 std::collections::btree_map::Entry::Occupied(mut entry) => {
-                    let display = native_symbol_display(contract.symbol().identity());
+                    diagnostics.add(duplicate_native_symbol(
+                        anchor,
+                        contract.symbol().identity(),
+                        entry.get(),
+                    ));
 
-                    diagnostics.add(duplicate_native_symbol(anchor, &display, entry.get()));
                     entry.get_mut().push(anchor);
                 }
             }
@@ -399,13 +404,6 @@ impl Compilation {
 
 fn missing_foreign_data(context: ForeignQueryContext, data: ForeignDataKind) -> FactQueryError {
     ForeignQueryFailure::missing(context, data).into()
-}
-
-fn native_symbol_display(identity: &bray_symbols::NativeSymbolIdentity) -> String {
-    match identity {
-        bray_symbols::NativeSymbolIdentity::Name(name) => name.as_str().to_owned(),
-        bray_symbols::NativeSymbolIdentity::Ordinal(ordinal) => format!("ordinal {ordinal}"),
-    }
 }
 
 #[cfg(test)]
@@ -1246,7 +1244,7 @@ extern trusted func native_read() -> i32
             problem,
             &DiagnosticNativeLinkDirectiveProblem::Argument(
                 DiagnosticDirectiveArgumentProblem::Unknown {
-                    name: bray_diagnostics::DiagnosticName::new("unsupported"),
+                    name: bray_testing::diagnostic_name("unsupported"),
                 },
             )
         );
@@ -1296,7 +1294,7 @@ extern trusted func native_read() -> i32
             problem,
             &DiagnosticNativeSymbolDirectiveProblem::Argument(
                 DiagnosticDirectiveArgumentProblem::Duplicate {
-                    name: bray_diagnostics::DiagnosticName::new("name"),
+                    name: bray_testing::diagnostic_name("name"),
                 },
             )
         );

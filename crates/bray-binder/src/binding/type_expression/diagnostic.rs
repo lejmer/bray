@@ -60,9 +60,11 @@ pub(super) fn cyclic_type_definition_diagnostic(
     let span = SourceSpan::new(source.source_id(), reference);
 
     span_diagnostic(span, DiagnosticKind::BindingCyclicTypeDefinition)
-        .with_arg(DiagnosticArg::referenced_name(
-            bray_diagnostics::DiagnosticName::new(source.text_slice(reference).unwrap_or_default()),
-        ))
+        .with_arg(DiagnosticArg::spelling(bray_diagnostics::DiagnosticArgName::ReferencedName, bray_diagnostics::DiagnosticSnippet::new(
+            source
+                .text_slice(reference)
+                .unwrap_or_else(|| panic!("type reference {reference:?} lies within its source")),
+        )))
         .with_label(DiagnosticLabel::primary(
             DiagnosticLabelKind::NameReference,
             span,

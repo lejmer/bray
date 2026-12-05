@@ -2219,7 +2219,11 @@ impl Compilation {
                         DiagnosticLabelKind::SelectionFailure,
                         span,
                     ))
-                    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(role.as_str()))),
+                    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(
+                        // Mutable index roles are spelled like the trait each one requires.
+                        &bray_symbols::SymbolName::try_new(role.as_str())
+                            .expect("index operation roles are valid trait names"),
+                    ))),
                 );
 
                 let result_type = shared.operation.result_type().ok_or_else(|| {

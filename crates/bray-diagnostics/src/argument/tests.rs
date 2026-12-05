@@ -152,7 +152,7 @@ fn native_product_failure_keys_are_unique_and_domain_named() {
         Kind::MissingStandardLibrary,
         Kind::InvalidNativeLinkInput(DiagnosticNativeLinkInputFailure::InvalidRequirement {
             name: crate::DiagnosticSnippet::new("native"),
-            link_kind: crate::DiagnosticName::new("dynamic"),
+            link_kind: crate::DiagnosticNativeLinkKind::Dynamic,
             provenance_kind: "package",
             provenance_identity: Some(crate::DiagnosticName::new("test")),
         }),

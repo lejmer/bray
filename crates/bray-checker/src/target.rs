@@ -246,7 +246,7 @@ where
 
     let diagnostic = violation.diagnostic(
         DiagnosticId::new(0),
-        context.selected_target().identity().as_str(),
+        context.selected_target().identity(),
         source.span(),
     );
 
@@ -428,7 +428,7 @@ impl TargetViolation {
     fn diagnostic(
         self,
         id: DiagnosticId,
-        target: &str,
+        target: &bray_target::TargetIdentity,
         span: bray_source::SourceSpan,
     ) -> Diagnostic {
         let diagnostic = match self {
@@ -475,7 +475,7 @@ impl TargetViolation {
                 DiagnosticLabelKind::UnsupportedTargetRequirement,
                 span,
             ))
-            .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(target)))
+            .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
     }
 }
 
@@ -652,7 +652,7 @@ mod tests {
             diagnostic.args(),
             [
                 DiagnosticArg::target_representation(DiagnosticTargetRepresentation::R16),
-                DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("x86_64-unknown-linux-gnu")),
+                DiagnosticArg::target_triple(bray_testing::diagnostic_name("x86_64-unknown-linux-gnu")),
             ]
         );
 

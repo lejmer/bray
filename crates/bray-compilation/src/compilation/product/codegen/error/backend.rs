@@ -4,7 +4,7 @@ use bray_diagnostics::{
 
 use super::context::{
     failure_detail, foreign_failure_field, key_failure_field, natural_failure_field,
-    path_failure_field, text_failure_field,
+    path_failure_field,
 };
 
 pub(super) fn codegen_backend_failure_kind(
@@ -33,7 +33,7 @@ pub(super) fn codegen_backend_failure_kind(
         Error::UnsupportedArtifact(artifact) => {
             Kind::CodegenBackendUnsupportedArtifact(failure_detail(
                 "codegen_backend_unsupported_artifact",
-                [text_failure_field("artifact_kind", artifact.as_str())],
+                [key_failure_field("artifact_kind", artifact.as_str())],
             ))
         }
         Error::InvalidConfiguration => Kind::CodegenBackendInvalidConfiguration,
@@ -76,14 +76,14 @@ pub(super) fn codegen_backend_failure_kind(
         Error::ArtifactConstruction(artifact) => {
             Kind::CodegenBackendArtifactConstruction(failure_detail(
                 "codegen_backend_artifact_construction",
-                [text_failure_field("artifact_kind", artifact.as_str())],
+                [key_failure_field("artifact_kind", artifact.as_str())],
             ))
         }
         Error::ArtifactSerialization { artifact, report } => {
             Kind::CodegenBackendArtifactConstruction(failure_detail(
                 "codegen_backend_artifact_serialization",
                 [
-                    text_failure_field("artifact_kind", artifact.as_str()),
+                    key_failure_field("artifact_kind", artifact.as_str()),
                     foreign_failure_field("report", report.as_ref()),
                 ],
             ))
@@ -95,8 +95,8 @@ pub(super) fn codegen_backend_failure_kind(
         } => Kind::CodegenBackendArtifactRead(failure_detail(
             "codegen_backend_artifact_read",
             [
-                text_failure_field("artifact_kind", artifact.as_str()),
-                text_failure_field("operation", operation.as_str()),
+                key_failure_field("artifact_kind", artifact.as_str()),
+                key_failure_field("operation", operation.as_str()),
                 DiagnosticFailureField::new(
                     "io_error_kind",
                     DiagnosticFailureValue::IoErrorKind((*kind).into()),
@@ -107,8 +107,8 @@ pub(super) fn codegen_backend_failure_kind(
             Kind::CodegenBackendArtifactConstruction(failure_detail(
                 "codegen_backend_invalid_artifact_content",
                 [
-                    text_failure_field("artifact_kind", artifact.as_str()),
-                    text_failure_field("cause", artifact_content_failure(*cause)),
+                    key_failure_field("artifact_kind", artifact.as_str()),
+                    key_failure_field("cause", artifact_content_failure(*cause)),
                 ],
             ))
         }

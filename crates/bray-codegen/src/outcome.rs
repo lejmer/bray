@@ -104,7 +104,7 @@ impl CodegenOutcome {
     ) -> Self {
         let terminal = codegen_failure_diagnostic(
             request.backend().name(),
-            request.target().identity().as_str(),
+            request.target().identity(),
             &failure,
         );
 
@@ -213,7 +213,7 @@ pub fn codegen_failure_diagnostics(
 ) -> DiagnosticBag {
     DiagnosticBag::single(codegen_failure_diagnostic(
         request.backend().name(),
-        request.target().identity().as_str(),
+        request.target().identity(),
         failure,
     ))
 }
@@ -222,7 +222,7 @@ pub fn codegen_failure_diagnostics(
 /// and affected-artifact context.
 pub fn codegen_failure_diagnostic(
     backend: &str,
-    target: &str,
+    target: &bray_target::TargetIdentity,
     failure: &CodegenFailure,
 ) -> Diagnostic {
     let (kind, artifact) = match failure {
@@ -259,8 +259,8 @@ pub fn codegen_failure_diagnostic(
     };
 
     let mut diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
-        .with_arg(DiagnosticArg::codegen_backend_identity(DiagnosticName::new(backend)))
-        .with_arg(DiagnosticArg::target_triple(DiagnosticName::new(target)));
+        .with_arg(DiagnosticArg::codegen_backend_identity(DiagnosticName::toolchain_component(backend)))
+        .with_arg(DiagnosticArg::target_triple(DiagnosticName::of(target)));
 
     if let Some(artifact) = artifact {
         diagnostic = diagnostic.with_arg(DiagnosticArg::artifact_kind(artifact.diagnostic_kind()));
@@ -447,7 +447,8 @@ mod tests {
     fn artifact_storage_read_failure_is_operational_and_keeps_io_cause() {
         let diagnostic = super::codegen_failure_diagnostic(
             "llvm",
-            "x86_64-pc-windows-msvc",
+            &bray_target::TargetIdentity::try_new("x86_64-pc-windows-msvc")
+                .expect("fixture target identity must be valid"),
             &CodegenFailure::ArtifactRead {
                 artifact: crate::BackendArtifactKind::BackendBitcode,
                 operation: crate::ArtifactSpoolOperation::Read,

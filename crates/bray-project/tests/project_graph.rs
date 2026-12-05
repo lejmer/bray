@@ -1038,8 +1038,8 @@ fn product_dependency_cycles_identify_the_affected_product() {
     assert!(diagnostic.args().iter().any(|argument| matches!(
         argument.value(),
         DiagnosticArgValue::ProjectDependencyCycleMember(
-            DiagnosticProjectDependencyCycleMember::Product { package, product }
-        ) if package == "example.application" && product == "application"
+            DiagnosticProjectDependencyCycleMember::Product { identity }
+        ) if identity == "example.application/application"
     )));
 }
 

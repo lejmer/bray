@@ -179,7 +179,7 @@ mod tests {
             [
                 DiagnosticFailureField::new(
                     "resource",
-                    DiagnosticFailureValue::Name(bray_diagnostics::DiagnosticName::new("type_depth")),
+                    DiagnosticFailureValue::Key("type_depth"),
                 ),
                 DiagnosticFailureField::new(
                     "maximum",

@@ -16,7 +16,7 @@ mod tests {
 
         let ty = DiagnosticType::Callable {
             parameters: vec![DiagnosticCallableParameter {
-                name: bray_diagnostics::DiagnosticName::new("value"), position: DiagnosticCallablePosition::NamedOnly,
+                name: bray_testing::diagnostic_name("value"), position: DiagnosticCallablePosition::NamedOnly,
                 mode: DiagnosticCallableParameterMode::Mutable, ty: DiagnosticType::Borrow {
                     kind: DiagnosticBorrowKind::Mutable, target: Box::new(DiagnosticType::U32),
                 },

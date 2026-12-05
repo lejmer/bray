@@ -115,23 +115,23 @@ pub enum SelectionCallableArgumentRejection {
     PositionalAfterNamed { ordinal: u64 },
     /// A named argument does not occur in the callable surface.
     UnknownName {
-        provided: String,
-        accepted: Arc<[String]>,
+        provided: bray_diagnostics::DiagnosticName,
+        accepted: Arc<[bray_diagnostics::DiagnosticName]>,
     },
     /// A positional argument maps to no positional parameter.
     PositionalUnavailable { ordinal: u64 },
     /// The same parameter is supplied more than once.
-    Duplicate { name: Option<String>, ordinal: u64 },
+    Duplicate { name: Option<bray_diagnostics::DiagnosticName>, ordinal: u64 },
     /// One argument has the wrong value type.
     Type {
-        name: Option<String>,
+        name: Option<bray_diagnostics::DiagnosticName>,
         ordinal: u64,
         expected: TypeId,
         actual: TypeId,
     },
     /// A required parameter was not supplied.
     Missing {
-        name: String,
+        name: bray_diagnostics::DiagnosticName,
         ordinal: u64,
         expected: TypeId,
     },
@@ -145,9 +145,9 @@ pub enum SelectionConstructionInputRejection {
     /// A named input does not occur in the candidate surface.
     UnknownName {
         /// Name supplied by the source expression.
-        provided: String,
+        provided: bray_diagnostics::DiagnosticName,
         /// Accepted names in declaration order.
-        accepted: Arc<[String]>,
+        accepted: Arc<[bray_diagnostics::DiagnosticName]>,
     },
     /// A positional input maps to no positional candidate input.
     PositionalUnavailable {
@@ -157,14 +157,14 @@ pub enum SelectionConstructionInputRejection {
     /// The same candidate input is supplied more than once.
     Duplicate {
         /// Candidate input name when the input is named.
-        name: Option<String>,
+        name: Option<bray_diagnostics::DiagnosticName>,
         /// Zero-based source input ordinal of the duplicate.
         ordinal: u64,
     },
     /// A source input has the wrong value type.
     Type {
         /// Candidate input name when the input is named.
-        name: Option<String>,
+        name: Option<bray_diagnostics::DiagnosticName>,
         /// Zero-based source input ordinal.
         ordinal: u64,
         /// Candidate input type.
@@ -175,7 +175,7 @@ pub enum SelectionConstructionInputRejection {
     /// A required candidate input was not supplied.
     Missing {
         /// Missing candidate input name.
-        name: String,
+        name: bray_diagnostics::DiagnosticName,
         /// Zero-based candidate input ordinal.
         ordinal: u64,
         /// Required input type.

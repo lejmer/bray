@@ -15,7 +15,7 @@ use super::runtime_selection::runtime_selection_failure_kind;
 pub(in crate::compilation) fn native_product_preparation_diagnostic(
     failure: DiagnosticNativeProductFailureKind,
     product: &ProductIdentity,
-    target: &str,
+    target: &bray_target::TargetIdentity,
 ) -> Diagnostic {
     let missing_standard_library =
         failure == DiagnosticNativeProductFailureKind::MissingStandardLibrary;
@@ -25,8 +25,8 @@ pub(in crate::compilation) fn native_product_preparation_diagnostic(
         DiagnosticKind::NativeProductPreparationFailed,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::new(&product.to_string())))
-    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(target)))
+    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
     .with_arg(DiagnosticArg::native_product_failure_kind(failure));
 
     if missing_standard_library {

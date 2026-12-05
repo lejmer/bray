@@ -60,6 +60,20 @@ impl LinkerTargetIdentity {
     }
 }
 
+/// Link targets are named by their canonical target triple.
+impl bray_diagnostics::DiagnosticNameSource for LinkTarget {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.triple())
+    }
+}
+
+/// Linker target identities are named by their canonical target triple.
+impl bray_diagnostics::DiagnosticNameSource for LinkerTargetIdentity {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.triple())
+    }
+}
+
 /// Complete backend-neutral target properties needed by linker drivers.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct LinkTarget {
@@ -101,6 +115,17 @@ impl LinkTarget {
     /// Returns the stable target identity.
     pub const fn identity(&self) -> &TargetIdentity {
         &self.identity
+    }
+
+    /// Returns the exact target identity and machine pair of this link target.
+    pub fn linker_identity(&self) -> LinkerTargetIdentity {
+        // Unsupported-target failures outlive the borrowed link plan.
+        LinkerTargetIdentity {
+            identity: self.identity.clone(),
+            triple: self.triple.clone(),
+            architecture: self.architecture,
+            object_format: self.object_format,
+        }
     }
 
     /// Returns the canonical target triple.

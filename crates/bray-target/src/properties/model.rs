@@ -16,6 +16,18 @@ pub struct TargetPlatformIdentity {
     abi: NonEmptySharedStr,
 }
 
+impl bray_diagnostics::DiagnosticNameSource for TargetPlatformIdentity {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Owned(format!(
+            "{}-{}-{}-{}",
+            self.vendor.as_str(),
+            self.system.as_str(),
+            self.environment.as_str(),
+            self.abi.as_str(),
+        ))
+    }
+}
+
 impl TargetPlatformIdentity {
     /// Creates complete identity properties when every spelling is nonempty.
     pub fn try_new(

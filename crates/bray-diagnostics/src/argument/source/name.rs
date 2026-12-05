@@ -1,6 +1,6 @@
 use bray_syntax::SyntaxKind;
 
-use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticName};
+use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticName, DiagnosticSnippet};
 
 impl DiagnosticArg {
     /// Creates a declaration-name argument.
@@ -33,6 +33,12 @@ impl DiagnosticArg {
             DiagnosticArgName::ReferencedName,
             DiagnosticArgValue::ReferencedName(name),
         )
+    }
+
+    /// Creates a name-shaped argument from text the user wrote that names nothing the compiler
+    /// knows, such as an unresolved reference or a rejected manifest value.
+    pub const fn spelling(name: DiagnosticArgName, spelling: DiagnosticSnippet) -> Self {
+        Self::new(name, DiagnosticArgValue::TokenText(spelling))
     }
 
     /// Creates an expected semantic-name category argument.

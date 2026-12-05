@@ -4,6 +4,7 @@ use bray_diagnostics::{
     DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticProjectCommandFailure,
     DiagnosticForeignText, DiagnosticProjectOperation,
 };
+use bray_symbols::ProductIdentity;
 use bray_tooling::OutputFormat;
 
 use crate::tack::error::operation_diagnostics;
@@ -85,7 +86,7 @@ fn aggregate_json_outputs(outputs: Vec<ToolOutput>, output_format: OutputFormat)
             );
         }
 
-        let product = subject.unwrap_or_else(|| "unknown product".to_owned());
+        let product = subject.expect("compiler outputs name the product they compiled");
 
         let mut report = match serde_json::from_str::<serde_json::Value>(&stdout) {
             Ok(report) => report,
@@ -182,7 +183,7 @@ fn compiler_output_missing(
 }
 
 fn missing_compiler_output(
-    subject: Option<String>,
+    subject: Option<ProductIdentity>,
     code: Option<i32>,
     output_format: OutputFormat,
     stdout: String,
@@ -191,7 +192,9 @@ fn missing_compiler_output(
     TackRunResult::with_output(
         ExitCode::FAILURE,
         operation_diagnostics(DiagnosticProjectCommandFailure::CompilerOutputMissing {
-            product: bray_diagnostics::DiagnosticName::new(&subject.unwrap_or_else(|| "unknown product".to_owned())),
+            product: bray_diagnostics::DiagnosticName::of(
+                &subject.expect("compiler outputs name the product they compiled"),
+            ),
             program: std::path::PathBuf::from("brayc"),
             code,
         }),
@@ -202,13 +205,13 @@ fn missing_compiler_output(
 }
 
 fn compiler_json_failure(
-    product: String,
+    product: ProductIdentity,
     code: Option<i32>,
     problem: DiagnosticDocumentParseKind,
     detail: Option<String>,
 ) -> DiagnosticBag {
     operation_diagnostics(DiagnosticProjectCommandFailure::CompilerOutputInvalid {
-        product: bray_diagnostics::DiagnosticName::new(&product),
+        product: bray_diagnostics::DiagnosticName::of(&product),
         program: std::path::PathBuf::from("brayc"),
         code,
         problem,
@@ -288,7 +291,7 @@ mod tests {
             String::new(),
             "native compiler failure\n".to_owned(),
         )
-        .with_subject("std/api");
+        .with_subject(product("std", "api"));
 
         let result = result_from_outputs(vec![output, empty_output()], OutputFormat::Json);
 
@@ -301,7 +304,7 @@ mod tests {
     fn failed_text_compiler_without_output_reports_the_process_failure() {
         let output =
             ToolOutput::from_process(false, Some(-1_073_741_515), String::new(), String::new())
-                .with_subject("hello_world/application");
+                .with_subject(product("hello_world", "application"));
 
         let result = result_from_outputs(vec![output], OutputFormat::Text);
 
@@ -316,7 +319,7 @@ mod tests {
             String::new(),
             "compiler diagnostic\n".to_owned(),
         )
-        .with_subject("hello_world/application");
+        .with_subject(product("hello_world", "application"));
 
         let result = result_from_outputs(vec![output], OutputFormat::Text);
 
@@ -332,7 +335,7 @@ mod tests {
             "{not-json".to_owned(),
             "child stderr\n".to_owned(),
         )
-        .with_subject("std/api");
+        .with_subject(product("std", "api"));
 
         let result = result_from_outputs(vec![output, empty_output()], OutputFormat::Json);
 
@@ -374,6 +377,15 @@ mod tests {
         assert!(detail.as_ref().is_some_and(|detail| !detail.as_str().is_empty()));
     }
 
+    fn product(package: &str, name: &str) -> bray_symbols::ProductIdentity {
+        bray_symbols::ProductIdentity::try_new(
+            bray_symbols::PackageIdentity::try_new(package)
+                .expect("fixture package identity must be valid"),
+            name,
+        )
+        .expect("fixture product identity must be valid")
+    }
+
     fn empty_output() -> ToolOutput {
         ToolOutput::new(
             true,
@@ -409,7 +421,7 @@ mod tests {
         assert_eq!(
             failure,
             &DiagnosticProjectCommandFailure::CompilerOutputMissing {
-                product: bray_diagnostics::DiagnosticName::new(&product),
+                product: bray_testing::diagnostic_name(&product),
                 program: std::path::PathBuf::from("brayc"),
                 code,
             }

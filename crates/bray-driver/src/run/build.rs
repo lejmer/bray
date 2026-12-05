@@ -14,7 +14,7 @@ use bray_emitter::{
 };
 use bray_linker::NativeExternalToolHost;
 use bray_symbols::{ProductIdentity, ProductKind};
-use bray_target::{TargetOutputDescription, TargetOutputKind};
+use bray_target::{TargetIdentity, TargetOutputDescription, TargetOutputKind};
 use bray_tooling::{
     OutputFormat, exit_code_from_diagnostics, load_llvm_compilation, native_linker,
 };
@@ -92,7 +92,7 @@ pub fn run_build_request(
         Ok(compilation) => compilation,
         Err(error) => {
             let diagnostics = DiagnosticBag::single(
-                error.diagnostic(selected_target.profile().identity().as_str()),
+                error.diagnostic(selected_target.profile().identity()),
             );
 
             // A runtime problem comes first, as it does for front-end errors.
@@ -141,7 +141,7 @@ pub fn run_build_request(
                 let diagnostics = compilation
                     .check_diagnostics()
                     .merged(&DiagnosticBag::single(
-                        error.diagnostic(selected_target.profile().identity().as_str()),
+                        error.diagnostic(selected_target.profile().identity()),
                     ));
 
                 return driver_result_from_compilation(
@@ -212,14 +212,14 @@ pub fn run_build_request(
                 compilation,
                 output_format,
                 &product,
-                selected_target.profile().identity().as_str(),
+                selected_target.profile().identity(),
                 &error,
             );
         }
     };
 
     let test_catalog = if configuration.publishes_test_catalog() {
-        match encode_test_catalog(&compilation, &product, native_target.as_str()) {
+        match encode_test_catalog(&compilation, &product, selected_target.profile().identity()) {
             Ok(catalog) => Some(catalog),
             Err(error) => {
                 let diagnostics = match error {
@@ -353,7 +353,7 @@ fn emission_result(
 fn encode_test_catalog(
     compilation: &bray_compilation::Compilation,
     product: &ProductIdentity,
-    target: &str,
+    target: &TargetIdentity,
 ) -> Result<Vec<u8>, TestCatalogPublicationError> {
     let discovery = compilation
         .test_discovery(product.clone())
@@ -382,15 +382,15 @@ enum TestCatalogPublicationError {
 fn test_discovery_failure(
     error: bray_compilation::FactQueryError,
     product: &ProductIdentity,
-    target: &str,
+    target: &TargetIdentity,
 ) -> Diagnostic {
     Diagnostic::new(
         DiagnosticId::new(0),
         DiagnosticKind::EmissionFailed,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::new(&product.to_string())))
-    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(target)))
+    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
     .with_arg(DiagnosticArg::emission_failure(
         DiagnosticEmissionFailure::Evaluation(error.diagnostic_evaluation_failure()),
     ))
@@ -399,7 +399,7 @@ fn test_discovery_failure(
 fn test_catalog_failure(
     error: bray_test_protocol::TestProtocolError,
     product: &ProductIdentity,
-    target: &str,
+    target: &TargetIdentity,
 ) -> Diagnostic {
     match error {
         bray_test_protocol::TestProtocolError::ResourceLimit => {}
@@ -411,8 +411,8 @@ fn test_catalog_failure(
         DiagnosticKind::EmissionFailed,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::new(&product.to_string())))
-    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(target)))
+    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
     .with_arg(DiagnosticArg::emission_failure(
         DiagnosticEmissionFailure::TestCatalogCapacityExceeded,
     ))
@@ -666,17 +666,14 @@ fn reusable_identity_mismatch_diagnostics(
     options: &DriverOptions,
     part: ProductBuildIdentityPart,
 ) -> DiagnosticBag {
-    let product = options.compilation().product();
-    let identity = format!("{}/{}", product.package().as_str(), product.name());
-
-    bray_tooling::reusable_build_identity_mismatch_diagnostics(identity, part)
+    bray_tooling::reusable_build_identity_mismatch_diagnostics(options.compilation().product(), part)
 }
 
 fn native_product_failure_result(
     compilation: bray_compilation::Compilation,
     output_format: OutputFormat,
     product: &ProductIdentity,
-    target: &str,
+    target: &TargetIdentity,
     error: &bray_compilation::NativeProductPlanningError,
 ) -> DriverRunResult {
     let diagnostics = match error {
@@ -719,7 +716,7 @@ mod tests {
         let diagnostic = test_catalog_failure(
             bray_test_protocol::TestProtocolError::ResourceLimit,
             &product,
-            "x86_64-pc-windows-msvc",
+            &bray_target::TargetIdentity::try_new("x86_64-pc-windows-msvc").expect("fixture target identity"),
         );
 
         let failure = diagnostic

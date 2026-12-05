@@ -1,20 +1,65 @@
+use std::borrow::Cow;
 use std::fmt::{self, Display, Formatter};
+
+use bray_syntax::SyntaxKind;
 
 /// Maximum number of characters in a source snippet, including the omission marker.
 const SNIPPET_CHARACTERS: usize = 80;
 
+/// A typed domain value whose spelling is a name a diagnostic can show.
+///
+/// Implement it in the crate that owns a name or identity type, where that type's own
+/// construction rules decide what a valid name is. Never implement it for untyped text such as
+/// `str` or `String`. The diagnostics readiness audit rejects such implementations.
+pub trait DiagnosticNameSource {
+    /// Returns the exact name spelling.
+    fn diagnostic_name(&self) -> Cow<'_, str>;
+}
+
+impl<T: DiagnosticNameSource + ?Sized> DiagnosticNameSource for &T {
+    fn diagnostic_name(&self) -> Cow<'_, str> {
+        (**self).diagnostic_name()
+    }
+}
+
 /// A source name or project identity that a diagnostic names.
 ///
 /// Names identify declarations, members, packages, products, targets, tools, and similar
-/// constructs, including names a user wrote that do not resolve. Producers create them from
-/// the names and identities they hold, never from prose. Source code and free-form input
-/// belong in a [`DiagnosticSnippet`].
+/// constructs. They come from typed domain values through [`DiagnosticNameSource`]. Text a
+/// user wrote that did not resolve belongs in a [`DiagnosticSnippet`].
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticName(Box<str>);
 
 impl DiagnosticName {
-    /// Creates a name from its exact source or project spelling.
-    pub fn new(name: &str) -> Self {
+    /// Creates the name of a typed domain value.
+    pub fn of(source: &(impl DiagnosticNameSource + ?Sized)) -> Self {
+        Self(source.diagnostic_name().into())
+    }
+
+    /// Creates the source spelling of a fixed keyword, such as `self`.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `kind` has no fixed source spelling.
+    pub fn keyword(kind: SyntaxKind) -> Self {
+        Self(
+            kind.fixed_text()
+                .unwrap_or_else(|| panic!("{kind:?} has no fixed source spelling"))
+                .into(),
+        )
+    }
+
+    /// Creates the identity or revision of a toolchain component the compiler is configured
+    /// with, such as a code generator, linker, archiver, or runtime artifact.
+    ///
+    /// These identities come from toolchain configuration rather than from a Bray domain type.
+    pub fn toolchain_component(identity: &str) -> Self {
+        Self(identity.into())
+    }
+
+    /// Creates a name from test fixture text.
+    #[cfg(test)]
+    pub(crate) fn new(name: &str) -> Self {
         Self(name.into())
     }
 

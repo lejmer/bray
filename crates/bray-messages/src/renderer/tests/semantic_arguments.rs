@@ -28,7 +28,7 @@ fn layout_overflow_identifies_the_source_type_and_target() {
         SeverityKind::Error,
     )
     .with_arg(DiagnosticArg::actual_type(DiagnosticType::Array))
-    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("x86_64-unknown-linux-gnu")));
+    .with_arg(DiagnosticArg::target_triple(crate::test_support::name("x86_64-unknown-linux-gnu")));
 
     assert_eq!(
         DiagnosticRenderer::english().render(&diagnostic).message(),
@@ -48,7 +48,7 @@ fn recursive_cleanup_limit_identifies_the_callable_and_recovery() {
         DiagnosticKind::CheckingCleanupRecursionLimitExceeded,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new("discard")))
+    .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("discard")))
     .with_arg(DiagnosticArg::actual_count(257))
     .with_arg(DiagnosticArg::maximum_count(256))
     .with_primary_span(span)
@@ -182,8 +182,8 @@ fn renderer_localizes_checker_diagnostics() {
                 ),
                 DiagnosticSelectionRejectionReason::ConstructionInput(
                     DiagnosticConstructionInputRejection::UnknownName {
-                        provided: bray_diagnostics::DiagnosticName::new("y"),
-                        accepted: Box::new([bray_diagnostics::DiagnosticName::new("x")]),
+                        provided: crate::test_support::name("y"),
+                        accepted: Box::new([crate::test_support::name("x")]),
                     },
                 ),
             )],
@@ -204,7 +204,7 @@ fn renderer_localizes_checker_diagnostics() {
     .with_arg(DiagnosticArg::maximum_alignment(16));
 
     let target_alignment =
-        target_alignment.with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("x86_64-unknown-linux-gnu")));
+        target_alignment.with_arg(DiagnosticArg::target_triple(crate::test_support::name("x86_64-unknown-linux-gnu")));
 
     let incompatible_pattern = Diagnostic::new(
         DiagnosticId::new(6),
@@ -235,13 +235,13 @@ fn renderer_localizes_checker_diagnostics() {
     )
     .with_arg(DiagnosticArg::expected_type(DiagnosticType::Named(
         DiagnosticNamedType::new(
-            [bray_diagnostics::DiagnosticName::new("collection"), bray_diagnostics::DiagnosticName::new("MoveCursor")],
+            [crate::test_support::name("collection"), crate::test_support::name("MoveCursor")],
             [DiagnosticTypeArgument::Type(DiagnosticType::I32)],
         ),
     )))
     .with_arg(DiagnosticArg::actual_type(DiagnosticType::Named(
         DiagnosticNamedType::new(
-            [bray_diagnostics::DiagnosticName::new("collection"), bray_diagnostics::DiagnosticName::new("ReadCursor")],
+            [crate::test_support::name("collection"), crate::test_support::name("ReadCursor")],
             [DiagnosticTypeArgument::Type(DiagnosticType::I32)],
         ),
     )));
@@ -437,7 +437,7 @@ fn renderer_localizes_propagation_and_array_cardinality_causes() {
     .with_arg(DiagnosticArg::array_generator_cardinality_problem(
         DiagnosticArrayGeneratorCardinalityProblem::SourceCountUnavailable {
             source: DiagnosticType::Named(DiagnosticNamedType::new(
-                [bray_diagnostics::DiagnosticName::new("app"), bray_diagnostics::DiagnosticName::new("Items")],
+                [crate::test_support::name("app"), crate::test_support::name("Items")],
                 [],
             )),
             element: DiagnosticType::Boolean,
@@ -515,7 +515,7 @@ fn renderer_names_raw_buffer_prefix_operations() {
             DiagnosticKind::CheckingTargetMemoryOperationUnavailable,
             SeverityKind::Error,
         )
-        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("wasm32-unknown-unknown")))
+        .with_arg(DiagnosticArg::target_triple(crate::test_support::name("wasm32-unknown-unknown")))
         .with_arg(DiagnosticArg::memory_operation(operation));
 
         assert_eq!(
@@ -532,7 +532,7 @@ fn renderer_localizes_memory_operation_and_callback_causes() {
         DiagnosticKind::CheckingTargetMemoryOperationUnavailable,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("wasm32-unknown-unknown")))
+    .with_arg(DiagnosticArg::target_triple(crate::test_support::name("wasm32-unknown-unknown")))
     .with_arg(DiagnosticArg::memory_operation(
         DiagnosticMemoryOperation::PointerRead,
     ));
@@ -542,7 +542,7 @@ fn renderer_localizes_memory_operation_and_callback_causes() {
         DiagnosticKind::CheckingInvalidTargetControlContract,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("x86_64-unknown-linux-gnu")))
+    .with_arg(DiagnosticArg::target_triple(crate::test_support::name("x86_64-unknown-linux-gnu")))
     .with_arg(DiagnosticArg::memory_operation(
         DiagnosticMemoryOperation::InlineAssembly,
     ));
@@ -590,7 +590,7 @@ fn renderer_localizes_exact_storage_access_path() {
         DiagnosticStorageAccessPurpose::MutableBorrow,
         DiagnosticStorageRoot::Parameter,
         [
-            DiagnosticStorageProjection::ProductField(bray_diagnostics::DiagnosticName::new("payload")),
+            DiagnosticStorageProjection::ProductField(crate::test_support::name("payload")),
             DiagnosticStorageProjection::TupleElement(1),
         ],
         DiagnosticType::I32,
@@ -645,7 +645,7 @@ fn renderer_identifies_indirection_and_protected_payload_in_a_storage_path() {
         DiagnosticStorageAccessPurpose::MutableBorrow,
         DiagnosticStorageRoot::Parameter,
         [
-            DiagnosticStorageProjection::ProductField(bray_diagnostics::DiagnosticName::new("value")),
+            DiagnosticStorageProjection::ProductField(crate::test_support::name("value")),
             DiagnosticStorageProjection::AddressTarget,
             DiagnosticStorageProjection::UninitPayload,
         ],

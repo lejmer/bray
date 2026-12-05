@@ -30,6 +30,12 @@ impl GeneratorIdentity {
     }
 }
 
+impl bray_diagnostics::DiagnosticNameSource for GeneratorIdentity {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Owned(self.qualified_name())
+    }
+}
+
 /// Exact workspace executable product and its execution target.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct GeneratorTool {
@@ -57,6 +63,12 @@ impl GeneratorTool {
             self.product.name(),
             self.target.as_str()
         )
+    }
+}
+
+impl bray_diagnostics::DiagnosticNameSource for GeneratorTool {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Owned(self.qualified_name())
     }
 }
 

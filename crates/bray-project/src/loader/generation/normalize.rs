@@ -35,7 +35,7 @@ pub(in super::super) fn normalize_generators(
 
         let failure = |failure| ProjectLoadError::Generator {
             path: manifest_path.to_path_buf(),
-            generator: identity.qualified_name(),
+            generator: identity.clone(),
             failure,
         };
 
@@ -189,7 +189,7 @@ pub(in super::super) fn normalize_generators(
             {
                 return Err(ProjectLoadError::Generator {
                     path: manifest_path.to_path_buf(),
-                    generator: generator.identity.qualified_name(),
+                    generator: generator.identity.clone(),
                     failure: Failure::UnknownReference {
                         name: bray_diagnostics::DiagnosticSnippet::new(
                             &[input.qualified_name().as_str(), output.as_str()].join("/"),

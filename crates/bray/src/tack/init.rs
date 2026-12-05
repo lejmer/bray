@@ -3,8 +3,9 @@ use std::path::Path;
 
 use bray_base::{FileReplacementMode, StagedFile};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
-    DiagnosticName, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticId,
+    DiagnosticIoErrorKind, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticSnippet,
+    SeverityKind,
 };
 use bray_project::{
     PACKAGE_MANIFEST_FILE_NAME, ProjectLoadError, WORKSPACE_MANIFEST_FILE_NAME,
@@ -241,7 +242,10 @@ fn invalid_identity(identity: &str) -> DiagnosticBag {
         DiagnosticKind::ProjectInitializationIdentityInvalid,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::referenced_name(DiagnosticName::new(identity)))
+    .with_arg(DiagnosticArg::spelling(
+        DiagnosticArgName::ReferencedName,
+        DiagnosticSnippet::new(identity),
+    ))
     .with_note(DiagnosticNote::new(
         DiagnosticNoteKind::PackageIdentityMustBeValid,
     ));

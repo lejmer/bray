@@ -128,7 +128,7 @@ fn patterns_report_nullable_union_and_open_domain_missing_cases() {
     assert_eq!(
         union_missing,
         &[DiagnosticPatternMissingCase::UnionVariant(
-            bray_diagnostics::DiagnosticName::new("Second")
+            bray_testing::diagnostic_name("Second")
         )]
     );
 

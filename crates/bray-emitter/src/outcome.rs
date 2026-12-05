@@ -215,9 +215,9 @@ fn terminal_failure_diagnostics(
         SeverityKind::Error,
     )
     .with_arg(DiagnosticArg::actual_product_identity(
-        bray_diagnostics::DiagnosticName::new(&artifacts.product().to_string()),
+        bray_diagnostics::DiagnosticName::of(&artifacts.product()),
     ))
-    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(artifacts.target().as_str())))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(&artifacts.target())))
     .with_arg(DiagnosticArg::emission_failure(failure));
 
     DiagnosticBag::single(diagnostic)

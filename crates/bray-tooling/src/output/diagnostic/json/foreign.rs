@@ -33,7 +33,7 @@ pub(in crate::output::diagnostic::json) fn native_link_directive_problem_json(
             matches,
         } => {
             let mut context = vec![
-                problem_text("name", name),
+                problem_text("name", name.source()),
                 problem_count_u64("matches", *matches),
             ];
 
@@ -201,7 +201,7 @@ fn directive_argument_problem_json(
     }
 }
 
-const fn native_link_kind_key(kind: bray_diagnostics::DiagnosticNativeLinkKind) -> &'static str {
+pub(in crate::output::diagnostic::json) const fn native_link_kind_key(kind: bray_diagnostics::DiagnosticNativeLinkKind) -> &'static str {
     match kind {
         bray_diagnostics::DiagnosticNativeLinkKind::Dynamic => "dynamic",
         bray_diagnostics::DiagnosticNativeLinkKind::Static => "static",

@@ -8,7 +8,7 @@ use bray_diagnostics::{
 use bray_source::SourceSpan;
 use bray_syntax::SyntaxKind;
 
-use crate::name::DeclarationName;
+use crate::name::{DeclarationName, ModulePath};
 use crate::record::{ContainerKind, DeclarationKind, DeclarationRecord, ModulePartRecord};
 use crate::table::DeclarationTable;
 use crate::validation::{declaration_form_diagnostics, lifecycle_slot};
@@ -86,13 +86,13 @@ fn duplicate_name_diagnostics(
                 continue;
             };
 
-            let Some(name_text) = declaration_name_text(name) else {
+            if declaration_name_text(name).is_none() {
                 continue;
-            };
+            }
 
             match first_by_name.get(&(domain, name)) {
                 Some(first) => {
-                    diagnostics.push(duplicate_name_diagnostic(first, declaration, name_text))
+                    diagnostics.push(duplicate_name_diagnostic(first, declaration, name))
                 }
                 None => {
                     first_by_name.insert((domain, name), declaration);
@@ -185,9 +185,8 @@ fn module_surface_diagnostics(
         let expected_visibility = module_visibility(first);
         let expected_trust = module_trust(first);
 
-        let module_name = match module.module_path() {
-            Some(path) => path.dotted(),
-            None => panic!("module container must have a module path"),
+        let Some(module_path) = module.module_path() else {
+            panic!("module container must have a module path");
         };
 
         for part in parts {
@@ -197,7 +196,7 @@ fn module_surface_diagnostics(
                 diagnostics.push(conflicting_module_visibility_diagnostic(
                     first,
                     part,
-                    &module_name,
+                    module_path,
                     expected_visibility,
                     actual_visibility,
                 ));
@@ -209,7 +208,7 @@ fn module_surface_diagnostics(
                 diagnostics.push(conflicting_module_trust_diagnostic(
                     first,
                     part,
-                    &module_name,
+                    module_path,
                     expected_trust,
                     actual_trust,
                 ));
@@ -292,7 +291,7 @@ fn declaration_name_domain(
 fn duplicate_name_diagnostic(
     first: &DeclarationRecord,
     duplicate: &DeclarationRecord,
-    name: &str,
+    name: &DeclarationName,
 ) -> PendingDiagnostic {
     let first_span = declaration_span(first);
     let duplicate_span = declaration_span(duplicate);
@@ -303,7 +302,7 @@ fn duplicate_name_diagnostic(
         SeverityKind::Error,
     )
     .with_primary_span(duplicate_span)
-    .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new(name)))
+    .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::of(name)))
     .with_label(DiagnosticLabel::primary(
         DiagnosticLabelKind::DuplicateDeclaration,
         duplicate_span,
@@ -319,7 +318,7 @@ fn duplicate_name_diagnostic(
 fn conflicting_module_visibility_diagnostic(
     first: &ModulePartRecord,
     conflicting: &ModulePartRecord,
-    module_name: &str,
+    module: &ModulePath,
     expected: DiagnosticVisibility,
     actual: DiagnosticVisibility,
 ) -> PendingDiagnostic {
@@ -328,7 +327,7 @@ fn conflicting_module_visibility_diagnostic(
         conflicting,
         DiagnosticKind::DeclarationConflictingModuleVisibility,
         [
-            DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new(module_name)),
+            DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::of(module)),
             DiagnosticArg::expected_visibility(expected),
             DiagnosticArg::actual_visibility(actual),
         ],
@@ -338,7 +337,7 @@ fn conflicting_module_visibility_diagnostic(
 fn conflicting_module_trust_diagnostic(
     first: &ModulePartRecord,
     conflicting: &ModulePartRecord,
-    module_name: &str,
+    module: &ModulePath,
     expected: DiagnosticModuleTrust,
     actual: DiagnosticModuleTrust,
 ) -> PendingDiagnostic {
@@ -347,7 +346,7 @@ fn conflicting_module_trust_diagnostic(
         conflicting,
         DiagnosticKind::DeclarationConflictingModuleTrust,
         [
-            DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new(module_name)),
+            DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::of(module)),
             DiagnosticArg::expected_module_trust(expected),
             DiagnosticArg::actual_module_trust(actual),
         ],
@@ -592,7 +591,7 @@ mod tests {
         assert_eq!(
             visibility.args(),
             &[
-                bray_diagnostics::DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new("core")),
+                bray_diagnostics::DiagnosticArg::declaration_name(bray_testing::diagnostic_name("core")),
                 bray_diagnostics::DiagnosticArg::expected_visibility(DiagnosticVisibility::Public),
                 bray_diagnostics::DiagnosticArg::actual_visibility(DiagnosticVisibility::Internal),
             ]
@@ -616,7 +615,7 @@ mod tests {
         assert_eq!(
             trust.args(),
             &[
-                bray_diagnostics::DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new("core")),
+                bray_diagnostics::DiagnosticArg::declaration_name(bray_testing::diagnostic_name("core")),
                 bray_diagnostics::DiagnosticArg::expected_module_trust(
                     DiagnosticModuleTrust::Trusted
                 ),

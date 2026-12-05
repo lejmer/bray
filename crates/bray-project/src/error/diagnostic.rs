@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticId, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind,
+    DiagnosticSnippet, SeverityKind,
 };
 use bray_symbols::ProductIdentity;
 
@@ -33,11 +33,11 @@ pub(super) fn invalid_manifest_diagnostic(
         }
         ProjectManifestViolation::InvalidName { field, value } => {
             base(DiagnosticKind::ProjectManifestInvalidName, field)
-                .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(&value)))
+                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, DiagnosticSnippet::new(&value)))
         }
         ProjectManifestViolation::InvalidPackageVersion { field, value } => {
             base(DiagnosticKind::ProjectPackageVersionInvalid, field)
-                .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(&value)))
+                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, DiagnosticSnippet::new(&value)))
                 .with_note(DiagnosticNote::new(
                     DiagnosticNoteKind::PackageVersionMustBeValid,
                 ))
@@ -49,47 +49,47 @@ pub(super) fn invalid_manifest_diagnostic(
         }
         ProjectManifestViolation::ReservedPackageIdentity { field, identity } => {
             base(DiagnosticKind::ProjectPackageIdentityReserved, field)
-                .with_arg(DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::new(&identity)))
+                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ActualPackageIdentity, DiagnosticSnippet::new(&identity)))
         }
         ProjectManifestViolation::StandardLibraryPackageIdentityRequired { field, identity } => {
             base(
                 DiagnosticKind::ProjectStandardLibraryPackageIdentityRequired,
                 field,
             )
-            .with_arg(DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::new(&identity)))
+            .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ActualPackageIdentity, DiagnosticSnippet::new(&identity)))
         }
         ProjectManifestViolation::StandardLibraryRootPackageRequired { field, identity } => base(
             DiagnosticKind::ProjectStandardLibraryRootPackageRequired,
             field,
         )
-        .with_arg(DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::new(&identity))),
+        .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ActualPackageIdentity, DiagnosticSnippet::new(&identity))),
         ProjectManifestViolation::MissingSelection { field } => {
             base(DiagnosticKind::ProjectManifestMissingSelection, field)
         }
         ProjectManifestViolation::DuplicateSelection { field, value } => {
             base(DiagnosticKind::ProjectManifestDuplicateSelection, field)
-                .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(&value)))
+                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, DiagnosticSnippet::new(&value)))
         }
         ProjectManifestViolation::MissingRootPackage { field } => {
             base(DiagnosticKind::ProjectManifestMissingRootPackage, field)
         }
         ProjectManifestViolation::UndeclaredFeature { field, feature } => {
             base(DiagnosticKind::ProjectManifestUndeclaredFeature, field)
-                .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(&feature)))
+                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, DiagnosticSnippet::new(&feature)))
         }
         ProjectManifestViolation::UnknownSourceRoot { field, root } => {
             base(DiagnosticKind::ProjectManifestUnknownSourceRoot, field)
-                .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(&root)))
+                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, DiagnosticSnippet::new(&root)))
         }
         ProjectManifestViolation::UnknownTarget { field, target } => {
             base(DiagnosticKind::ProjectManifestUnknownTarget, field)
-                .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(&target)))
+                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::TargetTriple, DiagnosticSnippet::new(&target)))
         }
         ProjectManifestViolation::UnknownTargetPredicateProperty { field, property } => base(
             DiagnosticKind::ProjectManifestUnknownTargetPredicateProperty,
             field,
         )
-        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(&property))),
+        .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, DiagnosticSnippet::new(&property))),
         ProjectManifestViolation::TargetPredicateValueKindMismatch {
             field,
             property,
@@ -99,7 +99,7 @@ pub(super) fn invalid_manifest_diagnostic(
             DiagnosticKind::ProjectManifestTargetPredicateValueKindMismatch,
             field,
         )
-        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(property.as_str())))
+        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&property)))
         .with_arg(DiagnosticArg::expected_target_predicate_value_kind(
             expected.into(),
         ))
@@ -108,7 +108,7 @@ pub(super) fn invalid_manifest_diagnostic(
         )),
         ProjectManifestViolation::UnknownDependencyPackage { field, package } => {
             base(DiagnosticKind::ProjectDependencyPackageUnknown, field)
-                .with_arg(DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::new(package.as_str())))
+                .with_arg(DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::of(&package)))
         }
         ProjectManifestViolation::UnknownDependencyProduct { field, product } => {
             product_diagnostic(
@@ -133,12 +133,12 @@ pub(super) fn invalid_manifest_diagnostic(
             ),
             product,
         )
-        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(target.as_str()))),
+        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(&target))),
         ProjectManifestViolation::TestedLibraryOnNonTestProduct { field, product } => base(
             DiagnosticKind::ProjectManifestUnexpectedTestedLibrary,
             field,
         )
-        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::new(&product))),
+        .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ActualProductIdentity, DiagnosticSnippet::new(&product))),
         ProjectManifestViolation::InvalidSourceRoot { field, path } => {
             base(DiagnosticKind::ProjectSourceRootInvalid, field)
                 .with_arg(DiagnosticArg::project_path(path))
@@ -155,7 +155,7 @@ pub(super) fn invalid_manifest_diagnostic(
             base(DiagnosticKind::ProjectDependencyCycle, field).with_arg(
                 DiagnosticArg::project_dependency_cycle_member(
                     bray_diagnostics::DiagnosticProjectDependencyCycleMember::Package {
-                        identity: bray_diagnostics::DiagnosticName::new(package.as_str()),
+                        identity: bray_diagnostics::DiagnosticName::of(&package),
                     },
                 ),
             )
@@ -164,8 +164,7 @@ pub(super) fn invalid_manifest_diagnostic(
             base(DiagnosticKind::ProjectDependencyCycle, field).with_arg(
                 DiagnosticArg::project_dependency_cycle_member(
                     bray_diagnostics::DiagnosticProjectDependencyCycleMember::Product {
-                        package: bray_diagnostics::DiagnosticName::new(product.package().as_str()),
-                        product: bray_diagnostics::DiagnosticName::new(&product.name()),
+                        identity: bray_diagnostics::DiagnosticName::of(&product),
                     },
                 ),
             )
@@ -176,7 +175,7 @@ pub(super) fn invalid_manifest_diagnostic(
 fn product_diagnostic(diagnostic: Diagnostic, product: ProductIdentity) -> Diagnostic {
     diagnostic
         .with_arg(DiagnosticArg::actual_package_identity(
-            bray_diagnostics::DiagnosticName::new(product.package().as_str()),
+            bray_diagnostics::DiagnosticName::of(&product.package()),
         ))
-        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::new(product.name())))
+        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
 }

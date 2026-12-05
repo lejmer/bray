@@ -13,7 +13,7 @@ fn renderer_explains_valid_project_initialization_identities() {
         DiagnosticKind::ProjectInitializationIdentityInvalid,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new("Invalid Package")))
+    .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("Invalid Package")))
     .with_note(DiagnosticNote::new(
         DiagnosticNoteKind::PackageIdentityMustBeValid,
     ));
@@ -51,7 +51,7 @@ fn renderer_preserves_both_target_predicate_failure_shapes() {
     .with_arg(DiagnosticArg::project_manifest_field(
         DiagnosticProjectManifestField::TargetPredicate,
     ))
-    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new("target.unknown")));
+    .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("target.unknown")));
 
     let mismatch = Diagnostic::new(
         DiagnosticId::new(1),
@@ -62,7 +62,7 @@ fn renderer_preserves_both_target_predicate_failure_shapes() {
     .with_arg(DiagnosticArg::project_manifest_field(
         DiagnosticProjectManifestField::TargetPredicate,
     ))
-    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new("target.pointer.BITS")))
+    .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("target.pointer.BITS")))
     .with_arg(DiagnosticArg::expected_target_predicate_value_kind(
         DiagnosticTargetPredicateValueKind::UnsignedInteger,
     ))
@@ -91,14 +91,14 @@ fn test_host_file_failures_preserve_the_path_and_specific_cause() {
         (
             Failure::DuplicateTestCatalogEntry {
                 path: "tests.braytest".into(),
-                identity: bray_diagnostics::DiagnosticName::new("sample/tests::checks.works"),
+                identity: crate::test_support::name("sample/tests::checks.works"),
             },
             "test 'sample/tests::checks.works' appears more than once in the test product data at tests.braytest",
         ),
         (
             Failure::TestCatalogResultMismatch {
                 path: "tests.braytest".into(),
-                identity: bray_diagnostics::DiagnosticName::new("sample/tests::checks.works"),
+                identity: crate::test_support::name("sample/tests::checks.works"),
             },
             "test 'sample/tests::checks.works' has a result type that disagrees with its recoverable error type in the test product data at tests.braytest",
         ),
@@ -151,20 +151,20 @@ fn generator_failures_identify_the_generator_and_preserve_each_specific_cause() 
         ),
         (
             Failure::ToolNotExecutable {
-                tool: bray_diagnostics::DiagnosticName::new("sample/tool/native"),
+                tool: crate::test_support::name("sample/tool/native"),
             },
             "tool 'sample/tool/native' must name a declared executable product with executable output",
         ),
         (
             Failure::ToolTargetMismatch {
-                target: bray_diagnostics::DiagnosticName::new("other"),
-                host_target: Some(bray_diagnostics::DiagnosticName::new("x86_64-unknown-linux-gnu")),
+                target: crate::test_support::name("other"),
+                host_target: Some(crate::test_support::name("x86_64-unknown-linux-gnu")),
             },
             "tool target 'other' does not match compiler host target 'x86_64-unknown-linux-gnu'",
         ),
         (
             Failure::ToolTargetMismatch {
-                target: bray_diagnostics::DiagnosticName::new("other"),
+                target: crate::test_support::name("other"),
                 host_target: None,
             },
             "the compiler host cannot execute tool target 'other'",
@@ -228,7 +228,7 @@ fn generator_failures_identify_the_generator_and_preserve_each_specific_cause() 
         ),
         (
             Failure::ToolUnavailable {
-                tool: bray_diagnostics::DiagnosticName::new("sample/tool/native"),
+                tool: crate::test_support::name("sample/tool/native"),
             },
             "the host has not supplied the exact tool artifact 'sample/tool/native'",
         ),
@@ -267,7 +267,7 @@ fn generator_failures_identify_the_generator_and_preserve_each_specific_cause() 
             SeverityKind::Error,
         )
         .with_arg(DiagnosticArg::file_path("bray-package.json"))
-        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new("sample/bindings")))
+        .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("sample/bindings")))
         .with_arg(DiagnosticArg::project_generator_failure(failure));
 
         assert_eq!(

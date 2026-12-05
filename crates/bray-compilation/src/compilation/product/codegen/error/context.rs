@@ -1,5 +1,5 @@
 use bray_diagnostics::{
-    DiagnosticFailureField, DiagnosticFailureValue, DiagnosticForeignText, DiagnosticName,
+    DiagnosticFailureField, DiagnosticFailureValue, DiagnosticForeignText,
     DiagnosticNativeProductFailureDetail,
 };
 
@@ -23,10 +23,6 @@ pub(super) fn foreign_failure_field(name: &'static str, value: &str) -> Diagnost
         name,
         DiagnosticFailureValue::Foreign(DiagnosticForeignText::new(value)),
     )
-}
-
-pub(super) fn text_failure_field(name: &'static str, value: &str) -> DiagnosticFailureField {
-    DiagnosticFailureField::new(name, DiagnosticFailureValue::Name(DiagnosticName::new(value)))
 }
 
 pub(super) fn path_failure_field(

@@ -3,31 +3,47 @@ use std::hash::Hash;
 use bray_base::StableDigestHasher;
 use bray_diagnostics::{
     DiagnosticFailureField, DiagnosticFailureValue, DiagnosticForeignText, DiagnosticName,
+    DiagnosticNameSource,
 };
 
-pub(crate) fn text_field(name: &'static str, value: &str) -> DiagnosticFailureField {
-    DiagnosticFailureField::new(name, DiagnosticFailureValue::Name(DiagnosticName::new(value)))
+pub(crate) fn key_field(name: &'static str, value: &'static str) -> DiagnosticFailureField {
+    DiagnosticFailureField::new(name, DiagnosticFailureValue::Key(value))
+}
+
+pub(crate) fn key_list_field(
+    name: &'static str,
+    values: impl IntoIterator<Item = &'static str>,
+) -> DiagnosticFailureField {
+    DiagnosticFailureField::new(name, DiagnosticFailureValue::KeyList(values.into_iter().collect()))
+}
+
+pub(crate) fn name_field(name: &'static str, value: &impl DiagnosticNameSource) -> DiagnosticFailureField {
+    DiagnosticFailureField::new(name, DiagnosticFailureValue::Name(DiagnosticName::of(value)))
+}
+
+pub(crate) fn name_list_field<T: DiagnosticNameSource>(
+    name: &'static str,
+    values: impl IntoIterator<Item = T>,
+) -> DiagnosticFailureField {
+    DiagnosticFailureField::new(
+        name,
+        DiagnosticFailureValue::NameList(
+            values.into_iter().map(|value| DiagnosticName::of(&value)).collect(),
+        ),
+    )
+}
+
+pub(crate) fn natural_list_field(
+    name: &'static str,
+    values: impl IntoIterator<Item = u128>,
+) -> DiagnosticFailureField {
+    DiagnosticFailureField::new(name, DiagnosticFailureValue::NaturalList(values.into_iter().collect()))
 }
 
 pub(crate) fn foreign_text_field(name: &'static str, value: &str) -> DiagnosticFailureField {
     DiagnosticFailureField::new(
         name,
         DiagnosticFailureValue::Foreign(DiagnosticForeignText::new(value)),
-    )
-}
-
-pub(crate) fn text_list_field(
-    name: &'static str,
-    values: impl IntoIterator<Item = impl AsRef<str>>,
-) -> DiagnosticFailureField {
-    DiagnosticFailureField::new(
-        name,
-        DiagnosticFailureValue::NameList(
-            values
-                .into_iter()
-                .map(|value| DiagnosticName::new(value.as_ref()))
-                .collect(),
-        ),
     )
 }
 
@@ -129,7 +145,7 @@ pub(crate) fn push_symbol(
     identity_name: &'static str,
     symbol: bray_symbols::AnySymbolId,
 ) {
-    context.push(text_field(kind_name, symbol.kind().as_str()));
+    context.push(key_field(kind_name, symbol.kind().as_str()));
 
     context.push(count_field(
         identity_name,

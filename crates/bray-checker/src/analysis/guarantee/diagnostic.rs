@@ -168,11 +168,7 @@ fn expression<C: CheckerRequestContext + ?Sized>(
 }
 
 fn self_name() -> bray_diagnostics::DiagnosticName {
-    bray_diagnostics::DiagnosticName::new(
-        bray_syntax::SyntaxKind::SelfValueKeyword
-            .fixed_text()
-            .expect("self keyword has source spelling"),
-    )
+    bray_diagnostics::DiagnosticName::keyword(bray_syntax::SyntaxKind::SelfValueKeyword)
 }
 
 fn named_value<C: CheckerRequestContext + ?Sized>(
@@ -193,10 +189,10 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
                 }
                 (_, None) => panic!("checked condition input {value:?} has no source/imported name"),
                 (symbol, Some(name)) => match symbol {
-                AnySymbolId::CallableParameter(_) | AnySymbolId::GenericConstParameter(_) => Condition::Named(vec![bray_diagnostics::DiagnosticName::new(name.as_str())]),
+                AnySymbolId::CallableParameter(_) | AnySymbolId::GenericConstParameter(_) => Condition::Named(vec![bray_diagnostics::DiagnosticName::of(&name)]),
                 AnySymbolId::StructField(_) | AnySymbolId::UnionPayloadField(_) => Condition::Projection {
                     value: Box::new(Condition::Named(vec![self_name()])),
-                    projection: bray_diagnostics::DiagnosticConditionProjection::Field(bray_diagnostics::DiagnosticName::new(name.as_str())),
+                    projection: bray_diagnostics::DiagnosticConditionProjection::Field(bray_diagnostics::DiagnosticName::of(&name)),
                 },
                 _ => Condition::Named(declaration_path(domain.request.context(), *symbol)?),
                 },
@@ -206,9 +202,9 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
             let locals = domain.request.unit().local_symbols();
 
             match local {
-                AnyLocalSymbolId::Binding(id) => Condition::Named(vec![bray_diagnostics::DiagnosticName::new(locals.binding(*id).expect("condition binding is installed").name().as_str())]),
-                AnyLocalSymbolId::AnonymousCallableParameter(id) => Condition::Named(vec![bray_diagnostics::DiagnosticName::new(locals.anonymous_parameter(*id).expect("condition parameter is installed").name().as_str())]),
-                AnyLocalSymbolId::Constant(id) => Condition::Named(vec![bray_diagnostics::DiagnosticName::new(locals.constant(*id).expect("condition constant is installed").name().as_str())]),
+                AnyLocalSymbolId::Binding(id) => Condition::Named(vec![bray_diagnostics::DiagnosticName::of(&locals.binding(*id).expect("condition binding is installed").name())]),
+                AnyLocalSymbolId::AnonymousCallableParameter(id) => Condition::Named(vec![bray_diagnostics::DiagnosticName::of(&locals.anonymous_parameter(*id).expect("condition parameter is installed").name())]),
+                AnyLocalSymbolId::Constant(id) => Condition::Named(vec![bray_diagnostics::DiagnosticName::of(&locals.constant(*id).expect("condition constant is installed").name())]),
                 AnyLocalSymbolId::PostconditionResult(_) => Condition::Result,
                 AnyLocalSymbolId::AnonymousCallable(_) => {
                     let anchor = locals.syntax_anchor(*local).expect("condition callable has its source anchor");
@@ -280,8 +276,8 @@ fn projection_value<C: CheckerRequestContext + ?Sized>(
     domain: &ExecutionFlowDomain<'_, '_, C>, value: StorageProjection,
 ) -> CheckerQueryResult<Projection, C::UpstreamError> {
     Ok(match value {
-        StorageProjection::ProductField(field) => Projection::Field(bray_diagnostics::DiagnosticName::new(domain.request.context().member_name(field.into())?.expect("checked field has a name").as_str())),
-        StorageProjection::ActiveUnionPayloadField { field, .. } => Projection::Field(bray_diagnostics::DiagnosticName::new(domain.request.context().member_name(field.into())?.expect("checked union field has a name").as_str())),
+        StorageProjection::ProductField(field) => Projection::Field(bray_diagnostics::DiagnosticName::of(&domain.request.context().member_name(field.into())?.expect("checked field has a name"))),
+        StorageProjection::ActiveUnionPayloadField { field, .. } => Projection::Field(bray_diagnostics::DiagnosticName::of(&domain.request.context().member_name(field.into())?.expect("checked union field has a name"))),
         StorageProjection::TupleElement(index) => Projection::TupleElement(index.raw()),
         StorageProjection::ElementFromStart(index) => Projection::ArrayElement(index.raw()),
         StorageProjection::NullableValue => Projection::NullableValue,

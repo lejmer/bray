@@ -187,14 +187,10 @@ impl Compilation {
                             declaration,
                             DiagnosticKind::CheckingDuplicateTestIdentity,
                         )
-                        .with_arg(DiagnosticArg::declaration_name(DiagnosticName::new(
-                            &module
-                                .path()
-                                .segments()
-                                .chain([name.as_str()])
-                                .collect::<Vec<_>>()
-                                .join("::"),
-                        )))
+                        .with_arg(DiagnosticArg::declaration_name(DiagnosticName::qualified(&[
+                            DiagnosticName::of(module.path()),
+                            DiagnosticName::of(&name),
+                        ])))
                         .with_related_location(DiagnosticRelatedLocation::new(
                             DiagnosticRelatedLocationKind::FirstDeclaration,
                             SourceSpan::new(previous.source_id(), previous.range()),

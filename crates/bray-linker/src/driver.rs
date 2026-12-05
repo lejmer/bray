@@ -30,6 +30,18 @@ pub struct LinkerDriverIdentity {
     toolchain_revision: NonEmptySharedStr,
 }
 
+/// Linker drivers are named by their name, capability revision, and toolchain revision.
+impl bray_diagnostics::DiagnosticNameSource for LinkerDriverIdentity {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Owned(format!(
+            "{}/{}/{}",
+            self.name(),
+            self.capability_revision(),
+            self.toolchain_revision(),
+        ))
+    }
+}
+
 impl LinkerDriverIdentity {
     /// Creates a driver identity when every canonical revision component is non-empty.
     pub fn try_new(
@@ -306,12 +318,7 @@ mod tests {
         assert_eq!(
             incompatible.link(&plan, &|| false).status(),
             &LinkStatus::Failed(LinkFailure::UnsupportedRequirement(
-                crate::UnsupportedLinkRequirement::Target {
-                    identity: plan.target().identity().clone(),
-                    triple: Arc::from(plan.target().triple()),
-                    architecture: TargetArchitecture::X86_64,
-                    object_format: ObjectFormat::Elf,
-                }
+                crate::UnsupportedLinkRequirement::Target(plan.target().linker_identity())
             ))
         );
     }

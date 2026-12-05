@@ -272,8 +272,8 @@ pub enum ProjectLoadError {
     Generator {
         /// Owning package manifest.
         path: PathBuf,
-        /// Package-qualified generator or product selection.
-        generator: String,
+        /// Package-qualified generator.
+        generator: crate::GeneratorIdentity,
         /// Specific locale-neutral failure with its known context.
         failure: bray_diagnostics::DiagnosticProjectGeneratorFailure,
     },
@@ -649,7 +649,7 @@ impl ProjectLoadError {
                 SeverityKind::Error,
             )
             .with_arg(DiagnosticArg::file_path(path))
-            .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(&generator)))
+            .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&generator)))
             .with_arg(DiagnosticArg::project_generator_failure(failure)),
             Self::ReadManifest { path, kind } => Diagnostic::new(
                 id,

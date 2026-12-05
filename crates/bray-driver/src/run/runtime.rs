@@ -101,8 +101,8 @@ fn runtime_load_diagnostics(error: RuntimeArtifactLoadError) -> DiagnosticBag {
             actual,
         } => runtime_diagnostic(DiagnosticKind::RuntimeArtifactTargetMismatch)
             .with_arg(DiagnosticArg::artifact_path(path))
-            .with_arg(DiagnosticArg::expected_target_identity(bray_diagnostics::DiagnosticName::new(expected.as_str())))
-            .with_arg(DiagnosticArg::actual_target_identity(bray_diagnostics::DiagnosticName::new(actual.as_str()))),
+            .with_arg(DiagnosticArg::expected_target_identity(bray_diagnostics::DiagnosticName::of(&expected)))
+            .with_arg(DiagnosticArg::actual_target_identity(bray_diagnostics::DiagnosticName::of(&actual))),
         RuntimeArtifactLoadError::IncompatibleRuntimeAbi {
             path,
             expected,

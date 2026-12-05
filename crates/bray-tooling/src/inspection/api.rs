@@ -1,7 +1,7 @@
 use bray_compilation::Compilation;
 use bray_diagnostics::{
     DiagnosticBoundInspectionFailure, DiagnosticFailureField, DiagnosticFailureValue, DiagnosticForeignText,
-    DiagnosticInspectionFailure, DiagnosticInspectionFailureDetail, DiagnosticName,
+    DiagnosticInspectionFailure, DiagnosticInspectionFailureDetail,
     DiagnosticInspectionOutputFormat, DiagnosticInspectionTarget,
     DiagnosticLoweredInspectionFailure, DiagnosticSymbolInspectionFailure,
 };
@@ -277,7 +277,7 @@ fn type_error_detail(
         super::types::TypeInspectionError::Depth => inspection_detail(
             "inspection_resource_limit",
             [
-                text_field("resource", "type_depth"),
+                key_field("resource", "type_depth"),
                 natural_field("maximum", super::types::MAXIMUM_TYPE_DEPTH),
             ],
         ),
@@ -288,7 +288,7 @@ fn capacity_detail(resource: &'static str, actual: usize) -> DiagnosticInspectio
     inspection_detail(
         "inspection_resource_limit",
         [
-            text_field("resource", resource),
+            key_field("resource", resource),
             natural_field("actual", actual),
         ],
     )
@@ -301,8 +301,8 @@ fn inspection_detail<const N: usize>(
     DiagnosticInspectionFailureDetail::new(reason, context)
 }
 
-fn text_field(name: &'static str, value: &str) -> DiagnosticFailureField {
-    DiagnosticFailureField::new(name, DiagnosticFailureValue::Name(DiagnosticName::new(value)))
+fn key_field(name: &'static str, value: &'static str) -> DiagnosticFailureField {
+    DiagnosticFailureField::new(name, DiagnosticFailureValue::Key(value))
 }
 
 fn natural_field(name: &'static str, value: usize) -> DiagnosticFailureField {

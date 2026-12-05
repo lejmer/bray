@@ -6,7 +6,7 @@ use bray_project::{
     PackageRole, ProjectGraph, ProjectPackage, ProjectProduct, ProjectTarget, load_project_graph,
     load_standard_library_project_graph,
 };
-use bray_symbols::{PackageIdentity, ProductKind};
+use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
 use bray_target::TargetIdentity;
 
 use crate::tack::error::selection_diagnostics;
@@ -21,23 +21,22 @@ pub(crate) enum ProductSelectionKind {
 
 #[derive(Clone, Debug)]
 pub(crate) struct PlannedProduct {
-    package: PackageIdentity,
-    product_name: String,
+    product: ProductIdentity,
     target_name: String,
     target: TargetIdentity,
 }
 
 impl PlannedProduct {
     pub(crate) const fn package(&self) -> &PackageIdentity {
-        &self.package
+        self.product.package()
     }
 
     pub(crate) fn product_name(&self) -> &str {
-        &self.product_name
+        self.product.name()
     }
 
-    pub(crate) fn product_identity(&self) -> String {
-        format!("{}/{}", self.package.as_str(), self.product_name)
+    pub(crate) const fn product_identity(&self) -> &ProductIdentity {
+        &self.product
     }
 
     pub(crate) fn target_name(&self) -> &str {
@@ -78,7 +77,7 @@ pub(crate) fn select_products(
                 continue;
             }
 
-            products.extend(product_targets(graph, package, product, selected_target)?);
+            products.extend(product_targets(graph, product, selected_target)?);
         }
     }
 
@@ -182,7 +181,6 @@ fn product_matches(
 
 fn product_targets(
     graph: &ProjectGraph,
-    package: &ProjectPackage,
     product: &ProjectProduct,
     selected: Option<&ProjectTarget>,
 ) -> Result<Vec<PlannedProduct>, DiagnosticBag> {
@@ -191,8 +189,8 @@ fn product_targets(
         Some(target) => {
             return Err(selection_diagnostics(
                 DiagnosticProjectSelectionProblem::ProductTargetUnavailable {
-                    product: bray_diagnostics::DiagnosticName::new(&product.identity().name()),
-                    target: bray_diagnostics::DiagnosticName::new(&target.name()),
+                    product: bray_diagnostics::DiagnosticName::of(product.identity()),
+                    target: bray_diagnostics::DiagnosticName::of(target.identity()),
                 },
             ));
         }
@@ -216,8 +214,7 @@ fn product_targets(
     Ok(targets
         .into_iter()
         .map(|target| PlannedProduct {
-            package: package.identity().clone(),
-            product_name: product.identity().name().to_owned(),
+            product: product.identity().clone(),
             target_name: target.name().to_owned(),
             target: target.identity().clone(),
         })

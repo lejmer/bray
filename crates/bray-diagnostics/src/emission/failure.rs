@@ -112,7 +112,7 @@ pub enum DiagnosticPackageInterfaceFailure {
     },
     SemanticValueStoreCreate,
     SemanticValue(DiagnosticSemanticValueFailure),
-    RecoveredPublicSymbol(crate::DiagnosticName),
+    RecoveredPublicSymbol(crate::DiagnosticInterfaceSymbolKind),
     ConstantCallableEvaluation {
         declaration: crate::DiagnosticInterfaceSymbolIdentity,
         cause: DiagnosticEmissionEvaluationFailure,
@@ -123,7 +123,7 @@ pub enum DiagnosticPackageInterfaceFailure {
     },
     DeclarationDiscoveryFailure {
         cause: DiagnosticEmissionEvaluationFailure,
-        cycle: Box<[crate::DiagnosticName]>,
+        cycle: Box<[&'static str]>,
     },
     ImplementationContentTooLarge,
 }

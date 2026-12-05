@@ -125,14 +125,14 @@ fn conflicting_borrows_retain_callable_signatures() {
     assert_eq!(*abi, bray_diagnostics::DiagnosticCallableAbi::Bray);
     assert_eq!(result.as_ref(), &bray_diagnostics::DiagnosticType::U32);
     assert_eq!(parameters.len(), 2);
-    assert_eq!(parameters[0].name, bray_diagnostics::DiagnosticName::new("value"));
+    assert_eq!(parameters[0].name, bray_testing::diagnostic_name("value"));
     assert_eq!(parameters[0].position, bray_diagnostics::DiagnosticCallablePosition::PositionalOrNamed);
 
     assert!(matches!(&parameters[0].ty, bray_diagnostics::DiagnosticType::Borrow {
         kind: bray_diagnostics::DiagnosticBorrowKind::Mutable, target,
     } if target.as_ref() == &bray_diagnostics::DiagnosticType::Usize));
 
-    assert_eq!(parameters[1].name, bray_diagnostics::DiagnosticName::new("enabled"));
+    assert_eq!(parameters[1].name, bray_testing::diagnostic_name("enabled"));
     assert_eq!(parameters[1].position, bray_diagnostics::DiagnosticCallablePosition::NamedOnly);
     assert_eq!(parameters[1].ty, bray_diagnostics::DiagnosticType::Boolean);
 }

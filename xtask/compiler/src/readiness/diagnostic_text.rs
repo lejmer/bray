@@ -1,4 +1,5 @@
-//! Rejects prepared text passed as a typed diagnostic text value in production compiler code.
+//! Rejects prepared text passed as a typed diagnostic text value in production compiler code, and
+//! names built from untyped text.
 
 use std::collections::BTreeSet;
 
@@ -8,8 +9,43 @@ use syn::visit::Visit;
 
 use super::workspace::RustWorkspace;
 
-/// Constructors of the typed text values that diagnostic arguments carry.
-const TEXT_CONSTRUCTORS: &[&str] = &["DiagnosticName", "DiagnosticSnippet", "DiagnosticForeignText"];
+/// Typed text values that diagnostic arguments carry.
+const TEXT_TYPES: &[&str] = &["DiagnosticName", "DiagnosticSnippet", "DiagnosticForeignText"];
+
+/// The only public constructors that build a diagnostic text value from a string, each with the
+/// source it is named for. Every other name comes from a typed domain value through
+/// `DiagnosticNameSource`.
+const STRING_CONSTRUCTORS: &[StringConstructor] = &[
+    StringConstructor {
+        owner: "DiagnosticName",
+        function: "toolchain_component",
+        reason: "toolchain identities and revisions come from toolchain configuration, not from a Bray domain type",
+    },
+    StringConstructor {
+        owner: "DiagnosticSnippet",
+        function: "new",
+        reason: "source spellings that did not resolve and text decoded from documents have no domain type yet",
+    },
+    StringConstructor {
+        owner: "DiagnosticForeignText",
+        function: "new",
+        reason: "messages reported by the host or an external tool are quoted, never interpreted",
+    },
+];
+
+/// Text representations that carry no domain meaning and so cannot name a diagnostic subject.
+const UNTYPED_TEXT: &[&str] = &["str", "String", "NonEmptySharedStr"];
+
+/// Owners that hold text without adding domain meaning.
+const TEXT_OWNERS: &[&str] = &["Box", "Arc", "Rc", "Cow"];
+
+struct StringConstructor {
+    owner: &'static str,
+    function: &'static str,
+    /// Why this source has no typed domain value.
+    #[cfg_attr(not(test), expect(dead_code, reason = "documents each listed constructor"))]
+    reason: &'static str,
+}
 
 /// Renderer sources, which embed only the bounded form of a snippet.
 const RENDERER_SOURCE: &str = "crates/bray-messages/src/";
@@ -36,7 +72,7 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "{} diagnostic text values are built from string literals or format! results, or a renderer embeds a complete snippet source: {violations:?}",
+            "{} diagnostic text values are built from string literals, format! results, untyped text, or unlisted string constructors, or a renderer embeds a complete snippet source: {violations:?}",
             violations.len(),
         ))
     }
@@ -51,9 +87,8 @@ fn is_production_source(path: &str) -> bool {
 }
 
 fn mentions_text_constructor(contents: &str) -> bool {
-    TEXT_CONSTRUCTORS
-        .iter()
-        .any(|constructor| contents.contains(constructor))
+    contents.contains("DiagnosticNameSource")
+        || TEXT_TYPES.iter().any(|owner| contents.contains(owner))
 }
 
 fn source_violations(path: &str, file: &syn::File, renderer: bool) -> Vec<String> {
@@ -112,9 +147,33 @@ impl<'ast> Visit<'ast> for TextValueCollector<'_> {
     }
 
     fn visit_item_impl(&mut self, implementation: &'ast syn::ItemImpl) {
-        if !is_test_only(&implementation.attrs) {
-            syn::visit::visit_item_impl(self, implementation);
+        if is_test_only(&implementation.attrs) {
+            return;
         }
+
+        let self_type = implementation.self_ty.to_token_stream().to_string();
+
+        if let Some((_, trait_path, _)) = &implementation.trait_
+            && trait_path
+                .segments
+                .last()
+                .is_some_and(|segment| segment.ident == "DiagnosticNameSource")
+            && is_untyped_text(&implementation.self_ty)
+        {
+            self.violations
+                .push(format!("{}: DiagnosticNameSource for {self_type}", self.path));
+        }
+
+        if implementation.trait_.is_none()
+            && let Some(owner) = TEXT_TYPES.iter().find(|owner| self_type == **owner)
+        {
+            for function in unlisted_string_constructors(owner, &implementation.items) {
+                self.violations
+                    .push(format!("{}: unlisted {owner}::{function}", self.path));
+            }
+        }
+
+        syn::visit::visit_item_impl(self, implementation);
     }
 
     fn visit_item_fn(&mut self, function: &'ast syn::ItemFn) {
@@ -180,8 +239,10 @@ impl<'ast> Visit<'ast> for TextValueCollector<'_> {
         {
             let argument = argument.to_token_stream().to_string();
 
-            self.violations
-                .push(format!("{}: {constructor}::new({argument})", self.path));
+            self.violations.push(format!(
+                "{}: {}::{}({argument})",
+                self.path, constructor.owner, constructor.function,
+            ));
         }
 
         syn::visit::visit_expr_call(self, call);
@@ -209,23 +270,69 @@ fn is_test_only(attributes: &[syn::Attribute]) -> bool {
     })
 }
 
-fn text_constructor(function: &syn::Expr) -> Option<&'static str> {
+fn text_constructor(function: &syn::Expr) -> Option<&'static StringConstructor> {
     let syn::Expr::Path(path) = function else {
         return None;
     };
 
     let mut segments = path.path.segments.iter().rev();
-
-    if segments.next()?.ident != "new" {
-        return None;
-    }
-
+    let function = segments.next()?.ident.to_string();
     let owner = segments.next()?.ident.to_string();
 
-    TEXT_CONSTRUCTORS
+    STRING_CONSTRUCTORS
         .iter()
-        .copied()
-        .find(|constructor| owner == *constructor)
+        .find(|constructor| owner == constructor.owner && function == constructor.function)
+}
+
+/// Returns the public functions of one text type that accept text and are not listed.
+fn unlisted_string_constructors(owner: &str, items: &[syn::ImplItem]) -> Vec<String> {
+    items
+        .iter()
+        .filter_map(|item| match item {
+            syn::ImplItem::Fn(function)
+                if matches!(function.vis, syn::Visibility::Public(_))
+                    && !is_test_only(&function.attrs) =>
+            {
+                Some(function)
+            }
+            _ => None,
+        })
+        .filter(|function| {
+            function.sig.inputs.iter().any(|input| match input {
+                syn::FnArg::Typed(argument) => mentions_untyped_text(&argument.ty),
+                syn::FnArg::Receiver(_) => false,
+            })
+        })
+        .map(|function| function.sig.ident.to_string())
+        .filter(|function| {
+            !STRING_CONSTRUCTORS
+                .iter()
+                .any(|constructor| constructor.owner == owner && constructor.function == function)
+        })
+        .collect()
+}
+
+fn is_untyped_text(ty: &syn::Type) -> bool {
+    match ty {
+        syn::Type::Reference(reference) => is_untyped_text(&reference.elem),
+        syn::Type::Paren(parenthesized) => is_untyped_text(&parenthesized.elem),
+        syn::Type::Path(path) => path.path.segments.last().is_some_and(|segment| {
+            let name = segment.ident.to_string();
+
+            UNTYPED_TEXT.contains(&name.as_str())
+                || TEXT_OWNERS.contains(&name.as_str())
+                    && segment.arguments.to_token_stream().to_string().contains("str")
+        }),
+        _ => false,
+    }
+}
+
+fn mentions_untyped_text(ty: &syn::Type) -> bool {
+    let tokens = ty.to_token_stream().to_string();
+
+    tokens
+        .split(|character: char| !character.is_alphanumeric() && character != '_')
+        .any(|word| UNTYPED_TEXT.contains(&word))
 }
 
 fn is_format_macro(invocation: &syn::Macro) -> bool {
@@ -262,13 +369,13 @@ mod tests {
         let found = violations(
             r#"
             fn produce(name: &str) {
-                let _ = DiagnosticName::new("value");
+                let _ = DiagnosticName::toolchain_component("value");
                 let _ = bray_diagnostics::DiagnosticSnippet::new(&format!("{name}()"));
                 let _ = DiagnosticForeignText::new("report".to_owned().as_str());
-                let _ = DiagnosticName::new(&String::from("value"));
-                let _ = vec![DiagnosticName::new(&std::format!("{name}"))];
+                let _ = DiagnosticName::toolchain_component(&String::from("value"));
+                let _ = vec![DiagnosticSnippet::new(&std::format!("{name}"))];
                 let prepared = format!("{name}.value");
-                let _ = DiagnosticName::new(&prepared);
+                let _ = DiagnosticSnippet::new(&prepared);
             }
             "#,
         );
@@ -280,27 +387,97 @@ mod tests {
     fn domain_values_and_test_code_are_accepted() {
         let found = violations(
             r#"
-            fn produce(name: &Symbol) {
-                let _ = DiagnosticName::new(name.as_str());
+            fn produce(name: &Symbol, tool: &Tool) {
+                let _ = DiagnosticName::of(name);
+                let _ = DiagnosticName::toolchain_component(tool.name());
+            }
+
+            impl DiagnosticNameSource for Symbol {
+                fn diagnostic_name(&self) -> Cow<'_, str> {
+                    Cow::Borrowed(self.as_str())
+                }
+            }
+
+            impl<T: DiagnosticNameSource + ?Sized> DiagnosticNameSource for &T {
+                fn diagnostic_name(&self) -> Cow<'_, str> {
+                    (**self).diagnostic_name()
+                }
+            }
+
+            impl DiagnosticName {
+                pub fn of(source: &impl DiagnosticNameSource) -> Self {
+                    Self(source.diagnostic_name().into())
+                }
+
+                pub fn toolchain_component(identity: &str) -> Self {
+                    Self(identity.into())
+                }
+
+                pub fn as_str(&self) -> &str {
+                    &self.0
+                }
+
+                #[cfg(test)]
+                pub(crate) fn new(name: &str) -> Self {
+                    Self(name.into())
+                }
             }
 
             #[cfg(test)]
             mod tests {
                 fn fixture() {
-                    let _ = DiagnosticName::new("value");
+                    let _ = DiagnosticSnippet::new("value");
                 }
             }
 
             #[cfg(test)]
-            impl Fixture {
-                fn name() -> DiagnosticName {
-                    DiagnosticName::new("value")
+            impl DiagnosticNameSource for &str {
+                fn diagnostic_name(&self) -> Cow<'_, str> {
+                    Cow::Borrowed(self)
                 }
             }
             "#,
         );
 
         assert_eq!(found, Vec::<String>::new());
+    }
+
+    #[test]
+    fn names_cannot_come_from_untyped_text() {
+        let found = violations(
+            r#"
+            impl DiagnosticNameSource for str {}
+            impl DiagnosticNameSource for &str {}
+            impl DiagnosticNameSource for String {}
+            impl bray_diagnostics::DiagnosticNameSource for Arc<str> {}
+            impl DiagnosticNameSource for Cow<'_, str> {}
+            impl DiagnosticNameSource for NonEmptySharedStr {}
+
+            impl DiagnosticName {
+                pub fn named(name: &str) -> Self {
+                    Self(name.into())
+                }
+
+                pub fn from_text(name: impl Into<String>) -> Self {
+                    Self(name.into().into())
+                }
+            }
+            "#,
+        );
+
+        assert_eq!(found.len(), 8, "{found:?}");
+    }
+
+    #[test]
+    fn listed_string_constructors_name_their_source() {
+        for constructor in super::STRING_CONSTRUCTORS {
+            assert!(
+                !constructor.reason.is_empty(),
+                "{}::{} must say why its source has no domain type",
+                constructor.owner,
+                constructor.function,
+            );
+        }
     }
 
     #[test]

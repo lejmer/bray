@@ -73,14 +73,14 @@ fn imported_requirement_diagnostics_retain_actual_fields_and_arguments() {
             bray_diagnostics::DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new(&operand))
         } else {
             bray_diagnostics::DiagnosticCondition::Application {
-                path: vec![bray_diagnostics::DiagnosticName::new("example.package"), bray_diagnostics::DiagnosticName::new("api"), bray_diagnostics::DiagnosticName::new("Owner")], types: Vec::new(), arguments: Vec::new(),
+                path: vec![bray_testing::diagnostic_name("example.package"), bray_testing::diagnostic_name("api"), bray_testing::diagnostic_name("Owner")], types: Vec::new(), arguments: Vec::new(),
             }
         };
 
         assert_eq!(arguments, &[
             bray_diagnostics::DiagnosticCondition::Projection {
                 value: Box::new(owner),
-                projection: bray_diagnostics::DiagnosticConditionProjection::Field(bray_diagnostics::DiagnosticName::new("token")),
+                projection: bray_diagnostics::DiagnosticConditionProjection::Field(bray_testing::diagnostic_name("token")),
             },
             bray_diagnostics::DiagnosticCondition::Literal(bray_diagnostics::DiagnosticSnippet::new("42")),
         ]);

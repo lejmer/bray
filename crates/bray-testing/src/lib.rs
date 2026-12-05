@@ -25,7 +25,7 @@ pub use diagnostic::{
     assert_diagnostic_free, assert_error_free, assert_goal_state_diagnostic,
     assert_goal_state_diagnostic_kind,
     assert_goal_state_diagnostic_outcome, assert_goal_state_diagnostics,
-    diagnostic_at, diagnostics_of_kind, single_diagnostic,
+    diagnostic_at, diagnostic_name, diagnostics_of_kind, single_diagnostic,
 };
 #[cfg(feature = "mir-unit")]
 pub use mir_unit::{

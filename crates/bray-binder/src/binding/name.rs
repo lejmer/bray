@@ -99,7 +99,7 @@ pub(super) fn report_name_already_defined<C>(
         DiagnosticLabelKind::NameDefinition,
         span,
     ))
-    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(text)));
+    .with_arg(DiagnosticArg::spelling(bray_diagnostics::DiagnosticArgName::ReferencedName, bray_diagnostics::DiagnosticSnippet::new(text)));
 
     let mut prior_spans = prior_spans
         .into_iter()

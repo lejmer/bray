@@ -14,7 +14,7 @@ use bray_diagnostics::{
 use bray_test_protocol::{
     TestAdmissionSchedule, TestBatchRequest, TestCaptureLimits, TestCapturePolicy,
     TestCatalogEntryId, TestCommandReport, TestDuration, TestExecutionMode, TestExecutionPlan,
-    TestExecutionPlanBuildError, TestIdentity, TestInvocationPlan, TestInvocationResult,
+    TestExecutionPlanBuildError, TestInvocationPlan, TestInvocationResult,
     TestSchedulingError, TestSelection, TestSelectionQuery, TestSelectionSummary, TestStopReason,
 };
 use bray_tooling::OutputFormat;
@@ -41,37 +41,21 @@ fn test_execution_plan_problem(
             invocations: u32::try_from(invocations).unwrap_or(u32::MAX),
         },
         TestExecutionPlanBuildError::InvocationIdentityMismatch(test) => {
-            DiagnosticTestExecutionPlanProblem::InvocationIdentityMismatch(bray_diagnostics::DiagnosticName::new(&test_identity(&test)))
+            DiagnosticTestExecutionPlanProblem::InvocationIdentityMismatch(bray_diagnostics::DiagnosticName::of(&test))
         }
         TestExecutionPlanBuildError::DuplicateIdentity(test) => {
-            DiagnosticTestExecutionPlanProblem::DuplicateIdentity(bray_diagnostics::DiagnosticName::new(&test_identity(&test)))
+            DiagnosticTestExecutionPlanProblem::DuplicateIdentity(bray_diagnostics::DiagnosticName::of(&test))
         }
         TestExecutionPlanBuildError::CaptureBudgetExceeded {
             test,
             required,
             maximum,
         } => DiagnosticTestExecutionPlanProblem::CaptureBudgetExceeded {
-            test: bray_diagnostics::DiagnosticName::new(&test_identity(&test)),
+            test: bray_diagnostics::DiagnosticName::of(&test),
             required_bytes: required,
             maximum_bytes: maximum,
         },
     }
-}
-
-fn test_identity(identity: &TestIdentity) -> String {
-    let declaration = identity.declaration();
-
-    let module = declaration
-        .module()
-        .segments()
-        .collect::<Vec<_>>()
-        .join("::");
-
-    format!(
-        "{}::{module}::{}",
-        identity.product(),
-        declaration.name().as_str()
-    )
 }
 
 pub(crate) fn execute(
@@ -302,9 +286,7 @@ fn run_schedule(
         while let Some(admission) = schedule.admit_next() {
             let Some(location) = locations.get(admission.invocation().identity()).cloned() else {
                 return Err(operation_diagnostics(
-                    DiagnosticProjectCommandFailure::MissingTestHostLocation(bray_diagnostics::DiagnosticName::new(&test_identity(
-                        admission.invocation().identity(),
-                    ))),
+                    DiagnosticProjectCommandFailure::MissingTestHostLocation(bray_diagnostics::DiagnosticName::of(admission.invocation().identity())),
                 ));
             };
 
@@ -359,10 +341,10 @@ fn run_schedule(
         schedule.complete(&admission, result).map_err(|error| {
             let problem = match error {
                 TestSchedulingError::InvocationNotActive(test) => {
-                    DiagnosticTestSchedulingProblem::InvocationNotActive(bray_diagnostics::DiagnosticName::new(&test_identity(&test)))
+                    DiagnosticTestSchedulingProblem::InvocationNotActive(bray_diagnostics::DiagnosticName::of(&test))
                 }
                 TestSchedulingError::ResultIdentityMismatch(test) => {
-                    DiagnosticTestSchedulingProblem::ResultIdentityMismatch(bray_diagnostics::DiagnosticName::new(&test_identity(&test)))
+                    DiagnosticTestSchedulingProblem::ResultIdentityMismatch(bray_diagnostics::DiagnosticName::of(&test))
                 }
             };
 

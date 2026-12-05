@@ -15,7 +15,7 @@ fn unused_using_warning_names_the_dependency_and_correction() {
 
     let diagnostic = Diagnostic::new(DiagnosticId::new(5), DiagnosticKind::BindingUnusedUsing, SeverityKind::Warning)
         .with_primary_span(span)
-        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new("geometry.shapes")))
+        .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("geometry.shapes")))
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, span))
         .with_note(DiagnosticNote::new(DiagnosticNoteKind::RemoveUnusedUsing));
 
@@ -51,7 +51,7 @@ fn panic_argument_errors_identify_the_message_and_correction() {
         ),
         (
             DiagnosticKind::BindingNamedPanicArgument,
-            DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new("message")),
+            DiagnosticArg::referenced_name(crate::test_support::name("message")),
             DiagnosticNoteKind::PanicMessageRequiresPositionalArgument,
             "panic does not accept named argument 'message'",
             "pass the message as a positional argument",
@@ -192,7 +192,7 @@ fn renderer_renders_declaration_diagnostics_from_catalog() {
         DiagnosticKind::DeclarationDuplicateName,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new("Point")))
+    .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("Point")))
     .with_label(DiagnosticLabel::primary(
         DiagnosticLabelKind::DuplicateDeclaration,
         duplicate_span,
@@ -210,7 +210,7 @@ fn renderer_renders_declaration_diagnostics_from_catalog() {
         DiagnosticKind::DeclarationConflictingModuleVisibility,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new("core")))
+    .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("core")))
     .with_arg(DiagnosticArg::expected_visibility(
         DiagnosticVisibility::Public,
     ))
@@ -223,7 +223,7 @@ fn renderer_renders_declaration_diagnostics_from_catalog() {
         DiagnosticKind::DeclarationConflictingModuleTrust,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new("core")))
+    .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("core")))
     .with_arg(DiagnosticArg::expected_module_trust(
         DiagnosticModuleTrust::Trusted,
     ))
@@ -344,7 +344,7 @@ fn renderer_renders_binding_diagnostics_from_structured_arguments() {
         DiagnosticKind::BindingWrongNameKind,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new("Size")))
+    .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("Size")))
     .with_arg(DiagnosticArg::expected_name_kind(DiagnosticNameKind::Type));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
@@ -356,7 +356,7 @@ fn renderer_renders_binding_diagnostics_from_structured_arguments() {
         DiagnosticKind::BindingNameAlreadyDefined,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new("value")));
+    .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("value")));
 
     let incoherent = Diagnostic::new(
         DiagnosticId::new(16),
@@ -389,7 +389,7 @@ fn renderer_identifies_an_undeclared_module_dependency_and_its_correction() {
         DiagnosticLabelKind::NameReference,
         span,
     ))
-    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new("codec.decode")))
+    .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("codec.decode")))
     .with_note(DiagnosticNote::new(
         DiagnosticNoteKind::ModuleDependencyRequiresUsing,
     ));
@@ -427,7 +427,7 @@ fn interface_target_mismatch_names_the_target_fact_and_both_values() {
             DiagnosticKind::BindingInterfaceTargetMismatch,
             SeverityKind::Error,
         )
-        .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new("geometry.area")))
+        .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("geometry.area")))
         .with_arg(DiagnosticArg::target_fact(fact))
         .with_arg(DiagnosticArg::expected_target_value(expected))
         .with_arg(DiagnosticArg::actual_target_value(actual))
@@ -435,7 +435,7 @@ fn interface_target_mismatch_names_the_target_fact_and_both_values() {
 
     let property = mismatch(
         0,
-        DiagnosticTargetFact::Property(bray_diagnostics::DiagnosticName::new("target.identity.SYSTEM")),
+        DiagnosticTargetFact::Property(crate::test_support::name("target.identity.SYSTEM")),
         DiagnosticTargetValue::String(bray_diagnostics::DiagnosticSnippet::new("linux")),
         DiagnosticTargetValue::String(bray_diagnostics::DiagnosticSnippet::new("windows")),
     );
@@ -444,7 +444,7 @@ fn interface_target_mismatch_names_the_target_fact_and_both_values() {
         1,
         DiagnosticTargetFact::Layout {
             ty: DiagnosticType::Named(DiagnosticNamedType::new(
-                [bray_diagnostics::DiagnosticName::new("geometry"), bray_diagnostics::DiagnosticName::new("Point")],
+                [crate::test_support::name("geometry"), crate::test_support::name("Point")],
                 [],
             )),
             measure: DiagnosticLayoutMeasure::Size,

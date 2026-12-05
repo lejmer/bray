@@ -95,8 +95,8 @@ pub enum DiagnosticNativeLinkInputFailure {
     InvalidRequirement {
         /// Exact requested native input name.
         name: crate::DiagnosticSnippet,
-        /// Stable requested native-link category.
-        link_kind: crate::DiagnosticName,
+        /// Requested native-link category.
+        link_kind: crate::DiagnosticNativeLinkKind,
         /// Exact retained provider identity.
         provenance_kind: &'static str,
         /// Stable provider identity when the provenance names one.

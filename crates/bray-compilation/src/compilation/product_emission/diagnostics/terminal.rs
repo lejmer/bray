@@ -43,7 +43,7 @@ pub(super) fn codegen_failure_diagnostics(
             return DiagnosticBag::single(native_product_preparation_diagnostic(
                 failure,
                 product,
-                target.as_str(),
+                target,
             ));
         }
         EmissionCodegenErrorKind::Generation { unit, .. } => {
@@ -192,7 +192,7 @@ fn package_interface_export_failure_diagnostic(
             target,
         ),
         PackageInterfaceExportError::RecoveredPublicSymbol(kind) => package_failure_diagnostic(
-            DiagnosticPackageInterfaceFailure::RecoveredPublicSymbol(bray_diagnostics::DiagnosticName::new(kind.as_str())),
+            DiagnosticPackageInterfaceFailure::RecoveredPublicSymbol(bray_symbols::diagnostic_symbol_kind(*kind)),
             product,
             target,
         ),
@@ -221,13 +221,11 @@ fn package_interface_export_failure_diagnostic(
             )
         }
         PackageInterfaceExportError::FragmentCoordination(error) => {
-            let cycle: Box<[bray_diagnostics::DiagnosticName]> = match error {
+            let cycle: Box<[&'static str]> = match error {
                 FactQueryError::Cycle(cycle) => cycle
                     .facts()
                     .iter()
-                    .map(|fact| {
-                        bray_diagnostics::DiagnosticName::new(crate::profile::ProfileQueryKind::from_key(fact).name())
-                    })
+                    .map(|fact| crate::profile::ProfileQueryKind::from_key(fact).name())
                     .collect(),
                 _ => Box::new([]),
             };
@@ -259,7 +257,7 @@ fn package_interface_invalid_compilation_cause(
                     "field",
                     DiagnosticFailureValue::Key(field),
                 ),
-                DiagnosticFailureField::new("actual", DiagnosticFailureValue::Name(bray_diagnostics::DiagnosticName::new(actual))),
+                DiagnosticFailureField::new("actual", DiagnosticFailureValue::Natural(*actual)),
             ]
             .into_boxed_slice(),
         ),

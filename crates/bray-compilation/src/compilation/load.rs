@@ -105,7 +105,7 @@ pub(super) fn package_source_authority_diagnostic(
     };
 
     Diagnostic::new(id, kind, SeverityKind::Error)
-        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(package.as_str())))
+        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&package)))
 }
 
 #[derive(Debug, Eq, PartialEq)]

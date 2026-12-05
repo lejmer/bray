@@ -53,7 +53,7 @@ pub enum DiagnosticNativeLinkDirectiveProblem {
     /// Name and optional kind match more than one configured native input.
     AmbiguousInput {
         /// Requested native input name.
-        name: crate::DiagnosticName,
+        name: crate::DiagnosticSnippet,
         /// Optional requested native link category.
         kind: Option<DiagnosticNativeLinkKind>,
         /// Number of matching configured inputs.

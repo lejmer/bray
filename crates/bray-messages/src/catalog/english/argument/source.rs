@@ -335,7 +335,7 @@ mod tests {
 
         let mut ty = DiagnosticType::Callable {
             parameters: vec![DiagnosticCallableParameter {
-                name: bray_diagnostics::DiagnosticName::new("value"), position: DiagnosticCallablePosition::PositionalOrNamed,
+                name: crate::test_support::name("value"), position: DiagnosticCallablePosition::PositionalOrNamed,
                 mode: DiagnosticCallableParameterMode::Mutable, ty: DiagnosticType::U32,
             }],
             variadic: false, result: Box::new(DiagnosticType::Boolean),
@@ -360,7 +360,7 @@ mod tests {
             (DiagnosticBorrowKind::Mutable, "&mut std.memory.Uninit<i32>")]
         {
             let target = DiagnosticType::Named(DiagnosticNamedType::new(
-                [bray_diagnostics::DiagnosticName::new("std"), bray_diagnostics::DiagnosticName::new("memory"), bray_diagnostics::DiagnosticName::new("Uninit")],
+                [crate::test_support::name("std"), crate::test_support::name("memory"), crate::test_support::name("Uninit")],
                 [DiagnosticTypeArgument::Type(DiagnosticType::I32)],
             ));
 

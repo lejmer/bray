@@ -62,8 +62,8 @@ pub(super) fn guarantee_diagnostic(
     }
 
     if kind == DiagnosticKind::CheckingExecutionGuaranteeNotProven {
-        diagnostic = diagnostic.with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(obligation.property()
-            .expect("only a source execution property uses its property diagnostic").as_str())));
+        diagnostic = diagnostic.with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&obligation.property()
+            .expect("only a source execution property uses its property diagnostic"))));
     }
 
     diagnostic

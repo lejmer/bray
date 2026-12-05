@@ -31,7 +31,7 @@ fn absent_standard_library_is_preserved_through_native_product_diagnostics() {
             "library",
         )
         .expect("fixture product identity"),
-        "x86_64-unknown-linux-gnu",
+        &bray_target::TargetIdentity::try_new("x86_64-unknown-linux-gnu").expect("fixture target identity"),
     );
 
     assert!(diagnostic.notes().iter().any(|note| {
@@ -121,9 +121,9 @@ fn native_link_input_failures_use_stable_leaf_fields() {
         failure,
         bray_diagnostics::DiagnosticNativeLinkInputFailure::InvalidRequirement {
             name: bray_diagnostics::DiagnosticSnippet::new("provider"),
-            link_kind: bray_diagnostics::DiagnosticName::new("static"),
+            link_kind: bray_diagnostics::DiagnosticNativeLinkKind::Static,
             provenance_kind: "package",
-            provenance_identity: Some(bray_diagnostics::DiagnosticName::new("example.provider")),
+            provenance_identity: Some(bray_testing::diagnostic_name("example.provider")),
         }
     );
 }
@@ -137,7 +137,7 @@ fn native_product_failures_preserve_exact_product_target_and_reason() {
         .unwrap_or_else(|| panic!("test product identity must be valid"));
 
     let diagnostics = NativeProductPlanningError::MissingRuntime
-        .diagnostic(&product, "x86_64-pc-windows-msvc")
+        .diagnostic(&product, &windows_target())
         .unwrap_or_else(|| panic!("terminal native product failure must diagnose"));
 
     assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::NativeProductPreparationFailed);
@@ -178,7 +178,7 @@ fn native_library_failures_preserve_product_target_and_exact_symbol() {
     );
 
     let diagnostics = error
-        .diagnostic(&product, "x86_64-pc-windows-msvc")
+        .diagnostic(&product, &windows_target())
         .expect("fixture `diagnostic` call must succeed");
 
     assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::NativeProductPreparationFailed);
@@ -206,9 +206,14 @@ fn capacity_failures_do_not_claim_a_compiler_defect() {
     let diagnostic = native_product_preparation_diagnostic(
         DiagnosticNativeProductFailureKind::CodegenMirCapacityExceeded,
         &product,
-        "x86_64-pc-windows-msvc",
+        &windows_target(),
     );
 
     assert!(diagnostic.notes().is_empty());
     assert!(diagnostic.labels().is_empty());
+}
+
+fn windows_target() -> bray_target::TargetIdentity {
+    bray_target::TargetIdentity::try_new("x86_64-pc-windows-msvc")
+        .expect("fixture target identity must be valid")
 }

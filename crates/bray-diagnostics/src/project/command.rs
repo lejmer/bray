@@ -60,8 +60,6 @@ pub enum DiagnosticProjectSelectionProblem {
         product: crate::DiagnosticName,
         part: DiagnosticReusableBuildIdentityPart,
     },
-    /// The selected inspection command does not support the product category.
-    UnsupportedInspectionProduct(crate::DiagnosticName),
     /// A command requires an explicit target selection.
     TargetRequired,
     /// A test name filter is empty or otherwise violates the selection grammar.
@@ -277,15 +275,15 @@ pub enum DiagnosticProfileComparisonProblem {
     },
 }
 
-/// Stable package, product, and target identity carried by a profile report.
+/// Package, product, and target spellings decoded from a profile report.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticProfileContext {
-    /// Canonical source package identity.
-    pub package: crate::DiagnosticName,
-    /// Canonical selected product identity.
-    pub product: crate::DiagnosticName,
-    /// Canonical compilation target identity.
-    pub target: crate::DiagnosticName,
+    /// Decoded source package spelling.
+    pub package: crate::DiagnosticSnippet,
+    /// Decoded selected product spelling.
+    pub product: crate::DiagnosticSnippet,
+    /// Decoded compilation target spelling.
+    pub target: crate::DiagnosticSnippet,
 }
 
 /// Descriptor domain owning a profile descriptor identity.

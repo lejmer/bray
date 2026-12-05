@@ -7,7 +7,7 @@ rust-version.workspace = true
 
 [features]
 default = ["compiler"]
-build-identity = ["dep:bray-emitter"]
+build-identity = ["dep:bray-emitter", "dep:bray-symbols"]
 analysis = [
     "dep:bray-bound-tree",
     "dep:bray-compilation",

@@ -13,9 +13,9 @@ pub(in crate::output::diagnostic::json) struct DiagnosticProfileContextJson {
 impl DiagnosticProfileContextJson {
     fn from_context(context: &bray_diagnostics::DiagnosticProfileContext) -> Self {
         Self {
-            package: context.package.as_str().to_owned(),
-            product: context.product.as_str().to_owned(),
-            target: context.target.as_str().to_owned(),
+            package: context.package.source().to_owned(),
+            product: context.product.source().to_owned(),
+            target: context.target.source().to_owned(),
         }
     }
 }
@@ -286,9 +286,6 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectSelectionJson {
         product: String,
         part: &'static str,
     },
-    UnsupportedInspectionProduct {
-        value: String,
-    },
     TargetRequired,
     InvalidTestFilter {
         value: String,
@@ -371,9 +368,6 @@ impl DiagnosticProjectSelectionJson {
                     part: part.as_str(),
                 }
             }
-            Problem::UnsupportedInspectionProduct(value) => Self::UnsupportedInspectionProduct {
-                value: value.as_str().to_owned(),
-            },
             Problem::TargetRequired => Self::TargetRequired,
             Problem::InvalidTestFilter(value) => Self::InvalidTestFilter {
                 value: value.source().to_owned(),

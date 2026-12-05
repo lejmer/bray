@@ -28,6 +28,12 @@ impl InterfaceProductIdentity {
     }
 }
 
+impl bray_diagnostics::DiagnosticNameSource for InterfaceProductIdentity {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.as_str())
+    }
+}
+
 impl AsRef<str> for InterfaceProductIdentity {
     fn as_ref(&self) -> &str {
         self.as_str()
@@ -53,6 +59,13 @@ pub struct PackageInterfaceIdentity {
     product: InterfaceProductIdentity,
     kind: InterfaceProductKind,
     public_surface: NonEmptySharedStr,
+}
+
+/// Interfaces are named by their package and product, like the product identity they describe.
+impl bray_diagnostics::DiagnosticNameSource for PackageInterfaceIdentity {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Owned(format!("{}/{}", self.package.as_str(), self.product.as_str()))
+    }
 }
 
 impl PackageInterfaceIdentity {

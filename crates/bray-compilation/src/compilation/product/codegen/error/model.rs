@@ -100,7 +100,11 @@ impl NativeProductPlanningError {
     }
 
     /// Converts one terminal native-product planning failure with exact product and target context.
-    pub fn diagnostic(&self, product: &ProductIdentity, target: &str) -> Option<DiagnosticBag> {
+    pub fn diagnostic(
+        &self,
+        product: &ProductIdentity,
+        target: &bray_target::TargetIdentity,
+    ) -> Option<DiagnosticBag> {
         let failure = native_product_failure_kind(self)?;
 
         let outer = DiagnosticBag::single(native_product_preparation_diagnostic(

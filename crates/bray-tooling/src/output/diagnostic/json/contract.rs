@@ -176,7 +176,7 @@ mod tests {
             let failure = DiagnosticWitnessTransfer {
                 kind, carrier: Condition::Source(bray_diagnostics::DiagnosticSnippet::new(&source)),
                 guarantee: Condition::Application {
-                    path: vec![bray_diagnostics::DiagnosticName::new("app"), bray_diagnostics::DiagnosticName::new("live")], types: vec![],
+                    path: vec![bray_testing::diagnostic_name("app"), bray_testing::diagnostic_name("live")], types: vec![],
                     arguments: vec![Condition::Source(bray_diagnostics::DiagnosticSnippet::new(&source))],
                 },
             };
@@ -194,9 +194,9 @@ mod tests {
     #[test]
     fn json_preserves_contract_boundaries_and_nested_actual_arguments() {
         let actual = Condition::Application {
-            path: vec![bray_diagnostics::DiagnosticName::new("api"), bray_diagnostics::DiagnosticName::new("live")], types: vec![],
+            path: vec![bray_testing::diagnostic_name("api"), bray_testing::diagnostic_name("live")], types: vec![],
             arguments: vec![Condition::Projection {
-                value: Box::new(Condition::Source(bray_diagnostics::DiagnosticSnippet::new("owner"))), projection: Projection::Field(bray_diagnostics::DiagnosticName::new("token")),
+                value: Box::new(Condition::Source(bray_diagnostics::DiagnosticSnippet::new("owner"))), projection: Projection::Field(bray_testing::diagnostic_name("token")),
             }, Condition::Literal(bray_diagnostics::DiagnosticSnippet::new("42"))],
         };
 

@@ -1,4 +1,5 @@
 use super::model::NativeLinkInputPlanningError;
+use crate::compilation::foreign::diagnostic_native_link_kind;
 
 pub(super) fn diagnostic_native_link_input_failure(
     error: &NativeLinkInputPlanningError,
@@ -13,7 +14,7 @@ pub(super) fn diagnostic_native_link_input_failure(
         } => DiagnosticFailure::InvalidRequirement {
             // The diagnostic outlives this borrowed planning error and owns the native name.
             name: bray_diagnostics::DiagnosticSnippet::new(&name),
-            link_kind: bray_diagnostics::DiagnosticName::new(kind.as_str()),
+            link_kind: diagnostic_native_link_kind(*kind),
             provenance_kind: link_input_provenance_kind(provenance),
             provenance_identity: link_input_provenance_identity(provenance),
         },
@@ -39,10 +40,10 @@ fn link_input_provenance_identity(provenance: &bray_linker::LinkInputProvenance)
 
     match provenance {
         Provenance::Package(package) | Provenance::PlatformProvider(package) => {
-            Some(bray_diagnostics::DiagnosticName::new(package.as_str()))
+            Some(bray_diagnostics::DiagnosticName::of(&package))
         }
         Provenance::Runtime(runtime) | Provenance::RuntimeDependency(runtime) => {
-            Some(bray_diagnostics::DiagnosticName::new(runtime.as_str()))
+            Some(bray_diagnostics::DiagnosticName::toolchain_component(runtime.as_str()))
         }
         Provenance::Product | Provenance::TargetProfile | Provenance::HostConfiguration => None,
     }

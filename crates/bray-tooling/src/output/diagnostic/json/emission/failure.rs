@@ -102,6 +102,7 @@ pub(super) enum DiagnosticEmissionFieldValueJson {
     LinkedArtifactKind(&'static str),
     LinkedProductKind(&'static str),
     Natural(String),
+    NaturalList(Vec<String>),
     Path(DiagnosticPathJson),
     OutputSink(DiagnosticOutputSinkJson),
     ProductKind(&'static str),

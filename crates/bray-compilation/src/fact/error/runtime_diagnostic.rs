@@ -3,7 +3,7 @@ use bray_diagnostics::{
 };
 
 use super::diagnostic_context::{
-    count_field, identity_field, natural_field, foreign_text_field, signed_field, text_field,
+    count_field, identity_field, natural_field, foreign_text_field, signed_field, key_field,
 };
 
 use crate::fact::{CompilationFactKey, FactRuntimeError, FactRuntimeFailure};
@@ -19,7 +19,7 @@ pub(crate) fn diagnostic_fact_runtime_failure(
             fact,
             task,
         } => {
-            let mut context = vec![text_field("resource", capacity_resource_key(*resource))];
+            let mut context = vec![key_field("resource", capacity_resource_key(*resource))];
 
             push_optional_fact(&mut context, "fact_kind", "fact_identity", fact.as_ref());
             push_optional_task(&mut context, "task", *task);
@@ -56,12 +56,12 @@ fn worker_pool_creation_context(
     host: Option<&crate::fact::HostIoFailure>,
 ) -> (&'static str, Vec<DiagnosticFailureField>) {
     let mut context = vec![
-        text_field("pool", worker_pool_key(pool)),
+        key_field("pool", worker_pool_key(pool)),
         natural_field("workers", workers),
     ];
 
     if let Some(host) = host {
-        context.push(text_field(
+        context.push(key_field(
             "host_error_kind",
             DiagnosticIoErrorKind::from(host.kind()).as_str(),
         ));
@@ -82,7 +82,7 @@ fn push_fact(
     identity_name: &'static str,
     fact: &CompilationFactKey,
 ) {
-    context.push(text_field(kind_name, compilation_fact_kind(fact)));
+    context.push(key_field(kind_name, compilation_fact_kind(fact)));
     context.push(identity_field(identity_name, fact));
 }
 

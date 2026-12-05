@@ -173,9 +173,9 @@ fn diagnostic_profile_context(
     context: bray_profile::CompilationProfileContext,
 ) -> DiagnosticProfileContext {
     DiagnosticProfileContext {
-        package: bray_diagnostics::DiagnosticName::new(&context.package),
-        product: bray_diagnostics::DiagnosticName::new(&context.product),
-        target: bray_diagnostics::DiagnosticName::new(&context.target),
+        package: bray_diagnostics::DiagnosticSnippet::new(&context.package),
+        product: bray_diagnostics::DiagnosticSnippet::new(&context.product),
+        target: bray_diagnostics::DiagnosticSnippet::new(&context.target),
     }
 }
 

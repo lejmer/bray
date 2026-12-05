@@ -44,7 +44,12 @@ mod tests {
         .expect("fixture product identity must be valid");
 
         let diagnostic =
-            native_product_preparation_diagnostic(failure, &product, "x86_64-pc-windows-msvc");
+            native_product_preparation_diagnostic(
+            failure,
+            &product,
+            &bray_target::TargetIdentity::try_new("x86_64-pc-windows-msvc")
+                .expect("fixture target identity must be valid"),
+        );
 
         let rendered = DiagnosticRenderer::english().render(&diagnostic);
 

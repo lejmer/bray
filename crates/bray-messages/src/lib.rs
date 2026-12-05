@@ -13,6 +13,8 @@ mod rendered_diagnostic;
 mod renderer;
 mod storage_report;
 mod test_report;
+#[cfg(test)]
+mod test_support;
 mod units;
 
 pub use storage_report::{StorageReportMessage, StorageReportMessageRenderer};

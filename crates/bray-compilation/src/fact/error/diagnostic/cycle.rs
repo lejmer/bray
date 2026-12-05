@@ -14,11 +14,10 @@ pub(crate) fn diagnostic_cycle_failure(
         [
             DiagnosticFailureField::new(
                 "fact_kinds",
-                DiagnosticFailureValue::NameList(
+                DiagnosticFailureValue::KeyList(
                     facts
                         .iter()
                         .map(super::runtime_diagnostic::compilation_fact_kind)
-                        .map(bray_diagnostics::DiagnosticName::new)
                         .collect(),
                 ),
             ),

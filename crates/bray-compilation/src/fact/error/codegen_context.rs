@@ -1,8 +1,8 @@
 use bray_diagnostics::DiagnosticFailureField;
 
 use super::diagnostic_context::{
-    boolean_field, count_field, identity_field, identity_list_field, product_kind, text_field,
-    text_list_field,
+    boolean_field, count_field, identity_field, identity_list_field, key_field, key_list_field,
+    name_field, natural_list_field, product_kind,
 };
 
 pub(super) fn push_codegen_artifact_fact_context(
@@ -16,28 +16,26 @@ pub(super) fn push_codegen_artifact_fact_context(
         identity_field("codegen_unit", key.unit()),
         identity_field("codegen_mappings", key.mappings()),
         identity_field("codegen_target_contract", key.target()),
-        text_field("target_triple", key.target().triple()),
-        text_field("backend_name", backend.name()),
-        text_field("backend_revision", backend.revision()),
-        text_field("backend_toolchain_revision", backend.toolchain_revision()),
+        name_field("target_triple", key.target()),
+        name_field("backend", backend),
         count_field(
             "backend_capability_revision",
             u64::from(key.capability_revision().get()),
         ),
-        text_field("product_kind", product_kind(key.product())),
-        text_field(
+        key_field("product_kind", product_kind(key.product())),
+        key_field(
             "codegen_optimization",
             codegen_optimization(options.optimization()),
         ),
-        text_field(
+        key_field(
             "codegen_size_preference",
             codegen_size_preference(options.size_preference()),
         ),
-        text_field(
+        key_field(
             "codegen_debug_information",
             codegen_debug_information(options.debug_information()),
         ),
-        text_field(
+        key_field(
             "codegen_reproducibility",
             codegen_reproducibility(options.reproducibility()),
         ),
@@ -98,21 +96,21 @@ fn push_backend_artifact_request(
         identity_field("backend_artifact_request", request),
         identity_field("backend_artifact_unit", request.unit()),
         identity_list_field("backend_artifact_entries", entries),
-        text_list_field(
+        key_list_field(
             "backend_artifact_kinds",
             entries.iter().map(|entry| entry.id().kind().as_str()),
         ),
-        text_list_field(
+        natural_list_field(
             "backend_artifact_ordinals",
-            entries.iter().map(|entry| entry.id().ordinal().to_string()),
+            entries.iter().map(|entry| u128::from(entry.id().ordinal())),
         ),
-        text_list_field(
+        key_list_field(
             "backend_artifact_requirements",
             entries
                 .iter()
                 .map(|entry| backend_artifact_requirement(entry.requirement())),
         ),
-        text_field(
+        key_field(
             "backend_artifact_debug_information",
             debug_information_output(request.debug_information()),
         ),
@@ -120,11 +118,11 @@ fn push_backend_artifact_request(
             "backend_linkable_artifact_present",
             request.linkable_artifact().is_some(),
         ),
-        text_field(
+        key_field(
             "backend_assembly_syntax",
             assembly_syntax_kind(serialization.assembly_syntax_kind()),
         ),
-        text_field(
+        key_field(
             "backend_bitcode_semantics",
             backend_bitcode_semantics(serialization.bitcode_semantics()),
         ),
@@ -132,11 +130,11 @@ fn push_backend_artifact_request(
 
     if let Some(linkable) = request.linkable_artifact() {
         fields.extend([
-            text_field(
+            key_field(
                 "backend_linkable_artifact_kind",
                 linkable.artifact_kind().as_str(),
             ),
-            text_field(
+            key_field(
                 "backend_linkable_artifact_requirement",
                 backend_artifact_requirement(linkable.requirement()),
             ),
@@ -194,7 +192,7 @@ fn push_runtime_observation(
         }
     };
 
-    fields.push(text_field("codegen_runtime_observation", kind));
+    fields.push(key_field("codegen_runtime_observation", kind));
 }
 
 const fn backend_artifact_requirement(

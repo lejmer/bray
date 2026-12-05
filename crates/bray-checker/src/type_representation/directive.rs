@@ -161,7 +161,7 @@ where
                         ),
                         _ => {
                             self.add_layout_diagnostic(
-                                DiagnosticLayoutProblem::UnknownOption(bray_diagnostics::DiagnosticName::new(name.as_str())),
+                                DiagnosticLayoutProblem::UnknownOption(bray_diagnostics::DiagnosticName::of(&name)),
                                 expression_span(argument.expression()),
                                 &[],
                             );

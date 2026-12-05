@@ -725,7 +725,7 @@ fn run_tests(
 
             hosts.push(host);
 
-            build_provenance.push(product.product_identity(), retained.identity().to_hex());
+            build_provenance.push(product.product_identity().to_string(), retained.identity().to_hex());
 
             retained_generations.push(retained);
 
@@ -774,7 +774,7 @@ fn run_tests(
 
         hosts.push(host);
 
-        build_provenance.push(product.product_identity(), retained.identity().to_hex());
+        build_provenance.push(product.product_identity().to_string(), retained.identity().to_hex());
 
         retained_generations.push(retained);
     }
@@ -840,7 +840,7 @@ fn retain_matching_test_product(
 
     let Some(actual) = retained.build_identity() else {
         return Err(selection_diagnostics(
-            DiagnosticProjectSelectionProblem::MissingReusableBuildIdentity(bray_diagnostics::DiagnosticName::new(&identity)),
+            DiagnosticProjectSelectionProblem::MissingReusableBuildIdentity(bray_diagnostics::DiagnosticName::of(identity)),
         ));
     };
 
@@ -973,16 +973,9 @@ fn run_inspect(
         Err(diagnostics) => return failure(diagnostics, output_format),
     };
 
-    let Some(product) = products.first() else {
-        return failure(
-            selection_diagnostics(
-                DiagnosticProjectSelectionProblem::UnsupportedInspectionProduct(
-                    bray_diagnostics::DiagnosticName::new(&selection.product.as_deref().unwrap_or("*")),
-                ),
-            ),
-            output_format,
-        );
-    };
+    let product = products
+        .first()
+        .expect("inspection selection requires exactly one product");
 
     let mut compiler = ProjectCompiler::new(
         workspace_root,

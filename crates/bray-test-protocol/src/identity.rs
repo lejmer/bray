@@ -69,6 +69,13 @@ impl std::fmt::Display for TestIdentity {
     }
 }
 
+/// Tests are named by their displayed product and declaration path.
+impl bray_diagnostics::DiagnosticNameSource for TestIdentity {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Owned(self.to_string())
+    }
+}
+
 /// Exact source revision and range that declares one test entry.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct TestSourceAnchor {

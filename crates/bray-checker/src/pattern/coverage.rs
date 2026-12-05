@@ -571,7 +571,7 @@ impl Coverage {
                             .symbols()
                             .member_name((*variant).into())
                             .map(|name| {
-                                DiagnosticPatternMissingCase::UnionVariant(bray_diagnostics::DiagnosticName::new(name.as_str()))
+                                DiagnosticPatternMissingCase::UnionVariant(bray_diagnostics::DiagnosticName::of(&name))
                             }).unwrap_or_else(|| panic!("checked union variant {variant:?} must have a source member name"))
                     })
                     .collect::<Vec<_>>()

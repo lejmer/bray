@@ -24,7 +24,7 @@ const fn diagnostic_part(part: ProductBuildIdentityPart) -> DiagnosticReusableBu
 
 /// Returns the shared structured diagnostic for one reusable build-identity mismatch.
 pub fn reusable_build_identity_mismatch_diagnostics(
-    product: String,
+    product: &bray_symbols::ProductIdentity,
     part: ProductBuildIdentityPart,
 ) -> DiagnosticBag {
     DiagnosticBag::single(
@@ -35,7 +35,7 @@ pub fn reusable_build_identity_mismatch_diagnostics(
         )
         .with_arg(DiagnosticArg::project_selection_problem(
             DiagnosticProjectSelectionProblem::ReusableBuildIdentityMismatch {
-                product: bray_diagnostics::DiagnosticName::new(&product),
+                product: bray_diagnostics::DiagnosticName::of(product),
                 part: diagnostic_part(part),
             },
         )),

@@ -318,8 +318,8 @@ fn callable_is_compatible(
         if requirement.name() != fulfillment.name() {
             return Ok(Some(TraitFulfillmentMismatch::CallableParameterName {
                 ordinal,
-                required: requirement.name().as_str().to_owned(),
-                provided: fulfillment.name().as_str().to_owned(),
+                required: bray_diagnostics::DiagnosticName::of(requirement.name()),
+                provided: bray_diagnostics::DiagnosticName::of(fulfillment.name()),
             }));
         }
 
@@ -1164,8 +1164,8 @@ fn predicate_is_compatible(
         if requirement_name != fulfillment_name {
             return Ok(Some(TraitFulfillmentMismatch::PredicateParameterName {
                 ordinal,
-                required: requirement_name.as_str().to_owned(),
-                provided: fulfillment_name.as_str().to_owned(),
+                required: bray_diagnostics::DiagnosticName::of(requirement_name),
+                provided: bray_diagnostics::DiagnosticName::of(fulfillment_name),
             }));
         }
 

@@ -80,6 +80,13 @@ impl TargetMachineSelection {
     }
 }
 
+/// Code generation targets are named by their canonical target triple.
+impl bray_diagnostics::DiagnosticNameSource for CodegenTarget {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.triple())
+    }
+}
+
 /// Validated backend-neutral target configuration for code generation.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct CodegenTarget {

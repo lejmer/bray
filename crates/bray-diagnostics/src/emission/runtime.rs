@@ -44,11 +44,15 @@ pub enum DiagnosticFailureValue {
     Foreign(crate::DiagnosticForeignText),
     /// Stable compiler-defined machine key.
     Key(&'static str),
+    /// Ordered stable compiler-defined machine keys.
+    KeyList(Box<[&'static str]>),
     /// Source name or project identity.
     Name(crate::DiagnosticName),
-    /// Ordered source names, project identities, or machine keys.
+    /// Ordered source names or project identities.
     NameList(Box<[crate::DiagnosticName]>),
     Natural(u128),
+    /// Ordered natural numbers.
+    NaturalList(Box<[u128]>),
     Path(std::path::PathBuf),
     Signed(i64),
 }

@@ -45,6 +45,18 @@ impl BackendIdentity {
     }
 }
 
+/// Backends are named by their name, implementation revision, and toolchain revision.
+impl bray_diagnostics::DiagnosticNameSource for BackendIdentity {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Owned(format!(
+            "{}/{}/{}",
+            self.name(),
+            self.revision(),
+            self.toolchain_revision(),
+        ))
+    }
+}
+
 /// Coarse backend service boundary for one complete codegen-unit operation.
 ///
 /// Generated contributions crossing this boundary must be immutable.

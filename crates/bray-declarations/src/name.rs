@@ -1,5 +1,7 @@
+use std::borrow::Cow;
 use std::sync::Arc;
 
+use bray_diagnostics::DiagnosticNameSource;
 use bray_syntax::SyntaxKind;
 
 /// Syntactic dotted module path discovered before name binding.
@@ -38,6 +40,12 @@ impl ModulePath {
     }
 }
 
+impl DiagnosticNameSource for ModulePath {
+    fn diagnostic_name(&self) -> Cow<'_, str> {
+        Cow::Owned(self.dotted())
+    }
+}
+
 /// Syntax-level declaration name recorded before binding.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DeclarationName {
@@ -49,6 +57,20 @@ pub enum DeclarationName {
     Path(ModulePath),
     /// Subject and optional trait path for implementation-shaped declarations.
     Implementation(ImplementationDeclarationName),
+}
+
+impl DiagnosticNameSource for DeclarationName {
+    fn diagnostic_name(&self) -> Cow<'_, str> {
+        match self {
+            Self::Identifier(name) => Cow::Borrowed(name),
+            Self::Keyword(kind) => Cow::Borrowed(
+                kind.fixed_text()
+                    .unwrap_or_else(|| panic!("keyword declaration name {kind:?} has source text")),
+            ),
+            Self::Path(path) => path.diagnostic_name(),
+            Self::Implementation(name) => name.subject().diagnostic_name(),
+        }
+    }
 }
 
 /// Syntax-level implementation declaration name.

@@ -13,17 +13,26 @@ recoverable diagnostics. Assertion and panic messages are outside this user-faci
 
 Names, identities, source spellings, and external reports in diagnostic arguments use three types:
 
-- `DiagnosticName` holds a source name or project identity, such as a declaration, package, product, or target
+- `DiagnosticName` holds a source name or project identity, such as a declaration, package, product, or target. Build
+  it with `DiagnosticName::of` from a domain type that implements `DiagnosticNameSource`. That implementation is the
+  only place that decides how the type is named
 - `DiagnosticSnippet` holds an exact spelling from source, a command line, or an external artifact. Its constructor is
   the shared snippet formatter, which keeps at most 80 characters, stops at a line break, and marks omitted text with
   `…`. Messages embed only this bounded form. Structured output such as JSON keeps the complete spelling
 - `DiagnosticForeignText` holds a report from an external tool or library. Renderers quote it as foreign output
 
-Build these values from the names, identities, and reports the producer holds. `cargo xtask readiness diagnostics`
-rejects string literals and `format!` results passed to their constructors in production code. It also rejects renderer
-code that reads a complete snippet source. The `bray-messages` renderer tests reject listed compiler implementation
-terms in any locale. They also reject a vague predicate such as `invalid` or `missing` in a primary message that renders
-no argument naming the affected construct.
+Build these values from the names, identities, and reports the producer holds. Raw text a user typed that did not
+resolve to a domain value is a snippet, never a name. `DiagnosticArg::spelling` attaches such a snippet to a name-shaped
+argument. Only a short list of constructors accepts a string, each named for its source. The readiness audit lists them
+with the reason their source has no domain type.
+
+`cargo xtask readiness diagnostics` rejects string literals and `format!` results passed to the string constructors in
+production code. It rejects `DiagnosticNameSource` implementations for untyped text such as `str`, `String`, or
+`Arc<str>`, and unlisted public text-type functions that accept a string. It also rejects renderer code that reads a
+complete snippet source.
+
+The `bray-messages` renderer tests reject listed compiler implementation terms in any locale. They also reject a vague
+predicate such as `invalid` or `missing` in a primary message that renders no argument naming the affected construct.
 
 ## Choose exact structure
 

@@ -489,8 +489,8 @@ impl<'project> ProjectCompiler<'project> {
         if !product.targets().contains(target) {
             return Err(selection_diagnostics(
                 DiagnosticProjectSelectionProblem::ProductTargetUnavailable {
-                    product: bray_diagnostics::DiagnosticName::new(&identity.name()),
-                    target: bray_diagnostics::DiagnosticName::new(target.as_str()),
+                    product: bray_diagnostics::DiagnosticName::of(identity),
+                    target: bray_diagnostics::DiagnosticName::of(&target),
                 },
             ));
         }
@@ -697,11 +697,7 @@ impl<'project> ProjectCompiler<'project> {
             .executor
             .capture(request)
             .map(|output| {
-                output.with_subject(format!(
-                    "{}/{}",
-                    product.identity().package().as_str(),
-                    product.identity().name()
-                ))
+                output.with_subject(product.identity().clone())
             })
             .map_err(|error| {
                 operation_diagnostics(tool_execution_failure(

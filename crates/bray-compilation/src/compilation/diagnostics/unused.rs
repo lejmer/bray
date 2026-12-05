@@ -171,8 +171,7 @@ impl Compilation {
                 let name = declaration
                     .name()
                     .and_then(|name| name.as_path())
-                    .expect("validated using has a path")
-                    .dotted();
+                    .expect("validated using has a path");
 
                 diagnostics.add(
                     Diagnostic::new(
@@ -181,7 +180,7 @@ impl Compilation {
                         SeverityKind::Warning,
                     )
                     .with_primary_span(span)
-                    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(&name)))
+                    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(name)))
                     .with_label(DiagnosticLabel::primary(
                         DiagnosticLabelKind::NameReference,
                         span,

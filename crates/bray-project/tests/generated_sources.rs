@@ -974,8 +974,8 @@ fn tools_must_be_exact_executable_products_for_the_execution_host() {
     assert_eq!(
         failure(fixture.load(&mut GeneratorCache::default(), &Executor::new(outputs))),
         Failure::ToolTargetMismatch {
-            target: bray_diagnostics::DiagnosticName::new(other),
-            host_target: Some(bray_diagnostics::DiagnosticName::new(
+            target: bray_testing::diagnostic_name(other),
+            host_target: Some(bray_testing::diagnostic_name(
                 NativeTarget::current().expect("supported host").as_str()
             )),
         }

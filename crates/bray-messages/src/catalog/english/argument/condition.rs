@@ -162,7 +162,7 @@ mod tests {
         let long = "λ".repeat(100);
 
         let condition = DiagnosticCondition::Application {
-            path: vec![bray_diagnostics::DiagnosticName::new("requires_each_operand")], types: Vec::new(),
+            path: vec![crate::test_support::name("requires_each_operand")], types: Vec::new(),
             arguments: vec![
                 DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new(&inline)),
                 DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new(&long)),

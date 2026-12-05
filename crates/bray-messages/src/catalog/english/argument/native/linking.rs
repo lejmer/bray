@@ -20,7 +20,7 @@ pub(super) fn format_english_native_link_input_failure(
 
             format!(
                 "native link requirement '{name}' for {} from {provider} is invalid",
-                english_link_kind(link_kind.as_str()),
+                english_link_kind(*link_kind),
             )
         }
     }
@@ -39,13 +39,14 @@ fn english_link_provenance(provenance: &str) -> &'static str {
     }
 }
 
-fn english_link_kind(kind: &str) -> &'static str {
+const fn english_link_kind(kind: bray_diagnostics::DiagnosticNativeLinkKind) -> &'static str {
+    use bray_diagnostics::DiagnosticNativeLinkKind as Kind;
+
     match kind {
-        "dynamic" => "dynamic linking",
-        "static" => "static linking",
-        "system" => "system-library linking",
-        "framework" => "platform-framework linking",
-        _ => "an unknown link category",
+        Kind::Dynamic => "dynamic linking",
+        Kind::Static => "static linking",
+        Kind::System => "system-library linking",
+        Kind::Framework => "platform-framework linking",
     }
 }
 
@@ -144,9 +145,9 @@ mod tests {
         let requirement = format_english_native_link_input_failure(
             &DiagnosticNativeLinkInputFailure::InvalidRequirement {
                 name: bray_diagnostics::DiagnosticSnippet::new("ssl"),
-                link_kind: bray_diagnostics::DiagnosticName::new("dynamic"),
+                link_kind: bray_diagnostics::DiagnosticNativeLinkKind::Dynamic,
                 provenance_kind: "platform_provider",
-                provenance_identity: Some(bray_diagnostics::DiagnosticName::new("system")),
+                provenance_identity: Some(crate::test_support::name("system")),
             },
         );
 

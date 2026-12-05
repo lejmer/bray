@@ -36,9 +36,9 @@ pub(super) fn link_plan_failure_diagnostics(
                     DiagnosticKind::EmissionTargetMismatch,
                     SeverityKind::Error,
                 )
-                .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::new(&product.to_string())))
-                .with_arg(DiagnosticArg::expected_target_triple(bray_diagnostics::DiagnosticName::new(planned.as_str())))
-                .with_arg(DiagnosticArg::actual_target_triple(bray_diagnostics::DiagnosticName::new(selected.as_str()))),
+                .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
+                .with_arg(DiagnosticArg::expected_target_triple(bray_diagnostics::DiagnosticName::of(&planned)))
+                .with_arg(DiagnosticArg::actual_target_triple(bray_diagnostics::DiagnosticName::of(&selected))),
             );
         }
         LinkPlanConstructionError::DuplicateStagedArtifact(artifact) => {

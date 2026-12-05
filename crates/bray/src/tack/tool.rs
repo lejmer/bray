@@ -98,7 +98,7 @@ impl ToolRequest {
 pub(crate) struct ToolOutput {
     success: bool,
     exit_code: Option<i32>,
-    subject: Option<String>,
+    subject: Option<bray_symbols::ProductIdentity>,
     stdout: String,
     stderr: String,
 }
@@ -130,8 +130,8 @@ impl ToolOutput {
         }
     }
 
-    pub(crate) fn with_subject(mut self, subject: impl Into<String>) -> Self {
-        self.subject = Some(subject.into());
+    pub(crate) fn with_subject(mut self, subject: bray_symbols::ProductIdentity) -> Self {
+        self.subject = Some(subject);
 
         self
     }
@@ -140,7 +140,9 @@ impl ToolOutput {
         self.success
     }
 
-    pub(crate) fn into_parts(self) -> (bool, Option<i32>, Option<String>, String, String) {
+    pub(crate) fn into_parts(
+        self,
+    ) -> (bool, Option<i32>, Option<bray_symbols::ProductIdentity>, String, String) {
         (
             self.success,
             self.exit_code,

@@ -4,10 +4,11 @@ use bray_diagnostics::{
     DiagnosticNote, DiagnosticNoteKind, DiagnosticRuntimeAbiVersion,
     DiagnosticStandardLibraryManifestProblem, SeverityKind,
 };
-use bray_package_interface::InterfaceValidationError;
+use bray_package_interface::{InterfaceProductIdentity, InterfaceValidationError};
 use bray_standard_library::{
     StandardLibraryArtifactDigest, StandardLibraryLoadError, StandardLibraryManifestError,
 };
+use bray_symbols::PackageIdentity;
 
 use crate::request::DependencyInterfaceInput;
 
@@ -87,9 +88,19 @@ pub(in crate::compilation) fn standard_library_diagnostics(
 
     let artifact_path = artifact_path.as_deref().unwrap_or(manifest_path);
 
-    DiagnosticBag::single(diagnostic.with_note(interface_dependency_context_note(
+    let package = PackageIdentity::try_new(
         bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY,
+    )
+    .expect("the public standard library package identity is valid");
+
+    let product = InterfaceProductIdentity::try_new(
         bray_standard_library::PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY,
+    )
+    .expect("the public standard library product identity is valid");
+
+    DiagnosticBag::single(diagnostic.with_note(interface_dependency_context_note(
+        &package,
+        &product,
         artifact_path,
     )))
 }
@@ -163,7 +174,7 @@ fn standard_library_failure_diagnostic(
                 DiagnosticKind::StandardLibraryTargetUnavailable,
                 SeverityKind::Error,
             )
-            .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(target.as_str()))),
+            .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(&target))),
             None,
         ),
         StandardLibraryLoadError::RuntimeAbiMismatch {
@@ -176,7 +187,7 @@ fn standard_library_failure_diagnostic(
                 DiagnosticKind::StandardLibraryRuntimeAbiMismatch,
                 SeverityKind::Error,
             )
-            .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(target.as_str())))
+            .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(&target)))
             .with_arg(DiagnosticArg::expected_runtime_abi(diagnostic_runtime_abi(
                 expected,
             )))
@@ -361,8 +372,8 @@ fn with_dependency_context_path(
     artifact_path: &std::path::Path,
 ) -> Diagnostic {
     let note = interface_dependency_context_note(
-        input.package().as_str(),
-        input.product().as_str(),
+        input.package(),
+        input.product(),
         artifact_path,
     );
 
@@ -379,13 +390,13 @@ fn with_dependency_context_path(
 }
 
 fn interface_dependency_context_note(
-    package: &str,
-    product: &str,
+    package: &PackageIdentity,
+    product: &InterfaceProductIdentity,
     artifact_path: &std::path::Path,
 ) -> DiagnosticNote {
     DiagnosticNote::new(DiagnosticNoteKind::InterfaceDependencyContext)
-        .with_arg(DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::new(package)))
-        .with_arg(DiagnosticArg::expected_product_identity(bray_diagnostics::DiagnosticName::new(product)))
+        .with_arg(DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(package)))
+        .with_arg(DiagnosticArg::expected_product_identity(bray_diagnostics::DiagnosticName::of(product)))
         .with_arg(DiagnosticArg::artifact_path(artifact_path))
 }
 
