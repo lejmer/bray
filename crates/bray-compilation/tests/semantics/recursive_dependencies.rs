@@ -1,4 +1,5 @@
-use crate::test_support::compilation;
+use crate::support::fixtures::assert_storage_flow_error_free;
+use crate::test_support::{compilation, source_function_storage_flow};
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -91,16 +92,12 @@ fn abstract_trait_results_converge_through_recursive_defaults() {
         "#,
     );
 
-    let flow = crate::test_support::source_function_storage_flow(&compilation, "bad");
-
     assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
+        source_function_storage_flow(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 
-    let flow = crate::test_support::source_function_storage_flow(&compilation, "good");
-
-    assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
+    assert_storage_flow_error_free(&compilation, "good");
 }
 
 #[test]
@@ -159,16 +156,12 @@ fn abstract_trait_results_converge_through_generic_recursive_defaults() {
         "#,
     );
 
-    let flow = crate::test_support::source_function_storage_flow(&compilation, "bad");
-
     assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
+        source_function_storage_flow(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 
-    let flow = crate::test_support::source_function_storage_flow(&compilation, "good");
-
-    assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
+    assert_storage_flow_error_free(&compilation, "good");
 }
 
 #[test]
@@ -217,16 +210,12 @@ fn abstract_trait_results_instantiate_parameter_defaults() {
         "#,
     );
 
-    let flow = crate::test_support::source_function_storage_flow(&compilation, "bad");
-
     assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
+        source_function_storage_flow(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 
-    let flow = crate::test_support::source_function_storage_flow(&compilation, "good");
-
-    assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
+    assert_storage_flow_error_free(&compilation, "good");
 }
 
 #[test]
@@ -297,16 +286,12 @@ fn recursive_dependencies_retain_transitive_witness_arguments() {
         "#,
     );
 
-    let flow = crate::test_support::source_function_storage_flow(&compilation, "bad");
-
     assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
+        source_function_storage_flow(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 
-    let flow = crate::test_support::source_function_storage_flow(&compilation, "good");
-
-    assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
+    assert_storage_flow_error_free(&compilation, "good");
 }
 
 #[test]
@@ -392,14 +377,10 @@ fn recursive_witness_parameters_follow_the_selected_implementation() {
         "#,
     );
 
-    let flow = crate::test_support::source_function_storage_flow(&compilation, "good");
-
-    assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
-
-    let flow = crate::test_support::source_function_storage_flow(&compilation, "bad");
+    assert_storage_flow_error_free(&compilation, "good");
 
     assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
+        source_function_storage_flow(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 }

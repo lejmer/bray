@@ -1,4 +1,4 @@
-use super::fixtures::production_host_compilation;
+use super::fixtures::{assert_lowers_without_errors, production_host_compilation};
 
 #[test]
 #[ignore = "tier:proof"]
@@ -70,13 +70,7 @@ fn activation_deferred_retirement_preserves_dispatch_ownership() {
         "#,
     );
 
-    let lowered = crate::test_support::source_function_lowering(&compilation, "production_probe");
-
-    assert!(
-        !lowered.diagnostics().has_errors(),
-        "{:?}",
-        lowered.diagnostics()
-    );
+    assert_lowers_without_errors(&compilation, "production_probe");
 }
 
 #[test]

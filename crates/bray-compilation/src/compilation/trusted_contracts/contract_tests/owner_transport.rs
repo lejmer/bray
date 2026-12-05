@@ -1,7 +1,7 @@
 use bray_diagnostics::{DiagnosticKind};
 use crate::compilation::result_dependencies::{source_function_dependencies};
 use crate::test_support::compilation;
-use super::fixtures::{production_sync_compilation};
+use super::fixtures::{assert_lowers_without_errors, production_sync_compilation};
 
 #[test]
 fn ownership_composition_accepts_complete_transport() {
@@ -357,13 +357,7 @@ fn mutable_slice_foreign_output_keeps_its_extent_authority() {
     "#,
     );
 
-    let checked = crate::test_support::source_function_lowering(&application, "caller");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&application, "caller");
 }
 
 #[test]
@@ -403,9 +397,7 @@ fn trusted_implementation_does_not_export_undeclared_authority() {
     "#,
     );
 
-    let checked = crate::test_support::source_function_lowering(&application, "caller");
-
-    assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
+    assert_lowers_without_errors(&application, "caller");
 }
 
 #[test]
@@ -544,13 +536,7 @@ fn returned_tuple_owner_keeps_its_predicate_after_scalar_field_reads() {
     "#,
     );
 
-    let checked = crate::test_support::source_function_lowering(&application, "caller");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&application, "caller");
 }
 
 #[test]

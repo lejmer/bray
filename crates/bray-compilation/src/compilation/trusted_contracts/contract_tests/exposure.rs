@@ -1,7 +1,7 @@
 use bray_diagnostics::{DiagnosticKind};
 use crate::compilation::result_dependencies::{callable_dependencies};
 use crate::test_support::{compilation, source_function_body_key};
-use super::fixtures::{production_sync_compilation};
+use super::fixtures::{assert_lowers_without_errors, production_sync_compilation};
 
 #[test]
 fn rewritten_raw_pointer_fields_publish_opaque_output_identities() {
@@ -22,13 +22,7 @@ fn rewritten_raw_pointer_fields_publish_opaque_output_identities() {
     "#,
     );
 
-    let checked = crate::test_support::source_function_lowering(&application, "replace_pointer");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&application, "replace_pointer");
 
     let callable = crate::test_support::source_function(&application, "replace_pointer");
     let template = callable_dependencies(&application, callable.into());
@@ -396,13 +390,7 @@ fn unresolved_structured_escapes_do_not_publish_other_arguments() {
 
     let application = compilation(source);
 
-    let checked = crate::test_support::source_function_lowering(&application, "caller");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{source}: {:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&application, "caller");
 }
 
 #[test]

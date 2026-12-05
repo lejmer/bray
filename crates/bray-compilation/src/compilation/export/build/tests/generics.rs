@@ -243,7 +243,7 @@ fn abstract_trait_results_survive_package_interfaces() {
 
 #[test]
 fn type_owned_callable_overloads_round_trip_through_package_interfaces() {
-    let compilation = compilation(
+    assert_interface_round_trips(
         r#"
             module app;
 
@@ -275,28 +275,11 @@ fn type_owned_callable_overloads_round_trip_through_package_interfaces() {
             }
         "#,
     );
-
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "unexpected diagnostics: {:#?}",
-        compilation.check_diagnostics()
-    );
-
-    let bundle = export(&compilation);
-
-    let artifact = encode_package_interface(bundle)
-        .unwrap_or_else(|error| panic!("overloaded interface must encode: {error:?}"));
-
-    ValidatedPackageInterface::try_new(
-        artifact.shared_bytes(),
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-    )
-    .unwrap_or_else(|error| panic!("overloaded interface must validate: {error:?}"));
 }
 
 #[test]
 fn generic_trait_implementations_round_trip_through_package_interfaces() {
-    let compilation = compilation(
+    assert_interface_round_trips(
         r#"
             module app;
 
@@ -314,6 +297,12 @@ fn generic_trait_implementations_round_trip_through_package_interfaces() {
             }
         "#,
     );
+}
+
+/// Checks a library, then encodes and validates its exported package interface.
+#[track_caller]
+fn assert_interface_round_trips(source: &str) {
+    let compilation = compilation(source);
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -321,16 +310,14 @@ fn generic_trait_implementations_round_trip_through_package_interfaces() {
         compilation.check_diagnostics()
     );
 
-    let bundle = export(&compilation);
-
-    let artifact = encode_package_interface(bundle)
-        .unwrap_or_else(|error| panic!("generic implementation interface must encode: {error:?}"));
+    let artifact = encode_package_interface(export(&compilation))
+        .unwrap_or_else(|error| panic!("interface must encode: {error:?}"));
 
     ValidatedPackageInterface::try_new(
         artifact.shared_bytes(),
         InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
     )
-    .unwrap_or_else(|error| panic!("generic implementation interface must validate: {error:?}"));
+    .unwrap_or_else(|error| panic!("interface must validate: {error:?}"));
 }
 
 #[test]

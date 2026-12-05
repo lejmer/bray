@@ -639,17 +639,7 @@ mod tests {
 
             let compilation = compilation(&source);
 
-            let flow = crate::test_support::source_function_storage_flow(&compilation, "caller");
-
-            assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
-
-            assert!(
-                flow.value()
-                    .exits()
-                    .iter()
-                    .all(|exit| exit.initialization().live().count() <= 8),
-                "unused scalar locals must not accumulate in later flow states"
-            );
+            assert_bounded_caller_storage(&compilation, "unused scalar locals must not accumulate in later flow states");
         }
     }
 
@@ -850,17 +840,7 @@ mod tests {
 
                 let compilation = compilation(&source);
 
-                let flow = crate::test_support::source_function_storage_flow(&compilation, "caller");
-
-                assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
-
-                assert!(
-                    flow.value()
-                        .exits()
-                        .iter()
-                        .all(|exit| exit.initialization().live().count() <= 8),
-                    "skipped branches and short-circuit operands must not retain dead locals"
-                );
+                assert_bounded_caller_storage(&compilation, "skipped branches and short-circuit operands must not retain dead locals");
             }
         }
     }
@@ -964,17 +944,7 @@ mod tests {
 
             let compilation = compilation(&source);
 
-            let flow = crate::test_support::source_function_storage_flow(&compilation, "caller");
-
-            assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
-
-            assert!(
-                flow.value()
-                    .exits()
-                    .iter()
-                    .all(|exit| exit.initialization().live().count() <= 8),
-                "an expired borrow result must not retain a dead scalar owner"
-            );
+            assert_bounded_caller_storage(&compilation, "an expired borrow result must not retain a dead scalar owner");
         }
     }
 
@@ -1036,6 +1006,22 @@ mod tests {
             diagnostics.iter().any(|diagnostic| diagnostic.kind()
                 == bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency),
             "returning a local borrow must remain rejected: {diagnostics:?}"
+        );
+    }
+
+    /// Asserts that the `caller` storage flow checks without errors and keeps at most eight live locals at each exit.
+    #[track_caller]
+    fn assert_bounded_caller_storage(compilation: &crate::Compilation, reason: &str) {
+        let flow = crate::test_support::source_function_storage_flow(compilation, "caller");
+
+        assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
+
+        assert!(
+            flow.value()
+                .exits()
+                .iter()
+                .all(|exit| exit.initialization().live().count() <= 8),
+            "{reason}"
         );
     }
 }

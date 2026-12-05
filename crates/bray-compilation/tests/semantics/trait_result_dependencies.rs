@@ -1,4 +1,5 @@
-use crate::test_support::{compilation, source_function_body_key};
+use crate::support::fixtures::assert_storage_flow_error_free;
+use crate::test_support::{compilation, source_function_storage_flow};
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -43,14 +44,8 @@ fn abstract_trait_results_reject_local_storage_escape() {
         "#,
     );
 
-    let key = source_function_body_key(&compilation, "bad");
-
-    let flow = compilation
-        .storage_flow(key)
-        .expect("storage flow must publish");
-
     assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
+        source_function_storage_flow(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 }
@@ -113,7 +108,7 @@ fn abstract_trait_results_resolve_local_inputs_with_the_selected_witness() {
                 compilation.syntax_tree_result().diagnostics()
             );
 
-            let generic = crate::test_support::source_function_storage_flow(&compilation, "forward");
+            let generic = source_function_storage_flow(&compilation, "forward");
 
             assert!(
                 !generic.diagnostics().has_errors(),
@@ -216,14 +211,12 @@ fn abstract_trait_results_preserve_mutable_and_aggregate_dependencies() {
 
         let compilation = compilation(&source);
 
-        let flow = crate::test_support::source_function_storage_flow(&compilation, "bad");
-
         assert_goal_state_diagnostic_kind(
-            flow.diagnostics(),
+            source_function_storage_flow(&compilation, "bad").diagnostics(),
             DiagnosticKind::CheckingEscapingStorageDependency,
         );
 
-        let flow = crate::test_support::source_function_storage_flow(&compilation, "good");
+        let flow = source_function_storage_flow(&compilation, "good");
 
         assert!(
             !flow.diagnostics().has_errors(),
@@ -287,16 +280,12 @@ fn abstract_trait_results_preserve_reborrowed_fields() {
         "#,
     );
 
-    let flow = crate::test_support::source_function_storage_flow(&compilation, "bad");
-
     assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
+        source_function_storage_flow(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 
-    let flow = crate::test_support::source_function_storage_flow(&compilation, "good");
-
-    assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
+    assert_storage_flow_error_free(&compilation, "good");
 }
 
 #[test]
@@ -372,14 +361,10 @@ fn abstract_trait_results_substitute_generic_members() {
 
     assert!(!compilation.syntax_tree_result().diagnostics().has_errors());
 
-    let flow = crate::test_support::source_function_storage_flow(&compilation, "bad");
-
     assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
+        source_function_storage_flow(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 
-    let flow = crate::test_support::source_function_storage_flow(&compilation, "good");
-
-    assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
+    assert_storage_flow_error_free(&compilation, "good");
 }

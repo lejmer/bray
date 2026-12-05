@@ -3,7 +3,8 @@ use crate::test_support::{
     source_function_body_key,
 };
 use bray_bound_tree::CheckedMemoryOperationKind;
-use bray_diagnostics::DiagnosticKind;
+use bray_compilation::Compilation;
+use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 #[test]
@@ -78,14 +79,8 @@ func main()
         true,
     );
 
-    let operations = compilation
-        .memory_operations(source_callable_body_key(&compilation))
-        .unwrap_or_else(|error| panic!("atomic memory operations must publish: {error:?}"));
-
-    assert!(operations.value().operations().is_empty());
-
     assert_goal_state_diagnostic_kind(
-        operations.diagnostics(),
+        &rejected_memory_operation_diagnostics(&compilation),
         DiagnosticKind::CheckingTargetMemoryOperationUnavailable,
     );
 }
@@ -105,14 +100,8 @@ func main()
         true,
     );
 
-    let operations = compilation
-        .memory_operations(source_callable_body_key(&compilation))
-        .unwrap_or_else(|error| panic!("atomic memory operations must publish: {error:?}"));
-
-    assert!(operations.value().operations().is_empty());
-
     assert_goal_state_diagnostic_kind(
-        operations.diagnostics(),
+        &rejected_memory_operation_diagnostics(&compilation),
         DiagnosticKind::CheckingTargetMemoryOperationUnavailable,
     );
 }
@@ -253,14 +242,8 @@ func main()
 "#,
     );
 
-    let operations = compilation
-        .memory_operations(source_callable_body_key(&compilation))
-        .unwrap_or_else(|error| panic!("padded atomic storage must publish: {error:?}"));
-
-    assert!(operations.value().operations().is_empty());
-
     assert_goal_state_diagnostic_kind(
-        operations.diagnostics(),
+        &rejected_memory_operation_diagnostics(&compilation),
         DiagnosticKind::CheckingTargetMemoryOperationUnavailable,
     );
 }
@@ -287,14 +270,8 @@ func main()
 "#,
     );
 
-    let operations = compilation
-        .memory_operations(source_callable_body_key(&compilation))
-        .unwrap_or_else(|error| panic!("unsupported atomic storage must publish: {error:?}"));
-
-    assert!(operations.value().operations().is_empty());
-
     assert_goal_state_diagnostic_kind(
-        operations.diagnostics(),
+        &rejected_memory_operation_diagnostics(&compilation),
         DiagnosticKind::CheckingTargetMemoryOperationUnavailable,
     );
 }
@@ -328,4 +305,16 @@ using core.atomic;
             &operation,
         );
     }
+}
+
+/// Asserts that the only source callable admits no memory operations and returns their diagnostics.
+#[track_caller]
+fn rejected_memory_operation_diagnostics(compilation: &Compilation) -> DiagnosticBag {
+    let operations = compilation
+        .memory_operations(source_callable_body_key(compilation))
+        .unwrap_or_else(|error| panic!("atomic memory operations must publish: {error:?}"));
+
+    assert!(operations.value().operations().is_empty());
+
+    operations.diagnostics().clone()
 }

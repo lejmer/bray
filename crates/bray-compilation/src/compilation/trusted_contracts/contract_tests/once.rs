@@ -1,5 +1,5 @@
 use bray_diagnostics::{DiagnosticKind};
-use super::fixtures::{body_belongs_to, production_sync_compilation};
+use super::fixtures::{assert_lowers_without_errors, body_belongs_to, production_sync_compilation};
 
 #[test]
 #[ignore = "tier:proof"]
@@ -135,13 +135,7 @@ fn static_once_keeps_initializer_authority() {
     "#,
     );
 
-    let checked = crate::test_support::source_function_lowering(&application, "caller");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&application, "caller");
 }
 
 #[test]

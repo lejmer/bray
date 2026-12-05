@@ -1,6 +1,21 @@
+use crate::Compilation;
 use crate::test_support::source_function_body_key;
 
 use super::fixtures::{compilation, compilation_from_sources, execution_consumer};
+
+/// Compiles `caller` against the provider's interface, or beside `api` with the package prefix removed.
+fn imported_or_source_consumer(
+    provider: &Compilation,
+    api: &str,
+    caller: &str,
+    imported: bool,
+) -> Compilation {
+    if imported {
+        execution_consumer(provider, caller)
+    } else {
+        compilation_from_sources([api, &caller.replace("example.package.", "")])
+    }
+}
 
 #[test]
 fn captured_scalar_results_preserve_unary_and_binary_subtraction() {
@@ -81,8 +96,7 @@ fn captured_scalar_results_preserve_unary_and_binary_subtraction() {
                 }}
             ");
 
-            let consumer = if imported { execution_consumer(&provider, &caller) }
-                else { compilation_from_sources([api, &caller]) };
+            let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
             assert_result(&consumer, "forward", unary);
 
@@ -122,8 +136,7 @@ fn allocation_producers_preserve_freshness_in_source_and_imported_calls() {
             }
         "#.replace("API", prefix);
 
-        let consumer = if imported { execution_consumer(&provider, &caller) }
-            else { compilation_from_sources([&api, &caller]) };
+        let consumer = imported_or_source_consumer(&provider, &api, &caller, imported);
 
         let diagnostics = consumer.check_diagnostics();
 
@@ -208,8 +221,7 @@ fn repeated_allocation_site_preserves_incarnations_in_source_and_imported_calls(
             }}
         "#);
 
-        let consumer = if imported { execution_consumer(&provider, &caller) }
-            else { compilation_from_sources([api, &caller]) };
+        let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
         assert_distinct_incarnations(&consumer, "forward");
 
@@ -280,8 +292,7 @@ fn retiring_a_saved_pointer_preserves_the_replacement_in_source_and_imported_cal
                 ""
             });
 
-            let consumer = if imported { execution_consumer(&provider, &caller) }
-                else { compilation_from_sources([api, &caller]) };
+            let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
             let body = source_function_body_key(&consumer, "probe");
             let lowered = consumer.lowered_unit(body.clone()).expect("retirement probe is checked for lowering");
@@ -375,11 +386,7 @@ fn returned_owners_preserve_siblings_of_nested_union_mutations() {
             }}
         "#);
 
-        let application = if imported {
-            execution_consumer(&provider, &caller)
-        } else {
-            compilation_from_sources([api, &caller])
-        };
+        let application = imported_or_source_consumer(&provider, api, &caller, imported);
 
         let diagnostics = application.check_diagnostics();
 
@@ -467,11 +474,7 @@ fn owned_match_results_release_the_subject_loan() {
             }
         "#.replace("API", prefix);
 
-        let consumer = if imported {
-            execution_consumer(&provider, &caller)
-        } else {
-            compilation_from_sources([api, caller.as_str()])
-        };
+        let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
         for (name, valid) in [("take_view", false), ("take_constructed", true)] {
             let checked = crate::test_support::source_function_lowering(&consumer, name);
@@ -571,11 +574,7 @@ fn guarded_borrowed_fields_compose_through_construction_and_calls() {
                 }}
             "#);
 
-            let consumer = if imported {
-                execution_consumer(&provider, &caller)
-            } else {
-                compilation_from_sources([api, caller.as_str()])
-            };
+            let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
             let checked = crate::test_support::source_function_lowering(&consumer, "caller");
 
@@ -679,11 +678,7 @@ fn observed_nullable_patterns_keep_their_subject_until_scope_exit() {
             }}
         "#);
 
-        let consumer = if imported {
-            execution_consumer(&provider, &caller)
-        } else {
-            compilation_from_sources([api, caller.as_str()])
-        };
+        let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
         for name in ["project", "nested", "escaping"] {
             let checked = crate::test_support::source_function_lowering(&consumer, name);
@@ -775,11 +770,7 @@ fn borrowed_call_projections_outlive_their_retired_descriptors() {
             }}
         "#);
 
-        let consumer = if imported {
-            execution_consumer(&provider, &caller)
-        } else {
-            compilation_from_sources([api, caller.as_str()])
-        };
+        let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
         for name in ["project", "escaping"] {
             let checked = crate::test_support::source_function_lowering(&consumer, name);
@@ -874,11 +865,7 @@ fn borrowed_method_receivers_retain_the_returned_referent() {
             }}
         "#);
 
-        let consumer = if imported {
-            execution_consumer(&provider, &caller)
-        } else {
-            compilation_from_sources([api, caller.as_str()])
-        };
+        let consumer = imported_or_source_consumer(&provider, api, &caller, imported);
 
         for name in ["global", "local", "escaping"] {
             let checked = crate::test_support::source_function_lowering(&consumer, name);
@@ -989,11 +976,7 @@ fn independent_borrowed_results_do_not_claim_owned_marker_preservation() {
                     release = if loan.is_empty() || loan == "carrier" { "" } else { "_ = loan;" },
                 );
 
-                let application = if imported {
-                    execution_consumer(&provider, &source)
-                } else {
-                    compilation_from_sources([api, &source])
-                };
+                let application = imported_or_source_consumer(&provider, api, &source, imported);
 
                 let diagnostics = application.check_diagnostics();
 
@@ -1026,11 +1009,7 @@ fn independent_borrowed_results_do_not_claim_owned_marker_preservation() {
                 format!("_ = {prefix}.publish_reference(holder.marker);")
             } else { String::new() });
 
-            let application = if imported {
-                execution_consumer(&provider, &source)
-            } else {
-                compilation_from_sources([api, &source])
-            };
+            let application = imported_or_source_consumer(&provider, api, &source, imported);
 
             let diagnostics = application.check_diagnostics();
 
@@ -4180,11 +4159,7 @@ fn imported_calls_distinguish_normal_preservation_from_caught_failure_effects() 
     assert_eq!(many.failure_outcomes().expect("defined callable publishes its failure rows").len(), 9);
 
     for imported in [false, true] {
-        let consumer = if imported {
-            execution_consumer(&provider, source)
-        } else {
-            compilation_from_sources([api.as_str(), &source.replace("example.package.api", "api")])
-        };
+        let consumer = imported_or_source_consumer(&provider, api.as_str(), source, imported);
 
         assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 
@@ -4290,11 +4265,7 @@ fn rejected_invocation_has_no_callee_effects_or_completion() {
     "#;
 
     for imported in [false, true] {
-        let consumer = if imported {
-            execution_consumer(&provider, caller)
-        } else {
-            compilation_from_sources([api, &caller.replace("example.package.api", "api")])
-        };
+        let consumer = imported_or_source_consumer(&provider, api, caller, imported);
 
         for (name, admitted) in [("rejected", false), ("admitted", true)] {
             let summary = crate::compilation::result_dependencies::source_function_dependencies(&consumer, name);
@@ -4364,11 +4335,7 @@ fn total_destructor_has_no_failure_continuation() {
     let provider = compilation(api);
 
     for imported in [false, true] {
-        let consumer = if imported {
-            execution_consumer(&provider, source)
-        } else {
-            compilation_from_sources([api, &source.replace("example.package.api", "api")])
-        };
+        let consumer = imported_or_source_consumer(&provider, api, source, imported);
 
         let diagnostics = consumer.check_diagnostics();
 
@@ -4620,11 +4587,7 @@ fn forwarded_panics_keep_only_the_selected_cleanup_report_dependencies() {
         let provider = compilation(&api);
 
         for imported in [false, true] {
-            let consumer = if imported {
-                execution_consumer(&provider, &source)
-            } else {
-                compilation_from_sources([&api, &source.replace("example.package.api", "api")])
-            };
+            let consumer = imported_or_source_consumer(&provider, &api, &source, imported);
 
             let diagnostics = consumer.check_diagnostics();
 
@@ -4697,11 +4660,7 @@ fn awaited_abnormal_prefixes_follow_their_actual_exit_kind() {
     let provider = compilation(api);
 
     for imported in [false, true] {
-        let consumer = if imported {
-            execution_consumer(&provider, source)
-        } else {
-            compilation_from_sources([api, &source.replace("example.package.api", "api")])
-        };
+        let consumer = imported_or_source_consumer(&provider, api, source, imported);
 
         let diagnostics = consumer.check_diagnostics();
 
@@ -4787,11 +4746,7 @@ fn task_observation_keeps_each_result_with_its_performed_writes() {
         "#);
 
         for imported in [false, true] {
-            let consumer = if imported {
-                execution_consumer(&provider, &source)
-            } else {
-                compilation_from_sources([api, &source.replace("example.package.api", "api")])
-            };
+            let consumer = imported_or_source_consumer(&provider, api, &source, imported);
 
             let diagnostics = consumer.check_diagnostics();
 
@@ -4909,11 +4864,7 @@ fn slice_arguments_bound_opaque_effects_without_exposing_other_inputs() {
     "#;
 
     for imported in [false, true] {
-        let consumer = if imported {
-            execution_consumer(&provider, caller)
-        } else {
-            compilation_from_sources([source, &caller.replace("example.package.", "")])
-        };
+        let consumer = imported_or_source_consumer(&provider, source, caller, imported);
 
         let diagnostics = consumer.check_diagnostics();
 
@@ -5056,11 +5007,7 @@ fn copied_handles_do_not_publish_their_borrowed_containers() {
     "#;
 
     for imported in [false, true] {
-        let consumer = if imported {
-            execution_consumer(&provider, caller)
-        } else {
-            compilation_from_sources([source, &caller.replace("example.package.", "")])
-        };
+        let consumer = imported_or_source_consumer(&provider, source, caller, imported);
 
         let diagnostics = consumer.check_diagnostics();
 
@@ -5547,11 +5494,7 @@ fn indexed_protected_writes_preserve_siblings_without_initializing_other_element
                 }}
             "#);
 
-            let consumer = if imported {
-                execution_consumer(&provider, &source)
-            } else {
-                compilation_from_sources([api, &source])
-            };
+            let consumer = imported_or_source_consumer(&provider, api, &source, imported);
 
             let diagnostics = consumer.check_diagnostics();
 
@@ -5612,11 +5555,7 @@ fn exclusive_inputs_preserve_guarantees_through_protected_storage_writes() {
             }}
         "#);
 
-        let consumer = if imported {
-            execution_consumer(&provider, &source)
-        } else {
-            compilation_from_sources([api, &source])
-        };
+        let consumer = imported_or_source_consumer(&provider, api, &source, imported);
 
         let diagnostics = consumer.check_diagnostics();
 
@@ -5759,11 +5698,7 @@ fn copied_handle_fields_do_not_retain_returned_view_loans() {
         ).replace("api.", "example.package.api.");
 
         for imported in [false, true] {
-            let consumer = if imported {
-                execution_consumer(&provider, &caller)
-            } else {
-                compilation_from_sources([source, &caller.replace("example.package.", "")])
-            };
+            let consumer = imported_or_source_consumer(&provider, source, &caller, imported);
 
             let diagnostics = consumer.check_diagnostics();
 
@@ -5864,11 +5799,7 @@ fn resource_acquisitions_survive_pointee_writes_but_not_resource_replacement() {
         "#).replace("api.", "example.package.api.");
 
         for imported in [false, true] {
-            let consumer = if imported {
-                execution_consumer(&provider, &caller)
-            } else {
-                compilation_from_sources([source, &caller.replace("example.package.", "")])
-            };
+            let consumer = imported_or_source_consumer(&provider, source, &caller, imported);
 
             let diagnostics = consumer.check_diagnostics();
 
@@ -5923,11 +5854,7 @@ fn disjunctive_variant_requirements_exclude_incompatible_match_arms() {
         "#).replace("api.", "example.package.api.");
 
         for imported in [false, true] {
-            let consumer = if imported {
-                execution_consumer(&provider, &caller)
-            } else {
-                compilation_from_sources([source, &caller.replace("example.package.", "")])
-            };
+            let consumer = imported_or_source_consumer(&provider, source, &caller, imported);
 
             let diagnostics = consumer.check_diagnostics();
 
@@ -6065,11 +5992,7 @@ fn entry_union_observations_preserve_sibling_owner_values() {
         "#).replace("api.", "example.package.api.");
 
         for imported in [false, true] {
-            let consumer = if imported {
-                execution_consumer(&provider, &caller)
-            } else {
-                compilation_from_sources([source, &caller.replace("example.package.", "")])
-            };
+            let consumer = imported_or_source_consumer(&provider, source, &caller, imported);
 
             let diagnostics = consumer.check_diagnostics();
 
@@ -6232,11 +6155,7 @@ fn conditional_component_guarantees_survive_complete_union_consumption() {
         "#).replace("api.", "example.package.api.");
 
         for imported in [false, true] {
-            let consumer = if imported {
-                execution_consumer(&provider, &caller)
-            } else {
-                compilation_from_sources([source, &caller.replace("example.package.", "")])
-            };
+            let consumer = imported_or_source_consumer(&provider, source, &caller, imported);
 
             let diagnostics = consumer.check_diagnostics();
 

@@ -1,7 +1,7 @@
 use bray_diagnostics::{DiagnosticKind};
 use crate::compilation::result_dependencies::{callable_dependencies};
 use crate::test_support::{compilation, source_function_body_key};
-use super::fixtures::{production_host_compilation, production_sync_compilation};
+use super::fixtures::{assert_lowers_without_errors, production_host_compilation, production_sync_compilation};
 
 #[test]
 fn callable_fields_borrow_their_owning_context_in_contracts() {
@@ -102,13 +102,7 @@ fn invoking_a_callable_does_not_publish_its_code_address() {
     "#,
     );
 
-    let checked = crate::test_support::source_function_lowering(&application, "invoke");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&application, "invoke");
 
     let callable = crate::test_support::source_function(&application, "invoke");
     let template = callable_dependencies(&application, callable.into());

@@ -436,6 +436,24 @@ mod tests {
     use bray_checker::ExecutionProperty::{Pure, Total};
     use bray_diagnostics::DiagnosticKind;
 
+    /// Asserts that a source checks without errors exactly when `valid`, and otherwise reports an unproven guarantee.
+    #[track_caller]
+    fn assert_execution_guarantee_outcome(source: &str, valid: bool) {
+        let application = compilation(source);
+        let diagnostics = application.check_diagnostics();
+
+        bray_testing::assert_error_free(diagnostics, valid, source);
+
+        if !valid {
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                "{diagnostics:#?}"
+            );
+        }
+    }
+
     #[test]
     fn fallible_array_cleanup_work_grows_linearly_with_length() {
         // Each element's cleanup can fail, and every failure resumes the later elements. The resumed runs must
@@ -1384,15 +1402,7 @@ mod tests {
                     }}
                 "#);
 
-                let application = compilation(&source);
-                let diagnostics = application.check_diagnostics();
-
-                bray_testing::assert_error_free(diagnostics, valid, &source);
-
-                if !valid {
-                    assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
-                        == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven), "{diagnostics:#?}");
-                }
+                assert_execution_guarantee_outcome(&source, valid);
             }
         }
     }
@@ -1430,15 +1440,7 @@ mod tests {
                     }}
                 "#);
 
-                let application = compilation(&source);
-                let diagnostics = application.check_diagnostics();
-
-                bray_testing::assert_error_free(diagnostics, valid, &source);
-
-                if !valid {
-                    assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
-                        == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven), "{diagnostics:#?}");
-                }
+                assert_execution_guarantee_outcome(&source, valid);
             }
         }
     }
@@ -1492,15 +1494,7 @@ mod tests {
                 }}
             "#);
 
-            let application = compilation(&source);
-            let diagnostics = application.check_diagnostics();
-
-            bray_testing::assert_error_free(diagnostics, valid, &source);
-
-            if !valid {
-                assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
-                    == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven), "{diagnostics:#?}");
-            }
+            assert_execution_guarantee_outcome(&source, valid);
         }
     }
 
@@ -1701,15 +1695,7 @@ mod tests {
                     }}
                 "#);
 
-                let application = compilation(&source);
-                let diagnostics = application.check_diagnostics();
-
-                bray_testing::assert_error_free(diagnostics, valid, &source);
-
-                if !valid {
-                    assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
-                        == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven), "{diagnostics:#?}");
-                }
+                assert_execution_guarantee_outcome(&source, valid);
             }
         }
     }

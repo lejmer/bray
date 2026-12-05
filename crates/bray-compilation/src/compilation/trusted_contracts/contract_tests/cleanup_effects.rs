@@ -1,6 +1,6 @@
 use bray_diagnostics::{DiagnosticKind};
 use crate::test_support::{compilation, source_function_body_key};
-use super::fixtures::{production_sync_compilation};
+use super::fixtures::{assert_lowers_without_errors, production_sync_compilation};
 
 #[test]
 fn cleanup_keeps_completion_guarantees_for_represented_children() {
@@ -783,13 +783,7 @@ fn recursive_cleanup_effects_do_not_grow_with_generic_wrappers() {
     "#,
     );
 
-    let checked = crate::test_support::source_function_lowering(&application, "production_probe");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&application, "production_probe");
 }
 
 #[test]
@@ -824,13 +818,7 @@ fn unexposed_owned_marker_survives_opaque_callback_cleanup() {
 
     let application = compilation(source);
 
-    let checked = crate::test_support::source_function_lowering(&application, "caller");
-
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert_lowers_without_errors(&application, "caller");
 }
 
 #[test]

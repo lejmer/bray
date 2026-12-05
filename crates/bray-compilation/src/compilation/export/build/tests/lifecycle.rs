@@ -15,7 +15,7 @@ use super::fixtures::{compilation, execution_consumer, export, with_execution};
 
 #[test]
 fn imported_callable_static_access_orders_local_cleanup() {
-    let provider = compilation(
+    assert_consumer_static_depends_on_provider_static(
         r#"
         module api;
         static ROOT: i32 = 1;
@@ -25,10 +25,6 @@ fn imported_callable_static_access_orders_local_cleanup() {
             value;
         }
     "#,
-    );
-
-    let consumer = execution_consumer(
-        &provider,
         r#"
         module app;
         using example.package.api;
@@ -40,41 +36,6 @@ fn imported_callable_static_access_orders_local_cleanup() {
         static STORED: Resource = Resource {};
     "#,
     );
-
-    assert!(
-        consumer.check_diagnostics().is_empty(),
-        "{:#?}",
-        consumer.check_diagnostics()
-    );
-
-    let imported = consumer
-        .imported_symbol_skeleton_result()
-        .unwrap_or_else(|error| panic!("imported skeleton must publish: {error:?}"));
-
-    let root = imported
-        .value()
-        .as_deref()
-        .unwrap_or_else(|| panic!("provider skeleton must exist"))
-        .statics()[0]
-        .id();
-
-    let stored = consumer
-        .symbol_graph()
-        .unwrap_or_else(|error| panic!("consumer symbols must publish: {error:?}"))
-        .statics()[0]
-        .id();
-
-    let template = consumer
-        .static_instance_template(stored)
-        .unwrap_or_else(|error| panic!("stored static template must publish: {error:?}"));
-
-    assert!(
-        template.diagnostics().is_empty(),
-        "{:#?}",
-        template.diagnostics()
-    );
-
-    assert_eq!(template.value().lifecycle_dependencies(), [root]);
 }
 
 #[test]
@@ -135,7 +96,7 @@ fn imported_static_initializer_keeps_forwarded_static_borrows() {
 
 #[test]
 fn imported_runtime_default_preserves_helper_static_access() {
-    let provider = compilation(
+    assert_consumer_static_depends_on_provider_static(
         r#"
         module api;
         static ROOT: i32 = 1;
@@ -148,10 +109,6 @@ fn imported_runtime_default_preserves_helper_static_access() {
             value;
         }
     "#,
-    );
-
-    let consumer = execution_consumer(
-        &provider,
         r#"
         module app;
         using example.package.api;
@@ -163,41 +120,6 @@ fn imported_runtime_default_preserves_helper_static_access() {
         static STORED: Resource = Resource {};
     "#,
     );
-
-    assert!(
-        consumer.check_diagnostics().is_empty(),
-        "{:#?}",
-        consumer.check_diagnostics()
-    );
-
-    let imported = consumer
-        .imported_symbol_skeleton_result()
-        .unwrap_or_else(|error| panic!("imported skeleton must publish: {error:?}"));
-
-    let root = imported
-        .value()
-        .as_deref()
-        .unwrap_or_else(|| panic!("provider skeleton must exist"))
-        .statics()[0]
-        .id();
-
-    let stored = consumer
-        .symbol_graph()
-        .unwrap_or_else(|error| panic!("consumer symbols must publish: {error:?}"))
-        .statics()[0]
-        .id();
-
-    let template = consumer
-        .static_instance_template(stored)
-        .unwrap_or_else(|error| panic!("stored static template must publish: {error:?}"));
-
-    assert!(
-        template.diagnostics().is_empty(),
-        "{:#?}",
-        template.diagnostics()
-    );
-
-    assert_eq!(template.value().lifecycle_dependencies(), [root]);
 }
 
 #[test]
@@ -3180,4 +3102,46 @@ fn imported_runtime_defaults_resolve_selected_associated_cleanup_types() {
             );
         }
     }
+}
+
+/// Checks a consumer and requires its first static to depend on the provider's first static.
+#[track_caller]
+fn assert_consumer_static_depends_on_provider_static(provider: &str, consumer: &str) {
+    let provider = compilation(provider);
+    let consumer = execution_consumer(&provider, consumer);
+
+    assert!(
+        consumer.check_diagnostics().is_empty(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
+
+    let imported = consumer
+        .imported_symbol_skeleton_result()
+        .unwrap_or_else(|error| panic!("imported skeleton must publish: {error:?}"));
+
+    let root = imported
+        .value()
+        .as_deref()
+        .unwrap_or_else(|| panic!("provider skeleton must exist"))
+        .statics()[0]
+        .id();
+
+    let stored = consumer
+        .symbol_graph()
+        .unwrap_or_else(|error| panic!("consumer symbols must publish: {error:?}"))
+        .statics()[0]
+        .id();
+
+    let template = consumer
+        .static_instance_template(stored)
+        .unwrap_or_else(|error| panic!("stored static template must publish: {error:?}"));
+
+    assert!(
+        template.diagnostics().is_empty(),
+        "{:#?}",
+        template.diagnostics()
+    );
+
+    assert_eq!(template.value().lifecycle_dependencies(), [root]);
 }

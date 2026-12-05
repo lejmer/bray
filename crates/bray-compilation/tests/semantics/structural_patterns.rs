@@ -2,6 +2,7 @@ use crate::test_support::{
     assert_type_representation, compilation, pattern_compilation, source_callable_body_key,
 };
 use bray_bound_tree::{PatternOperation, PatternProjection, SelectedOperation, SemanticSelection};
+use bray_compilation::Compilation;
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticKind;
 use bray_symbols::SymbolOrdinal;
@@ -293,31 +294,7 @@ fn positional_payload_bindings_support_member_calls() {
         "}\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let selections = match compilation.semantic_selections(key) {
-        Ok(selections) => selections,
-        Err(error) => panic!("member-call selections must be available: {error:?}"),
-    };
-
-    assert!(
-        selections.diagnostics().is_empty(),
-        "{:?}",
-        selections.diagnostics()
-    );
-
-    assert!(selections.value().entries().iter().any(|entry| matches!(
-        entry.selection(),
-        SemanticSelection::Operation(SelectedOperation::Member(_))
-    )));
-
-    assert!(
-        selections
-            .value()
-            .entries()
-            .iter()
-            .any(|entry| matches!(entry.selection(), SemanticSelection::Call(_)))
-    );
+    assert_member_call_selections(&compilation);
 }
 
 #[test]
@@ -352,31 +329,7 @@ fn operation_resolved_match_subjects_support_payload_member_calls() {
         "}\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let selections = match compilation.semantic_selections(key) {
-        Ok(selections) => selections,
-        Err(error) => panic!("operation-resolved pattern selections must exist: {error:?}"),
-    };
-
-    assert!(
-        selections.diagnostics().is_empty(),
-        "{:?}",
-        selections.diagnostics()
-    );
-
-    assert!(selections.value().entries().iter().any(|entry| matches!(
-        entry.selection(),
-        SemanticSelection::Operation(SelectedOperation::Member(_))
-    )));
-
-    assert!(
-        selections
-            .value()
-            .entries()
-            .iter()
-            .any(|entry| matches!(entry.selection(), SemanticSelection::Call(_)))
-    );
+    assert_member_call_selections(&compilation);
 }
 
 #[test]
@@ -449,5 +402,32 @@ fn patterns_retain_consuming_match_operations() {
             .patterns()
             .iter()
             .all(|pattern| pattern.operation() == PatternOperation::Consume)
+    );
+}
+
+/// Asserts that the only source callable selects a member operation and a call without diagnostics.
+#[track_caller]
+fn assert_member_call_selections(compilation: &Compilation) {
+    let selections = compilation
+        .semantic_selections(source_callable_body_key(compilation))
+        .unwrap_or_else(|error| panic!("member-call selections must be available: {error:?}"));
+
+    assert!(
+        selections.diagnostics().is_empty(),
+        "{:?}",
+        selections.diagnostics()
+    );
+
+    assert!(selections.value().entries().iter().any(|entry| matches!(
+        entry.selection(),
+        SemanticSelection::Operation(SelectedOperation::Member(_))
+    )));
+
+    assert!(
+        selections
+            .value()
+            .entries()
+            .iter()
+            .any(|entry| matches!(entry.selection(), SemanticSelection::Call(_)))
     );
 }
