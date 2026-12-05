@@ -8,7 +8,8 @@ impl ExecutionCondition {
     pub(crate) fn prove_ordinary(&self, ordinary: &ExecutionAssumptions, cache: Option<&ExecutionProofCache>) -> Option<bool> {
         let trusted = BTreeSet::new();
 
-        cache.map_or_else(|| ExecutionProof::new(&trusted, ordinary), |cache| cache.ordinary_proof(ordinary)).decide(self)
+        cache.map_or_else(|| ExecutionProof::with_types(&trusted, ordinary, Default::default()), |cache| cache.ordinary_proof(ordinary))
+            .decide(self)
     }
 
     /// Whether the condition follows from trusted and ordinary facts, or nothing when they don't say.

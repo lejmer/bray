@@ -22,7 +22,7 @@ pub(super) fn selected_condition(
     literals: &BTreeMap<BoundExpressionId, ExecutionCondition>,
     patterns: &BTreeMap<
         bray_bound_tree::BoundPatternId,
-        (bray_bound_tree::BoundOperator, ExecutionCondition),
+        crate::execution_guarantees::PatternMeaning,
     >,
     current: &(impl crate::execution_guarantees::ExecutionValues + ?Sized),
     evaluated: &impl Fn(BoundExpressionId) -> Option<ExecutionCondition>,
@@ -253,7 +253,7 @@ fn call_argument_conditions(
     literals: &BTreeMap<BoundExpressionId, ExecutionCondition>,
     patterns: &BTreeMap<
         bray_bound_tree::BoundPatternId,
-        (bray_bound_tree::BoundOperator, ExecutionCondition),
+        crate::execution_guarantees::PatternMeaning,
     >,
     current: &(impl crate::execution_guarantees::ExecutionValues + ?Sized),
     evaluated: &impl Fn(BoundExpressionId) -> Option<ExecutionCondition>,

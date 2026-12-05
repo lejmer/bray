@@ -67,6 +67,10 @@ dependent borrow is active. `finalization_pending` prevents access after finaliz
 When trusted evidence shows that `valid_read`, `valid_write`, `initialized_range_as`, `device_valid_read` or
 `device_valid_write` holds for a pointer and a count, it also shows it for the same pointer and any smaller count.
 
+The count of `valid_read`, `valid_write` and `initialized_range_as`, and the `bytes` of `owned_allocation`, are within
+the [size limit](layout-contracts.md#size-limit). Trusted code that establishes one of these conditions is responsible
+for this.
+
 An `owned_allocation` condition can establish `aligned_for<T>` for pointers into the allocation when the allocation
 alignment, offset, and target type alignment prove the typed pointer is aligned for `T`.
 

@@ -98,7 +98,7 @@ pub(crate) struct ExecutionFlowDomain<'a, 'view, C: CheckerRequestContext + ?Siz
         &'a BTreeMap<BoundExpressionId, ExecutionCondition>,
     pub(super) pattern_conditions: &'a BTreeMap<
         bray_bound_tree::BoundPatternId,
-        (bray_bound_tree::BoundOperator, ExecutionCondition),
+        crate::execution_guarantees::PatternMeaning,
     >,
     pub(in crate::analysis::guarantee) storage: &'a bray_bound_tree::StoragePlan,
     pub(in crate::analysis::guarantee) memory: &'a bray_bound_tree::CheckedMemoryOperations,

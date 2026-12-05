@@ -626,10 +626,9 @@ impl ExecutionCallEvidence {
             }
         }
 
-        mapped.assumptions = super::call_proof::map_assumptions(&self.assumptions, &mut map)?;
+        mapped.assumptions = self.assumptions.try_map(&mut map)?;
 
-        mapped.trusted_assumptions =
-            super::call_proof::map_assumptions(&self.trusted_assumptions, &mut map)?;
+        mapped.trusted_assumptions = self.trusted_assumptions.try_map(&mut map)?;
 
         Ok(mapped)
     }

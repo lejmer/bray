@@ -25,6 +25,9 @@ struct Word
 
 const MAXIMUM: usize = ~0;
 
+// The largest isize value bounds every size, in bytes and in elements.
+const LIMIT: usize = MAXIMUM >> 1;
+
 const EXTENT: usize = 3;
 
 const func fixed_matches<T>(pos count: usize, pos bytes: usize, pos alignment: usize) -> bool
@@ -77,13 +80,15 @@ const AGGREGATES: bool = generic_size<Record>() == 16 && std.memory.align_of<Rec
     generic_size<Word>() == 8 && generic_size<DataPointer<u8>>() == 8 && generic_size<Uninit<Record>>() == 16;
 
 const FIXED: bool = fixed_matches<Record>(0, 0, 8) && fixed_matches<Record>(3, 48, 8) && fixed_matches<unit>(
-    MAXIMUM,
+    LIMIT,
     0,
     1
-) && overflows<Record>(MAXIMUM) && fixed_matches<u8>(MAXIMUM, MAXIMUM, 1);
+) && overflows<unit>(LIMIT + 1) && overflows<Record>(MAXIMUM) && fixed_matches<u8>(LIMIT, LIMIT, 1) && overflows<u8>(
+    LIMIT + 1
+) && overflows<u16>(LIMIT / 2 + 1);
 
 const FLEXIBLE: bool = std.memory.align_of<Trailing>() == 8 && trailing_matches(0, 8) && trailing_matches(3, 32) &&
-    trailing_overflows(MAXIMUM);
+    !trailing_overflows((LIMIT - 8) / 8) && trailing_overflows((LIMIT - 8) / 8 + 1) && trailing_overflows(MAXIMUM);
 
 static COUNT: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
@@ -98,13 +103,14 @@ func main() -> i32
     assert(fixed_matches<Record>(ordinary, 48, 8));
     assert(trailing_matches(ordinary, 32));
 
-    core.atomic.store<usize, 0>(&COUNT, value = MAXIMUM);
+    core.atomic.store<usize, 0>(&COUNT, value = LIMIT);
 
-    let large: usize = core.atomic.load<usize, 0>(&COUNT);
+    let limit: usize = core.atomic.load<usize, 0>(&COUNT);
 
-    assert(overflows<Record>(large));
-    assert(trailing_overflows(large));
-    assert(fixed_matches<unit>(large, 0, 1));
-    assert(fixed_matches<u8>(large, MAXIMUM, 1));
+    assert(fixed_matches<unit>(limit, 0, 1) && overflows<unit>(limit + 1));
+    assert(fixed_matches<u8>(limit, LIMIT, 1) && overflows<u8>(limit + 1));
+    assert(overflows<u16>(limit / 2 + 1));
+    assert(!trailing_overflows((limit - 8) / 8) && trailing_overflows((limit - 8) / 8 + 1));
+    assert(overflows<Record>(MAXIMUM));
     return 0;
 }

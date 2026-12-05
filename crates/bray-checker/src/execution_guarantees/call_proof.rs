@@ -45,8 +45,8 @@ impl<'entry> ExecutionCallProof<'entry> {
     ) -> Result<Self, E> {
         Ok(Self {
             arguments: Cow::Owned(map_arguments(&self.arguments, &mut map)?),
-            assumptions: Cow::Owned(map_assumptions(&self.assumptions, &mut map)?),
-            trusted_assumptions: Cow::Owned(map_assumptions(&self.trusted_assumptions, &mut map)?),
+            assumptions: Cow::Owned(self.assumptions.try_map(&mut map)?),
+            trusted_assumptions: Cow::Owned(self.trusted_assumptions.try_map(&mut map)?),
             implementation_witnesses: self.implementation_witnesses,
             cache: self.cache,
             types: self.types,
@@ -150,9 +150,3 @@ pub(super) fn map_arguments<E>(
     arguments.iter().map(|(place, value)| Ok((place.clone(), map(value)?))).collect()
 }
 
-pub(super) fn map_assumptions<E>(
-    assumptions: &ExecutionAssumptions,
-    map: &mut impl FnMut(&ExecutionCondition) -> Result<ExecutionCondition, E>,
-) -> Result<ExecutionAssumptions, E> {
-    assumptions.iter().map(|(condition, holds)| Ok((map(condition)?, *holds))).collect()
-}
