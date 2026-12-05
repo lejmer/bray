@@ -3,10 +3,11 @@ use std::collections::BTreeMap;
 use bray_bound_tree::BoundCallResult;
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBinaryOperator, MirCall, MirCallTarget, MirConstructionCapability, MirEdge, MirOperand,
-    MirOperationId, MirOperationKind, MirStorageKind, MirTerminatorKind, MirUnaryOperator, MirUnit,
-    MirUnitKey, MirUnitKind, inline_call, reconstruct_reachable,
+    MirBinaryOperator, MirCall, MirCallTarget, MirEdge, MirOperand, MirOperationId,
+    MirOperationKind, MirStorageKind, MirTerminatorKind, MirUnaryOperator, MirUnit, MirUnitKey,
+    MirUnitKind, inline_call, reconstruct_reachable,
 };
+use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::{CallableAbi, TypeData, TypeId};
 
 use super::{InlineSitePolicy, InliningContext, simplify_concrete_mir};

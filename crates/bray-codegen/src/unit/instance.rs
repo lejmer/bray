@@ -529,7 +529,7 @@ mod tests {
         let source = bound.key().source();
 
         let mut builder = MirUnitBuilder::for_bound(
-            bray_ir::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             bound.identity(),
             MirUnitKind::ProtectedAsyncFrame(frame),
             bray_testing::test_mir_target(),

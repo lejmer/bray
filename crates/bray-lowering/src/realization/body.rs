@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_ir::{
-    MirCapacityError, MirConstructionCapability, MirImmediateValue, MirOperand, MirOperationId,
-    MirOperationKind, MirPlace, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
-    reconstruct_with_edits,
+    MirCapacityError, MirImmediateValue, MirOperand, MirOperationId, MirOperationKind, MirPlace,
+    MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder, reconstruct_with_edits,
 };
+use bray_mir_construction::MirConstructionCapability;
 use bray_runtime_interface::ExecutionLaneRequirement;
 
 /// Removes outgoing admissions and discharges whose owners need no cleanup capacity.

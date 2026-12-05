@@ -1,4 +1,5 @@
 use bray_bound_tree::BoundUnitIdentity;
+use bray_mir_construction::MirConstructionCapability;
 use bray_runtime_interface::ExecutableHostContract;
 use bray_symbols::TypeId;
 
@@ -9,7 +10,7 @@ use crate::{
     MirUnit, MirUnitId, MirUnitKey, MirUnitKind, MirValue, MirValueId, MirValueOrigin,
 };
 
-use super::{MirCapacityError, MirConstructionCapability};
+use super::MirCapacityError;
 
 #[derive(Debug)]
 pub(super) struct MirBlockBuilder {
@@ -780,7 +781,7 @@ mod tests {
         let source = MirSourceAnchor::CompilerProvidedCallable(owner);
 
         let mut builder = MirUnitBuilder::for_compiler_provided_callable(
-            crate::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             crate::MirUnitId::new(9),
             owner,
             crate::test_support::test_target(),
@@ -1625,7 +1626,7 @@ mod tests {
 
     fn unit_builder(bound: &bray_bound_tree::BoundUnit, kind: MirUnitKind) -> MirUnitBuilder {
         MirUnitBuilder::for_bound(
-            crate::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             bound.identity(),
             kind,
             crate::test_support::test_target(),

@@ -121,7 +121,7 @@ pub fn decode_executable_template(
     let target_abi = target.runtime_abi();
 
     let mut builder = MirUnitBuilder::for_imported_executable(
-        bray_ir::MirConstructionCapability::obtain(),
+        bray_mir_construction::MirConstructionCapability::obtain(),
         unit,
         key,
         kind.clone(),

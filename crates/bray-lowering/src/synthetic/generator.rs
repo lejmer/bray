@@ -705,7 +705,7 @@ pub fn lower_generator_callable(
         let source = bray_ir::MirSourceAnchor::CompilerProvidedCallable(callable.definition());
 
         let mut builder = bray_ir::MirUnitBuilder::for_compiler_provided_callable(
-            bray_ir::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             unit,
             callable.definition(),
             target.clone(),

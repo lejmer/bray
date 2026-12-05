@@ -41,8 +41,8 @@ Compiler libraries and installed Bray tools.
 
 - `bray-package-interface`
     - Deterministic encoding, bounded decoding, validation, and semantic access for compiled package interfaces.
-    - Reassembly of imported executable MIR from its serialized form. Its decoder is the only owner of the MIR
-      construction capability besides `bray-lowering`, because it makes no lowering decisions.
+    - Reassembly of imported executable MIR from its serialized form. The imported executable decoder is the only
+      reason this crate owns the MIR construction capability and its only use there. It makes no lowering decisions.
 
 - `bray-native-artifact`
     - Content-addressed native unit identities, target-specific symbol and retention summaries, deterministic index
@@ -80,12 +80,17 @@ Compiler libraries and installed Bray tools.
       compiler-provided callables.
     - Rewrites of concrete instance bodies during product realization, including simplification, inlining,
       outgoing ownership elision, synchronous bodies, and frame execution requirements.
-    - The production owner of the MIR construction capability. Other crates pass resolved inputs to a lowering
-      service and receive finished MIR.
+    - The owner of the MIR construction capability for every production body. Other crates pass resolved inputs to
+      a lowering service and receive finished MIR.
 
 - `bray-ir`
     - Backend-independent mid-level IR, its validation, construction, and traversal APIs.
-    - The MIR construction capability that every builder and body rewrite requires.
+    - Builders and body rewrites that require the MIR construction capability.
+
+- `bray-mir-construction`
+    - The MIR construction capability token. Only `bray-ir`, `bray-lowering`, `bray-package-interface` and
+      `bray-testing` take a normal dependency on it. Crates whose tests build MIR take it as a development
+      dependency.
 
 - `bray-target`
     - Target-machine identities and backend-neutral machine and output contracts.

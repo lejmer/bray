@@ -635,7 +635,7 @@ mod tests {
             let source = MirSourceAnchor::from(bound.key().source());
 
             let mut builder = MirUnitBuilder::for_bound(
-                bray_ir::MirConstructionCapability::obtain(),
+                bray_mir_construction::MirConstructionCapability::obtain(),
                 bound.identity(),
                 MirUnitKind::Synchronous,
                 MirTargetContract::new(
@@ -1048,7 +1048,7 @@ mod tests {
 
         let mut builder =
             MirUnitBuilder::for_bound(
-                bray_ir::MirConstructionCapability::obtain(),
+                bray_mir_construction::MirConstructionCapability::obtain(),
                 bound.identity(),
                 MirUnitKind::Synchronous,
                 mir_target,
@@ -1140,7 +1140,7 @@ mod tests {
 
         let mut builder =
             MirUnitBuilder::for_bound(
-                bray_ir::MirConstructionCapability::obtain(),
+                bray_mir_construction::MirConstructionCapability::obtain(),
                 bound.identity(),
                 MirUnitKind::Synchronous,
                 mir_target,

@@ -96,10 +96,12 @@ up front would evaluate queries the rewrite never uses.
 
 ## Construction authority
 
-`bray-ir` builders and body rewrites require a construction capability. In production code only lowering obtains it,
-and a readiness audit enforces that ownership. The imported executable decoder in `bray-package-interface` is the only
-other owner. It reassembles an already-lowered serialized body and makes no lowering decisions. Tests and shared test
-fixtures construct MIR directly. Other phases inspect finished MIR and never edit it.
+`bray-ir` builders and body rewrites require a construction capability from `bray-mir-construction`. Only crates with a
+normal dependency on that crate can obtain it in production code, and a readiness audit fixes that list. Lowering owns
+it for every production body. `bray-package-interface` is the only other owner, because its imported executable
+decoder reassembles an already-lowered serialized body. That decoder is its only use there, and it makes no lowering
+decisions. Tests take the crate as a development dependency and construct MIR directly. Other phases inspect finished
+MIR and never edit it.
 
 ## Demand, validation and backend boundary
 

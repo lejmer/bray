@@ -3,10 +3,11 @@ use super::control::{copy_inline_body, copy_operation, store};
 use super::values::InlineValues;
 use crate::unit::local_id_remap::{MirLocalIdMapping, remap_terminator};
 use crate::{
-    MirBlockId, MirBlockKind, MirCall, MirCallArgument, MirCapacityError, MirConstructionCapability,
-    MirEdge, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirStorageId, MirStorageKind,
-    MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
+    MirBlockId, MirBlockKind, MirCall, MirCallArgument, MirCapacityError, MirEdge, MirOperand,
+    MirOperationId, MirOperationKind, MirPlace, MirStorageId, MirStorageKind, MirTerminatorKind,
+    MirUnit, MirUnitBuilder, MirUnitKind,
 };
+use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::TypeId;
 use std::collections::BTreeMap;
 

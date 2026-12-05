@@ -1,10 +1,11 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use bray_ir::{
-    MirBlockId, MirConstructionCapability, MirEdge, MirImmediateValue, MirOperand,
-    MirOperationKind, MirPatternPredicate, MirStorageId, MirStorageKind, MirTerminatorKind,
-    MirUnit, MirValueId, MirValueOrigin, reconstruct_with_edits,
+    MirBlockId, MirEdge, MirImmediateValue, MirOperand, MirOperationKind, MirPatternPredicate,
+    MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit, MirValueId, MirValueOrigin,
+    reconstruct_with_edits,
 };
+use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::{
     BorrowKind, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind,
     SemanticValueStore,

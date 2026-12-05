@@ -78,6 +78,10 @@ jobs:
       - name: Run native compiler integration coverage
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: cargo run --profile ci -p xtask --bin xtask -- test compiler --profile ci --tier native
+      # The MIR construction capability must stay unreachable through bray-ir and bray-lowering.
+      - name: Run MIR construction boundary doctests
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: cargo test --profile ci --doc -p bray-ir -p bray-lowering
       - name: Run nightly or manual proof and exhaustive coverage
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && inputs.full }}
         shell: bash

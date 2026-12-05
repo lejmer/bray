@@ -182,6 +182,10 @@ impl RustWorkspace {
             .map_err(|error| format!("could not read {}: {error}", path.display()))
     }
 
+    pub(in crate::readiness) fn production_dependents(&self, name: &str) -> BTreeSet<&str> {
+        self.dependencies.production_dependents(name)
+    }
+
     pub(in crate::readiness) fn package_dependencies(
         &self,
         relative: &str,

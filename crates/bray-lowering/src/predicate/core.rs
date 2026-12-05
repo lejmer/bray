@@ -123,7 +123,7 @@ pub fn lower_predicate<C: PredicateLoweringContext + ?Sized>(
     let source = MirSourceAnchor::generated_helper(helper.clone());
 
     let mut builder = MirUnitBuilder::for_generated_helper(
-        bray_ir::MirConstructionCapability::obtain(),
+        bray_mir_construction::MirConstructionCapability::obtain(),
         unit,
         MirUnitKey::Predicate(key.clone()),
         helper,

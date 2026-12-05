@@ -32,6 +32,20 @@ const FORBIDDEN_DEPENDENCIES: &[&str] = &[
     "bray-lowering",
 ];
 
+const CONSTRUCTION_CRATE: &str = "bray-mir-construction";
+
+/// The only crates whose production code may obtain the MIR construction capability, and why.
+/// Crates whose tests build MIR take the token crate as a development dependency.
+const CONSTRUCTION_OWNERS: &[(&str, &str)] = &[
+    ("bray-ir", "its builders and body rewrites require the capability"),
+    ("bray-lowering", "it constructs and rewrites every production MIR body"),
+    (
+        "bray-package-interface",
+        "its imported executable decoder reassembles an already-lowered serialized body and makes no lowering decisions",
+    ),
+    ("bray-testing", "its shared fixtures construct MIR for tests in other crates"),
+];
+
 #[derive(Deserialize)]
 struct CoverageFixture {
     bound_expressions: Vec<CoverageRow>,
@@ -67,7 +81,7 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
     require_executable_rows(&fixture.contracts, workspace)?;
     require_codegen_boundary(workspace)?;
 
-    super::construction::audit(workspace)
+    require_construction_owners(workspace)
 }
 
 fn require_contract_names(rows: &[CoverageRow]) -> Result<(), String> {
@@ -148,10 +162,59 @@ fn require_codegen_boundary(workspace: &RustWorkspace) -> Result<(), String> {
     }
 }
 
+fn require_construction_owners(workspace: &RustWorkspace) -> Result<(), String> {
+    let actual = workspace.production_dependents(CONSTRUCTION_CRATE);
+
+    let expected = CONSTRUCTION_OWNERS
+        .iter()
+        .map(|(owner, _)| *owner)
+        .collect::<BTreeSet<_>>();
+
+    if actual == expected {
+        Ok(())
+    } else {
+        Err(format!(
+            "only {expected:?} may depend on {CONSTRUCTION_CRATE} outside development dependencies, found {actual:?}"
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::workspace::dependency_workspace;
-    use super::{FORBIDDEN_DEPENDENCIES, require_codegen_boundary};
+    use super::{
+        CONSTRUCTION_OWNERS, FORBIDDEN_DEPENDENCIES, require_codegen_boundary,
+        require_construction_owners,
+    };
+
+    #[test]
+    fn construction_capability_belongs_to_its_listed_owners() {
+        let production = "[dependencies]\nbray-mir-construction = '1'";
+        let development = "[dev-dependencies]\nbray-mir-construction = '1'";
+
+        let mut packages = CONSTRUCTION_OWNERS
+            .iter()
+            .map(|(owner, _)| (*owner, production))
+            .collect::<Vec<_>>();
+
+        packages.push(("bray-codegen", development));
+
+        let (_directory, workspace) = dependency_workspace(&packages);
+
+        assert_eq!(require_construction_owners(&workspace), Ok(()));
+
+        packages.push(("bray-compilation", production));
+
+        let (_directory, workspace) = dependency_workspace(&packages);
+
+        assert_eq!(
+            require_construction_owners(&workspace),
+            Err(
+                "only {\"bray-ir\", \"bray-lowering\", \"bray-package-interface\", \"bray-testing\"} may depend on bray-mir-construction outside development dependencies, found {\"bray-compilation\", \"bray-ir\", \"bray-lowering\", \"bray-package-interface\", \"bray-testing\"}"
+                    .to_owned()
+            )
+        );
+    }
 
     #[test]
     fn codegen_boundary_allows_semantic_fixtures_only_as_development_dependencies() {

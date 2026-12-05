@@ -807,7 +807,7 @@ mod tests {
 
         let mut builder =
             MirUnitBuilder::for_bound(
-                crate::MirConstructionCapability::obtain(),
+                bray_mir_construction::MirConstructionCapability::obtain(),
                 bound.identity(),
                 MirUnitKind::Synchronous,
                 target,

@@ -956,7 +956,7 @@ mod tests {
         let runtime = target.runtime_abi();
 
         let mut builder = MirUnitBuilder::for_bound(
-            bray_ir::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             bound.identity(),
             MirUnitKind::Synchronous,
             target,

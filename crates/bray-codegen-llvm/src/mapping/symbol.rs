@@ -1401,7 +1401,7 @@ mod tests {
         let key = MirImportedExecutableKey::new(owner.into(), MirExecutableTemplateId::ROOT);
 
         let mut builder = MirUnitBuilder::for_imported_executable(
-            bray_ir::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             MirUnitId::new(9),
             key,
             MirUnitKind::ProtectedAsyncFrame(frame),

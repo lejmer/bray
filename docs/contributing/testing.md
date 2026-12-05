@@ -52,7 +52,7 @@ workflow:
 | Job                      | Work                                                                                        |
 |--------------------------|---------------------------------------------------------------------------------------------|
 | `build`                  | Builds `xtask-compiler`, `brayc` and `bray`, then the host standard library and runtime bundles and the Rust host bootstrap |
-| `compiler-tests`         | Builds and runs the `bray-compilation` tests                                                |
+| `compiler-tests`         | Builds and runs the `bray-compilation` tests and the `bray-ir` and `bray-lowering` doctests  |
 | `runtime-tests`          | Builds and runs the `bray-runtime` tests against the bootstrap from `build`                 |
 | `runtime-artifact-smoke` | Runs the readiness audits and the runtime artifact smoke test                               |
 | `standard-library-api`   | Runs the standard library API and outcome tests                                             |
@@ -338,9 +338,8 @@ test anchors.
 bound-expression variant, structured-expression kind, pattern form, bound-unit root, and required semantic input to its
 production lowering owner and an executable test. Cross-cutting rows cover MIR validation, lazy publication,
 worker-count determinism, and recovery. The lowering readiness audit directly enforces the MIR-only codegen dependency
-boundary. It also rejects production code outside `bray-ir` and `bray-lowering` that names the MIR construction
-capability. The imported executable decoder is the one other production owner. Test code and the shared `bray-testing`
-fixtures are listed exceptions.
+boundary. It also requires that exactly the listed owners take a normal dependency on `bray-mir-construction`. Other
+crates may take it only as a development dependency for tests.
 
 Update the fixture whenever one of those closed enums or its lowering owner changes. The lowering readiness audit
 rejects missing, duplicate, placeholder, stale production, and non-executable test anchors.

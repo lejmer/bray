@@ -855,7 +855,7 @@ mod tests {
             .expect("caller retains its selected call");
 
         let inlined = inline_call(
-            bray_ir::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             caller,
             site,
             callee,
@@ -938,7 +938,7 @@ mod tests {
             .expect("call site");
 
         let inlined = inline_call(
-            bray_ir::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             caller.mir(),
             site,
             callee.mir(),
@@ -1405,7 +1405,7 @@ mod tests {
             .expect("imported call site");
 
         let inlined = inline_call(
-            bray_ir::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             caller.mir(),
             site,
             imported.mir(),

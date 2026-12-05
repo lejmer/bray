@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -48,6 +49,15 @@ impl CargoMetadata {
         Ok(metadata)
     }
 
+    /// Returns the workspace packages with a production dependency on `name`.
+    pub(super) fn production_dependents(&self, name: &str) -> BTreeSet<&str> {
+        self.packages
+            .iter()
+            .filter(|package| package.contains_production(name))
+            .map(|package| package.name.as_str())
+            .collect()
+    }
+
     pub(super) fn package(&self, manifest: &Path) -> Result<&PackageDependencies, String> {
         self.packages
             .iter()
@@ -63,6 +73,7 @@ impl CargoMetadata {
 
 #[derive(Deserialize)]
 pub(super) struct PackageDependencies {
+    name: String,
     manifest_path: PathBuf,
     dependencies: Vec<Dependency>,
     targets: Vec<CargoTarget>,

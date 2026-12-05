@@ -5,7 +5,7 @@ pub(super) use corpus::{
     RustWorkspace, is_fixture_anchor, require_executable_source_contracts, require_ordered_names,
     require_unique_names,
 };
-pub(super) use source::{RustTest, cfg_allows};
+pub(super) use source::RustTest;
 
 #[cfg(test)]
 pub(super) use corpus::tests::dependency_workspace;

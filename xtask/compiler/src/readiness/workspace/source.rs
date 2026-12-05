@@ -381,7 +381,7 @@ fn qualified_name(modules: &[String], name: &str) -> String {
         .join("::")
 }
 
-pub(in crate::readiness) fn cfg_allows(attributes: &[syn::Attribute], test: bool) -> bool {
+fn cfg_allows(attributes: &[syn::Attribute], test: bool) -> bool {
     attributes
         .iter()
         .filter(|attribute| attribute.path().is_ident("cfg"))

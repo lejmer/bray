@@ -30,7 +30,7 @@ pub fn lower_numeric_callable(
 
     let mut builder =
         MirUnitBuilder::for_compiler_provided_callable(
-            bray_ir::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             unit,
             callable.definition(),
             target.clone(),

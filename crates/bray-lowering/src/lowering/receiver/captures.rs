@@ -82,7 +82,7 @@ pub(in crate::lowering) fn finish_receiver_cleanup(
     captured.insert(receiver.selector.storage());
 
     let mut builder = MirUnitBuilder::for_expansion(
-        bray_ir::MirConstructionCapability::obtain(),
+        bray_mir_construction::MirConstructionCapability::obtain(),
         &unit,
     );
 
@@ -187,7 +187,7 @@ pub(in crate::lowering) fn finish_receiver_cleanup(
 
     // One reconstruction retires callee-local slots replaced by the caller's record.
     Ok(bray_ir::reconstruct_reachable(
-        bray_ir::MirConstructionCapability::obtain(),
+        bray_mir_construction::MirConstructionCapability::obtain(),
         &builder.finish(unit.entry()),
     )?.0)
 }

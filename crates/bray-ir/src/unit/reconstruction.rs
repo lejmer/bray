@@ -1,8 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use bray_mir_construction::MirConstructionCapability;
+
 use crate::{
-    MirBlockId, MirCapacityError, MirConstructionCapability, MirFrameDescriptor, MirOperationId,
-    MirStorageId, MirTerminatorKind, MirUnit, MirUnitBuilder, MirValueId, MirValueOrigin,
+    MirBlockId, MirCapacityError, MirFrameDescriptor, MirOperationId, MirStorageId,
+    MirTerminatorKind, MirUnit, MirUnitBuilder, MirValueId, MirValueOrigin,
 };
 
 use super::local_id_remap::{MirLocalIdMapping, remap_operation, remap_terminator};
@@ -686,7 +688,7 @@ mod tests {
         let (unit, _) = ordinary_unit(false);
 
         let (reconstructed, mappings) = reconstruct_reachable(
-            crate::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             &unit,
         )
             .unwrap_or_else(|error| panic!("test MIR must reconstruct: {error:?}"));
@@ -725,7 +727,7 @@ mod tests {
             .0;
 
         let (reconstructed, mappings) = reconstruct_reachable(
-            crate::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             &unit,
         )
             .unwrap_or_else(|error| panic!("test MIR must reconstruct: {error:?}"));
@@ -769,7 +771,7 @@ mod tests {
 
         let (rewritten, mappings) =
             reconstruct_with_edits(
-                crate::MirConstructionCapability::obtain(),
+                bray_mir_construction::MirConstructionCapability::obtain(),
                 &unit,
                 &terminators,
                 &BTreeSet::new(),
@@ -797,7 +799,7 @@ mod tests {
         let storage = unit.storages_with_ids().next().expect("body has storage").0;
 
         let (rewritten, mappings) = reconstruct_with_edits(
-            crate::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             &unit,
             &BTreeMap::new(),
             &BTreeSet::from([operation]),
@@ -819,7 +821,7 @@ mod tests {
         let ty = crate::test_support::test_type();
 
         let mut builder = MirUnitBuilder::for_bound(
-            crate::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             bound.identity(),
             MirUnitKind::Synchronous,
             crate::test_support::test_target(),
@@ -862,7 +864,7 @@ mod tests {
         )]);
 
         let (rewritten, mappings) = reconstruct_with_edits(
-            crate::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             &unit,
             &BTreeMap::new(),
             &BTreeSet::from([second.operation()]),
@@ -899,7 +901,7 @@ mod tests {
         let ty = crate::test_support::test_type();
 
         let mut builder = MirUnitBuilder::for_bound(
-            crate::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             bound.identity(),
             MirUnitKind::Synchronous,
             crate::test_support::test_target(),
@@ -956,7 +958,7 @@ mod tests {
         let constant = crate::test_support::test_constant_value();
 
         let mut builder = MirUnitBuilder::for_bound(
-            crate::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             bound.identity(),
             MirUnitKind::Synchronous,
             crate::test_support::test_target(),
@@ -1033,7 +1035,7 @@ mod tests {
         let abi = RuntimeAbiVersion::new(1, 0);
 
         let mut builder = MirUnitBuilder::for_bound(
-            crate::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             bound.identity(),
             MirUnitKind::ProtectedAsyncFrame(frame),
             crate::test_support::test_target(),
@@ -1212,7 +1214,7 @@ mod tests {
         assert_round_trip(unit.clone());
 
         let (rebuilt, mappings) = reconstruct_with_edits(
-            crate::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             &unit,
             &BTreeMap::new(),
             &BTreeSet::from([cleanup_operation]),
@@ -1231,7 +1233,7 @@ mod tests {
         let ty = crate::test_support::test_type();
 
         let mut builder = MirUnitBuilder::for_bound(
-            crate::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             bound.identity(),
             MirUnitKind::Synchronous,
             crate::test_support::test_target(),
@@ -1357,7 +1359,7 @@ mod tests {
         assert!(unit.is_valid());
 
         let (reconstructed, _) = reconstruct_reachable(
-            crate::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             &unit,
         )
             .unwrap_or_else(|error| panic!("test MIR must reconstruct: {error:?}"));

@@ -1,4 +1,12 @@
 //! Backend-independent Bray mid-level intermediate representation.
+//!
+//! MIR construction authority stays with `bray-mir-construction`, so this crate does not reexport
+//! it and a crate without that dependency cannot name it here.
+//!
+//! ```compile_fail
+//! // Fails to compile while the capability stays unreachable through this crate.
+//! use bray_ir::MirConstructionCapability;
+//! ```
 
 #![forbid(unsafe_code)]
 
@@ -56,7 +64,7 @@ pub use source::{MirSourceAnchor, MirSourceOrigin};
 pub use storage::{MirPlace, MirProjection, MirProjectionKind, MirStorage, MirStorageKind};
 pub use target::MirTargetContract;
 pub use unit::{
-    MirCapacityError, MirConstructionCapability, MirExecutableTemplateId, MirGeneratedLifecycleKey,
+    MirCapacityError, MirExecutableTemplateId, MirGeneratedLifecycleKey,
     MirGeneratedLifecycleRole, MirImportedExecutableKey, MirReconstructionMappings, MirUnit,
     MirUnitBuilder, MirUnitKey, MirUnitKind, append_cleanup_continuation, inline_call,
     reachable_blocks, reconstruct_reachable, reconstruct_with_edits,

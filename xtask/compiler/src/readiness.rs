@@ -1,6 +1,5 @@
 mod codegen;
 mod command;
-mod construction;
 mod dependencies;
 mod emission;
 mod linker;

@@ -26,6 +26,7 @@ inkwell = { version = "=0.11.0", default-features = false, features = ["llvm23-1
 
 [dev-dependencies]
 bray-codegen = { path = "../bray-codegen", features = ["test-support"] }
+bray-mir-construction = { path = "../bray-mir-construction" }
 bray-symbols = { path = "../bray-symbols", features = ["test-support"] }
 bray-testing = { path = "../bray-testing", features = ["mir-unit"] }
 

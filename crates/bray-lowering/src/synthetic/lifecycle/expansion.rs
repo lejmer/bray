@@ -42,7 +42,7 @@ pub fn expand_lifecycle_continuations<C: SyntheticLoweringContext + ?Sized>(
     };
 
     let mut builder = MirUnitBuilder::for_expansion(
-        bray_ir::MirConstructionCapability::obtain(),
+        bray_mir_construction::MirConstructionCapability::obtain(),
         unit,
     );
 

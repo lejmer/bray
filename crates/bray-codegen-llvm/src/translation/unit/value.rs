@@ -1023,7 +1023,7 @@ mod tests {
         let source = MirSourceAnchor::from(bound.key().source());
 
         let mut builder = MirUnitBuilder::for_bound(
-            bray_ir::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             bound.identity(),
             MirUnitKind::Synchronous,
             MirTargetContract::new(target.profile().clone(), RuntimeAbiVersion::new(1, 0)),
@@ -1071,7 +1071,7 @@ mod tests {
         );
 
         let (mir, _) = reconstruct_reachable(
-            bray_ir::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             &builder.finish(entry),
         )
             .unwrap_or_else(|error| panic!("literal test MIR must reconstruct: {error:?}"));
@@ -1114,7 +1114,7 @@ mod tests {
         let source = MirSourceAnchor::from(bound.key().source());
 
         let mut builder = MirUnitBuilder::for_bound(
-            bray_ir::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             bound.identity(),
             MirUnitKind::Synchronous,
             MirTargetContract::new(target.profile().clone(), RuntimeAbiVersion::new(1, 0)),
@@ -1225,7 +1225,7 @@ mod tests {
         let source = MirSourceAnchor::from(bound.key().source());
 
         let mut builder = MirUnitBuilder::for_bound(
-            bray_ir::MirConstructionCapability::obtain(),
+            bray_mir_construction::MirConstructionCapability::obtain(),
             bound.identity(),
             MirUnitKind::Synchronous,
             MirTargetContract::new(target.profile().clone(), RuntimeAbiVersion::new(1, 0)),
