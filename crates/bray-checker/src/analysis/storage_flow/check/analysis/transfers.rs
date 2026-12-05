@@ -145,8 +145,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 }
 
                 // A shared loan suspends every change to its reached storage, also
-                // through raw pointers and foreign code. Only protected storage, such
-                // as an atomic, can change through the loan.
+                // through raw pointers and foreign code. Only mutable observations
+                // can still change: protected storage, such as an atomic, and state
+                // the loan doesn't cover, such as a pointee behind a raw pointer field.
                 if borrow == Some(bray_symbols::BorrowKind::Shared) && (!raw || observation != Observation::Mutable) {
                     return true;
                 }

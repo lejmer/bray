@@ -520,8 +520,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                         )
                     });
 
-                    // The shared loan keeps the referent unchanged. Only protected
-                    // storage can change through an exposed alias.
+                    // The shared loan keeps the referent unchanged. Only mutable
+                    // observations can change through an exposed alias: protected
+                    // storage, and state the loan doesn't cover, such as a pointee
+                    // behind a raw pointer field.
                     if survives
                         && (!exposed_referent
                             || observation != bray_bound_tree::StorageObservationKind::Mutable)
@@ -781,8 +783,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                         match &target.origin {
                             // These referents have stable identities, and the shared
-                            // loan keeps their storage unchanged. Only protected
-                            // storage can change through an exposed alias.
+                            // loan keeps their storage unchanged. Only mutable
+                            // observations can change through an exposed alias:
+                            // protected storage, and state the loan doesn't cover,
+                            // such as a pointee behind a raw pointer field.
                             bray_bound_tree::StorageOrigin::Entry { .. }
                             | bray_bound_tree::StorageOrigin::Returned { .. }
                             | bray_bound_tree::StorageOrigin::Static { .. } => {
