@@ -268,10 +268,10 @@ mod tests {
         diagnostic: &'a bray_diagnostics::DiagnosticFactRuntimeFailure,
         name: &str,
     ) -> &'a str {
-        let DiagnosticFailureValue::Name(value) = field(diagnostic, name) else {
-            panic!("diagnostic field {name} must contain text")
-        };
-
-        value.as_str()
+        match field(diagnostic, name) {
+            DiagnosticFailureValue::Name(value) => value.as_str(),
+            DiagnosticFailureValue::Foreign(value) => value.as_str(),
+            _ => panic!("diagnostic field {name} must contain text"),
+        }
     }
 }

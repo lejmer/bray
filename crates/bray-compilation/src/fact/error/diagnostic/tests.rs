@@ -19,7 +19,7 @@ fn binding_construction_retains_capacity_cause() {
 
     assert_eq!(
         failure.context()[0].value(),
-        &DiagnosticFailureValue::Name(bray_diagnostics::DiagnosticName::new("expression"))
+        &DiagnosticFailureValue::Key("expression")
     );
 }
 
