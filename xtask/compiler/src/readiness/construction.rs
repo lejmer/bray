@@ -57,7 +57,7 @@ fn require_construction_owners(files: &BTreeMap<String, String>) -> Result<(), S
         Ok(())
     } else {
         Err(format!(
-            "only bray-lowering may obtain the MIR construction capability in production code, found it in {}",
+            "only bray-lowering and the imported executable decoder may obtain the MIR construction capability in production code, found it in {}",
             violations.join(", ")
         ))
     }
@@ -194,6 +194,17 @@ impl<'syntax> Visit<'syntax> for CapabilityUses {
     fn visit_ident(&mut self, ident: &'syntax syn::Ident) {
         self.found |= ident == CAPABILITY;
     }
+
+    // Macro arguments stay unparsed token streams, so search their identifiers directly.
+    fn visit_macro(&mut self, invocation: &'syntax syn::Macro) {
+        syn::visit::visit_macro(self, invocation);
+
+        self.found |= invocation
+            .tokens
+            .to_string()
+            .split(|character: char| !(character.is_alphanumeric() || character == '_'))
+            .any(|word| word == CAPABILITY);
+    }
 }
 
 fn item_attributes(item: &syn::Item) -> &[syn::Attribute] {
@@ -248,6 +259,10 @@ mod tests {
             "#,
             ),
             (
+                "crates/bray-codegen/src/model.rs",
+                "fn build() { let _ = vec![bray_ir::MirConstructionCapability::obtain()]; }",
+            ),
+            (
                 "crates/bray-package-interface/src/implementation/executable/decoding.rs",
                 "fn decode() { bray_ir::MirConstructionCapability::obtain(); }",
             ),
@@ -260,7 +275,7 @@ mod tests {
         assert_eq!(
             require_construction_owners(&files),
             Err(
-                "only bray-lowering may obtain the MIR construction capability in production code, found it in crates/bray-compilation/src/query.rs, crates/bray-package-interface/src/implementation/executable/encoding.rs"
+                "only bray-lowering and the imported executable decoder may obtain the MIR construction capability in production code, found it in crates/bray-codegen/src/model.rs, crates/bray-compilation/src/query.rs, crates/bray-package-interface/src/implementation/executable/encoding.rs"
                     .to_owned()
             )
         );
