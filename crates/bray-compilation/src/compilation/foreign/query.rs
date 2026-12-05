@@ -459,14 +459,19 @@ extern trusted internal func flush() -> PlatformStatus
             CancellationToken, CompilationFactKey, FactEvaluationTestObserver, FactQueryError,
         };
 
-        let mut source = String::from(concat!(
-            "module app;\n",
-            "@symbol(name = \"native_export\")\n@abi(c)\nfunc exported() -> i32 { return 1; }\n",
-            "@symbol(name = 1)\n@abi(c)\nfunc invalid() {}\n",
-            "static ORDINARY: i32 = 0;\n",
-            "@symbol(name = \"native_static\")\nstatic EXPORTED: i32 = 0;\n",
-            "@symbol(name = 1)\nstatic INVALID: i32 = 0;\n",
-        ));
+        let mut source = String::from(r#"module app;
+@symbol(name = "native_export")
+@abi(c)
+func exported() -> i32 { return 1; }
+@symbol(name = 1)
+@abi(c)
+func invalid() {}
+static ORDINARY: i32 = 0;
+@symbol(name = "native_static")
+static EXPORTED: i32 = 0;
+@symbol(name = 1)
+static INVALID: i32 = 0;
+"#);
 
         for index in 0..4_100 {
             writeln!(source, "func item{index}() {{}}")
@@ -616,10 +621,11 @@ extern trusted internal func flush() -> PlatformStatus
 
         let updated = original
             .updated_sources(vec![source_input(
-                concat!(
-                    "module app;\n@symbol(name = \"value_native\")\n@abi(c)\n",
-                    "func value() -> i32 { return 1; }\n",
-                ),
+                r#"module app;
+@symbol(name = "value_native")
+@abi(c)
+func value() -> i32 { return 1; }
+"#,
                 1,
             )])
             .expect("fixture `updated_sources` call must succeed");

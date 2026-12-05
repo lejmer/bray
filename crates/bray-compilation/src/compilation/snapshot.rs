@@ -765,14 +765,13 @@ mod tests {
 
     #[test]
     fn semantic_limit_fields_invalidate_only_their_dependent_results() {
-        let source_text = concat!(
-            "module app;\n",
-            "\n",
-            "struct Value\n",
-            "{\n",
-            "    value: i32;\n",
-            "}\n",
-        );
+        let source_text = r#"module app;
+
+struct Value
+{
+    value: i32;
+}
+"#;
 
         let previous = compilation([source(10, 0, source_text)]);
 

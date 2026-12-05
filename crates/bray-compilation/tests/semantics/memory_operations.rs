@@ -251,17 +251,16 @@ trusted func main(pos condition: bool) uses(manual_alloc, raw_memory, unchecked_
 #[test]
 fn same_named_source_callables_are_not_memory_operations() {
     let compilation = compilation_with_target_operations(
-        concat!(
-            "module app;\n",
-            "func main()\n",
-            "{\n",
-            "    let value: i32 = allocate();\n",
-            "}\n",
-            "func allocate() -> i32\n",
-            "{\n",
-            "    return 1;\n",
-            "}\n",
-        ),
+        r#"module app;
+func main()
+{
+    let value: i32 = allocate();
+}
+func allocate() -> i32
+{
+    return 1;
+}
+"#,
         true,
         true,
     );

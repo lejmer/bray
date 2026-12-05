@@ -8,23 +8,22 @@ use crate::test_support::{
     source_function_body_key,
 };
 
-const ASYNC_LOWERING_SOURCE: &str = concat!(
-    "module app;\n",
-    "\n",
-    "async func main() -> i32\n",
-    "{\n",
-    "    let retained: i32 = 1;\n",
-    "    let pending = child();\n",
-    "    let ignored: i32 = await pending;\n",
-    "\n",
-    "    return retained;\n",
-    "}\n",
-    "\n",
-    "async func child() -> i32\n",
-    "{\n",
-    "    return 1;\n",
-    "}\n",
-);
+const ASYNC_LOWERING_SOURCE: &str = r#"module app;
+
+async func main() -> i32
+{
+    let retained: i32 = 1;
+    let pending = child();
+    let ignored: i32 = await pending;
+
+    return retained;
+}
+
+async func child() -> i32
+{
+    return 1;
+}
+"#;
 
 #[test]
 fn construction_inputs_survive_a_later_await() {

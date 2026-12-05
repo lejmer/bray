@@ -1910,6 +1910,27 @@ mod tests {
     }
 
     #[test]
+    fn shared_borrows_keep_their_facts_across_any_deallocation() {
+        // No deallocation may end storage that an active shared borrow reaches, so the
+        // pointer needs no freshness.
+        let source = include_str!("fixtures/fresh-allocation-returns.bray")
+            .replace("trusted func caller(pos owner: &mut Owner)", "trusted func caller(pos owner: &Owner)")
+            .replace("observe(&owner);", "observe(owner);")
+            .replace("return core.memory.allocate(bytes = 8, align = 8);", "let temporary = core.memory.allocate(bytes = 8, align = 8);
+    trusted core.memory.deallocate(temporary, bytes = 8, align = 8);
+    return trusted existing();")
+            + "
+extern trusted func existing() -> DataPointer<u8>
+    ensures(trusted core.memory.owned_allocation(pointer = result, bytes = 8, align = 8));
+";
+
+        let application = compilation(&source);
+        let diagnostics = application.check_diagnostics();
+
+        assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+    }
+
+    #[test]
     fn produced_owner_receivers_use_the_same_value_as_explicit_borrows() {
         for call in ["owner.access();", "observe(&owner);", "let anchor_value = &owner;\n                            anchor_value.access();"] {
             let source = format!(r#"

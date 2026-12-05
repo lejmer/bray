@@ -6,18 +6,17 @@ use bray_symbols::{GenericConstraintObligationKey, GenericOwnerId};
 use crate::test_support::{compilation, diagnostic_kinds};
 
 /// A call to a callable whose constraint is the satisfied literal `true`.
-const TRUE_CONSTRAINED_CALL: &str = concat!(
-    "module app;\n",
-    "\n",
-    "func constrained() with(true)\n",
-    "{\n",
-    "}\n",
-    "\n",
-    "func main()\n",
-    "{\n",
-    "    constrained();\n",
-    "}\n",
-);
+const TRUE_CONSTRAINED_CALL: &str = r#"module app;
+
+func constrained() with(true)
+{
+}
+
+func main()
+{
+    constrained();
+}
+"#;
 
 #[test]
 fn concrete_generic_constraints_participate_in_callable_selection() {
@@ -39,23 +38,22 @@ fn concrete_generic_constraints_participate_in_callable_selection() {
 
 #[test]
 fn copyable_constraints_apply_inside_generic_bodies_and_at_instantiation() {
-    let compilation = compilation(concat!(
-        "module app;\n",
-        "\n",
-        "func duplicate<T>(pos value: T) -> T\n",
-        "    with(T: Copyable)\n",
-        "{\n",
-        "    let first: T = value;\n",
-        "    let second: T = value;\n",
-        "\n",
-        "    return second;\n",
-        "}\n",
-        "\n",
-        "func main()\n",
-        "{\n",
-        "    let result: i32 = duplicate<i32>(1);\n",
-        "}\n",
-    ));
+    let compilation = compilation(r#"module app;
+
+func duplicate<T>(pos value: T) -> T
+    with(T: Copyable)
+{
+    let first: T = value;
+    let second: T = value;
+
+    return second;
+}
+
+func main()
+{
+    let result: i32 = duplicate<i32>(1);
+}
+"#);
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -66,26 +64,25 @@ fn copyable_constraints_apply_inside_generic_bodies_and_at_instantiation() {
 
 #[test]
 fn copyable_constraints_reject_non_copyable_instantiations() {
-    let compilation = compilation(concat!(
-        "module app;\n",
-        "\n",
-        "struct Resource\n",
-        "{\n",
-        "    value: i32;\n",
-        "}\n",
-        "\n",
-        "func duplicate<T>(pos value: T) -> T\n",
-        "    with(T: Copyable)\n",
-        "{\n",
-        "    return value;\n",
-        "}\n",
-        "\n",
-        "func main()\n",
-        "{\n",
-        "    let resource: Resource = Resource { value = 1 };\n",
-        "    let duplicate: Resource = duplicate<Resource>(resource);\n",
-        "}\n",
-    ));
+    let compilation = compilation(r#"module app;
+
+struct Resource
+{
+    value: i32;
+}
+
+func duplicate<T>(pos value: T) -> T
+    with(T: Copyable)
+{
+    return value;
+}
+
+func main()
+{
+    let resource: Resource = Resource { value = 1 };
+    let duplicate: Resource = duplicate<Resource>(resource);
+}
+"#);
 
     assert!(
         diagnostic_kinds(compilation.check_diagnostics())
@@ -95,30 +92,29 @@ fn copyable_constraints_reject_non_copyable_instantiations() {
 
 #[test]
 fn trait_satisfaction_constraints_select_exact_implementations() {
-    let accepted = compilation(concat!(
-        "module app;\n",
-        "\n",
-        "trait Marker {}\n",
-        "\n",
-        "struct Resource\n",
-        "{\n",
-        "    value: i32;\n",
-        "}\n",
-        "\n",
-        "impl Resource(Marker) {}\n",
-        "\n",
-        "func accept<T>(pos value: T) -> T\n",
-        "    with(T: Marker)\n",
-        "{\n",
-        "    return value;\n",
-        "}\n",
-        "\n",
-        "func main()\n",
-        "{\n",
-        "    let resource: Resource = Resource { value = 1 };\n",
-        "    let accepted: Resource = accept<Resource>(resource);\n",
-        "}\n",
-    ));
+    let accepted = compilation(r#"module app;
+
+trait Marker {}
+
+struct Resource
+{
+    value: i32;
+}
+
+impl Resource(Marker) {}
+
+func accept<T>(pos value: T) -> T
+    with(T: Marker)
+{
+    return value;
+}
+
+func main()
+{
+    let resource: Resource = Resource { value = 1 };
+    let accepted: Resource = accept<Resource>(resource);
+}
+"#);
 
     assert!(
         accepted.check_diagnostics().is_empty(),
@@ -126,22 +122,21 @@ fn trait_satisfaction_constraints_select_exact_implementations() {
         accepted.check_diagnostics()
     );
 
-    let rejected = compilation(concat!(
-        "module app;\n",
-        "\n",
-        "trait Marker {}\n",
-        "\n",
-        "func accept<T>(pos value: T) -> T\n",
-        "    with(T: Marker)\n",
-        "{\n",
-        "    return value;\n",
-        "}\n",
-        "\n",
-        "func main()\n",
-        "{\n",
-        "    let rejected: i32 = accept<i32>(1);\n",
-        "}\n",
-    ));
+    let rejected = compilation(r#"module app;
+
+trait Marker {}
+
+func accept<T>(pos value: T) -> T
+    with(T: Marker)
+{
+    return value;
+}
+
+func main()
+{
+    let rejected: i32 = accept<i32>(1);
+}
+"#);
 
     assert!(
         diagnostic_kinds(rejected.check_diagnostics())

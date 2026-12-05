@@ -1019,33 +1019,32 @@ struct Receiver<T>
 
 #[test]
 fn cleanup_materializes_every_verified_lifecycle_storage() {
-    let compilation = compilation(concat!(
-        "module app;\n",
-        "struct Resource\n",
-        "{\n",
-        "    destruct()\n",
-        "    {\n",
-        "    }\n",
-        "}\n",
-        "union OpenError\n",
-        "{\n",
-        "    Failed;\n",
-        "}\n",
-        "func open() -> Result<Resource, OpenError>\n",
-        "{\n",
-        "    return Ok(Resource {});\n",
-        "}\n",
-        "func read(pos text: &string) -> bool\n",
-        "{\n",
-        "    return true;\n",
-        "}\n",
-        "func main() -> Result<unit, OpenError>\n",
-        "{\n",
-        "    let resource: Resource = try open();\n",
-        "    let observed: bool = read(&\"borrowed\");\n",
-        "    return Ok(unit);\n",
-        "}\n",
-    ));
+    let compilation = compilation(r#"module app;
+struct Resource
+{
+    destruct()
+    {
+    }
+}
+union OpenError
+{
+    Failed;
+}
+func open() -> Result<Resource, OpenError>
+{
+    return Ok(Resource {});
+}
+func read(pos text: &string) -> bool
+{
+    return true;
+}
+func main() -> Result<unit, OpenError>
+{
+    let resource: Resource = try open();
+    let observed: bool = read(&"borrowed");
+    return Ok(unit);
+}
+"#);
 
     let key = source_function_body_key(&compilation, "main");
 

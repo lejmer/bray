@@ -880,37 +880,35 @@ mod tests {
 
     #[test]
     fn source_callers_inherit_declared_execution_requirements() {
-        let compilation = compilation(concat!(
-            "module app;\n",
-            "func caller()\n",
-            "{\n",
-            "    wait();\n",
-            "}\n",
-            "func wait()\n",
-            "    requires(blocking_execution())\n",
-            "{\n",
-            "}\n",
-        ));
+        let compilation = compilation(r#"module app;
+func caller()
+{
+    wait();
+}
+func wait()
+    requires(blocking_execution())
+{
+}
+"#);
 
         assert_body_execution_requirement(&compilation, ImplementationHook::BlockingExecution);
     }
 
     #[test]
     fn source_runtime_defaults_participate_without_eager_default_queries() {
-        let compilation = compilation(concat!(
-            "module app;\n",
-            "func invoke()\n",
-            "{\n",
-            "    configured();\n",
-            "}\n",
-            "func configured(value: i32 = default_value())\n",
-            "{\n",
-            "}\n",
-            "func default_value() -> i32\n",
-            "{\n",
-            "    return 1;\n",
-            "}\n",
-        ));
+        let compilation = compilation(r#"module app;
+func invoke()
+{
+    configured();
+}
+func configured(value: i32 = default_value())
+{
+}
+func default_value() -> i32
+{
+    return 1;
+}
+"#);
 
         let key = source_callable_body_key(&compilation);
 
@@ -924,13 +922,12 @@ mod tests {
 
     #[test]
     fn indirect_calls_use_the_callable_type_contract_without_recovery() {
-        let compilation = compilation(concat!(
-            "module app;\n",
-            "func apply(op: func(pos value: i32) -> i32, value: i32) -> i32\n",
-            "{\n",
-            "    return op(value);\n",
-            "}\n",
-        ));
+        let compilation = compilation(r#"module app;
+func apply(op: func(pos value: i32) -> i32, value: i32) -> i32
+{
+    return op(value);
+}
+"#);
 
         let key = source_callable_body_key(&compilation);
 
@@ -944,17 +941,16 @@ mod tests {
 
     #[test]
     fn recursive_runtime_defaults_converge_without_query_cycles() {
-        let compilation = compilation(concat!(
-            "module app;\n",
-            "func main()\n",
-            "{\n",
-            "    recurse();\n",
-            "}\n",
-            "func recurse(value: i32 = recurse()) -> i32\n",
-            "{\n",
-            "    return value;\n",
-            "}\n",
-        ));
+        let compilation = compilation(r#"module app;
+func main()
+{
+    recurse();
+}
+func recurse(value: i32 = recurse()) -> i32
+{
+    return value;
+}
+"#);
 
         let key = source_callable_body_key(&compilation);
 
@@ -1221,21 +1217,19 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
             ("    _ = await waiting().start().join();\n", 0),
         ] {
             let compilation = compilation(&format!(
-                concat!(
-                    "module app;\n",
-                    "async func caller()\n",
-                    "{{\n",
-                    "{body}",
-                    "}}\n",
-                    "async func blocking()\n",
-                    "    requires(blocking_execution())\n",
-                    "{{\n",
-                    "}}\n",
-                    "async func waiting()\n",
-                    "{{\n",
-                    "    await blocking();\n",
-                    "}}\n",
-                ),
+                r#"module app;
+async func caller()
+{{
+{body}}}
+async func blocking()
+    requires(blocking_execution())
+{{
+}}
+async func waiting()
+{{
+    await blocking();
+}}
+"#,
                 body = body,
             ));
 
@@ -1266,17 +1260,15 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
 
     fn async_caller_compilation(body: &str) -> Compilation {
         compilation(&format!(
-            concat!(
-                "trusted module app;\n",
-                "trusted async func caller()\n",
-                "{{\n",
-                "{body}",
-                "}}\n",
-                "trusted async func delayed()\n",
-                "    uses(foreign_call)\n",
-                "{{\n",
-                "}}\n",
-            ),
+            r#"trusted module app;
+trusted async func caller()
+{{
+{body}}}
+trusted async func delayed()
+    uses(foreign_call)
+{{
+}}
+"#,
             body = body,
         ))
     }
@@ -1289,20 +1281,18 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
         };
 
         compilation(&format!(
-            concat!(
-                "trusted module app;\n",
-                "trusted async func caller()\n",
-                "{{\n",
-                "{expression}",
-                "    {{\n",
-                "        await delayed();\n",
-                "    }}();\n",
-                "}}\n",
-                "trusted async func delayed()\n",
-                "    uses(foreign_call)\n",
-                "{{\n",
-                "}}\n",
-            ),
+            r#"trusted module app;
+trusted async func caller()
+{{
+{expression}    {{
+        await delayed();
+    }}();
+}}
+trusted async func delayed()
+    uses(foreign_call)
+{{
+}}
+"#,
             expression = expression,
         ))
     }
