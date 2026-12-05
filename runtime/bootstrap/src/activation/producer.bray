@@ -14,26 +14,31 @@ trusted internal predicate producer_returned(output: DataPointer<bray.runtime.bo
 
 trusted internal predicate producer_callback<F>(owner: &Invocation, pointer: DataPointer<u8>);
 
-internal callable ProgressAction = @abi(c) trusted func(
-    pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
-    pos context: usize
-)
-    requires(trusted bray.runtime.bootstrap.entry.native_entry())
-    ensures(trusted producer_returned(output = output));
+internal callable ProgressAction =
+    @abi(c)
+    trusted func(pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>, pos context: usize)
+        requires(trusted bray.runtime.bootstrap.entry.native_entry())
+        ensures(trusted producer_returned(output = output));
 
-internal callable ResolveAction = @abi(c) trusted func(
-    pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
-    pos context: usize,
-    pos cleanup_exit: u32
-)
-    requires(trusted bray.runtime.bootstrap.entry.native_entry())
-    ensures(trusted producer_returned(output = output));
+internal callable ResolveAction =
+    @abi(c)
+    trusted func(
+        pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
+        pos context: usize,
+        pos cleanup_exit: u32
+    )
+        requires(trusted bray.runtime.bootstrap.entry.native_entry())
+        ensures(trusted producer_returned(output = output));
 
-internal callable CompletionAction = @abi(c) trusted func(pos context: usize, pos destination: usize)
-    requires(trusted bray.runtime.bootstrap.entry.native_entry());
+internal callable CompletionAction =
+    @abi(c)
+    trusted func(pos context: usize, pos destination: usize)
+        requires(trusted bray.runtime.bootstrap.entry.native_entry());
 
-internal callable DestructionAction = @abi(c) trusted func(pos context: usize)
-    requires(trusted bray.runtime.bootstrap.entry.native_entry());
+internal callable DestructionAction =
+    @abi(c)
+    trusted func(pos context: usize)
+        requires(trusted bray.runtime.bootstrap.entry.native_entry());
 
 trusted internal func producer_address<F>(pos owner: &Invocation, pos pointer: DataPointer<u8>) -> FunctionPointer<F>
     requires(trusted producer_callback<F>(owner = owner, pointer = pointer))

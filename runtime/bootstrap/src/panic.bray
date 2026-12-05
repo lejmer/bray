@@ -16,23 +16,18 @@ using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap.provider;
 using internal bray.runtime.bootstrap.host.product;
 
-internal callable PanicMessageCopy = @abi(c) trusted func(
-    pos address: usize,
-    pos offset: usize,
-    pos destination: DataPointer<u8>,
-    pos length: usize,
-) -> u32
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_write<u8>(pointer = destination, count = length)
-    );
+internal callable PanicMessageCopy =
+    @abi(c)
+    trusted func(pos address: usize, pos offset: usize, pos destination: DataPointer<u8>, pos length: usize) -> u32
+        requires(
+            trusted bray.runtime.bootstrap.pool.protocol_access(),
+            trusted core.memory.valid_write<u8>(pointer = destination, count = length)
+        );
 
-internal callable PanicMessageRelease = @abi(c) trusted func(
-    pos address: usize,
-    pos length: usize,
-    pos outcome: DataPointer<u8>,
-)
-    requires(trusted bray.runtime.bootstrap.pool.protocol_access());
+internal callable PanicMessageRelease =
+    @abi(c)
+    trusted func(pos address: usize, pos length: usize, pos outcome: DataPointer<u8>)
+        requires(trusted bray.runtime.bootstrap.pool.protocol_access());
 
 internal func report_is_empty(pos report: &PanicReportData) -> bool
     executes(pure, total)

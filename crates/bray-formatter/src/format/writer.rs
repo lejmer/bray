@@ -79,6 +79,12 @@ impl FormatWriter {
         self.line_start || matches!(self.pending, PendingWhitespace::RequiredBreak(_))
     }
 
+    /// Returns whether the next text starts a line, or follows a list break
+    /// that a required break would take with its indentation.
+    pub(super) fn at_line_break(&self) -> bool {
+        self.is_line_start() || matches!(self.pending, PendingWhitespace::OptionalBreak { .. })
+    }
+
     pub(super) fn request_newlines(&mut self, count: u8) {
         let count = match self.pending {
             PendingWhitespace::RequiredBreak(pending) => pending.max(count),

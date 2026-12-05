@@ -1,4 +1,4 @@
-use bray_syntax::{SyntaxKind, SyntaxNodeView, TypeExpressionSyntax};
+use bray_syntax::{LambdaExpressionSyntax, SyntaxKind, SyntaxNodeView, TypeExpressionSyntax};
 
 use super::context::is_callable_declaration;
 use super::writer::FormatWriter;
@@ -6,20 +6,33 @@ use super::writer::FormatWriter;
 /// Header layout of the constructs that own contract clauses.
 ///
 /// A header runs from its owner's start to the owner's body or terminator.
-/// Contract clauses and a callable declaration's parameter group belong to the
-/// innermost header, so a callable type or lambda nested in another header
-/// cannot open or close the enclosing header's layout.
+/// Contract clauses and a callable's parameter group belong to the innermost
+/// header, so a callable type or lambda nested in another header cannot open
+/// or close the enclosing header's layout.
+///
+/// Directives that start a lambda or a callable alias's right-hand side are in
+/// value position. Each goes on its own line, and the construct follows at the
+/// same indentation. Directives of other callable types belong to a type
+/// annotation and stay inline.
 pub(super) struct Headers {
     indentation: bool,
+    directive_line_breaks: bool,
     headers: Vec<Header>,
 }
 
 struct Header {
     depth: usize,
-    declaration: bool,
+    callable: bool,
     open: bool,
     parameter_group: ParameterGroup,
     clause_indent: bool,
+    directives: DirectiveLayout,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum DirectiveLayout {
+    Inline,
+    OwnLines { indented: bool },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -30,9 +43,10 @@ enum ParameterGroup {
 }
 
 impl Headers {
-    pub(super) const fn new(indentation: bool) -> Self {
+    pub(super) const fn new(indentation: bool, directive_line_breaks: bool) -> Self {
         Self {
             indentation,
+            directive_line_breaks,
             headers: Vec::new(),
         }
     }
@@ -59,21 +73,38 @@ impl Headers {
         }
 
         // A callable result type lays out its own lists and clauses, so the
-        // declaration's parameter group ends where that type starts.
+        // enclosing callable's parameter group ends where that type starts.
         if parent == Some(SyntaxKind::CallableResultClause)
             && let Some(header) = self.headers.last_mut()
-            && header.declaration
+            && header.callable
             && header.depth + 2 == depth
         {
             close_parameter_group(header, writer);
         }
 
+        let directives = if self.directive_line_breaks && has_value_directives(node, parent) {
+            // A construct that already starts a line, or takes a list break,
+            // keeps that line's indentation for its directives.
+            let indented = self.indentation && !writer.at_line_break();
+
+            if indented {
+                writer.increase_indent();
+            }
+
+            writer.request_newlines(1);
+
+            DirectiveLayout::OwnLines { indented }
+        } else {
+            DirectiveLayout::Inline
+        };
+
         self.headers.push(Header {
             depth,
-            declaration: is_callable_declaration(kind),
+            callable: is_callable_form(node),
             open: true,
             parameter_group: ParameterGroup::Closed,
             clause_indent: false,
+            directives,
         });
     }
 
@@ -83,7 +114,21 @@ impl Headers {
         }
 
         self.close_innermost(writer);
-        self.headers.pop();
+
+        let header = self.headers.pop();
+
+        if header
+            .is_some_and(|header| header.directives == DirectiveLayout::OwnLines { indented: true })
+        {
+            writer.decrease_indent();
+        }
+    }
+
+    /// Returns whether the innermost header's directives each take their own line.
+    pub(super) fn separates_directives(&self) -> bool {
+        self.headers
+            .last()
+            .is_some_and(|header| matches!(header.directives, DirectiveLayout::OwnLines { .. }))
     }
 
     /// Closes the innermost header at a terminator token that its owner holds directly.
@@ -94,28 +139,28 @@ impl Headers {
     }
 
     /// Returns whether a token whose parent sits at `parent_depth` belongs to
-    /// the parameter list of the innermost header's callable declaration.
-    pub(super) fn is_declaration_parameter_list(&self, parent_depth: usize) -> bool {
+    /// the parameter list of the innermost header's callable.
+    pub(super) fn is_callable_parameter_list(&self, parent_depth: usize) -> bool {
         self.headers.last().is_some_and(|header| {
-            header.declaration && header.open && header.depth + 1 == parent_depth
+            header.callable && header.open && header.depth + 1 == parent_depth
         })
     }
 
-    /// Keeps a declaration's parameter list and result clause in one group.
+    /// Keeps a callable's parameter list and result clause in one group.
     pub(super) fn open_parameter_group(&mut self, writer: &mut FormatWriter) {
         let header = self.innermost_mut();
 
         assert_eq!(
             header.parameter_group,
             ParameterGroup::Closed,
-            "a callable declaration header must open one parameter group"
+            "a callable header must open one parameter group"
         );
 
         writer.begin_group();
         header.parameter_group = ParameterGroup::Parameters;
     }
 
-    /// Continues a declaration's parameter group into its indented result clause.
+    /// Continues a callable's parameter group into its indented result clause.
     pub(super) fn finish_parameters(&mut self, writer: &mut FormatWriter) {
         let indented = self.indentation;
 
@@ -178,25 +223,42 @@ fn close_parameter_group(header: &mut Header, writer: &mut FormatWriter) {
 }
 
 fn owns_header(node: SyntaxNodeView<'_>) -> bool {
+    is_callable_form(node)
+        || matches!(
+            node.kind(),
+            SyntaxKind::StructDeclaration
+                | SyntaxKind::UnionDeclaration
+                | SyntaxKind::StaticDeclaration
+                | SyntaxKind::CallableContractDeclaration
+                | SyntaxKind::TraitDeclaration
+                | SyntaxKind::InherentImplementationDeclaration
+                | SyntaxKind::UnnamedTraitImplementationDeclaration
+                | SyntaxKind::NamedTraitImplementationDeclaration
+        )
+}
+
+fn is_callable_form(node: SyntaxNodeView<'_>) -> bool {
     match node.kind() {
         SyntaxKind::TypeExpression => node
             .cast::<TypeExpressionSyntax>()
             .is_some_and(|type_expression| type_expression.func_keyword().is_some()),
-        kind => {
-            is_callable_declaration(kind)
-                || matches!(
-                    kind,
-                    SyntaxKind::LambdaExpression
-                        | SyntaxKind::StructDeclaration
-                        | SyntaxKind::UnionDeclaration
-                        | SyntaxKind::StaticDeclaration
-                        | SyntaxKind::CallableContractDeclaration
-                        | SyntaxKind::TraitDeclaration
-                        | SyntaxKind::InherentImplementationDeclaration
-                        | SyntaxKind::UnnamedTraitImplementationDeclaration
-                        | SyntaxKind::NamedTraitImplementationDeclaration
-                )
+        kind => kind == SyntaxKind::LambdaExpression || is_callable_declaration(kind),
+    }
+}
+
+fn has_value_directives(node: SyntaxNodeView<'_>, parent: Option<SyntaxKind>) -> bool {
+    match node.kind() {
+        SyntaxKind::LambdaExpression => node
+            .cast::<LambdaExpressionSyntax>()
+            .is_some_and(|lambda| lambda.callable_directives().abi_directives().next().is_some()),
+        SyntaxKind::TypeExpression if parent == Some(SyntaxKind::CallableContractDeclaration) => {
+            node.cast::<TypeExpressionSyntax>().is_some_and(|callable| {
+                callable
+                    .callable_directives()
+                    .any(|directives| directives.abi_directives().next().is_some())
+            })
         }
+        _ => false,
     }
 }
 

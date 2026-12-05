@@ -167,7 +167,10 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             previous_was_generic_delimiter: false,
             source_space_pending: false,
             source_line_breaks_pending: 0,
-            headers: Headers::new(configuration.is_enabled(FormatterRule::Indentation)),
+            headers: Headers::new(
+                configuration.is_enabled(FormatterRule::Indentation),
+                configuration.is_enabled(FormatterRule::DirectiveLineBreaks),
+            ),
             compact_match_arms: Vec::new(),
             empty_braced_body: None,
             block_paragraphs: BlockParagraphs::new(
@@ -269,7 +272,8 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         self.headers.leave_node(self.nodes.len(), &mut self.writer);
 
         if is_directive(node.kind())
-            && self.nodes.last() != Some(&SyntaxKind::CallableDirectives)
+            && (self.nodes.last() != Some(&SyntaxKind::CallableDirectives)
+                || self.headers.separates_directives())
             && self
                 .configuration
                 .is_enabled(FormatterRule::DirectiveLineBreaks)
@@ -329,7 +333,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         let list_delimiter = list_layout && is_list_delimiter(kind, parent);
 
         let callable_parameter_list = parent == Some(SyntaxKind::ParameterList)
-            && self.headers.is_declaration_parameter_list(self.nodes.len() - 1);
+            && self.headers.is_callable_parameter_list(self.nodes.len() - 1);
 
         let operator_is_prefix = is_operator(kind)
             && !generic_delimiter

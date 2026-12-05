@@ -66,7 +66,8 @@ Named callable contracts can name ABI-qualified callable type forms.
 
 ```bray
 callable CompareCallback =
-    @abi(c) func(pos left: i32, pos right: i32) -> i32;
+    @abi(c)
+    func(pos left: i32, pos right: i32) -> i32;
 ```
 
 For `c` and `system` ABI callables, by-value parameters and results must have an ABI representation accepted by the

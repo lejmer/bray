@@ -231,12 +231,18 @@ struct Timespec
     nanoseconds: i64;
 }
 
-callable ClockGetTime = @abi(c) func(pos clock: i32, pos time: DataPointer<Timespec>) -> i32;
+callable ClockGetTime =
+    @abi(c)
+    func(pos clock: i32, pos time: DataPointer<Timespec>) -> i32;
 
-callable ThreadStartRoutine = @abi(c) trusted func(pos context: DataPointer<u8>) -> DataPointer<u8>
-    requires(blocking_execution(), compute_execution());
+callable ThreadStartRoutine =
+    @abi(c)
+    trusted func(pos context: DataPointer<u8>) -> DataPointer<u8>
+        requires(blocking_execution(), compute_execution());
 
-callable ThreadStorageDestructor = @abi(c) func(pos value: DataPointer<u8>) -> unit;
+callable ThreadStorageDestructor =
+    @abi(c)
+    func(pos value: DataPointer<u8>) -> unit;
 
 // Error state: returns minus one and sets ERRNO.
 // Ownership: the caller owns output storage.

@@ -23,13 +23,13 @@ trusted internal func retire(
         pos callback: bray.runtime.bootstrap.activation.callback.Invoke,
         pos ready: bray.runtime.bootstrap.activation.callback.Ready,
     ) -> (
-        Cursor,
-        bray.runtime.bootstrap.activation.Progress,
-        bray.runtime.bootstrap.ReportRecords,
-        bray.runtime.bootstrap.ReportRecords,
-        u32,
-        bray.runtime.bootstrap.activation.Progress
-    )
+            Cursor,
+            bray.runtime.bootstrap.activation.Progress,
+            bray.runtime.bootstrap.ReportRecords,
+            bray.runtime.bootstrap.ReportRecords,
+            u32,
+            bray.runtime.bootstrap.activation.Progress
+        )
         requires(
             trusted selected(cursor = &cursor),
             trusted bray.runtime.bootstrap.entry.native_entry(),

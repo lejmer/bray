@@ -62,18 +62,20 @@ internal func runtime_failure(pos status: u32) -> bray.runtime.bootstrap.ReportO
 internal const OBSERVED_ROOT: u32 = 2;
 
 // The native entry bridge calls this synchronously on the observing thread.
-internal callable OutcomeContinuation = @abi(c) trusted func(
-    pos callback: DataPointer<u8>,
-    pos context: usize,
-    pos main: u32,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-) -> u32
-    requires(
-        blocking_execution(),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    );
+internal callable OutcomeContinuation =
+    @abi(c)
+    trusted func(
+        pos callback: DataPointer<u8>,
+        pos context: usize,
+        pos main: u32,
+        pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+    ) -> u32
+        requires(
+            blocking_execution(),
+            trusted bray.runtime.bootstrap.entry.native_entry(),
+            trusted bray.runtime.bootstrap.host.product.native_host(),
+            trusted bray.runtime.bootstrap.pool.protocol_access()
+        );
 
 @abi(c)
 trusted internal func root_observation(pos handle: u64) -> bray.runtime.bootstrap.ReportOutcome

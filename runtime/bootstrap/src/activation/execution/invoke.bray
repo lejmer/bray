@@ -103,10 +103,10 @@ trusted internal func invoke(
         pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
         pos invocation: &bray.runtime.bootstrap.activation.callback.Invocation
     ) -> (
-        bray.runtime.bootstrap.ReportRecords,
-        bray.runtime.bootstrap.ReportRecords,
-        bray.runtime.bootstrap.activation.Progress
-    )
+            bray.runtime.bootstrap.ReportRecords,
+            bray.runtime.bootstrap.ReportRecords,
+            bray.runtime.bootstrap.activation.Progress
+        )
         requires(
             trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
             trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &invocation.acquisition),
@@ -375,12 +375,12 @@ trusted internal func execute(
         pos records: DataPointer<bray.runtime.bootstrap.ReportRecords>,
         pos incidents: DataPointer<bray.runtime.bootstrap.ReportRecords>,
     ) -> (
-        bray.runtime.bootstrap.activation.Progress,
-        bray.runtime.bootstrap.ReportRecords,
-        bray.runtime.bootstrap.ReportRecords,
-        u32,
-        bray.runtime.bootstrap.activation.Progress
-    )
+            bray.runtime.bootstrap.activation.Progress,
+            bray.runtime.bootstrap.ReportRecords,
+            bray.runtime.bootstrap.ReportRecords,
+            u32,
+            bray.runtime.bootstrap.activation.Progress
+        )
         requires(
             trusted owned(pointer = pointer),
             operation < 4 || (operation == 4 && trusted completion_destination(

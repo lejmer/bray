@@ -7,39 +7,42 @@ using std.memory;
 using std.memory.function;
 using internal bray.runtime.bootstrap;
 
-internal callable Resume = @abi(c) trusted func(
-    pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
-    pos context: usize
-)
-    requires(trusted callback_entry(context = context, operation = 0));
+internal callable Resume =
+    @abi(c)
+    trusted func(pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>, pos context: usize)
+        requires(trusted callback_entry(context = context, operation = 0));
 
-internal callable Cancel = @abi(c) trusted func(
-    pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
-    pos context: usize
-)
-    requires(trusted callback_entry(context = context, operation = 1));
+internal callable Cancel =
+    @abi(c)
+    trusted func(pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>, pos context: usize)
+        requires(trusted callback_entry(context = context, operation = 1));
 
-internal callable Broadcast = @abi(c) trusted func(
-    pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
-    pos context: usize
-)
-    requires(trusted callback_entry(context = context, operation = 2));
+internal callable Broadcast =
+    @abi(c)
+    trusted func(pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>, pos context: usize)
+        requires(trusted callback_entry(context = context, operation = 2));
 
-internal callable Resolve = @abi(c) trusted func(
-    pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
-    pos context: usize,
-    pos disposition: u32
-)
-    requires(trusted callback_entry(context = context, operation = 3));
+internal callable Resolve =
+    @abi(c)
+    trusted func(
+        pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
+        pos context: usize,
+        pos disposition: u32
+    )
+        requires(trusted callback_entry(context = context, operation = 3));
 
-internal callable Move = @abi(c) trusted func(pos context: usize, pos destination: usize)
-    requires(
-        trusted callback_entry(context = context, operation = 4),
-        trusted completion_entry(context = context, destination = destination)
-    );
+internal callable Move =
+    @abi(c)
+    trusted func(pos context: usize, pos destination: usize)
+        requires(
+            trusted callback_entry(context = context, operation = 4),
+            trusted completion_entry(context = context, destination = destination)
+        );
 
-internal callable Destroy = @abi(c) trusted func(pos context: usize)
-    requires(trusted callback_entry(context = context, operation = 5));
+internal callable Destroy =
+    @abi(c)
+    trusted func(pos context: usize)
+        requires(trusted callback_entry(context = context, operation = 5));
 
 trusted internal func describe_observer(
     pos shape: bray.runtime.bootstrap.storage.Descriptor,

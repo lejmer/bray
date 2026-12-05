@@ -246,6 +246,38 @@ together.
 func isolated_case() {}
 ```
 
+A directive that applies to a value also goes on its own line, even when the whole statement would fit on one line.
+This covers a directive that starts a lambda expression or the right-hand side of a callable alias. Indent the directive
+one level from the start of the statement. The construct it applies to follows on the next line at the same
+indentation. Indent its continuation lines, such as `requires` clauses and lambda bodies, relative to that construct.
+When the construct starts an entry of a wrapped list, the directive starts that entry's line.
+
+```bray
+internal callable CleanupContext =
+    @abi(c)
+    trusted func(
+        pos resource: usize,
+        pos context: usize,
+        pos callback: CleanupBody,
+        pos attachment: u64
+    ) -> CleanupResult
+        requires(trusted native_host());
+
+let callback: @abi(c) func(pos value: i32) -> i32 =
+    @abi(c)
+    lambda(pos value: i32) -> i32
+    {
+        return value;
+    };
+```
+
+A directive that is part of a type annotation stays on the same line as the type. The line breaks only where the type's
+lists wrap to fit the maximum line width.
+
+```bray
+let callback: @abi(c) func(pos left: i32, pos right: i32) -> i32 = compare;
+```
+
 Use the required modifier order defined for a declaration form. Module modifiers use `trusted` before visibility. Where
 the language does not define an order, keep modifiers in a stable order within the surrounding API rather than changing
 the order declaration by declaration.

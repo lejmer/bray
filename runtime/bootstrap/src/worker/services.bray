@@ -8,22 +8,30 @@ using internal bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.pool;
 
-internal callable Demand = @abi(c) trusted func(pos owner: DataPointer<Reference>, pos workload: u32) -> Failure
-    requires(
-        trusted reference_slot(pointer = owner),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        blocking_execution()
-    );
+internal callable Demand =
+    @abi(c)
+    trusted func(pos owner: DataPointer<Reference>, pos workload: u32) -> Failure
+        requires(
+            trusted reference_slot(pointer = owner),
+            trusted bray.runtime.bootstrap.host.product.native_host(),
+            trusted bray.runtime.bootstrap.pool.protocol_access(),
+            blocking_execution()
+        );
 
-internal callable Stop = @abi(c) trusted func(pos owner: DataPointer<Reference>, pos defer: bool)
-    requires(trusted reference_slot(pointer = owner), blocking_execution());
+internal callable Stop =
+    @abi(c)
+    trusted func(pos owner: DataPointer<Reference>, pos defer: bool)
+        requires(trusted reference_slot(pointer = owner), blocking_execution());
 
-internal callable Detach = @abi(c) trusted func(pos owner: DataPointer<Reference>)
-    requires(trusted reference_slot(pointer = owner));
+internal callable Detach =
+    @abi(c)
+    trusted func(pos owner: DataPointer<Reference>)
+        requires(trusted reference_slot(pointer = owner));
 
-internal callable Destroy = @abi(c) trusted func(pos pointer: DataPointer<Reference>)
-    requires(trusted reference_slot(pointer = pointer), trusted retirement_entry(pointer = pointer));
+internal callable Destroy =
+    @abi(c)
+    trusted func(pos pointer: DataPointer<Reference>)
+        requires(trusted reference_slot(pointer = pointer), trusted retirement_entry(pointer = pointer));
 
 trusted internal func destroy_reference(pos owner: Reference)
     requires(trusted retained(owner = &owner.marker), trusted retiring(owner = &owner))

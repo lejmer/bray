@@ -97,8 +97,9 @@ trusted internal func retire_scope_descriptor(
         trusted scope_descriptor_retired(owner = &result)
     )
 {
-    let retire = trusted lambda(pos owner: bray.runtime.bootstrap.host.ExecutionOwner) ->
-        bray.runtime.bootstrap.host.ExecutionOwner
+    let retire = trusted lambda(
+        pos owner: bray.runtime.bootstrap.host.ExecutionOwner
+    ) -> bray.runtime.bootstrap.host.ExecutionOwner
         requires(trusted bray.runtime.bootstrap.host.execution_owned(owner = &owner))
         ensures(
             trusted bray.runtime.bootstrap.host.execution_owned(owner = &result),
@@ -140,9 +141,9 @@ trusted internal func take_scope_execution(
 {
     // Only the initialized execution slot remains accessible after descriptor
     // retirement. The original OS-entry stack keeps its backing through return.
-    let pointer = trusted lambda(pos owner: &bray.runtime.bootstrap.host.ExecutionOwner) -> DataPointer<
-        (bray.runtime.bootstrap.host.ExecutionOwner?)
-    >
+    let pointer = trusted lambda(
+        pos owner: &bray.runtime.bootstrap.host.ExecutionOwner
+    ) -> DataPointer<(bray.runtime.bootstrap.host.ExecutionOwner?)>
         requires(
             trusted bray.runtime.bootstrap.host.execution_owned(owner = owner),
             trusted scope_descriptor_retired(owner = owner)

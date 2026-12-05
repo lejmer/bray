@@ -1038,45 +1038,188 @@ func last() {}
 }
 
 #[test]
-fn callable_type_directives_stay_with_the_signature() {
-    let source = concat!(
-        "module app;",
-        "internal callable PanicMessageCopy = @abi(c)\n",
-        "trusted func(pos address: usize, pos offset: usize, pos destination: DataPointer<u8>, pos length: usize,) -> u32;",
-        "internal callable PanicMessageRelease = @abi(c)\n",
-        "trusted func(pos address: usize, pos length: usize);",
+fn callable_alias_directives_take_their_own_line() {
+    assert_formats_to(
+        r#"
+module app;
+
+internal callable Cancel = @abi(c) trusted func();
+
+callable Unary<T> = @abi(c) func(pos value: T) -> T;
+
+internal callable CleanupContext = @abi(c) trusted func(pos resource: usize, pos context: usize, pos callback: CleanupBody, pos attachment: u64) -> CleanupResult
+    requires(trusted native_host());
+
+callable Plain = func(pos value: i32) -> i32;
+"#,
+        r#"
+module app;
+
+internal callable Cancel =
+    @abi(c)
+    trusted func();
+
+callable Unary<T> =
+    @abi(c)
+    func(pos value: T) -> T;
+
+internal callable CleanupContext =
+    @abi(c)
+    trusted func(
+        pos resource: usize,
+        pos context: usize,
+        pos callback: CleanupBody,
+        pos attachment: u64
+    ) -> CleanupResult
+        requires(trusted native_host());
+
+callable Plain = func(pos value: i32) -> i32;
+"#,
     );
-
-    let output = formatted(source);
-
-    assert_eq!(
-        output.text(),
-        concat!(
-            "module app;\n\n",
-            "internal callable PanicMessageCopy = @abi(c) trusted func(\n",
-            "    pos address: usize,\n",
-            "    pos offset: usize,\n",
-            "    pos destination: DataPointer<u8>,\n",
-            "    pos length: usize,\n",
-            ") -> u32;\n\n",
-            "internal callable PanicMessageRelease = @abi(c) trusted func(pos address: usize, pos length: usize);\n",
-        )
-    );
-
-    assert_valid_and_idempotent(&output);
 }
 
 #[test]
-fn nested_callable_and_lambda_directives_stay_inline() {
-    let output = formatted(concat!(
-        "module app;",
-        "func accept(callback: @abi(c) trusted func(pos address: usize)) {}",
-        "func create() { let callback = @abi(c) trusted lambda(pos address: usize) {}; }",
-    ));
+fn lambda_directives_take_their_own_line() {
+    assert_formats_to(
+        r#"
+module app;
 
-    assert!(output.text().contains("callback: @abi(c) trusted func("));
-    assert!(output.text().contains("callback = @abi(c) trusted lambda("));
-    assert_valid_and_idempotent(&output);
+func main()
+{
+    let callback: @abi(c) func(pos value: i32) -> i32 = @abi(c) lambda(pos value: i32) -> i32 { return value; };
+    let cancel = @abi(c) trusted lambda() {};
+    let restricted = @abi(c) trusted lambda(pos pointer: DataPointer<u8>) -> u8 uses(raw_memory) { return read(pointer); };
+}
+"#,
+        r#"
+module app;
+
+func main()
+{
+    let callback: @abi(c) func(pos value: i32) -> i32 =
+        @abi(c)
+        lambda(pos value: i32) -> i32
+        {
+            return value;
+        };
+
+    let cancel =
+        @abi(c)
+        trusted lambda() {};
+
+    let restricted =
+        @abi(c)
+        trusted lambda(pos pointer: DataPointer<u8>) -> u8
+            uses(raw_memory)
+        {
+            return read(pointer);
+        };
+}
+"#,
+    );
+}
+
+#[test]
+fn lambda_directives_take_their_own_line_in_every_value_position() {
+    assert_formats_to(
+        r#"
+module app;
+
+func make() -> @abi(c) func()
+{
+    return @abi(c) lambda() {};
+}
+
+func main()
+{
+    accept(@abi(c) trusted lambda(pos address: usize) {});
+    register(callback = @abi(c) lambda() {});
+    let holder = Holder { callback = @abi(c) lambda() {} };
+    let outer = lambda() { let inner = @abi(c) lambda() {}; };
+}
+"#,
+        r#"
+module app;
+
+func make() -> @abi(c) func()
+{
+    return
+        @abi(c)
+        lambda() {};
+}
+
+func main()
+{
+    accept(
+        @abi(c)
+        trusted lambda(pos address: usize) {}
+    );
+
+    register(
+        callback =
+            @abi(c)
+            lambda() {}
+    );
+
+    let holder = Holder
+    {
+        callback =
+            @abi(c)
+            lambda() {}
+    };
+
+    let outer = lambda()
+    {
+        let inner =
+            @abi(c)
+            lambda() {};
+    };
+}
+"#,
+    );
+}
+
+#[test]
+fn type_annotation_directives_stay_inline() {
+    assert_formats_to(
+        r#"
+module app;
+
+struct Holder
+{
+    callback: @abi(c) func(pos value: i32) -> i32;
+}
+
+func accept(pos callback: @abi(c) trusted func(pos address: usize)) {}
+
+func main()
+{
+    let callback: @abi(c) func(pos left: i32, pos right: i32) -> i32 = compare;
+    let long_callback_name: @abi(c) trusted func(pos resource: usize, pos context: usize, pos attachment: u64) -> CleanupResult = cleanup;
+}
+"#,
+        r#"
+module app;
+
+struct Holder
+{
+    callback: @abi(c) func(pos value: i32) -> i32;
+}
+
+func accept(pos callback: @abi(c) trusted func(pos address: usize)) {}
+
+func main()
+{
+    let callback: @abi(c) func(pos left: i32, pos right: i32) -> i32 = compare;
+
+    let long_callback_name: @abi(c) trusted func(
+        pos resource: usize,
+        pos context: usize,
+        pos attachment: u64
+    ) -> CleanupResult = cleanup;
+}
+"#,
+    );
 }
 
 #[test]

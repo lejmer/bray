@@ -11,13 +11,15 @@ using internal bray.runtime.bootstrap.report.chain;
 using internal bray.runtime.bootstrap.entry.bridge;
 using internal bray.runtime.bootstrap.execution;
 
-internal callable Continuation = @abi(c) trusted func(
-    pos callback: DataPointer<u8>,
-    pos context: usize,
-    pos main: u32,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-) -> u32
-    requires(trusted native_entry());
+internal callable Continuation =
+    @abi(c)
+    trusted func(
+        pos callback: DataPointer<u8>,
+        pos context: usize,
+        pos main: u32,
+        pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+    ) -> u32
+        requires(trusted native_entry());
 
 @abi(c)
 trusted internal func root(

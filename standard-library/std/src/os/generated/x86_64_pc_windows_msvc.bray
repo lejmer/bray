@@ -228,15 +228,23 @@ struct LargeIntegerParts
 
 struct SecurityAttributes;
 
-callable BeginThreadRoutine = @abi(system) trusted func(pos context: DataPointer<u8>) -> u32
-    requires(blocking_execution(), compute_execution());
+callable BeginThreadRoutine =
+    @abi(system)
+    trusted func(pos context: DataPointer<u8>) -> u32
+        requires(blocking_execution(), compute_execution());
 
-callable ThreadStartRoutine = @abi(system) trusted func(pos context: DataPointer<u8>) -> u32
-    requires(blocking_execution(), compute_execution());
+callable ThreadStartRoutine =
+    @abi(system)
+    trusted func(pos context: DataPointer<u8>) -> u32
+        requires(blocking_execution(), compute_execution());
 
-callable ThreadStorageDestructor = @abi(system) func(pos value: DataPointer<u8>) -> unit;
+callable ThreadStorageDestructor =
+    @abi(system)
+    func(pos value: DataPointer<u8>) -> unit;
 
-callable TickCountRoutine = @abi(system) func() -> u64;
+callable TickCountRoutine =
+    @abi(system)
+    func() -> u64;
 
 // Error state: returns an NTSTATUS value.
 // Initialization: success initializes the requested destination bytes.
