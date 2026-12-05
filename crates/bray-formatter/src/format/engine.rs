@@ -228,7 +228,6 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         }
 
         if self.configuration.is_enabled(FormatterRule::BlockBraces) && braced_body_is_empty(node) {
-            self.writer.begin_group();
             self.empty_braced_body = Some(self.nodes.len());
         }
 
@@ -287,11 +286,6 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             self.compact_match_arms.pop();
         }
 
-        if self.empty_braced_body == Some(self.nodes.len()) {
-            self.writer.end_group();
-            self.empty_braced_body = None;
-        }
-
         SyntaxWalkControl::Continue
     }
 
@@ -348,6 +342,10 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         self.writer
             .write(required_token_text(token, self.source_text));
 
+        if kind == SyntaxKind::CloseBraceToken && self.empty_braced_body.take().is_some() {
+            self.writer.end_group();
+        }
+
         self.previous_token = Some(kind);
         self.previous_operator_was_prefix = operator_is_prefix;
         self.previous_was_generic_delimiter = generic_delimiter;
@@ -395,6 +393,10 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
                     && self.nodes.last() != Some(&SyntaxKind::WhenClause))
         {
             self.close_callable_header();
+        }
+
+        if kind == SyntaxKind::OpenBraceToken && self.empty_braced_body.is_some() {
+            self.writer.begin_group();
         }
 
         if is_declaration_clause_keyword(kind)

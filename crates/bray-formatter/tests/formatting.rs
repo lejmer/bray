@@ -1412,6 +1412,48 @@ struct Documented
 }
 
 #[test]
+fn writes_empty_body_after_a_wrapped_parameter_list() {
+    assert_formats_to(
+        r#"
+module app;
+func scalar_types(first: DataPointer<SecurityAttributes>, second: DataPointer<SecurityAttributes>, third: usize, fourth: u32)
+{
+}
+"#,
+        r#"
+module app;
+
+func scalar_types(
+    first: DataPointer<SecurityAttributes>,
+    second: DataPointer<SecurityAttributes>,
+    third: usize,
+    fourth: u32
+) {}
+"#,
+    );
+}
+
+#[test]
+fn keeps_a_trailing_comment_after_an_empty_body_on_its_line() {
+    assert_formats_to(
+        r#"
+module app;
+func first()
+{
+} // Reserved.
+func second() {}
+"#,
+        r#"
+module app;
+
+func first() {} // Reserved.
+
+func second() {}
+"#,
+    );
+}
+
+#[test]
 fn wraps_parenthesized_and_bracketed_lists_at_configured_width() {
     let source = concat!(
         "module app;",

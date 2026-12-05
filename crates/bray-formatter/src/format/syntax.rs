@@ -1,8 +1,8 @@
-use bray_syntax::{MatchArmSyntax, SyntaxKind, SyntaxNodeView, SyntaxToken};
+use bray_syntax::{MatchArmSyntax, SyntaxKind, SyntaxNodeView, SyntaxToken, SyntaxTrivia};
 
 use super::context::is_callable_declaration;
 
-pub(super) const fn is_braced_body(kind: SyntaxKind) -> bool {
+const fn is_braced_body(kind: SyntaxKind) -> bool {
     matches!(
         kind,
         SyntaxKind::BlockExpression
@@ -26,15 +26,17 @@ pub(super) fn braced_body_is_empty(node: SyntaxNodeView<'_>) -> bool {
         return false;
     };
 
+    let whitespace_only = |trivia: &[SyntaxTrivia]| {
+        trivia
+            .iter()
+            .all(|trivia| trivia.kind() == SyntaxKind::WhitespaceTrivia)
+    };
+
     open.kind() == SyntaxKind::OpenBraceToken
         && close.kind() == SyntaxKind::CloseBraceToken
-        && [open, close].iter().all(|token| {
-            token
-                .leading_trivia()
-                .iter()
-                .chain(token.trailing_trivia())
-                .all(|trivia| trivia.kind() == SyntaxKind::WhitespaceTrivia)
-        })
+        && whitespace_only(open.leading_trivia())
+        && whitespace_only(open.trailing_trivia())
+        && whitespace_only(close.leading_trivia())
 }
 
 pub(super) fn compact_match_arm_body_is_empty(node: SyntaxNodeView<'_>) -> Option<bool> {
