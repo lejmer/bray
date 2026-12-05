@@ -3662,9 +3662,10 @@ fn imported_address_store_keeps_destination_initialization_independent_of_the_po
 
 #[test]
 fn imported_input_address_postconditions_preserve_independent_field_origins() {
-    let provider = compilation(
-        &format!("trusted module api;\n{FIELD_ORIGIN_ADDRESS_DECLARATIONS}"),
-    );
+    let provider = compilation(&format!(
+        r#"trusted module api;
+{FIELD_ORIGIN_ADDRESS_DECLARATIONS}"#
+    ));
 
     for (call, returned) in [
         ("set(&mut values, &expired, &retained);", false),
@@ -3748,7 +3749,10 @@ fn imported_input_address_postconditions_preserve_independent_field_origins() {
 
 #[test]
 fn imported_mutated_address_sources_preserve_their_entry_bounds() {
-    let provider = format!("trusted module api;\n{MUTATED_ADDRESS_SOURCE_DECLARATIONS}");
+    let provider = format!(
+        r#"trusted module api;
+{MUTATED_ADDRESS_SOURCE_DECLARATIONS}"#
+    );
 
     for operation in [
         "transfer(&mut destination, &mut source);",

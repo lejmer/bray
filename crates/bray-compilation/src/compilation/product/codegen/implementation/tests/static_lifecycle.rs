@@ -121,15 +121,14 @@ fn static_roots_exclude_unused_trivial_aggregate_storage() {
 #[test]
 #[ignore = "tier:native"]
 fn library_preserves_main_thread_cleanup_without_selecting_a_runtime() {
-    let source = concat!(
-        "module app;\n",
-        "public struct Resource { mut state: i32; }\n",
-        "impl Resource {\n",
-        "    async finalize() requires(main_thread_execution()) { self.state = 2; }\n",
-        "    destruct() {}\n",
-        "}\n",
-        "public static RESOURCE: Resource = Resource { state = 1 };\n",
-    );
+    let source = r#"module app;
+public struct Resource { mut state: i32; }
+impl Resource {
+    async finalize() requires(main_thread_execution()) { self.state = 2; }
+    destruct() {}
+}
+public static RESOURCE: Resource = Resource { state = 1 };
+"#;
 
     let (_, compilation) = codegen_compilation(source_request_with_runtime(
         &[source],
@@ -443,11 +442,10 @@ fn shared_library_tls_retains_only_demanded_worker_execution() {
 #[test]
 #[ignore = "tier:native"]
 fn public_library_static_contributes_a_linked_host_table_entry() {
-    let source = concat!(
-        "module app;\n",
-        "\n",
-        "public static EXPORTED_VALUE: i32 = 42;\n",
-    );
+    let source = r#"module app;
+
+public static EXPORTED_VALUE: i32 = 42;
+"#;
 
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &[source],
@@ -503,20 +501,19 @@ fn public_library_static_contributes_a_linked_host_table_entry() {
 #[test]
 #[ignore = "tier:native"]
 fn private_lifecycle_static_is_a_retained_product_root() {
-    let source = concat!(
-        "module app;\n",
-        "internal struct Resource {}\n",
-        "impl Resource\n",
-        "{\n",
-        "    finalize()\n",
-        "    {\n",
-        "    }\n",
-        "}\n",
-        "internal static HIDDEN_RESOURCE: Resource = Resource {};\n",
-        "func main()\n",
-        "{\n",
-        "}\n",
-    );
+    let source = r#"module app;
+internal struct Resource {}
+impl Resource
+{
+    finalize()
+    {
+    }
+}
+internal static HIDDEN_RESOURCE: Resource = Resource {};
+func main()
+{
+}
+"#;
 
     let compilation =
         crate::test_support::compilation_with_product(source, ProductKind::Executable);
@@ -590,19 +587,18 @@ fn private_lifecycle_static_is_a_retained_product_root() {
 #[test]
 #[ignore = "tier:native"]
 fn static_mapping_retains_selected_lifecycle_helpers() {
-    let source = concat!(
-        "module app;\n",
-        "func fail() { panic(\"cleanup\"); }\n",
-        "struct Resource { mut state: i32; }\n",
-        "impl Resource\n",
-        "{\n",
-        // Lifecycles that can unwind admit capacity for their incidents.
-        "    finalize() { if self.state == 0 { fail(); } self.state = 2; }\n",
-        "    destruct() { if self.state == 0 { fail(); } self.state = 3; }\n",
-        "}\n",
-        "static RESOURCE: Resource = Resource { state = 1 };\n",
-        "func main() {}\n",
-    );
+    // Lifecycles that can unwind admit capacity for their incidents.
+    let source = r#"module app;
+func fail() { panic("cleanup"); }
+struct Resource { mut state: i32; }
+impl Resource
+{
+    finalize() { if self.state == 0 { fail(); } self.state = 2; }
+    destruct() { if self.state == 0 { fail(); } self.state = 3; }
+}
+static RESOURCE: Resource = Resource { state = 1 };
+func main() {}
+"#;
 
     let (backend, plan) = runtime_native_plan(source);
 
@@ -731,19 +727,18 @@ fn uninit_static_payloads_preserve_relocations_without_cleanup_admission() {
 #[ignore = "tier:native"]
 fn static_host_orders_dependencies_reached_only_by_finalization() {
     for finalizer in ["", "impl Provider { finalize() {} }\n"] {
-        let source = concat!(
-            "module app;\n",
-            "struct Provider { mut state: i32; }\n",
-            "static PROVIDER: Provider = Provider { state = 1 };\n",
-            "static UNRELATED: i32 = 7;\n",
-            "struct Consumer {}\n",
-            "impl Consumer\n",
-            "{\n",
-            "    finalize() { if PROVIDER.state == 1 {} }\n",
-            "}\n",
-            "static CONSUMER: Consumer = Consumer {};\n",
-            "func main() {}\n",
-        );
+        let source = r#"module app;
+struct Provider { mut state: i32; }
+static PROVIDER: Provider = Provider { state = 1 };
+static UNRELATED: i32 = 7;
+struct Consumer {}
+impl Consumer
+{
+    finalize() { if PROVIDER.state == 1 {} }
+}
+static CONSUMER: Consumer = Consumer {};
+func main() {}
+"#;
 
         let (_, plan) = runtime_native_plan(&format!("{source}\n{finalizer}"));
 
@@ -786,28 +781,31 @@ fn static_host_orders_dependencies_reached_only_by_finalization() {
     }
 }
 
-/// A static whose asynchronous finalizer completes with an error.
-const ASYNC_FALLIBLE_FINALIZER_SOURCE: &str = concat!(
-    "module app;\n",
-    "struct Resource { mut state: i32; }\n",
-    "impl Resource\n",
-    "{\n",
-    "    async finalize() -> Result<unit, i32>\n",
-    "    {\n",
-    "        self.state = 2;\n",
-    "        return await fail();\n",
-    "    }\n",
-    "    destruct() {}\n",
-    "}\n",
-    "async func fail() -> Result<unit, i32> { return Error(42); }\n",
-    "static RESOURCE: Resource = Resource { state = 1 };\n",
-    "func main() {}\n",
-);
+/// A static whose asynchronous finalizer completes with an error and whose destructor is `destructor`.
+fn async_fallible_finalizer_source(destructor: &str) -> String {
+    format!(
+        r#"module app;
+struct Resource {{ mut state: i32; }}
+impl Resource
+{{
+    async finalize() -> Result<unit, i32>
+    {{
+        self.state = 2;
+        return await fail();
+    }}
+    destruct() {destructor}
+}}
+async func fail() -> Result<unit, i32> {{ return Error(42); }}
+static RESOURCE: Resource = Resource {{ state = 1 }};
+func main() {{}}
+"#
+    )
+}
 
 #[test]
 #[ignore = "tier:exhaustive"]
 fn static_mapping_retains_asynchronous_fallible_finalizer() {
-    let source = ASYNC_FALLIBLE_FINALIZER_SOURCE.replace("destruct() {}", "destruct() { self.state = 3; }");
+    let source = async_fallible_finalizer_source("{ self.state = 3; }");
     let source = source.as_str();
 
     let (backend, plan) = runtime_native_plan(source);
@@ -892,7 +890,8 @@ fn static_mapping_retains_asynchronous_fallible_finalizer() {
 #[test]
 #[ignore = "tier:native"]
 fn fallible_static_admission_retains_resolution_backing_after_lifecycle_discharge() {
-    let source = ASYNC_FALLIBLE_FINALIZER_SOURCE;
+    let source = async_fallible_finalizer_source("{}");
+    let source = source.as_str();
 
     let (backend, plan) = runtime_native_plan(source);
 
