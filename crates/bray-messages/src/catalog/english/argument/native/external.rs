@@ -102,5 +102,5 @@ fn append_external_tool_stream(
     }
 
     rendered.push_str("):\n");
-    rendered.push_str(capture.text());
+    rendered.push_str(&super::super::source::format_english_foreign_block(capture.text()));
 }

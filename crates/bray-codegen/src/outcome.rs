@@ -20,7 +20,7 @@ pub enum CodegenFailure {
     /// One exact target constraint cannot represent the requested value.
     UnsupportedTargetValue {
         constraint: &'static str,
-        actual: Arc<str>,
+        actual: u128,
     },
     /// The selected backend does not support one requested artifact kind.
     UnsupportedArtifact(BackendArtifactKind),
@@ -33,7 +33,7 @@ pub enum CodegenFailure {
     /// One exact code generation resource cannot represent the requested value.
     ResourceLimit {
         resource: &'static str,
-        actual: Arc<str>,
+        actual: u128,
     },
     /// The backend library failed while processing a valid request and retained its exact report.
     BackendLibrary { report: Arc<str> },
@@ -176,27 +176,34 @@ impl CodegenFailure {
     }
 
     /// Retains an exact value that exceeds one target constraint.
-    pub fn unsupported_target_value(
-        constraint: &'static str,
-        actual: impl std::fmt::Display,
-    ) -> Self {
+    pub fn unsupported_target_value(constraint: &'static str, actual: impl TryInto<u128>) -> Self {
         Self::UnsupportedTargetValue {
             constraint,
-            actual: Arc::from(actual.to_string()),
+            actual: exact_natural(actual),
         }
     }
 
     /// Retains an exact value that exceeds one code generation resource.
-    pub fn resource_limit(resource: &'static str, actual: impl std::fmt::Display) -> Self {
+    pub fn resource_limit(resource: &'static str, actual: impl TryInto<u128>) -> Self {
         Self::ResourceLimit {
             resource,
-            actual: Arc::from(actual.to_string()),
+            actual: exact_natural(actual),
         }
     }
 }
 
-fn name_field(name: &'static str, value: &str) -> DiagnosticFailureField {
-    DiagnosticFailureField::new(name, DiagnosticFailureValue::Name(DiagnosticName::new(value)))
+fn exact_natural(value: impl TryInto<u128>) -> u128 {
+    value
+        .try_into()
+        .unwrap_or_else(|_| panic!("code generation limits retain unsigned values"))
+}
+
+fn key_field(name: &'static str, value: &'static str) -> DiagnosticFailureField {
+    DiagnosticFailureField::new(name, DiagnosticFailureValue::Key(value))
+}
+
+fn natural_field(name: &'static str, value: u128) -> DiagnosticFailureField {
+    DiagnosticFailureField::new(name, DiagnosticFailureValue::Natural(value))
 }
 
 /// Returns a structured terminal diagnostic for one exact backend request failure.
@@ -272,18 +279,18 @@ pub fn codegen_failure_diagnostic(
         }
         CodegenFailure::UnsupportedTargetValue { constraint, actual } => {
             diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_failure_detail([
-                name_field("constraint", constraint),
-                name_field("actual", actual),
+                key_field("constraint", constraint),
+                natural_field("actual", *actual),
             ]));
         }
         CodegenFailure::ResourceLimit { resource, actual } => {
             diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_failure_detail([
-                name_field("resource", resource),
-                name_field("actual", actual),
+                key_field("resource", resource),
+                natural_field("actual", *actual),
             ]));
         }
         CodegenFailure::InvalidArtifactContent { cause, .. } => {
-            diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_failure_detail([name_field(
+            diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_failure_detail([key_field(
                 "cause",
                 cause.as_str(),
             )]));
@@ -483,13 +490,14 @@ mod tests {
             })
             .expect("resource limits must retain their exact context");
 
-        let actual = usize::MAX.to_string();
-
         assert_eq!(
             detail.as_ref(),
             [
-                super::name_field("resource", "callbr_argument_count"),
-                super::name_field("actual", &actual),
+                super::key_field("resource", "callbr_argument_count"),
+                super::natural_field(
+                    "actual",
+                    u128::try_from(usize::MAX).expect("usize fits in u128"),
+                ),
             ],
         );
     }

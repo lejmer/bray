@@ -77,7 +77,7 @@ struct DiagnosticExternalToolStreamCaptureJson {
 impl DiagnosticExternalToolStreamCaptureJson {
     fn from_capture(capture: &bray_diagnostics::DiagnosticExternalToolStreamCapture) -> Self {
         Self {
-            text: capture.text().to_owned(),
+            text: capture.text().into(),
             original_byte_count: capture.original_byte_count(),
             captured_byte_count: capture.captured_byte_count(),
             omitted_byte_count: capture.omitted_byte_count(),

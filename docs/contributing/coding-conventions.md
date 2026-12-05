@@ -155,10 +155,13 @@ See [Compiler diagnostics](diagnostics.md) for the structured producer, renderin
   when it names a defined uniqueness or normalization property.
 - CLI and LSP output must use localized messages.
 - Diagnostic data must be designed so multiple locales can be added without changing compiler logic.
+- Do not construct user-facing prose inside parser, binder, checker, lowering, codegen, emitter, or linker logic.
+- Do not pre-render diagnostic arguments into any one language before passing them to message rendering.
 - Pass typed arguments such as symbols, types, declaration kinds, operator kinds, spans, counts, and source snippets to
   the renderer. Names, snippets, and external reports use the [typed text](diagnostics.md#typed-text) types.
 - Let localization handle argument ordering, plural forms, list formatting, quotation style, and grammar-specific
   phrasing.
+- Do not emit vague diagnostics when the compiler has enough structure to be precise.
 - Diagnostics should explain the cause, point at the relevant source locations, and prefer actionable suggestions when
   the suggestion is mechanically reliable.
 - Snapshot tests for diagnostics should validate diagnostic structure and rendered output where appropriate.
@@ -450,6 +453,7 @@ Before finishing a change:
 - Verify `lib.rs` files remain thin.
 - Verify no unsafe operation was introduced and every unsafe attribute follows the native ABI exception.
 - Verify equivalent behavior was not duplicated.
+- Verify hardcoded user-facing English text was not introduced.
 - Verify diagnostics use structured message IDs and typed arguments.
 - Verify error handling uses explicit error types and boundary error conversion.
 - Verify impossible internal states use contextual assertions or panics, and legitimate failures retain typed errors.

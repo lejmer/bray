@@ -86,12 +86,6 @@ impl Display for DiagnosticName {
     }
 }
 
-impl Display for DiagnosticSnippet {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.bounded)
-    }
-}
-
 impl PartialEq<str> for DiagnosticName {
     fn eq(&self, other: &str) -> bool {
         self.as_str() == other
@@ -122,16 +116,16 @@ impl From<&DiagnosticName> for String {
     }
 }
 
-impl From<&DiagnosticSnippet> for String {
-    /// Converts to the complete spelling for structured output.
-    fn from(snippet: &DiagnosticSnippet) -> Self {
-        snippet.source().to_owned()
-    }
-}
-
 impl From<&DiagnosticForeignText> for String {
     fn from(text: &DiagnosticForeignText) -> Self {
         text.as_str().to_owned()
+    }
+}
+
+impl Display for DiagnosticSnippet {
+    /// Writes the bounded form that messages embed.
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.bounded)
     }
 }
 

@@ -85,6 +85,7 @@ impl ExecutionProofFailureJson {
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 enum ConditionJson {
     Source(String),
+    Named(Vec<String>),
     Literal(String),
     Boolean(bool),
     Result,
@@ -106,8 +107,9 @@ enum ConditionJson {
 impl ConditionJson {
     fn from_condition(value: &Condition) -> Self {
         match value {
-            Condition::Source(value) => Self::Source(value.to_owned().source().to_owned()),
-            Condition::Literal(value) => Self::Literal(value.to_owned().source().to_owned()),
+            Condition::Source(value) => Self::Source(value.source().to_owned()),
+            Condition::Named(path) => Self::Named(path.iter().map(String::from).collect()),
+            Condition::Literal(value) => Self::Literal(value.source().to_owned()),
             Condition::Boolean(value) => Self::Boolean(*value),
             Condition::Result => Self::Result,
             Condition::Argument(value) => Self::Argument(*value),
@@ -127,7 +129,7 @@ impl ConditionJson {
             Condition::Unit => Self::Unit,
             Condition::String(value) => Self::String(value.to_owned()),
             Condition::Character(value) => Self::Character(*value),
-            Condition::VariantTest { value, variant } => Self::VariantTest { value: Self::boxed(value), variant: variant.to_owned().as_str().to_owned() },
+            Condition::VariantTest { value, variant } => Self::VariantTest { value: Self::boxed(value), variant: variant.as_str().to_owned() },
             Condition::StaticAddress(path) => Self::StaticAddress(path.iter().map(String::from).collect()),
             Condition::Elided => Self::Elided,
         }
@@ -150,7 +152,7 @@ enum ProjectionJson {
 impl ProjectionJson {
     fn from_projection(value: &Projection) -> Self {
         match value {
-            Projection::Field(value) => Self::Field(value.to_owned().as_str().to_owned()),
+            Projection::Field(value) => Self::Field(value.as_str().to_owned()),
             Projection::TupleElement(value) => Self::TupleElement(*value),
             Projection::ArrayElement(value) => Self::ArrayElement(*value),
             Projection::NullableValue => Self::NullableValue,

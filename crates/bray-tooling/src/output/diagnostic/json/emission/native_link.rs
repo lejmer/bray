@@ -13,7 +13,7 @@ pub(in crate::output::diagnostic::json) fn native_link_input_failure_context(
             provenance_identity,
         } => {
             let mut context = vec![
-                text_field("link_name", name),
+                text_field("link_name", name.source()),
                 text_field("link_kind", link_kind),
                 text_field("provenance_kind", *provenance_kind),
             ];

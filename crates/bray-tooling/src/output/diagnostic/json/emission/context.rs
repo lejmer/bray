@@ -234,6 +234,9 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_context(
                 bray_diagnostics::DiagnosticFailureValue::Signed(value) => {
                     DiagnosticEmissionFieldValueJson::Signed(*value)
                 }
+                bray_diagnostics::DiagnosticFailureValue::Key(value) => {
+                    DiagnosticEmissionFieldValueJson::Text((*value).to_owned())
+                }
                 bray_diagnostics::DiagnosticFailureValue::Name(value) => {
                     DiagnosticEmissionFieldValueJson::Text(value.into())
                 }

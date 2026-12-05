@@ -111,7 +111,7 @@ fn condition<C: CheckerRequestContext + ?Sized>(
             value: Box::new(condition(domain, value, budget)?),
             projection: projection_value(domain, *projection)?,
         },
-        crate::ExecutionConditionKind::Variant(variant) => Condition::Source(bray_diagnostics::DiagnosticSnippet::new(bray_diagnostics::DiagnosticName::qualified(&declaration_path(domain.request.context(), (*variant).into())?).as_str())),
+        crate::ExecutionConditionKind::Variant(variant) => Condition::Named(declaration_path(domain.request.context(), (*variant).into())?),
         crate::ExecutionConditionKind::Tagged(variant, value) => Condition::Application {
             path: declaration_path(domain.request.context(), (*variant).into())?, types: Vec::new(),
             arguments: vec![condition(domain, value, budget)?],
@@ -167,11 +167,19 @@ fn expression<C: CheckerRequestContext + ?Sized>(
     Ok(Condition::Source(bray_diagnostics::DiagnosticSnippet::new(&crate::diagnostic::expression_text(domain.request, value))))
 }
 
+fn self_name() -> bray_diagnostics::DiagnosticName {
+    bray_diagnostics::DiagnosticName::new(
+        bray_syntax::SyntaxKind::SelfValueKeyword
+            .fixed_text()
+            .expect("self keyword has source spelling"),
+    )
+}
+
 fn named_value<C: CheckerRequestContext + ?Sized>(
     domain: &ExecutionFlowDomain<'_, '_, C>, value: &ValueName, budget: &mut usize,
 ) -> Outcome<C> {
     let mut result = match &value.root {
-        ValueOrigin::Initial(PlaceRoot::Binding(BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(_)))) => Condition::Source(bray_diagnostics::DiagnosticSnippet::new(bray_syntax::SyntaxKind::SelfValueKeyword.fixed_text().expect("self keyword has source spelling"))),
+        ValueOrigin::Initial(PlaceRoot::Binding(BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(_)))) => Condition::Named(vec![self_name()]),
         ValueOrigin::Initial(PlaceRoot::Binding(BoundReferenceTarget::Surface(symbol))) => {
             let context = domain.request.context();
             let name = context.member_name(*symbol)?;
@@ -185,12 +193,12 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
                 }
                 (_, None) => panic!("checked condition input {value:?} has no source/imported name"),
                 (symbol, Some(name)) => match symbol {
-                AnySymbolId::CallableParameter(_) | AnySymbolId::GenericConstParameter(_) => Condition::Source(bray_diagnostics::DiagnosticSnippet::new(name.as_str())),
+                AnySymbolId::CallableParameter(_) | AnySymbolId::GenericConstParameter(_) => Condition::Named(vec![bray_diagnostics::DiagnosticName::new(name.as_str())]),
                 AnySymbolId::StructField(_) | AnySymbolId::UnionPayloadField(_) => Condition::Projection {
-                    value: Box::new(Condition::Source(bray_diagnostics::DiagnosticSnippet::new(bray_syntax::SyntaxKind::SelfValueKeyword.fixed_text().expect("self keyword has source spelling")))),
+                    value: Box::new(Condition::Named(vec![self_name()])),
                     projection: bray_diagnostics::DiagnosticConditionProjection::Field(bray_diagnostics::DiagnosticName::new(name.as_str())),
                 },
-                _ => Condition::Source(bray_diagnostics::DiagnosticSnippet::new(bray_diagnostics::DiagnosticName::qualified(&declaration_path(domain.request.context(), *symbol)?).as_str())),
+                _ => Condition::Named(declaration_path(domain.request.context(), *symbol)?),
                 },
             }
         }
@@ -198,9 +206,9 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
             let locals = domain.request.unit().local_symbols();
 
             match local {
-                AnyLocalSymbolId::Binding(id) => Condition::Source(bray_diagnostics::DiagnosticSnippet::new(locals.binding(*id).expect("condition binding is installed").name().as_str())),
-                AnyLocalSymbolId::AnonymousCallableParameter(id) => Condition::Source(bray_diagnostics::DiagnosticSnippet::new(locals.anonymous_parameter(*id).expect("condition parameter is installed").name().as_str())),
-                AnyLocalSymbolId::Constant(id) => Condition::Source(bray_diagnostics::DiagnosticSnippet::new(locals.constant(*id).expect("condition constant is installed").name().as_str())),
+                AnyLocalSymbolId::Binding(id) => Condition::Named(vec![bray_diagnostics::DiagnosticName::new(locals.binding(*id).expect("condition binding is installed").name().as_str())]),
+                AnyLocalSymbolId::AnonymousCallableParameter(id) => Condition::Named(vec![bray_diagnostics::DiagnosticName::new(locals.anonymous_parameter(*id).expect("condition parameter is installed").name().as_str())]),
+                AnyLocalSymbolId::Constant(id) => Condition::Named(vec![bray_diagnostics::DiagnosticName::new(locals.constant(*id).expect("condition constant is installed").name().as_str())]),
                 AnyLocalSymbolId::PostconditionResult(_) => Condition::Result,
                 AnyLocalSymbolId::AnonymousCallable(_) => {
                     let anchor = locals.syntax_anchor(*local).expect("condition callable has its source anchor");
@@ -212,7 +220,7 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
         ValueOrigin::Argument(ordinal) => Condition::Argument(ordinal.raw()),
         ValueOrigin::FrameInput { source, .. } => condition(domain, source, budget)?,
         ValueOrigin::Initial(PlaceRoot::Constant(term)) => term_value(domain, *term, budget)?,
-        ValueOrigin::Initial(PlaceRoot::Static(selection)) => Condition::Source(bray_diagnostics::DiagnosticSnippet::new(bray_diagnostics::DiagnosticName::qualified(&declaration_path(domain.request.context(), selection.template().declaration().into())?).as_str())),
+        ValueOrigin::Initial(PlaceRoot::Static(selection)) => Condition::Named(declaration_path(domain.request.context(), selection.template().declaration().into())?),
         ValueOrigin::Initial(PlaceRoot::Pointee { producer, .. }) => match producer {
             Some(producer) => occurrence(domain, *producer, budget)?,
             None => Condition::Unknown,

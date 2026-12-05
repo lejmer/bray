@@ -1,6 +1,9 @@
 //! Rejects prepared text passed as a typed diagnostic text value in production compiler code.
 
+use std::collections::BTreeSet;
+
 use quote::ToTokens;
+use syn::punctuated::Punctuated;
 use syn::visit::Visit;
 
 use super::workspace::RustWorkspace;
@@ -57,6 +60,7 @@ fn source_violations(path: &str, file: &syn::File, renderer: bool) -> Vec<String
     let mut collector = TextValueCollector {
         path,
         renderer,
+        prepared_locals: vec![BTreeSet::new()],
         violations: Vec::new(),
     };
 
@@ -68,13 +72,48 @@ fn source_violations(path: &str, file: &syn::File, renderer: bool) -> Vec<String
 struct TextValueCollector<'input> {
     path: &'input str,
     renderer: bool,
+    /// Local bindings in each enclosing block that hold a literal or `format!` result.
+    prepared_locals: Vec<BTreeSet<String>>,
     violations: Vec<String>,
+}
+
+impl TextValueCollector<'_> {
+    fn is_prepared_text(&self, argument: &syn::Expr) -> bool {
+        match argument {
+            syn::Expr::Reference(reference) => self.is_prepared_text(&reference.expr),
+            syn::Expr::Paren(parenthesized) => self.is_prepared_text(&parenthesized.expr),
+            syn::Expr::Lit(literal) => matches!(literal.lit, syn::Lit::Str(_)),
+            syn::Expr::Macro(invocation) => is_format_macro(&invocation.mac),
+            syn::Expr::MethodCall(call) => self.is_prepared_text(&call.receiver),
+            syn::Expr::Call(call) => {
+                is_string_from(&call.func)
+                    && call
+                        .args
+                        .iter()
+                        .any(|argument| self.is_prepared_text(argument))
+            }
+            syn::Expr::Path(path) => path.path.get_ident().is_some_and(|name| {
+                let name = name.to_string();
+
+                self.prepared_locals
+                    .iter()
+                    .any(|locals| locals.contains(&name))
+            }),
+            _ => false,
+        }
+    }
 }
 
 impl<'ast> Visit<'ast> for TextValueCollector<'_> {
     fn visit_item_mod(&mut self, module: &'ast syn::ItemMod) {
         if !is_test_only(&module.attrs) {
             syn::visit::visit_item_mod(self, module);
+        }
+    }
+
+    fn visit_item_impl(&mut self, implementation: &'ast syn::ItemImpl) {
+        if !is_test_only(&implementation.attrs) {
+            syn::visit::visit_item_impl(self, implementation);
         }
     }
 
@@ -90,15 +129,59 @@ impl<'ast> Visit<'ast> for TextValueCollector<'_> {
         }
     }
 
+    fn visit_block(&mut self, block: &'ast syn::Block) {
+        self.prepared_locals.push(BTreeSet::new());
+
+        syn::visit::visit_block(self, block);
+
+        self.prepared_locals.pop();
+    }
+
+    fn visit_local(&mut self, local: &'ast syn::Local) {
+        syn::visit::visit_local(self, local);
+
+        let syn::Pat::Ident(binding) = &local.pat else {
+            return;
+        };
+
+        let prepared = local
+            .init
+            .as_ref()
+            .is_some_and(|init| self.is_prepared_text(&init.expr));
+
+        let locals = self
+            .prepared_locals
+            .last_mut()
+            .expect("the collector always has an enclosing scope");
+
+        if prepared {
+            locals.insert(binding.ident.to_string());
+        } else {
+            locals.remove(&binding.ident.to_string());
+        }
+    }
+
+    fn visit_macro(&mut self, invocation: &'ast syn::Macro) {
+        // Macro bodies such as `vec![..]` or `assert_eq!(..)` hold ordinary expressions that syn
+        // keeps as tokens.
+        if let Ok(arguments) = invocation
+            .parse_body_with(Punctuated::<syn::Expr, syn::Token![,]>::parse_terminated)
+        {
+            for argument in &arguments {
+                self.visit_expr(argument);
+            }
+        }
+    }
+
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
         if let Some(constructor) = text_constructor(&call.func)
             && let [argument] = call.args.iter().collect::<Vec<_>>().as_slice()
-            && is_prepared_text(argument)
+            && self.is_prepared_text(argument)
         {
-            let line = argument.to_token_stream().to_string();
+            let argument = argument.to_token_stream().to_string();
 
             self.violations
-                .push(format!("{}: {constructor}::new({line})", self.path));
+                .push(format!("{}: {constructor}::new({argument})", self.path));
         }
 
         syn::visit::visit_expr_call(self, call);
@@ -145,15 +228,23 @@ fn text_constructor(function: &syn::Expr) -> Option<&'static str> {
         .find(|constructor| owner == *constructor)
 }
 
-fn is_prepared_text(argument: &syn::Expr) -> bool {
-    match argument {
-        syn::Expr::Reference(reference) => is_prepared_text(&reference.expr),
-        syn::Expr::Paren(parenthesized) => is_prepared_text(&parenthesized.expr),
-        syn::Expr::Lit(literal) => matches!(literal.lit, syn::Lit::Str(_)),
-        syn::Expr::Macro(invocation) => invocation.mac.path.is_ident("format"),
-        syn::Expr::MethodCall(call) => is_prepared_text(&call.receiver),
-        _ => false,
-    }
+fn is_format_macro(invocation: &syn::Macro) -> bool {
+    invocation
+        .path
+        .segments
+        .last()
+        .is_some_and(|segment| segment.ident == "format")
+}
+
+fn is_string_from(function: &syn::Expr) -> bool {
+    let syn::Expr::Path(path) = function else {
+        return false;
+    };
+
+    let mut segments = path.path.segments.iter().rev();
+
+    segments.next().is_some_and(|segment| segment.ident == "from")
+        && segments.next().is_some_and(|segment| segment.ident == "String")
 }
 
 #[cfg(test)]
@@ -174,11 +265,15 @@ mod tests {
                 let _ = DiagnosticName::new("value");
                 let _ = bray_diagnostics::DiagnosticSnippet::new(&format!("{name}()"));
                 let _ = DiagnosticForeignText::new("report".to_owned().as_str());
+                let _ = DiagnosticName::new(&String::from("value"));
+                let _ = vec![DiagnosticName::new(&std::format!("{name}"))];
+                let prepared = format!("{name}.value");
+                let _ = DiagnosticName::new(&prepared);
             }
             "#,
         );
 
-        assert_eq!(found.len(), 3, "{found:?}");
+        assert_eq!(found.len(), 6, "{found:?}");
     }
 
     #[test]
@@ -193,6 +288,13 @@ mod tests {
             mod tests {
                 fn fixture() {
                     let _ = DiagnosticName::new("value");
+                }
+            }
+
+            #[cfg(test)]
+            impl Fixture {
+                fn name() -> DiagnosticName {
+                    DiagnosticName::new("value")
                 }
             }
             "#,

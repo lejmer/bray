@@ -1,4 +1,4 @@
-use crate::DiagnosticName;
+use crate::{DiagnosticForeignText, DiagnosticName};
 
 /// Stable category of a selected native linker or archiver driver.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -77,7 +77,7 @@ impl DiagnosticLinkerDriverIdentity {
 /// Bounded captured output from one external native-link tool stream.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticExternalToolStreamCapture {
-    text: String,
+    text: DiagnosticForeignText,
     original_byte_count: u64,
     captured_byte_count: u64,
     omitted_byte_count: u64,
@@ -118,7 +118,7 @@ impl DiagnosticExternalToolStreamCapture {
         let captured_byte_count = u64::try_from(captured_byte_count).unwrap_or(u64::MAX);
 
         Self {
-            text,
+            text: DiagnosticForeignText::new(&text),
             original_byte_count,
             captured_byte_count,
             omitted_byte_count: original_byte_count.saturating_sub(captured_byte_count),
@@ -126,8 +126,8 @@ impl DiagnosticExternalToolStreamCapture {
         }
     }
 
-    /// Returns the bounded rendered stream prefix.
-    pub fn text(&self) -> &str {
+    /// Returns the bounded captured stream output.
+    pub const fn text(&self) -> &DiagnosticForeignText {
         &self.text
     }
 
@@ -252,7 +252,7 @@ mod tests {
         assert_eq!(capture.captured_byte_count(), 16 * 1024);
         assert_eq!(capture.omitted_byte_count(), 3);
         assert!(capture.is_lossy_utf8());
-        assert!(capture.text().starts_with('\u{fffd}'));
+        assert!(capture.text().as_str().starts_with('\u{fffd}'));
     }
 
     #[test]
@@ -272,8 +272,8 @@ mod tests {
 
         assert_eq!(capture.omitted_byte_count(), 3);
         assert!(!capture.is_lossy_utf8());
-        assert!(capture.text().starts_with(&"x".repeat(8 * 1024)));
-        assert!(capture.text().ends_with('y'));
+        assert!(capture.text().as_str().starts_with(&"x".repeat(8 * 1024)));
+        assert!(capture.text().as_str().ends_with('y'));
     }
 
     #[test]
@@ -287,8 +287,8 @@ mod tests {
         assert_eq!(capture.captured_byte_count(), 16 * 1024);
         assert_eq!(capture.omitted_byte_count(), 1);
         assert!(capture.is_lossy_utf8());
-        assert!(capture.text().starts_with(&"x".repeat(8 * 1024)));
-        assert!(capture.text().ends_with('\u{fffd}'));
+        assert!(capture.text().as_str().starts_with(&"x".repeat(8 * 1024)));
+        assert!(capture.text().as_str().ends_with('\u{fffd}'));
     }
 
     #[test]
@@ -308,8 +308,8 @@ mod tests {
 
         assert_eq!(capture.omitted_byte_count(), 3);
         assert!(capture.is_lossy_utf8());
-        assert!(capture.text().starts_with(&"x".repeat(8 * 1024)));
-        assert!(capture.text().ends_with('\u{fffd}'));
+        assert!(capture.text().as_str().starts_with(&"x".repeat(8 * 1024)));
+        assert!(capture.text().as_str().ends_with('\u{fffd}'));
     }
 
     #[test]
@@ -320,8 +320,8 @@ mod tests {
 
         let capture = DiagnosticExternalToolStreamCapture::from_bytes(&bytes);
 
-        assert!(capture.text().starts_with(&"w".repeat(8 * 1024)));
-        assert!(capture.text().ends_with("linker failure"));
+        assert!(capture.text().as_str().starts_with(&"w".repeat(8 * 1024)));
+        assert!(capture.text().as_str().ends_with("linker failure"));
         assert_eq!(capture.captured_byte_count(), 16 * 1024);
         assert_eq!(capture.omitted_byte_count(), 14);
     }

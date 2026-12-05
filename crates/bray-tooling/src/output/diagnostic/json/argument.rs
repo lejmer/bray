@@ -166,10 +166,10 @@ impl DiagnosticArgValueJson {
             DiagnosticArgValue::CallableAbi(abi) => Self::CallableAbi((*abi).as_str()),
             DiagnosticArgValue::AlignmentKind(kind) => Self::AlignmentKind((*kind).as_str()),
             DiagnosticArgValue::Character(character) => Self::Character(*character),
-            DiagnosticArgValue::DeclarationName(name) => Self::DeclarationName(name.to_owned().as_str().to_owned()),
-            DiagnosticArgValue::ReferencedName(name) => Self::ReferencedName(name.to_owned().as_str().to_owned()),
+            DiagnosticArgValue::DeclarationName(name) => Self::DeclarationName(name.as_str().to_owned()),
+            DiagnosticArgValue::ReferencedName(name) => Self::ReferencedName(name.as_str().to_owned()),
             DiagnosticArgValue::CodegenBackendIdentity(identity) => {
-                Self::CodegenBackendIdentity(identity.to_owned().as_str().to_owned())
+                Self::CodegenBackendIdentity(identity.as_str().to_owned())
             }
             DiagnosticArgValue::CodegenBackendReport(report) => Self::CodegenBackendReport(report.into()),
             DiagnosticArgValue::CodegenFailureDetail(fields) => {
@@ -177,14 +177,14 @@ impl DiagnosticArgValueJson {
             }
             DiagnosticArgValue::LinkerDriverIdentity(identity) => Self::LinkerDriverIdentity(identity.into()),
             DiagnosticArgValue::PackageIdentity(identity) => {
-                Self::PackageIdentity(identity.to_owned().as_str().to_owned())
+                Self::PackageIdentity(identity.as_str().to_owned())
             }
             DiagnosticArgValue::ProductIdentity(identity) => {
-                Self::ProductIdentity(identity.to_owned().as_str().to_owned())
+                Self::ProductIdentity(identity.as_str().to_owned())
             }
-            DiagnosticArgValue::SymbolKind(kind) => Self::SymbolKind(kind.to_owned().as_str().to_owned()),
-            DiagnosticArgValue::TargetTriple(target) => Self::TargetTriple(target.to_owned().as_str().to_owned()),
-            DiagnosticArgValue::TargetIdentity(target) => Self::TargetIdentity(target.to_owned().as_str().to_owned()),
+            DiagnosticArgValue::SymbolKind(kind) => Self::SymbolKind(kind.as_str().to_owned()),
+            DiagnosticArgValue::TargetTriple(target) => Self::TargetTriple(target.as_str().to_owned()),
+            DiagnosticArgValue::TargetIdentity(target) => Self::TargetIdentity(target.as_str().to_owned()),
             DiagnosticArgValue::TargetFact(fact) => Self::TargetFact(fact.into()),
             DiagnosticArgValue::TargetValue(value) => Self::TargetValue(value.into()),
             DiagnosticArgValue::NativeProductFailureKind(kind) => {

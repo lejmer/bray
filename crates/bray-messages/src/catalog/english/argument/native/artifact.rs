@@ -390,6 +390,7 @@ pub(in crate::catalog::english::argument) fn format_failure_detail(
         };
 
         let value = match field.value() {
+            bray_diagnostics::DiagnosticFailureValue::Key(value) => (*value).to_owned(),
             bray_diagnostics::DiagnosticFailureValue::Name(value) => value.to_string(),
             bray_diagnostics::DiagnosticFailureValue::Natural(value) => value.to_string(),
             bray_diagnostics::DiagnosticFailureValue::Foreign(value) => {
@@ -415,6 +416,7 @@ pub(in crate::catalog::english::argument) fn format_codegen_failure_detail(
         .iter()
         .filter_map(|field| {
             let value = match field.value() {
+                bray_diagnostics::DiagnosticFailureValue::Key(value) => (*value).to_owned(),
                 bray_diagnostics::DiagnosticFailureValue::Name(value) => value.to_string(),
                 bray_diagnostics::DiagnosticFailureValue::Natural(value) => value.to_string(),
                 _ => return None,

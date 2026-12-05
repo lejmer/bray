@@ -34,6 +34,7 @@ pub(super) fn format_obligation(obligation: &DiagnosticContractObligation) -> St
 fn format_condition(condition: &DiagnosticCondition) -> String {
     match condition {
         DiagnosticCondition::Source(value) | DiagnosticCondition::Literal(value) => value.to_string(),
+        DiagnosticCondition::Named(path) => format_path(path),
         DiagnosticCondition::Boolean(value) => value.to_string(),
         DiagnosticCondition::String(value) => {
             let literal = format!("{value:?}");

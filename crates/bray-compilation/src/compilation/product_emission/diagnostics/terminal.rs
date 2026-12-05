@@ -257,7 +257,7 @@ fn package_interface_invalid_compilation_cause(
             vec![
                 DiagnosticFailureField::new(
                     "field",
-                    DiagnosticFailureValue::Name(bray_diagnostics::DiagnosticName::new(field)),
+                    DiagnosticFailureValue::Key(field),
                 ),
                 DiagnosticFailureField::new("actual", DiagnosticFailureValue::Name(bray_diagnostics::DiagnosticName::new(actual))),
             ]
@@ -286,7 +286,7 @@ fn package_interface_invalid_compilation_cause(
                     operation,
                 ) => vec![DiagnosticFailureField::new(
                     "operation",
-                    DiagnosticFailureValue::Name(bray_diagnostics::DiagnosticName::new(operation.as_str())),
+                    DiagnosticFailureValue::Key(operation.as_str()),
                 )]
                 .into_boxed_slice(),
                 _ => Vec::new().into_boxed_slice(),
@@ -296,7 +296,7 @@ fn package_interface_invalid_compilation_cause(
             "invalid_compilation_export_contract",
             vec![DiagnosticFailureField::new(
                 "contract",
-                DiagnosticFailureValue::Name(bray_diagnostics::DiagnosticName::new("request_mismatch")),
+                DiagnosticFailureValue::Key("request_mismatch"),
             )]
             .into_boxed_slice(),
         ),

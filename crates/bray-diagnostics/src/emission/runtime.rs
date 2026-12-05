@@ -42,9 +42,11 @@ pub enum DiagnosticFailureValue {
     IoErrorKind(crate::DiagnosticIoErrorKind),
     /// Exact message reported by the host or an external library.
     Foreign(crate::DiagnosticForeignText),
-    /// Stable machine key, source name, or project identity.
+    /// Stable compiler-defined machine key.
+    Key(&'static str),
+    /// Source name or project identity.
     Name(crate::DiagnosticName),
-    /// Ordered stable machine keys, source names, or project identities.
+    /// Ordered source names, project identities, or machine keys.
     NameList(Box<[crate::DiagnosticName]>),
     Natural(u128),
     Path(std::path::PathBuf),

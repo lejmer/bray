@@ -215,6 +215,15 @@ pub(super) fn format_english_foreign_text(text: &DiagnosticForeignText) -> Strin
     format!("\"{}\"", text.as_str().escape_debug())
 }
 
+/// Presents multi-line output from an external tool as a quoted block, one `> ` line per line.
+pub(super) fn format_english_foreign_block(text: &DiagnosticForeignText) -> String {
+    text.as_str()
+        .lines()
+        .map(|line| format!("> {line}"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 pub(super) fn format_english_quoted_code(text: &str) -> String {
     let escaped = DiagnosticSnippet::new(text).bounded().escape_debug().to_string();
 

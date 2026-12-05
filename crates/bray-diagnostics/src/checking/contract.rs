@@ -49,6 +49,8 @@ pub struct DiagnosticContractObligation {
 pub enum DiagnosticCondition {
     /// A source name or exact source expression.
     Source(crate::DiagnosticSnippet),
+    /// A named value with its qualified source path.
+    Named(Vec<crate::DiagnosticName>),
     /// A scalar literal in source notation.
     Literal(crate::DiagnosticSnippet),
     /// A Boolean value.

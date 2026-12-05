@@ -260,10 +260,10 @@ impl DiagnosticOutputSinkJson {
                 Self::Filesystem(path_to_output_string(path))
             }
             bray_diagnostics::DiagnosticOutputSink::Memory(identity) => {
-                Self::Memory(identity.to_owned().source().to_owned())
+                Self::Memory(identity.source().to_owned())
             }
             bray_diagnostics::DiagnosticOutputSink::Stream(identity) => {
-                Self::Stream(identity.to_owned().source().to_owned())
+                Self::Stream(identity.source().to_owned())
             }
         }
     }

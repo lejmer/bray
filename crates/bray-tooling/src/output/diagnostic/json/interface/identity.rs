@@ -78,7 +78,7 @@ impl DiagnosticInterfaceSymbolIdentityJson {
             },
             Identity::Module { owner, path } => Self::Module {
                 owner: Box::new(Self::from_identity(owner)),
-                path: path.iter().map(String::from).collect(),
+                path: path.iter().map(|segment| segment.source().to_owned()).collect(),
             },
             Identity::CompilerKnownDeclaration { key, kind } => Self::CompilerKnownDeclaration {
                 key: key.source().to_owned(),
