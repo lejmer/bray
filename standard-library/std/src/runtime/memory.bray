@@ -21,9 +21,9 @@ trusted internal func try_allocate(pos bytes: usize, pos align: usize) -> DataPo
 
     let payload_bytes: usize = maximum(bytes, right = 1);
     let padding_bytes: usize = effective_alignment - 1;
-    let maximum_bytes: usize = ~0;
+    let maximum_bytes: usize = internal std.memory.SIZE_LIMIT;
 
-    if padding_bytes > maximum_bytes - payload_bytes
+    if payload_bytes > maximum_bytes || padding_bytes > maximum_bytes - payload_bytes
     {
         return std.memory.null<u8>();
     }

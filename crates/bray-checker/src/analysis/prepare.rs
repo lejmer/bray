@@ -27,6 +27,8 @@ pub struct PreparedBodyAnalysis {
     pub(crate) has_restricted_operations: bool,
     pub(crate) observed_types: Arc<BTreeMap<crate::ExecutionPlace, Option<TypeId>>>,
     pub(crate) value_types: Arc<ValueTypes>,
+    /// The target facts that the proofs in this body can read.
+    targets: bray_symbols::TargetInputs,
     /// The compiler-known function that returns the length of a slice.
     pub(crate) sequence_length: Option<(bray_symbols::CallableInstanceData, crate::execution_guarantees::ExecutionCallResult)>,
     pub(in crate::analysis) absent_at_entry: Arc<BTreeSet<crate::ExecutionPlace>>,
@@ -52,6 +54,11 @@ impl PreparedBodyAnalysis {
     /// Returns whether code in this body can run after a caught panic.
     pub fn catches_panics(&self) -> bool {
         self.graph.edges().iter().any(|edge| edge.kind() == super::model::AnalysisEdgeKind::Catch)
+    }
+
+    /// Returns the target facts that the proofs in this body can read.
+    pub const fn target_inputs(&self) -> &bray_symbols::TargetInputs {
+        &self.targets
     }
 
     /// Returns the established generator observations available to predicate normalization.
@@ -234,6 +241,7 @@ pub fn prepare_body_analysis<C: CheckerRequestContext + ?Sized>(
         has_restricted_operations: false,
         observed_types: Arc::default(),
         value_types: Arc::default(),
+        targets: bray_symbols::TargetInputs::EMPTY,
         sequence_length: sequence_length(request),
         absent_at_entry: Arc::new(storage.identity_entries()
             .filter(|(_, identity)| crate::ExecutionPlace::tracks_local_storage(identity))
@@ -371,7 +379,17 @@ impl PreparedBodyAnalysis {
         known.extend(types.names.values().chain(&types.result).copied()
             .chain(expressions.types().entries().iter().map(|entry| entry.result().ty())));
 
-        types.add_parts(request, known, components)?;
+        let known = types.add_parts(request, known, components)?;
+
+        types.add_sizes(request, &known, self.sequence_length.map(|(length, _)| length))?;
+
+        // The size limit follows the pointer width.
+        if types.sizes.is_some() {
+            let property = request.context().available_compiler_known_symbols().provider()
+                .target_property_symbol(bray_target::TargetPropertyKind::PointerBits);
+
+            self.targets = bray_symbols::TargetInputs::new(property.map(bray_symbols::TargetInput::Property));
+        }
 
         self.value_types = Arc::new(types);
 

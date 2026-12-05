@@ -96,7 +96,7 @@ pub(super) fn infer_component(
             cancellation,
         )?;
 
-        targets = targets.union(&body);
+        targets = targets.union(&body).union(inputs.prepared.result().value().target_inputs());
 
         if let ResultDependencyOwner::Declaration(symbol) = callable
             && let Some(callable) = CallableSymbolId::try_from_any(*symbol)

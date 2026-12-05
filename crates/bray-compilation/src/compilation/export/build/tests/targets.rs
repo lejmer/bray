@@ -247,6 +247,56 @@ fn a_trailing_layout_keeps_its_offset_and_element_stride() {
     assert_eq!(trailing, Some((8, 8)));
 }
 
+#[test]
+fn a_proof_from_the_size_limit_rejects_the_import_on_another_pointer_width() {
+    let provider = provider(
+        r#"
+        func fits(pos values: &[u8]) -> bool
+            ensures(result)
+        {
+            return values.length() <= 9223372036854775807;
+        }
+        "#,
+    );
+
+    let caller = r#"
+        module app;
+
+        using example.package.api.fits;
+
+        func caller(pos values: &[u8]) -> bool
+            ensures(result)
+        {
+            return example.package.api.fits(values);
+        }
+    "#;
+
+    let same = execution_consumer(&provider, caller);
+
+    assert!(same.check_diagnostics().is_empty(), "{:?}", same.check_diagnostics());
+
+    let baseline = crate::SelectedTarget::baseline();
+    let machine = baseline.profile().machine();
+
+    let narrow = bray_target::TargetMachineProperties::try_new(
+        machine.architecture(),
+        machine.object_format(),
+        machine.endianness(),
+        std::num::NonZeroU16::new(32).expect("nonzero width"),
+        std::num::NonZeroU32::new(4).expect("nonzero alignment"),
+        machine.stack_alignment_bytes(),
+    )
+    .expect("32-bit machine properties must be valid");
+
+    let identity = bray_target::TargetIdentity::try_new("narrow-test-target")
+        .unwrap_or_else(|| panic!("narrow target identity must be valid"));
+
+    let profile = bray_target::TargetProfile::try_new(identity, narrow, baseline.profile().properties().clone())
+        .unwrap_or_else(|error| panic!("narrow target profile must be valid: {error:?}"));
+
+    only_mismatch(&consumer_on(&provider, caller, profile));
+}
+
 /// Checks standard library sources with types whose layouts the tests query.
 fn layout_provider() -> Compilation {
     let provider = super::fixtures::standard_library_compilation_with_options(
@@ -376,6 +426,13 @@ fn other_system_consumer(provider: &Compilation, source: &str) -> Compilation {
     let profile =
         bray_target::TargetProfile::try_new(identity, baseline.profile().machine().clone(), properties)
             .unwrap_or_else(|error| panic!("alternate target profile must be valid: {error:?}"));
+
+    consumer_on(provider, source, profile)
+}
+
+/// Checks a consumer for another target profile with the baseline runtime ABI.
+fn consumer_on(provider: &Compilation, source: &str, profile: bray_target::TargetProfile) -> Compilation {
+    let baseline = crate::SelectedTarget::baseline();
 
     let options = crate::CompilationOptions::new(
         crate::WorkerBudget::serial(),

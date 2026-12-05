@@ -79,7 +79,6 @@ The language-defined target property groups are:
 - `target.c`: exact mappings from target C scalar types to Bray scalar representations,
 - `target.atomic`: atomic storage and atomic operation capabilities,
 - `target.address_space`: address-space availability and pointer behavior properties,
-- `target.allocation`: allocation size and alignment support,
 - `target.platform`: process context, standard stream, filesystem, native-thread, child-process, clock, entropy, and
   dynamic-loader availability,
 - `target.linkage`: symbol encoding, linkage kind, and external artifact properties exposed by the target profile.

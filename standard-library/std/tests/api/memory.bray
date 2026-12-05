@@ -11,10 +11,10 @@ struct BorrowOutput
 }
 
 @test
-func exact_growth_reaches_the_largest_length()
+func exact_growth_reaches_the_size_limit()
 {
     let extra: usize = 3;
-    let maximum: usize = ~0;
+    let maximum: usize = internal std.memory.SIZE_LIMIT;
 
     let capacity: usize = internal std.memory.growth_capacity(
         maximum - extra,
@@ -24,6 +24,21 @@ func exact_growth_reaches_the_largest_length()
     );
 
     assert(capacity == maximum);
+}
+
+@test
+func amortized_growth_stops_doubling_at_the_size_limit()
+{
+    let half: usize = internal std.memory.SIZE_LIMIT / 2 + 1;
+
+    let capacity: usize = internal std.memory.growth_capacity(
+        half,
+        half,
+        additional = 1,
+        growth = internal std.memory.CapacityGrowth.Amortized,
+    );
+
+    assert(capacity == half + 1);
 }
 
 @test

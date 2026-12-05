@@ -22,9 +22,16 @@ extern const func align_of<T>() -> usize;
 extern const func stride_of<T>() -> usize;
 
 extern const func layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>
-    ensures(result matches Error(_) || stride_of<T>() == 0 || count <= std.numeric.USIZE_MAX / stride_of<T>());
+    ensures(
+        result matches Error(_) || count as i128 <= std.numeric.ISIZE_MAX as i128,
+        result matches Error(_) || stride_of<T>() == 0 || count as i128 <= std.numeric.ISIZE_MAX as i128 / stride_of<T>(
+        ) as i128,
+    );
 
 extern const func trailing_layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>;
+
+// No object, allocation or slice is larger than this, in bytes or in elements.
+internal const SIZE_LIMIT: usize = std.numeric.truncate_to<usize>(std.numeric.ISIZE_MAX);
 
 @copy
 internal union CapacityGrowth
@@ -40,7 +47,7 @@ internal func growth_capacity(
     additional: usize,
     growth: CapacityGrowth,
 ) -> usize
-    requires(additional <= std.numeric.USIZE_MAX - current_length)
+    requires(additional <= SIZE_LIMIT - current_length)
     ensures(result >= current_length + additional)
 {
     let required: usize = current_length + additional;
@@ -60,7 +67,7 @@ internal func growth_capacity(
 
     while candidate < required
     {
-        if candidate > std.numeric.USIZE_MAX - candidate
+        if candidate > SIZE_LIMIT - candidate
         {
             return required;
         }

@@ -166,13 +166,7 @@ where
         .to_u64()
         .expect("checked native usize count fits u64");
 
-    let width = context
-        .selected_target()
-        .machine()
-        .pointer_width_bits()
-        .get();
-
-    let maximum = u64::MAX >> (64 - width);
+    let maximum = context.selected_target().machine().size_limit();
 
     let (prefix, stride) = if kind == MemoryLayoutQueryKind::Trailing {
         trailing.expect("checked flexible layout query has trailing storage")
@@ -206,7 +200,7 @@ where
         layout.alignment().get(),
     )?;
 
-    // The count limit also follows the pointer width and the largest allocation alignment.
+    // The size limit follows the pointer width, and the alignment limit the largest allocation alignment.
     // The layout of `ty` includes its trailing storage offset and element stride.
     let properties = context.available_compiler_known_symbols().provider();
 

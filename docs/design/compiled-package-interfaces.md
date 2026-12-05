@@ -128,11 +128,12 @@ structured diagnostics. Source provenance can improve navigation but is never ne
 ## Target compatibility and reuse
 
 Records retain exact typed target dependencies with their semantic owner. A dependency is either a target property with
-its value or a type's layout: its size, alignment and any trailing storage. A callable's records keep the dependencies of
-every constant that its checked results and contract read, including those of the callables it calls. Layouts that are
-the same on every target are not recorded. An aggregate compatibility summary can reject a mismatch early without
-replacing record-level evidence. Irrelevant target differences need not invalidate portable semantics, while equal target
-names cannot excuse incompatible properties.
+its value or a type's layout: its size, alignment and any trailing storage. A callable's records keep the dependencies
+of every constant that its checked results and contract read, including those of the callables it calls. They also keep
+the pointer width when a proof in the body can use the size limit, because the limit depends on the pointer width.
+Layouts that are the same on every target are not recorded. An aggregate compatibility summary can reject a mismatch
+early without replacing record-level evidence. Irrelevant target differences need not invalidate portable semantics,
+while equal target names cannot excuse incompatible properties.
 
 A consumer compares each dependency with its own target. An implementation whose dependencies differ doesn't apply. A
 callable whose dependencies differ is rejected with an error, because its results and contract may only hold on the

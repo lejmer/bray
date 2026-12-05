@@ -124,6 +124,9 @@ or preserve conditions invalidated by mutation, movement, finalization, destruct
 
 `byte_offset` computes a raw pointer offset by a count of bytes.
 
+Because of the [size limit](layout-contracts.md#size-limit), the element offset and the byte offset of any position
+within one object, allocation or slice fit the `isize` count of `offset` and `byte_offset`.
+
 `byte_offset` accepts complete or incomplete data pointees, including stored callable values. It is unavailable for
 function entry addresses and target address spaces that do not support byte-address calculation.
 
