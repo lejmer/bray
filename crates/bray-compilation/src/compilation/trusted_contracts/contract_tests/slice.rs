@@ -260,3 +260,52 @@ fn nested_slice_bounds_require_descriptor_storage_separation() {
         }
     }
 }
+
+#[test]
+fn array_and_slice_projection_lengths_discharge_extent_requirements() {
+    for (body, valid) in [
+        ("let mut buffer: [u8; 512] = [0; 512]; if count <= buffer.length() { observe(&mut buffer[..], count); }", true),
+        ("let mut buffer: [u8; 512] = [0; 512]; if count <= 513 { observe(&mut buffer[..], count); }", false),
+        ("if start <= end && end <= values.length() { observe(&mut values[start..end], end - start); }", true),
+        ("if start <= end && end <= values.length() && start > 0 { observe(&mut values[start..end], end); }", false),
+        ("let buffer: [u8; 8] = [0; 8]; if count <= buffer.length() { within_eight(count); }", true),
+        ("let buffer: [u8; 9] = [0; 9]; if count <= buffer.length() { within_eight(count); }", false),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+            func observe(pos values: &mut [u8], pos count: usize)
+                requires(count <= values.length())
+                executes(pure, total)
+            {{
+            }}
+            func within_eight(pos count: usize)
+                requires(count <= 8)
+                executes(pure, total)
+            {{
+            }}
+            func caller(pos values: &mut [u8], pos start: usize, pos end: usize, pos count: usize)
+                executes(total)
+            {{
+                {body}
+            }}
+        "#
+        );
+
+        let application = compilation(&source);
+        let key = crate::test_support::source_function_body_key(&application, "caller");
+
+        let checked = application
+            .execution_properties(key)
+            .expect("fixture callable must resolve its execution properties");
+
+        assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:?}");
+
+        if !valid {
+            bray_testing::assert_goal_state_diagnostic_kind(
+                checked.diagnostics(),
+                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+            );
+        }
+    }
+}

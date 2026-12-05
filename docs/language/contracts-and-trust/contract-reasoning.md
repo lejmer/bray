@@ -134,11 +134,13 @@ and no others, so the same program is accepted everywhere.
 
    Conditions in contracts use exact integers. In a function body, the result of an operation is exact when these rules
    prove that it fits its type. Otherwise nothing is known about it except its type.
-6. **Predicates.** A call to a predicate with a visible body means the same as that body. A predicate or contract can't
+6. **Lengths.** For a fixed-size array `x` of type `[T; N]`, `x.length()` is `N`. A slice projection `x[a..b]` has the
+   length `b - a`. An omitted start is `0` and an omitted end is `x.length()`, so `x[..].length()` is `x.length()`.
+7. **Predicates.** A call to a predicate with a visible body means the same as that body. A predicate or contract can't
    depend on itself, neither directly nor through other predicates and functions.
-7. **Contradiction.** A requirement holds when it can't be false under rules 1 to 6 and the available conditions. For
+8. **Contradiction.** A requirement holds when it can't be false under rules 1 to 7 and the available conditions. For
    real numbers, `a < b` being false says no more than that, as in rule 4.
-8. **Trusted conditions.** Only trusted evidence establishes a trusted condition. The opposite assumed in rule 7 is not
+9. **Trusted conditions.** Only trusted evidence establishes a trusted condition. The opposite assumed in rule 8 is not
    evidence. Two owners with equal contents are still different owners, so evidence about one says nothing about the
    other.
 
