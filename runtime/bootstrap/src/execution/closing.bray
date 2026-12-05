@@ -112,6 +112,7 @@ trusted internal func take_driver_attachment(pos owner: &Current) -> bray.runtim
     let attachment = trusted std.memory.read<(bray.runtime.bootstrap.host.attachment.Owner?)>(pointer);
 
     trusted std.memory.write<(bray.runtime.bootstrap.host.attachment.Owner?)>(pointer, none);
+
     return attachment;
 }
 

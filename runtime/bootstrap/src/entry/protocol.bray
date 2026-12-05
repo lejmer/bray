@@ -11,25 +11,27 @@ using internal bray.runtime.bootstrap;
 
 // Native implementations return abnormal execution through the supplied outcome.
 // They return the unused exclusive chain and never unwind through the Bray caller.
-internal callable Callback = @abi(c) trusted func(
-    pos context: usize,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-    pos records: DataPointer<bray.runtime.bootstrap.ReportRecords>
-)
-    requires(
-        trusted native_entry(),
-        trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
-        trusted core.memory.valid_read<bray.runtime.bootstrap.ReportRecords>(pointer = records, count = 1),
-        trusted core.memory.valid_write<bray.runtime.bootstrap.ReportRecords>(pointer = records, count = 1),
-        trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportRecords>(pointer = records),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportRecords>(pointer = records)
+internal callable Callback =
+    @abi(c)
+    trusted func(
+        pos context: usize,
+        pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
+        pos records: DataPointer<bray.runtime.bootstrap.ReportRecords>
     )
-    ensures(
-        trusted core.memory.valid_read<bray.runtime.bootstrap.ReportRecords>(pointer = records, count = 1),
-        trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportRecords>(pointer = records),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportRecords>(pointer = records)
-    );
+        requires(
+            trusted native_entry(),
+            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
+            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
+            trusted core.memory.valid_read<bray.runtime.bootstrap.ReportRecords>(pointer = records, count = 1),
+            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportRecords>(pointer = records, count = 1),
+            trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportRecords>(pointer = records),
+            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportRecords>(pointer = records)
+        )
+        ensures(
+            trusted core.memory.valid_read<bray.runtime.bootstrap.ReportRecords>(pointer = records, count = 1),
+            trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportRecords>(pointer = records),
+            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportRecords>(pointer = records)
+        );
 
 // The compiler-bound caller supplies this live, exclusive outcome slot. Projection
 // stays inside the native entry protocol and grants no general raw-memory access.

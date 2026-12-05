@@ -16,9 +16,7 @@ internal const WAKE_CANCELLATION: u32 = 3;
 // Each owned reference holds one queue-storage count. Borrowed access does not
 // create another count or grant permission to release the enclosing owner.
 @layout(c)
-internal struct Acquisition
-{
-}
+internal struct Acquisition {}
 
 @layout(c)
 internal struct Reference

@@ -6,8 +6,10 @@ using std.memory;
 using std.memory.function;
 using std.os.windows;
 
-internal callable ExitCallback = @abi(system) trusted func(pos value: DataPointer<u8>)
-    requires(trusted native_attachment_exit());
+internal callable ExitCallback =
+    @abi(system)
+    trusted func(pos value: DataPointer<u8>)
+        requires(trusted native_attachment_exit());
 
 @abi(system)
 trusted internal func thread_storage_exit(pos value: DataPointer<u8>)
@@ -27,9 +29,11 @@ trusted internal func attachment_destructor_address() -> FunctionPointer<std.os.
     );
 }
 
-internal callable ContextExitCallback = @abi(system) trusted func(pos value: DataPointer<u8>)
-    requires(trusted native_context_exit())
-    executes(total);
+internal callable ContextExitCallback =
+    @abi(system)
+    trusted func(pos value: DataPointer<u8>)
+        requires(trusted native_context_exit())
+        executes(total);
 
 @abi(system)
 trusted internal func context_storage_exit(pos value: DataPointer<u8>)

@@ -57,6 +57,7 @@ trusted internal func callback_enter(
     let (previous, was_resumable) = trusted enter_callback(reference, &value, resumable != 0);
 
     trusted bray.runtime.bootstrap.host.product.publish_provider<u8>(previous_resumable, flag(was_resumable));
+
     return previous;
 }
 

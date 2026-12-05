@@ -84,5 +84,6 @@ func main() -> i32
     assert(RESOURCE.value == 42);
     assert(BORROWING.value == 73);
     assert(THREAD_BORROWING.value == 73);
+
     return 0;
 }

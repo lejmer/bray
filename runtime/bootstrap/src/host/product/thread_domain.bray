@@ -256,6 +256,7 @@ trusted internal func reserve_domain_locked(
             if rows[index].identity == 0 && (rows[index].key == key || rows[index].key == 0)
             {
                 vacant = index;
+
                 break;
             }
 

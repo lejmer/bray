@@ -494,11 +494,17 @@ mod tests {
     use crate::test_support::{package_identity, source_callable_body_key};
     use crate::{SelectedTarget, SemanticAnalysisLimits, WorkerBudget};
 
+    /// The source unit that edits replace, declaring one constant.
+    const CHANGED_CONSTANT: &str = "module app.changed;\n\nconst value: i32 = 1;\n";
+
+    /// The source unit that edits leave untouched, declaring one empty function.
+    const STABLE_FUNCTION: &str = "module app.stable;\n\nfunc stable()\n{\n}\n";
+
     #[test]
     fn variable_width_source_edits_reuse_only_unaffected_source_results() {
         let previous = compilation([
-            source(10, 0, "module app.changed;\n\nconst value: i32 = 1;\n"),
-            source(11, 0, "module app.stable;\n\nfunc stable()\n{\n}\n"),
+            source(10, 0, CHANGED_CONSTANT),
+            source(11, 0, STABLE_FUNCTION),
         ]);
 
         previous.source_unit_syntax(SourceId::new(0));
@@ -520,7 +526,7 @@ mod tests {
                         1,
                         "module app.changed;\n\nconst value: i32 = 2_000_000;\n",
                     ),
-                    source(11, 0, "module app.stable;\n\nfunc stable()\n{\n}\n"),
+                    source(11, 0, STABLE_FUNCTION),
                 ],
                 options(ProductKind::Library, SelectedTarget::baseline()),
             ))
@@ -576,8 +582,8 @@ mod tests {
     #[test]
     fn updated_snapshots_do_not_eagerly_demand_semantics() {
         let previous = compilation([
-            source(10, 0, "module app.changed;\n\nconst value: i32 = 1;\n"),
-            source(11, 0, "module app.stable;\n\nfunc stable()\n{\n}\n"),
+            source(10, 0, CHANGED_CONSTANT),
+            source(11, 0, STABLE_FUNCTION),
         ]);
 
         let _ = previous
@@ -592,7 +598,7 @@ mod tests {
                         1,
                         "module app.changed;\n\nconst value: i32 = 1;\nconst other: i32 = 2;\n",
                     ),
-                    source(11, 0, "module app.stable;\n\nfunc stable()\n{\n}\n"),
+                    source(11, 0, STABLE_FUNCTION),
                 ],
                 options(ProductKind::Library, SelectedTarget::baseline()),
             ))
@@ -759,14 +765,14 @@ mod tests {
 
     #[test]
     fn semantic_limit_fields_invalidate_only_their_dependent_results() {
-        let source_text = concat!(
-            "module app;\n",
-            "\n",
-            "struct Value\n",
-            "{\n",
-            "    value: i32;\n",
-            "}\n",
-        );
+        let source_text = r#"
+            module app;
+
+            struct Value
+            {
+                value: i32;
+            }
+        "#;
 
         let previous = compilation([source(10, 0, source_text)]);
 

@@ -180,6 +180,7 @@ trusted async func buffer_cleanup_continues_after_suspending_finalizer_failure(
     let failure: Result<unit, PanicReport> = catch
     {
         trusted internal std.memory.raw_buffer_release<BufferElement>(&mut buffer);
+
         yield unit;
     };
 
@@ -235,6 +236,7 @@ trusted async func buffer_replacement_installs_new_contents_before_cleanup_failu
         let failure: Result<unit, PanicReport> = catch
         {
             trusted internal std.memory.raw_buffer_replace<BufferElement>(&mut destination, &mut replacement);
+
             yield unit;
         };
 

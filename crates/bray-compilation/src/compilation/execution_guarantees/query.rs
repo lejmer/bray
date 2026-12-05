@@ -436,6 +436,14 @@ mod tests {
     use bray_checker::ExecutionProperty::{Pure, Total};
     use bray_diagnostics::DiagnosticKind;
 
+    /// A callable that declares an execution property name the language does not define.
+    const UNKNOWN_EXECUTION_PROPERTY: &str = r#"
+    module app;
+
+    func bad()
+        executes(magic) {}
+    "#;
+
     /// Asserts that a source checks without errors exactly when `valid`, and otherwise reports an unproven guarantee.
     #[track_caller]
     fn assert_execution_guarantee_outcome(source: &str, valid: bool) {
@@ -1062,12 +1070,7 @@ mod tests {
                     missing();
                 }
             "#,
-            r#"
-                module app;
-
-                func bad()
-                    executes(magic) {}
-            "#,
+            UNKNOWN_EXECUTION_PROPERTY,
             r#"
                 module app;
 
@@ -1160,14 +1163,7 @@ mod tests {
 
     #[test]
     fn unknown_execution_property_names_have_source_diagnostics() {
-        let compilation = compilation(
-            r#"
-            module app;
-
-            func bad()
-                executes(magic) {}
-        "#,
-        );
+        let compilation = compilation(UNKNOWN_EXECUTION_PROPERTY);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             compilation.check_diagnostics(),

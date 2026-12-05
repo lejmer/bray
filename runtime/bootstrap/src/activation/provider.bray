@@ -35,8 +35,10 @@ trusted internal func initialize_owned(
     ensures(trusted bray.runtime.bootstrap.activation.producer(token = token))
     uses(raw_memory, unchecked_init)
 {
-    let locate = trusted lambda(pos token: &bray.runtime.bootstrap.activation.Inactive, pos context: usize) ->
-        DataPointer<bray.runtime.bootstrap.activation.Header>
+    let locate = trusted lambda(
+        pos token: &bray.runtime.bootstrap.activation.Inactive,
+        pos context: usize
+    ) -> DataPointer<bray.runtime.bootstrap.activation.Header>
         requires(trusted constructing(token = token, context = context))
         ensures(
             trusted core.memory.valid_write<bray.runtime.bootstrap.activation.Header>(pointer = result, count = 1),

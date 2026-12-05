@@ -39,9 +39,7 @@ internal union Operation
 }
 
 @layout(c)
-internal struct CallAcquisition
-{
-}
+internal struct CallAcquisition {}
 
 // This noncopy call scope binds the retained execution/descriptor providers to
 // the exact producer context and its independent, exclusively owned outputs.
@@ -67,23 +65,29 @@ trusted internal predicate returned(owner: &CallAcquisition);
 
 // Both callbacks borrow the same Source-owned call. Admission changes only its
 // status, while invocation fills the independently retained output slots.
-internal callable Ready = @abi(c) trusted func(pos pointer: DataPointer<Invocation>)
-    requires(trusted bray.runtime.bootstrap.entry.native_entry(), trusted native_invocation(pointer = pointer))
-    ensures(trusted native_invocation(pointer = pointer));
+internal callable Ready =
+    @abi(c)
+    trusted func(pos pointer: DataPointer<Invocation>)
+        requires(trusted bray.runtime.bootstrap.entry.native_entry(), trusted native_invocation(pointer = pointer))
+        ensures(trusted native_invocation(pointer = pointer));
 
-internal callable Invoke = @abi(c) trusted func(pos pointer: DataPointer<Invocation>)
-    requires(trusted bray.runtime.bootstrap.entry.native_entry(), trusted native_invocation(pointer = pointer))
-    ensures(trusted native_invocation_returned(pointer = pointer));
+internal callable Invoke =
+    @abi(c)
+    trusted func(pos pointer: DataPointer<Invocation>)
+        requires(trusted bray.runtime.bootstrap.entry.native_entry(), trusted native_invocation(pointer = pointer))
+        ensures(trusted native_invocation_returned(pointer = pointer));
 
 // Source retains the whole invocation on its stack while the native adapter
 // borrows it. Metadata and lane are observations of that actual call entry.
-internal callable NativeInvoke = @abi(c) trusted func(
-    pos invocation: DataPointer<Invocation>,
-    pos metadata: usize,
-    pos lane: bray.runtime.bootstrap.scheduler.Lane
-)
-    requires(trusted native_invocation(pointer = invocation))
-    ensures(trusted native_invocation_returned(pointer = invocation));
+internal callable NativeInvoke =
+    @abi(c)
+    trusted func(
+        pos invocation: DataPointer<Invocation>,
+        pos metadata: usize,
+        pos lane: bray.runtime.bootstrap.scheduler.Lane
+    )
+        requires(trusted native_invocation(pointer = invocation))
+        ensures(trusted native_invocation_returned(pointer = invocation));
 
 // The selected cursor retains the producer and provider while the call owns
 // its two output slots. Admission can describe proposed call-entry requirements
@@ -133,9 +137,7 @@ trusted internal func prepare_invocation(
 
     return
     {
-        acquisition = CallAcquisition
-        {
-        },
+        acquisition = CallAcquisition {},
         execution = std.memory.address_of<bray.runtime.bootstrap.activation.requirements.Execution>(execution),
         descriptor = descriptor,
         context = context,
@@ -206,6 +208,7 @@ trusted internal func borrow_invocation(
         executes(pure, total) {};
 
     trusted permit(pointer);
+
     return trusted std.memory.borrow_mut_from<Invocation, DataPointer<Invocation>>(input, pointer);
 }
 

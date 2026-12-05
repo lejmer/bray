@@ -52,16 +52,19 @@ trusted internal func withdraw_wait(pos parent: &Reference, pos preserve_unready
             WaitTarget.ExecutionEvent(_, _)
         {
             trusted store_registration(registration, &lease);
+
             return false;
         }
 
         trusted unlink_registration(&registration, &lease);
         registration.previous = no_wait_link();
         registration.next = no_wait_link();
+
         yield registration;
     };
 
     trusted release_wait(withdrawn);
+
     return true;
 }
 

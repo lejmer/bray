@@ -142,6 +142,7 @@ trusted internal func describe(
         executes(pure, total) {};
 
     trusted authorize(&cursor, descriptor);
+
     return trusted std.memory.read<bray.runtime.bootstrap.activation.Descriptor>(descriptor);
 }
 

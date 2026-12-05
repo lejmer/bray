@@ -143,6 +143,7 @@ internal func context_pair(
             if internal native_unit_is_equals(source, index = index, width = width)
             {
                 separator = index;
+
                 break;
             }
 

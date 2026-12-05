@@ -21,15 +21,11 @@ trusted internal func acquire_invocation(pos context: usize, pos operation: u32)
     {
         acquisition =
         {
-            claim = CallbackMarker
-            {
-            },
+            claim = CallbackMarker {},
             context = trusted core.target.from_exposed_address<Context>(address = context),
             operation = operation
         },
-        projection = Projection
-        {
-        }
+        projection = Projection {}
     };
 }
 
@@ -116,6 +112,7 @@ trusted internal func read_state(pos owner: &Invocation) -> &State
         executes(pure, total) {};
 
     trusted permit(owner, pointer);
+
     return trusted std.memory.borrow_from<State, Projection>(&owner.projection, pointer);
 }
 

@@ -228,6 +228,7 @@ trusted internal func prepare_entropy_fill(
     }
 
     trusted internal std.os.darwin.arc4random_buf(destination, length = count);
+
     return Ok(count);
 }
 

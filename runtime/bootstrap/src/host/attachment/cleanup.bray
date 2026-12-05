@@ -237,5 +237,6 @@ trusted internal func store_attachment_cleanup(
     let stored: AttachmentExit? = owner;
 
     trusted std.memory.write<(AttachmentExit?)>(pointer, stored);
+
     return 0;
 }

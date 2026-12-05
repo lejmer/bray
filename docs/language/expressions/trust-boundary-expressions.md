@@ -50,6 +50,7 @@ trusted
 {
     let first = core.memory.read<u8>(first_pointer);
     let second = core.memory.read<u8>(second_pointer);
+
     yield first + second;
 }
 ```

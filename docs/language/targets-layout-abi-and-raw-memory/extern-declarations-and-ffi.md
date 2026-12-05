@@ -185,7 +185,8 @@ A foreign callback type is an ABI-qualified callable type.
 
 ```bray
 callable VisitCallback =
-    @abi(c) func(pos context: DataPointer<u8>, pos value: i32) -> i32;
+    @abi(c)
+    func(pos context: DataPointer<u8>, pos value: i32) -> i32;
 ```
 
 A named function declaration with the same ABI can satisfy the callback type.

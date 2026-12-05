@@ -89,6 +89,7 @@ trusted internal func lock() -> std.sync.SpinLockGuard<bray.runtime.bootstrap.Re
         executes(pure, total) {};
 
     initialized(pool);
+
     return pool.lock();
 }
 
@@ -120,6 +121,7 @@ trusted internal func release() -> bool
             pool.free = 0;
             pool.available = 0;
             pool.total = 0;
+
             yield (slabs, storage);
         };
     }

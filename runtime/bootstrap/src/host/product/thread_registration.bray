@@ -391,6 +391,7 @@ trusted internal func thread_static_cleanup_registration(pos pointer: DataPointe
         case Ok(owner)
         {
             prepared = owner;
+
             yield 0;
         }
         case Error(rejection)

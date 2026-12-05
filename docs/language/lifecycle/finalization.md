@@ -113,9 +113,7 @@ This independent function is rejected. Its input is not known to be complete, so
 fallible implicit finalizer:
 
 ```bray
-func unfinished(pos session: Session)
-{
-}
+func unfinished(pos session: Session) {}
 ```
 
 This function is accepted because `finish` establishes the condition for the finalizer's known successful, pure and

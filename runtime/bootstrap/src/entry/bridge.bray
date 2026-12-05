@@ -26,34 +26,40 @@ internal struct NativeCallbacks
     control: DataPointer<u8>;
 }
 
-internal callable Observer = @abi(c) trusted func(
-    pos kind: u32,
-    pos primary: DataPointer<bray.runtime.bootstrap.ReportPrimary>,
-    pos identity: DataPointer<bytes<32>>
-) -> u32
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_read<bray.runtime.bootstrap.ReportPrimary>(pointer = primary, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportPrimary>(pointer = primary),
-        trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportPrimary>(pointer = primary),
-        trusted core.memory.valid_read<bytes<32>>(pointer = identity, count = 1),
-        trusted core.memory.aligned_for<bytes<32>>(pointer = identity),
-        trusted core.memory.initialized_as<bytes<32>>(pointer = identity)
-    );
+internal callable Observer =
+    @abi(c)
+    trusted func(
+        pos kind: u32,
+        pos primary: DataPointer<bray.runtime.bootstrap.ReportPrimary>,
+        pos identity: DataPointer<bytes<32>>
+    ) -> u32
+        requires(
+            trusted bray.runtime.bootstrap.pool.protocol_access(),
+            trusted core.memory.valid_read<bray.runtime.bootstrap.ReportPrimary>(pointer = primary, count = 1),
+            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportPrimary>(pointer = primary),
+            trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportPrimary>(pointer = primary),
+            trusted core.memory.valid_read<bytes<32>>(pointer = identity, count = 1),
+            trusted core.memory.aligned_for<bytes<32>>(pointer = identity),
+            trusted core.memory.initialized_as<bytes<32>>(pointer = identity)
+        );
 
 // The selected execution scope retains this provider through exact-thread cleanup.
 // Host completion runs after driver retirement and consumes the selected native host.
-internal callable Control = @abi(c) trusted func(pos operation: u32) -> u32
-    requires(operation == 3 || trusted bray.runtime.bootstrap.pool.protocol_access());
+internal callable Control =
+    @abi(c)
+    trusted func(pos operation: u32) -> u32
+        requires(operation == 3 || trusted bray.runtime.bootstrap.pool.protocol_access());
 
-internal callable Callback = @abi(c) trusted func(
-    pos continuation: DataPointer<u8>,
-    pos callback: DataPointer<u8>,
-    pos context: usize,
-    pos main: u32,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-) -> u32
-    requires(trusted bray.runtime.bootstrap.entry.native_entry());
+internal callable Callback =
+    @abi(c)
+    trusted func(
+        pos continuation: DataPointer<u8>,
+        pos callback: DataPointer<u8>,
+        pos context: usize,
+        pos main: u32,
+        pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+    ) -> u32
+        requires(trusted bray.runtime.bootstrap.entry.native_entry());
 
 @abi(c)
 trusted internal func install(

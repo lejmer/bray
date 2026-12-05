@@ -197,6 +197,7 @@ trusted internal func file_metadata(handle: u64) -> Result<FileMetadata, std.io.
     );
 
     try checked_platform_status(status);
+
     return decode_platform_metadata(result_metadata);
 }
 

@@ -264,6 +264,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
                     entry.finalizer.execution > 2
                 {
                     failure = 3;
+
                     break;
                 }
 
@@ -272,6 +273,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
                     if entry.finalizer.execution == 2 && selected.asynchronous == 0
                     {
                         failure = 3;
+
                         break;
                     }
 
@@ -307,6 +309,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
                             case Error(status)
                             {
                                 failure = status;
+
                                 break;
                             }
                         }

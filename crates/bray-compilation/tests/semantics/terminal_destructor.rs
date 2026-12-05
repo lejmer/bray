@@ -3,30 +3,36 @@ use bray_compilation::Compilation;
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
-#[test]
-fn terminal_destructor_rejects_installation_of_graceful_owner() {
-    let compilation = compilation(
+/// A program whose `Owner` destructor installs a new `Child` in place of its field. The argument is the
+/// body of `Child`.
+fn compilation_replacing_child_owner(child_body: &str) -> Compilation {
+    compilation(&format!(
         r#"
         module app;
 
         struct Child
-        {
-            finalize() {}
-        }
+        {{
+            {child_body}
+        }}
 
         struct Owner
-        {
+        {{
             mut child: Child;
 
             destruct()
-            {
+            {{
                 self.child = Child
-                {
-                };
-            }
-        }
-        "#,
-    );
+                {{
+                }};
+            }}
+        }}
+        "#
+    ))
+}
+
+#[test]
+fn terminal_destructor_rejects_installation_of_graceful_owner() {
+    let compilation = compilation_replacing_child_owner("finalize() {}");
 
     assert_goal_state_diagnostic_kind(
         compilation.check_diagnostics(),
@@ -110,28 +116,7 @@ fn terminal_destructor_allows_scalar_teardown_through_helper() {
 
 #[test]
 fn terminal_destructor_allows_destruction_only_replacement() {
-    let compilation = compilation(
-        r#"
-        module app;
-
-        struct Child
-        {
-            destruct() {}
-        }
-
-        struct Owner
-        {
-            mut child: Child;
-
-            destruct()
-            {
-                self.child = Child
-                {
-                };
-            }
-        }
-        "#,
-    );
+    let compilation = compilation_replacing_child_owner("destruct() {}");
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -142,29 +127,7 @@ fn terminal_destructor_allows_destruction_only_replacement() {
 
 #[test]
 fn terminal_destructor_rejects_new_currently_completed_owner() {
-    let compilation = compilation(
-        r#"
-        module app;
-
-        struct Child
-        {
-            finalize()
-                executes(pure, total) {}
-        }
-
-        struct Owner
-        {
-            mut child: Child;
-
-            destruct()
-            {
-                self.child = Child
-                {
-                };
-            }
-        }
-        "#,
-    );
+    let compilation = compilation_replacing_child_owner("finalize() executes(pure, total) {}");
 
     assert_goal_state_diagnostic_kind(
         compilation.check_diagnostics(),

@@ -168,9 +168,7 @@ trusted internal func activate(pos pointer: DataPointer<Inactive>, pos origin: u
     {
         return
         {
-            acquisition = ProducerAcquisition
-            {
-            },
+            acquisition = ProducerAcquisition {},
             token = trusted std.memory.read<Inactive>(pointer)
         };
     };

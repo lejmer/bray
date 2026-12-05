@@ -48,6 +48,7 @@ trusted internal func observation(
         case Ok(outcome)
         {
             trusted publish_terminal(output, outcome);
+
             return 0;
         }
         case Error(status) { return status; }

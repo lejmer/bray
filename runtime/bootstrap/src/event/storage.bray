@@ -81,9 +81,7 @@ trusted internal func initialize_domain(pos allocation: DataPointer<u8>) -> Refe
     return
     {
         pointer = pointer,
-        acquisition = ReferenceAcquisition
-        {
-        }
+        acquisition = ReferenceAcquisition {}
     };
 }
 
@@ -113,9 +111,7 @@ trusted internal func retain_event(pos owner: &Reference) -> Reference
             return
             {
                 pointer = owner.pointer,
-                acquisition = ReferenceAcquisition
-                {
-                }
+                acquisition = ReferenceAcquisition {}
             };
         }
 
@@ -195,6 +191,7 @@ trusted internal func read_owned_reference(pos input: &DataPointer<Reference>) -
         executes(pure, total) {};
 
     trusted permit(input, pointer);
+
     return trusted std.memory.read<Reference>(pointer);
 }
 

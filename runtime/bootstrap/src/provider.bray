@@ -8,17 +8,23 @@ using internal bray.runtime.bootstrap.host;
 
 trusted internal predicate native_callback(context: usize);
 
-internal callable Retain = @abi(c) trusted func(pos context: usize)
-    requires(trusted native_callback(context = context))
-    uses(intrinsic);
+internal callable Retain =
+    @abi(c)
+    trusted func(pos context: usize)
+        requires(trusted native_callback(context = context))
+        uses(intrinsic);
 
-internal callable Release = @abi(c) trusted func(pos context: usize)
-    requires(trusted native_callback(context = context))
-    uses(intrinsic);
+internal callable Release =
+    @abi(c)
+    trusted func(pos context: usize)
+        requires(trusted native_callback(context = context))
+        uses(intrinsic);
 
-internal callable References = @abi(c) trusted func(pos context: usize) -> usize
-    requires(trusted native_callback(context = context))
-    uses(intrinsic);
+internal callable References =
+    @abi(c)
+    trusted func(pos context: usize) -> usize
+        requires(trusted native_callback(context = context))
+        uses(intrinsic);
 
 // Native inputs carry these exact callable contracts. Their declared behavior is
 // not reconstructed from raw code-address bits.
@@ -34,9 +40,7 @@ internal struct Callbacks
 // A borrowed native view acquires no ownership. The native supplier keeps its
 // immutable resident table and context alive through every acquisition.
 @layout(c)
-internal struct Acquisition
-{
-}
+internal struct Acquisition {}
 
 @layout(c)
 internal struct Reference
@@ -60,9 +64,7 @@ trusted internal func resident_reference() -> Reference
 {
     return
     {
-        acquisition = Acquisition
-        {
-        },
+        acquisition = Acquisition {},
         context = 0,
         callbacks = std.memory.null<Callbacks>()
     };
@@ -128,8 +130,9 @@ trusted internal func acquire(pos key: usize, pos output: DataPointer<Reference>
 
         if !core.memory.is_null<bray.runtime.bootstrap.host.product.ProviderOperations>(selected.provider)
         {
-            let address = trusted lambda(pos descriptor: &bray.runtime.bootstrap.host.product.Descriptor) ->
-                DataPointer<bray.runtime.bootstrap.host.product.ProviderOperations>
+            let address = trusted lambda(
+                pos descriptor: &bray.runtime.bootstrap.host.product.Descriptor
+            ) -> DataPointer<bray.runtime.bootstrap.host.product.ProviderOperations>
                 requires(trusted bray.runtime.bootstrap.host.product.native_host())
                 ensures(
                     trusted core.memory.valid_read<bray.runtime.bootstrap.host.product.ProviderOperations>(

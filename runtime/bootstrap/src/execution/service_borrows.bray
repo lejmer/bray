@@ -113,9 +113,9 @@ trusted internal func release_services(pos owner: &bray.runtime.bootstrap.execut
     )
 {
     {
-        let take = trusted lambda(pos owner: &bray.runtime.bootstrap.execution.Reference) -> std.sync.Once<
-            bray.runtime.bootstrap.deadline.Reference
-        >
+        let take = trusted lambda(
+            pos owner: &bray.runtime.bootstrap.execution.Reference
+        ) -> std.sync.Once<bray.runtime.bootstrap.deadline.Reference>
             requires(
                 trusted bray.runtime.bootstrap.execution.retained(owner = owner),
                 trusted bray.runtime.bootstrap.execution.retiring(owner = owner)
@@ -193,9 +193,9 @@ trusted internal func release_services(pos owner: &bray.runtime.bootstrap.execut
     }
 
     {
-        let take = trusted lambda(pos owner: &bray.runtime.bootstrap.execution.Reference) -> std.sync.Once<
-            bray.runtime.bootstrap.worker.Reference
-        >
+        let take = trusted lambda(
+            pos owner: &bray.runtime.bootstrap.execution.Reference
+        ) -> std.sync.Once<bray.runtime.bootstrap.worker.Reference>
             requires(
                 trusted bray.runtime.bootstrap.execution.retained(owner = owner),
                 trusted bray.runtime.bootstrap.execution.retiring(owner = owner)

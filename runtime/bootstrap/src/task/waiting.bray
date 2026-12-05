@@ -42,5 +42,6 @@ internal func retire_reference(pos reference: &Reference) -> u32
     }
 
     control.retirement = Retirement.Requested;
+
     return 6;
 }

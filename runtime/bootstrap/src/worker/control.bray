@@ -191,9 +191,7 @@ trusted internal func stop_reference(pos reference: &Reference, pos defer: bool 
 
                 return
                 {
-                    marker = WorkerMarker
-                    {
-                    },
+                    marker = WorkerMarker {},
                     pointer = std.memory.pointer<Worker>(&rows[index])
                 };
             }

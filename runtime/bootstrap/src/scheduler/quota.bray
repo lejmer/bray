@@ -56,10 +56,12 @@ trusted internal func release_slot(pos owner: &Reference, pos registration: u64)
 
         row.slot = false;
         state.running -= 1;
+
         yield trusted prepare_signal(value, &state);
     };
 
     trusted notify(value, notifications);
+
     return 1;
 }
 
@@ -93,5 +95,6 @@ trusted internal func acquire_slot(pos owner: &Reference, pos registration: u64)
 
     row.slot = true;
     state.running += 1;
+
     return 1;
 }

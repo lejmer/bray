@@ -83,6 +83,7 @@ func testing_caught_panic_selects_a_conditional_branch()
     if match consume (catch
     {
         panic("expected panic");
+
         yield unit;
     }
     )

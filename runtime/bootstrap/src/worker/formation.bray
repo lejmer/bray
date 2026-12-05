@@ -128,8 +128,11 @@ trusted internal func ensure(pos reference: &Reference, pos workload: u32) -> Fa
 
             yield if available != 0
             {
-                let select = trusted lambda(pos owner: &Reference, pos state: &State, pos workload: u32) ->
-                    WorkerReference
+                let select = trusted lambda(
+                    pos owner: &Reference,
+                    pos state: &State,
+                    pos workload: u32
+                ) -> WorkerReference
                     requires(trusted retained(owner = &owner.marker))
                     ensures(trusted retained(owner = &owner.marker), trusted retained_worker(owner = &result.marker))
                     uses(intrinsic)
@@ -152,9 +155,7 @@ trusted internal func ensure(pos reference: &Reference, pos workload: u32) -> Fa
                             {
                                 return
                                 {
-                                    marker = WorkerMarker
-                                    {
-                                    },
+                                    marker = WorkerMarker {},
                                     pointer = std.memory.pointer<Worker>(&rows[index])
                                 };
                             }
@@ -220,14 +221,10 @@ trusted internal func ensure(pos reference: &Reference, pos workload: u32) -> Fa
 
                                 return
                                 {
-                                    marker = FormationMarker
-                                    {
-                                    },
+                                    marker = FormationMarker {},
                                     reference =
                                     {
-                                        marker = WorkerMarker
-                                        {
-                                        },
+                                        marker = WorkerMarker {},
                                         pointer = pointer
                                     }
                                 };
@@ -326,9 +323,7 @@ trusted internal func prepare_worker(pos reference: &Reference, pos workload: u3
             {
                 pool =
                 {
-                    marker = Marker
-                    {
-                    },
+                    marker = Marker {},
                     pointer = reference.pointer
                 },
                 workload = workload,

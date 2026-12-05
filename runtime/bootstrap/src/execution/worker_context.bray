@@ -166,6 +166,7 @@ trusted internal func create_worker_context(
     }
 
     trusted bray.runtime.bootstrap.worker.install_execution(scope, execution);
+
     return bray.runtime.bootstrap.worker.no_failure();
 }
 

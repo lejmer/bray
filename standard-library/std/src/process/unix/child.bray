@@ -75,6 +75,7 @@ trusted internal func platform_child_spawn(
         case Error(status)
         {
             trusted internal release_descriptors(input);
+
             return status;
         }
     };
@@ -90,6 +91,7 @@ trusted internal func platform_child_spawn(
         {
             trusted internal release_descriptors(input);
             trusted internal release_descriptors(output);
+
             return status;
         }
     };
@@ -104,6 +106,7 @@ trusted internal func platform_child_spawn(
             trusted internal release_descriptors(input);
             trusted internal release_descriptors(output);
             trusted internal release_descriptors(error);
+
             return internal std.platform.exhausted_status();
         }
     };
@@ -116,6 +119,7 @@ trusted internal func platform_child_spawn(
         trusted internal release_descriptors(input);
         trusted internal release_descriptors(output);
         trusted internal release_descriptors(error);
+
         return internal std.platform.unix_error_status_from(initialized);
     }
 
@@ -134,6 +138,7 @@ trusted internal func platform_child_spawn(
         trusted internal release_descriptors(input);
         trusted internal release_descriptors(output);
         trusted internal release_descriptors(error);
+
         return internal std.platform.unix_error_status_from(configured);
     }
 
@@ -158,6 +163,7 @@ trusted internal func platform_child_spawn(
         trusted internal release_parent_descriptors(input);
         trusted internal release_parent_descriptors(output);
         trusted internal release_parent_descriptors(error);
+
         return internal std.platform.unix_error_status_from(spawned);
     }
 

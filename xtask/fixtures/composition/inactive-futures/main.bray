@@ -60,11 +60,7 @@ struct FailingCapture
 
         core.atomic.store<usize, 4>(&COUNT, previous * 10 + 4);
 
-        return Error(
-            CleanupError
-            {
-            }
-        );
+        return Error(CleanupError {});
     }
 
     destruct()
@@ -146,21 +142,11 @@ func check_inactive_requirements(pos imported: bool, pos allowed: bool)
     {
         if imported
         {
-            composition.api.verify_inactive<SynchronousCapture>(
-                SynchronousCapture
-                {
-                },
-                allowed
-            );
+            composition.api.verify_inactive<SynchronousCapture>(SynchronousCapture {}, allowed);
         }
         else
         {
-            verify_local<SynchronousCapture>(
-                SynchronousCapture
-                {
-                },
-                allowed
-            );
+            verify_local<SynchronousCapture>(SynchronousCapture {}, allowed);
         }
 
         yield unit;
@@ -181,21 +167,11 @@ func check_inactive_incident(pos imported: bool, pos abandoning: bool)
             {
                 if imported
                 {
-                    composition.api.discard_inactive<FailingCapture>(
-                        FailingCapture
-                        {
-                        },
-                        false
-                    );
+                    composition.api.discard_inactive<FailingCapture>(FailingCapture {}, false);
                 }
                 else
                 {
-                    discard_local<FailingCapture>(
-                        FailingCapture
-                        {
-                        },
-                        false
-                    );
+                    discard_local<FailingCapture>(FailingCapture {}, false);
                 }
 
                 assert(core.atomic.load<usize, 1>(&COUNT) == 45);
@@ -203,19 +179,11 @@ func check_inactive_incident(pos imported: bool, pos abandoning: bool)
             }
             else if imported
             {
-                composition.api.abandon_inactive<FailingCapture>(
-                    FailingCapture
-                    {
-                    }
-                );
+                composition.api.abandon_inactive<FailingCapture>(FailingCapture {});
             }
             else
             {
-                abandon_local<FailingCapture>(
-                    FailingCapture
-                    {
-                    }
-                );
+                abandon_local<FailingCapture>(FailingCapture {});
             }
 
             yield unit;
@@ -236,21 +204,11 @@ func check_inactive_capture(pos imported: bool, pos failing: bool)
     {
         if imported
         {
-            composition.api.discard_inactive<SynchronousCapture>(
-                SynchronousCapture
-                {
-                },
-                failing
-            );
+            composition.api.discard_inactive<SynchronousCapture>(SynchronousCapture {}, failing);
         }
         else
         {
-            discard_local<SynchronousCapture>(
-                SynchronousCapture
-                {
-                },
-                failing
-            );
+            discard_local<SynchronousCapture>(SynchronousCapture {}, failing);
         }
 
         yield unit;
@@ -264,9 +222,7 @@ func check_inactive_capture(pos imported: bool, pos failing: bool)
     {
         let capture: CompletedCapture<true> =
         {
-            value = SynchronousCapture
-            {
-            }
+            value = SynchronousCapture {}
         };
 
         if imported

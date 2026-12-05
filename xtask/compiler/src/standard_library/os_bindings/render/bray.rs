@@ -10,7 +10,7 @@ use super::super::model::{
 // Formatting through String's fmt::Write implementation has no failure path.
 use super::bits::bit_mask;
 
-pub(super) fn bray(target: &TargetDescription, digest: &str) -> Result<String, String> {
+pub(super) fn bray(target: &TargetDescription, digest: &str) -> String {
     let mut source = String::new();
 
     writeln!(
@@ -91,13 +91,13 @@ pub(super) fn bray(target: &TargetDescription, digest: &str) -> Result<String, S
     }
 
     bray_formatter::format_text(&source, &bray_formatter::FormatterConfiguration::default())
-        .map(|outcome| outcome.into_text())
-        .map_err(|error| {
-            format!(
-                "could not format generated {} OS bindings: {error:?}",
+        .unwrap_or_else(|error| {
+            panic!(
+                "generated {} OS bindings must format: {error:?}",
                 target.target
             )
         })
+        .into_text()
 }
 
 fn render_scalars(source: &mut String, target: &TargetDescription) {

@@ -2,9 +2,11 @@ use std::num::NonZeroU16;
 
 use bray_formatter::FormatterRule;
 use bray_formatter::{
-    FormatBytesErrorKind, FormattedSource, FormatterConfiguration, format_bytes, format_text,
+    FormatBytesError, FormatTextError, FormattedSource, FormatterConfiguration, format_bytes,
+    format_text,
 };
 use bray_parser::parse_source_unit;
+use bray_source::SourceOrigin;
 use bray_testing::test_source_snapshot;
 
 #[test]
@@ -254,6 +256,391 @@ fn separates_declaration_paragraphs_from_expression_statements() {
     );
 
     assert_valid_and_idempotent(&output);
+}
+
+#[test]
+fn separates_return_from_a_preceding_expression_statement() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main() -> i32
+{
+    work();
+    return 1;
+}
+"#,
+        r#"
+module app;
+
+func main() -> i32
+{
+    work();
+
+    return 1;
+}
+"#,
+    );
+}
+
+#[test]
+fn separates_break_from_a_preceding_expression_statement() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main()
+{
+    loop
+    {
+        work();
+        break;
+    }
+}
+"#,
+        r#"
+module app;
+
+func main()
+{
+    loop
+    {
+        work();
+
+        break;
+    }
+}
+"#,
+    );
+}
+
+#[test]
+fn separates_continue_from_a_preceding_expression_statement() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main()
+{
+    loop
+    {
+        work();
+        continue;
+    }
+}
+"#,
+        r#"
+module app;
+
+func main()
+{
+    loop
+    {
+        work();
+
+        continue;
+    }
+}
+"#,
+    );
+}
+
+#[test]
+fn separates_yield_from_a_preceding_expression_statement() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main() -> i32
+{
+    let value: i32 =
+    {
+        work();
+        yield 1;
+    };
+
+    return value;
+}
+"#,
+        r#"
+module app;
+
+func main() -> i32
+{
+    let value: i32 =
+    {
+        work();
+
+        yield 1;
+    };
+
+    return value;
+}
+"#,
+    );
+}
+
+#[test]
+fn separates_jump_statements_from_preceding_declarations() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main() -> i32
+{
+    loop
+    {
+        let first = 1;
+        continue;
+    }
+
+    loop
+    {
+        let second = 2;
+        break;
+    }
+
+    let value: i32 =
+    {
+        let third = 3;
+        yield third;
+    };
+
+    let result = value;
+    return result;
+}
+"#,
+        r#"
+module app;
+
+func main() -> i32
+{
+    loop
+    {
+        let first = 1;
+
+        continue;
+    }
+
+    loop
+    {
+        let second = 2;
+
+        break;
+    }
+
+    let value: i32 =
+    {
+        let third = 3;
+
+        yield third;
+    };
+
+    let result = value;
+
+    return result;
+}
+"#,
+    );
+}
+
+#[test]
+fn keeps_a_jump_statement_first_in_its_block_without_a_blank_line() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main() -> i32
+{
+    return 1;
+}
+"#,
+        r#"
+module app;
+
+func main() -> i32
+{
+    return 1;
+}
+"#,
+    );
+}
+
+#[test]
+fn separates_jump_statements_in_nested_blocks() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main(ready: bool) -> i32
+{
+    if ready
+    {
+        work();
+        return 1;
+    }
+
+    work();
+    return 2;
+}
+"#,
+        r#"
+module app;
+
+func main(ready: bool) -> i32
+{
+    if ready
+    {
+        work();
+
+        return 1;
+    }
+
+    work();
+
+    return 2;
+}
+"#,
+    );
+}
+
+#[test]
+fn leaves_jump_statements_unseparated_when_block_paragraph_spacing_is_disabled() {
+    let source = r#"
+module app;
+
+func main() -> i32
+{
+    work();
+    return 1;
+}
+"#
+    .trim_start();
+
+    let configuration =
+        FormatterConfiguration::default().with_rule(FormatterRule::BlockParagraphSpacing, false);
+
+    let output = formatted_with_configuration(source, &configuration);
+
+    assert_eq!(output.text(), source);
+}
+
+#[test]
+fn separates_a_jump_statement_from_the_previous_statement_before_its_comment() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main() -> i32
+{
+    work();
+    // Leave with the result.
+    return 1;
+}
+"#,
+        r#"
+module app;
+
+func main() -> i32
+{
+    work();
+
+    // Leave with the result.
+    return 1;
+}
+"#,
+    );
+}
+
+#[test]
+fn keeps_a_leading_comment_and_its_jump_statement_together_at_the_start_of_a_block() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main() -> i32
+{
+    // Leave with the result.
+    return 1;
+}
+"#,
+        r#"
+module app;
+
+func main() -> i32
+{
+    // Leave with the result.
+    return 1;
+}
+"#,
+    );
+}
+
+#[test]
+fn leaves_match_arm_jump_statements_unseparated_when_block_paragraph_spacing_is_disabled() {
+    let source = r#"
+module app;
+
+func main(value: i32) -> i32
+{
+    match value
+    {
+        case 0
+        {
+            work();
+            return 1;
+        }
+        case _ { return 2; }
+    }
+}
+"#
+    .trim_start();
+
+    let configuration =
+        FormatterConfiguration::default().with_rule(FormatterRule::BlockParagraphSpacing, false);
+
+    let output = formatted_with_configuration(source, &configuration);
+
+    assert_eq!(output.text(), source);
+}
+
+#[test]
+fn separates_a_jump_statement_in_a_match_arm_body_with_several_statements() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main(value: i32) -> i32
+{
+    match value
+    {
+        case 0
+        {
+            work();
+            return 1;
+        }
+        case _ { return 2; }
+    }
+}
+"#,
+        r#"
+module app;
+
+func main(value: i32) -> i32
+{
+    match value
+    {
+        case 0
+        {
+            work();
+
+            return 1;
+        }
+        case _ { return 2; }
+    }
+}
+"#,
+    );
 }
 
 #[test]
@@ -592,54 +979,621 @@ fn preserves_trailing_whitespace_in_exact_line_comments() {
 }
 
 #[test]
-fn preserves_skipped_and_invalid_recovery_text() {
+fn reports_syntax_errors_instead_of_formatting_recovered_source() {
     let source = "module app; func main(){let value=$ badly ???;return value;}";
-    let output = formatted(source);
 
-    assert_eq!(output.text(), source);
-    assert!(!output.changed());
+    let errors = match format_text(source, &FormatterConfiguration::default()) {
+        Err(FormatTextError::SyntaxErrors(errors)) => errors,
+        result => panic!("recovered source must report syntax errors, got {result:?}"),
+    };
+
+    assert_eq!(errors.source().text(), source);
+    assert!(errors.diagnostics().has_errors());
 }
 
 #[test]
-fn callable_type_directives_stay_with_the_signature() {
-    let source = concat!(
-        "module app;",
-        "internal callable PanicMessageCopy = @abi(c)\n",
-        "trusted func(pos address: usize, pos offset: usize, pos destination: DataPointer<u8>, pos length: usize,) -> u32;",
-        "internal callable PanicMessageRelease = @abi(c)\n",
-        "trusted func(pos address: usize, pos length: usize);",
+fn parameter_callable_type_clauses_stay_inside_their_parameter() {
+    assert_formats_to(
+        r#"
+module app;
+
+extern trusted func f(pos callback: @abi(c) trusted func(pos value: i32) -> i32 uses(raw_memory), pos value: i32,) -> i32;
+
+func g()
+{
+    return;
+}
+"#,
+        r#"
+module app;
+
+extern trusted func f(
+    pos callback: @abi(c) trusted func(pos value: i32) -> i32
+        uses(raw_memory),
+    pos value: i32,
+) -> i32;
+
+func g()
+{
+    return;
+}
+"#,
+    );
+}
+
+#[test]
+fn callable_result_types_keep_the_declaration_header_inline() {
+    assert_formats_to(
+        r#"
+module app;
+
+func make() -> func(pos value: i32) -> i32 { return value; }
+
+func restricted() -> func() uses(raw_memory) { return value; }
+"#,
+        r#"
+module app;
+
+func make() -> func(pos value: i32) -> i32
+{
+    return value;
+}
+
+func restricted() -> func()
+    uses(raw_memory)
+{
+    return value;
+}
+"#,
+    );
+}
+
+#[test]
+fn long_callable_result_types_wrap_the_declaration_parameters() {
+    assert_formats_to(
+        r#"
+module app;
+
+func make(pos alpha_parameter: i32, pos beta_parameter: i32, pos gamma_parameter: i32) -> func(pos gamma_parameter: i32, pos delta: i32) -> i32 { return inner; }
+"#,
+        r#"
+module app;
+
+func make(
+    pos alpha_parameter: i32,
+    pos beta_parameter: i32,
+    pos gamma_parameter: i32
+) -> func(pos gamma_parameter: i32, pos delta: i32) -> i32
+{
+    return inner;
+}
+"#,
+    );
+}
+
+#[test]
+fn default_value_bodies_do_not_close_the_declaration_header() {
+    assert_formats_to(
+        r#"
+module app;
+
+func apply(pos value: func(pos input: i32) -> i32 = lambda(pos input: i32) -> i32 { return input; }) {}
+
+func observe(expected: bool = any({ each item in 0..3 { yield item > 0; } })) -> bool { return expected; }
+
+func last() {}
+"#,
+        r#"
+module app;
+
+func apply(
+    pos value: func(pos input: i32) -> i32 = lambda(pos input: i32) -> i32
+    {
+        return input;
+    }
+) {}
+
+func observe(
+    expected: bool = any(
+        {
+            each item in 0..3
+            {
+                yield item > 0;
+            }
+        }
+    )
+) -> bool
+{
+    return expected;
+}
+
+func last() {}
+"#,
+    );
+}
+
+#[test]
+fn callable_alias_directives_take_their_own_line() {
+    assert_formats_to(
+        r#"
+module app;
+
+internal callable Cancel = @abi(c) trusted func();
+
+callable Unary<T> = @abi(c) func(pos value: T) -> T;
+
+internal callable CleanupContext = @abi(c) trusted func(pos resource: usize, pos context: usize, pos callback: CleanupBody, pos attachment: u64) -> CleanupResult
+    requires(trusted native_host());
+
+callable Plain = func(pos value: i32) -> i32;
+"#,
+        r#"
+module app;
+
+internal callable Cancel =
+    @abi(c)
+    trusted func();
+
+callable Unary<T> =
+    @abi(c)
+    func(pos value: T) -> T;
+
+internal callable CleanupContext =
+    @abi(c)
+    trusted func(
+        pos resource: usize,
+        pos context: usize,
+        pos callback: CleanupBody,
+        pos attachment: u64
+    ) -> CleanupResult
+        requires(trusted native_host());
+
+callable Plain = func(pos value: i32) -> i32;
+"#,
+    );
+}
+
+#[test]
+fn lambda_directives_take_their_own_line() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main()
+{
+    let callback: @abi(c) func(pos value: i32) -> i32 = @abi(c) lambda(pos value: i32) -> i32 { return value; };
+    let cancel = @abi(c) trusted lambda() {};
+    let restricted = @abi(c) trusted lambda(pos pointer: DataPointer<u8>) -> u8 uses(raw_memory) { return read(pointer); };
+}
+"#,
+        r#"
+module app;
+
+func main()
+{
+    let callback: @abi(c) func(pos value: i32) -> i32 =
+        @abi(c)
+        lambda(pos value: i32) -> i32
+        {
+            return value;
+        };
+
+    let cancel =
+        @abi(c)
+        trusted lambda() {};
+
+    let restricted =
+        @abi(c)
+        trusted lambda(pos pointer: DataPointer<u8>) -> u8
+            uses(raw_memory)
+        {
+            return read(pointer);
+        };
+}
+"#,
+    );
+}
+
+#[test]
+fn lambda_directives_take_their_own_line_in_every_value_position() {
+    assert_formats_to(
+        r#"
+module app;
+
+func make() -> @abi(c) func()
+{
+    return @abi(c) lambda() {};
+}
+
+func main()
+{
+    accept(@abi(c) trusted lambda(pos address: usize) {});
+    register(callback = @abi(c) lambda() {});
+    let holder = Holder { callback = @abi(c) lambda() {} };
+    let outer = lambda() { let inner = @abi(c) lambda() {}; };
+}
+"#,
+        r#"
+module app;
+
+func make() -> @abi(c) func()
+{
+    return
+        @abi(c)
+        lambda() {};
+}
+
+func main()
+{
+    accept(
+        @abi(c)
+        trusted lambda(pos address: usize) {}
     );
 
-    let output = formatted(source);
+    register(
+        callback =
+            @abi(c)
+            lambda() {}
+    );
+
+    let holder = Holder
+    {
+        callback =
+            @abi(c)
+            lambda() {}
+    };
+
+    let outer = lambda()
+    {
+        let inner =
+            @abi(c)
+            lambda() {};
+    };
+}
+"#,
+    );
+}
+
+#[test]
+fn trailing_comments_keep_directive_arguments_inline() {
+    assert_formats_to(
+        r#"
+module app;
+
+@abi(c) /* native */
+func exported() {}
+
+func main()
+{
+    let callback = @abi(c) /* native */ lambda() {};
+}
+"#,
+        r#"
+module app;
+
+@abi(c) /* native */
+func exported() {}
+
+func main()
+{
+    let callback =
+        @abi(c) /* native */
+        lambda() {};
+}
+"#,
+    );
+}
+
+#[test]
+fn value_directives_after_a_line_comment_stay_indented() {
+    assert_formats_to(
+        r#"
+module app;
+
+callable Native = // the native callback
+    @abi(c) func(pos value: i32) -> i32;
+
+func main()
+{
+    let callback = // the native callback
+        // with its own ABI
+        @abi(c) lambda() {};
+    accept( // the native callback
+        @abi(c) lambda() {}, other);
+}
+"#,
+        r#"
+module app;
+
+callable Native = // the native callback
+    @abi(c)
+    func(pos value: i32) -> i32;
+
+func main()
+{
+    let callback = // the native callback
+        // with its own ABI
+        @abi(c)
+        lambda() {};
+
+    accept( // the native callback
+        @abi(c)
+        lambda() {},
+        other
+    );
+}
+"#,
+    );
+}
+
+#[test]
+fn value_directives_take_their_own_line_without_line_wrapping() {
+    let configuration =
+        FormatterConfiguration::default().with_rule(FormatterRule::LineWrapping, false);
+
+    let output = formatted_with_configuration(
+        r#"
+module app;
+
+func main()
+{
+    accept(@abi(c) lambda() {}, other);
+}
+"#
+        .trim_start(),
+        &configuration,
+    );
 
     assert_eq!(
         output.text(),
-        concat!(
-            "module app;\n\n",
-            "internal callable PanicMessageCopy = @abi(c) trusted func(\n",
-            "    pos address: usize,\n",
-            "    pos offset: usize,\n",
-            "    pos destination: DataPointer<u8>,\n",
-            "    pos length: usize,\n",
-            ") -> u32;\n\n",
-            "internal callable PanicMessageRelease = @abi(c) trusted func(pos address: usize, pos length: usize);\n",
-        )
+        r#"
+module app;
+
+func main()
+{
+    accept(
+        @abi(c)
+        lambda() {}, other);
+}
+"#
+        .trim_start()
     );
 
-    assert_valid_and_idempotent(&output);
+    let second = formatted_with_configuration(output.text(), &configuration);
+
+    assert_eq!(second.text(), output.text());
 }
 
 #[test]
-fn nested_callable_and_lambda_directives_stay_inline() {
-    let output = formatted(concat!(
-        "module app;",
-        "func accept(callback: @abi(c) trusted func(pos address: usize)) {}",
-        "func create() { let callback = @abi(c) trusted lambda(pos address: usize) {}; }",
-    ));
+fn line_comments_after_operators_keep_the_continuation_indent() {
+    assert_formats_to(
+        r#"
+module app;
 
-    assert!(output.text().contains("callback: @abi(c) trusted func("));
-    assert!(output.text().contains("callback = @abi(c) trusted lambda("));
-    assert_valid_and_idempotent(&output);
+func main()
+{
+    let value = // the initial value
+    5;
+    let documented = // first note
+    // second note
+    5;
+    let callback = // a block-shaped value
+    lambda() { return; };
+    let block = // a block keeps its brace layout
+    {
+        yield 1;
+    };
+    let total = first + // the second term
+    second + third;
+}
+"#,
+        r#"
+module app;
+
+func main()
+{
+    let value = // the initial value
+        5;
+
+    let documented = // first note
+        // second note
+        5;
+
+    let callback = // a block-shaped value
+        lambda()
+        {
+            return;
+        };
+
+    let block = // a block keeps its brace layout
+    {
+        yield 1;
+    };
+
+    let total = first + // the second term
+        second + third;
+}
+"#,
+    );
+}
+
+#[test]
+fn comments_between_an_operator_and_its_operand_keep_the_continuation_indent() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main()
+{
+    let value =
+    // an own-line comment
+    5;
+    let other = /* a block comment */
+    5;
+    call(first, /* kept */);
+}
+"#,
+        r#"
+module app;
+
+func main()
+{
+    let value = // an own-line comment
+        5;
+
+    let other = /* a block comment */
+        5;
+
+    call(first, /* kept */);
+}
+"#,
+    );
+}
+
+#[test]
+fn line_comments_after_operators_keep_the_continuation_indent_without_line_wrapping() {
+    let configuration =
+        FormatterConfiguration::default().with_rule(FormatterRule::LineWrapping, false);
+
+    let source = r#"
+module app;
+
+func main()
+{
+    let value = // the initial value
+    5;
+}
+"#
+    .trim_start();
+
+    let output = formatted_with_configuration(source, &configuration);
+
+    assert_eq!(
+        output.text(),
+        r#"
+module app;
+
+func main()
+{
+    let value = // the initial value
+        5;
+}
+"#
+        .trim_start()
+    );
+
+    let second = formatted_with_configuration(output.text(), &configuration);
+
+    assert_eq!(second.text(), output.text());
+}
+
+#[test]
+fn nested_operator_continuations_share_one_indentation_level() {
+    assert_formats_to(
+        r#"
+module app;
+
+func main()
+{
+    if first_condition || // reason
+    second_value < // detail
+    third_value
+    {
+        return;
+    }
+}
+"#,
+        r#"
+module app;
+
+func main()
+{
+    if first_condition || // reason
+        second_value < // detail
+        third_value
+    {
+        return;
+    }
+}
+"#,
+    );
+}
+
+#[test]
+fn wrapped_operands_keep_their_lists_inside_the_continuation() {
+    let output = formatted_with_width(
+        r#"
+module app;
+
+func main()
+{
+    let pointer: DataPointer<Value> = trusted from_exposed_address<Value>(address = context);
+}
+"#
+        .trim_start(),
+        60,
+    );
+
+    assert_eq!(
+        output.text(),
+        r#"
+module app;
+
+func main()
+{
+    let pointer: DataPointer<Value> =
+        trusted from_exposed_address<Value>(
+            address = context
+        );
+}
+"#
+        .trim_start()
+    );
+
+    assert_eq!(formatted_with_width(output.text(), 60).text(), output.text());
+}
+
+#[test]
+fn type_annotation_directives_stay_inline() {
+    assert_formats_to(
+        r#"
+module app;
+
+struct Holder
+{
+    callback: @abi(c) func(pos value: i32) -> i32;
+}
+
+func accept(pos callback: @abi(c) trusted func(pos address: usize)) {}
+
+func main()
+{
+    let callback: @abi(c) func(pos left: i32, pos right: i32) -> i32 = compare;
+    let long_callback_name: @abi(c) trusted func(pos resource: usize, pos context: usize, pos attachment: u64) -> CleanupResult = cleanup;
+}
+"#,
+        r#"
+module app;
+
+struct Holder
+{
+    callback: @abi(c) func(pos value: i32) -> i32;
+}
+
+func accept(pos callback: @abi(c) trusted func(pos address: usize)) {}
+
+func main()
+{
+    let callback: @abi(c) func(pos left: i32, pos right: i32) -> i32 = compare;
+
+    let long_callback_name: @abi(c) trusted func(
+        pos resource: usize,
+        pos context: usize,
+        pos attachment: u64
+    ) -> CleanupResult = cleanup;
+}
+"#,
+    );
 }
 
 #[test]
@@ -1123,6 +2077,418 @@ fn keeps_empty_blocks_inline_only_when_they_fit() {
 }
 
 #[test]
+fn writes_empty_function_body_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+func invalid()
+{
+}
+"#,
+        r#"
+module app;
+
+func invalid() {}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_function_body_after_the_last_declaration_clause() {
+    assert_formats_to(
+        r#"
+module app;
+func provider()
+    executes(pure, total)
+{
+}
+"#,
+        r#"
+module app;
+
+func provider()
+    executes(pure, total) {}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_lambda_body_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+func build()
+{
+    let callback = lambda()
+    {
+    };
+}
+"#,
+        r#"
+module app;
+
+func build()
+{
+    let callback = lambda() {};
+}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_conditional_bodies_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+func check(ready: bool)
+{
+    if ready
+    {
+    }
+    else
+    {
+    }
+}
+"#,
+        r#"
+module app;
+
+func check(ready: bool)
+{
+    if ready {}
+    else {}
+}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_while_body_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+func spin(ready: bool)
+{
+    while ready
+    {
+    }
+}
+"#,
+        r#"
+module app;
+
+func spin(ready: bool)
+{
+    while ready {}
+}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_for_body_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+func skip(items: Items)
+{
+    for item in items
+    {
+    }
+}
+"#,
+        r#"
+module app;
+
+func skip(items: Items)
+{
+    for item in items {}
+}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_match_case_body_on_the_case_line() {
+    assert_formats_to(
+        r#"
+module app;
+func pick(value: i32)
+{
+    match value
+    {
+        case 0
+        {
+        }
+    }
+}
+"#,
+        r#"
+module app;
+
+func pick(value: i32)
+{
+    match value
+    {
+        case 0 {}
+    }
+}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_struct_body_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+struct Empty
+{
+}
+"#,
+        r#"
+module app;
+
+struct Empty {}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_union_body_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+union Empty
+{
+}
+"#,
+        r#"
+module app;
+
+union Empty {}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_trait_body_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+trait Marker
+{
+}
+"#,
+        r#"
+module app;
+
+trait Marker {}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_implementation_body_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+impl Empty(Marker)
+{
+}
+"#,
+        r#"
+module app;
+
+impl Empty(Marker) {}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_block_module_body_on_the_header_line() {
+    assert_formats_to(
+        r#"
+module app;
+module inner
+{
+}
+"#,
+        r#"
+module app;
+
+module inner {}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_block_statement_at_the_statement_indentation() {
+    assert_formats_to(
+        r#"
+module app;
+func scope()
+{
+    {
+    }
+}
+"#,
+        r#"
+module app;
+
+func scope()
+{
+    {}
+}
+"#,
+    );
+}
+
+#[test]
+fn keeps_block_layout_for_a_struct_body_that_holds_only_a_comment() {
+    assert_formats_to(
+        r#"
+module app;
+struct Documented
+{
+    // Reserved.
+}
+"#,
+        r#"
+module app;
+
+struct Documented
+{
+    // Reserved.
+}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_body_after_a_wrapped_parameter_list() {
+    assert_formats_to(
+        r#"
+module app;
+func scalar_types(first: DataPointer<SecurityAttributes>, second: DataPointer<SecurityAttributes>, third: usize, fourth: u32)
+{
+}
+"#,
+        r#"
+module app;
+
+func scalar_types(
+    first: DataPointer<SecurityAttributes>,
+    second: DataPointer<SecurityAttributes>,
+    third: usize,
+    fourth: u32
+) {}
+"#,
+    );
+}
+
+#[test]
+fn keeps_a_trailing_comment_after_an_empty_body_on_its_line() {
+    assert_formats_to(
+        r#"
+module app;
+func first()
+{
+} // Reserved.
+func second() {}
+"#,
+        r#"
+module app;
+
+func first() {} // Reserved.
+
+func second() {}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_struct_construction_on_the_type_line() {
+    assert_formats_to(
+        r#"
+module app;
+func build() -> Marker
+{
+    return Marker
+    {
+    };
+}
+"#,
+        r#"
+module app;
+
+func build() -> Marker
+{
+    return Marker {};
+}
+"#,
+    );
+}
+
+#[test]
+fn writes_empty_struct_construction_field_inline() {
+    assert_formats_to(
+        r#"
+module app;
+func build() -> Pair
+{
+    return Pair
+    {
+        marker = Marker
+        {
+        },
+        count = 1,
+    };
+}
+"#,
+        r#"
+module app;
+
+func build() -> Pair
+{
+    return Pair
+    {
+        marker = Marker {},
+        count = 1,
+    };
+}
+"#,
+    );
+}
+
+#[test]
+fn keeps_block_layout_for_a_struct_construction_that_holds_only_a_comment() {
+    assert_formats_to(
+        r#"
+module app;
+func build() -> Marker
+{
+    return Marker
+    {
+        // Reserved.
+    };
+}
+"#,
+        r#"
+module app;
+
+func build() -> Marker
+{
+    return Marker
+    {
+        // Reserved.
+    };
+}
+"#,
+    );
+}
+
+#[test]
 fn wraps_parenthesized_and_bracketed_lists_at_configured_width() {
     let source = concat!(
         "module app;",
@@ -1309,26 +2675,22 @@ fn declaration_contract_clauses_use_continuation_lines() {
     assert!(
         output
             .text()
-            .contains("impl Buffer<T>\n    with(T: Copyable)\n{")
+            .contains("impl Buffer<T>\n    with(T: Copyable) {}")
     );
 
     assert!(!formatted(output.text()).changed());
 }
 
 #[test]
-fn empty_and_comment_only_standard_input_are_stable() {
-    let empty = formatted("");
-    let whitespace = formatted(" \t\r\n");
-    let comment = formatted("// retained");
+fn empty_and_comment_only_sources_report_syntax_errors() {
+    for source in ["", " \t\r\n", "// retained"] {
+        let result = format_text(source, &FormatterConfiguration::default());
 
-    assert_eq!(empty.text(), "");
-    assert_eq!(whitespace.text(), " \t\r\n");
-    assert_eq!(comment.text(), "// retained");
-
-    assert!(!empty.changed());
-    assert!(!whitespace.changed());
-    assert!(!comment.changed());
-    assert!(!formatted(comment.text()).changed());
+        assert!(
+            matches!(result, Err(FormatTextError::SyntaxErrors(_))),
+            "{source:?}: {result:?}"
+        );
+    }
 }
 
 #[test]
@@ -1367,21 +2729,41 @@ fn editor_text_preserves_utf8_byte_order_mark() {
 fn standard_input_bytes_preserve_bom_and_report_invalid_utf8() {
     let configuration = FormatterConfiguration::default();
 
-    let output = match format_bytes(b"\xef\xbb\xbfmodule editor;func main(){}", &configuration) {
+    let output = match format_bytes(
+        b"\xef\xbb\xbfmodule editor;func main(){}",
+        SourceOrigin::stdin(),
+        &configuration,
+    ) {
         Ok(output) => output,
         Err(error) => panic!("BOM input should format: {error:?}"),
     };
 
     assert!(output.text().as_bytes().starts_with(b"\xef\xbb\xbf"));
 
-    let error = match format_bytes(&[b'm', 0xff, b'x'], &configuration) {
-        Ok(output) => panic!("invalid UTF-8 should fail, got {output:?}"),
-        Err(error) => error,
+    let error = format_bytes(&[b'm', 0xff, b'x'], SourceOrigin::stdin(), &configuration);
+
+    assert!(
+        matches!(error, Err(FormatBytesError::InvalidUtf8 { valid_up_to: 1 })),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn source_bytes_with_syntax_errors_report_parser_diagnostics_at_their_origin() {
+    let source = b"module app; func main(){let value=$;}";
+
+    let errors = match format_bytes(
+        source,
+        SourceOrigin::stdin(),
+        &FormatterConfiguration::default(),
+    ) {
+        Err(FormatBytesError::SyntaxErrors(errors)) => errors,
+        result => panic!("recovered source must report syntax errors, got {result:?}"),
     };
 
-    assert_eq!(error.kind(), FormatBytesErrorKind::InvalidUtf8);
-    assert_eq!(error.byte_count(), 3);
-    assert_eq!(error.invalid_utf8_at(), Some(1));
+    assert_eq!(errors.source().origin(), &SourceOrigin::stdin());
+    assert_eq!(errors.source().text().as_bytes(), source);
+    assert!(errors.diagnostics().has_errors());
 }
 
 #[test]
@@ -1483,7 +2865,7 @@ fn formatted_with_configuration(
 ) -> FormattedSource {
     match format_text(source, configuration) {
         Ok(formatted) => formatted,
-        Err(error) => panic!("test source should fit in formatter ranges: {error:?}"),
+        Err(error) => panic!("test source should format: {error:?}"),
     }
 }
 
@@ -1493,8 +2875,15 @@ fn formatted_with_width(source: &str, width: u16) -> FormattedSource {
 
     match format_text(source, &configuration) {
         Ok(formatted) => formatted,
-        Err(error) => panic!("test source should fit in formatter ranges: {error:?}"),
+        Err(error) => panic!("test source should format: {error:?}"),
     }
+}
+
+fn assert_formats_to(source: &str, expected: &str) {
+    let output = formatted(source.trim_start());
+
+    assert_eq!(output.text(), expected.trim_start());
+    assert_valid_and_idempotent(&output);
 }
 
 fn assert_valid_and_idempotent(output: &FormattedSource) {

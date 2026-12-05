@@ -133,17 +133,13 @@ satisfaction.
 Example: with the bodyless `FILE` declaration above, this function is accepted:
 
 ```bray
-func accept_address(pos address: DataPointer<FILE>)
-{
-}
+func accept_address(pos address: DataPointer<FILE>) {}
 ```
 
 This independent function is rejected:
 
 ```bray
-func accept_value(pos value: FILE)
-{
-}
+func accept_value(pos value: FILE) {}
 ```
 
 The pointer has its own complete representation. Passing `FILE` by value would require a complete stored value.

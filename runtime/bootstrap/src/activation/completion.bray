@@ -25,8 +25,9 @@ trusted internal func take(
     ensures(trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer))
     uses(intrinsic, raw_memory, unchecked_init)
 {
-    let acquire = trusted lambda(pos pointer: DataPointer<bray.runtime.bootstrap.activation.Header>) ->
-        bray.runtime.bootstrap.activation.run.Cursor
+    let acquire = trusted lambda(
+        pos pointer: DataPointer<bray.runtime.bootstrap.activation.Header>
+    ) -> bray.runtime.bootstrap.activation.run.Cursor
         requires(trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer))
         ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &result))
         executes(pure, total)

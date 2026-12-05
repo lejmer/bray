@@ -2,9 +2,7 @@ trusted module std.sync.condition;
 
 using core.atomic;
 
-struct Marker
-{
-}
+struct Marker {}
 
 trusted predicate valid(marker: &Marker);
 

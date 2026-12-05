@@ -64,6 +64,7 @@ trusted internal func wait_references(pos child: &Reference, pos parent: &Refere
     let (result_status, rejected_owner) = rejected;
 
     trusted release_wait(rejected_owner);
+
     return result_status;
 }
 

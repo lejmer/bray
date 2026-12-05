@@ -1,4 +1,5 @@
 use crate::test_support::{
+    AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE,
     assert_expression_representation, compilation, only_call_selection, source_callable_body_key,
 };
 use bray_bound_tree::{BoundCallResult, SemanticSelection};
@@ -30,17 +31,7 @@ fn unresolved_async_inputs_retain_name_resolution_diagnostics() {
 
 #[test]
 fn async_analysis_reports_awaits_in_synchronous_callables() {
-    let compilation = compilation(concat!(
-        "module app;\n",
-        "func main()\n",
-        "{\n",
-        "    await child();\n",
-        "}\n",
-        "async func child() -> i32\n",
-        "{\n",
-        "    return 1;\n",
-        "}\n",
-    ));
+    let compilation = compilation(AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE);
 
     let key = source_callable_body_key(&compilation);
 
@@ -77,19 +68,19 @@ fn async_analysis_reports_awaits_in_synchronous_callables() {
 fn async_analysis_respects_anonymous_callable_execution_modes() {
     for (modifier, expected_diagnostic) in [("", true), ("async ", false)] {
         let compilation = compilation(&format!(
-            concat!(
-                "module app;\n",
-                "async func main()\n",
-                "{{\n",
-                "    await {modifier}lambda()\n",
-                "    {{\n",
-                "        await child();\n",
-                "    }}();\n",
-                "}}\n",
-                "async func child()\n",
-                "{{\n",
-                "}}\n",
-            ),
+            r#"
+                module app;
+                async func main()
+                {{
+                    await {modifier}lambda()
+                    {{
+                        await child();
+                    }}();
+                }}
+                async func child()
+                {{
+                }}
+            "#,
             modifier = modifier,
         ));
 
@@ -162,17 +153,19 @@ fn a_future_parameter_can_suspend_without_a_local_producer() {
 
 #[test]
 fn asynchronous_calls_publish_target_specific_future_types() {
-    let compilation = compilation(concat!(
-        "module app;\n",
-        "func main()\n",
-        "{\n",
-        "    let pending = produce();\n",
-        "}\n",
-        "async func produce() -> i32\n",
-        "{\n",
-        "    return 1;\n",
-        "}\n",
-    ));
+    let compilation = compilation(r#"
+        module app;
+
+        func main()
+        {
+            let pending = produce();
+        }
+
+        async func produce() -> i32
+        {
+            return 1;
+        }
+    "#);
 
     let key = source_callable_body_key(&compilation);
 

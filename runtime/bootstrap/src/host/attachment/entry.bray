@@ -21,6 +21,7 @@ trusted internal func thread_attachment_enter() -> u32
         let status = owner.status;
 
         owner.status = bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
+
         return status;
     };
 
@@ -96,6 +97,7 @@ trusted internal func enter_attachment_locked(
                 }
 
                 entry.depth += 1;
+
                 return Ok((bray.runtime.bootstrap.STATUS_SUCCESS, identity));
             }
             case none {}
@@ -154,6 +156,7 @@ trusted internal func enter_attachment_locked(
         }
 
         storage.active -= 1;
+
         return Ok(unavailable);
     }
 

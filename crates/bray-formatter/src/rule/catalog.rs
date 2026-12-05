@@ -78,7 +78,7 @@ rules! {
         [], [];
 
     DirectiveLineBreaks, "directive-line-breaks",
-        "Line breaks following directives.", true, 17,
+        "Line breaks around directives outside type annotations.", true, 17,
         [DirectiveSeparation], [],
         [], [];
 

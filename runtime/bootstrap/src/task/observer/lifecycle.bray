@@ -23,26 +23,27 @@ trusted internal predicate factory_returned(
 
 trusted internal predicate cleanup_returned(outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>);
 
-internal callable Factory = @abi(c) trusted func(
-    pos value: DataPointer<u8>,
-    pos collection: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-    pos token: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-)
-    requires(trusted factory_entry(value = value, collection = collection, token = token, outcome = outcome))
-    ensures(trusted factory_returned(token = token, outcome = outcome));
+internal callable Factory =
+    @abi(c)
+    trusted func(
+        pos value: DataPointer<u8>,
+        pos collection: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
+        pos token: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
+        pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+    )
+        requires(trusted factory_entry(value = value, collection = collection, token = token, outcome = outcome))
+        ensures(trusted factory_returned(token = token, outcome = outcome));
 
 trusted internal predicate cleanup_entry(
     value: DataPointer<u8>,
     outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 );
 
-internal callable Cleanup = @abi(c) trusted func(
-    pos value: DataPointer<u8>,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-)
-    requires(trusted cleanup_entry(value = value, outcome = outcome))
-    ensures(trusted cleanup_returned(outcome = outcome));
+internal callable Cleanup =
+    @abi(c)
+    trusted func(pos value: DataPointer<u8>, pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
+        requires(trusted cleanup_entry(value = value, outcome = outcome))
+        ensures(trusted cleanup_returned(outcome = outcome));
 
 trusted internal func cleanup_shape(
     pos owner: &Invocation,
@@ -65,6 +66,7 @@ trusted internal func cleanup_shape(
         executes(pure, total) {};
 
     trusted permit(owner, pointer);
+
     return trusted std.memory.read<bray.runtime.bootstrap.storage.Descriptor>(pointer);
 }
 
@@ -273,6 +275,7 @@ trusted internal func begin_helper(pos owner: &mut Invocation) -> bray.runtime.b
     );
 
     trusted native_compose(token, 1, destination, 0);
+
     return progress(0, state = 1);
 }
 
@@ -397,6 +400,7 @@ trusted internal func access_outcomes(pos owner: &mut Invocation) -> &mut Outcom
         executes(pure, total) {};
 
     trusted permit(&owner, pointer);
+
     return trusted std.memory.borrow_mut_from<Outcomes, Projection>(&mut owner.projection, pointer);
 }
 
@@ -547,6 +551,7 @@ trusted internal func constructed_token(
         executes(pure, total) {};
 
     trusted permit(token, outcome);
+
     return trusted std.memory.read<bray.runtime.bootstrap.activation.Inactive>(token);
 }
 
@@ -571,6 +576,7 @@ trusted internal func construction_status(
         executes(pure, total) {};
 
     trusted permit(token, outcome);
+
     return (trusted std.memory.read<bray.runtime.bootstrap.ReportOutcome>(outcome)).state;
 }
 

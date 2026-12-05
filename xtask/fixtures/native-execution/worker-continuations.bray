@@ -35,11 +35,7 @@ async func transitions()
 {
     await std.task.yield_now();
 
-    await blocking(
-        Guard
-        {
-        }
-    );
+    await blocking(Guard {});
 
     await compute();
 }
