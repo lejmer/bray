@@ -33,6 +33,8 @@ pub(in crate::compilation) struct SourceOutputUnit {
         Option<Arc<DiagnosticResult<CallableContractSet>>>,
     pub(in crate::compilation) result_dependencies:
         Option<Arc<DiagnosticResult<DependencyContractTemplateId>>>,
+    /// Target facts that the callable's result relies on, kept with its result dependencies.
+    pub(in crate::compilation) result_targets: Option<bray_symbols::TargetInputs>,
 }
 
 impl SourceOutputUnit {
@@ -221,12 +223,21 @@ impl Compilation {
                             .transpose()?
                     };
 
+                // Export reads these facts after the working set may have released this unit's
+                // component, so the output keeps them while its prerequisites are still cached.
+                let result_targets = result_dependencies
+                    .as_ref()
+                    .zip(callable)
+                    .map(|(_, callable)| self.result_target_inputs(callable.into_any()))
+                    .transpose()?;
+
                 Ok(Arc::new(SourceOutputUnit {
                     lowered,
                     diagnostics: diagnostics.into_boxed_slice(),
                     nested: nested.into_boxed_slice(),
                     callable_contract,
                     result_dependencies,
+                    result_targets,
                 }))
             },
         )?;
