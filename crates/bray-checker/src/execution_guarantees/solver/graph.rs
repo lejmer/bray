@@ -105,9 +105,6 @@ pub(super) struct Graph {
     contradiction: bool,
     /// Follows from an assumption, which is no evidence for a trusted condition.
     assumed: bool,
-    constant_calls: Arc<ConstantCalls>,
-    /// Calls with constant arguments whose result is missing.
-    pending_calls: Vec<ExecutionCondition>,
 }
 
 impl Graph {
@@ -116,8 +113,7 @@ impl Graph {
             facts, types, nodes: Interned::new(), truth: Vec::new(), parents: Vec::new(), trail: Vec::new(), next: 0,
             conditions: Interned::new(), literals: Vec::new(), uses: HashMap::new(), replacements: BTreeMap::new(),
             replaced: Vec::new(), outdated: Vec::new(), calls: Interned::new(), arguments: Interned::new(),
-            terms: Terms::new(), compared: false, contradiction: false, assumed: false, constant_calls,
-            pending_calls: Vec::new(),
+            terms: Terms::new(constant_calls), compared: false, contradiction: false, assumed: false,
         };
 
         graph.add(Node::True);
@@ -249,7 +245,6 @@ impl Graph {
         for value in self.replaced.drain(mark.replaced..) { self.replacements.remove(&value); }
 
         self.outdated.clear();
-        self.pending_calls.clear();
         self.conditions.truncate(mark.conditions);
         self.literals.truncate(mark.conditions);
         self.calls.truncate(mark.calls);
@@ -417,7 +412,10 @@ impl Graph {
             _ => {
                 self.add_calls(condition);
 
-                self.add(Node::Value(condition.clone()))
+                match self.terms.constant_calls.result(condition).map(ExecutionCondition::kind) {
+                    Some(K::Boolean(value)) => Literal { holds: *value, ..TRUE },
+                    _ => self.add(Node::Value(condition.clone())),
+                }
             }
         }
     }
@@ -430,8 +428,13 @@ impl Graph {
 
             if !new { continue; }
 
-            if call.is_constant_call() {
-                self.pending_calls.push(call.clone());
+            // The result of a constant call with an integer or boolean is known wherever the call is used.
+            if let Some(result) = self.terms.constant_calls.result(call).cloned() {
+                if !self.types.is_integer(&result) && !self.types.is_boolean(&result) {
+                    let same = self.equal(call, &result);
+
+                    self.establish(same);
+                }
             } else if matches!(call.kind(), K::Call(..)) {
                 self.add_arguments(call);
             }
@@ -620,12 +623,6 @@ impl Graph {
 
             if let Some(condition) = self.outdated.pop() {
                 self.rewrite(condition);
-            } else if let Some(call) = self.pending_calls.pop() {
-                if let Some(result) = Arc::clone(&self.constant_calls).result(&call) {
-                    let result = self.literal(result);
-
-                    self.establish(result);
-                }
             } else if self.compared {
                 return;
             } else {

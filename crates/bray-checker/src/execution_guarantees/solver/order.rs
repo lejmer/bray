@@ -1,13 +1,14 @@
 //! Comparisons and integer arithmetic.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::Arc;
 
 use bray_bound_tree::BoundOperator;
 use bray_symbols::{ConstantValueKind, RealConstantBits};
 use hashbrown::HashMap;
 use num_bigint::{BigInt, Sign};
 
-use super::super::{ExecutionCondition, ExecutionConditionKind as K};
+use super::super::{ConstantCalls, ExecutionCondition, ExecutionConditionKind as K};
 use super::interned::Interned;
 use super::range::{Range, operation_range};
 use super::types::ValueTypes;
@@ -86,6 +87,7 @@ impl Comparison {
 }
 
 pub(super) struct Terms {
+    pub(super) constant_calls: Arc<ConstantCalls>,
     parts: Interned<Part>,
     /// What each value's type says about it.
     ranges: Vec<Option<Range>>,
@@ -95,8 +97,8 @@ pub(super) struct Terms {
 }
 
 impl Terms {
-    pub(super) fn new() -> Self {
-        let mut terms = Self { parts: Interned::new(), ranges: Vec::new(), sums: Interned::new(), levels: Vec::new() };
+    pub(super) fn new(constant_calls: Arc<ConstantCalls>) -> Self {
+        let mut terms = Self { constant_calls, parts: Interned::new(), ranges: Vec::new(), sums: Interned::new(), levels: Vec::new() };
 
         terms.sum(BTreeMap::new());
 
@@ -177,7 +179,10 @@ impl Terms {
     }
 
     pub(super) fn term(&mut self, value: &ExecutionCondition, types: &ValueTypes) -> Term {
+        // The results outlive this borrow of the terms.
+        let constant_calls = Arc::clone(&self.constant_calls);
         let value = value.computed_value();
+        let value = constant_calls.result(value).unwrap_or(value);
 
         match value.kind() {
             K::Literal(literal) if let Some(integer) = super::types::literal_integer(literal) => Self::constant(integer),
