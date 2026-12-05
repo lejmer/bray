@@ -1052,7 +1052,7 @@ mod tests {
             &[DiagnosticArg::source_input(DiagnosticSourceInput::new(
                 1,
                 SourceInputKind::VirtualText,
-                DiagnosticSourceInputOrigin::Name("duplicate.bray".to_owned()),
+                DiagnosticSourceInputOrigin::Name(bray_diagnostics::DiagnosticSnippet::new("duplicate.bray")),
             ))]
         );
 

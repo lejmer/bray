@@ -48,9 +48,9 @@ pub struct DiagnosticContractObligation {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticCondition {
     /// A source name or exact source expression.
-    Source(String),
+    Source(crate::DiagnosticSnippet),
     /// A scalar literal in source notation.
-    Literal(String),
+    Literal(crate::DiagnosticSnippet),
     /// A Boolean value.
     Boolean(bool),
     /// The normal completion value.
@@ -60,7 +60,7 @@ pub enum DiagnosticCondition {
     /// A predicate or deterministic function application.
     Application {
         /// Qualified declaration path.
-        path: Vec<String>,
+        path: Vec<crate::DiagnosticName>,
         /// Selected generic arguments.
         types: Vec<DiagnosticTypeArgument>,
         /// Supplied argument values.
@@ -86,6 +86,8 @@ pub enum DiagnosticCondition {
     Unknown,
     /// The absent nullable value.
     Absent,
+    /// The unit value.
+    Unit,
     /// A string scalar without source escaping applied.
     String(String),
     /// A character scalar without source escaping applied.
@@ -95,10 +97,10 @@ pub enum DiagnosticCondition {
         /// The supplied union value.
         value: Box<DiagnosticCondition>,
         /// The selected variant name.
-        variant: String,
+        variant: crate::DiagnosticName,
     },
     /// A pointer to statically owned storage.
-    StaticAddress(Vec<String>),
+    StaticAddress(Vec<crate::DiagnosticName>),
     /// A subtree omitted by the diagnostic display work bound.
     Elided,
 }
@@ -107,7 +109,7 @@ pub enum DiagnosticCondition {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticConditionProjection {
     /// A declared field.
-    Field(String),
+    Field(crate::DiagnosticName),
     /// A tuple field selected by ordinal.
     TupleElement(u32),
     /// An array element selected by ordinal.

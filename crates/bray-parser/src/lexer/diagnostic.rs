@@ -272,7 +272,7 @@ fn token_diagnostic(
         .text_slice(range)
         .unwrap_or_else(|| panic!("lexical token range {range:?} must lie on character boundaries"));
 
-    lexical_diagnostic(snapshot, kind, label_kind, range).with_arg(DiagnosticArg::token_text(text))
+    lexical_diagnostic(snapshot, kind, label_kind, range).with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::new(text)))
 }
 
 fn span(snapshot: &SourceSnapshot, range: TextRange) -> SourceSpan {

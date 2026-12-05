@@ -621,7 +621,7 @@ where
                     DiagnosticLabelKind::ExecutionGuaranteeFailure,
                     span,
                 ))
-                .with_arg(DiagnosticArg::referenced_name(property.as_str())),
+                .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(property.as_str()))),
             );
 
             return Ok(false);

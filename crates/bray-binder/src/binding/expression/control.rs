@@ -58,8 +58,8 @@ impl ExpressionBinder {
             (
                 DiagnosticKind::BindingNamedPanicArgument,
                 DiagnosticArg::referenced_name(
-                    name.text(source.text())
-                        .expect("argument name belongs to its source"),
+                    bray_diagnostics::DiagnosticName::new(name.text(source.text())
+                        .expect("argument name belongs to its source")),
                 ),
                 DiagnosticNoteKind::PanicMessageRequiresPositionalArgument,
                 SourceSpan::new(source.source_id(), name.range()),

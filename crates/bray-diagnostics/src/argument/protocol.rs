@@ -17,6 +17,7 @@ use super::{
     DiagnosticSelectionKind, DiagnosticStandardLibraryManifestProblem,
     DiagnosticTargetRepresentation, DiagnosticType, DiagnosticVisibility,
 };
+use super::{DiagnosticForeignText, DiagnosticName, DiagnosticSnippet};
 use crate::{DiagnosticInterfaceLimit, DiagnosticInterfaceSection};
 
 /// Stable name for a diagnostic argument.
@@ -82,6 +83,8 @@ pub enum DiagnosticArgName {
     CodegenBackendIdentity,
     /// Exact report returned by the native-code generator.
     CodegenBackendReport,
+    /// Exact backend-independent limit or cause behind a code generation failure.
+    CodegenFailureDetail,
     /// Complete identity of the selected native linker or archiver driver.
     LinkerDriverIdentity,
     /// Semantic category required at a name reference.
@@ -244,8 +247,6 @@ pub enum DiagnosticArgName {
     RuntimeArtifactProblem,
     /// Semantic type required by checking.
     ExpectedType,
-    /// Name of a virtual, generated, or test-fixture source.
-    SourceName,
     /// Number of source inputs involved in the diagnostic.
     SourceCount,
     /// Semantic operation category being selected.
@@ -299,8 +300,6 @@ pub enum DiagnosticArgName {
     TextOffset,
     /// Exact token source text that participates in the diagnostic.
     TokenText,
-    /// URI of an LSP or other URI-backed source input.
-    Uri,
     /// Source span that participates in the diagnostic.
     SourceSpan,
     /// Worker count requested at the driver or compilation boundary.
@@ -341,6 +340,7 @@ impl DiagnosticArgName {
             Self::ReferencedName => "referenced_name",
             Self::CodegenBackendIdentity => "codegen_backend_identity",
             Self::CodegenBackendReport => "codegen_backend_report",
+            Self::CodegenFailureDetail => "codegen_failure_detail",
             Self::LinkerDriverIdentity => "linker_driver_identity",
             Self::ExpectedNameKind => "expected_name_kind",
             Self::ExpectedByteCount => "expected_byte_count",
@@ -422,7 +422,6 @@ impl DiagnosticArgName {
             Self::ExpectedTargetValue => "expected_target_value",
             Self::RuntimeArtifactProblem => "runtime_artifact_problem",
             Self::ExpectedType => "expected_type",
-            Self::SourceName => "source_name",
             Self::SourceCount => "source_count",
             Self::SelectionKind => "selection_kind",
             Self::SelectionCandidates => "selection_candidates",
@@ -451,7 +450,6 @@ impl DiagnosticArgName {
             Self::SourceInput => "source_input",
             Self::TextOffset => "text_offset",
             Self::TokenText => "token_text",
-            Self::Uri => "uri",
             Self::SourceSpan => "source_span",
             Self::WorkerCount => "worker_count",
         }
@@ -489,21 +487,23 @@ pub enum DiagnosticArgValue {
     /// Source character.
     Character(char),
     /// Source-level declaration name.
-    DeclarationName(String),
+    DeclarationName(DiagnosticName),
     /// Name spelling used by a semantic reference.
-    ReferencedName(String),
+    ReferencedName(DiagnosticName),
     /// Stable identity of the selected code generation backend.
-    CodegenBackendIdentity(String),
+    CodegenBackendIdentity(DiagnosticName),
     /// Exact report returned by the native-code generator.
-    CodegenBackendReport(String),
+    CodegenBackendReport(DiagnosticForeignText),
+    /// Exact limit or cause retained from a code generation failure.
+    CodegenFailureDetail(Box<[crate::DiagnosticFailureField]>),
     /// Complete identity of the selected native linker or archiver driver.
     LinkerDriverIdentity(crate::DiagnosticLinkerDriverIdentity),
     /// Stable package identity.
-    PackageIdentity(String),
+    PackageIdentity(DiagnosticName),
     /// Stable package-product identity.
-    ProductIdentity(String),
+    ProductIdentity(DiagnosticName),
     /// Stable symbol-category key.
-    SymbolKind(String),
+    SymbolKind(DiagnosticName),
     /// Exact imported symbol-graph construction problem.
     InterfaceSymbolGraphProblem(crate::DiagnosticInterfaceSymbolGraphProblem),
     /// Exact recursive symbol identity retained from an imported artifact.
@@ -526,9 +526,9 @@ pub enum DiagnosticArgValue {
     /// Exact host-toolchain reason native product emission is unavailable.
     UnsupportedEmissionReason(crate::DiagnosticUnsupportedEmissionReason),
     /// Exact target triple.
-    TargetTriple(String),
+    TargetTriple(DiagnosticName),
     /// Canonical compilation target identity.
-    TargetIdentity(String),
+    TargetIdentity(DiagnosticName),
     /// Target property or type layout measure that a checked result relied on.
     TargetFact(crate::DiagnosticTargetFact),
     /// Value of one target fact.
@@ -595,8 +595,6 @@ pub enum DiagnosticArgValue {
     Visibility(DiagnosticVisibility),
     /// Effective module trust state.
     ModuleTrust(DiagnosticModuleTrust),
-    /// Source name.
-    SourceName(String),
     /// Source input count.
     SourceCount(u64),
     /// Stable source input category.
@@ -608,9 +606,7 @@ pub enum DiagnosticArgValue {
     /// Byte offset inside source text.
     TextOffset(TextSize),
     /// Exact token source text.
-    TokenText(String),
-    /// URI string.
-    Uri(String),
+    TokenText(DiagnosticSnippet),
     /// Source span.
     SourceSpan(SourceSpan),
     /// Requested worker count.

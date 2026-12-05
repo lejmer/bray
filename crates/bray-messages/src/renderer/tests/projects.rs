@@ -13,7 +13,7 @@ fn renderer_explains_valid_project_initialization_identities() {
         DiagnosticKind::ProjectInitializationIdentityInvalid,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::referenced_name("Invalid Package"))
+    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new("Invalid Package")))
     .with_note(DiagnosticNote::new(
         DiagnosticNoteKind::PackageIdentityMustBeValid,
     ));
@@ -51,7 +51,7 @@ fn renderer_preserves_both_target_predicate_failure_shapes() {
     .with_arg(DiagnosticArg::project_manifest_field(
         DiagnosticProjectManifestField::TargetPredicate,
     ))
-    .with_arg(DiagnosticArg::referenced_name("target.unknown"));
+    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new("target.unknown")));
 
     let mismatch = Diagnostic::new(
         DiagnosticId::new(1),
@@ -62,7 +62,7 @@ fn renderer_preserves_both_target_predicate_failure_shapes() {
     .with_arg(DiagnosticArg::project_manifest_field(
         DiagnosticProjectManifestField::TargetPredicate,
     ))
-    .with_arg(DiagnosticArg::referenced_name("target.pointer.BITS"))
+    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new("target.pointer.BITS")))
     .with_arg(DiagnosticArg::expected_target_predicate_value_kind(
         DiagnosticTargetPredicateValueKind::UnsignedInteger,
     ))
@@ -91,14 +91,14 @@ fn test_host_file_failures_preserve_the_path_and_specific_cause() {
         (
             Failure::DuplicateTestCatalogEntry {
                 path: "tests.braytest".into(),
-                identity: "sample/tests::checks.works".into(),
+                identity: bray_diagnostics::DiagnosticName::new("sample/tests::checks.works"),
             },
             "test 'sample/tests::checks.works' appears more than once in the test product data at tests.braytest",
         ),
         (
             Failure::TestCatalogResultMismatch {
                 path: "tests.braytest".into(),
-                identity: "sample/tests::checks.works".into(),
+                identity: bray_diagnostics::DiagnosticName::new("sample/tests::checks.works"),
             },
             "test 'sample/tests::checks.works' has a result type that disagrees with its recoverable error type in the test product data at tests.braytest",
         ),
@@ -145,75 +145,75 @@ fn generator_failures_identify_the_generator_and_preserve_each_specific_cause() 
     for (failure, expected) in [
         (
             Failure::UnknownReference {
-                name: "bindings/types.bray".into(),
+                name: bray_diagnostics::DiagnosticSnippet::new("bindings/types.bray"),
             },
             "'bindings/types.bray' does not name a declared generator or output",
         ),
         (
             Failure::ToolNotExecutable {
-                tool: "sample/tool/native".into(),
+                tool: bray_diagnostics::DiagnosticName::new("sample/tool/native"),
             },
             "tool 'sample/tool/native' must name a declared executable product with executable output",
         ),
         (
             Failure::ToolTargetMismatch {
-                target: "other".into(),
-                host_target: Some("x86_64-unknown-linux-gnu".into()),
+                target: bray_diagnostics::DiagnosticName::new("other"),
+                host_target: Some(bray_diagnostics::DiagnosticName::new("x86_64-unknown-linux-gnu")),
             },
             "tool target 'other' does not match compiler host target 'x86_64-unknown-linux-gnu'",
         ),
         (
             Failure::ToolTargetMismatch {
-                target: "other".into(),
+                target: bray_diagnostics::DiagnosticName::new("other"),
                 host_target: None,
             },
             "the compiler host cannot execute tool target 'other'",
         ),
         (
             Failure::InvalidEnvironment {
-                name: "BAD=NAME".into(),
+                name: bray_diagnostics::DiagnosticSnippet::new("BAD=NAME"),
             },
             "environment variable 'BAD=NAME' has a name or value that cannot be passed to a process",
         ),
         (
             Failure::OutputCollision {
-                path: "types.bray".into(),
+                path: bray_diagnostics::DiagnosticSnippet::new("types.bray"),
             },
             "output 'types.bray' collides with another declared or written output",
         ),
         (
             Failure::InvalidOutput {
-                path: "../types.bray".into(),
+                path: bray_diagnostics::DiagnosticSnippet::new("../types.bray"),
             },
             "output '../types.bray' must be a portable relative file path with the exact .bray extension",
         ),
         (
             Failure::UndeclaredOutput {
-                path: "extra.bray".into(),
+                path: bray_diagnostics::DiagnosticSnippet::new("extra.bray"),
             },
             "output 'extra.bray' is not declared",
         ),
         (
             Failure::MissingOutput {
-                path: "types.bray".into(),
+                path: bray_diagnostics::DiagnosticSnippet::new("types.bray"),
             },
             "declared output 'types.bray' was not produced",
         ),
         (
             Failure::NonUtf8Output {
-                path: "types.bray".into(),
+                path: bray_diagnostics::DiagnosticSnippet::new("types.bray"),
             },
             "output 'types.bray' is not UTF-8 source text",
         ),
         (
             Failure::InputNotRegular {
-                path: "schema.json".into(),
+                path: bray_diagnostics::DiagnosticSnippet::new("schema.json"),
             },
             "input 'schema.json' must be a regular file beneath its package with no symbolic links",
         ),
         (
             Failure::InputIo {
-                path: "schema.json".into(),
+                path: bray_diagnostics::DiagnosticSnippet::new("schema.json"),
                 kind: DiagnosticIoErrorKind::NotFound,
             },
             "cannot read input 'schema.json': not found",
@@ -228,7 +228,7 @@ fn generator_failures_identify_the_generator_and_preserve_each_specific_cause() 
         ),
         (
             Failure::ToolUnavailable {
-                tool: "sample/tool/native".into(),
+                tool: bray_diagnostics::DiagnosticName::new("sample/tool/native"),
             },
             "the host has not supplied the exact tool artifact 'sample/tool/native'",
         ),
@@ -242,7 +242,7 @@ fn generator_failures_identify_the_generator_and_preserve_each_specific_cause() 
         ),
         (
             Failure::AccessDenied {
-                resource: "network".into(),
+                resource: bray_diagnostics::DiagnosticSnippet::new("network"),
             },
             "the sandbox denied access to 'network'",
         ),
@@ -267,7 +267,7 @@ fn generator_failures_identify_the_generator_and_preserve_each_specific_cause() 
             SeverityKind::Error,
         )
         .with_arg(DiagnosticArg::file_path("bray-package.json"))
-        .with_arg(DiagnosticArg::referenced_name("sample/bindings"))
+        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new("sample/bindings")))
         .with_arg(DiagnosticArg::project_generator_failure(failure));
 
         assert_eq!(

@@ -13,9 +13,9 @@ pub(in crate::output::diagnostic::json) struct DiagnosticProfileContextJson {
 impl DiagnosticProfileContextJson {
     fn from_context(context: &bray_diagnostics::DiagnosticProfileContext) -> Self {
         Self {
-            package: context.package.clone(),
-            product: context.product.clone(),
-            target: context.target.clone(),
+            package: context.package.as_str().to_owned(),
+            product: context.product.as_str().to_owned(),
+            target: context.target.as_str().to_owned(),
         }
     }
 }
@@ -100,22 +100,22 @@ impl DiagnosticProfileValidationProblemJson {
             }
             Problem::NonCanonicalRuntimeArtifacts { first, second } => {
                 Self::NonCanonicalRuntimeArtifacts {
-                    first: first.clone(),
-                    second: second.clone(),
+                    first: first.source().to_owned(),
+                    second: second.source().to_owned(),
                 }
             }
             Problem::InvalidRuntimeRole { index } => Self::InvalidRuntimeRole { index: *index },
             Problem::NonCanonicalRuntimeRoles { first, second } => Self::NonCanonicalRuntimeRoles {
-                first: first.clone(),
-                second: second.clone(),
+                first: first.source().to_owned(),
+                second: second.source().to_owned(),
             },
             Problem::InvalidNativeCallbackEntry { index } => {
                 Self::InvalidNativeCallbackEntry { index: *index }
             }
             Problem::NonCanonicalNativeCallbackEntries { first, second } => {
                 Self::NonCanonicalNativeCallbackEntries {
-                    first: first.clone(),
-                    second: second.clone(),
+                    first: first.source().to_owned(),
+                    second: second.source().to_owned(),
                 }
             }
             Problem::InvalidSchedulerStatistics => Self::InvalidSchedulerStatistics,
@@ -202,18 +202,18 @@ pub(super) fn test_execution_plan_failure_json(
         },
         Problem::InvocationIdentityMismatch(test) => {
             DiagnosticTestExecutionPlanProblemJson::InvocationIdentityMismatch {
-                test: test.clone(),
+                test: test.as_str().to_owned(),
             }
         }
         Problem::DuplicateIdentity(test) => {
-            DiagnosticTestExecutionPlanProblemJson::DuplicateIdentity { test: test.clone() }
+            DiagnosticTestExecutionPlanProblemJson::DuplicateIdentity { test: test.as_str().to_owned() }
         }
         Problem::CaptureBudgetExceeded {
             test,
             required_bytes,
             maximum_bytes,
         } => DiagnosticTestExecutionPlanProblemJson::CaptureBudgetExceeded {
-            test: test.clone(),
+            test: test.as_str().to_owned(),
             required_bytes: *required_bytes,
             maximum_bytes: *maximum_bytes,
         },
@@ -308,16 +308,16 @@ impl DiagnosticProjectSelectionJson {
                 path: path_to_output_string(path),
             },
             Problem::InvalidPackageIdentity(value) => Self::InvalidPackageIdentity {
-                value: value.clone(),
+                value: value.source().to_owned(),
             },
             Problem::InvalidSourcePackageIdentity(value) => Self::InvalidSourcePackageIdentity {
-                value: value.clone(),
+                value: value.source().to_owned(),
             },
             Problem::InvalidPackageVersion(value) => Self::InvalidPackageVersion {
-                value: value.clone(),
+                value: value.source().to_owned(),
             },
             Problem::InvalidProductIdentity(value) => Self::InvalidProductIdentity {
-                value: value.clone(),
+                value: value.source().to_owned(),
             },
             Problem::DependencyArgumentCountMismatch {
                 products,
@@ -329,54 +329,54 @@ impl DiagnosticProjectSelectionJson {
                 implementations: *implementations,
             },
             Problem::InvalidDependencyProduct(value) => Self::InvalidDependencyProduct {
-                value: value.clone(),
+                value: value.source().to_owned(),
             },
             Problem::InvalidPlatformServiceBinding(value) => Self::InvalidPlatformServiceBinding {
-                value: value.clone(),
+                value: value.source().to_owned(),
             },
             Problem::NoMatchingProduct(selection) => Self::NoMatchingProduct {
-                selection: selection.clone(),
+                selection: selection.source().to_owned(),
             },
             Problem::SingleProductRequired { actual } => {
                 Self::SingleProductRequired { actual: *actual }
             }
             Problem::InvalidPackageSelector(value) => Self::InvalidPackageSelector {
-                value: value.clone(),
+                value: value.source().to_owned(),
             },
             Problem::UnknownPackage(value) => Self::UnknownPackage {
-                value: value.clone(),
+                value: value.source().to_owned(),
             },
             Problem::UnknownTarget(value) => Self::UnknownTarget {
-                value: value.clone(),
+                value: value.source().to_owned(),
             },
             Problem::ProductTargetUnavailable { product, target } => {
                 Self::ProductTargetUnavailable {
-                    product: product.clone(),
-                    target: target.clone(),
+                    product: product.as_str().to_owned(),
+                    target: target.as_str().to_owned(),
                 }
             }
             Problem::InvalidInstallName(value) => Self::InvalidInstallName {
-                value: value.clone(),
+                value: value.source().to_owned(),
             },
             Problem::MissingExecutable => Self::MissingExecutable,
             Problem::MissingExecutableOutput => Self::MissingExecutableOutput,
             Problem::MissingTestExecutableOutput => Self::MissingTestExecutableOutput,
             Problem::MissingTestCatalogOutput => Self::MissingTestCatalogOutput,
             Problem::MissingReusableBuildIdentity(product) => Self::MissingReusableBuildIdentity {
-                product: product.clone(),
+                product: product.as_str().to_owned(),
             },
             Problem::ReusableBuildIdentityMismatch { product, part } => {
                 Self::ReusableBuildIdentityMismatch {
-                    product: product.clone(),
+                    product: product.as_str().to_owned(),
                     part: part.as_str(),
                 }
             }
             Problem::UnsupportedInspectionProduct(value) => Self::UnsupportedInspectionProduct {
-                value: value.clone(),
+                value: value.as_str().to_owned(),
             },
             Problem::TargetRequired => Self::TargetRequired,
             Problem::InvalidTestFilter(value) => Self::InvalidTestFilter {
-                value: value.clone(),
+                value: value.source().to_owned(),
             },
         }
     }

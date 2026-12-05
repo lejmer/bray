@@ -11,10 +11,10 @@ pub(crate) fn format_english_source_input(
             format!(" at {}", format_english_path(path))
         }
         bray_diagnostics::DiagnosticSourceInputOrigin::Name(name) => {
-            format!(" named {}", format_english_quoted_text(name))
+            format!(" named {}", format_english_quoted_text(name.bounded()))
         }
         bray_diagnostics::DiagnosticSourceInputOrigin::Uri(uri) => {
-            format!(" for URI {}", format_english_quoted_text(uri))
+            format!(" for URI {}", format_english_quoted_text(uri.bounded()))
         }
         bray_diagnostics::DiagnosticSourceInputOrigin::Missing => {
             " without a stable origin".to_owned()

@@ -107,13 +107,13 @@ fn read_host(
             bray_test_protocol::TestCatalogBuildError::DuplicateIdentity(identity) => {
                 DiagnosticProjectCommandFailure::DuplicateTestCatalogEntry {
                     path: catalog_path.to_path_buf(),
-                    identity: identity.to_string(),
+                    identity: bray_diagnostics::DiagnosticName::new(&identity.to_string()),
                 }
             }
             bray_test_protocol::TestCatalogBuildError::InvalidResultMetadata(identity) => {
                 DiagnosticProjectCommandFailure::TestCatalogResultMismatch {
                     path: catalog_path.to_path_buf(),
-                    identity: identity.to_string(),
+                    identity: bray_diagnostics::DiagnosticName::new(&identity.to_string()),
                 }
             }
             bray_test_protocol::TestCatalogBuildError::ProductMismatch(identity) => {

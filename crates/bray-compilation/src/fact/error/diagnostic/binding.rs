@@ -10,7 +10,7 @@ pub(crate) fn diagnostic_binding_failure(
             "binding_tree_capacity_exceeded",
             vec![DiagnosticFailureField::new(
                 "node_kind",
-                DiagnosticFailureValue::Text(kind.as_str().to_owned()),
+                DiagnosticFailureValue::Name(bray_diagnostics::DiagnosticName::new(kind.as_str())),
             )],
         ),
         bray_binder::BoundUnitConstructionError::LocalSymbol(

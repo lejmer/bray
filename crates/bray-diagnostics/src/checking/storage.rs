@@ -94,13 +94,13 @@ impl DiagnosticStorageRoot {
 /// One source-semantic step in an access path.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticStorageProjection {
-    ProductField(String),
+    ProductField(crate::DiagnosticName),
     TupleElement(u64),
     ElementFromStart(u64),
     ElementFromEnd(u64),
     ActiveUnionPayloadField {
-        variant: String,
-        field: String,
+        variant: crate::DiagnosticName,
+        field: crate::DiagnosticName,
     },
     IndexedElement,
     SliceRange {

@@ -30,7 +30,8 @@ mod type_representation;
 
 pub use argument::{
     DiagnosticAlignmentKind, DiagnosticBorrowKind, DiagnosticArg, DiagnosticArgName,
-    DiagnosticArgValue, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm,
+    DiagnosticArgValue, DiagnosticArtifactDigest, DiagnosticForeignText, DiagnosticName,
+    DiagnosticSnippet, DiagnosticArtifactDigestAlgorithm,
     DiagnosticArtifactKind, DiagnosticArtifactRequirement, DiagnosticAssemblySyntaxKind,
     DiagnosticCallableAbi, DiagnosticCallableParameter, DiagnosticDebugInformationMode,
     DiagnosticDebugOutputMode, DiagnosticDependencyRequirementKind,

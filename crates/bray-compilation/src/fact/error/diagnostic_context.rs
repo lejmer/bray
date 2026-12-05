@@ -1,24 +1,32 @@
 use std::hash::Hash;
 
 use bray_base::StableDigestHasher;
-use bray_diagnostics::{DiagnosticFailureField, DiagnosticFailureValue};
+use bray_diagnostics::{
+    DiagnosticFailureField, DiagnosticFailureValue, DiagnosticForeignText, DiagnosticName,
+};
 
-pub(crate) fn text_field(name: &'static str, value: impl Into<String>) -> DiagnosticFailureField {
-    DiagnosticFailureField::new(name, DiagnosticFailureValue::Text(value.into()))
+pub(crate) fn text_field(name: &'static str, value: &str) -> DiagnosticFailureField {
+    DiagnosticFailureField::new(name, DiagnosticFailureValue::Name(DiagnosticName::new(value)))
+}
+
+pub(crate) fn foreign_text_field(name: &'static str, value: &str) -> DiagnosticFailureField {
+    DiagnosticFailureField::new(
+        name,
+        DiagnosticFailureValue::Foreign(DiagnosticForeignText::new(value)),
+    )
 }
 
 pub(crate) fn text_list_field(
     name: &'static str,
-    values: impl IntoIterator<Item = impl Into<String>>,
+    values: impl IntoIterator<Item = impl AsRef<str>>,
 ) -> DiagnosticFailureField {
     DiagnosticFailureField::new(
         name,
-        DiagnosticFailureValue::TextList(
+        DiagnosticFailureValue::NameList(
             values
                 .into_iter()
-                .map(Into::into)
-                .collect::<Vec<_>>()
-                .into_boxed_slice(),
+                .map(|value| DiagnosticName::new(value.as_ref()))
+                .collect(),
         ),
     )
 }
@@ -60,7 +68,9 @@ pub(crate) fn path_field(name: &'static str, value: &std::path::Path) -> Diagnos
 }
 
 pub(crate) fn natural_field(name: &'static str, value: usize) -> DiagnosticFailureField {
-    DiagnosticFailureField::new(name, DiagnosticFailureValue::Natural(value.to_string()))
+    DiagnosticFailureField::new(name, DiagnosticFailureValue::Natural(
+        u128::try_from(value).unwrap_or_else(|_| panic!("platform counts fit in u128")),
+    ))
 }
 
 pub(crate) fn count_field(name: &'static str, value: u64) -> DiagnosticFailureField {

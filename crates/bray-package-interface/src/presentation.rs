@@ -1,5 +1,5 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm,
+    Diagnostic, DiagnosticArg, DiagnosticSnippet, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm,
     DiagnosticId, DiagnosticInterfaceCompressionFailure, DiagnosticInterfaceDependency,
     DiagnosticInterfaceIntegerTarget, DiagnosticInterfaceLimit, DiagnosticInterfaceMalformedCause,
     DiagnosticInterfaceProductKind, DiagnosticInterfaceSection,
@@ -664,18 +664,18 @@ fn diagnostic_interface_identity(
     identity: &PackageInterfaceIdentity,
 ) -> DiagnosticPackageInterfaceIdentity {
     DiagnosticPackageInterfaceIdentity::new(
-        identity.package().as_str(),
-        identity.version().to_string(),
-        identity.product().as_str(),
+        DiagnosticSnippet::new(identity.package().as_str()),
+        DiagnosticSnippet::new(&identity.version().to_string()),
+        DiagnosticSnippet::new(identity.product().as_str()),
         diagnostic_product_kind(identity.kind()),
-        identity.public_surface(),
+        DiagnosticSnippet::new(&identity.public_surface()),
     )
 }
 
 fn diagnostic_dependency(dependency: &InterfaceDependency) -> DiagnosticInterfaceDependency {
     DiagnosticInterfaceDependency::new(
-        dependency.package().as_str(),
-        dependency.product().as_str(),
+        DiagnosticSnippet::new(dependency.package().as_str()),
+        DiagnosticSnippet::new(dependency.product().as_str()),
         *dependency.content_hash().as_bytes(),
     )
 }

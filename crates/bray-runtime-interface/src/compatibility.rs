@@ -204,6 +204,19 @@ pub enum RuntimeRequirementsMergeError {
     PanicAbiMismatch,
 }
 
+impl RuntimeRequirementsMergeError {
+    /// Returns the stable machine key for this merge failure.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::RuntimeIdentityMismatch => "runtime_identity_mismatch",
+            Self::RuntimeAbiMismatch => "runtime_abi_mismatch",
+            Self::FrameAbiMismatch(_) => "frame_abi_mismatch",
+            Self::TargetMismatch => "target_mismatch",
+            Self::PanicAbiMismatch => "panic_abi_mismatch",
+        }
+    }
+}
+
 fn merge_optional_exact<T: Eq>(
     left: Option<T>,
     right: Option<T>,

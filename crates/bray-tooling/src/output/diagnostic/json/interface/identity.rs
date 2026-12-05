@@ -74,14 +74,14 @@ impl DiagnosticInterfaceSymbolIdentityJson {
         match identity {
             Identity::CompilerKnownEnvironment => Self::CompilerKnownEnvironment,
             Identity::Package(package) => Self::Package {
-                package: package.clone(),
+                package: package.source().to_owned(),
             },
             Identity::Module { owner, path } => Self::Module {
                 owner: Box::new(Self::from_identity(owner)),
-                path: path.clone(),
+                path: path.iter().map(String::from).collect(),
             },
             Identity::CompilerKnownDeclaration { key, kind } => Self::CompilerKnownDeclaration {
-                key: key.clone(),
+                key: key.source().to_owned(),
                 symbol_kind: kind.as_str(),
             },
             Identity::SourceDeclaration {
@@ -101,7 +101,7 @@ impl DiagnosticInterfaceSymbolIdentityJson {
                 DeclarationIdentity::Name(name) => Self::NamedDeclaration {
                     owner: Box::new(Self::from_identity(owner)),
                     symbol_kind: kind.as_str(),
-                    name: name.clone(),
+                    name: name.source().to_owned(),
                 },
                 DeclarationIdentity::Ordinal(ordinal) => Self::OrdinalDeclaration {
                     owner: Box::new(Self::from_identity(owner)),

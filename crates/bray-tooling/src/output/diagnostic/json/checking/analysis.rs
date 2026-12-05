@@ -49,7 +49,7 @@ impl DiagnosticPatternMissingCaseJson {
                 Self::Boolean { value: *value }
             }
             bray_diagnostics::DiagnosticPatternMissingCase::UnionVariant(name) => {
-                Self::UnionVariant { name: name.clone() }
+                Self::UnionVariant { name: name.as_str().to_owned() }
             }
             bray_diagnostics::DiagnosticPatternMissingCase::RemainingValues => {
                 Self::RemainingValues

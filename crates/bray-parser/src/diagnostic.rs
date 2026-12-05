@@ -154,7 +154,7 @@ fn token_text_arg(snapshot: &SourceSnapshot, token: &SyntaxToken) -> Option<Diag
         return None;
     }
 
-    Some(DiagnosticArg::token_text(text))
+    Some(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::new(text)))
 }
 
 fn insertion_suggestion(expected: SyntaxKind, span: SourceSpan) -> Option<DiagnosticSuggestion> {
@@ -250,7 +250,7 @@ mod tests {
                 DiagnosticArg::actual_syntax_kind(SyntaxKind::IdentifierToken),
                 DiagnosticArg::new(
                     DiagnosticArgName::TokenText,
-                    DiagnosticArgValue::TokenText(String::from("main"))
+                    DiagnosticArgValue::TokenText(bray_diagnostics::DiagnosticSnippet::new("main"))
                 ),
             ]
         );
@@ -377,7 +377,7 @@ mod tests {
                 DiagnosticArg::actual_syntax_kind(SyntaxKind::AtToken),
                 DiagnosticArg::new(
                     DiagnosticArgName::TokenText,
-                    DiagnosticArgValue::TokenText(String::from("@"))
+                    DiagnosticArgValue::TokenText(bray_diagnostics::DiagnosticSnippet::new("@"))
                 ),
             ]
         );

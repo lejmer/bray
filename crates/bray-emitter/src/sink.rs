@@ -116,9 +116,9 @@ impl OutputSink {
             }
             Self::Filesystem(path) => DiagnosticOutputSink::Filesystem(path.clone()),
             Self::Memory { collector, .. } => {
-                DiagnosticOutputSink::Memory(collector.as_str().to_owned())
+                DiagnosticOutputSink::Memory(bray_diagnostics::DiagnosticSnippet::new(collector.as_str()))
             }
-            Self::Stream(stream) => DiagnosticOutputSink::Stream(stream.as_str().to_owned()),
+            Self::Stream(stream) => DiagnosticOutputSink::Stream(bray_diagnostics::DiagnosticSnippet::new(stream.as_str())),
         }
     }
 

@@ -489,8 +489,8 @@ impl<'project> ProjectCompiler<'project> {
         if !product.targets().contains(target) {
             return Err(selection_diagnostics(
                 DiagnosticProjectSelectionProblem::ProductTargetUnavailable {
-                    product: identity.name().to_owned(),
-                    target: target.as_str().to_owned(),
+                    product: bray_diagnostics::DiagnosticName::new(&identity.name()),
+                    target: bray_diagnostics::DiagnosticName::new(target.as_str()),
                 },
             ));
         }
@@ -773,7 +773,7 @@ impl<'project> ProjectCompiler<'project> {
                 .find(|product| product.identity() == &identity)
                 .ok_or_else(|| {
                     selection_diagnostics(DiagnosticProjectSelectionProblem::NoMatchingProduct(
-                        identity.name().to_owned(),
+                        bray_diagnostics::DiagnosticSnippet::new(&identity.name()),
                     ))
                 })?;
 
@@ -963,7 +963,7 @@ impl<'project> ProjectCompiler<'project> {
             .find(|product| product.identity().name() == planned.product_name())
             .ok_or_else(|| {
                 selection_diagnostics(DiagnosticProjectSelectionProblem::NoMatchingProduct(
-                    planned.product_name().to_owned(),
+                    bray_diagnostics::DiagnosticSnippet::new(&planned.product_name()),
                 ))
             })
     }
@@ -980,7 +980,7 @@ impl<'project> ProjectCompiler<'project> {
             .find(|product| product.identity() == identity)
             .ok_or_else(|| {
                 selection_diagnostics(DiagnosticProjectSelectionProblem::NoMatchingProduct(
-                    identity.name().to_owned(),
+                    bray_diagnostics::DiagnosticSnippet::new(&identity.name()),
                 ))
             })
     }
@@ -991,7 +991,7 @@ impl<'project> ProjectCompiler<'project> {
     ) -> Result<&ProjectPackage, DiagnosticBag> {
         self.graph.package(identity).ok_or_else(|| {
             selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownPackage(
-                identity.as_str().to_owned(),
+                bray_diagnostics::DiagnosticSnippet::new(identity.as_str()),
             ))
         })
     }
@@ -1109,7 +1109,7 @@ impl<'project> ProjectCompiler<'project> {
 
         let native = NativeTarget::for_identity(target).ok_or_else(|| {
             selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(
-                target.as_str().to_owned(),
+                bray_diagnostics::DiagnosticSnippet::new(target.as_str()),
             ))
         })?;
 

@@ -275,7 +275,7 @@ impl CliCompilationOptions {
     ) -> Result<DriverCompilationConfiguration, DiagnosticBag> {
         let package = PackageIdentity::try_new(self.package.clone()).ok_or_else(|| {
             invalid_selection(DiagnosticProjectSelectionProblem::InvalidPackageIdentity(
-                self.package.clone(),
+                bray_diagnostics::DiagnosticSnippet::new(&self.package),
             ))
         })?;
 
@@ -284,7 +284,7 @@ impl CliCompilationOptions {
             .map(|identity| {
                 PackageIdentity::try_new(identity.clone()).ok_or_else(|| {
                     invalid_selection(
-                        DiagnosticProjectSelectionProblem::InvalidSourcePackageIdentity(identity),
+                        DiagnosticProjectSelectionProblem::InvalidSourcePackageIdentity(bray_diagnostics::DiagnosticSnippet::new(&identity)),
                     )
                 })
             })
@@ -293,7 +293,7 @@ impl CliCompilationOptions {
 
         let package_version = PackageVersion::try_new(&self.package_version).ok_or_else(|| {
             invalid_selection(DiagnosticProjectSelectionProblem::InvalidPackageVersion(
-                self.package_version.clone(),
+                bray_diagnostics::DiagnosticSnippet::new(&self.package_version),
             ))
         })?;
 
@@ -303,7 +303,7 @@ impl CliCompilationOptions {
 
         let product = ProductIdentity::try_new(package, product_name.clone()).ok_or_else(|| {
             invalid_selection(DiagnosticProjectSelectionProblem::InvalidProductIdentity(
-                product_name,
+                bray_diagnostics::DiagnosticSnippet::new(&product_name),
             ))
         })?;
 
@@ -333,7 +333,7 @@ impl CliCompilationOptions {
                     .ok_or_else(|| {
                         invalid_selection(
                             DiagnosticProjectSelectionProblem::InvalidDependencyProduct(
-                                identity.clone(),
+                                bray_diagnostics::DiagnosticSnippet::new(&identity),
                             ),
                         )
                     })
@@ -346,7 +346,7 @@ impl CliCompilationOptions {
             .map(|binding| {
                 parse_platform_service_binding(&binding).ok_or_else(|| {
                     invalid_selection(
-                        DiagnosticProjectSelectionProblem::InvalidPlatformServiceBinding(binding),
+                        DiagnosticProjectSelectionProblem::InvalidPlatformServiceBinding(bray_diagnostics::DiagnosticSnippet::new(&binding)),
                     )
                 })
             })

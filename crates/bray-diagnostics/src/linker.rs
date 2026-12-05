@@ -1,3 +1,5 @@
+use crate::DiagnosticName;
+
 /// Stable category of a selected native linker or archiver driver.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticLinkerDriverKind {
@@ -30,24 +32,24 @@ impl DiagnosticLinkerDriverKind {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticLinkerDriverIdentity {
     kind: DiagnosticLinkerDriverKind,
-    name: String,
-    capability_revision: String,
-    toolchain_revision: String,
+    name: DiagnosticName,
+    capability_revision: DiagnosticName,
+    toolchain_revision: DiagnosticName,
 }
 
 impl DiagnosticLinkerDriverIdentity {
     /// Creates a complete selected-driver identity.
-    pub fn new(
+    pub const fn new(
         kind: DiagnosticLinkerDriverKind,
-        name: impl Into<String>,
-        capability_revision: impl Into<String>,
-        toolchain_revision: impl Into<String>,
+        name: DiagnosticName,
+        capability_revision: DiagnosticName,
+        toolchain_revision: DiagnosticName,
     ) -> Self {
         Self {
             kind,
-            name: name.into(),
-            capability_revision: capability_revision.into(),
-            toolchain_revision: toolchain_revision.into(),
+            name,
+            capability_revision,
+            toolchain_revision,
         }
     }
 
@@ -58,17 +60,17 @@ impl DiagnosticLinkerDriverIdentity {
 
     /// Returns the stable selected driver name.
     pub fn name(&self) -> &str {
-        &self.name
+        self.name.as_str()
     }
 
     /// Returns the driver capability-contract revision.
     pub fn capability_revision(&self) -> &str {
-        &self.capability_revision
+        self.capability_revision.as_str()
     }
 
     /// Returns the compatible native toolchain revision.
     pub fn toolchain_revision(&self) -> &str {
-        &self.toolchain_revision
+        self.toolchain_revision.as_str()
     }
 }
 

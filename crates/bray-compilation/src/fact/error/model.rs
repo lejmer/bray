@@ -97,9 +97,9 @@ mod tests {
 
         assert_eq!(
             diagnostic.context()[0].value(),
-            &DiagnosticFailureValue::TextList(
+            &DiagnosticFailureValue::NameList(
                 ["declaration_table", "syntax_tree", "declaration_table"]
-                    .map(str::to_owned)
+                    .map(bray_diagnostics::DiagnosticName::new)
                     .into(),
             )
         );

@@ -92,15 +92,15 @@ pub(crate) fn validate_outputs(
 
     for output in outputs {
         let Some(path) = ProjectPath::try_relative(output.path.as_str()) else {
-            return Err(Failure::InvalidOutput { path: output.path });
+            return Err(Failure::InvalidOutput { path: bray_diagnostics::DiagnosticSnippet::new(&output.path) });
         };
 
         if request.generator.outputs.binary_search(&path).is_err() {
-            return Err(Failure::UndeclaredOutput { path: output.path });
+            return Err(Failure::UndeclaredOutput { path: bray_diagnostics::DiagnosticSnippet::new(&output.path) });
         }
 
         let text = String::from_utf8(output.bytes).map_err(|_| Failure::NonUtf8Output {
-            path: output.path.clone(),
+            path: bray_diagnostics::DiagnosticSnippet::new(&output.path),
         })?;
 
         let source = GeneratedSource {
@@ -113,14 +113,14 @@ pub(crate) fn validate_outputs(
         };
 
         if sources.insert(path, source).is_some() {
-            return Err(Failure::OutputCollision { path: output.path });
+            return Err(Failure::OutputCollision { path: bray_diagnostics::DiagnosticSnippet::new(&output.path) });
         }
     }
 
     for path in request.generator.outputs.iter() {
         if !sources.contains_key(path) {
             return Err(Failure::MissingOutput {
-                path: path.as_str().into(),
+                path: bray_diagnostics::DiagnosticSnippet::new(path.as_str()),
             });
         }
     }

@@ -40,11 +40,15 @@ pub enum DiagnosticFailureValue {
     /// Exact package-interface validation failure.
     InterfaceValidationFailure(crate::DiagnosticInterfaceValidationFailure),
     IoErrorKind(crate::DiagnosticIoErrorKind),
-    Natural(String),
+    /// Exact message reported by the host or an external library.
+    Foreign(crate::DiagnosticForeignText),
+    /// Stable machine key, source name, or project identity.
+    Name(crate::DiagnosticName),
+    /// Ordered stable machine keys, source names, or project identities.
+    NameList(Box<[crate::DiagnosticName]>),
+    Natural(u128),
     Path(std::path::PathBuf),
     Signed(i64),
-    Text(String),
-    TextList(Box<[String]>),
 }
 
 /// Exact compiler query-runtime failure exposed at a diagnostic boundary.

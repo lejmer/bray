@@ -4,7 +4,7 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticCallableParameter {
     /// The source-visible parameter name, including `_` for an unnamed input.
-    pub name: String,
+    pub name: crate::DiagnosticName,
     /// Whether the parameter accepts positional arguments.
     pub position: crate::DiagnosticCallablePosition,
     /// The owned parameter binding's mutation authority.

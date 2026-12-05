@@ -173,7 +173,7 @@ impl DiagnosticSemanticValueKind {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticInterfaceDeclarationIdentity {
     /// The declaration is identified by its ordinary semantic name.
-    Name(String),
+    Name(crate::DiagnosticSnippet),
     /// The declaration is identified by its stable owner-relative ordinal.
     Ordinal(u32),
 }
@@ -209,18 +209,18 @@ pub enum DiagnosticInterfaceSymbolIdentity {
     /// Compiler-provided semantic environment root.
     CompilerKnownEnvironment,
     /// Package root with its stable package identity.
-    Package(String),
+    Package(crate::DiagnosticSnippet),
     /// Logical module beneath a semantic root.
     Module {
         /// Root that owns the logical module.
         owner: Box<Self>,
         /// Complete logical module path in semantic order.
-        path: Box<[String]>,
+        path: Box<[crate::DiagnosticSnippet]>,
     },
     /// Compiler-provided declaration with its catalog identity and semantic category.
     CompilerKnownDeclaration {
         /// Stable compiler catalog key.
-        key: String,
+        key: crate::DiagnosticSnippet,
         /// Semantic category of the declaration.
         kind: DiagnosticInterfaceSymbolKind,
     },
@@ -410,7 +410,7 @@ impl DiagnosticInterfaceRelationship {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticInterfaceSymbolGraphProblem {
     DuplicateInterface(u32),
-    DuplicatePackage(String),
+    DuplicatePackage(crate::DiagnosticSnippet),
     SymbolCapacityExceeded {
         actual: u64,
         maximum: u64,
@@ -454,7 +454,7 @@ pub enum DiagnosticInterfaceSymbolGraphProblem {
     MissingLookupTarget(DiagnosticInterfaceSymbolIdentity),
     DuplicateLookupName {
         owner: u32,
-        name: String,
+        name: crate::DiagnosticSnippet,
     },
     UnsupportedSymbolKind(DiagnosticInterfaceSymbolKind),
     InvalidRecordRelationships {
@@ -466,7 +466,7 @@ pub enum DiagnosticInterfaceSymbolGraphProblem {
     /// A package-interface dependency table exceeds compact IDs.
     SurfaceDependencyCountOverflow,
     /// Two surface dependencies use the same package identity.
-    SurfaceDuplicateDependencyPackage(String),
+    SurfaceDuplicateDependencyPackage(crate::DiagnosticSnippet),
     /// Surface symbols do not use their required stable order.
     SurfaceNonCanonicalSymbolOrder {
         /// Previous symbol record.
@@ -497,7 +497,7 @@ pub enum DiagnosticInterfaceSymbolGraphProblem {
     /// A direct lookup disagrees with the declaration's public/internal accessibility.
     SurfaceDirectExportVisibilityMismatch {
         /// Ordinary declaration name.
-        name: String,
+        name: crate::DiagnosticSnippet,
         /// Whether the declaration is public.
         expected_public: bool,
         /// Whether the direct lookup is public.
@@ -508,7 +508,7 @@ pub enum DiagnosticInterfaceSymbolGraphProblem {
         /// Exporting package or module record.
         owner: u32,
         /// Duplicate projected name.
-        name: String,
+        name: crate::DiagnosticSnippet,
     },
 }
 

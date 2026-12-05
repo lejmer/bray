@@ -111,14 +111,14 @@ fn condition<C: CheckerRequestContext + ?Sized>(
             value: Box::new(condition(domain, value, budget)?),
             projection: projection_value(domain, *projection)?,
         },
-        crate::ExecutionConditionKind::Variant(variant) => Condition::Source(declaration_path(domain.request.context(), (*variant).into())?.join(".")),
+        crate::ExecutionConditionKind::Variant(variant) => Condition::Source(bray_diagnostics::DiagnosticSnippet::new(bray_diagnostics::DiagnosticName::qualified(&declaration_path(domain.request.context(), (*variant).into())?).as_str())),
         crate::ExecutionConditionKind::Tagged(variant, value) => Condition::Application {
             path: declaration_path(domain.request.context(), (*variant).into())?, types: Vec::new(),
             arguments: vec![condition(domain, value, budget)?],
         },
         crate::ExecutionConditionKind::VariantTest(variant, value) => Condition::VariantTest {
             value: Box::new(condition(domain, value, budget)?),
-            variant: declaration_path(domain.request.context(), (*variant).into())?.join("."),
+            variant: bray_diagnostics::DiagnosticName::qualified(&declaration_path(domain.request.context(), (*variant).into())?),
         },
         crate::ExecutionConditionKind::Unknown => Condition::Unknown,
         crate::ExecutionConditionKind::Discriminant(value) | crate::ExecutionConditionKind::Descriptor(_, value) => condition(domain, value, budget)?,
@@ -164,14 +164,14 @@ fn expression<C: CheckerRequestContext + ?Sized>(
         return application(domain, callable.definition().symbol(), callable.substitution(), &arguments, budget);
     }
 
-    Ok(Condition::Source(crate::diagnostic::expression_text(domain.request, value)))
+    Ok(Condition::Source(bray_diagnostics::DiagnosticSnippet::new(&crate::diagnostic::expression_text(domain.request, value))))
 }
 
 fn named_value<C: CheckerRequestContext + ?Sized>(
     domain: &ExecutionFlowDomain<'_, '_, C>, value: &ValueName, budget: &mut usize,
 ) -> Outcome<C> {
     let mut result = match &value.root {
-        ValueOrigin::Initial(PlaceRoot::Binding(BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(_)))) => Condition::Source("self".to_owned()),
+        ValueOrigin::Initial(PlaceRoot::Binding(BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(_)))) => Condition::Source(bray_diagnostics::DiagnosticSnippet::new(bray_syntax::SyntaxKind::SelfValueKeyword.fixed_text().expect("self keyword has source spelling"))),
         ValueOrigin::Initial(PlaceRoot::Binding(BoundReferenceTarget::Surface(symbol))) => {
             let context = domain.request.context();
             let name = context.member_name(*symbol)?;
@@ -185,9 +185,12 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
                 }
                 (_, None) => panic!("checked condition input {value:?} has no source/imported name"),
                 (symbol, Some(name)) => match symbol {
-                AnySymbolId::CallableParameter(_) | AnySymbolId::GenericConstParameter(_) => Condition::Source(name.as_str().to_owned()),
-                AnySymbolId::StructField(_) | AnySymbolId::UnionPayloadField(_) => Condition::Source(format!("self.{}", name.as_str())),
-                _ => Condition::Source(declaration_path(domain.request.context(), *symbol)?.join(".")),
+                AnySymbolId::CallableParameter(_) | AnySymbolId::GenericConstParameter(_) => Condition::Source(bray_diagnostics::DiagnosticSnippet::new(name.as_str())),
+                AnySymbolId::StructField(_) | AnySymbolId::UnionPayloadField(_) => Condition::Projection {
+                    value: Box::new(Condition::Source(bray_diagnostics::DiagnosticSnippet::new(bray_syntax::SyntaxKind::SelfValueKeyword.fixed_text().expect("self keyword has source spelling")))),
+                    projection: bray_diagnostics::DiagnosticConditionProjection::Field(bray_diagnostics::DiagnosticName::new(name.as_str())),
+                },
+                _ => Condition::Source(bray_diagnostics::DiagnosticSnippet::new(bray_diagnostics::DiagnosticName::qualified(&declaration_path(domain.request.context(), *symbol)?).as_str())),
                 },
             }
         }
@@ -195,21 +198,21 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
             let locals = domain.request.unit().local_symbols();
 
             match local {
-                AnyLocalSymbolId::Binding(id) => Condition::Source(locals.binding(*id).expect("condition binding is installed").name().as_str().to_owned()),
-                AnyLocalSymbolId::AnonymousCallableParameter(id) => Condition::Source(locals.anonymous_parameter(*id).expect("condition parameter is installed").name().as_str().to_owned()),
-                AnyLocalSymbolId::Constant(id) => Condition::Source(locals.constant(*id).expect("condition constant is installed").name().as_str().to_owned()),
+                AnyLocalSymbolId::Binding(id) => Condition::Source(bray_diagnostics::DiagnosticSnippet::new(locals.binding(*id).expect("condition binding is installed").name().as_str())),
+                AnyLocalSymbolId::AnonymousCallableParameter(id) => Condition::Source(bray_diagnostics::DiagnosticSnippet::new(locals.anonymous_parameter(*id).expect("condition parameter is installed").name().as_str())),
+                AnyLocalSymbolId::Constant(id) => Condition::Source(bray_diagnostics::DiagnosticSnippet::new(locals.constant(*id).expect("condition constant is installed").name().as_str())),
                 AnyLocalSymbolId::PostconditionResult(_) => Condition::Result,
                 AnyLocalSymbolId::AnonymousCallable(_) => {
                     let anchor = locals.syntax_anchor(*local).expect("condition callable has its source anchor");
 
-                    Condition::Source(domain.request.source_syntax(anchor).text().to_owned())
+                    Condition::Source(bray_diagnostics::DiagnosticSnippet::new(&domain.request.source_syntax(anchor).text()))
                 }
             }
         }
         ValueOrigin::Argument(ordinal) => Condition::Argument(ordinal.raw()),
         ValueOrigin::FrameInput { source, .. } => condition(domain, source, budget)?,
         ValueOrigin::Initial(PlaceRoot::Constant(term)) => term_value(domain, *term, budget)?,
-        ValueOrigin::Initial(PlaceRoot::Static(selection)) => Condition::Source(declaration_path(domain.request.context(), selection.template().declaration().into())?.join(".")),
+        ValueOrigin::Initial(PlaceRoot::Static(selection)) => Condition::Source(bray_diagnostics::DiagnosticSnippet::new(bray_diagnostics::DiagnosticName::qualified(&declaration_path(domain.request.context(), selection.template().declaration().into())?).as_str())),
         ValueOrigin::Initial(PlaceRoot::Pointee { producer, .. }) => match producer {
             Some(producer) => occurrence(domain, *producer, budget)?,
             None => Condition::Unknown,
@@ -269,8 +272,8 @@ fn projection_value<C: CheckerRequestContext + ?Sized>(
     domain: &ExecutionFlowDomain<'_, '_, C>, value: StorageProjection,
 ) -> CheckerQueryResult<Projection, C::UpstreamError> {
     Ok(match value {
-        StorageProjection::ProductField(field) => Projection::Field(domain.request.context().member_name(field.into())?.expect("checked field has a name").as_str().to_owned()),
-        StorageProjection::ActiveUnionPayloadField { field, .. } => Projection::Field(domain.request.context().member_name(field.into())?.expect("checked union field has a name").as_str().to_owned()),
+        StorageProjection::ProductField(field) => Projection::Field(bray_diagnostics::DiagnosticName::new(domain.request.context().member_name(field.into())?.expect("checked field has a name").as_str())),
+        StorageProjection::ActiveUnionPayloadField { field, .. } => Projection::Field(bray_diagnostics::DiagnosticName::new(domain.request.context().member_name(field.into())?.expect("checked union field has a name").as_str())),
         StorageProjection::TupleElement(index) => Projection::TupleElement(index.raw()),
         StorageProjection::ElementFromStart(index) => Projection::ArrayElement(index.raw()),
         StorageProjection::NullableValue => Projection::NullableValue,
@@ -297,7 +300,7 @@ fn literal<C: CheckerRequestContext + ?Sized>(
     *budget = remaining;
 
     Ok(match value {
-        ConstantValueKind::Unit => Condition::Literal("()".to_owned()),
+        ConstantValueKind::Unit => Condition::Unit,
         ConstantValueKind::StaticAddress(selection) => Condition::StaticAddress(declaration_path(domain.request.context(), selection.template().declaration().into())?),
         ConstantValueKind::Borrowed(value) => {
             let value = domain.request.semantic_values().constant_value_data(*value);
@@ -305,7 +308,7 @@ fn literal<C: CheckerRequestContext + ?Sized>(
             literal(domain, value.kind(), budget)?
         }
         ConstantValueKind::Boolean(value) => Condition::Boolean(*value),
-        ConstantValueKind::Integer(value) => Condition::Literal(crate::constant::to_big_integer(value).to_string()),
+        ConstantValueKind::Integer(value) => Condition::Literal(bray_diagnostics::DiagnosticSnippet::new(&crate::constant::to_big_integer(value).to_string())),
         ConstantValueKind::Character(value) => Condition::Character(*value),
         ConstantValueKind::String(value) => Condition::String(value.to_string()),
         ConstantValueKind::NullableAbsent => Condition::Absent,

@@ -1,21 +1,21 @@
 use bray_syntax::SyntaxKind;
 
-use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
+use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticName};
 
 impl DiagnosticArg {
     /// Creates a declaration-name argument.
-    pub fn declaration_name(name: impl Into<String>) -> Self {
+    pub const fn declaration_name(name: DiagnosticName) -> Self {
         Self::new(
             DiagnosticArgName::DeclarationName,
-            DiagnosticArgValue::DeclarationName(name.into()),
+            DiagnosticArgValue::DeclarationName(name),
         )
     }
 
     /// Creates a named trait-member argument.
-    pub fn trait_member_name(name: impl Into<String>) -> Self {
+    pub const fn trait_member_name(name: DiagnosticName) -> Self {
         Self::new(
             DiagnosticArgName::TraitMemberName,
-            DiagnosticArgValue::DeclarationName(name.into()),
+            DiagnosticArgValue::DeclarationName(name),
         )
     }
 
@@ -28,10 +28,10 @@ impl DiagnosticArg {
     }
 
     /// Creates a referenced-name argument.
-    pub fn referenced_name(name: impl Into<String>) -> Self {
+    pub const fn referenced_name(name: DiagnosticName) -> Self {
         Self::new(
             DiagnosticArgName::ReferencedName,
-            DiagnosticArgValue::ReferencedName(name.into()),
+            DiagnosticArgValue::ReferencedName(name),
         )
     }
 

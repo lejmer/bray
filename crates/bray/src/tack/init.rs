@@ -4,7 +4,7 @@ use std::path::Path;
 use bray_base::{FileReplacementMode, StagedFile};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
-    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    DiagnosticName, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_project::{
     PACKAGE_MANIFEST_FILE_NAME, ProjectLoadError, WORKSPACE_MANIFEST_FILE_NAME,
@@ -91,10 +91,10 @@ fn initialize_project_for_target(
     let package = package
         .map(str::to_owned)
         .or_else(|| derive_package_identity(workspace_root))
-        .ok_or_else(|| invalid_identity(workspace_root.display().to_string()))?;
+        .ok_or_else(|| invalid_identity(&workspace_root.display().to_string()))?;
 
     if !is_valid_ordinary_package_identity(&package) {
-        return Err(invalid_identity(package));
+        return Err(invalid_identity(&package));
     }
 
     let Some(target) = target else {
@@ -235,13 +235,13 @@ fn publication_failed(path: &Path, kind: io::ErrorKind) -> DiagnosticBag {
     }
 }
 
-fn invalid_identity(identity: impl Into<String>) -> DiagnosticBag {
+fn invalid_identity(identity: &str) -> DiagnosticBag {
     let diagnostic = Diagnostic::new(
         DiagnosticId::new(0),
         DiagnosticKind::ProjectInitializationIdentityInvalid,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::referenced_name(identity))
+    .with_arg(DiagnosticArg::referenced_name(DiagnosticName::new(identity)))
     .with_note(DiagnosticNote::new(
         DiagnosticNoteKind::PackageIdentityMustBeValid,
     ));

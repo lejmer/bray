@@ -840,7 +840,7 @@ fn retain_matching_test_product(
 
     let Some(actual) = retained.build_identity() else {
         return Err(selection_diagnostics(
-            DiagnosticProjectSelectionProblem::MissingReusableBuildIdentity(identity),
+            DiagnosticProjectSelectionProblem::MissingReusableBuildIdentity(bray_diagnostics::DiagnosticName::new(&identity)),
         ));
     };
 
@@ -977,7 +977,7 @@ fn run_inspect(
         return failure(
             selection_diagnostics(
                 DiagnosticProjectSelectionProblem::UnsupportedInspectionProduct(
-                    selection.product.as_deref().unwrap_or("*").to_owned(),
+                    bray_diagnostics::DiagnosticName::new(&selection.product.as_deref().unwrap_or("*")),
                 ),
             ),
             output_format,

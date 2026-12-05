@@ -235,7 +235,7 @@ impl Compilation {
                     )
                     .with_arg(bray_diagnostics::DiagnosticArg::actual_type(actual))
                     .with_arg(bray_diagnostics::DiagnosticArg::target_triple(
-                        target.triple(),
+                        bray_diagnostics::DiagnosticName::new(target.triple()),
                     )),
                 );
 

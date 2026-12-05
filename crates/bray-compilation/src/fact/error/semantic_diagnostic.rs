@@ -15,7 +15,7 @@ pub(crate) fn diagnostic_semantic_query_failure(
 
             context.push(DiagnosticFailureField::new(
                 "value",
-                bray_diagnostics::DiagnosticFailureValue::Natural(failure.value().to_string()),
+                bray_diagnostics::DiagnosticFailureValue::Natural(failure.value()),
             ));
 
             ("semantic_query_capacity_exceeded", context)

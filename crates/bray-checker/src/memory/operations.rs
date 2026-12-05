@@ -161,7 +161,7 @@ where
                         span,
                     ))
                     .with_arg(DiagnosticArg::target_triple(
-                        request.selected_target().identity().as_str(),
+                        bray_diagnostics::DiagnosticName::new(request.selected_target().identity().as_str()),
                     ))
                     .with_arg(DiagnosticArg::memory_operation(operation)),
                 );

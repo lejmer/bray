@@ -1269,7 +1269,7 @@ extern trusted func native_read() -> i32
             problem,
             &DiagnosticNativeLinkDirectiveProblem::Argument(
                 DiagnosticDirectiveArgumentProblem::Unknown {
-                    name: String::from("unsupported"),
+                    name: bray_diagnostics::DiagnosticName::new("unsupported"),
                 },
             )
         );
@@ -1319,7 +1319,7 @@ extern trusted func native_read() -> i32
             problem,
             &DiagnosticNativeSymbolDirectiveProblem::Argument(
                 DiagnosticDirectiveArgumentProblem::Duplicate {
-                    name: String::from("name"),
+                    name: bray_diagnostics::DiagnosticName::new("name"),
                 },
             )
         );

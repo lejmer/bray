@@ -321,7 +321,7 @@ mod tests {
     #[test]
     fn contextual_query_export_errors_normalize_cancellation() {
         let declaration = bray_diagnostics::DiagnosticInterfaceSymbolIdentity::Package(
-            "example.package".to_owned(),
+            bray_diagnostics::DiagnosticSnippet::new("example.package"),
         );
 
         assert_eq!(
@@ -349,10 +349,10 @@ mod tests {
         let warning = Diagnostic::new(DiagnosticId::new(1), DiagnosticKind::BindingUnusedUsing, SeverityKind::Warning);
 
         let expected = Diagnostic::new(DiagnosticId::new(2), DiagnosticKind::BindingUnresolvedName, SeverityKind::Error)
-            .with_arg(DiagnosticArg::declaration_name("missing"));
+            .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new("missing")));
 
         let later = Diagnostic::new(DiagnosticId::new(3), DiagnosticKind::BindingUnresolvedName, SeverityKind::Error)
-            .with_arg(DiagnosticArg::declaration_name("other"));
+            .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new("other")));
 
         let mut diagnostics = DiagnosticBag::new();
 

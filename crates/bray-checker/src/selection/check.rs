@@ -359,8 +359,8 @@ where
         }
         SelectionCallableArgumentRejection::UnknownName { provided, accepted } => {
             DiagnosticCallableArgumentRejection::UnknownName {
-                provided: provided.clone(),
-                accepted: accepted.to_vec().into_boxed_slice(),
+                provided: bray_diagnostics::DiagnosticName::new(&provided),
+                accepted: accepted.iter().map(|name| bray_diagnostics::DiagnosticName::new(name)).collect(),
             }
         }
         SelectionCallableArgumentRejection::PositionalUnavailable { ordinal } => {
@@ -368,7 +368,7 @@ where
         }
         SelectionCallableArgumentRejection::Duplicate { name, ordinal } => {
             DiagnosticCallableArgumentRejection::Duplicate {
-                name: name.clone(),
+                name: name.as_deref().map(bray_diagnostics::DiagnosticName::new),
                 ordinal: *ordinal,
             }
         }
@@ -378,7 +378,7 @@ where
             expected,
             actual,
         } => DiagnosticCallableArgumentRejection::Type {
-            name: name.clone(),
+            name: name.as_deref().map(bray_diagnostics::DiagnosticName::new),
             ordinal: *ordinal,
             expected: crate::diagnostic::diagnostic_type(request.context(), *expected)?,
             actual: crate::diagnostic::diagnostic_type(request.context(), *actual)?,
@@ -388,7 +388,7 @@ where
             ordinal,
             expected,
         } => DiagnosticCallableArgumentRejection::Missing {
-            name: name.clone(),
+            name: bray_diagnostics::DiagnosticName::new(&name),
             ordinal: *ordinal,
             expected: crate::diagnostic::diagnostic_type(request.context(), *expected)?,
         },
@@ -410,8 +410,8 @@ where
         }
         SelectionConstructionInputRejection::UnknownName { provided, accepted } => {
             DiagnosticConstructionInputRejection::UnknownName {
-                provided: provided.clone(),
-                accepted: accepted.to_vec().into_boxed_slice(),
+                provided: bray_diagnostics::DiagnosticName::new(&provided),
+                accepted: accepted.iter().map(|name| bray_diagnostics::DiagnosticName::new(name)).collect(),
             }
         }
         SelectionConstructionInputRejection::PositionalUnavailable { ordinal } => {
@@ -419,7 +419,7 @@ where
         }
         SelectionConstructionInputRejection::Duplicate { name, ordinal } => {
             DiagnosticConstructionInputRejection::Duplicate {
-                name: name.clone(),
+                name: name.as_deref().map(bray_diagnostics::DiagnosticName::new),
                 ordinal: *ordinal,
             }
         }
@@ -429,7 +429,7 @@ where
             expected,
             actual,
         } => DiagnosticConstructionInputRejection::Type {
-            name: name.clone(),
+            name: name.as_deref().map(bray_diagnostics::DiagnosticName::new),
             ordinal: *ordinal,
             expected: crate::diagnostic::diagnostic_type(request.context(), *expected)?,
             actual: crate::diagnostic::diagnostic_type(request.context(), *actual)?,
@@ -439,7 +439,7 @@ where
             ordinal,
             expected,
         } => DiagnosticConstructionInputRejection::Missing {
-            name: name.clone(),
+            name: bray_diagnostics::DiagnosticName::new(&name),
             ordinal: *ordinal,
             expected: crate::diagnostic::diagnostic_type(request.context(), *expected)?,
         },
@@ -535,7 +535,7 @@ where
             match request.symbols().symbol_for_key(key) {
                 Some(symbol) => match diagnostic_member_name(request, symbol)? {
                     Some(name) => {
-                        DiagnosticSelectionCandidateIdentity::NamedDeclaration { identity, name }
+                        DiagnosticSelectionCandidateIdentity::NamedDeclaration { identity, name: bray_diagnostics::DiagnosticName::new(&name) }
                     }
                     None => DiagnosticSelectionCandidateIdentity::Declaration(identity),
                 },
@@ -575,7 +575,7 @@ where
 
             match diagnostic_member_name(request, *symbol)? {
                 Some(name) => {
-                    DiagnosticSelectionCandidateIdentity::NamedSurfaceValue { identity, name }
+                    DiagnosticSelectionCandidateIdentity::NamedSurfaceValue { identity, name: bray_diagnostics::DiagnosticName::new(&name) }
                 }
                 None => DiagnosticSelectionCandidateIdentity::SurfaceValue(identity),
             }

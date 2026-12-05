@@ -45,8 +45,8 @@ fn json_output_preserves_an_absent_standard_library_dependency() {
         DiagnosticKind::NativeProductPreparationFailed,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::actual_product_identity("example.output"))
-    .with_arg(DiagnosticArg::target_triple("x86_64-unknown-linux-gnu"))
+    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::new("example.output")))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("x86_64-unknown-linux-gnu")))
     .with_arg(DiagnosticArg::native_product_failure_kind(
         DiagnosticNativeProductFailureKind::MissingStandardLibrary,
     ))
@@ -82,7 +82,7 @@ fn json_output_serializes_runtime_artifact_problems_with_typed_details() {
     )
     .with_arg(DiagnosticArg::artifact_path("runtime/bray-runtime.brayrt"))
     .with_arg(DiagnosticArg::runtime_artifact_problem(
-        DiagnosticRuntimeArtifactProblem::DuplicateComponent("runtime.scheduler".to_owned()),
+        DiagnosticRuntimeArtifactProblem::DuplicateComponent(bray_diagnostics::DiagnosticSnippet::new("runtime.scheduler")),
     ));
 
     let mut output = Vec::new();
@@ -163,7 +163,7 @@ fn inspection_failures_keep_exact_leaf_context_in_json() {
             "source_inspection_json",
             [DiagnosticFailureField::new(
                 "report",
-                DiagnosticFailureValue::Text("invalid map key".to_owned()),
+                DiagnosticFailureValue::Foreign(bray_diagnostics::DiagnosticForeignText::new("invalid map key")),
             )],
         ),
     };
@@ -218,7 +218,7 @@ fn product_query_failures_preserve_exact_context_in_emission_and_native_json() {
         [
             DiagnosticFailureField::new(
                 "product_context_kind",
-                DiagnosticFailureValue::Text("instance".to_owned()),
+                DiagnosticFailureValue::Name(bray_diagnostics::DiagnosticName::new("instance")),
             ),
             DiagnosticFailureField::new(
                 "product_context_identity",
@@ -226,7 +226,7 @@ fn product_query_failures_preserve_exact_context_in_emission_and_native_json() {
             ),
             DiagnosticFailureField::new(
                 "data_kind",
-                DiagnosticFailureValue::Text("callable_signature".to_owned()),
+                DiagnosticFailureValue::Name(bray_diagnostics::DiagnosticName::new("callable_signature")),
             ),
         ],
     );
@@ -281,7 +281,7 @@ fn runtime_failures_preserve_exact_context_in_emission_and_native_json() {
         [
             DiagnosticFailureField::new(
                 "requested_fact",
-                DiagnosticFailureValue::Text("SyntaxTree".to_owned()),
+                DiagnosticFailureValue::Name(bray_diagnostics::DiagnosticName::new("SyntaxTree")),
             ),
             DiagnosticFailureField::new("actual_task", DiagnosticFailureValue::Count(23)),
             DiagnosticFailureField::new("target_supported", DiagnosticFailureValue::Boolean(true)),
@@ -338,11 +338,11 @@ fn imported_template_mismatches_preserve_exact_context_in_emission_and_native_js
             DiagnosticFailureField::new("actual_key", DiagnosticFailureValue::Identity([7; 32])),
             DiagnosticFailureField::new(
                 "expected_target_identity",
-                DiagnosticFailureValue::Text("x86_64-unknown-linux-gnu".to_owned()),
+                DiagnosticFailureValue::Name(bray_diagnostics::DiagnosticName::new("x86_64-unknown-linux-gnu")),
             ),
             DiagnosticFailureField::new(
                 "actual_target_identity",
-                DiagnosticFailureValue::Text("x86_64-pc-windows-msvc".to_owned()),
+                DiagnosticFailureValue::Name(bray_diagnostics::DiagnosticName::new("x86_64-pc-windows-msvc")),
             ),
         ],
     );
@@ -531,7 +531,7 @@ fn target_predicate_value_kind_mismatch_keeps_typed_json_context() {
     .with_arg(DiagnosticArg::project_manifest_field(
         DiagnosticProjectManifestField::TargetPredicate,
     ))
-    .with_arg(DiagnosticArg::referenced_name("target.pointer.BITS"))
+    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new("target.pointer.BITS")))
     .with_arg(DiagnosticArg::expected_target_predicate_value_kind(
         DiagnosticTargetPredicateValueKind::UnsignedInteger,
     ))
@@ -592,7 +592,7 @@ fn json_output_preserves_related_locations_and_suggestions() {
         SeverityKind::Error,
     )
     .with_primary_span(duplicate)
-    .with_arg(DiagnosticArg::declaration_name("first"))
+    .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new("first")))
     .with_related_location(DiagnosticRelatedLocation::new(
         DiagnosticRelatedLocationKind::FirstDeclaration,
         first,
@@ -638,7 +638,7 @@ fn json_output_preserves_typed_binding_arguments() {
         DiagnosticKind::BindingWrongNameKind,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::referenced_name("Size"))
+    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new("Size")))
     .with_arg(DiagnosticArg::expected_name_kind(DiagnosticNameKind::Type));
 
     let mut output = Vec::new();
@@ -672,13 +672,13 @@ fn json_output_preserves_typed_checker_arguments() {
     )
     .with_arg(DiagnosticArg::expected_type(DiagnosticType::Named(
         DiagnosticNamedType::new(
-            [String::from("collection"), String::from("MoveCursor")],
+            [bray_diagnostics::DiagnosticName::new("collection"), bray_diagnostics::DiagnosticName::new("MoveCursor")],
             [DiagnosticTypeArgument::Type(DiagnosticType::I32)],
         ),
     )))
     .with_arg(DiagnosticArg::actual_type(DiagnosticType::Named(
         DiagnosticNamedType::new(
-            [String::from("collection"), String::from("ReadCursor")],
+            [bray_diagnostics::DiagnosticName::new("collection"), bray_diagnostics::DiagnosticName::new("ReadCursor")],
             [DiagnosticTypeArgument::Type(DiagnosticType::I32)],
         ),
     )));
@@ -698,14 +698,14 @@ fn json_output_preserves_typed_checker_arguments() {
                     identity: DiagnosticInterfaceSymbolIdentity::SourceDeclaration {
                         owner: Box::new(DiagnosticInterfaceSymbolIdentity::Module {
                             owner: Box::new(DiagnosticInterfaceSymbolIdentity::Package(
-                                String::from("example.package"),
+                                bray_diagnostics::DiagnosticSnippet::new("example.package"),
                             )),
-                            path: Box::new([String::from("math")]),
+                            path: Box::new([bray_diagnostics::DiagnosticSnippet::new("math")]),
                         }),
                         kind: DiagnosticInterfaceSymbolKind::Function,
                         declaration: 3,
                     },
-                    name: String::from("combine"),
+                    name: bray_diagnostics::DiagnosticName::new("combine"),
                 },
                 DiagnosticSelectionCandidateSignature::Callable {
                     parameter_types: Box::new([DiagnosticType::I32, DiagnosticType::I32]),
@@ -743,13 +743,13 @@ fn json_output_preserves_typed_checker_arguments() {
     .with_arg(DiagnosticArg::callable_overload_problem(
         DiagnosticCallableOverloadProblem::ConflictingSignatures {
             arm: DiagnosticCallableOverloadArm::new(
-                DiagnosticInterfaceSymbolIdentity::Package(String::from("example.first")),
+                DiagnosticInterfaceSymbolIdentity::Package(bray_diagnostics::DiagnosticSnippet::new("example.first")),
                 false,
                 vec![DiagnosticType::Boolean],
                 DiagnosticType::Unit,
             ),
             conflicting: DiagnosticCallableOverloadArm::new(
-                DiagnosticInterfaceSymbolIdentity::Package(String::from("example.second")),
+                DiagnosticInterfaceSymbolIdentity::Package(bray_diagnostics::DiagnosticSnippet::new("example.second")),
                 false,
                 vec![DiagnosticType::Boolean],
                 DiagnosticType::Unit,
@@ -777,8 +777,8 @@ fn json_output_preserves_typed_checker_arguments() {
                 ),
                 DiagnosticSelectionRejectionReason::ConstructionInput(
                     DiagnosticConstructionInputRejection::UnknownName {
-                        provided: String::from("y"),
-                        accepted: Box::new([String::from("x")]),
+                        provided: bray_diagnostics::DiagnosticName::new("y"),
+                        accepted: Box::new([bray_diagnostics::DiagnosticName::new("x")]),
                     },
                 ),
             )],
@@ -924,9 +924,9 @@ fn json_output_preserves_bounded_pattern_missing_cases() {
     )
     .with_arg(DiagnosticArg::pattern_coverage(
         DiagnosticPatternCoverage::new(
-            DiagnosticType::Named(DiagnosticNamedType::new([String::from("Choice")], [])),
+            DiagnosticType::Named(DiagnosticNamedType::new([bray_diagnostics::DiagnosticName::new("Choice")], [])),
             [
-                DiagnosticPatternMissingCase::UnionVariant(String::from("Second")),
+                DiagnosticPatternMissingCase::UnionVariant(bray_diagnostics::DiagnosticName::new("Second")),
                 DiagnosticPatternMissingCase::RemainingValues,
             ],
             3,
@@ -1100,7 +1100,7 @@ fn json_output_preserves_memory_operation_and_callback_causes() {
         DiagnosticKind::CheckingTargetMemoryOperationUnavailable,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::target_triple("wasm32-unknown-unknown"))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new("wasm32-unknown-unknown")))
     .with_arg(DiagnosticArg::memory_operation(
         DiagnosticMemoryOperation::SizeDetermination,
     ))
@@ -1162,7 +1162,7 @@ fn json_output_preserves_exact_storage_access_path() {
         DiagnosticStorageAccessPurpose::IndexSelection,
         DiagnosticStorageRoot::Local,
         [
-            DiagnosticStorageProjection::ProductField(String::from("items")),
+            DiagnosticStorageProjection::ProductField(bray_diagnostics::DiagnosticName::new("items")),
             DiagnosticStorageProjection::IndexedElement,
             DiagnosticStorageProjection::UninitPayload,
         ],
@@ -1271,9 +1271,9 @@ fn json_output_serializes_package_interface_diagnostic_args() {
     .with_note(
         DiagnosticNote::new(DiagnosticNoteKind::InterfaceDependencyContext)
             .with_arg(DiagnosticArg::expected_package_identity(
-                "example.dependency",
+                bray_diagnostics::DiagnosticName::new("example.dependency"),
             ))
-            .with_arg(DiagnosticArg::expected_product_identity("library"))
+            .with_arg(DiagnosticArg::expected_product_identity(bray_diagnostics::DiagnosticName::new("library")))
             .with_arg(DiagnosticArg::artifact_path("dependency.brayi")),
     );
 
@@ -1314,12 +1314,12 @@ fn json_output_serializes_package_interface_diagnostic_args() {
 
 #[test]
 fn json_output_preserves_nested_package_interface_symbol_identities() {
-    let package = DiagnosticInterfaceSymbolIdentity::Package("example.math".to_owned());
+    let package = DiagnosticInterfaceSymbolIdentity::Package(bray_diagnostics::DiagnosticSnippet::new("example.math"));
 
     let declaration = DiagnosticInterfaceSymbolIdentity::Declaration {
         owner: Box::new(package),
         kind: DiagnosticInterfaceSymbolKind::Function,
-        identity: DiagnosticInterfaceDeclarationIdentity::Name("sum".to_owned()),
+        identity: DiagnosticInterfaceDeclarationIdentity::Name(bray_diagnostics::DiagnosticSnippet::new("sum")),
     };
 
     let identity = DiagnosticInterfaceSymbolIdentity::Synthesized {
@@ -1398,7 +1398,7 @@ fn json_output_serializes_syntax_diagnostic_args() {
     .with_arg(DiagnosticArg::actual_syntax_kind(
         SyntaxKind::IdentifierToken,
     ))
-    .with_arg(DiagnosticArg::token_text("main"));
+    .with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::new("main")));
 
     let bag = DiagnosticBag::single(diagnostic);
 
@@ -1447,7 +1447,7 @@ fn json_output_serializes_declaration_diagnostic_args() {
         DiagnosticKind::DeclarationConflictingModuleVisibility,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::declaration_name("core"))
+    .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new("core")))
     .with_arg(DiagnosticArg::expected_visibility(
         DiagnosticVisibility::Public,
     ))
@@ -1503,7 +1503,7 @@ fn json_output_serializes_declaration_diagnostic_args() {
 
 #[test]
 fn json_output_serializes_typed_artifact_details() {
-    let sink = DiagnosticOutputSink::Memory("host.output".to_owned());
+    let sink = DiagnosticOutputSink::Memory(bray_diagnostics::DiagnosticSnippet::new("host.output"));
     let sink = DiagnosticOutputSinkJson::from_sink(&sink);
 
     let Ok(sink) = serde_json::to_value(sink) else {
@@ -1666,7 +1666,7 @@ fn callable_result_diagnostic_preserves_json_context() {
         SeverityKind::Error,
     )
     .with_primary_span(span)
-    .with_arg(DiagnosticArg::declaration_name("missing"))
+    .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new("missing")))
     .with_arg(DiagnosticArg::expected_type(DiagnosticType::Boolean))
     .with_label(bray_diagnostics::DiagnosticLabel::primary(
         bray_diagnostics::DiagnosticLabelKind::CallableResultRequired,
@@ -1760,7 +1760,7 @@ fn finalization_diagnostics_preserve_owner_and_ownership_end() {
         let diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
             .with_primary_span(span)
             .with_arg(DiagnosticArg::actual_type(DiagnosticType::Named(
-                DiagnosticNamedType::new([String::from("Value")], []),
+                DiagnosticNamedType::new([bray_diagnostics::DiagnosticName::new("Value")], []),
             )))
             .with_label(bray_diagnostics::DiagnosticLabel::primary(
                 bray_diagnostics::DiagnosticLabelKind::UnresolvedFinalization,
@@ -1829,7 +1829,7 @@ fn repeated_array_copy_failure_preserves_json_type_and_guidance() {
     )
     .with_primary_span(span)
     .with_arg(DiagnosticArg::actual_type(DiagnosticType::Named(
-        DiagnosticNamedType::new([String::from("Owner")], []),
+        DiagnosticNamedType::new([bray_diagnostics::DiagnosticName::new("Owner")], []),
     )))
     .with_label(bray_diagnostics::DiagnosticLabel::primary(
         bray_diagnostics::DiagnosticLabelKind::RepeatedArrayElement,

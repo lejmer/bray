@@ -1,5 +1,4 @@
-use bray_diagnostics::{DiagnosticCondition, DiagnosticConditionProjection, DiagnosticConstantOperation, DiagnosticContractObligation, DiagnosticContractObligationKind, DiagnosticTypeArgument};
-use crate::code_snippet::format_code_snippet;
+use bray_diagnostics::{DiagnosticCondition, DiagnosticConditionProjection, DiagnosticConstantOperation, DiagnosticContractObligation, DiagnosticContractObligationKind, DiagnosticName, DiagnosticSnippet, DiagnosticTypeArgument};
 
 pub(super) fn format_witness_transfer(failure: &bray_diagnostics::DiagnosticWitnessTransfer) -> String {
     let carrier = format_condition(&failure.carrier);
@@ -34,19 +33,20 @@ pub(super) fn format_obligation(obligation: &DiagnosticContractObligation) -> St
 
 fn format_condition(condition: &DiagnosticCondition) -> String {
     match condition {
-        DiagnosticCondition::Source(value) | DiagnosticCondition::Literal(value) => format_code_snippet(value),
+        DiagnosticCondition::Source(value) | DiagnosticCondition::Literal(value) => value.to_string(),
         DiagnosticCondition::Boolean(value) => value.to_string(),
         DiagnosticCondition::String(value) => {
             let literal = format!("{value:?}");
 
-            format!("\"{}\"", format_code_snippet(&literal[1..literal.len() - 1]))
+            format!("\"{}\"", DiagnosticSnippet::new(&literal[1..literal.len() - 1]))
         }
         DiagnosticCondition::Character(value) => format!("{value:?}"),
         DiagnosticCondition::Absent => "none".to_owned(),
+        DiagnosticCondition::Unit => "()".to_owned(),
         DiagnosticCondition::Result => "result".to_owned(),
         DiagnosticCondition::Argument(ordinal) => format!("argument {}", u64::from(*ordinal) + 1),
         DiagnosticCondition::Application { path, types, arguments } => {
-            let mut name = format_code_snippet(&path.join("."));
+            let mut name = format_path(path);
 
             if !types.is_empty() {
                 let types = types.iter().map(|argument| match argument {
@@ -73,18 +73,24 @@ fn format_condition(condition: &DiagnosticCondition) -> String {
             let value = format_condition(value);
 
             match projection {
-                DiagnosticConditionProjection::Field(field) => format!("{value}.{}", format_code_snippet(field)),
+                DiagnosticConditionProjection::Field(field) => format!("{value}.{}", DiagnosticSnippet::new(field.as_str())),
                 DiagnosticConditionProjection::TupleElement(index) => format!("{value}.{index}"),
                 DiagnosticConditionProjection::ArrayElement(index) => format!("{value}[{index}]"),
                 DiagnosticConditionProjection::NullableValue => format!("present_value({value})"),
             }
         }
         DiagnosticCondition::Present(value) => format!("?{}", format_condition(value)),
-        DiagnosticCondition::VariantTest { value, variant } => format!("{} matches {}", format_condition(value), format_code_snippet(variant)),
-        DiagnosticCondition::StaticAddress(path) => format!("address_of({})", format_code_snippet(&path.join("."))),
+        DiagnosticCondition::VariantTest { value, variant } => format!("{} matches {}", format_condition(value), DiagnosticSnippet::new(variant.as_str())),
+        DiagnosticCondition::StaticAddress(path) => format!("address_of({})", format_path(path)),
         DiagnosticCondition::Unknown => "unknown value".to_owned(),
         DiagnosticCondition::Elided => "…".to_owned(),
     }
+}
+
+fn format_path(path: &[DiagnosticName]) -> String {
+    let path = path.iter().map(DiagnosticName::as_str).collect::<Vec<_>>().join(".");
+
+    DiagnosticSnippet::new(&path).to_string()
 }
 
 const fn operation_token(operation: DiagnosticConstantOperation) -> &'static str {
@@ -142,7 +148,7 @@ mod tests {
     #[test]
     fn tuple_and_array_components_keep_their_source_access_forms() {
         let component = |projection| DiagnosticCondition::Projection {
-            value: Box::new(DiagnosticCondition::Source("packet".to_owned())), projection,
+            value: Box::new(DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new("packet"))), projection,
         };
 
         assert_eq!(format_condition(&component(DiagnosticConditionProjection::TupleElement(0))), "packet.0");
@@ -155,11 +161,11 @@ mod tests {
         let long = "λ".repeat(100);
 
         let condition = DiagnosticCondition::Application {
-            path: vec!["requires_each_operand".to_owned()], types: Vec::new(),
+            path: vec![bray_diagnostics::DiagnosticName::new("requires_each_operand")], types: Vec::new(),
             arguments: vec![
-                DiagnosticCondition::Source(inline.to_owned()),
-                DiagnosticCondition::Source(long),
-                DiagnosticCondition::Literal("1".repeat(100)),
+                DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new(&inline)),
+                DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new(&long)),
+                DiagnosticCondition::Literal(bray_diagnostics::DiagnosticSnippet::new(&"1".repeat(100))),
                 DiagnosticCondition::String("s".repeat(100)),
                 DiagnosticCondition::Boolean(true),
             ],

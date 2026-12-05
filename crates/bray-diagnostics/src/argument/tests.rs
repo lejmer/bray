@@ -59,8 +59,8 @@ fn artifact_mismatch_args_keep_expected_and_actual_values_typed() {
 
 #[test]
 fn declaration_args_keep_names_and_module_surface_values_typed() {
-    let name = DiagnosticArg::declaration_name("Point");
-    let named_member = DiagnosticArg::trait_member_name("get");
+    let name = DiagnosticArg::declaration_name(crate::DiagnosticName::new("Point"));
+    let named_member = DiagnosticArg::trait_member_name(crate::DiagnosticName::new("get"));
     let lifecycle_member = DiagnosticArg::trait_member_kind(SyntaxKind::EnterKeyword);
     let visibility = DiagnosticArg::expected_visibility(super::DiagnosticVisibility::Public);
     let trust = DiagnosticArg::actual_module_trust(super::DiagnosticModuleTrust::Ordinary);
@@ -70,7 +70,7 @@ fn declaration_args_keep_names_and_module_surface_values_typed() {
 
     assert_eq!(
         name.value(),
-        &DiagnosticArgValue::DeclarationName(String::from("Point"))
+        &DiagnosticArgValue::DeclarationName(crate::DiagnosticName::new("Point"))
     );
 
     assert_eq!(named_member.name(), DiagnosticArgName::TraitMemberName);
@@ -78,7 +78,7 @@ fn declaration_args_keep_names_and_module_surface_values_typed() {
 
     assert_eq!(
         named_member.value(),
-        &DiagnosticArgValue::DeclarationName(String::from("get"))
+        &DiagnosticArgValue::DeclarationName(crate::DiagnosticName::new("get"))
     );
 
     assert_eq!(
@@ -102,7 +102,7 @@ fn declaration_args_keep_names_and_module_surface_values_typed() {
 
 #[test]
 fn binding_args_keep_reference_names_and_expected_categories_typed() {
-    let name = DiagnosticArg::referenced_name("Point");
+    let name = DiagnosticArg::referenced_name(crate::DiagnosticName::new("Point"));
     let kind = DiagnosticArg::expected_name_kind(DiagnosticNameKind::Type);
 
     assert_eq!(name.name(), DiagnosticArgName::ReferencedName);
@@ -110,7 +110,7 @@ fn binding_args_keep_reference_names_and_expected_categories_typed() {
 
     assert_eq!(
         name.value(),
-        &DiagnosticArgValue::ReferencedName(String::from("Point"))
+        &DiagnosticArgValue::ReferencedName(crate::DiagnosticName::new("Point"))
     );
 
     assert_eq!(kind.name(), DiagnosticArgName::ExpectedNameKind);
@@ -151,10 +151,10 @@ fn native_product_failure_keys_are_unique_and_domain_named() {
         Kind::MissingRuntime,
         Kind::MissingStandardLibrary,
         Kind::InvalidNativeLinkInput(DiagnosticNativeLinkInputFailure::InvalidRequirement {
-            name: "native".to_owned(),
-            link_kind: "dynamic".to_owned(),
+            name: crate::DiagnosticSnippet::new("native"),
+            link_kind: crate::DiagnosticName::new("dynamic"),
             provenance_kind: "package",
-            provenance_identity: Some("test".to_owned()),
+            provenance_identity: Some(crate::DiagnosticName::new("test")),
         }),
         Kind::EvaluationCycle(crate::DiagnosticEvaluationFailureDetail::new("cycle", [])),
         Kind::CodegenTargetUnsupportedProfile,

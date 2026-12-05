@@ -98,7 +98,7 @@ fn load_profile(path: &Path) -> Result<CompilationProfileReport, DiagnosticBag> 
             } else {
                 DiagnosticDocumentParseKind::Input
             },
-            detail: Some(error.to_string()),
+            detail: Some(bray_diagnostics::DiagnosticForeignText::new(&error.to_string())),
         })
     })?;
 
@@ -134,14 +134,14 @@ fn load_profile(path: &Path) -> Result<CompilationProfileReport, DiagnosticBag> 
                     first,
                     second,
                 } => DiagnosticProfileValidationProblem::NonCanonicalRuntimeArtifacts {
-                    first,
-                    second,
+                    first: bray_diagnostics::DiagnosticSnippet::new(&first),
+                    second: bray_diagnostics::DiagnosticSnippet::new(&second),
                 },
                 CompilationProfileValidationError::InvalidRuntimeRole { index } => {
                     DiagnosticProfileValidationProblem::InvalidRuntimeRole { index }
                 }
                 CompilationProfileValidationError::NonCanonicalRuntimeRoles { first, second } => {
-                    DiagnosticProfileValidationProblem::NonCanonicalRuntimeRoles { first, second }
+                    DiagnosticProfileValidationProblem::NonCanonicalRuntimeRoles { first: bray_diagnostics::DiagnosticSnippet::new(&first), second: bray_diagnostics::DiagnosticSnippet::new(&second) }
                 }
                 CompilationProfileValidationError::InvalidNativeCallbackEntry { index } => {
                     DiagnosticProfileValidationProblem::InvalidNativeCallbackEntry { index }
@@ -150,8 +150,8 @@ fn load_profile(path: &Path) -> Result<CompilationProfileReport, DiagnosticBag> 
                     first,
                     second,
                 } => DiagnosticProfileValidationProblem::NonCanonicalNativeCallbackEntries {
-                    first,
-                    second,
+                    first: bray_diagnostics::DiagnosticSnippet::new(&first),
+                    second: bray_diagnostics::DiagnosticSnippet::new(&second),
                 },
                 CompilationProfileValidationError::InvalidSchedulerStatistics => {
                     DiagnosticProfileValidationProblem::InvalidSchedulerStatistics
@@ -173,9 +173,9 @@ fn diagnostic_profile_context(
     context: bray_profile::CompilationProfileContext,
 ) -> DiagnosticProfileContext {
     DiagnosticProfileContext {
-        package: context.package,
-        product: context.product,
-        target: context.target,
+        package: bray_diagnostics::DiagnosticName::new(&context.package),
+        product: bray_diagnostics::DiagnosticName::new(&context.product),
+        target: bray_diagnostics::DiagnosticName::new(&context.target),
     }
 }
 

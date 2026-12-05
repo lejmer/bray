@@ -12,7 +12,7 @@ pub(super) fn push_package_interface_export_failure(
         Error::SourceDiagnostic(diagnostic) => {
             fields.push(text_field(
                 "execution_evidence_diagnostic",
-                format!("{diagnostic:?}"),
+                diagnostic.kind().as_str(),
             ));
 
             "execution_evidence"
@@ -74,10 +74,14 @@ fn push_invalid_compilation_cause(
             fields.push(text_field("capacity_actual", actual));
         }
         Cause::RuntimeRequirements(cause) => {
-            fields.push(text_field(
-                "runtime_requirements_cause",
-                format!("{cause:?}"),
-            ));
+            fields.push(text_field("runtime_requirements_cause", cause.as_str()));
+
+            if let bray_runtime_interface::RuntimeRequirementsMergeError::FrameAbiMismatch(
+                operation,
+            ) = cause
+            {
+                fields.push(text_field("frame_abi_operation", operation.as_str()));
+            }
         }
         Cause::ExportRequestMismatch => {
             fields.push(text_field("export_contract", "request_mismatch"));

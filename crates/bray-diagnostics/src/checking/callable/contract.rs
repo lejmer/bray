@@ -303,9 +303,9 @@ pub enum DiagnosticTraitFulfillmentMismatch {
         /// Zero-based callable parameter ordinal.
         ordinal: u64,
         /// Name required by the trait member.
-        required: String,
+        required: crate::DiagnosticName,
         /// Name declared by the fulfillment.
-        provided: String,
+        provided: crate::DiagnosticName,
     },
     /// One callable parameter has the wrong position policy.
     CallableParameterPosition {
@@ -380,9 +380,9 @@ pub enum DiagnosticTraitFulfillmentMismatch {
         /// Zero-based predicate parameter ordinal.
         ordinal: u64,
         /// Name required by the trait predicate.
-        required: String,
+        required: crate::DiagnosticName,
         /// Name declared by the fulfillment.
-        provided: String,
+        provided: crate::DiagnosticName,
     },
     /// One predicate parameter has the wrong type.
     PredicateParameterType {

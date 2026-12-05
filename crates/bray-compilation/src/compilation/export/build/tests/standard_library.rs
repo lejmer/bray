@@ -4790,7 +4790,7 @@ fn returned_pointer_ranges_keep_their_borrowed_scalar_extent() {
 
                 let expected = if initialized { "non_overlapping" } else { "initialized_range_as" };
 
-                assert_eq!(path.last().map(String::as_str), Some(expected));
+                assert_eq!(path.last().map(bray_diagnostics::DiagnosticName::as_str), Some(expected));
 
                 if initialized {
                     assert!(diagnostics.by_kind(bray_diagnostics::DiagnosticKind::CheckingUninitializedRawStorage).next().is_none(),

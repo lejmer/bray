@@ -129,7 +129,7 @@ fn invalid_source_construction_reports_incompatible_candidate() {
         rejections.rejections()[0].reason(),
         DiagnosticSelectionRejectionReason::ConstructionInput(
             DiagnosticConstructionInputRejection::UnknownName { provided, accepted }
-        ) if provided == "y" && accepted.as_ref() == [String::from("x")]
+        ) if provided == "y" && accepted.as_ref() == [bray_diagnostics::DiagnosticName::new("x")]
     ));
 }
 

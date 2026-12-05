@@ -432,7 +432,7 @@ mod tests {
     fn visibility_mismatches_retain_their_name_and_both_boolean_values_in_json() {
         let value = interface_symbol_graph_problem_json(
             &DiagnosticInterfaceSymbolGraphProblem::SurfaceDirectExportVisibilityMismatch {
-                name: "Widget".to_owned(),
+                name: bray_diagnostics::DiagnosticSnippet::new("Widget"),
                 expected_public: true,
                 actual_public: false,
             },

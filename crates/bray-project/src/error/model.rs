@@ -649,7 +649,7 @@ impl ProjectLoadError {
                 SeverityKind::Error,
             )
             .with_arg(DiagnosticArg::file_path(path))
-            .with_arg(DiagnosticArg::referenced_name(generator))
+            .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::new(&generator)))
             .with_arg(DiagnosticArg::project_generator_failure(failure)),
             Self::ReadManifest { path, kind } => Diagnostic::new(
                 id,

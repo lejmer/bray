@@ -29,11 +29,11 @@ pub enum DiagnosticLayoutProblem {
     /// The directive omitted its required layout mode.
     MissingMode,
     /// The supplied layout-mode spelling is not recognized.
-    UnsupportedMode(String),
+    UnsupportedMode(crate::DiagnosticSnippet),
     /// A named option was supplied more than once.
     DuplicateOption(DiagnosticLayoutOption),
     /// The supplied named option is not part of the layout contract.
-    UnknownOption(String),
+    UnknownOption(crate::DiagnosticName),
     /// A positional argument appeared after the layout mode.
     UnexpectedPositionalArgument,
     /// An option value did not evaluate to a nonnegative integer.
@@ -112,7 +112,7 @@ impl DiagnosticLayoutProblem {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticUnionTagProblem {
     /// The selected tag-type spelling is not a supported integer type.
-    UnsupportedType(String),
+    UnsupportedType(crate::DiagnosticSnippet),
     /// A variant tag was declared without an explicit union layout.
     RequiresExplicitLayout,
     /// A tag directive did not contain exactly one argument.

@@ -125,14 +125,14 @@ fn conflicting_borrows_retain_callable_signatures() {
     assert_eq!(*abi, bray_diagnostics::DiagnosticCallableAbi::Bray);
     assert_eq!(result.as_ref(), &bray_diagnostics::DiagnosticType::U32);
     assert_eq!(parameters.len(), 2);
-    assert_eq!(parameters[0].name, "value");
+    assert_eq!(parameters[0].name, bray_diagnostics::DiagnosticName::new("value"));
     assert_eq!(parameters[0].position, bray_diagnostics::DiagnosticCallablePosition::PositionalOrNamed);
 
     assert!(matches!(&parameters[0].ty, bray_diagnostics::DiagnosticType::Borrow {
         kind: bray_diagnostics::DiagnosticBorrowKind::Mutable, target,
     } if target.as_ref() == &bray_diagnostics::DiagnosticType::Usize));
 
-    assert_eq!(parameters[1].name, "enabled");
+    assert_eq!(parameters[1].name, bray_diagnostics::DiagnosticName::new("enabled"));
     assert_eq!(parameters[1].position, bray_diagnostics::DiagnosticCallablePosition::NamedOnly);
     assert_eq!(parameters[1].ty, bray_diagnostics::DiagnosticType::Boolean);
 }
@@ -168,7 +168,7 @@ fn conflicting_borrows_retain_the_concrete_target_and_capability() {
                 kind: bray_diagnostics::DiagnosticBorrowKind::Mutable, target,
             } = access.reached_type() else { return false; };
             matches!(target.as_ref(), bray_diagnostics::DiagnosticType::Named(named)
-                if named.path().last().map(String::as_str) == Some("Slot"))
+                if named.path().last().map(bray_diagnostics::DiagnosticName::as_str) == Some("Slot"))
         }), "the conflict must retain &mut Slot: {diagnostics:#?}");
 }
 
@@ -229,11 +229,11 @@ fn failed_conditions_name_the_complete_producer_call() {
             panic!("the producer must retain its checked callable and inputs: {obligation:#?}");
         };
 
-        assert_eq!(path.last().map(String::as_str), Some(name));
+        assert_eq!(path.last().map(bray_diagnostics::DiagnosticName::as_str), Some(name));
         assert_eq!(inputs.len(), input_count);
 
         if input_count != 0 {
-            assert_eq!(inputs[0], DiagnosticCondition::Source("factory".to_owned()));
+            assert_eq!(inputs[0], DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new("factory")));
         }
     }
 }
@@ -275,8 +275,8 @@ fn failed_conditions_distinguish_staged_owned_arguments() {
     };
 
     assert_eq!(arguments, &[
-        DiagnosticCondition::Source("first".to_owned()),
-        DiagnosticCondition::Source("second".to_owned()),
+        DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new("first")),
+        DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new("second")),
     ]);
     }
 }
@@ -368,23 +368,23 @@ fn trusted_obligation_diagnostics_retain_the_condition_and_its_role() {
             panic!("the instantiated predicate must survive: {obligation:#?}");
         };
 
-        assert_eq!(path.last().map(String::as_str), Some("live"));
+        assert_eq!(path.last().map(bray_diagnostics::DiagnosticName::as_str), Some("live"));
         assert_eq!(arguments.len(), 2);
-        assert_eq!(arguments[1], DiagnosticCondition::Literal("42".to_owned()));
+        assert_eq!(arguments[1], DiagnosticCondition::Literal(bray_diagnostics::DiagnosticSnippet::new("42")));
 
         match role {
             DiagnosticContractObligationKind::CallRequirement => {
-                assert_eq!(arguments[0], DiagnosticCondition::Source("actual_owner".to_owned()));
+                assert_eq!(arguments[0], DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new("actual_owner")));
             }
             DiagnosticContractObligationKind::Postcondition => {
-                assert_eq!(arguments[0], DiagnosticCondition::Source("owner".to_owned()));
+                assert_eq!(arguments[0], DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new("owner")));
             }
             DiagnosticContractObligationKind::CleanupRequirement => {
                 let DiagnosticCondition::Source(subject) = &arguments[0] else {
                     panic!("cleanup must identify the produced owner: {obligation:#?}");
                 };
 
-                assert!(subject.contains("value = 42"), "{subject}");
+                assert!(subject.source().contains("value = 42"), "{subject}");
             }
             DiagnosticContractObligationKind::ExecutionRequirement => unreachable!("this fixture checks value contracts"),
         }
@@ -484,7 +484,7 @@ fn failed_call_diagnostics_preserve_arguments_before_later_writes() {
         panic!("{obligation:#?}");
     };
 
-    assert_eq!(arguments[1], DiagnosticCondition::Literal("42".to_owned()));
+    assert_eq!(arguments[1], DiagnosticCondition::Literal(bray_diagnostics::DiagnosticSnippet::new("42")));
 
     let application = compilation(r#"
         trusted module app;
@@ -524,5 +524,5 @@ fn failed_call_diagnostics_preserve_arguments_before_later_writes() {
         panic!("{obligation:#?}");
     };
 
-    assert_eq!(arguments, &[DiagnosticCondition::Source("source".to_owned())]);
+    assert_eq!(arguments, &[DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new("source"))]);
 }

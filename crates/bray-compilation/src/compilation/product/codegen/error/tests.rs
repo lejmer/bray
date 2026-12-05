@@ -61,7 +61,7 @@ fn runtime_selection_reports_unresolved_native_symbol() {
 
     assert!(matches!(
         detail.context()[0].value(),
-        DiagnosticFailureValue::Text(symbol) if symbol == "runtime_missing"
+        DiagnosticFailureValue::Name(symbol) if symbol == "runtime_missing"
     ));
 }
 
@@ -120,10 +120,10 @@ fn native_link_input_failures_use_stable_leaf_fields() {
     assert_eq!(
         failure,
         bray_diagnostics::DiagnosticNativeLinkInputFailure::InvalidRequirement {
-            name: "provider".into(),
-            link_kind: "static".into(),
+            name: bray_diagnostics::DiagnosticSnippet::new("provider"),
+            link_kind: bray_diagnostics::DiagnosticName::new("static"),
             provenance_kind: "package",
-            provenance_identity: Some("example.provider".into()),
+            provenance_identity: Some(bray_diagnostics::DiagnosticName::new("example.provider")),
         }
     );
 }
@@ -191,7 +191,7 @@ fn native_library_failures_preserve_product_target_and_exact_symbol() {
     assert!(diagnostic.args().iter().any(|arg| matches!(arg.value(),
         DiagnosticArgValue::NativeProductFailureKind(DiagnosticNativeProductFailureKind::NativeResolution(detail))
         if detail.reason() == "native_symbol_unresolved"
-            && detail.context().iter().any(|field| matches!(field.value(), DiagnosticFailureValue::Text(name) if name == "provider_entry"))
+            && detail.context().iter().any(|field| matches!(field.value(), DiagnosticFailureValue::Name(name) if name == "provider_entry"))
     )));
 }
 

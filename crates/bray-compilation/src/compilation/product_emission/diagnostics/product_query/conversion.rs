@@ -56,7 +56,7 @@ pub(in crate::compilation::product_emission::diagnostics) fn diagnostic_product_
         } => (
             "product_query_test_product_mismatch",
             vec![
-                text_field("requested_product", requested.to_string()),
+                text_field("requested_product", &requested.to_string()),
                 text_field("compilation_package", compilation_package.as_str()),
                 text_field("compilation_product_kind", product_kind(*compilation_kind)),
             ],
@@ -127,7 +127,7 @@ mod tests {
         assert_eq!(failure.as_str(), "product_query_generic_substitution");
 
         assert!(failure.context().iter().any(|field| matches!(field.value(),
-            bray_diagnostics::DiagnosticFailureValue::Text(value) if value == "generic_substitution_ordinal_overflow"
+            bray_diagnostics::DiagnosticFailureValue::Name(value) if value == "generic_substitution_ordinal_overflow"
         )));
     }
 }

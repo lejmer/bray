@@ -47,7 +47,7 @@ fn growing_owned_cleanup_shapes_report_the_configured_limit() {
             assert_eq!(
                 limit.args(),
                 [
-                    DiagnosticArg::declaration_name("main"),
+                    DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new("main")),
                     DiagnosticArg::actual_count(
                         u64::try_from(maximum + 1).expect("test depth fits")
                     ),

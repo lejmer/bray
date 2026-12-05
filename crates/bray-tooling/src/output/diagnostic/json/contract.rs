@@ -95,6 +95,7 @@ enum ConditionJson {
     Present(Box<Self>),
     Unknown,
     Absent,
+    Unit,
     String(String),
     Character(char),
     VariantTest { value: Box<Self>, variant: String },
@@ -105,13 +106,13 @@ enum ConditionJson {
 impl ConditionJson {
     fn from_condition(value: &Condition) -> Self {
         match value {
-            Condition::Source(value) => Self::Source(value.to_owned()),
-            Condition::Literal(value) => Self::Literal(value.to_owned()),
+            Condition::Source(value) => Self::Source(value.to_owned().source().to_owned()),
+            Condition::Literal(value) => Self::Literal(value.to_owned().source().to_owned()),
             Condition::Boolean(value) => Self::Boolean(*value),
             Condition::Result => Self::Result,
             Condition::Argument(value) => Self::Argument(*value),
             Condition::Application { path, types, arguments } => Self::Application {
-                path: path.to_vec(), types: types.iter().map(DiagnosticTypeArgumentJson::from_argument).collect(),
+                path: path.iter().map(String::from).collect(), types: types.iter().map(DiagnosticTypeArgumentJson::from_argument).collect(),
                 arguments: arguments.iter().map(Self::from_condition).collect(),
             },
             Condition::Operation { operation, operands } => Self::Operation {
@@ -123,10 +124,11 @@ impl ConditionJson {
             Condition::Present(value) => Self::Present(Self::boxed(value)),
             Condition::Unknown => Self::Unknown,
             Condition::Absent => Self::Absent,
+            Condition::Unit => Self::Unit,
             Condition::String(value) => Self::String(value.to_owned()),
             Condition::Character(value) => Self::Character(*value),
-            Condition::VariantTest { value, variant } => Self::VariantTest { value: Self::boxed(value), variant: variant.to_owned() },
-            Condition::StaticAddress(path) => Self::StaticAddress(path.to_vec()),
+            Condition::VariantTest { value, variant } => Self::VariantTest { value: Self::boxed(value), variant: variant.to_owned().as_str().to_owned() },
+            Condition::StaticAddress(path) => Self::StaticAddress(path.iter().map(String::from).collect()),
             Condition::Elided => Self::Elided,
         }
     }
@@ -148,7 +150,7 @@ enum ProjectionJson {
 impl ProjectionJson {
     fn from_projection(value: &Projection) -> Self {
         match value {
-            Projection::Field(value) => Self::Field(value.to_owned()),
+            Projection::Field(value) => Self::Field(value.to_owned().as_str().to_owned()),
             Projection::TupleElement(value) => Self::TupleElement(*value),
             Projection::ArrayElement(value) => Self::ArrayElement(*value),
             Projection::NullableValue => Self::NullableValue,
@@ -170,10 +172,10 @@ mod tests {
             let source = format!("inline {{\n{}\n}}", "statement;".repeat(20));
 
             let failure = DiagnosticWitnessTransfer {
-                kind, carrier: Condition::Source(source.clone()),
+                kind, carrier: Condition::Source(bray_diagnostics::DiagnosticSnippet::new(&source)),
                 guarantee: Condition::Application {
-                    path: vec!["app".to_owned(), "live".to_owned()], types: vec![],
-                    arguments: vec![Condition::Source(source.clone())],
+                    path: vec![bray_diagnostics::DiagnosticName::new("app"), bray_diagnostics::DiagnosticName::new("live")], types: vec![],
+                    arguments: vec![Condition::Source(bray_diagnostics::DiagnosticSnippet::new(&source))],
                 },
             };
 
@@ -190,10 +192,10 @@ mod tests {
     #[test]
     fn json_preserves_contract_boundaries_and_nested_actual_arguments() {
         let actual = Condition::Application {
-            path: vec!["api".to_owned(), "live".to_owned()], types: vec![],
+            path: vec![bray_diagnostics::DiagnosticName::new("api"), bray_diagnostics::DiagnosticName::new("live")], types: vec![],
             arguments: vec![Condition::Projection {
-                value: Box::new(Condition::Source("owner".to_owned())), projection: Projection::Field("token".to_owned()),
-            }, Condition::Literal("42".to_owned())],
+                value: Box::new(Condition::Source(bray_diagnostics::DiagnosticSnippet::new("owner"))), projection: Projection::Field(bray_diagnostics::DiagnosticName::new("token")),
+            }, Condition::Literal(bray_diagnostics::DiagnosticSnippet::new("42"))],
         };
 
         let obligation = DiagnosticContractObligation {

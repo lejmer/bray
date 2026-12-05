@@ -68,7 +68,7 @@ pub(crate) fn run_storage_command(
                         operation: DiagnosticProjectOperation::StorageReportJson,
                         path: Some(root),
                         problem: DiagnosticDocumentParseKind::Serialization,
-                        detail: Some(error.to_string()),
+                        detail: Some(bray_diagnostics::DiagnosticForeignText::new(&error.to_string())),
                     }),
                     output_format,
                 );
@@ -98,7 +98,7 @@ fn storage_selection(
 
             identity.ok_or_else(|| {
                 selection_diagnostics(DiagnosticProjectSelectionProblem::InvalidProductIdentity(
-                    value,
+                    bray_diagnostics::DiagnosticSnippet::new(&value),
                 ))
             })
         })
@@ -114,7 +114,7 @@ fn storage_selection(
                 .map(|target| target.identity().clone())
                 .or_else(|| TargetIdentity::try_new(value.as_str()))
                 .ok_or_else(|| {
-                    selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(value))
+                    selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(bray_diagnostics::DiagnosticSnippet::new(&value)))
                 })
         })
         .transpose()?;

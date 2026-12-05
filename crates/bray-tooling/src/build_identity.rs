@@ -35,7 +35,7 @@ pub fn reusable_build_identity_mismatch_diagnostics(
         )
         .with_arg(DiagnosticArg::project_selection_problem(
             DiagnosticProjectSelectionProblem::ReusableBuildIdentityMismatch {
-                product,
+                product: bray_diagnostics::DiagnosticName::new(&product),
                 part: diagnostic_part(part),
             },
         )),

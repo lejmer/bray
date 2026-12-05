@@ -134,12 +134,12 @@ fn bind_static_instance_template(
                 span,
             ))
             .with_arg(DiagnosticArg::target_triple(
-                context
+                bray_diagnostics::DiagnosticName::new(context
                     .compilation()
                     .requested_target()
                     .profile()
                     .identity()
-                    .as_str(),
+                    .as_str()),
             )),
         );
     }

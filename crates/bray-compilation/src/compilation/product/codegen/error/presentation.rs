@@ -25,8 +25,8 @@ pub(in crate::compilation) fn native_product_preparation_diagnostic(
         DiagnosticKind::NativeProductPreparationFailed,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::actual_product_identity(product.to_string()))
-    .with_arg(DiagnosticArg::target_triple(target))
+    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::new(&product.to_string())))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(target)))
     .with_arg(DiagnosticArg::native_product_failure_kind(failure));
 
     if missing_standard_library {

@@ -731,7 +731,7 @@ mod tests {
 
         assert_eq!(
             fields[1].value(),
-            &DiagnosticFailureValue::Text("source_unit_syntax".to_owned())
+            &DiagnosticFailureValue::Name(bray_diagnostics::DiagnosticName::new("source_unit_syntax"))
         );
 
         assert_eq!(fields[2].name(), "source");

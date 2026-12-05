@@ -163,7 +163,7 @@ fn standard_library_failure_diagnostic(
                 DiagnosticKind::StandardLibraryTargetUnavailable,
                 SeverityKind::Error,
             )
-            .with_arg(DiagnosticArg::target_triple(target.as_str())),
+            .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(target.as_str()))),
             None,
         ),
         StandardLibraryLoadError::RuntimeAbiMismatch {
@@ -176,7 +176,7 @@ fn standard_library_failure_diagnostic(
                 DiagnosticKind::StandardLibraryRuntimeAbiMismatch,
                 SeverityKind::Error,
             )
-            .with_arg(DiagnosticArg::target_triple(target.as_str()))
+            .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(target.as_str())))
             .with_arg(DiagnosticArg::expected_runtime_abi(diagnostic_runtime_abi(
                 expected,
             )))
@@ -384,8 +384,8 @@ fn interface_dependency_context_note(
     artifact_path: &std::path::Path,
 ) -> DiagnosticNote {
     DiagnosticNote::new(DiagnosticNoteKind::InterfaceDependencyContext)
-        .with_arg(DiagnosticArg::expected_package_identity(package))
-        .with_arg(DiagnosticArg::expected_product_identity(product))
+        .with_arg(DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::new(package)))
+        .with_arg(DiagnosticArg::expected_product_identity(bray_diagnostics::DiagnosticName::new(product)))
         .with_arg(DiagnosticArg::artifact_path(artifact_path))
 }
 

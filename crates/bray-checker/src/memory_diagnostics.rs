@@ -28,7 +28,7 @@ pub(crate) fn add_target_memory_operation_unavailable(
             DiagnosticLabelKind::UnsupportedTargetRequirement,
             span,
         ))
-        .with_arg(DiagnosticArg::target_triple(target))
+        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::new(target)))
         .with_arg(DiagnosticArg::memory_operation(operation)),
     );
 }

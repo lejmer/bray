@@ -16,7 +16,7 @@ pub(super) const fn format_english_target_predicate_value_kind(
 
 pub(super) fn format_english_target_fact(fact: &DiagnosticTargetFact) -> String {
     match fact {
-        DiagnosticTargetFact::Property(path) => format_english_quoted_code(path),
+        DiagnosticTargetFact::Property(path) => format_english_quoted_code(path.as_str()),
         DiagnosticTargetFact::Layout { ty, measure } => {
             let measure = match measure {
                 DiagnosticLayoutMeasure::Size => "size",
@@ -32,7 +32,7 @@ pub(super) fn format_english_target_fact(fact: &DiagnosticTargetFact) -> String 
 
 pub(super) fn format_english_target_value(value: &DiagnosticTargetValue) -> String {
     match value {
-        DiagnosticTargetValue::String(value) => format!("{value:?}"),
+        DiagnosticTargetValue::String(value) => format!("{:?}", value.bounded()),
         DiagnosticTargetValue::Integer(value) => value.to_string(),
         DiagnosticTargetValue::Boolean(value) => value.to_string(),
     }

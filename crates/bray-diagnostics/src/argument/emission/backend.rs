@@ -1,11 +1,19 @@
-use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
+use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticForeignText};
 
 impl DiagnosticArg {
     /// Creates the exact report returned by a native-code generator.
-    pub fn codegen_backend_report(report: impl Into<String>) -> Self {
+    pub const fn codegen_backend_report(report: DiagnosticForeignText) -> Self {
         Self::new(
             DiagnosticArgName::CodegenBackendReport,
-            DiagnosticArgValue::CodegenBackendReport(report.into()),
+            DiagnosticArgValue::CodegenBackendReport(report),
+        )
+    }
+
+    /// Creates the exact limit or cause retained from a code generation failure.
+    pub fn codegen_failure_detail(fields: impl Into<Box<[crate::DiagnosticFailureField]>>) -> Self {
+        Self::new(
+            DiagnosticArgName::CodegenFailureDetail,
+            DiagnosticArgValue::CodegenFailureDetail(fields.into()),
         )
     }
 

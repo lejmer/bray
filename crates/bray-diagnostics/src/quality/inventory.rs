@@ -1707,7 +1707,7 @@ mod tests {
             SeverityKind::Error,
         )
         .with_primary_span(span)
-        .with_arg(DiagnosticArg::declaration_name("native_write"))
+        .with_arg(DiagnosticArg::declaration_name(crate::DiagnosticName::new("native_write")))
         .with_label(DiagnosticLabel::primary(
             DiagnosticLabelKind::InvalidForeignBoundary,
             span,
@@ -1732,8 +1732,8 @@ mod tests {
             DiagnosticKind::RequestReservedPackageIdentity,
             SeverityKind::Error,
         )
-        .with_arg(DiagnosticArg::referenced_name("first"))
-        .with_arg(DiagnosticArg::referenced_name("second"));
+        .with_arg(DiagnosticArg::referenced_name(crate::DiagnosticName::new("first")))
+        .with_arg(DiagnosticArg::referenced_name(crate::DiagnosticName::new("second")));
 
         assert_eq!(
             duplicate_argument

@@ -37,7 +37,7 @@ pub(super) fn duplicate_native_symbol(
     previous: &[bray_declarations::SyntaxAnchor],
 ) -> Diagnostic {
     let mut diagnostic = source_diagnostic(anchor, DiagnosticKind::CheckingDuplicateNativeSymbol)
-        .with_arg(DiagnosticArg::declaration_name(symbol));
+        .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::new(symbol)));
 
     for previous in previous {
         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
