@@ -77,7 +77,7 @@
     },
     {
       "name": "bounded compiler workers",
-      "production": "scheduler.map_indexed(priority, len",
+      "production": "map_indexed(priority, len",
       "test": "nested_indexed_work_uses_available_workers_without_exceeding_the_budget"
     },
     {
