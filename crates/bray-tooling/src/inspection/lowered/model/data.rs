@@ -669,12 +669,31 @@ fn operation_parts(
     context: &MirInspectionContext<'_>,
 ) -> Result<&'static str, MirInspectionModelError> {
     if let Some(collection) = operation.cleanup_collection() {
-        cleanup_collection_parts(collection, parts, context)?;
+        parts.place("cleanup_state", collection.state(), context)?;
+        parts.place("cleanup_report", collection.report(), context)?;
+
+        if let Some(retention) = collection.retention() {
+            parts.attribute("cleanup_broadcast", retention.broadcast().slot());
+            parts.attribute("cleanup_completion", retention.is_completion_cleanup());
+            parts.attribute("cleanup_affinity", retention.affinity().code());
+
+            for (index, storage) in retention.initialized_storages().iter().enumerate() {
+                parts.attribute(format!("cleanup_storage_{index}"), storage.slot());
+            }
+        }
     }
 
     let kind = match operation {
         MirOperationKind::AnonymousCallable(key) => {
-            anonymous_callable_parts(key, parts, context);
+            match key {
+                bray_ir::MirAnonymousCallableReference::Bound(key) => {
+                    parts.attribute("unit_kind", key.kind().as_str());
+                }
+                bray_ir::MirAnonymousCallableReference::Imported(key) => {
+                    parts.symbol("owner", key.owner(), context.symbols);
+                    parts.attribute("template", key.template().raw());
+                }
+            }
 
             "anonymous_callable"
         }
@@ -757,7 +776,24 @@ fn operation_parts(
             "aggregate"
         }
         MirOperationKind::Construct(construction) => {
-            construction_parts(construction, parts, context)?;
+            construction_target(construction.target(), parts, context)?;
+
+            for input in construction.inputs() {
+                let ordinal = input.ordinal();
+
+                parts.attribute(
+                    "input",
+                    format!("{}:{ordinal}", construction_input(input.input())),
+                );
+
+                parts.symbol(
+                    format!("input[{ordinal}]"),
+                    construction_input_symbol(input.input()),
+                    context.symbols,
+                );
+
+                parts.operand(format!("input[{ordinal}]"), input.value(), context)?;
+            }
 
             "construct"
         }
@@ -814,7 +850,24 @@ fn operation_parts(
             "text"
         }
         MirOperationKind::PanicReport(cause) => {
-            panic_cause_parts(cause, parts, context)?;
+            match cause {
+                MirPanicCause::Message(message) => parts.operand("message", message, context)?,
+                MirPanicCause::Assertion(message) => {
+                    parts.attribute("cause", "assertion");
+
+                    parts.optional_operand("message", message.as_ref(), context)?;
+                }
+                MirPanicCause::ExplicitTestFailure(message) => {
+                    parts.attribute("cause", "explicit_test_failure");
+                    parts.operand("message", message, context)?;
+                }
+                MirPanicCause::MemoryLayoutSizeOverflow => {
+                    parts.attribute("cause", "memory_layout_size_overflow");
+                }
+                MirPanicCause::MemoryLayoutUnsupportedAlignment => {
+                    parts.attribute("cause", "memory_layout_unsupported_alignment");
+                }
+            }
 
             "panic_report"
         }
@@ -859,97 +912,6 @@ fn operation_parts(
     };
 
     Ok(kind)
-}
-
-fn cleanup_collection_parts(
-    collection: &bray_ir::MirCleanupCollection,
-    parts: &mut OperationParts,
-    context: &MirInspectionContext<'_>,
-) -> Result<(), MirInspectionModelError> {
-    parts.place("cleanup_state", collection.state(), context)?;
-    parts.place("cleanup_report", collection.report(), context)?;
-
-    if let Some(retention) = collection.retention() {
-        parts.attribute("cleanup_broadcast", retention.broadcast().slot());
-        parts.attribute("cleanup_completion", retention.is_completion_cleanup());
-        parts.attribute("cleanup_affinity", retention.affinity().code());
-
-        for (index, storage) in retention.initialized_storages().iter().enumerate() {
-            parts.attribute(format!("cleanup_storage_{index}"), storage.slot());
-        }
-    }
-
-    Ok(())
-}
-
-fn anonymous_callable_parts(
-    key: &bray_ir::MirAnonymousCallableReference,
-    parts: &mut OperationParts,
-    context: &MirInspectionContext<'_>,
-) {
-    match key {
-        bray_ir::MirAnonymousCallableReference::Bound(key) => {
-            parts.attribute("unit_kind", key.kind().as_str());
-        }
-        bray_ir::MirAnonymousCallableReference::Imported(key) => {
-            parts.symbol("owner", key.owner(), context.symbols);
-            parts.attribute("template", key.template().raw());
-        }
-    }
-}
-
-fn construction_parts(
-    construction: &bray_ir::MirConstruction,
-    parts: &mut OperationParts,
-    context: &MirInspectionContext<'_>,
-) -> Result<(), MirInspectionModelError> {
-    construction_target(construction.target(), parts, context)?;
-
-    for input in construction.inputs() {
-        let ordinal = input.ordinal();
-
-        parts.attribute(
-            "input",
-            format!("{}:{ordinal}", construction_input(input.input())),
-        );
-
-        parts.symbol(
-            format!("input[{ordinal}]"),
-            construction_input_symbol(input.input()),
-            context.symbols,
-        );
-
-        parts.operand(format!("input[{ordinal}]"), input.value(), context)?;
-    }
-
-    Ok(())
-}
-
-fn panic_cause_parts(
-    cause: &MirPanicCause,
-    parts: &mut OperationParts,
-    context: &MirInspectionContext<'_>,
-) -> Result<(), MirInspectionModelError> {
-    match cause {
-        MirPanicCause::Message(message) => parts.operand("message", message, context)?,
-        MirPanicCause::Assertion(message) => {
-            parts.attribute("cause", "assertion");
-
-            parts.optional_operand("message", message.as_ref(), context)?;
-        }
-        MirPanicCause::ExplicitTestFailure(message) => {
-            parts.attribute("cause", "explicit_test_failure");
-            parts.operand("message", message, context)?;
-        }
-        MirPanicCause::MemoryLayoutSizeOverflow => {
-            parts.attribute("cause", "memory_layout_size_overflow");
-        }
-        MirPanicCause::MemoryLayoutUnsupportedAlignment => {
-            parts.attribute("cause", "memory_layout_unsupported_alignment");
-        }
-    }
-
-    Ok(())
 }
 
 fn report_suppression_parts(
@@ -1107,24 +1069,7 @@ fn memory_operation_parts(
         _ => {}
     }
 
-    let (name, types) = memory_operation_name_and_types(memory.kind());
-
-    parts.attribute("memory_operation", name);
-
-    for (role, ty) in types {
-        parts.r#type(role, ty, context)?;
-    }
-
-    for (index, operand) in memory.operands().iter().enumerate() {
-        parts.operand(format!("operand[{index}]"), operand, context)?;
-    }
-
-    Ok(())
-}
-
-/// The inspection name of a memory operation and the types that it names, with their roles.
-fn memory_operation_name_and_types(kind: &CheckedMemoryOperationKind) -> (&'static str, Vec<(&'static str, TypeId)>) {
-    match *kind {
+    let (name, types) = match *memory.kind() {
         CheckedMemoryOperationKind::UninitFrom { element } => {
             ("uninit_from", vec![("element", element)])
         }
@@ -1169,7 +1114,18 @@ fn memory_operation_name_and_types(kind: &CheckedMemoryOperationKind) -> (&'stat
         CheckedMemoryOperationKind::Read { pointee, .. } => ("read", vec![("pointee", pointee)]),
         CheckedMemoryOperationKind::Write { pointee } => ("write", vec![("pointee", pointee)]),
         CheckedMemoryOperationKind::Copy { pointee, .. } => ("copy", vec![("pointee", pointee)]),
-        CheckedMemoryOperationKind::LayoutQuery { ty, kind } => (layout_query_name(kind), vec![("type", ty)]),
+        CheckedMemoryOperationKind::LayoutQuery { ty, kind } => {
+            let name = match kind {
+                MemoryLayoutQueryKind::Size => "size_of",
+                MemoryLayoutQueryKind::Alignment => "align_of",
+                MemoryLayoutQueryKind::Stride => "stride_of",
+                MemoryLayoutQueryKind::Layout => "layout_of",
+                MemoryLayoutQueryKind::Trailing => "trailing_layout_of",
+                MemoryLayoutQueryKind::LayoutStatus => "allocation_layout_status",
+            };
+
+            (name, vec![("type", ty)])
+        }
         CheckedMemoryOperationKind::RawAllocate | CheckedMemoryOperationKind::Allocate => {
             ("allocate", Vec::new())
         }
@@ -1283,7 +1239,17 @@ fn memory_operation_name_and_types(kind: &CheckedMemoryOperationKind) -> (&'stat
         CheckedMemoryOperationKind::AtomicCompareExchange {
             value, weak: true, ..
         } => ("atomic_compare_exchange_weak", vec![("value", value)]),
-        CheckedMemoryOperationKind::AtomicFetch { value, kind, .. } => (atomic_fetch_name(kind), vec![("value", value)]),
+        CheckedMemoryOperationKind::AtomicFetch { value, kind, .. } => {
+            let name = match kind {
+                bray_bound_tree::AtomicFetchKind::Add => "atomic_fetch_add",
+                bray_bound_tree::AtomicFetchKind::Subtract => "atomic_fetch_sub",
+                bray_bound_tree::AtomicFetchKind::And => "atomic_fetch_and",
+                bray_bound_tree::AtomicFetchKind::Or => "atomic_fetch_or",
+                bray_bound_tree::AtomicFetchKind::Xor => "atomic_fetch_xor",
+            };
+
+            (name, vec![("value", value)])
+        }
         CheckedMemoryOperationKind::AtomicWait { value, .. } => {
             ("atomic_wait", vec![("value", value)])
         }
@@ -1293,28 +1259,19 @@ fn memory_operation_name_and_types(kind: &CheckedMemoryOperationKind) -> (&'stat
         CheckedMemoryOperationKind::AtomicNotify { value, all: true } => {
             ("atomic_notify_all", vec![("value", value)])
         }
-    }
-}
+    };
 
-fn layout_query_name(kind: MemoryLayoutQueryKind) -> &'static str {
-    match kind {
-        MemoryLayoutQueryKind::Size => "size_of",
-        MemoryLayoutQueryKind::Alignment => "align_of",
-        MemoryLayoutQueryKind::Stride => "stride_of",
-        MemoryLayoutQueryKind::Layout => "layout_of",
-        MemoryLayoutQueryKind::Trailing => "trailing_layout_of",
-        MemoryLayoutQueryKind::LayoutStatus => "allocation_layout_status",
-    }
-}
+    parts.attribute("memory_operation", name);
 
-fn atomic_fetch_name(kind: bray_bound_tree::AtomicFetchKind) -> &'static str {
-    match kind {
-        bray_bound_tree::AtomicFetchKind::Add => "atomic_fetch_add",
-        bray_bound_tree::AtomicFetchKind::Subtract => "atomic_fetch_sub",
-        bray_bound_tree::AtomicFetchKind::And => "atomic_fetch_and",
-        bray_bound_tree::AtomicFetchKind::Or => "atomic_fetch_or",
-        bray_bound_tree::AtomicFetchKind::Xor => "atomic_fetch_xor",
+    for (role, ty) in types {
+        parts.r#type(role, ty, context)?;
     }
+
+    for (index, operand) in memory.operands().iter().enumerate() {
+        parts.operand(format!("operand[{index}]"), operand, context)?;
+    }
+
+    Ok(())
 }
 
 fn call_parts(

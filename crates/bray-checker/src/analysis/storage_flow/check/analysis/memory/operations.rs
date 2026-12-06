@@ -296,18 +296,59 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             | CheckedMemoryOperationKind::UninitMove { .. } => {
                 return self.apply_uninit_operation(state, operation);
             }
-            CheckedMemoryOperationKind::Address { .. }
-            | CheckedMemoryOperationKind::Null { .. }
-            | CheckedMemoryOperationKind::Offset { .. }
-            | CheckedMemoryOperationKind::BorrowFrom { .. }
+            CheckedMemoryOperationKind::Address { pointee, .. } => {
+                let Some(result) = result() else {
+                    return MemoryOperationStatus::Recovered;
+                };
+
+                if let Some(value) = self.captured_memory_operand(execution, operation, arguments[0])
+                    .and_then(bray_bound_tree::StorageCapturedValue::binding)
+                {
+                    state.memory.publish_exposed_address(&result, pointee, operation.expression(), value);
+                } else {
+                    state.memory.clear(&result);
+                }
+            }
+            CheckedMemoryOperationKind::Null { .. } => {
+                if let Some(result) = result() {
+                    state.memory.null(result);
+                }
+            }
+            CheckedMemoryOperationKind::IsNull { .. }
+            | CheckedMemoryOperationKind::LayoutQuery { .. } => {}
+            CheckedMemoryOperationKind::Offset { .. } => {
+                if let (Some(source), Some(result)) = (operand(0), result()) {
+                    source.transfer(&mut state.memory, result.clone());
+                    state.memory.offset(&Target::storage(result.clone()), result);
+                }
+            }
+            CheckedMemoryOperationKind::BorrowFrom { .. }
             | CheckedMemoryOperationKind::ByteAddress { .. }
             | CheckedMemoryOperationKind::Reinterpret { .. }
             | CheckedMemoryOperationKind::CallableFromPointer { .. }
             | CheckedMemoryOperationKind::PointerFromCallable { .. } => {
-                return self.apply_pointer_operation(state, operation);
+                let pointer = usize::from(matches!(
+                    operation.kind(),
+                    CheckedMemoryOperationKind::BorrowFrom { .. }
+                ));
+
+                if let Some(result) = result() {
+                    // Unknown physical provenance remains unknown after a checked conversion.
+                    // It is not syntax recovery and does not erase the body's other facts.
+                    if let Some(source) = operand(pointer) {
+                        if let CheckedMemoryOperationKind::BorrowFrom { pointee, .. } =
+                            operation.kind()
+                        {
+                            source.transfer(&mut state.memory, result.clone());
+                            state.memory.borrow_view(&result, *pointee);
+                        } else {
+                            source.transfer(&mut state.memory, result);
+                        }
+                    } else {
+                        state.memory.clear(&result);
+                    }
+                }
             }
-            CheckedMemoryOperationKind::IsNull { .. }
-            | CheckedMemoryOperationKind::LayoutQuery { .. } => {}
             CheckedMemoryOperationKind::Read { pointee, kind }
             | CheckedMemoryOperationKind::VolatileRead { pointee, kind, .. } => {
                 return state.memory.read_captured(
@@ -343,10 +384,34 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     proven,
                 );
             }
-            CheckedMemoryOperationKind::RawBufferAllocate
-            | CheckedMemoryOperationKind::RawAllocate
-            | CheckedMemoryOperationKind::Allocate => {
-                return self.apply_allocation(state, operation);
+            CheckedMemoryOperationKind::RawBufferAllocate => {
+                let Some(result) = result() else {
+                    return MemoryOperationStatus::Recovered;
+                };
+
+                let allocation = state.memory.allocate_current(&result, operation.expression());
+
+                self.retain_allocated_buffer_pointer(state, &result, allocation);
+            }
+            CheckedMemoryOperationKind::RawAllocate | CheckedMemoryOperationKind::Allocate => {
+                let Some(result) = result() else {
+                    return MemoryOperationStatus::Recovered;
+                };
+
+                let pointer = if matches!(operation.kind(), CheckedMemoryOperationKind::Allocate) {
+                    let (field, _) = self.input.allocation_pointer.expect("allocation field is prepared");
+
+                    let mut pointer = result.clone();
+
+                    pointer.projections = result.projections.iter().copied()
+                        .chain([bray_bound_tree::StorageProjection::ProductField(field)]).collect();
+
+                    pointer
+                } else {
+                    result.clone()
+                };
+
+                state.memory.fresh(pointer, operation.expression());
             }
             CheckedMemoryOperationKind::RawDeallocate | CheckedMemoryOperationKind::Deallocate => {
                 return state.memory.deallocate(pointer, operation.expression());
@@ -387,116 +452,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             | CheckedMemoryOperationKind::InlineAssembly { .. } => {}
             CheckedMemoryOperationKind::RawBufferReplace { .. }
             | CheckedMemoryOperationKind::RawBufferRelocate { .. } => {}
-        }
-
-        MemoryOperationStatus::Valid
-    }
-
-    /// Apply an operation that produces a pointer: an exposed address, a null pointer, an offset, or a checked
-    /// conversion. The result keeps the provenance of its source.
-    fn apply_pointer_operation(
-        &self,
-        state: &mut StorageFlowState,
-        operation: &bray_bound_tree::CheckedMemoryOperation,
-    ) -> MemoryOperationStatus {
-        let arguments = operation.arguments();
-        let result = || self.expression_result_storage(operation.expression());
-        let execution = state.execution.as_ref().expect("pointer operation retains its evaluated inputs");
-
-        let operand = |index| self.captured_memory_operand(execution, operation, arguments[index])
-            .cloned().map(crate::analysis::storage_flow::memory::Source::Captured);
-
-        match *operation.kind() {
-            CheckedMemoryOperationKind::Address { pointee, .. } => {
-                let Some(result) = result() else {
-                    return MemoryOperationStatus::Recovered;
-                };
-
-                if let Some(value) = self.captured_memory_operand(execution, operation, arguments[0])
-                    .and_then(bray_bound_tree::StorageCapturedValue::binding)
-                {
-                    state.memory.publish_exposed_address(&result, pointee, operation.expression(), value);
-                } else {
-                    state.memory.clear(&result);
-                }
-            }
-            CheckedMemoryOperationKind::Null { .. } => {
-                if let Some(result) = result() {
-                    state.memory.null(result);
-                }
-            }
-            CheckedMemoryOperationKind::Offset { .. } => {
-                if let (Some(source), Some(result)) = (operand(0), result()) {
-                    source.transfer(&mut state.memory, result.clone());
-                    state.memory.offset(&Target::storage(result.clone()), result);
-                }
-            }
-            CheckedMemoryOperationKind::BorrowFrom { .. }
-            | CheckedMemoryOperationKind::ByteAddress { .. }
-            | CheckedMemoryOperationKind::Reinterpret { .. }
-            | CheckedMemoryOperationKind::CallableFromPointer { .. }
-            | CheckedMemoryOperationKind::PointerFromCallable { .. } => {
-                let pointer = usize::from(matches!(
-                    operation.kind(),
-                    CheckedMemoryOperationKind::BorrowFrom { .. }
-                ));
-
-                if let Some(result) = result() {
-                    // Unknown physical provenance remains unknown after a checked conversion.
-                    // It is not syntax recovery and does not erase the body's other facts.
-                    if let Some(source) = operand(pointer) {
-                        if let CheckedMemoryOperationKind::BorrowFrom { pointee, .. } =
-                            operation.kind()
-                        {
-                            source.transfer(&mut state.memory, result.clone());
-                            state.memory.borrow_view(&result, *pointee);
-                        } else {
-                            source.transfer(&mut state.memory, result);
-                        }
-                    } else {
-                        state.memory.clear(&result);
-                    }
-                }
-            }
-            _ => unreachable!("pointer operation was selected by the caller"),
-        }
-
-        MemoryOperationStatus::Valid
-    }
-
-    /// Apply an allocation, which makes its result a fresh pointer to new storage.
-    fn apply_allocation(
-        &self,
-        state: &mut StorageFlowState,
-        operation: &bray_bound_tree::CheckedMemoryOperation,
-    ) -> MemoryOperationStatus {
-        let Some(result) = self.expression_result_storage(operation.expression()) else {
-            return MemoryOperationStatus::Recovered;
-        };
-
-        match operation.kind() {
-            CheckedMemoryOperationKind::RawBufferAllocate => {
-                let allocation = state.memory.allocate_current(&result, operation.expression());
-
-                self.retain_allocated_buffer_pointer(state, &result, allocation);
-            }
-            CheckedMemoryOperationKind::RawAllocate | CheckedMemoryOperationKind::Allocate => {
-                let pointer = if matches!(operation.kind(), CheckedMemoryOperationKind::Allocate) {
-                    let (field, _) = self.input.allocation_pointer.expect("allocation field is prepared");
-
-                    let mut pointer = result.clone();
-
-                    pointer.projections = result.projections.iter().copied()
-                        .chain([bray_bound_tree::StorageProjection::ProductField(field)]).collect();
-
-                    pointer
-                } else {
-                    result.clone()
-                };
-
-                state.memory.fresh(pointer, operation.expression());
-            }
-            _ => unreachable!("allocation was selected by the caller"),
         }
 
         MemoryOperationStatus::Valid

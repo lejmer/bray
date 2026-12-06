@@ -171,7 +171,37 @@ pub(crate) fn format_english_interface_validation_failure(
             path,
             io_error_kind,
         } => {
-            let detail = format_native_artifact_cause(*cause);
+            use bray_diagnostics::DiagnosticNativeArtifactCause as Cause;
+
+            let detail = match cause {
+                Cause::IndexSizeLimitExceeded => "native index exceeds its size limit",
+                Cause::IndexMalformed => "native index encoding is malformed",
+                Cause::IndexUnsupportedSchema => "native index schema is unsupported",
+                Cause::IndexInvalidTarget => "native index target is invalid",
+                Cause::IndexInvalidDigest => "native index digest is invalid",
+                Cause::IndexInvalidSymbol => "native index symbol is invalid",
+                Cause::IndexInvalidLink => "native index link requirement is invalid",
+                Cause::IndexDigestMismatch => "native index digest differs from its commitment",
+                Cause::PayloadDigestMismatch => {
+                    "native unit bytes differ from their content identity"
+                }
+                Cause::WrongTarget => "native index targets another platform",
+                Cause::WrongProducer => "native index uses another code generation policy",
+                Cause::ReadFailure => "native unit could not be read",
+                Cause::DuplicateUnit => "native index repeats a unit",
+                Cause::InvalidSummary => "native unit summary disagrees with its kind",
+                Cause::DuplicateDefinition => "native unit repeats a definition",
+                Cause::InvalidAssociation => "native unit has an invalid COMDAT association",
+                Cause::NoncanonicalSummary => "native unit summary is not in canonical order",
+                Cause::MissingCoRetentionMember => "native group refers to a missing unit",
+                Cause::DuplicateCoRetentionGroup => "native index repeats a group",
+                Cause::InvalidCoRetentionGroup => "native index has an invalid group",
+                Cause::UnsupportedTarget => "native package target is unsupported",
+                Cause::MissingIndex => "native units or bindings lack an index",
+                Cause::MissingUnit => "native index refers to a missing unit",
+                Cause::UnindexedUnit => "native package contains an unindexed unit",
+                Cause::InvalidBinding => "native source binding is invalid",
+            };
 
             let mut message = format!("implementation artifact is invalid: {detail}");
 
@@ -213,40 +243,6 @@ pub(crate) fn format_english_interface_validation_failure(
             "package interface requires {} of {actual}, but the configured maximum is {maximum}",
             format_english_interface_limit(*limit)
         ),
-    }
-}
-
-fn format_native_artifact_cause(cause: bray_diagnostics::DiagnosticNativeArtifactCause) -> &'static str {
-    use bray_diagnostics::DiagnosticNativeArtifactCause as Cause;
-
-    match cause {
-        Cause::IndexSizeLimitExceeded => "native index exceeds its size limit",
-        Cause::IndexMalformed => "native index encoding is malformed",
-        Cause::IndexUnsupportedSchema => "native index schema is unsupported",
-        Cause::IndexInvalidTarget => "native index target is invalid",
-        Cause::IndexInvalidDigest => "native index digest is invalid",
-        Cause::IndexInvalidSymbol => "native index symbol is invalid",
-        Cause::IndexInvalidLink => "native index link requirement is invalid",
-        Cause::IndexDigestMismatch => "native index digest differs from its commitment",
-        Cause::PayloadDigestMismatch => {
-            "native unit bytes differ from their content identity"
-        }
-        Cause::WrongTarget => "native index targets another platform",
-        Cause::WrongProducer => "native index uses another code generation policy",
-        Cause::ReadFailure => "native unit could not be read",
-        Cause::DuplicateUnit => "native index repeats a unit",
-        Cause::InvalidSummary => "native unit summary disagrees with its kind",
-        Cause::DuplicateDefinition => "native unit repeats a definition",
-        Cause::InvalidAssociation => "native unit has an invalid COMDAT association",
-        Cause::NoncanonicalSummary => "native unit summary is not in canonical order",
-        Cause::MissingCoRetentionMember => "native group refers to a missing unit",
-        Cause::DuplicateCoRetentionGroup => "native index repeats a group",
-        Cause::InvalidCoRetentionGroup => "native index has an invalid group",
-        Cause::UnsupportedTarget => "native package target is unsupported",
-        Cause::MissingIndex => "native units or bindings lack an index",
-        Cause::MissingUnit => "native index refers to a missing unit",
-        Cause::UnindexedUnit => "native package contains an unindexed unit",
-        Cause::InvalidBinding => "native source binding is invalid",
     }
 }
 

@@ -1567,7 +1567,11 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 pointee: self.ty()?,
             }),
             3 => Ok(Kind::Offset {
-                unit: self.memory_offset_unit()?,
+                unit: match read_u32(&mut self.reader)? {
+                    0 => bray_bound_tree::MemoryOffsetUnit::Element,
+                    1 => bray_bound_tree::MemoryOffsetUnit::Byte,
+                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                },
                 pointee: self.ty()?,
             }),
             4 => Ok(Kind::Reinterpret {
@@ -1582,18 +1586,34 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             }),
             5 => Ok(Kind::Read {
                 pointee: self.ty()?,
-                kind: self.memory_read_kind()?,
+                kind: match read_u32(&mut self.reader)? {
+                    0 => bray_bound_tree::MemoryReadKind::Copy,
+                    1 => bray_bound_tree::MemoryReadKind::Move,
+                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                },
             }),
             6 => Ok(Kind::Write {
                 pointee: self.ty()?,
             }),
             7 => Ok(Kind::Copy {
                 pointee: self.ty()?,
-                kind: self.memory_copy_kind()?,
+                kind: match read_u32(&mut self.reader)? {
+                    0 => bray_bound_tree::MemoryCopyKind::NonOverlapping,
+                    1 => bray_bound_tree::MemoryCopyKind::Overlapping,
+                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                },
             }),
             8 => Ok(Kind::LayoutQuery {
                 ty: self.ty()?,
-                kind: self.memory_layout_query_kind()?,
+                kind: match read_u32(&mut self.reader)? {
+                    0 => bray_bound_tree::MemoryLayoutQueryKind::Size,
+                    1 => bray_bound_tree::MemoryLayoutQueryKind::Alignment,
+                    2 => bray_bound_tree::MemoryLayoutQueryKind::Stride,
+                    3 => bray_bound_tree::MemoryLayoutQueryKind::Layout,
+                    4 => bray_bound_tree::MemoryLayoutQueryKind::Trailing,
+                    5 => bray_bound_tree::MemoryLayoutQueryKind::LayoutStatus,
+                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                },
             }),
             9 => Ok(Kind::RawAllocate),
             57 => Ok(Kind::RawBufferPush {
@@ -1630,12 +1650,24 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             26 => Ok(Kind::CallbackState { state: self.ty()? }),
             28 => Ok(Kind::VolatileRead {
                 pointee: self.ty()?,
-                address_space: self.volatile_address_space()?,
-                kind: self.memory_read_kind()?,
+                address_space: match read_u32(&mut self.reader)? {
+                    0 => bray_bound_tree::VolatileAddressSpace::Host,
+                    1 => bray_bound_tree::VolatileAddressSpace::Device,
+                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                },
+                kind: match read_u32(&mut self.reader)? {
+                    0 => bray_bound_tree::MemoryReadKind::Copy,
+                    1 => bray_bound_tree::MemoryReadKind::Move,
+                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                },
             }),
             29 => Ok(Kind::VolatileWrite {
                 pointee: self.ty()?,
-                address_space: self.volatile_address_space()?,
+                address_space: match read_u32(&mut self.reader)? {
+                    0 => bray_bound_tree::VolatileAddressSpace::Host,
+                    1 => bray_bound_tree::VolatileAddressSpace::Device,
+                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                },
             }),
             30 => Ok(Kind::ExposeAddress {
                 pointee: self.ty()?,
@@ -1645,9 +1677,29 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             }),
             32 => Ok(Kind::CompareAddress {
                 pointee: self.ty()?,
-                comparison: self.pointer_address_comparison()?,
+                comparison: match read_u32(&mut self.reader)? {
+                    0 => bray_bound_tree::PointerAddressComparison::Equal,
+                    1 => bray_bound_tree::PointerAddressComparison::Less,
+                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                },
             }),
-            33 => self.fence(),
+            33 => {
+                let compiler_only = read_bool(&mut self.reader)?;
+
+                let Some(order) = MemoryOrder::from_u64(u64::from(read_u32(&mut self.reader)?))
+                else {
+                    return Err(ExecutableTemplateDecodeError::Malformed);
+                };
+
+                if !order.valid_for_fence() {
+                    return Err(ExecutableTemplateDecodeError::Malformed);
+                }
+
+                Ok(Kind::Fence {
+                    compiler_only,
+                    order,
+                })
+            }
             34 => Ok(Kind::CatastrophicAbort),
             35 => Ok(Kind::DebuggerTrap),
             36 => Ok(Kind::UnreachableTermination),
@@ -1655,7 +1707,33 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             38 => Ok(Kind::TargetFeatureEnabled {
                 feature: self.constant_value()?,
             }),
-            39 => self.inline_assembly(),
+            39 => {
+                let inputs = self.ty()?;
+
+                let output = match read_u32(&mut self.reader)? {
+                    0 => None,
+                    1 => Some(self.ty()?),
+                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                };
+
+                let labels = match read_u32(&mut self.reader)? {
+                    0 => None,
+                    1 => Some(self.ty()?),
+                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                };
+
+                let contract = self.inline_assembly_contract(output.is_some())?;
+
+                self.validate_inline_assembly_types(inputs, output, labels, contract)?;
+                self.charge_items::<InlineAssemblyContract>(1)?;
+
+                Ok(Kind::InlineAssembly {
+                    inputs,
+                    output,
+                    labels,
+                    contract: contract.into(),
+                })
+            }
             40 => Ok(Kind::AtomicInitialize { value: self.ty()? }),
             41 => decoded_atomic_kind(Kind::AtomicLoad {
                 value: self.ty()?,
@@ -1677,7 +1755,14 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             }),
             45 => decoded_atomic_kind(Kind::AtomicFetch {
                 value: self.ty()?,
-                kind: self.atomic_fetch_kind()?,
+                kind: match read_u32(&mut self.reader)? {
+                    0 => bray_bound_tree::AtomicFetchKind::Add,
+                    1 => bray_bound_tree::AtomicFetchKind::Subtract,
+                    2 => bray_bound_tree::AtomicFetchKind::And,
+                    3 => bray_bound_tree::AtomicFetchKind::Or,
+                    4 => bray_bound_tree::AtomicFetchKind::Xor,
+                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                },
                 order: self.atomic_order()?,
             }),
             46 => decoded_atomic_kind(Kind::AtomicWait {
@@ -1690,115 +1775,6 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             }),
             _ => Err(ExecutableTemplateDecodeError::Malformed),
         }
-    }
-
-    fn memory_offset_unit(&mut self) -> Result<bray_bound_tree::MemoryOffsetUnit, ExecutableTemplateDecodeError> {
-        match read_u32(&mut self.reader)? {
-            0 => Ok(bray_bound_tree::MemoryOffsetUnit::Element),
-            1 => Ok(bray_bound_tree::MemoryOffsetUnit::Byte),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
-        }
-    }
-
-    fn memory_read_kind(&mut self) -> Result<bray_bound_tree::MemoryReadKind, ExecutableTemplateDecodeError> {
-        match read_u32(&mut self.reader)? {
-            0 => Ok(bray_bound_tree::MemoryReadKind::Copy),
-            1 => Ok(bray_bound_tree::MemoryReadKind::Move),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
-        }
-    }
-
-    fn memory_copy_kind(&mut self) -> Result<bray_bound_tree::MemoryCopyKind, ExecutableTemplateDecodeError> {
-        match read_u32(&mut self.reader)? {
-            0 => Ok(bray_bound_tree::MemoryCopyKind::NonOverlapping),
-            1 => Ok(bray_bound_tree::MemoryCopyKind::Overlapping),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
-        }
-    }
-
-    fn memory_layout_query_kind(&mut self) -> Result<bray_bound_tree::MemoryLayoutQueryKind, ExecutableTemplateDecodeError> {
-        match read_u32(&mut self.reader)? {
-            0 => Ok(bray_bound_tree::MemoryLayoutQueryKind::Size),
-            1 => Ok(bray_bound_tree::MemoryLayoutQueryKind::Alignment),
-            2 => Ok(bray_bound_tree::MemoryLayoutQueryKind::Stride),
-            3 => Ok(bray_bound_tree::MemoryLayoutQueryKind::Layout),
-            4 => Ok(bray_bound_tree::MemoryLayoutQueryKind::Trailing),
-            5 => Ok(bray_bound_tree::MemoryLayoutQueryKind::LayoutStatus),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
-        }
-    }
-
-    fn volatile_address_space(&mut self) -> Result<bray_bound_tree::VolatileAddressSpace, ExecutableTemplateDecodeError> {
-        match read_u32(&mut self.reader)? {
-            0 => Ok(bray_bound_tree::VolatileAddressSpace::Host),
-            1 => Ok(bray_bound_tree::VolatileAddressSpace::Device),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
-        }
-    }
-
-    fn pointer_address_comparison(&mut self) -> Result<bray_bound_tree::PointerAddressComparison, ExecutableTemplateDecodeError> {
-        match read_u32(&mut self.reader)? {
-            0 => Ok(bray_bound_tree::PointerAddressComparison::Equal),
-            1 => Ok(bray_bound_tree::PointerAddressComparison::Less),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
-        }
-    }
-
-    fn atomic_fetch_kind(&mut self) -> Result<bray_bound_tree::AtomicFetchKind, ExecutableTemplateDecodeError> {
-        match read_u32(&mut self.reader)? {
-            0 => Ok(bray_bound_tree::AtomicFetchKind::Add),
-            1 => Ok(bray_bound_tree::AtomicFetchKind::Subtract),
-            2 => Ok(bray_bound_tree::AtomicFetchKind::And),
-            3 => Ok(bray_bound_tree::AtomicFetchKind::Or),
-            4 => Ok(bray_bound_tree::AtomicFetchKind::Xor),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
-        }
-    }
-
-    fn fence(&mut self) -> Result<CheckedMemoryOperationKind, ExecutableTemplateDecodeError> {
-        let compiler_only = read_bool(&mut self.reader)?;
-
-        let Some(order) = MemoryOrder::from_u64(u64::from(read_u32(&mut self.reader)?))
-        else {
-            return Err(ExecutableTemplateDecodeError::Malformed);
-        };
-
-        if !order.valid_for_fence() {
-            return Err(ExecutableTemplateDecodeError::Malformed);
-        }
-
-        Ok(CheckedMemoryOperationKind::Fence {
-            compiler_only,
-            order,
-        })
-    }
-
-    fn inline_assembly(&mut self) -> Result<CheckedMemoryOperationKind, ExecutableTemplateDecodeError> {
-        let inputs = self.ty()?;
-
-        let output = match read_u32(&mut self.reader)? {
-            0 => None,
-            1 => Some(self.ty()?),
-            _ => return Err(ExecutableTemplateDecodeError::Malformed),
-        };
-
-        let labels = match read_u32(&mut self.reader)? {
-            0 => None,
-            1 => Some(self.ty()?),
-            _ => return Err(ExecutableTemplateDecodeError::Malformed),
-        };
-
-        let contract = self.inline_assembly_contract(output.is_some())?;
-
-        self.validate_inline_assembly_types(inputs, output, labels, contract)?;
-        self.charge_items::<InlineAssemblyContract>(1)?;
-
-        Ok(CheckedMemoryOperationKind::InlineAssembly {
-            inputs,
-            output,
-            labels,
-            contract: contract.into(),
-        })
     }
 
     fn atomic_order(&mut self) -> Result<MemoryOrder, ExecutableTemplateDecodeError> {

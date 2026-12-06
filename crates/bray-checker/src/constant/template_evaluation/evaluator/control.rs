@@ -326,7 +326,22 @@ where
                 self.replace_component(subject, *base, *component, value)
             }
             CheckedTemplateOperation::Input(input) => self.evaluate_input(*input),
-            CheckedTemplateOperation::Constant { term, usage } => self.evaluate_constant(*term, usage, ty),
+            CheckedTemplateOperation::Constant { term, usage } => {
+                let usage = crate::ConstantEvaluationUsage::new(
+                    0,
+                    usage.aggregate_elements(),
+                    usage.literal_bytes(),
+                )
+                .with_expansions(usage.expansions());
+
+                self.budget
+                    .try_charge_usage(&usage)
+                    .map_err(TemplateEvaluationFailure::Diagnostic)?;
+
+                let term = self.substitute_term(*term);
+
+                self.evaluate_term(term, ty)
+            }
             CheckedTemplateOperation::Unary { operation, operand } => {
                 let operand = self.evaluate_node(*operand)?;
 
@@ -387,13 +402,25 @@ where
                 value,
             } => self.evaluate_array_transform(*subject, *element, *value, ty),
             CheckedTemplateOperation::Tuple(elements) => {
-                self.evaluate_aggregate(elements, ty, ConstantValueKind::Tuple)
+                let values = self.evaluate_nodes(elements)?;
+
+                self.budget
+                    .try_charge_elements(values.len())
+                    .map_err(TemplateEvaluationFailure::Diagnostic)?;
+
+                Ok(self.intern_value(ty, ConstantValueKind::Tuple(values.into())))
             }
             CheckedTemplateOperation::RepeatedArray { value } => {
                 self.evaluate_repeated_array(*value, ty)
             }
             CheckedTemplateOperation::Array(elements) => {
-                self.evaluate_aggregate(elements, ty, ConstantValueKind::Array)
+                let values = self.evaluate_nodes(elements)?;
+
+                self.budget
+                    .try_charge_elements(values.len())
+                    .map_err(TemplateEvaluationFailure::Diagnostic)?;
+
+                Ok(self.intern_value(ty, ConstantValueKind::Array(values.into())))
             }
             CheckedTemplateOperation::Construct { variant, fields } => {
                 self.evaluate_construction(*variant, fields, ty)
@@ -401,7 +428,16 @@ where
             CheckedTemplateOperation::VariantTest { subject, variant } => {
                 self.evaluate_variant_test(*subject, *variant, ty)
             }
-            CheckedTemplateOperation::NullableValue { subject } => self.evaluate_nullable_value(*subject),
+            CheckedTemplateOperation::NullableValue { subject } => {
+                let subject = self.evaluate_node(*subject)?;
+                let subject = self.observed_value(subject)?;
+
+                let ConstantValueKind::NullablePresent(value) = subject.kind() else {
+                    panic!("checked nullable projection observes a present value");
+                };
+
+                Ok(*value)
+            }
             CheckedTemplateOperation::TupleElement { subject, index } => {
                 self.evaluate_tuple_element(*subject, *index)
             }
@@ -421,7 +457,21 @@ where
                 subject,
                 index,
                 call: None,
-            } => self.evaluate_index(*subject, *index),
+            } => {
+                let subject = self.evaluate_node(*subject)?;
+                let index = self.evaluate_index_bound(*index)?;
+                let subject = self.observed_value(subject)?;
+
+                let ConstantValueKind::Array(elements) = subject.kind() else {
+                    panic!("constant index operation must receive an array, actual: {subject:?}");
+                };
+
+                elements.get(index).copied().ok_or_else(|| {
+                    TemplateEvaluationFailure::invalid_expression(
+                        bray_diagnostics::DiagnosticExpressionCategory::Indexing,
+                    )
+                })
+            }
             CheckedTemplateOperation::Slice {
                 subject,
                 lower,
@@ -433,9 +483,34 @@ where
                 when_true,
                 when_false,
                 state_outputs,
-            } => self.evaluate_conditional(owner, *condition, [*when_true, *when_false], state_outputs),
+            } => {
+                let condition = self.evaluate_node(*condition)?;
+
+                let selected = self.boolean(condition)?;
+                let value = self.evaluate_node(if selected { *when_true } else { *when_false })?;
+                let mut outputs = Vec::with_capacity(state_outputs.len());
+
+                for (left, right) in state_outputs.iter() {
+                    outputs.push(if let Some(state) = if selected { left } else { right } {
+                        Some(self.evaluate_node(*state)?)
+                    } else {
+                        None
+                    });
+                }
+
+                self.outputs.insert(owner, outputs);
+
+                Ok(value)
+            }
             CheckedTemplateOperation::ShortCircuit { kind, left, right } => {
-                self.evaluate_short_circuit(*kind, *left, *right)
+                let left = self.evaluate_node(*left)?;
+                let left_value = self.boolean(left)?;
+
+                match (kind, left_value) {
+                    (CheckedTemplateShortCircuitKind::And, false)
+                    | (CheckedTemplateShortCircuitKind::Or, true) => Ok(left),
+                    _ => self.evaluate_node(*right),
+                }
             }
             CheckedTemplateOperation::Temporary(temporary) => {
                 let index = template_index(temporary.raw());
@@ -447,73 +522,6 @@ where
 
                 self.evaluate_node(temporary.initializer())
             }
-        }
-    }
-
-    /// Evaluate a checked constant term after charging its evaluation usage to the budget.
-    fn evaluate_constant(
-        &mut self,
-        term: bray_symbols::ConstantTermId,
-        usage: &bray_bound_tree::CheckedTemplateConstantUsage,
-        ty: TypeId,
-    ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        let usage = crate::ConstantEvaluationUsage::new(
-            0,
-            usage.aggregate_elements(),
-            usage.literal_bytes(),
-        )
-        .with_expansions(usage.expansions());
-
-        self.budget
-            .try_charge_usage(&usage)
-            .map_err(TemplateEvaluationFailure::Diagnostic)?;
-
-        let term = self.substitute_term(term);
-
-        self.evaluate_term(term, ty)
-    }
-
-    /// Evaluate the branch that a conditional selects, and record the state outputs of that branch for `owner`.
-    fn evaluate_conditional(
-        &mut self,
-        owner: CheckedTemplateNodeId,
-        condition: CheckedTemplateNodeId,
-        [when_true, when_false]: [CheckedTemplateNodeId; 2],
-        state_outputs: &[(Option<CheckedTemplateNodeId>, Option<CheckedTemplateNodeId>)],
-    ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        let condition = self.evaluate_node(condition)?;
-
-        let selected = self.boolean(condition)?;
-        let value = self.evaluate_node(if selected { when_true } else { when_false })?;
-        let mut outputs = Vec::with_capacity(state_outputs.len());
-
-        for (left, right) in state_outputs.iter() {
-            outputs.push(if let Some(state) = if selected { left } else { right } {
-                Some(self.evaluate_node(*state)?)
-            } else {
-                None
-            });
-        }
-
-        self.outputs.insert(owner, outputs);
-
-        Ok(value)
-    }
-
-    /// Evaluate the left operand, and the right operand only when the left one does not decide the result.
-    fn evaluate_short_circuit(
-        &mut self,
-        kind: CheckedTemplateShortCircuitKind,
-        left: CheckedTemplateNodeId,
-        right: CheckedTemplateNodeId,
-    ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        let left = self.evaluate_node(left)?;
-        let left_value = self.boolean(left)?;
-
-        match (kind, left_value) {
-            (CheckedTemplateShortCircuitKind::And, false)
-            | (CheckedTemplateShortCircuitKind::Or, true) => Ok(left),
-            _ => self.evaluate_node(right),
         }
     }
 

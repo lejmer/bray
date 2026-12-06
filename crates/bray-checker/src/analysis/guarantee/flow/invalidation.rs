@@ -1,13 +1,24 @@
 use super::model::ExecutionFlowDomain;
 use super::pointee::record_pointee_changes;
-use super::preservation::StoragePreservation;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::CheckerRequestContext;
 use crate::execution_guarantees::ExecutionCondition;
 
 use super::super::state::ExecutionState;
-use bray_bound_tree::{StorageInvalidation, StoragePath, StorageProjection};
+use bray_bound_tree::{StorageInvalidation, StorageObservationKind, StoragePath, StorageProjection};
+
+struct StoragePreservation<'path> {
+    place: Option<crate::ExecutionPlace>,
+    path: &'path StoragePath,
+    kind: StorageObservationKind,
+}
+
+impl StoragePreservation<'_> {
+    fn mask(&self) -> Option<(&crate::ExecutionPlace, &[StorageProjection], StorageObservationKind)> {
+        Some((self.place.as_ref()?, &self.path.projections, self.kind))
+    }
+}
 
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     fn disjoint_initialized_values(
@@ -181,6 +192,148 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         );
     }
 
+    fn storage_preservations<'path>(
+        &self,
+        paths: &'path BTreeMap<StoragePath, StorageObservationKind>,
+    ) -> Vec<StoragePreservation<'path>> {
+        paths.iter().map(|(path, kind)| StoragePreservation {
+            place: self.storage_place(path),
+            path,
+            kind: *kind,
+        }).collect()
+    }
+
+    fn preserved_storage_values(
+        &self,
+        state: &ExecutionState,
+        values: &[StoragePreservation<'_>],
+    ) -> crate::execution_guarantees::ObservationSet {
+        let mut observations = crate::execution_guarantees::ObservationSet::default();
+
+        for StoragePreservation { place, path, kind } in values.iter().filter(|entry| {
+            entry.kind.is_immutable_inline() || entry.kind == StorageObservationKind::Discriminant
+        }) {
+            let value = match place {
+                Some(place) => state.current.live_value(place),
+                None => Some(self.storage_path_value(state, path)),
+            };
+
+            let Some(snapshot) = value else { continue; };
+
+            if kind.is_immutable_inline() {
+                for value in state.owned_values(&snapshot).filter(|value| *value != ExecutionCondition::unknown()) {
+                    // Existing loans can still observe the unchanged value.
+                    observations.insert(value.clone());
+
+                    if !value.is_reference() && value.has_discriminant() {
+                        // A complete inline value also retains its tag after an
+                        // earlier result wrapper has left the live value tree.
+                        observations.insert_classified(value.clone(), StorageObservationKind::Discriminant);
+                    }
+
+                    let borrowed = if value.is_reference() {
+                        value.predicate_observation()
+                    } else {
+                        value.borrowed()
+                    };
+
+                    observations.insert(borrowed);
+                }
+            } else {
+                observations.insert_classified(snapshot.clone(), *kind);
+                observations.insert_classified(snapshot.borrowed(), *kind);
+            }
+        }
+
+        observations
+    }
+
+    fn preserve_normal_snapshots(
+        &self,
+        state: &ExecutionState,
+        mutation: bray_bound_tree::StorageMutation,
+        snapshots: &BTreeMap<(bray_bound_tree::StorageSnapshotRoot, std::sync::Arc<[bray_bound_tree::StorageProjection]>), bray_bound_tree::StorageObservationKind>,
+        observations: &mut crate::execution_guarantees::ObservationSet,
+    ) {
+        let bray_bound_tree::StorageMutation::Operation(site) = mutation else { return; };
+
+        let Some(expression) = site.expression() else { return; };
+
+        let entry = state.entries.get(&site);
+
+        for ((root, projections), kind) in snapshots {
+            let value = match root {
+                bray_bound_tree::StorageSnapshotRoot::Produced(destination) => entry.and_then(|entry| entry.outputs.common_value(destination)).cloned(),
+                bray_bound_tree::StorageSnapshotRoot::PendingResult =>
+                    state.pending_results.get(&expression).or_else(|| state.expressions.get(&expression)).cloned(),
+                bray_bound_tree::StorageSnapshotRoot::Argument(ordinal) =>
+                    entry.and_then(|entry| entry.arguments.get(&crate::ValueName::argument(*ordinal))).cloned(),
+                bray_bound_tree::StorageSnapshotRoot::Extracted { producer, term } =>
+                    state.admitted_extraction(site, producer.as_ref(), *term).cloned(),
+            };
+
+            let Some(mut value) = value else { continue; };
+
+            // The snapshot owns inline contents extracted from the old loan. It
+            // does not preserve the source slot or the loan's mutable referents.
+            value = value.into_referent();
+
+            for projection in projections.iter().copied() {
+                value = value.project(projection);
+            }
+
+            if *kind == bray_bound_tree::StorageObservationKind::Initialization {
+                self.preserve_initialized_snapshot(
+                    entry.map_or(&state.trusted_assumptions, |entry| &entry.trusted_assumptions),
+                    value, observations,
+                );
+            } else if matches!(root, bray_bound_tree::StorageSnapshotRoot::Extracted { .. })
+                && projections.is_empty() && *kind == bray_bound_tree::StorageObservationKind::Value
+            {
+                for retained in state.owned_values(&value).filter(|value| !value.is_unknown()) {
+                    observations.insert(retained.clone());
+                    observations.insert(retained.borrowed());
+                }
+            } else {
+                observations.insert_classified(value.clone(), *kind);
+                observations.insert_classified(value.borrowed(), *kind);
+            }
+        }
+    }
+
+    fn preserve_initialized_snapshot(
+        &self,
+        facts: &crate::execution_guarantees::ExecutionAssumptions,
+        value: ExecutionCondition,
+        observations: &mut crate::execution_guarantees::ObservationSet,
+    ) {
+        let predicate = self.request.available_compiler_known_symbols().provider()
+            .declaration_symbol::<bray_symbols::PredicateSymbolId>(
+                &bray_compiler_known::CompilerKnownDeclarationKey::try_new("UninitInitialized")
+                    .expect("closed protected initialization predicate key is valid"),
+            ).map(bray_symbols::PredicateDefinitionSymbolId::from);
+
+        let snapshots = crate::execution_guarantees::RetainedSnapshots::from_iter([value]);
+
+        for (condition, holds) in facts {
+            let crate::ExecutionConditionKind::Trusted(inner) = condition.kind() else {
+                continue;
+            };
+
+            let crate::ExecutionConditionKind::Predicate(identity, _, arguments) = inner.kind() else {
+                continue;
+            };
+
+            // Carry the existing initialization clause, never an opaque predicate
+            // on the wrapper or a permission on its consumed source storage.
+            if *holds && Some(*identity) == predicate
+                && let [owner] = arguments.as_ref()
+                && snapshots.retains_inline_contents(&owner.clone().into_referent()) {
+                observations.insert(condition.clone());
+            }
+        }
+    }
+
     fn invalidate_all_observations(
         &self,
         state: &mut ExecutionState,
@@ -243,6 +396,23 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 .filter(|_| self.content_predicates.contains(&predicate))
         });
 
+    }
+
+    fn preservation_masks<'a>(
+        &self,
+        descriptors: impl Iterator<Item = (&'a crate::ExecutionPlace, &'a [bray_bound_tree::StorageProjection])>,
+        values: impl Iterator<Item = (&'a crate::ExecutionPlace, &'a [bray_bound_tree::StorageProjection], bray_bound_tree::StorageObservationKind)>,
+    ) -> BTreeMap<crate::ExecutionPlace, super::preservation::ValuePreservation> {
+        let mut masks = BTreeMap::<crate::ExecutionPlace, super::preservation::ValuePreservation>::new();
+
+        for (place, path, kind) in descriptors.map(|(place, path)| (place, path, bray_bound_tree::StorageObservationKind::Identity)).chain(values) {
+            let root = super::super::current::root_place(place);
+            let mask = masks.entry(root).or_default().at_mut(path);
+
+            mask.record(kind);
+        }
+
+        masks
     }
 
     pub(in crate::analysis) fn invalidate_observations(
@@ -308,7 +478,32 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let mut snapshots = None;
 
         if !transfers && let StorageInvalidation::Observed { referents, .. } = invalidation {
-            let (observed, address_slots) = self.reached_referents(state, referents);
+            let mut observed = Vec::new();
+            let mut address_slots = BTreeSet::new();
+
+            for path in referents {
+                let Some(value) = self.storage_place(path)
+                    .and_then(|place| place.value_in(&state.current))
+                else {
+                    continue;
+                };
+
+                let ty = self.storage_path_type(path);
+
+                if ty.is_some_and(|ty| {
+                    crate::representation::reference_kind(self.request, ty)
+                        == Some(bray_symbols::DependencyReferenceKind::Address)
+                }) {
+                    address_slots.insert(value.owner_identity().clone());
+
+                    let pointer = value.descriptor_identity().clone();
+
+                    address_slots.insert(pointer.clone());
+                    observed.push(pointer);
+                }
+
+                observed.push(value);
+            }
 
             if !observed.is_empty() {
                 let unstable = BTreeSet::new();
@@ -345,8 +540,33 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             Some((place, path.projections.clone()))
         }).collect::<BTreeMap<_, _>>();
 
-        let (mut changed_places, mut invalidated_values) =
-            self.changed_places(state, (accesses, referents), transfers, &descriptor_paths);
+        let static_referents = referents.iter().filter(|path|
+            matches!(self.storage.identity(path.root), Some(bray_bound_tree::StorageIdentity::Static(_))));
+
+        let logical_paths = accesses.values().flatten().chain(static_referents).collect::<BTreeSet<_>>();
+        let mut changed_places = BTreeMap::new();
+        let mut invalidated_values = Vec::new();
+
+        for path in logical_paths {
+            let Some(root) = crate::ExecutionPlace::storage_identity(self.storage, path.root) else {
+                continue;
+            };
+
+            let (place, observed) = root.project_observation(&path.projections);
+
+            // Borrow invalidation uses the reached path. Value framing uses
+            // precisely the observable prefix that selected the current place.
+            if !transfers && !descriptor_paths.contains_key(&place)
+                && let Some(value) = crate::execution_guarantees::storage_borrow_identity(
+                    self.request.semantic_values(), self.request.available_compiler_known_symbols(),
+                    self.storage, &state.current, path,
+                )
+            {
+                invalidated_values.push(value.borrowed());
+            }
+
+            changed_places.insert(place, observed);
+        }
 
         record_pointee_changes(state, affected_pointees.as_ref(), &mut changed_places);
 
@@ -406,84 +626,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             self.refresh_storage_observations(state, snapshots);
         }
 
-    }
-
-    /// The current values that a change reaches through `referents`, with the descriptor identity of each address
-    /// slot, and the identities of those address slots.
-    fn reached_referents(
-        &self,
-        state: &ExecutionState,
-        referents: &BTreeSet<StoragePath>,
-    ) -> (Vec<ExecutionCondition>, BTreeSet<ExecutionCondition>) {
-        let mut observed = Vec::new();
-        let mut address_slots = BTreeSet::new();
-
-        for path in referents {
-            let Some(value) = self.storage_place(path)
-                .and_then(|place| place.value_in(&state.current))
-            else {
-                continue;
-            };
-
-            let ty = self.storage_path_type(path);
-
-            if ty.is_some_and(|ty| {
-                crate::representation::reference_kind(self.request, ty)
-                    == Some(bray_symbols::DependencyReferenceKind::Address)
-            }) {
-                address_slots.insert(value.owner_identity().clone());
-
-                let pointer = value.descriptor_identity().clone();
-
-                address_slots.insert(pointer.clone());
-                observed.push(pointer);
-            }
-
-            observed.push(value);
-        }
-
-        (observed, address_slots)
-    }
-
-    /// The current places that a change's logical accesses and static referents reach, with the observable prefix
-    /// that selected each place, and the borrows of those paths that the change invalidates. A transfer and a
-    /// descriptor slot invalidate no borrow.
-    fn changed_places<'path>(
-        &self,
-        state: &ExecutionState,
-        (accesses, referents): (&'path BTreeMap<bray_bound_tree::StorageAccessId, Vec<StoragePath>>, &'path BTreeSet<StoragePath>),
-        transfers: bool,
-        descriptor_paths: &BTreeMap<crate::ExecutionPlace, std::sync::Arc<[StorageProjection]>>,
-    ) -> (BTreeMap<crate::ExecutionPlace, &'path [StorageProjection]>, Vec<ExecutionCondition>) {
-        let static_referents = referents.iter().filter(|path|
-            matches!(self.storage.identity(path.root), Some(bray_bound_tree::StorageIdentity::Static(_))));
-
-        let logical_paths = accesses.values().flatten().chain(static_referents).collect::<BTreeSet<_>>();
-        let mut changed_places = BTreeMap::new();
-        let mut invalidated_values = Vec::new();
-
-        for path in logical_paths {
-            let Some(root) = crate::ExecutionPlace::storage_identity(self.storage, path.root) else {
-                continue;
-            };
-
-            let (place, observed) = root.project_observation(&path.projections);
-
-            // Borrow invalidation uses the reached path. Value framing uses
-            // precisely the observable prefix that selected the current place.
-            if !transfers && !descriptor_paths.contains_key(&place)
-                && let Some(value) = crate::execution_guarantees::storage_borrow_identity(
-                    self.request.semantic_values(), self.request.available_compiler_known_symbols(),
-                    self.storage, &state.current, path,
-                )
-            {
-                invalidated_values.push(value.borrowed());
-            }
-
-            changed_places.insert(place, observed);
-        }
-
-        (changed_places, invalidated_values)
     }
 
     fn extracted_input_snapshots(
