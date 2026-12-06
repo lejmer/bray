@@ -52,10 +52,15 @@ const _: () = {
     impl<T: ?Sized + DiagnosticNameSource> NotNameSource<Implements> for T {}
 
     let () = <str as NotNameSource<_>>::PROBE;
+
     let () = <String as NotNameSource<_>>::PROBE;
+
     let () = <Box<str> as NotNameSource<_>>::PROBE;
+
     let () = <std::sync::Arc<str> as NotNameSource<_>>::PROBE;
+
     let () = <std::rc::Rc<str> as NotNameSource<_>>::PROBE;
+
     let () = <Cow<'static, str> as NotNameSource<_>>::PROBE;
 };
 
@@ -103,10 +108,15 @@ const _: () = {
     impl<T: ?Sized + DiagnosticSnippetSource> NotSnippetSource<Implements> for T {}
 
     let () = <str as NotSnippetSource<_>>::PROBE;
+
     let () = <String as NotSnippetSource<_>>::PROBE;
+
     let () = <Box<str> as NotSnippetSource<_>>::PROBE;
+
     let () = <std::sync::Arc<str> as NotSnippetSource<_>>::PROBE;
+
     let () = <std::rc::Rc<str> as NotSnippetSource<_>>::PROBE;
+
     let () = <Cow<'static, str> as NotSnippetSource<_>>::PROBE;
 };
 
@@ -140,10 +150,15 @@ const _: () = {
     impl<T: ?Sized + DiagnosticForeignSource> NotForeignSource<Implements> for T {}
 
     let () = <str as NotForeignSource<_>>::PROBE;
+
     let () = <String as NotForeignSource<_>>::PROBE;
+
     let () = <Box<str> as NotForeignSource<_>>::PROBE;
+
     let () = <std::sync::Arc<str> as NotForeignSource<_>>::PROBE;
+
     let () = <std::rc::Rc<str> as NotForeignSource<_>>::PROBE;
+
     let () = <Cow<'static, str> as NotForeignSource<_>>::PROBE;
 };
 

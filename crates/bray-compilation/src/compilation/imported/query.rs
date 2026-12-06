@@ -948,7 +948,6 @@ fn interface_symbol_graph_problem(
     }
 }
 
-
 fn semantic_content_problem(error: SemanticValueStoreError) -> DiagnosticSemanticContentProblem {
     match error {
         SemanticValueStoreError::CapacityExhausted { kind } => {

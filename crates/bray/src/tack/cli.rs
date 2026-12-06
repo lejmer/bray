@@ -880,6 +880,7 @@ mod tests {
             filters,
             ["parser", "recovery"].map(crate::test_support::command_line_text)
         );
+
         assert_eq!(options.maximum_concurrency, 3);
 
         assert_eq!(

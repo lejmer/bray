@@ -191,6 +191,7 @@ impl GitInstallPlan {
 
         let portable = ProjectPath::try_relative(format!("vendor/{}", name.as_str()))
             .ok_or_else(invalid_name)?;
+
         let name = name.as_str();
 
         let destination = portable.beneath(workspace_root);
