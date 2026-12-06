@@ -1,10 +1,11 @@
 use std::cell::RefCell;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::ProfileOperation;
 
 thread_local! {
-    static OPERATION_DEPTHS: RefCell<Vec<SessionOperationDepths>> = const { RefCell::new(Vec::new()) };
+    static THREAD_STATES: RefCell<Vec<SessionThreadState>> = const { RefCell::new(Vec::new()) };
 }
 
 #[derive(Debug)]
@@ -34,7 +35,7 @@ impl ProfileConcurrency {
     }
 
     pub(super) fn begin_operation(&self, operation: ProfileOperation) {
-        if !update_depth(self.identity(), operation, DepthChange::Begin) {
+        if !self.with_thread_state(|state| state.change_depth(operation, DepthChange::Begin)) {
             return;
         }
 
@@ -46,7 +47,7 @@ impl ProfileConcurrency {
     }
 
     pub(super) fn finish_operation(&self, operation: ProfileOperation) {
-        if !update_depth(self.identity(), operation, DepthChange::Finish) {
+        if !self.with_thread_state(|state| state.change_depth(operation, DepthChange::Finish)) {
             return;
         }
 
@@ -57,6 +58,7 @@ impl ProfileConcurrency {
         self.operation_maximum_workers[operation.index()].load(Ordering::Relaxed)
     }
 
+    /// Counts a scheduler slot that the current thread holds.
     pub(super) fn begin_worker(&self) {
         let active = self
             .active_workers
@@ -64,9 +66,30 @@ impl ProfileConcurrency {
             .saturating_add(1);
 
         self.maximum_workers.fetch_max(active, Ordering::Relaxed);
+
+        self.with_thread_state(|state| {
+            state.slots += 1;
+
+            if state.slots == 1 {
+                state.waves.iter().for_each(|wave| wave.begin());
+            }
+        });
     }
 
     pub(super) fn finish_worker(&self) {
+        self.with_thread_state(|state| {
+            assert!(
+                state.slots > 0,
+                "a profile worker activity must finish on the thread that began it"
+            );
+
+            state.slots -= 1;
+
+            if state.slots == 0 {
+                state.waves.iter().for_each(|wave| wave.finish());
+            }
+        });
+
         self.active_workers.fetch_sub(1, Ordering::Relaxed);
     }
 
@@ -74,40 +97,106 @@ impl ProfileConcurrency {
         self.maximum_workers.load(Ordering::Relaxed)
     }
 
-    fn identity(&self) -> usize {
-        std::ptr::from_ref(self).addr()
+    /// Starts an item of `wave` on the current thread.
+    ///
+    /// The item counts as an active worker of the wave only while its thread holds a slot, so a
+    /// waiting item that released its slot leaves room for the worker that took it.
+    pub(super) fn begin_wave_item(&self, wave: &Arc<ProfileWaveWorkers>) {
+        self.with_thread_state(|state| {
+            if state.slots > 0 {
+                wave.begin();
+            }
+
+            state.waves.push(Arc::clone(wave));
+        });
+    }
+
+    pub(super) fn finish_wave_item(&self, wave: &Arc<ProfileWaveWorkers>) {
+        self.with_thread_state(|state| {
+            let entered = state
+                .waves
+                .pop()
+                .expect("a wave item must finish on the thread that began it");
+
+            assert!(
+                Arc::ptr_eq(&entered, wave),
+                "wave items must finish in reverse order of their start"
+            );
+
+            if state.slots > 0 {
+                wave.finish();
+            }
+        });
+    }
+
+    fn with_thread_state<T>(&self, change: impl FnOnce(&mut SessionThreadState) -> T) -> T {
+        let session = std::ptr::from_ref(self).addr();
+
+        THREAD_STATES.with_borrow_mut(|states| {
+            let index = states
+                .iter()
+                .position(|state| state.session == session)
+                .unwrap_or_else(|| {
+                    states.push(SessionThreadState {
+                        session,
+                        depths: [0; ProfileOperation::COUNT],
+                        slots: 0,
+                        waves: Vec::new(),
+                    });
+
+                    states.len() - 1
+                });
+
+            let result = change(&mut states[index]);
+
+            if states[index].is_idle() {
+                states.swap_remove(index);
+            }
+
+            result
+        })
     }
 }
 
+/// Workers that hold a scheduler slot while they evaluate items of one scheduling wave.
+#[derive(Debug, Default)]
+pub(super) struct ProfileWaveWorkers {
+    active: AtomicU64,
+    maximum: AtomicU64,
+}
+
+impl ProfileWaveWorkers {
+    pub(super) fn maximum(&self) -> u64 {
+        self.maximum.load(Ordering::Relaxed)
+    }
+
+    fn begin(&self) {
+        let active = self.active.fetch_add(1, Ordering::Relaxed).saturating_add(1);
+
+        self.maximum.fetch_max(active, Ordering::Relaxed);
+    }
+
+    fn finish(&self) {
+        self.active.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// Profile state of one thread for one session.
 #[derive(Debug)]
-struct SessionOperationDepths {
+struct SessionThreadState {
     session: usize,
     depths: [u64; ProfileOperation::COUNT],
+    /// Scheduler slots that the thread holds.
+    slots: u64,
+    /// Wave items in progress on the thread, innermost last.
+    waves: Vec<Arc<ProfileWaveWorkers>>,
 }
 
-#[derive(Clone, Copy)]
-enum DepthChange {
-    Begin,
-    Finish,
-}
+impl SessionThreadState {
+    fn change_depth(&mut self, operation: ProfileOperation, change: DepthChange) -> bool {
+        let depth = &mut self.depths[operation.index()];
 
-fn update_depth(session: usize, operation: ProfileOperation, change: DepthChange) -> bool {
-    OPERATION_DEPTHS.with_borrow_mut(|sessions| {
-        let index = sessions
-            .iter()
-            .position(|depths| depths.session == session)
-            .unwrap_or_else(|| {
-                sessions.push(SessionOperationDepths {
-                    session,
-                    depths: [0; ProfileOperation::COUNT],
-                });
-
-                sessions.len() - 1
-            });
-
-        let depth = &mut sessions[index].depths[operation.index()];
-
-        let transition = match change {
+        match change {
             DepthChange::Begin => {
                 let transition = *depth == 0;
 
@@ -122,14 +211,18 @@ fn update_depth(session: usize, operation: ProfileOperation, change: DepthChange
 
                 transition
             }
-        };
-
-        if sessions[index].depths.iter().all(|depth| *depth == 0) {
-            sessions.swap_remove(index);
         }
+    }
 
-        transition
-    })
+    fn is_idle(&self) -> bool {
+        self.depths.iter().all(|depth| *depth == 0) && self.slots == 0 && self.waves.is_empty()
+    }
+}
+
+#[derive(Clone, Copy)]
+enum DepthChange {
+    Begin,
+    Finish,
 }
 
 #[cfg(test)]
