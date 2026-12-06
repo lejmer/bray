@@ -1,7 +1,6 @@
 mod codegen;
 mod command;
 mod dependencies;
-mod diagnostic_text;
 mod emission;
 mod linker;
 mod lowering;
