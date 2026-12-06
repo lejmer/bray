@@ -371,7 +371,8 @@ mod tests {
             })
             .to_string(),
             String::new(),
-        );
+        )
+        .with_subject(product("hello_world", "application"));
 
         let result = result_from_outputs(vec![output, empty_output()], OutputFormat::Json);
 
@@ -497,6 +498,7 @@ mod tests {
             .to_string(),
             String::new(),
         )
+        .with_subject(product("hello_world", "support"))
     }
 
     fn assert_missing_output_failure(
