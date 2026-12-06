@@ -143,13 +143,25 @@ and no others, so the same program is accepted everywhere.
    prove that it fits its type. Otherwise nothing is known about it except its type.
 6. **Lengths.** For a fixed-size array `x` of type `[T; N]`, `x.length()` is `N`. A slice projection `x[a..b]` has the
    length `b - a`. An omitted start is `0` and an omitted end is `x.length()`, so `x[..].length()` is `x.length()`.
-7. **Predicates.** A call to a predicate with a visible body means the same as that body. A predicate or contract can't
+7. **Sizes.** The length of a slice or array is at most the largest `isize` value of the target. When trusted evidence
+   shows `valid_read`, `valid_write` or `initialized_range_as` for a count of `T` values, the count and the count times
+   `stride_of<T>()` are at most that value. When it shows `owned_allocation`, its `bytes` is at most that value. The
+   [size limit](../targets-layout-abi-and-raw-memory/layout-contracts.md#size-limit) is the reason.
+8. **Pattern tests.** `x matches p` means the same as all the conditions that `p` states about the parts of `x`. A union
+   variant or nullable pattern states which variant `x` has, or whether it is present, and its inner pattern states the
+   rest about the payload. A literal or constant pattern states that the part `==` that value, so rules 3 and 4 apply to
+   it. A box, product, tuple or array pattern states what its inner patterns state about the matching parts. `_`, `..`
+   and the fields that a product pattern leaves out state nothing. `p | q` means that `x matches p || x matches q`. For
+   example, `result matches none | ?{ initialized = 1, .. }` means that `result` is absent, or that it is present and
+   the `initialized` field of its payload is `1`. A part can be a payload that no expression can name. The other rules
+   apply to it like to any other value.
+9. **Predicates.** A call to a predicate with a visible body means the same as that body. A predicate or contract can't
    depend on itself, neither directly nor through other predicates and functions.
-8. **Contradiction.** A requirement holds when it can't be false under rules 1 to 7 and the available conditions. For
-   real numbers, `a < b` being false says no more than that, as in rule 4.
-9. **Trusted conditions.** Only trusted evidence establishes a trusted condition. The opposite assumed in rule 8 is not
-   evidence. Two owners with equal contents are still different owners, so evidence about one says nothing about the
-   other.
+10. **Contradiction.** A requirement holds when it can't be false under rules 1 to 9 and the available conditions. For
+    real numbers, `a < b` being false says no more than that, as in rule 4.
+11. **Trusted conditions.** Only trusted evidence establishes a trusted condition. The opposite assumed in rule 10 is
+    not evidence. Two owners with equal contents are still different owners, so evidence about one says nothing about
+    the other.
 
 A requirement that these rules do not establish needs an intermediate condition, for example from an assertion.
 

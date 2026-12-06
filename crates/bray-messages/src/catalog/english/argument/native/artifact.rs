@@ -237,12 +237,10 @@ fn format_runtime_role_abi_failure(
 fn format_english_fact_runtime_failure(
     failure: &bray_diagnostics::DiagnosticFactRuntimeFailure,
 ) -> String {
-    let message = match failure.reason() {
-        "worker_pool_creation" => "the host could not start the requested compiler workers",
-        _ => "this compilation exceeds a compiler resource limit",
-    };
-
-    format_failure_detail(message, failure.context())
+    format_failure_detail(
+        "this compilation exceeds a compiler resource limit",
+        failure.context(),
+    )
 }
 
 pub(crate) fn format_english_runtime_artifact_problem(
@@ -371,8 +369,7 @@ pub(in crate::catalog::english::argument) fn format_failure_detail(
 
     for field in fields {
         let label = match field.name() {
-            "host_error_message" | "report" => "host report",
-            "workers" => "requested workers",
+            "report" => "host report",
             "index" | "value" | "actual" | "capacity_actual" => "requested count",
             "maximum" => "supported limit",
             "source_byte_count" => "source bytes",
@@ -407,29 +404,6 @@ pub(in crate::catalog::english::argument) fn format_failure_detail(
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{DiagnosticFailureField, DiagnosticFailureValue};
-
-    #[test]
-    fn worker_creation_reports_the_host_cause_and_requested_count() {
-        let message = super::format_english_fact_runtime_failure(
-            &bray_diagnostics::DiagnosticFactRuntimeFailure::new(
-                "worker_pool_creation",
-                [
-                    DiagnosticFailureField::new(
-                        "workers",
-                        DiagnosticFailureValue::Natural("20".to_owned()),
-                    ),
-                    DiagnosticFailureField::new(
-                        "host_error_message",
-                        DiagnosticFailureValue::Text("permission denied".to_owned()),
-                    ),
-                ],
-            ),
-        );
-
-        assert!(message.contains("20"));
-        assert!(message.contains("permission denied"));
-        assert!(!message.contains("internal compiler error"));
-    }
 
     #[test]
     fn capacity_rendering_retains_the_count_without_internal_identities() {

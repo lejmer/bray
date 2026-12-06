@@ -181,23 +181,22 @@ impl FactRuntime {
     pub(crate) fn run<T>(
         &self,
         priority: QueryPriority,
-        operation: impl FnOnce() -> Result<T, FactQueryError> + Send,
-    ) -> Result<T, FactQueryError>
-    where
-        T: Send,
-    {
+        operation: impl FnOnce() -> Result<T, FactQueryError>,
+    ) -> Result<T, FactQueryError> {
         self.scheduler.run(priority, operation)?
     }
 
     pub(crate) fn run_demand<T>(
         &self,
         priority: &QueryPriorityDemand,
-        operation: impl FnOnce() -> Result<T, FactQueryError> + Send,
-    ) -> Result<T, FactQueryError>
-    where
-        T: Send,
-    {
+        operation: impl FnOnce() -> Result<T, FactQueryError>,
+    ) -> Result<T, FactQueryError> {
         self.scheduler.run_demand(priority, operation)?
+    }
+
+    /// Releases the current slot while `wait` blocks on a fact that another task computes.
+    pub(crate) fn wait_without_slot<T>(&self, wait: impl FnOnce() -> T) -> Result<T, FactQueryError> {
+        self.scheduler.wait_without_slot(wait)
     }
 
     pub(crate) fn current_priority(&self) -> Result<Option<QueryPriority>, FactQueryError> {

@@ -15,7 +15,7 @@ trusted internal func ordered_tree_reserve<Item>(
         return Ok(unit);
     }
 
-    if additional > std.numeric.USIZE_MAX - tree.count
+    if additional > internal std.memory.SIZE_LIMIT || tree.count > internal std.memory.SIZE_LIMIT - additional
     {
         return Error(std.memory.MemoryLayoutError.SizeOverflow);
     }

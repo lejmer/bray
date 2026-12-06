@@ -1097,3 +1097,116 @@ fn shared_borrows_keep_their_storage_across_raw_writes() {
         );
     }
 }
+
+#[test]
+fn slice_lengths_and_trusted_extents_stay_within_the_size_limit() {
+    let application = production_sync_compilation(
+        r#"
+        trusted module app;
+
+        using core.memory;
+        using std.memory;
+        func within_limit(pos count: usize)
+            requires(count <= 9223372036854775807)
+            executes(pure, total)
+        {
+        }
+        func below_limit(pos count: usize)
+            requires(count <= 9223372036854775806)
+            executes(pure, total)
+        {
+        }
+        func within_bytes<T>(pos count: usize)
+            requires(count * std.memory.stride_of<T>() <= 9223372036854775807)
+            executes(pure, total)
+        {
+        }
+        func length(pos values: &[u8])
+            executes(total)
+        {
+            within_limit(values.length());
+        }
+        trusted func readable<T>(pos pointer: DataPointer<T>, pos count: usize)
+            requires(trusted core.memory.valid_read<T>(pointer = pointer, count = count))
+            executes(total)
+        {
+            within_limit(count);
+            within_bytes<T>(count);
+        }
+        trusted func allocated(pos pointer: DataPointer<u8>, pos bytes: usize, pos align: usize)
+            requires(trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align))
+            executes(total)
+        {
+            within_limit(bytes);
+        }
+        func laid_out<T>(pos count: usize)
+            executes(total)
+        {
+            match std.memory.layout_of<T>(count = count)
+            {
+                case Ok(_) { within_limit(count); within_bytes<T>(count); }
+                case Error(_) {}
+            }
+        }
+        func unlimited(pos values: &[u8])
+            executes(total)
+        {
+            below_limit(values.length());
+        }
+        trusted func unread<T>(pos pointer: DataPointer<T>, pos count: usize)
+            executes(total)
+        {
+            within_limit(count);
+        }
+        func fits(pos count: usize) -> bool
+            executes(pure, total)
+        {
+            if count <= 9223372036854775807
+            {
+                return true;
+            }
+
+            return false;
+        }
+        func branched(pos count: usize)
+            executes(total)
+        {
+            if fits(count)
+            {
+                within_limit(count);
+            }
+        }
+        func unbranched(pos count: usize)
+            executes(total)
+        {
+            fits(count);
+            within_limit(count);
+        }
+    "#,
+    );
+
+    for (function, valid) in [
+        ("length", true),
+        ("readable", true),
+        ("allocated", true),
+        ("laid_out", true),
+        ("unlimited", false),
+        ("unread", false),
+        // A branch on the same bound is no size-limit bound, so it keeps the guard on its outcome.
+        ("branched", true),
+        ("unbranched", false),
+    ] {
+        let checked = application
+            .execution_properties(source_function_body_key(&application, function))
+            .expect("fixture callable must resolve its execution properties");
+
+        assert_eq!(!checked.diagnostics().has_errors(), valid, "{function}: {checked:?}");
+
+        if !valid {
+            bray_testing::assert_goal_state_diagnostic_kind(
+                checked.diagnostics(),
+                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+            );
+        }
+    }
+}

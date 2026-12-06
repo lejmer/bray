@@ -773,3 +773,92 @@ fn nullable_input_adaptation_preserves_physical_owners_and_rejected_values() {
         }
     }
 }
+
+#[test]
+fn pattern_tests_state_facts_about_nullable_payloads() {
+    // The caller learns the payload fact once it knows that the result is present. It only uses the
+    // contract, so it is checked with a body that can return either alternative.
+    for (body, valid, caller) in [
+        ("return none;", true, false),
+        ("if flag { return none; } let slot: Slot = { initialized = 1, other = 7 }; return slot;", true, true),
+        ("if flag { return none; } let slot: Slot = { initialized = 2, other = 7 }; return slot;", false, false),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+            struct Slot
+            {{
+                initialized: u32;
+                other: u32;
+            }}
+            func one(pos value: u32)
+                requires(value == 1)
+                executes(pure, total)
+            {{
+            }}
+            func produce(pos flag: bool) -> Slot?
+                ensures(result matches none | ?{{ initialized = 1, .. }})
+                executes(total)
+            {{
+                {body}
+            }}
+            func caller(pos flag: bool)
+                executes(total)
+            {{
+                let slot: Slot? = produce(flag);
+
+                if let ?value = slot
+                {{
+                    one(value.initialized);
+                }}
+            }}
+        "#
+        );
+
+        let application = compilation(&source);
+
+        let functions: &[_] = if caller { &["produce", "caller"] } else { &["produce"] };
+
+        for function in functions {
+            let checked = application
+                .execution_properties(source_function_body_key(&application, function))
+                .expect("fixture callable must resolve its execution properties");
+
+            assert_eq!(!checked.diagnostics().has_errors(), valid, "{function} in {source}: {checked:?}");
+        }
+    }
+}
+
+#[test]
+fn pattern_test_alternatives_state_tuple_and_union_payload_literals() {
+    for (result, value, valid) in [
+        ("(u32, u32)", "(1, 5)", true),
+        ("(u32, u32)", "(3, 2)", true),
+        ("(u32, u32)", "(3, 5)", false),
+        ("Result<u32, u32>", "Ok(1)", true),
+        ("Result<u32, u32>", "Error(4)", true),
+        ("Result<u32, u32>", "Ok(2)", false),
+    ] {
+        let pattern = if result.starts_with('(') { "(1, _) | (_, 2)" } else { "Ok(1) | Error(_)" };
+
+        let source = format!(
+            r#"
+            module app;
+            func produce() -> {result}
+                ensures(result matches {pattern})
+                executes(total)
+            {{
+                return {value};
+            }}
+        "#
+        );
+
+        let application = compilation(&source);
+
+        let checked = application
+            .execution_properties(source_function_body_key(&application, "produce"))
+            .expect("fixture callable must resolve its execution properties");
+
+        assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:?}");
+    }
+}

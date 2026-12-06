@@ -1,18 +1,19 @@
+use std::any::Any;
 use std::cell::RefCell;
-use std::error::Error as _;
-use std::io;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
-use std::thread::JoinHandle;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::Scope;
 
-use rayon::{Scope, ThreadPool, ThreadPoolBuilder};
-
+use super::super::task::run_with_evaluations;
 use super::super::{
-    FactQueryError, FactRuntimeError, FactRuntimeFailure, HostIoFailure, LocalStateFailure,
-    QueryPriority, QueryPriorityDemand, SchedulerLocalOperation, WorkerPoolKind,
+    FactQueryError, LocalStateFailure, QueryPriority, QueryPriorityDemand,
+    SchedulerLocalOperation,
 };
 use crate::WorkerBudget;
-use crate::profile::{CompilationProfileOutcome, ProfileOperation, ProfileSession};
+use crate::profile::{
+    CompilationProfileOutcome, ProfileMetricKind, ProfileOperation, ProfileSession,
+};
 
 use super::execution::{ExecutionLease, ExecutionSlot, ExecutionSlots};
 #[cfg(test)]
@@ -22,18 +23,23 @@ thread_local! {
     static ACTIVE_SCHEDULERS: RefCell<Vec<ActiveScheduler>> = const { RefCell::new(Vec::new()) };
 }
 
-struct IndexedWork<'operation> {
-    next: AtomicUsize,
+/// The items of one indexed fan-out. Its owner and helpers claim them in index order.
+struct IndexedWork<'work> {
+    priority: &'work QueryPriorityDemand,
     len: usize,
-    evaluate: &'operation (dyn Fn(usize) -> Result<(), FactQueryError> + Send + Sync),
+    evaluate: &'work (dyn Fn(usize) -> Result<(), FactQueryError> + Sync),
+    next: AtomicUsize,
+    /// Helpers spawned so far. There are never more than `len - 1`.
+    helpers: AtomicUsize,
+    /// Helpers whose lane has not finished yet.
+    running: AtomicUsize,
     error: Mutex<Option<(usize, FactQueryError)>>,
+    panic: Mutex<Option<Box<dyn Any + Send>>>,
 }
 
 #[derive(Debug)]
 pub(crate) struct FactScheduler {
     worker_count: usize,
-    ordinary_pool: OnceLock<Result<WorkerPool, FactRuntimeError>>,
-    interactive_pool: OnceLock<Result<WorkerPool, FactRuntimeError>>,
     slots: ExecutionSlots,
     profile: Option<Arc<ProfileSession>>,
 }
@@ -52,8 +58,6 @@ impl FactScheduler {
 
         Self {
             worker_count,
-            ordinary_pool: OnceLock::new(),
-            interactive_pool: OnceLock::new(),
             slots: ExecutionSlots::new(worker_count),
             profile,
         }
@@ -62,29 +66,35 @@ impl FactScheduler {
     pub(crate) fn run<T>(
         &self,
         priority: QueryPriority,
-        operation: impl FnOnce() -> T + Send,
-    ) -> Result<T, FactQueryError>
-    where
-        T: Send,
-    {
+        operation: impl FnOnce() -> T,
+    ) -> Result<T, FactQueryError> {
         self.run_demand(&QueryPriorityDemand::new(priority), operation)
     }
 
+    /// Runs a demand on the caller's thread under an execution slot.
     pub(crate) fn run_demand<T>(
         &self,
         priority: &QueryPriorityDemand,
-        operation: impl FnOnce() -> T + Send,
-    ) -> Result<T, FactQueryError>
-    where
-        T: Send,
-    {
+        operation: impl FnOnce() -> T,
+    ) -> Result<T, FactQueryError> {
         if self.is_active()? {
             return Ok(operation());
         }
 
-        let pool = self.pool(priority.current())?;
+        // The demand starts its own request chain, whatever the thread evaluated before.
+        run_with_evaluations(&[], || self.execute(priority, operation))
+    }
 
-        pool.install(|| self.execute(priority, operation))
+    /// Releases the current slot while `wait` blocks on work that other slots must finish.
+    pub(crate) fn wait_without_slot<T>(&self, wait: impl FnOnce() -> T) -> Result<T, FactQueryError> {
+        let suspended = self.suspend_current_slot()?;
+        let result = wait();
+
+        if let Some(lease) = suspended {
+            lease.resume(&self.slots, self.profile.as_ref())?;
+        }
+
+        Ok(result)
     }
 
     pub(crate) fn map_indexed<T>(
@@ -118,148 +128,84 @@ impl FactScheduler {
     where
         T: Send,
     {
-        let slots = (0..len)
+        let results = (0..len)
             .map(|_| Mutex::new(None))
             .collect::<Vec<Mutex<Option<T>>>>();
 
         let evaluate = |index: usize| -> Result<(), FactQueryError> {
             let value = operation(index);
 
-            publish_scheduled_result(&slots[index], index, value)
+            publish_scheduled_result(&results[index], index, value)
         };
 
-        if self.is_active()? {
-            self.map_indexed_nested(priority, len, &evaluate)?;
-        } else {
-            let pool = self.pool(priority)?;
-            let scheduler_error = Mutex::new(None);
+        let priority = QueryPriorityDemand::new(priority);
 
-            pool.scope(|scope| {
-                for index in 0..len {
-                    let evaluate = &evaluate;
-                    let scheduler_error = &scheduler_error;
+        // Work outside a demand first takes a slot for the calling thread, which owns the items.
+        self.execute(&priority, || self.run_indexed(&priority, len, &evaluate))??;
 
-                    scope.spawn(move |_| {
-                        let priority = QueryPriorityDemand::new(priority);
-
-                        if let Err(error) = self
-                            .execute(&priority, || evaluate(index))
-                            .and_then(std::convert::identity)
-                        {
-                            record_scheduler_error(scheduler_error, index, error);
-                        }
-                    });
-                }
-            });
-
-            if let Some(error) = take_scheduler_error(&scheduler_error)? {
-                return Err(error);
-            }
-        }
-
-        collect_scheduled_results(slots)
+        collect_scheduled_results(results)
     }
 
-    fn map_indexed_nested(
+    /// Evaluates the items on the current thread, with helper threads on free slots.
+    ///
+    /// The owner claims items like its helpers, so it finishes alone when no slot is free. A
+    /// helper only starts on a slot it already holds, so no item waits for a slot to start.
+    fn run_indexed(
         &self,
-        priority: QueryPriority,
+        priority: &QueryPriorityDemand,
         len: usize,
-        evaluate: &(impl Fn(usize) -> Result<(), FactQueryError> + Send + Sync),
+        evaluate: &(dyn Fn(usize) -> Result<(), FactQueryError> + Sync),
     ) -> Result<(), FactQueryError> {
-        let priority_demand = QueryPriorityDemand::new(priority);
-
-        for index in 0..len {
-            if self.worker_count > 1
-                && index + 1 < len
-                && let Some(slot) = self.slots.try_acquire(&priority_demand)?
-            {
-                let work = IndexedWork {
-                    next: AtomicUsize::new(index),
-                    len,
-                    evaluate,
-                    error: Mutex::new(None),
-                };
-
-                let pool = self.pool(QueryPriority::Normal)?;
-
-                let suspended = pool.in_place_scope(|scope| {
-                    self.spawn_indexed_lane(scope, slot, &priority_demand, &work);
-                    self.run_indexed_lane(scope, &priority_demand, &work);
-
-                    self.suspend_current_slot()
-                })?;
-
-                if let Some(lease) = suspended {
-                    lease.resume(&self.slots, self.profile.as_ref())?;
-                }
-
-                return match take_scheduler_error(&work.error)? {
-                    Some(error) => Err(error),
-                    None => Ok(()),
-                };
-            }
-
-            evaluate(index)?;
+        if self.worker_count == 1 || len < 2 {
+            return (0..len).try_for_each(evaluate);
         }
 
-        Ok(())
-    }
+        let work = IndexedWork {
+            priority,
+            len,
+            evaluate,
+            next: AtomicUsize::new(0),
+            helpers: AtomicUsize::new(0),
+            running: AtomicUsize::new(0),
+            error: Mutex::new(None),
+            panic: Mutex::new(None),
+        };
 
-    fn spawn_indexed_lane<'scope>(
-        &'scope self,
-        scope: &Scope<'scope>,
-        slot: ExecutionSlot<'scope>,
-        priority: &'scope QueryPriorityDemand,
-        work: &'scope IndexedWork<'scope>,
-    ) {
-        scope.spawn(move |scope| {
-            let _slot = slot;
-
-            if let Err(error) = _slot.start_activity(self.profile.as_ref()) {
-                record_scheduler_error(&work.error, work.next.load(Ordering::Relaxed), error);
-                return;
+        let suspended = std::thread::scope(|scope| {
+            if let Err(panic) = catch_unwind(AssertUnwindSafe(|| self.run_lane(scope, &work))) {
+                work.record_panic(panic);
             }
 
-            let _active =
-                match ActiveSchedulerGuard::enter(self.identity(), Arc::clone(&_slot.lease)) {
-                    Ok(active) => active,
-                    Err(error) => {
-                        record_scheduler_error(
-                            &work.error,
-                            work.next.load(Ordering::Relaxed),
-                            error,
-                        );
+            // Only waiting for a running helper releases the slot. The scope joins helpers on
+            // exit.
+            if work.running.load(Ordering::Relaxed) == 0 {
+                return Ok(None);
+            }
 
-                        return;
-                    }
-                };
-
-            self.run_indexed_lane(scope, priority, work);
+            self.suspend_current_slot()
         });
+
+        if let Some(panic) = work.panic.into_inner().unwrap_or_else(PoisonError::into_inner) {
+            resume_unwind(panic);
+        }
+
+        if let Some(lease) = suspended? {
+            lease.resume(&self.slots, self.profile.as_ref())?;
+        }
+
+        match work.error.into_inner().unwrap_or_else(PoisonError::into_inner) {
+            Some((_, error)) => Err(error),
+            None => Ok(()),
+        }
     }
 
-    fn run_indexed_lane<'scope>(
+    fn run_lane<'scope>(
         &'scope self,
-        scope: &Scope<'scope>,
-        priority: &'scope QueryPriorityDemand,
+        scope: &'scope Scope<'scope, '_>,
         work: &'scope IndexedWork<'scope>,
     ) {
         loop {
-            while work.next.load(Ordering::Relaxed).saturating_add(1) < work.len {
-                match self.slots.try_acquire(priority) {
-                    Ok(Some(slot)) => self.spawn_indexed_lane(scope, slot, priority, work),
-                    Ok(None) => break,
-                    Err(error) => {
-                        record_scheduler_error(
-                            &work.error,
-                            work.next.load(Ordering::Relaxed),
-                            error,
-                        );
-
-                        return;
-                    }
-                }
-            }
+            self.add_helpers(scope, work);
 
             let index = work.next.fetch_add(1, Ordering::Relaxed);
 
@@ -272,6 +218,83 @@ impl FactScheduler {
 
                 return;
             }
+        }
+    }
+
+    /// Spawns a helper for each free slot while more items wait than this lane claims next.
+    fn add_helpers<'scope>(
+        &'scope self,
+        scope: &'scope Scope<'scope, '_>,
+        work: &'scope IndexedWork<'scope>,
+    ) {
+        while work.next.load(Ordering::Relaxed).saturating_add(1) < work.len
+            && work
+                .helpers
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |helpers| {
+                    (helpers + 1 < work.len).then_some(helpers + 1)
+                })
+                .is_ok()
+        {
+            let slot = match self.slots.try_acquire(work.priority) {
+                Ok(Some(slot)) => slot,
+                Ok(None) => {
+                    work.helpers.fetch_sub(1, Ordering::Relaxed);
+
+                    return;
+                }
+                Err(error) => {
+                    work.helpers.fetch_sub(1, Ordering::Relaxed);
+                    record_scheduler_error(&work.error, work.next.load(Ordering::Relaxed), error);
+
+                    return;
+                }
+            };
+
+            work.running.fetch_add(1, Ordering::Relaxed);
+
+            let spawned = std::thread::Builder::new()
+                .spawn_scoped(scope, move || self.run_helper(scope, slot, work));
+
+            // A failed spawn drops the helper with its slot, and the existing lanes finish the
+            // items.
+            if spawned.is_err() {
+                work.running.fetch_sub(1, Ordering::Relaxed);
+                work.helpers.fetch_sub(1, Ordering::Relaxed);
+
+                return;
+            }
+
+            if let Some(profile) = &self.profile {
+                profile.record_metric(ProfileMetricKind::SchedulerHelpers, 1);
+            }
+        }
+    }
+
+    fn run_helper<'scope>(
+        &'scope self,
+        scope: &'scope Scope<'scope, '_>,
+        slot: ExecutionSlot<'scope>,
+        work: &'scope IndexedWork<'scope>,
+    ) {
+        let lane = catch_unwind(AssertUnwindSafe(|| {
+            slot.start_activity(self.profile.as_ref())?;
+
+            let _active = ActiveSchedulerGuard::enter(self.identity(), Arc::clone(&slot.lease))?;
+
+            self.run_lane(scope, work);
+
+            Ok::<_, FactQueryError>(())
+        }));
+
+        drop(slot);
+        work.running.fetch_sub(1, Ordering::Relaxed);
+
+        match lane {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                record_scheduler_error(&work.error, work.next.load(Ordering::Relaxed), error);
+            }
+            Err(panic) => work.record_panic(panic),
         }
     }
 
@@ -331,24 +354,6 @@ impl FactScheduler {
         Ok(operation())
     }
 
-    fn pool(&self, priority: QueryPriority) -> Result<&ThreadPool, FactQueryError> {
-        if priority == QueryPriority::Interactive && self.worker_count > 1 {
-            return build_pool(
-                &self.interactive_pool,
-                WorkerPoolKind::Interactive,
-                1,
-                "bray-query-interactive",
-            );
-        }
-
-        build_pool(
-            &self.ordinary_pool,
-            WorkerPoolKind::Ordinary,
-            self.worker_count,
-            "bray-query",
-        )
-    }
-
     fn is_active(&self) -> Result<bool, FactQueryError> {
         ACTIVE_SCHEDULERS
             .try_with(|active| {
@@ -395,21 +400,22 @@ impl FactScheduler {
     }
 }
 
+impl IndexedWork<'_> {
+    fn record_panic(&self, panic: Box<dyn Any + Send>) {
+        // The owner resumes the first panic once every helper has finished.
+        self.panic
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_or_insert(panic);
+    }
+}
+
 fn record_scheduler_error(
     storage: &Mutex<Option<(usize, FactQueryError)>>,
     item: usize,
     error: FactQueryError,
 ) {
-    // A scoped worker cannot return through Rayon's callback. If publication is poisoned, the
-    // coordinating worker reports that exact result-storage poison through `take_scheduler_error`.
-    let Ok(mut current) = storage.lock() else {
-        assert!(
-            std::thread::panicking(),
-            "query guard state must remain unpoisoned"
-        );
-
-        return;
-    };
+    let mut current = storage.lock().unwrap_or_else(PoisonError::into_inner);
 
     if current
         .as_ref()
@@ -456,82 +462,6 @@ fn collect_scheduled_results<T>(slots: Vec<Mutex<Option<T>>>) -> Result<Vec<T>, 
             })
         })
         .collect()
-}
-
-fn take_scheduler_error(
-    storage: &Mutex<Option<(usize, FactQueryError)>>,
-) -> Result<Option<FactQueryError>, FactQueryError> {
-    let mut current = storage
-        .lock()
-        .unwrap_or_else(|_| panic!("query runtime SchedulerResultStatePoisoned contract failed: "));
-
-    Ok(current.take().map(|(_, error)| error))
-}
-
-/// A thread pool whose worker threads have exited once it is dropped.
-///
-/// Rayon only tells its workers to stop. LLVM cleans up its allocator as each worker exits. If the process ends first,
-/// Windows can kill a worker that holds an allocator lock, and LLVM then waits for that lock forever.
-#[derive(Debug)]
-struct WorkerPool {
-    // Fields drop in order, so the workers are told to stop before they are joined.
-    pool: ThreadPool,
-    _workers: Workers,
-}
-
-#[derive(Debug, Default)]
-struct Workers(Vec<JoinHandle<()>>);
-
-impl Drop for Workers {
-    fn drop(&mut self) {
-        for worker in self.0.drain(..) {
-            worker
-                .join()
-                .expect("Rayon aborts the process when a worker panics");
-        }
-    }
-}
-
-fn build_pool<'a>(
-    storage: &'a OnceLock<Result<WorkerPool, FactRuntimeError>>,
-    pool: WorkerPoolKind,
-    worker_count: usize,
-    thread_name: &'static str,
-) -> Result<&'a ThreadPool, FactQueryError> {
-    storage
-        .get_or_init(|| {
-            let mut workers = Workers::default();
-
-            ThreadPoolBuilder::new()
-                .num_threads(worker_count)
-                .spawn_handler(|worker| {
-                    let thread = std::thread::Builder::new()
-                        .name(format!("{thread_name}-{}", worker.index()))
-                        .spawn(|| worker.run())?;
-
-                    workers.0.push(thread);
-
-                    Ok(())
-                })
-                .build()
-                .map(|pool| WorkerPool {
-                    pool,
-                    _workers: workers,
-                })
-                .map_err(|error| {
-                    FactRuntimeError::from(FactRuntimeFailure::WorkerPoolCreation {
-                        pool,
-                        workers: worker_count,
-                        host: error
-                            .source()
-                            .and_then(|source| source.downcast_ref::<io::Error>())
-                            .map(HostIoFailure::from),
-                    })
-                })
-        })
-        .as_ref()
-        .map(|workers| &workers.pool)
-        .map_err(|error| FactQueryError::Runtime(error.clone()))
 }
 
 struct ActiveSchedulerGuard {
@@ -597,7 +527,6 @@ struct ActiveScheduler {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
     use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Barrier, Mutex, mpsc};
@@ -635,34 +564,49 @@ mod tests {
     }
 
     #[test]
-    fn dropping_the_scheduler_waits_for_its_workers_to_exit() {
-        struct SlowExit(Arc<AtomicUsize>);
+    fn callers_and_helpers_never_exceed_the_worker_budget() {
+        let scheduler = FactScheduler::new(worker_budget(3));
+        let active = AtomicUsize::new(0);
+        let maximum = AtomicUsize::new(0);
+        let arrivals = AtomicUsize::new(0);
+        let rendezvous = Barrier::new(3);
 
-        impl Drop for SlowExit {
-            fn drop(&mut self) {
-                std::thread::sleep(Duration::from_millis(50));
-                self.0.fetch_add(1, Ordering::SeqCst);
+        let item = |index: usize| {
+            let current = active.fetch_add(1, Ordering::SeqCst) + 1;
+
+            maximum.fetch_max(current, Ordering::SeqCst);
+
+            // The first three items hold their slots together, so every slot is in use at once.
+            if arrivals.fetch_add(1, Ordering::SeqCst) < 3 {
+                rendezvous.wait();
             }
-        }
 
-        thread_local! {
-            static EXIT: RefCell<Option<SlowExit>> = const { RefCell::new(None) };
-        }
+            active.fetch_sub(1, Ordering::SeqCst);
 
-        let exited = Arc::new(AtomicUsize::new(0));
-        let scheduler = FactScheduler::new(worker_budget(2));
+            index
+        };
 
-        for priority in [QueryPriority::Normal, QueryPriority::Interactive] {
-            scheduler
-                .run(priority, || {
-                    EXIT.set(Some(SlowExit(Arc::clone(&exited))));
+        std::thread::scope(|scope| {
+            let callers = [0, 1].map(|_| {
+                scope.spawn(|| {
+                    scheduler
+                        .run(QueryPriority::Normal, || {
+                            scheduler.map_indexed(QueryPriority::Normal, 6, item)
+                        })
+                        .expect("caller must get a slot")
+                        .expect("caller's indexed work must complete")
                 })
-                .unwrap_or_else(|error| panic!("scheduled work must complete: {error:?}"));
-        }
+            });
 
-        drop(scheduler);
+            for caller in callers {
+                assert_eq!(
+                    caller.join().expect("caller must not panic"),
+                    (0..6).collect::<Vec<_>>()
+                );
+            }
+        });
 
-        assert_eq!(exited.load(Ordering::SeqCst), 2);
+        assert_eq!(maximum.load(Ordering::SeqCst), 3);
     }
 
     #[test]

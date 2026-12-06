@@ -87,7 +87,7 @@ impl ExecutionState {
 
         let ended = |condition: &ExecutionCondition| condition.observations().any(ended_snapshot);
 
-        if !self.assumptions.iter().any(|(condition, _)| ended(condition)) {
+        if !self.assumptions.iter().chain(self.assumptions.bounds()).any(|(condition, _)| ended(condition)) {
             return;
         }
 
@@ -1354,6 +1354,31 @@ mod tests {
 
         assert!(state.owns_witness(&aggregate));
         assert!(state.owns_witness(&aggregate.project(field)));
+    }
+
+    #[test]
+    fn ending_a_storage_lifetime_drops_a_size_bound_over_it() {
+        use bray_bound_tree::{BoundOperator, BoundUnitId};
+        use std::sync::Arc;
+
+        let identity = bray_bound_tree::testing::storage_identity_id(BoundUnitId::new(93), 0);
+
+        let initialized = ExecutionCondition::new(crate::ExecutionConditionKind::InitializedSnapshot(
+            ExecutionPlace { root: crate::execution_guarantees::PlaceRoot::Storage(identity), projections: Arc::new([]) },
+            Arc::new(ExecutionCondition::boolean(true)),
+            Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(9)))),
+        ));
+
+        let live = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
+        let ended = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![initialized, live.clone()]);
+        let mut state = ExecutionState::default();
+
+        // No premise mentions the ended storage, only a bound does.
+        state.assumptions.insert_bound(ended);
+        state.assumptions.insert_bound(live.clone());
+        state.end_storage_lifetime(identity);
+
+        assert_eq!(state.assumptions.bounds(), &[(live, true)].into());
     }
 
     #[test]
