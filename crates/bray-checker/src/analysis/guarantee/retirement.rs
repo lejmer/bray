@@ -70,65 +70,6 @@ impl ExecutionState {
         clauses
     }
 
-    /// A storage lifetime that ends at its last use leaves no initialization to
-    /// observe. Facts that distinguish paths by that storage's availability
-    /// keep only their consequences for live values.
-    /// Without this, every later merge would describe the storage again.
-    pub(in crate::analysis) fn end_storage_lifetime(&mut self, identity: bray_bound_tree::StorageIdentityId) {
-        self.current.clear_planned_root(&crate::ExecutionPlace {
-            root: crate::PlaceRoot::Storage(identity), projections: [].into(),
-        });
-
-        let ended_snapshot = |observed: &ExecutionCondition| matches!(
-            observed.kind(),
-            crate::ExecutionConditionKind::InitializedSnapshot(place, _, _)
-                if place.root == crate::execution_guarantees::PlaceRoot::Storage(identity)
-        );
-
-        let ended = |condition: &ExecutionCondition| condition.observations().any(ended_snapshot);
-
-        if !self.assumptions.iter().chain(self.assumptions.bounds()).any(|(condition, _)| ended(condition)) {
-            return;
-        }
-
-        // A proven availability keeps its exact consequences.
-        let proof = self.proofs.ordinary_proof(&self.assumptions);
-
-        let known = self.assumptions.iter()
-            .filter(|(condition, _)| ended(condition))
-            .flat_map(|(condition, _)| condition.observations())
-            .filter(|observed| ended_snapshot(observed))
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .filter_map(|guard| proof.decide(guard)
-                .map(|holds| (guard, ExecutionCondition::boolean(holds))))
-            .collect::<Vec<_>>();
-
-        let substitution = (!known.is_empty()).then(|| crate::execution_guarantees::GuardSubstitution::new(known));
-        let mut consequences = crate::execution_guarantees::ExecutionAssumptions::default();
-
-        for (condition, holds) in self.assumptions.iter().filter(|(condition, _)| ended(condition)) {
-            let condition = substitution.as_ref().map_or_else(|| condition.clone(), |substitution| substitution.apply(condition));
-
-            let condition = if *holds {
-                condition
-            } else {
-                ExecutionCondition::operation(bray_bound_tree::BoundOperator::LogicalNot, vec![condition])
-            };
-
-            // The remaining availability can hold either way. Weakening every
-            // occurrence keeps what all of its alternatives establish.
-            let weakened = weaken_observations(&condition, true, &ended);
-
-            if !matches!(weakened.kind(), crate::ExecutionConditionKind::Boolean(true) | crate::ExecutionConditionKind::Unknown) {
-                weakened.assume(true, &mut consequences);
-            }
-        }
-
-        self.assumptions.retain(|(condition, _)| !ended(condition));
-        self.assumptions.extend(consequences);
-    }
-
     pub(in crate::analysis) fn retire_captured_storage(&mut self,
         retirements: &[(bray_bound_tree::StorageTarget, bray_bound_tree::StorageValueRetirement)],
     ) {
@@ -191,14 +132,7 @@ impl ExecutionState {
             return;
         }
 
-        let retiring_snapshots = retained_snapshots.as_ref().map(|_| pending.iter().cloned().collect::<RetainedSnapshots>());
-
-        let changed_contents = retiring_snapshots.as_ref().zip(retained_snapshots.as_ref()).map(|(before, after)| {
-            let observations = pending.iter().flat_map(|value| value.observations().cloned())
-                .collect::<crate::execution_guarantees::ObservationSet>();
-
-            memoize_condition(move |value| observations.overlaps(value) && !before.retains_contents_between(after, value))
-        });
+        let changed_contents = retained_snapshots.as_ref().map(|retained| changed_contents(&pending, retained));
 
         // A spatial fact survives a contents change, but replacing its actual
         // carrier revokes it. Components reached through that carrier are distinct.
@@ -248,16 +182,7 @@ impl ExecutionState {
             .filter_map(ExecutionCondition::ownership_identity)
             .collect::<BTreeSet<_>>();
 
-        // Address support follows a retired place. Its current contents can
-        // hold data from a separately retired owner.
-        let retired_names = if kind.is_write() {
-            BTreeSet::new()
-        } else {
-            invalidated_owners.iter().filter_map(|(_, owner)| match owner.kind() {
-                crate::ExecutionConditionKind::Input(name) => Some(name),
-                _ => None,
-            }).collect()
-        };
+        let retired_names = retired_input_names(kind, &invalidated_owners);
 
         let retired_owner = |value: &ExecutionCondition| if retained_snapshots.is_some() {
             value.ownership_identity().is_some_and(|owner| invalidated_owners.contains(&owner))
@@ -278,22 +203,7 @@ impl ExecutionState {
             observes(condition) || !places.is_empty() && observes_changed_selector(condition)
         };
 
-        let borrowed_slot_changed = memoize_observations(|observed| {
-            let crate::ExecutionConditionKind::Borrowed(value) = observed.kind() else {
-                return false;
-            };
-
-            if retained_data(value) {
-                return false;
-            }
-
-            let owner = value.owner_identity();
-
-            match owner.kind() {
-                crate::ExecutionConditionKind::Input(name) => name.overlaps_any(&changed_names),
-                _ => owner.selector_name().is_some_and(|name| name.overlaps_any(&changed_names)),
-            }
-        }, &retained_data);
+        let borrowed_slot_changed = changed_borrowed_slots(&changed_names, &retained_data);
 
         let preserved_observation = memoize_observations(|value| retained_observations.preserves(value), |_| false);
         let queries = memoize_condition(|_| std::sync::Arc::new(RetirementQueries::default()));
@@ -394,22 +304,7 @@ impl ExecutionState {
             !witness.conditions.is_empty() || !witness.dependencies.is_empty()
         });
 
-        // Another live carrier may independently establish the same condition.
-        self.exclude_live_witnesses(&mut retired_conditions);
-
-        let mut witnessed_conditions = BTreeSet::new();
-
-        for condition in self.live_witness_conditions() {
-            condition
-                .clone()
-                .assume(true, &mut witnessed_conditions);
-        }
-
-        self.trusted_assumptions.retain(|fact| {
-            (!revokes_guarantee(&fact.0, &queries(&fact.0))
-                || witnessed_conditions.contains(fact))
-                && !retired_conditions.contains(fact)
-        });
+        self.retire_trusted_facts(&mut retired_conditions, |condition| revokes_guarantee(condition, &queries(condition)));
 
         self.allocation_owners.retain(|condition, owner| {
             (!revokes_guarantee(condition, &queries(condition))
@@ -422,6 +317,29 @@ impl ExecutionState {
             &retains_clause, extraction);
 
         self.retire_selected_frames(&invalidated, &observes_selection);
+    }
+
+    /// Drop the trusted facts that a retirement revokes or whose witness clauses it retired, unless a live witness
+    /// still establishes them.
+    fn retire_trusted_facts(
+        &mut self,
+        retired: &mut BTreeSet<(ExecutionCondition, bool)>,
+        revokes: impl Fn(&ExecutionCondition) -> bool,
+    ) {
+        // Another live carrier may independently establish the same condition.
+        self.exclude_live_witnesses(retired);
+
+        let mut witnessed = BTreeSet::new();
+
+        for condition in self.live_witness_conditions() {
+            condition
+                .clone()
+                .assume(true, &mut witnessed);
+        }
+
+        self.trusted_assumptions.retain(|fact| {
+            (!revokes(&fact.0) || witnessed.contains(fact)) && !retired.contains(fact)
+        });
     }
 
     fn retire_selected_frames(
@@ -874,30 +792,57 @@ impl ExecutionState {
     }
 }
 
-/// Replaces each Boolean operand that `affected` reaches with the value that
-/// weakens the whole condition in its polarity.
-fn weaken_observations(
-    condition: &ExecutionCondition,
-    positive: bool,
-    affected: &impl Fn(&ExecutionCondition) -> bool,
-) -> ExecutionCondition {
-    use bray_bound_tree::BoundOperator;
+/// Whether a condition observes contents that the retiring values held and the retained snapshots no longer hold.
+fn changed_contents<'a>(
+    pending: &[ExecutionCondition],
+    retained: &'a RetainedSnapshots,
+) -> impl Fn(&ExecutionCondition) -> bool + 'a {
+    let before = pending.iter().cloned().collect::<RetainedSnapshots>();
 
-    if !affected(condition) {
-        return condition.clone();
+    let observations = pending.iter().flat_map(|value| value.observations().cloned())
+        .collect::<crate::execution_guarantees::ObservationSet>();
+
+    memoize_condition(move |value| observations.overlaps(value) && !before.retains_contents_between(retained, value))
+}
+
+/// The input names of retired owners whose address support expires with them.
+fn retired_input_names<'a>(
+    kind: bray_symbols::DependencyMutationKind,
+    owners: &BTreeSet<(crate::execution_guarantees::ExecutionObservationKind, &'a ExecutionCondition)>,
+) -> BTreeSet<&'a crate::ValueName> {
+    // Address support follows a retired place. Its current contents can
+    // hold data from a separately retired owner.
+    if kind.is_write() {
+        return BTreeSet::new();
     }
 
-    match condition.kind() {
-        crate::ExecutionConditionKind::Operation(operator @ (BoundOperator::LogicalAnd | BoundOperator::LogicalOr), operands) => {
-            ExecutionCondition::operation(*operator, operands.iter()
-                .map(|operand| weaken_observations(operand, positive, affected))
-                .collect())
+    owners.iter().filter_map(|(_, owner)| match owner.kind() {
+        crate::ExecutionConditionKind::Input(name) => Some(name),
+        _ => None,
+    }).collect()
+}
+
+/// Whether an observation borrows a slot whose name changed and whose value is not retained.
+fn changed_borrowed_slots<'a>(
+    changed_names: &'a BTreeSet<crate::ValueName>,
+    retained_data: &'a impl Fn(&ExecutionCondition) -> bool,
+) -> impl Fn(&ExecutionCondition) -> bool + 'a {
+    memoize_observations(|observed| {
+        let crate::ExecutionConditionKind::Borrowed(value) = observed.kind() else {
+            return false;
+        };
+
+        if retained_data(value) {
+            return false;
         }
-        crate::ExecutionConditionKind::Operation(BoundOperator::LogicalNot, operands) if operands.len() == 1 => {
-            ExecutionCondition::operation(BoundOperator::LogicalNot, vec![weaken_observations(&operands[0], !positive, affected)])
+
+        let owner = value.owner_identity();
+
+        match owner.kind() {
+            crate::ExecutionConditionKind::Input(name) => name.overlaps_any(changed_names),
+            _ => owner.selector_name().is_some_and(|name| name.overlaps_any(changed_names)),
         }
-        _ => ExecutionCondition::boolean(positive),
-    }
+    }, retained_data)
 }
 
 /// Forget retired availability after discharging its known ordinary consequences.
@@ -948,76 +893,6 @@ mod tests {
     use crate::{ExecutionPlace, ValueName};
     use bray_bound_tree::StorageProjection;
     use bray_symbols::SymbolOrdinal;
-
-    #[test]
-    fn ending_a_storage_lifetime_keeps_only_live_consequences_of_its_availability() {
-        use bray_bound_tree::{BoundOperator, BoundUnitId};
-        use std::sync::Arc;
-
-        let identity = bray_bound_tree::testing::storage_identity_id(BoundUnitId::new(93), 0);
-
-        let initialized = ExecutionCondition::new(crate::ExecutionConditionKind::InitializedSnapshot(
-            ExecutionPlace { root: crate::execution_guarantees::PlaceRoot::Storage(identity), projections: Arc::new([]) },
-            Arc::new(ExecutionCondition::boolean(true)),
-            Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(9)))),
-        ));
-
-        let live = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)));
-        let not = |condition: &ExecutionCondition| ExecutionCondition::operation(BoundOperator::LogicalNot, vec![condition.clone()]);
-        let and = |left: ExecutionCondition, right| ExecutionCondition::operation(BoundOperator::LogicalAnd, vec![left, right]);
-        let mentions = |state: &ExecutionState| state.assumptions.iter().any(|(condition, _)| condition.observations().any(|observed| observed == &initialized));
-
-        // Path history that distinguishes paths by the ended storage's availability.
-        let mut state = ExecutionState::default();
-
-        ExecutionCondition::operation(BoundOperator::LogicalOr, vec![and(initialized.clone(), live(0)), and(not(&initialized), live(1))])
-            .assume(true, &mut state.assumptions);
-
-        live(2).assume(true, &mut state.assumptions);
-        state.end_storage_lifetime(identity);
-
-        assert!(!mentions(&state), "the ended storage's availability is no longer observable");
-        assert_eq!(live(2).prove_ordinary(&state.assumptions, Some(&state.proofs)), Some(true));
-
-        let either = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![live(0), live(1)]);
-
-        assert_eq!(either.prove_ordinary(&state.assumptions, Some(&state.proofs)), Some(true),
-            "each path still establishes its own live fact");
-
-        // Merges have nothing left to describe.
-        let place = ExecutionPlace { root: crate::execution_guarantees::PlaceRoot::Storage(identity), projections: Arc::new([]) };
-        let mut state = ExecutionState::default();
-
-        state.current = super::super::current::CurrentValues::with_planned_places(Arc::default(), Arc::new([place.clone()].into()));
-        state.assign(place.clone(), live(5));
-        state.end_storage_lifetime(identity);
-
-        assert_eq!(state.current.keys().next(), None);
-
-        // Both paths establish the same live fact.
-        let mut state = ExecutionState::default();
-
-        ExecutionCondition::operation(BoundOperator::LogicalOr, vec![and(initialized.clone(), live(4)), and(not(&initialized), live(4))])
-            .assume(true, &mut state.assumptions);
-
-        state.end_storage_lifetime(identity);
-
-        assert!(!mentions(&state));
-        assert_eq!(live(4).prove_ordinary(&state.assumptions, Some(&state.proofs)), Some(true));
-
-        // A known availability keeps its consequence for a live value.
-        let mut state = ExecutionState::default();
-
-        initialized.clone().assume(true, &mut state.assumptions);
-
-        ExecutionCondition::operation(BoundOperator::LogicalOr, vec![not(&initialized), live(3)])
-            .assume(true, &mut state.assumptions);
-
-        state.end_storage_lifetime(identity);
-
-        assert!(!mentions(&state));
-        assert_eq!(live(3).prove_ordinary(&state.assumptions, Some(&state.proofs)), Some(true));
-    }
 
     #[test]
     fn retiring_one_frame_keeps_a_distinct_frame_from_the_same_site() {
@@ -1354,31 +1229,6 @@ mod tests {
 
         assert!(state.owns_witness(&aggregate));
         assert!(state.owns_witness(&aggregate.project(field)));
-    }
-
-    #[test]
-    fn ending_a_storage_lifetime_drops_a_size_bound_over_it() {
-        use bray_bound_tree::{BoundOperator, BoundUnitId};
-        use std::sync::Arc;
-
-        let identity = bray_bound_tree::testing::storage_identity_id(BoundUnitId::new(93), 0);
-
-        let initialized = ExecutionCondition::new(crate::ExecutionConditionKind::InitializedSnapshot(
-            ExecutionPlace { root: crate::execution_guarantees::PlaceRoot::Storage(identity), projections: Arc::new([]) },
-            Arc::new(ExecutionCondition::boolean(true)),
-            Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(9)))),
-        ));
-
-        let live = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
-        let ended = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![initialized, live.clone()]);
-        let mut state = ExecutionState::default();
-
-        // No premise mentions the ended storage, only a bound does.
-        state.assumptions.insert_bound(ended);
-        state.assumptions.insert_bound(live.clone());
-        state.end_storage_lifetime(identity);
-
-        assert_eq!(state.assumptions.bounds(), &[(live, true)].into());
     }
 
     #[test]
