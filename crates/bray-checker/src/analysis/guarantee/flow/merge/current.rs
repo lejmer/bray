@@ -124,21 +124,21 @@ pub(in crate::analysis::guarantee::flow) fn joined_observation(site: ExecutionJo
 
 /// The joined value and availability of the current places that a join assembles.
 pub(super) struct JoinedCurrent {
-    pub(in crate::analysis::guarantee::flow) values: BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
-    pub(in crate::analysis::guarantee::flow) availability: BTreeMap<crate::ExecutionPlace, ValueAvailability>,
+    pub(super) values: BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
+    pub(super) availability: BTreeMap<crate::ExecutionPlace, ValueAvailability>,
     /// Each owner whose joined availability is guarded, with that guard.
-    pub(in crate::analysis::guarantee::flow) availability_guards: BTreeSet<(ExecutionCondition, ExecutionCondition)>,
+    pub(super) availability_guards: BTreeSet<(ExecutionCondition, ExecutionCondition)>,
     /// Each guard of a joined availability, with the availability it replaces in each predecessor.
-    pub(in crate::analysis::guarantee::flow) availability_facts: Vec<(ExecutionCondition, ValueAvailability, ValueAvailability)>,
+    pub(super) availability_facts: Vec<(ExecutionCondition, ValueAvailability, ValueAvailability)>,
     /// The roots whose observations the join collects for conditional facts. None selects every root.
-    pub(in crate::analysis::guarantee::flow) collected_places: JoinedRoots,
+    pub(super) collected_places: JoinedRoots,
     /// Whether a joined value or availability differs from one of the predecessors.
-    pub(in crate::analysis::guarantee::flow) changed: bool,
+    pub(super) changed: bool,
 }
 
 /// Join the value and availability of every observed current place of both predecessors.
 /// Truth that both predecessors prove about a joined value is added to `facts`.
-pub(in crate::analysis::guarantee::flow) fn join_current(
+pub(super) fn join_current(
     target: &ExecutionState,
     incoming: &ExecutionState,
     join: ExecutionJoin,

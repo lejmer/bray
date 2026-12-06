@@ -58,7 +58,7 @@ impl<'result> ExecutionJoin<'result> {
     }
 
     /// The storage that a result join publishes its joined result into.
-    pub(in crate::analysis::guarantee::flow) fn published(self) -> Option<&'result crate::ExecutionPlace> {
+    pub(super) fn published(self) -> Option<&'result crate::ExecutionPlace> {
         match self {
             Self::Result { published, .. } => published,
             _ => None,
@@ -88,7 +88,7 @@ impl<'result> ExecutionJoin<'result> {
         states.map(|state| state.pending_results.get(&expression))
     }
 
-    pub(in crate::analysis::guarantee::flow) fn observation_site(self) -> Option<ExecutionJoinSite> {
+    pub(super) fn observation_site(self) -> Option<ExecutionJoinSite> {
         match self {
             Self::Block(block) | Self::LoopHeader(block) => Some(ExecutionJoinSite::Block(
                 block.unit(),

@@ -205,7 +205,7 @@ pub(super) fn common_join_conditions(
         .collect()
 }
 
-pub(in crate::analysis::guarantee::flow) fn joined_proof_value(value: &ExecutionCondition) -> &ExecutionCondition {
+pub(super) fn joined_proof_value(value: &ExecutionCondition) -> &ExecutionCondition {
     if value.observation_kind() == Some(ObservationKind::Scalar) { value.computed_value() } else { value }
 }
 

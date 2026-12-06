@@ -146,7 +146,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         (!changes.is_empty()).then(|| bray_base::sorted_unique_shared_slice(changes))
     }
 
-    pub(in crate::analysis::storage_flow::check::analysis) fn portable_target_effect(
+    pub(super) fn portable_target_effect(
         &self,
         target: &Target,
         addressed: bool,
