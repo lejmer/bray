@@ -22,7 +22,7 @@
     },
     {
       "name": "transactional stream failures",
-      "production": "transaction.flush().map_err",
+      "production": "copy_content(self.cancellation, planned, content, transaction.as_mut())",
       "test": "failed_indirect_writes_flushes_and_commits_discard_buffered_bytes"
     },
     {
