@@ -12,7 +12,7 @@ use super::aggregate::{
     ProfileShard, available_shard, finish_active_span, merge_aggregates, merge_metrics,
     merge_queries,
 };
-use super::concurrency::ProfileConcurrency;
+use super::concurrency::{ProfileConcurrency, ProfileWaveWorkers};
 use super::descriptor::{ProfileMetricKind, ProfileOperation, ProfileQueryKind, records_trace};
 use super::report::{
     descriptor_catalog, event_reports, metric_reports, operation_reports, query_reports,
@@ -343,8 +343,7 @@ impl ProfileSession {
             },
             planned: u64::try_from(planned).unwrap_or(u64::MAX),
             ready: AtomicU64::new(0),
-            active_workers: AtomicU64::new(0),
-            maximum_active_workers: AtomicU64::new(0),
+            workers: Arc::new(ProfileWaveWorkers::default()),
         }
     }
 
@@ -682,32 +681,22 @@ pub(crate) struct ProfileSchedulingWave<'session> {
     key: ProfileSchedulingWaveKey,
     planned: u64,
     ready: AtomicU64,
-    active_workers: AtomicU64,
-    maximum_active_workers: AtomicU64,
+    workers: Arc<ProfileWaveWorkers>,
 }
 
 impl ProfileSchedulingWave<'_> {
     pub(crate) fn start_ready_item(&self) -> ProfileSchedulingWaveWorker<'_> {
         self.ready.fetch_add(1, Ordering::Relaxed);
+        self.session.concurrency.begin_wave_item(&self.workers);
 
-        let active = self
-            .active_workers
-            .fetch_add(1, Ordering::Relaxed)
-            .saturating_add(1);
-
-        self.maximum_active_workers
-            .fetch_max(active, Ordering::Relaxed);
-
-        ProfileSchedulingWaveWorker {
-            active_workers: &self.active_workers,
-        }
+        ProfileSchedulingWaveWorker { wave: self }
     }
 }
 
 impl Drop for ProfileSchedulingWave<'_> {
     fn drop(&mut self) {
         let ready = self.ready.load(Ordering::Relaxed);
-        let active_workers = self.maximum_active_workers.load(Ordering::Relaxed);
+        let active_workers = self.workers.maximum();
         let mut shard = self.session.shard();
 
         shard.scheduling_waves.entry(self.key).or_default().record(
@@ -725,12 +714,15 @@ impl Drop for ProfileSchedulingWave<'_> {
 }
 
 pub(crate) struct ProfileSchedulingWaveWorker<'wave> {
-    active_workers: &'wave AtomicU64,
+    wave: &'wave ProfileSchedulingWave<'wave>,
 }
 
 impl Drop for ProfileSchedulingWaveWorker<'_> {
     fn drop(&mut self) {
-        self.active_workers.fetch_sub(1, Ordering::Relaxed);
+        self.wave
+            .session
+            .concurrency
+            .finish_wave_item(&self.wave.workers);
     }
 }
 
@@ -836,25 +828,12 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use super::{ProfileClock, ProfileSession, ProfileText, descriptor_catalog, merge_metrics};
+    use crate::test_support::profile_context;
     use crate::profile::{
-        CompilationProfileAggregation, CompilationProfileConfiguration, CompilationProfileContext,
+        CompilationProfileAggregation, CompilationProfileConfiguration,
         CompilationProfileMode, CompilationProfileOutcome, ProfileMetricKind, ProfileOperation,
         ProfileQueryKind,
     };
-
-    fn context() -> CompilationProfileContext {
-        CompilationProfileContext {
-            package: ProfileText::of(
-                &bray_symbols::PackageIdentity::try_new("test.package")
-                    .expect("fixture package identity is valid"),
-            ),
-            product: ProfileText::key("test"),
-            target: ProfileText::of(
-                &bray_target::TargetIdentity::try_new("test-target")
-                    .expect("fixture target identity is valid"),
-            ),
-        }
-    }
 
     struct TestClock(AtomicU64);
 
@@ -879,7 +858,7 @@ mod tests {
         let session = ProfileSession::with_clock(
             CompilationProfileConfiguration::new(CompilationProfileMode::Summary),
             1,
-            context(),
+            profile_context(),
             Arc::new(TestClock::new()),
         );
 
@@ -908,7 +887,7 @@ mod tests {
         let session = ProfileSession::with_clock(
             CompilationProfileConfiguration::new(CompilationProfileMode::Summary),
             1,
-            context(),
+            profile_context(),
             clock.clone(),
         );
 
@@ -924,15 +903,12 @@ mod tests {
         session.record_metric(ProfileMetricKind::SourceUnits, 2);
 
         {
+            let _activity = session.start_worker_activity();
             let wave = session.start_scheduling_wave(4);
 
             for _ in 0..4 {
                 let _worker = wave.start_ready_item();
             }
-        }
-
-        {
-            let _activity = session.start_worker_activity();
 
             clock.advance(11);
         }
@@ -990,7 +966,7 @@ mod tests {
         let session = ProfileSession::with_clock(
             CompilationProfileConfiguration::new(CompilationProfileMode::Summary),
             1,
-            context(),
+            profile_context(),
             Arc::new(TestClock::new()),
         );
 
@@ -1046,7 +1022,7 @@ mod tests {
             CompilationProfileConfiguration::new(CompilationProfileMode::Trace)
                 .with_trace_event_limit(1),
             0,
-            context(),
+            profile_context(),
             clock.clone(),
         );
 
@@ -1070,7 +1046,7 @@ mod tests {
         let session = ProfileSession::with_clock(
             CompilationProfileConfiguration::new(CompilationProfileMode::Summary),
             1,
-            context(),
+            profile_context(),
             clock.clone(),
         );
 
@@ -1105,7 +1081,7 @@ mod tests {
         let session = ProfileSession::with_clock(
             CompilationProfileConfiguration::new(CompilationProfileMode::Summary),
             4,
-            context(),
+            profile_context(),
             clock.clone(),
         );
 

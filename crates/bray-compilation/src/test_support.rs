@@ -434,6 +434,19 @@ impl FactTestGateState {
     }
 }
 
+pub(crate) fn profile_context() -> crate::CompilationProfileContext {
+    crate::CompilationProfileContext {
+        package: bray_profile::ProfileText::of(
+            &PackageIdentity::try_new("test.package").expect("fixture package identity is valid"),
+        ),
+        product: bray_profile::ProfileText::key("test"),
+        target: bray_profile::ProfileText::of(
+            &bray_target::TargetIdentity::try_new("test-target")
+                .expect("fixture target identity is valid"),
+        ),
+    }
+}
+
 pub(crate) fn package_version() -> PackageVersion {
     PackageVersion::try_new("1.0.0").unwrap_or_else(|| panic!("test package version must be valid"))
 }

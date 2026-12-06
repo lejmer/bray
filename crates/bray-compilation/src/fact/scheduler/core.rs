@@ -528,7 +528,7 @@ struct ActiveScheduler {
 #[cfg(test)]
 mod tests {
     use std::panic::{AssertUnwindSafe, catch_unwind};
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::{Arc, Barrier, Mutex, mpsc};
     use std::time::Duration;
 
@@ -537,7 +537,11 @@ mod tests {
         publish_scheduled_result, register_waiter, unregister_waiter,
     };
     use crate::fact::{CapacityResource, FactQueryError, FactRuntimeFailure, QueryPriorityDemand};
-    use crate::{QueryPriority, WorkerBudget};
+    use crate::profile::ProfileSession;
+    use crate::test_support::profile_context;
+    use crate::{
+        CompilationProfileConfiguration, CompilationProfileMode, QueryPriority, WorkerBudget,
+    };
 
     #[test]
     fn indexed_work_is_bounded_and_retains_input_order() {
@@ -607,6 +611,44 @@ mod tests {
         });
 
         assert_eq!(maximum.load(Ordering::SeqCst), 3);
+    }
+
+    #[test]
+    fn waves_count_only_workers_that_hold_a_slot() {
+        let profile = ProfileSession::new(
+            CompilationProfileConfiguration::new(CompilationProfileMode::Summary),
+            2,
+            profile_context(),
+        );
+
+        let scheduler = FactScheduler::with_profile(worker_budget(2), Some(Arc::clone(&profile)));
+        let started = AtomicUsize::new(0);
+        let suspended = AtomicBool::new(false);
+
+        // The first item releases its slot while it waits. The second item finishes once that
+        // happens, so its lane adds a helper on the free slot. The last two items then run on
+        // both slots while the first item is still in flight.
+        scheduler
+            .map_indexed(QueryPriority::Normal, 4, |_| {
+                match started.fetch_add(1, Ordering::SeqCst) {
+                    0 => scheduler
+                        .wait_without_slot(|| {
+                            suspended.store(true, Ordering::SeqCst);
+                            wait_until(|| started.load(Ordering::SeqCst) == 4);
+                        })
+                        .expect("fixture `wait_without_slot` call must succeed"),
+                    1 => wait_until(|| suspended.load(Ordering::SeqCst)),
+                    _ => wait_until(|| started.load(Ordering::SeqCst) == 4),
+                }
+            })
+            .expect("fixture `map_indexed` call must succeed");
+
+        let report = profile.report();
+
+        assert_eq!(report.scheduler.wave_classes.len(), 1);
+        assert_eq!(report.scheduler.wave_classes[0].ready_items, 4);
+        assert_eq!(report.scheduler.wave_classes[0].active_workers.maximum, 2);
+        assert_eq!(report.validate(), Ok(()));
     }
 
     #[test]
@@ -1152,6 +1194,19 @@ mod tests {
                     }
                 )
         ));
+    }
+
+    fn wait_until(condition: impl Fn() -> bool) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+
+        while !condition() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "fixture condition must hold before the deadline"
+            );
+
+            std::thread::yield_now();
+        }
     }
 
     fn worker_budget(workers: usize) -> WorkerBudget {

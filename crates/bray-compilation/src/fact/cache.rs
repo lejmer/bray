@@ -746,9 +746,9 @@ mod tests {
     use crate::fact::{
         CancellationToken, CompilationFactKey, FactQueryError, FactRuntime, FactTaskIdentity,
     };
-    use crate::test_support::FactTestGate;
+    use crate::test_support::{FactTestGate, profile_context};
     use crate::{
-        CompilationProfileConfiguration, CompilationProfileContext, CompilationProfileMode,
+        CompilationProfileConfiguration, CompilationProfileMode,
         WorkerBudget,
     };
 
@@ -2403,17 +2403,7 @@ mod tests {
             worker_budget,
             Some((
                 CompilationProfileConfiguration::new(CompilationProfileMode::Summary),
-                CompilationProfileContext {
-                    package: bray_profile::ProfileText::of(
-                        &bray_symbols::PackageIdentity::try_new("test.package")
-                            .expect("fixture package identity is valid"),
-                    ),
-                    product: bray_profile::ProfileText::key("test"),
-                    target: bray_profile::ProfileText::of(
-                        &bray_target::TargetIdentity::try_new("test-target")
-                            .expect("fixture target identity is valid"),
-                    ),
-                },
+                profile_context(),
             )),
         )
     }
