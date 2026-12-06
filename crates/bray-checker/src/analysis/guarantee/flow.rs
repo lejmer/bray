@@ -14,6 +14,7 @@ mod prepare;
 mod preservation;
 mod refinement;
 mod replay;
+mod snapshots;
 mod value;
 mod witnesses;
 
