@@ -51,7 +51,7 @@ pub(in crate::compilation) fn build_source_template(
         .checker_context_for(request.unit.key(), context.cancellation())?;
 
     let semantic_context =
-        bray_binder::semantic_unit_context(checker_context.symbols(), request.unit);
+        bray_checker::semantic_unit_context(checker_context.symbols(), request.unit);
 
     let checker =
         bray_checker::CheckerUnitView::new(request.unit, &semantic_context, &checker_context);

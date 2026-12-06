@@ -190,7 +190,7 @@ trusted internal func grow_raw_buffer<T>(
     ensures(result matches Error(_) || buffer.initialized + additional <= buffer.capacity)
     uses(manual_alloc, raw_memory, unchecked_init)
 {
-    if additional > std.numeric.USIZE_MAX - buffer.initialized
+    if additional > SIZE_LIMIT || buffer.initialized > SIZE_LIMIT - additional
     {
         return Error(MemoryLayoutError.SizeOverflow);
     }

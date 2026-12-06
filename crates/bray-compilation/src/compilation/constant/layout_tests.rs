@@ -42,6 +42,15 @@ fn constant_layout_queries_reject_invalid_fixed_and_trailing_types() {
             "const BAD: usize = std.memory.size_of<[u64; 18446744073709551615]>();",
             bray_diagnostics::DiagnosticKind::CheckingTypeLayoutOverflow,
         ),
+        // One byte and one element above the size limit of a 64-bit target.
+        (
+            "const BAD: usize = std.memory.size_of<[u8; 9223372036854775808]>();",
+            bray_diagnostics::DiagnosticKind::CheckingTypeLayoutOverflow,
+        ),
+        (
+            "const BAD: usize = std.memory.size_of<[unit; 9223372036854775808]>();",
+            bray_diagnostics::DiagnosticKind::CheckingTypeLayoutOverflow,
+        ),
     ] {
         let compilation = production_host_compilation_for_target(
             &format!("module app; using std.memory; {source}"),

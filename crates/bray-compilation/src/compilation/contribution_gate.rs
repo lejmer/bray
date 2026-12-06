@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_binder::malformed_directive_argument_diagnostic;
-use bray_binder::semantic_unit_context;
+use bray_checker::semantic_unit_context;
 use bray_bound_tree::{BoundReferenceTarget, BoundUnitKey, BoundUnitKind};
 use bray_checker::{
     ConstantEvaluationInput, ConstantEvaluator, ConstantReferenceResolution,

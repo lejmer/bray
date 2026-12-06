@@ -12,10 +12,13 @@ use bray_symbols::{
 };
 
 use crate::{
-    CallableCandidate, CallableCandidateState, CallableCandidateTemplateState,
-    CallableDeclarationCandidateTemplate, CheckedConstantTerms, CheckerQueryError,
-    CheckerQueryResult, PredicateCandidateTemplate, normalize_callable_signature,
-    resolve_callable_signature_template, resolve_type_expression_template,
+    CallableCandidate, CallableCandidateState, CheckedConstantTerms, CheckerQueryError,
+    CheckerQueryResult, normalize_callable_signature, resolve_callable_signature_template,
+    resolve_type_expression_template,
+};
+use bray_bound_tree::{
+    CallableCandidateTemplateState, CallableDeclarationCandidateTemplate,
+    PredicateCandidateTemplate,
 };
 
 pub(crate) enum TemplateResolution<T> {

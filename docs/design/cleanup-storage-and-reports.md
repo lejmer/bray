@@ -147,7 +147,6 @@ no slower than current rustc, preferably faster. Measure comparable native paths
 synchronous and constrained-resource consumers. Gate avoidable regressions then. Enabling work may temporarily regress a
 measure when later implementation depends on it. Record the cause, dependent change and stage where reevaluation or
 removal becomes possible. Final runtime and footprint comparisons and full build-time measurements remain required.
-The [WIP cost analysis](../wip/bray-native-runtime-cost-analysis.md) records the selected architecture's unresolved costs.
 
 ## Related documents
 

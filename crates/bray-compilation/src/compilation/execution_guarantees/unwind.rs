@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use bray_binder::{SymbolQueryProvider, semantic_unit_context};
+use bray_binder::SymbolQueryProvider;
+use bray_checker::semantic_unit_context;
 use bray_bound_tree::{BoundCallableTarget, BoundUnitKey, UnwindBehavior};
 use bray_checker::{
     CheckerRequestContext, CheckerUnitView, UnwindCandidate, check_unwind_candidate,

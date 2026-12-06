@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 #[cfg(test)]
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::ThreadId;
 use std::time::Instant;
@@ -624,10 +624,16 @@ impl ProfileSession {
         });
     }
 
+    /// Returns the shard of the current thread. Each thread keeps one shard, so its spans stay
+    /// together.
     fn worker_index(&self) -> usize {
-        rayon::current_thread_index()
-            .filter(|index| *index < self.shards.len().saturating_sub(1))
-            .unwrap_or_else(|| self.shards.len().saturating_sub(1))
+        static NEXT_THREAD: AtomicUsize = AtomicUsize::new(0);
+
+        thread_local! {
+            static THREAD: usize = NEXT_THREAD.fetch_add(1, Ordering::Relaxed);
+        }
+
+        THREAD.with(|thread| thread % self.shards.len())
     }
 
     fn shard(&self) -> MutexGuard<'_, ProfileShard> {
@@ -828,8 +834,6 @@ impl ProfileClock for MonotonicClock {
 mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU64, Ordering};
-
-    use rayon::prelude::{IntoParallelIterator, ParallelIterator};
 
     use super::{ProfileClock, ProfileSession, ProfileText, descriptor_catalog, merge_metrics};
     use crate::profile::{
@@ -1099,18 +1103,18 @@ mod tests {
             clock.clone(),
         );
 
-        rayon::ThreadPoolBuilder::new()
-            .num_threads(4)
-            .build()
-            .unwrap_or_else(|error| panic!("test worker pool must build: {error:?}"))
-            .install(|| {
-                (0..256).into_par_iter().for_each(|_| {
-                    let span = session.start(ProfileOperation::CodeGeneration, None);
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    for _ in 0..64 {
+                        let span = session.start(ProfileOperation::CodeGeneration, None);
 
-                    clock.advance(1);
-                    span.finish(CompilationProfileOutcome::Completed);
+                        clock.advance(1);
+                        span.finish(CompilationProfileOutcome::Completed);
+                    }
                 });
-            });
+            }
+        });
 
         let report = session.report();
 

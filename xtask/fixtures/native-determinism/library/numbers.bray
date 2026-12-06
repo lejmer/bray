@@ -1,0 +1,27 @@
+module numbers;
+
+using core.atomic;
+
+public func square(pos value: i32) -> i32
+{
+    return value * value;
+}
+
+public func sum_to(pos limit: i32) -> i32
+{
+    let mut total = 0;
+    let mut next = 1;
+
+    while next <= limit
+    {
+        total = total + next;
+        next = next + 1;
+    }
+
+    return total;
+}
+
+public async func doubled(pos value: i32) -> i32
+{
+    return value * 2;
+}

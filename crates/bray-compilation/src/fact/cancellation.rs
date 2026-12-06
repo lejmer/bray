@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::ops::Bound;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
 use bray_base::Cancellation;
 
@@ -14,6 +14,12 @@ use super::{
 /// those events can cancel a shared evaluation, so a shared evaluation found
 /// live at one epoch stays live until the epoch advances.
 static CANCELLATION_EPOCH: AtomicU64 = AtomicU64::new(0);
+
+/// Blocked fact waits, woken whenever a request is cancelled so that no wait polls.
+static CANCELLATION_WAKERS: Mutex<BTreeMap<u64, Arc<dyn Fn() + Send + Sync>>> =
+    Mutex::new(BTreeMap::new());
+
+static NEXT_CANCELLATION_WAKER: AtomicU64 = AtomicU64::new(0);
 
 /// A shareable cancellation signal for one compiler request.
 #[derive(Clone, Debug)]
@@ -42,6 +48,37 @@ pub(crate) struct SharedCancellation {
     token: CancellationToken,
 }
 
+/// Keeps a blocked wait registered to be woken by any request cancellation.
+pub(crate) struct CancellationWaker {
+    identity: u64,
+}
+
+impl CancellationWaker {
+    /// Registers `wake`, which must notify the wait under the lock that the wait checks its
+    /// cancellation in.
+    pub(crate) fn register(wake: Arc<dyn Fn() + Send + Sync>) -> Self {
+        let identity = NEXT_CANCELLATION_WAKER.fetch_add(1, Ordering::Relaxed);
+
+        cancellation_wakers().insert(identity, wake);
+
+        Self { identity }
+    }
+}
+
+impl Drop for CancellationWaker {
+    fn drop(&mut self) {
+        cancellation_wakers().remove(&self.identity);
+    }
+}
+
+fn cancellation_wakers() -> MutexGuard<'static, BTreeMap<u64, Arc<dyn Fn() + Send + Sync>>>
+{
+    // No code runs under this lock that can panic, so poison carries no broken state.
+    CANCELLATION_WAKERS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
 #[derive(Debug)]
 pub(crate) struct CancellationInterest {
     state: Arc<CancellationState>,
@@ -60,6 +97,14 @@ impl CancellationToken {
             CancellationState::Request(cancelled) => {
                 cancelled.store(true, Ordering::Release);
                 CANCELLATION_EPOCH.fetch_add(1, Ordering::AcqRel);
+
+                // Waits check their cancellation again once woken. Waking outside the registry
+                // lock keeps it out of each wait's own lock order.
+                let wakers = cancellation_wakers().values().cloned().collect::<Vec<_>>();
+
+                for wake in wakers {
+                    wake();
+                }
             }
             CancellationState::Shared(_) => {
                 panic!("shared evaluation cancellation is derived from request interest")

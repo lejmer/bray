@@ -142,13 +142,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "memory.layout.tail",
         ))?;
 
-        let width = integer.get_bit_width();
-
-        if width > 64 {
+        if integer.get_bit_width() > 64 {
             return Err(CodegenFailure::UnsupportedTarget);
         }
 
-        let maximum = u64::MAX >> (64 - width);
+        let maximum = self.request.target().profile().machine().size_limit();
 
         let overflow =
             if let Some(limit) = bray_target::allocation_count_limit(base, stride, maximum) {

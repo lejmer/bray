@@ -95,6 +95,14 @@ trusted capability.
 
 Changing a public type's explicit layout contract is a public API and ABI change.
 
+## Size limit
+
+No object, allocation or slice is larger than the largest `isize` value of the selected target, in bytes or in elements.
+A type whose size or array length is larger is rejected for that target. So every position within one object,
+allocation or slice has an element offset and a byte offset that fit `isize`.
+
+Trusted code that creates an allocation, a slice or a raw memory range is responsible for keeping it within this limit.
+
 ## Navigation
 
 - [Language index](../index.md)

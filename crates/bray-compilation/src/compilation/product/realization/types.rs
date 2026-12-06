@@ -834,6 +834,15 @@ impl Compilation {
             }
         };
 
+        // No type is larger than the size limit, in bytes or in array elements.
+        let limit = target.profile().machine().size_limit();
+
+        if mapping.layout().is_some_and(|layout| layout.size() > limit)
+            || matches!(mapping.kind(), CodegenTypeKind::Array { length, .. } if *length > limit)
+        {
+            return Err(CodegenPreparationError::LayoutOverflow(ty));
+        }
+
         pending.remove(&ty);
         mappings.insert(ty, mapping);
 

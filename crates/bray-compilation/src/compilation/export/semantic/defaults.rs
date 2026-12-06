@@ -46,9 +46,18 @@ pub(super) fn target_dependencies(
             }
         }
 
-        let targets = compilation
-            .result_target_inputs(owner)
-            .map_err(super::super::fact_query_export_error)?;
+        // A body's output keeps its targets, so export doesn't analyze the body again.
+        let published = compilation
+            .published_body_output(owner)
+            .map_err(super::super::fact_query_export_error)?
+            .and_then(|output| output.result_targets.clone());
+
+        let targets = match published {
+            Some(targets) => targets,
+            None => compilation
+                .result_target_inputs(owner)
+                .map_err(super::super::fact_query_export_error)?,
+        };
 
         for input in targets.as_slice() {
             dependencies.push(InterfaceTargetPropertyDependency::new(

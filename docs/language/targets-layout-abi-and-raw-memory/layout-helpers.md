@@ -27,7 +27,11 @@ const func align_of<T>() -> usize;
 const func stride_of<T>() -> usize;
 
 const func layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>
-    ensures(result matches Error(_) || stride_of<T>() == 0 || count <= std.numeric.USIZE_MAX / stride_of<T>());
+    ensures(
+        result matches Error(_) || count as i128 <= std.numeric.ISIZE_MAX as i128,
+        result matches Error(_) || stride_of<T>() == 0 ||
+            count as i128 <= std.numeric.ISIZE_MAX as i128 / stride_of<T>() as i128,
+    );
 
 const func trailing_layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>;
 ```
@@ -61,13 +65,13 @@ The helper result for compiler-defined default layout is valid for the selected 
 public ABI stability.
 
 `MemoryLayout` values produced by `layout_of` carry the standard-library allocation-layout contract for their `bytes`
-and `align` fields.
+and `align` fields. That contract includes the [size limit](layout-contracts.md#size-limit).
 
 Constructing a `MemoryLayout` value from arbitrary field values is valid only when the surrounding context proves the
 same allocation-layout contract.
 
-`layout_of<T>(count = count)` returns `Result.Error(MemoryLayoutError.SizeOverflow)` when the byte count cannot be
-represented as `usize`.
+`layout_of<T>(count = count)` returns `Result.Error(MemoryLayoutError.SizeOverflow)` when `count` or the byte count is
+larger than the [size limit](layout-contracts.md#size-limit).
 
 `layout_of<T>(count = count)` returns `Result.Error(MemoryLayoutError.UnsupportedAlignment)` when the selected target
 cannot represent the required alignment for allocation.

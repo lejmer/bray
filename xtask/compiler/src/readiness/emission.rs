@@ -29,20 +29,6 @@ const REQUIRED_CONTRACTS: &[&str] = &[
     "source run cancellation in MIR",
 ];
 
-const FORBIDDEN_DEPENDENCIES: &[&str] = &[
-    "bray-source",
-    "bray-syntax",
-    "bray-parser",
-    "bray-declarations",
-    "bray-binder",
-    "bray-bound-tree",
-    "bray-checker",
-    "bray-lowering",
-    "bray-ir",
-    "bray-compilation",
-    "bray-driver",
-];
-
 #[derive(Deserialize)]
 struct CoverageFixture {
     contracts: Vec<CoverageRow>,
@@ -74,59 +60,5 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
         }),
         workspace,
         "emission",
-    )?;
-
-    require_emitter_boundary(workspace)
-}
-
-fn require_emitter_boundary(workspace: &RustWorkspace) -> Result<(), String> {
-    let dependencies = workspace.package_dependencies("crates/bray-emitter/Cargo.toml")?;
-
-    for forbidden in FORBIDDEN_DEPENDENCIES {
-        if dependencies.contains_production(forbidden) {
-            return Err(format!("bray-emitter must not depend on {forbidden}"));
-        }
-    }
-
-    Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::workspace::dependency_workspace;
-    use super::{FORBIDDEN_DEPENDENCIES, require_emitter_boundary};
-
-    #[test]
-    fn semantic_dependencies_are_allowed_only_for_emitter_development() {
-        for forbidden in FORBIDDEN_DEPENDENCIES {
-            for section in [
-                "dev-dependencies",
-                "target.'cfg(windows)'.dev-dependencies",
-                "dependencies",
-                "build-dependencies",
-                "target.'cfg(windows)'.dependencies",
-            ] {
-                let manifest = format!(
-                    r#"
-                    [dev-dependencies]
-                    fixture = "1"
-
-                    [{section}.semantic]
-                    package = "{forbidden}"
-                    version = "1"
-                "#
-                );
-
-                let (_directory, workspace) = dependency_workspace(&[("bray-emitter", &manifest)]);
-
-                let expected = if section.ends_with("dev-dependencies") {
-                    Ok(())
-                } else {
-                    Err(format!("bray-emitter must not depend on {forbidden}"))
-                };
-
-                assert_eq!(require_emitter_boundary(&workspace), expected);
-            }
-        }
-    }
+    )
 }

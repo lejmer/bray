@@ -1,6 +1,7 @@
 mod buffer;
 mod built_fixture;
 mod core;
+mod determinism;
 mod fixtures;
 mod hello;
 mod libraries;

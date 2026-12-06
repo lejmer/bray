@@ -102,6 +102,9 @@ pub use refinement::{
     StorageInvalidation, StorageMutationScope, StoragePointeeChange,
 };
 pub use selection::{
+    CallableCandidateTemplate, CallableCandidateTemplateState, CallableCandidateTemplates,
+    CallableDeclarationCandidateTemplate, CallableValueCandidateTemplate, CandidateAbsence,
+    ExpressionCandidateSet, OperationCandidateSource, PredicateCandidateTemplate,
     CallableDeclarationTemplate, CallableParameterDefaultTemplate, CheckedSemanticSelections,
     ConstructionInputId, ConstructionTarget, ConversionTarget, IndexTarget, MemberTarget,
     OperatorTarget, SelectedArgument, SelectedCall, SelectedCompoundAssignment,

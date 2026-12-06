@@ -8,8 +8,7 @@ use std::time::Instant;
 
 use bray_diagnostics::{
     DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure,
-    DiagnosticProjectOperation, DiagnosticProjectSelectionProblem,
-    DiagnosticTestExecutionPlanProblem, DiagnosticTestSchedulingProblem,
+    DiagnosticProjectOperation, DiagnosticTestExecutionPlanProblem, DiagnosticTestSchedulingProblem,
 };
 use bray_test_protocol::{
     TestAdmissionSchedule, TestBatchRequest, TestCaptureLimits, TestCapturePolicy,
@@ -23,7 +22,7 @@ use super::super::model::{BuiltTestHost, HostLocation, LoadedTestHost};
 use super::super::progress::TestProgress;
 use super::super::report::{product_reports, render_batch_report, render_report};
 use super::host::{HOST_POLL_INTERVAL, command_cancellation_result, run_host};
-use crate::tack::error::{operation_diagnostics, selection_diagnostics};
+use crate::tack::error::operation_diagnostics;
 use crate::tack::model::TackTestOptions;
 
 pub(super) static COMMAND_CANCELLED: AtomicBool = AtomicBool::new(false);

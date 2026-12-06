@@ -34,7 +34,7 @@ pub(crate) use batch::{BatchCompletionError, BatchWork};
 pub(crate) use cache::FactCell;
 #[cfg(test)]
 pub(crate) use cache::{FactCellTestEvent, FactCellTestObserver};
-pub(crate) use cancellation::SharedCancellation;
+pub(crate) use cancellation::{CancellationWaker, SharedCancellation};
 pub(crate) use cell_map::FactCellMap;
 pub(crate) use completion::complete_symbol;
 pub(crate) use diagnostic::{
@@ -53,9 +53,9 @@ pub(crate) use priority::QueryPriorityDemand;
 pub(crate) use runtime::FactEvaluationTestObserver;
 pub(crate) use runtime::{EvaluationCommit, FactRuntime};
 pub(crate) use runtime_error::{
-    CancellationStateKind, CapacityResource, FactRuntimeFailure, FactTaskPhase, HostIoFailure,
+    CancellationStateKind, CapacityResource, FactRuntimeFailure, FactTaskPhase,
     LocalStateFailure, SchedulerCounter, SchedulerLocalOperation, SynchronizationComponent,
-    TaskLocalOperation, TaskOperation, WorkerPoolKind,
+    TaskLocalOperation, TaskOperation,
 };
 pub(crate) use symbol::SymbolQueryCache;
 pub(crate) use task::FactTaskIdentity;

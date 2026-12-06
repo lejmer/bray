@@ -53,7 +53,6 @@ fn propagated_nested_scope_exit_publishes_its_cleanup_plan() {
         include_str!("../../../../../../standard-library/std/src/memory/pointer.bray"),
         include_str!("../../../../../../standard-library/std/src/memory/storage.bray"),
         include_str!("../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../standard-library/std/src/numeric/policy.bray"),
         include_str!("../../../../../../standard-library/std/src/numeric/limits.bray"),
         include_str!("../../../../../../standard-library/std/src/memory/buffer.bray"),
         include_str!("../../../../../../standard-library/std/src/memory/function.bray"),

@@ -22,7 +22,7 @@ use crate::tack::model::{
     TackCommand, TackInspection, TackInvocation, TackProfileConfiguration, TackSelection,
 };
 use crate::tack::output::{
-    failure, result_from_operation, result_from_output, result_from_outputs,
+    failure, result_from_operation, result_from_output, result_from_outputs, test_build_result,
 };
 use crate::tack::profile::run_profile_command;
 use crate::tack::progress::WorkflowProgress;
@@ -805,11 +805,15 @@ fn run_tests(
 
     let _retained_generations = retained_generations;
 
-    let mut result = result_from_outputs(outputs, output_format);
+    // The test report replaces the build report, so it carries the build's diagnostics.
+    // Text output keeps them on stderr.
+    let (mut result, diagnostics) = test_build_result(outputs, output_format);
 
     if result.exit_code() != ExitCode::SUCCESS {
         return result;
     }
+
+    build_provenance.set_diagnostics(diagnostics);
 
     if let Some(batch_request) = batch_request {
         let (reports, rendered) = match crate::tack::testing::execute_batch(

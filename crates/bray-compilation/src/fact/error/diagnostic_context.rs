@@ -2,8 +2,7 @@ use std::hash::Hash;
 
 use bray_base::StableDigestHasher;
 use bray_diagnostics::{
-    DiagnosticFailureField, DiagnosticFailureValue, DiagnosticForeignText, DiagnosticName,
-    DiagnosticNameSource,
+    DiagnosticFailureField, DiagnosticFailureValue, DiagnosticName, DiagnosticNameSource,
 };
 
 pub(crate) fn key_field(name: &'static str, value: &'static str) -> DiagnosticFailureField {
@@ -38,16 +37,6 @@ pub(crate) fn natural_list_field(
     values: impl IntoIterator<Item = u128>,
 ) -> DiagnosticFailureField {
     DiagnosticFailureField::new(name, DiagnosticFailureValue::NaturalList(values.into_iter().collect()))
-}
-
-pub(crate) fn foreign_text_field(
-    name: &'static str,
-    value: &impl bray_diagnostics::DiagnosticForeignSource,
-) -> DiagnosticFailureField {
-    DiagnosticFailureField::new(
-        name,
-        DiagnosticFailureValue::Foreign(DiagnosticForeignText::of(value)),
-    )
 }
 
 pub(crate) fn identity_field(name: &'static str, value: &impl Hash) -> DiagnosticFailureField {
@@ -136,10 +125,6 @@ pub(crate) const fn constant_value_kind(kind: &bray_symbols::ConstantValueKind) 
         Kind::Product(_) => "product",
         Kind::Union { .. } => "union",
     }
-}
-
-pub(super) fn signed_field(name: &'static str, value: i64) -> DiagnosticFailureField {
-    DiagnosticFailureField::new(name, DiagnosticFailureValue::Signed(value))
 }
 
 pub(crate) fn push_symbol(

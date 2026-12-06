@@ -215,7 +215,6 @@ See [Compiler diagnostics](diagnostics.md) for the structured producer, renderin
 - Do not introduce global mutable state.
 - If a global is truly needed, use immutable data or one-time initialization and document why.
 - Keep concurrent compiler work deterministic unless nondeterminism is explicitly part of the contract.
-- Diagnostics, emitted artifacts, and test output must not depend on thread scheduling.
 
 ## Logging and telemetry
 

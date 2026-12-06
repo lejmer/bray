@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
-use bray_binder::{BindingQueryContext, semantic_unit_context};
+use bray_binder::BindingQueryContext;
+use bray_checker::semantic_unit_context;
 use bray_bound_tree::{BoundUnitKey, CheckedBodySemantics, StoragePlan};
 use bray_checker::{BodySemanticChecker, DefaultBodySemanticChecker};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};

@@ -11,8 +11,9 @@ use bray_bound_tree::{
 };
 use bray_checker::{
     ControlFlowChecker, DefaultControlFlowChecker, DefaultPatternChecker, DefaultStoragePlanner,
-    ExpressionCandidateSet, PatternCheckInput, PatternChecker, SemanticUnitContext, StoragePlanner,
+    PatternCheckInput, PatternChecker, SemanticUnitContext, StoragePlanner,
 };
+use bray_bound_tree::{ExpressionCandidateSet};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 
 use crate::compilation::binder::{
