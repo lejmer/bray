@@ -95,6 +95,9 @@ For crate layout, crate ownership, and workspace structure, see the crate respon
 - Do not create a single-function module just to meet these size targets. Put the function in an existing owning module,
   or split around a cohesive responsibility that will remain meaningful as the code evolves. A larger cohesive module
   is preferable to a set of one-function files.
+- A module that holds one function and the private helpers that only it uses is still a single-function module. When a
+  module grows past these size targets, split it into submodules along its own responsibilities, rather than moving
+  one function out of it.
 - Prefer adding helpers over growing large functions.
 - Target functions under 100 lines of code.
 - If a function exceeds roughly 200 lines, add new behavior in a new helper or function unless there is a strong reason
