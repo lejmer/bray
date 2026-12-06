@@ -86,9 +86,8 @@ Compiler libraries and installed Bray tools.
     - Builders and body rewrites that require the MIR construction capability.
 
 - `bray-mir-construction`
-    - The MIR construction capability token. Only `bray-ir`, `bray-lowering`, `bray-package-interface` and
-      `bray-testing` take a normal dependency on it. Crates whose tests build MIR take it as a development
-      dependency.
+    - The MIR construction capability token. `BOUNDARIES` in the readiness dependency audit lists the crates that may
+      depend on it in production. Crates whose tests build MIR take it as a development dependency.
 
 - `bray-target`
     - Target-machine identities and backend-neutral machine and output contracts.
