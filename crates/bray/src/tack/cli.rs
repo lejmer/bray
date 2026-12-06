@@ -354,13 +354,10 @@ impl CliCommand {
                     batch_request: test.batch_request,
                     native_link_inputs: test.native_link_inputs,
                     filters: test.filters,
-                    options: crate::tack::model::TackTestOptions::new(
-                        Vec::new(),
-                        maximum_concurrency,
-                        test.timeout_ms,
-                        capture,
-                        test.show_output,
-                    ),
+                    maximum_concurrency,
+                    timeout_milliseconds: test.timeout_ms,
+                    capture,
+                    show_output: test.show_output,
                 }
             }
             Self::Format(format) => TackCommand::Format {
@@ -870,7 +867,12 @@ mod tests {
         let (_, _, _, _, _, _, command) = invocation.into_parts();
 
         let TackCommand::Test {
-            filters, options, ..
+            filters,
+            maximum_concurrency,
+            timeout_milliseconds,
+            capture,
+            show_output,
+            ..
         } = command
         else {
             panic!("expected test command");
@@ -879,6 +881,14 @@ mod tests {
         assert_eq!(
             filters,
             ["parser", "recovery"].map(crate::test_support::command_line_text)
+        );
+
+        let options = crate::tack::model::TackTestOptions::new(
+            Vec::new(),
+            maximum_concurrency,
+            timeout_milliseconds,
+            capture,
+            show_output,
         );
 
         assert_eq!(options.maximum_concurrency, 3);

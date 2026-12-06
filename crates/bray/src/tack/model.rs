@@ -188,7 +188,10 @@ pub(crate) enum TackCommand {
         batch_request: Option<PathBuf>,
         native_link_inputs: Vec<String>,
         filters: Vec<CommandLineText>,
-        options: TackTestOptions,
+        maximum_concurrency: usize,
+        timeout_milliseconds: Option<u64>,
+        capture: TestCapturePolicy,
+        show_output: bool,
     },
     Format {
         check: bool,

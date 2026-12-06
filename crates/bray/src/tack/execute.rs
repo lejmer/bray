@@ -414,12 +414,23 @@ fn execute_invocation_with_progress(
             batch_request,
             native_link_inputs,
             filters,
-            mut options,
+            maximum_concurrency,
+            timeout_milliseconds,
+            capture,
+            show_output,
         } => {
-            options.filters = match test_filters(&filters) {
+            let filters = match test_filters(&filters) {
                 Ok(filters) => filters,
                 Err(diagnostics) => return failure(diagnostics, output_format),
             };
+
+            let options = crate::tack::model::TackTestOptions::new(
+                filters,
+                maximum_concurrency,
+                timeout_milliseconds,
+                capture,
+                show_output,
+            );
 
             run_tests(
             &workspace_root,
