@@ -373,7 +373,7 @@ pub(super) fn unqualified_variant_diagnostic(
         DiagnosticLabelKind::SelectionFailure,
         span,
     ))
-    .with_arg(DiagnosticArg::referenced_name(variant.name().as_str()))
+    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&variant.name())))
 }
 
 #[cfg(test)]
@@ -570,7 +570,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.args(),
-            &[DiagnosticArg::referenced_name("Missing")]
+            &[DiagnosticArg::referenced_name(bray_testing::diagnostic_name("Missing"))]
         );
 
         assert_goal_state_diagnostic_kind(

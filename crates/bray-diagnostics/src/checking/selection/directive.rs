@@ -8,22 +8,22 @@ pub enum DiagnosticDirectiveArgumentProblem {
     /// An unsupported argument name was supplied.
     Unknown {
         /// Rejected source argument name.
-        name: String,
+        name: crate::DiagnosticName,
     },
     /// The same named argument was supplied more than once.
     Duplicate {
         /// Repeated source argument name.
-        name: String,
+        name: crate::DiagnosticName,
     },
     /// A required named argument is absent.
     Missing {
         /// Required argument name.
-        name: String,
+        name: crate::DiagnosticName,
     },
     /// A string-valued argument evaluates to the empty string.
     EmptyString {
         /// Argument whose value is empty.
-        name: String,
+        name: crate::DiagnosticName,
     },
 }
 
@@ -48,12 +48,12 @@ pub enum DiagnosticNativeLinkDirectiveProblem {
     /// The supplied link-kind spelling is not language-defined.
     UnsupportedKind {
         /// Rejected source spelling.
-        provided: String,
+        provided: crate::DiagnosticSnippet,
     },
     /// Name and optional kind match more than one configured native input.
     AmbiguousInput {
         /// Requested native input name.
-        name: String,
+        name: crate::DiagnosticSnippet,
         /// Optional requested native link category.
         kind: Option<DiagnosticNativeLinkKind>,
         /// Number of matching configured inputs.
@@ -73,18 +73,18 @@ pub enum DiagnosticNativeSymbolDirectiveProblem {
     /// A policy option uses an unrecognized value.
     UnsupportedValue {
         /// Directive argument name.
-        name: String,
+        name: crate::DiagnosticName,
         /// Supplied source spelling.
-        provided: String,
+        provided: crate::DiagnosticSnippet,
     },
     /// The selected target cannot represent one requested symbol option.
     UnsupportedTargetOption {
         /// Directive argument name.
-        name: String,
+        name: crate::DiagnosticName,
     },
     /// The requested policy is unavailable for this import or export category.
     IncompatiblePolicy {
         /// Directive argument name.
-        name: String,
+        name: crate::DiagnosticName,
     },
 }

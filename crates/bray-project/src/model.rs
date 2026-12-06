@@ -48,6 +48,20 @@ pub struct ProjectTarget {
     profile: TargetProfile,
 }
 
+/// Source roots are named by their manifest name.
+impl bray_diagnostics::DiagnosticNameSource for ProjectSourceRoot {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.name())
+    }
+}
+
+/// Project targets are named by their manifest name.
+impl bray_diagnostics::DiagnosticNameSource for ProjectTarget {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.name())
+    }
+}
+
 impl ProjectTarget {
     pub(crate) fn new(name: Arc<str>, profile: TargetProfile) -> Self {
         Self { name, profile }

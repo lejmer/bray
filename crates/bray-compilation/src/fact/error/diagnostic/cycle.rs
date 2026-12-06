@@ -14,13 +14,11 @@ pub(crate) fn diagnostic_cycle_failure(
         [
             DiagnosticFailureField::new(
                 "fact_kinds",
-                DiagnosticFailureValue::TextList(
+                DiagnosticFailureValue::KeyList(
                     facts
                         .iter()
                         .map(super::runtime_diagnostic::compilation_fact_kind)
-                        .map(str::to_owned)
-                        .collect::<Vec<_>>()
-                        .into_boxed_slice(),
+                        .collect(),
                 ),
             ),
             DiagnosticFailureField::new(

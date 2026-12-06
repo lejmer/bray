@@ -8,13 +8,15 @@ use bray_diagnostics::DiagnosticProjectGeneratorFailure as Failure;
 use super::model::{
     GeneratedSource, GeneratorCacheKey, GeneratorExecutable, GeneratorRequest, GeneratorTool,
 };
+use bray_diagnostics::DiagnosticSnippet;
+
 use crate::ProjectPath;
 
 /// One attempted file write returned by the sandbox. The executor must return every write.
 #[derive(Debug)]
 pub struct GeneratorOutput {
-    /// Untrusted generator-relative file identity, validated before publication.
-    pub path: String,
+    /// Untrusted generator-relative file path, validated before publication.
+    pub path: std::path::PathBuf,
     /// Complete file contents. Links, directories, and special files cannot be published.
     pub bytes: Vec<u8>,
 }
@@ -91,16 +93,18 @@ pub(crate) fn validate_outputs(
     let mut sources = BTreeMap::new();
 
     for output in outputs {
-        let Some(path) = ProjectPath::try_relative(output.path.as_str()) else {
-            return Err(Failure::InvalidOutput { path: output.path });
+        let spelling = || DiagnosticSnippet::of(output.path.as_path());
+
+        let Some(path) = output.path.to_str().and_then(ProjectPath::try_relative) else {
+            return Err(Failure::InvalidOutput { path: spelling() });
         };
 
         if request.generator.outputs.binary_search(&path).is_err() {
-            return Err(Failure::UndeclaredOutput { path: output.path });
+            return Err(Failure::UndeclaredOutput { path: spelling() });
         }
 
         let text = String::from_utf8(output.bytes).map_err(|_| Failure::NonUtf8Output {
-            path: output.path.clone(),
+            path: spelling(),
         })?;
 
         let source = GeneratedSource {
@@ -113,14 +117,16 @@ pub(crate) fn validate_outputs(
         };
 
         if sources.insert(path, source).is_some() {
-            return Err(Failure::OutputCollision { path: output.path });
+            return Err(Failure::OutputCollision {
+                path: DiagnosticSnippet::of(output.path.as_path()),
+            });
         }
     }
 
     for path in request.generator.outputs.iter() {
         if !sources.contains_key(path) {
             return Err(Failure::MissingOutput {
-                path: path.as_str().into(),
+                path: DiagnosticSnippet::of(path),
             });
         }
     }

@@ -19,10 +19,10 @@ fn witness_transfer_failures_name_the_operation_and_owning_guarantee() {
     ] {
         let failure = DiagnosticWitnessTransfer {
             kind,
-            carrier: DiagnosticCondition::Source("owner".to_owned()),
+            carrier: DiagnosticCondition::Source(crate::test_support::snippet("owner")),
             guarantee: DiagnosticCondition::Application {
-                path: vec!["app".to_owned(), "live".to_owned()], types: vec![],
-                arguments: vec![DiagnosticCondition::Source("owner.token".to_owned())],
+                path: vec![crate::test_support::name("app"), crate::test_support::name("live")], types: vec![],
+                arguments: vec![DiagnosticCondition::Source(crate::test_support::snippet("owner.token"))],
             },
         };
 
@@ -73,7 +73,7 @@ fn execution_proof_failures_identify_the_promised_behavior_and_cause() {
             ));
 
         if let Some(name) = name {
-            diagnostic = diagnostic.with_arg(DiagnosticArg::referenced_name(name));
+            diagnostic = diagnostic.with_arg(DiagnosticArg::referenced_name(crate::test_support::name(name)));
         }
 
         let rendered = DiagnosticRenderer::english().render(&diagnostic);
@@ -109,7 +109,7 @@ fn execution_failure_labels_render_source_level_causes() {
         (Cause::MissingEvidence, "this function does not provide the required guarantee"),
     ] {
         let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::CheckingExecutionGuaranteeNotProven, SeverityKind::Error)
-            .with_arg(DiagnosticArg::referenced_name("total"))
+            .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("total")))
             .with_label(DiagnosticLabel::secondary(DiagnosticLabelKind::ExecutionProofFailure, span)
                 .with_arg(DiagnosticArg::execution_proof_failure(cause)));
 
@@ -154,7 +154,7 @@ fn destructor_ownership_rejections_identify_the_operation_and_obligation() {
     let span = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
     let owner = bray_diagnostics::DiagnosticType::Named(
-        bray_diagnostics::DiagnosticNamedType::new([String::from("Owner")], []),
+        bray_diagnostics::DiagnosticNamedType::new([crate::test_support::name("Owner")], []),
     );
 
     for (kind, expected) in [
@@ -230,7 +230,7 @@ fn repeated_array_copy_failure_names_the_element_type_and_alternative() {
     let span = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
     let owner = bray_diagnostics::DiagnosticType::Named(
-        bray_diagnostics::DiagnosticNamedType::new([String::from("Owner")], []),
+        bray_diagnostics::DiagnosticNamedType::new([crate::test_support::name("Owner")], []),
     );
 
     let diagnostic = Diagnostic::new(
@@ -285,8 +285,8 @@ fn unproven_contract_labels_name_the_actual_condition() {
         required: DiagnosticCondition::Result,
         actual: DiagnosticCondition::Operation {
             operation: DiagnosticConstantOperation::Greater,
-            operands: vec![DiagnosticCondition::Source("value".to_owned()),
-                DiagnosticCondition::Literal("1".to_owned())],
+            operands: vec![DiagnosticCondition::Source(crate::test_support::snippet("value")),
+                DiagnosticCondition::Literal(crate::test_support::snippet("1"))],
         },
     };
 

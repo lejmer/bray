@@ -176,8 +176,8 @@ impl DiagnosticTraitFulfillmentMismatchJson {
                 provided,
             } => Self::CallableParameterName {
                 ordinal: *ordinal,
-                required: required.clone(),
-                provided: provided.clone(),
+                required: required.as_str().to_owned(),
+                provided: provided.as_str().to_owned(),
             },
             Mismatch::CallableParameterPosition {
                 ordinal,
@@ -243,8 +243,8 @@ impl DiagnosticTraitFulfillmentMismatchJson {
                 provided,
             } => Self::PredicateParameterName {
                 ordinal: *ordinal,
-                required: required.clone(),
-                provided: provided.clone(),
+                required: required.as_str().to_owned(),
+                provided: provided.as_str().to_owned(),
             },
             Mismatch::PredicateParameterType {
                 ordinal,

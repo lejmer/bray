@@ -4,7 +4,7 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, Diagnos
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticTargetFact {
     /// A compiler-known target property, named by its source path such as `target.identity.SYSTEM`.
-    Property(String),
+    Property(crate::DiagnosticName),
     /// One layout measure of a type.
     Layout {
         /// The measured type.
@@ -42,8 +42,8 @@ impl DiagnosticLayoutMeasure {
 /// The value of one target fact.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticTargetValue {
-    /// A string property value.
-    String(String),
+    /// A string constant property value without source escaping applied.
+    String(crate::DiagnosticSnippet),
     /// An unsigned integer property value or layout measure.
     Integer(u64),
     /// A Boolean property value.

@@ -377,7 +377,10 @@ where
         source: &BoundPattern,
     ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
         let span = pattern_span(self.request, pattern);
-        let name = source.name().map_or("", bray_symbols::SymbolName::as_str);
+
+        let name = source
+            .name()
+            .unwrap_or_else(|| panic!("ambiguous pattern {pattern:?} must retain its name"));
 
         self.diagnostics.push(
             Diagnostic::new(
@@ -386,7 +389,7 @@ where
                 SeverityKind::Error,
             )
             .with_primary_span(span)
-            .with_arg(DiagnosticArg::referenced_name(name)),
+            .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(name))),
         );
 
         Ok(())

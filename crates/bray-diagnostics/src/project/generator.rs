@@ -6,59 +6,59 @@ pub enum DiagnosticProjectGeneratorFailure {
     /// A generator or generated output reference does not exist.
     UnknownReference {
         /// Exact reference.
-        name: String,
+        name: crate::DiagnosticSnippet,
     },
     /// A tool is absent or is not an executable product for the declared target.
     ToolNotExecutable {
         /// Exact package/product/target selection.
-        tool: String,
+        tool: crate::DiagnosticName,
     },
     /// The tool target does not match the configured execution host.
     ToolTargetMismatch {
         /// Declared target.
-        target: String,
+        target: crate::DiagnosticName,
         /// Compiler host target, absent when the host has no supported native target.
-        host_target: Option<String>,
+        host_target: Option<crate::DiagnosticName>,
     },
     /// An environment name or value cannot be passed to a process.
     InvalidEnvironment {
         /// Environment variable name.
-        name: String,
+        name: crate::DiagnosticSnippet,
     },
     /// Declared outputs overlap or occur more than once.
     OutputCollision {
         /// Conflicting output identity.
-        path: String,
+        path: crate::DiagnosticSnippet,
     },
     /// An output does not have a portable relative `.bray` identity.
     InvalidOutput {
         /// Supplied output identity.
-        path: String,
+        path: crate::DiagnosticSnippet,
     },
     /// An executor wrote an output outside the declared inventory.
     UndeclaredOutput {
         /// Supplied output identity.
-        path: String,
+        path: crate::DiagnosticSnippet,
     },
     /// An executor did not produce a required output.
     MissingOutput {
         /// Declared output identity.
-        path: String,
+        path: crate::DiagnosticSnippet,
     },
     /// A generated source is not UTF-8.
     NonUtf8Output {
         /// Declared output identity.
-        path: String,
+        path: crate::DiagnosticSnippet,
     },
     /// An input is a link, directory, or other non-regular file.
     InputNotRegular {
         /// Declared input identity.
-        path: String,
+        path: crate::DiagnosticSnippet,
     },
     /// Reading a declared input failed.
     InputIo {
         /// Declared input identity.
-        path: String,
+        path: crate::DiagnosticSnippet,
         /// Exact host I/O cause.
         kind: DiagnosticIoErrorKind,
     },
@@ -69,7 +69,7 @@ pub enum DiagnosticProjectGeneratorFailure {
     /// The host did not supply the exact declared tool artifact.
     ToolUnavailable {
         /// Exact package/product/target selection.
-        tool: String,
+        tool: crate::DiagnosticName,
     },
     /// The operation was cancelled before publication.
     Cancelled,
@@ -78,7 +78,7 @@ pub enum DiagnosticProjectGeneratorFailure {
     /// The sandbox rejected an attempted access.
     AccessDenied {
         /// Logical resource rejected by the sandbox.
-        resource: String,
+        resource: crate::DiagnosticSnippet,
     },
     /// The generator process failed.
     ExecutionFailed {

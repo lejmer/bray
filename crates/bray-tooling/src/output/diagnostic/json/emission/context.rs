@@ -98,7 +98,7 @@ pub(super) fn package_interface_failure_context(
         Failure::InvalidCompilationCause { context, .. } => diagnostic_failure_context(context),
         Failure::SemanticValueStoreCreate => Vec::new(),
         Failure::SemanticValue(failure) => semantic_value_failure_context(*failure),
-        Failure::RecoveredPublicSymbol(kind) => vec![text_field("symbol_kind", kind)],
+        Failure::RecoveredPublicSymbol(kind) => vec![text_field("symbol_kind", kind.as_str())],
         Failure::ConstantCallableEvaluation { declaration, cause }
         | Failure::ExecutableTemplateEvaluation { declaration, cause } => {
             let mut context = vec![interface_symbol_identity_field("declaration", declaration)];
@@ -111,7 +111,12 @@ pub(super) fn package_interface_failure_context(
             let mut context = evaluation_failure_context(cause);
 
             if !cycle.is_empty() {
-                context.push(text_field("query_cycle", cycle.join(" -> ")));
+                context.push(field(
+                    "query_cycle",
+                    DiagnosticEmissionFieldValueJson::TextList(
+                        cycle.iter().map(|step| (*step).to_owned()).collect(),
+                    ),
+                ));
             }
 
             context
@@ -224,7 +229,7 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_context(
                     DiagnosticEmissionFieldValueJson::IoErrorKind(value.as_str())
                 }
                 bray_diagnostics::DiagnosticFailureValue::Natural(value) => {
-                    DiagnosticEmissionFieldValueJson::Natural(value.clone())
+                    DiagnosticEmissionFieldValueJson::Natural(value.to_string())
                 }
                 bray_diagnostics::DiagnosticFailureValue::Path(value) => {
                     DiagnosticEmissionFieldValueJson::Path(
@@ -234,11 +239,29 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_context(
                 bray_diagnostics::DiagnosticFailureValue::Signed(value) => {
                     DiagnosticEmissionFieldValueJson::Signed(*value)
                 }
-                bray_diagnostics::DiagnosticFailureValue::Text(value) => {
-                    DiagnosticEmissionFieldValueJson::Text(value.clone())
+                bray_diagnostics::DiagnosticFailureValue::Key(value) => {
+                    DiagnosticEmissionFieldValueJson::Text((*value).to_owned())
                 }
-                bray_diagnostics::DiagnosticFailureValue::TextList(values) => {
-                    DiagnosticEmissionFieldValueJson::TextList(values.to_vec())
+                bray_diagnostics::DiagnosticFailureValue::Name(value) => {
+                    DiagnosticEmissionFieldValueJson::Text(value.into())
+                }
+                bray_diagnostics::DiagnosticFailureValue::KeyList(values) => {
+                    DiagnosticEmissionFieldValueJson::TextList(
+                        values.iter().map(|value| (*value).to_owned()).collect(),
+                    )
+                }
+                bray_diagnostics::DiagnosticFailureValue::NaturalList(values) => {
+                    DiagnosticEmissionFieldValueJson::NaturalList(
+                        values.iter().map(ToString::to_string).collect(),
+                    )
+                }
+                bray_diagnostics::DiagnosticFailureValue::NameList(values) => {
+                    DiagnosticEmissionFieldValueJson::TextList(
+                        values.iter().map(String::from).collect(),
+                    )
+                }
+                bray_diagnostics::DiagnosticFailureValue::Foreign(value) => {
+                    DiagnosticEmissionFieldValueJson::Foreign(value.into())
                 }
             };
 
@@ -428,7 +451,7 @@ mod tests {
     };
 
     fn package(name: &str) -> DiagnosticInterfaceSymbolIdentity {
-        DiagnosticInterfaceSymbolIdentity::Package(name.to_owned())
+        DiagnosticInterfaceSymbolIdentity::Package(bray_testing::diagnostic_name(&name))
     }
 
     #[test]

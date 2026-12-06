@@ -220,7 +220,10 @@ fn format_english_package_interface_failure(
             format_english_package_interface_semantic_value(*failure)
         }
         Failure::RecoveredPublicSymbol(kind) => {
-            format!("a recovered public {kind} declaration has no stable external identity")
+            format!(
+                "a recovered public {} declaration has no stable external identity",
+                super::super::interface::format_english_interface_symbol_kind(*kind),
+            )
         }
         Failure::ConstantCallableEvaluation { declaration, cause } => format!(
             "constant evaluation for {} could not complete because {}",
@@ -478,7 +481,7 @@ mod tests {
     fn package_evaluation_reports_the_declaration_and_capacity_cause() {
         let message = super::format_english_package_interface_failure(
             &DiagnosticPackageInterfaceFailure::ExecutableTemplateEvaluation {
-                declaration: DiagnosticInterfaceSymbolIdentity::Package("example.run".to_owned()),
+                declaration: DiagnosticInterfaceSymbolIdentity::Package(crate::test_support::name("example.run")),
                 cause: DiagnosticEmissionEvaluationFailure::MirCapacity,
             },
         );

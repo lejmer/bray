@@ -2,7 +2,10 @@ use bray_diagnostics::{
     DiagnosticFailureField, DiagnosticFailureValue, DiagnosticNativeProductFailureKind,
 };
 
-use super::context::{failure_detail, path_failure_field, text_failure_field};
+use super::context::{
+    failure_detail, foreign_failure_field, key_failure_field, natural_failure_field,
+    path_failure_field,
+};
 
 pub(super) fn codegen_backend_failure_kind(
     error: &bray_codegen::CodegenFailure,
@@ -15,29 +18,29 @@ pub(super) fn codegen_backend_failure_kind(
         Error::UnsupportedTargetReport { report } => {
             Kind::CodegenBackendUnsupportedTargetDetail(failure_detail(
                 "codegen_backend_unsupported_target_report",
-                [text_failure_field("report", report.as_ref())],
+                [foreign_failure_field("report", report)],
             ))
         }
         Error::UnsupportedTargetValue { constraint, actual } => {
             Kind::CodegenBackendUnsupportedTargetDetail(failure_detail(
                 "codegen_backend_unsupported_target_value",
                 [
-                    text_failure_field("constraint", *constraint),
-                    text_failure_field("actual", actual.as_ref()),
+                    key_failure_field("constraint", constraint),
+                    natural_failure_field("actual", *actual),
                 ],
             ))
         }
         Error::UnsupportedArtifact(artifact) => {
             Kind::CodegenBackendUnsupportedArtifact(failure_detail(
                 "codegen_backend_unsupported_artifact",
-                [text_failure_field("artifact_kind", artifact.as_str())],
+                [key_failure_field("artifact_kind", artifact.as_str())],
             ))
         }
         Error::InvalidConfiguration => Kind::CodegenBackendInvalidConfiguration,
         Error::InvalidConfigurationReport { report } => {
             Kind::CodegenBackendInvalidConfigurationDetail(failure_detail(
                 "codegen_backend_invalid_configuration_report",
-                [text_failure_field("report", report.as_ref())],
+                [foreign_failure_field("report", report)],
             ))
         }
         Error::ResourceExhausted => Kind::CodegenBackendResourceExhausted,
@@ -45,14 +48,14 @@ pub(super) fn codegen_backend_failure_kind(
             Kind::CodegenBackendResourceLimit(failure_detail(
                 "codegen_backend_resource_limit",
                 [
-                    text_failure_field("resource", *resource),
-                    text_failure_field("actual", actual.as_ref()),
+                    key_failure_field("resource", resource),
+                    natural_failure_field("actual", *actual),
                 ],
             ))
         }
         Error::BackendLibrary { report } => Kind::CodegenBackendLibraryFailure(failure_detail(
             "codegen_backend_library_failure",
-            [text_failure_field("report", report.as_ref())],
+            [foreign_failure_field("report", report)],
         )),
         Error::BackendToolExited { program, exit } => {
             Kind::CodegenBackendToolFailure(failure_detail(
@@ -73,15 +76,15 @@ pub(super) fn codegen_backend_failure_kind(
         Error::ArtifactConstruction(artifact) => {
             Kind::CodegenBackendArtifactConstruction(failure_detail(
                 "codegen_backend_artifact_construction",
-                [text_failure_field("artifact_kind", artifact.as_str())],
+                [key_failure_field("artifact_kind", artifact.as_str())],
             ))
         }
         Error::ArtifactSerialization { artifact, report } => {
             Kind::CodegenBackendArtifactConstruction(failure_detail(
                 "codegen_backend_artifact_serialization",
                 [
-                    text_failure_field("artifact_kind", artifact.as_str()),
-                    text_failure_field("report", report.as_ref()),
+                    key_failure_field("artifact_kind", artifact.as_str()),
+                    foreign_failure_field("report", report),
                 ],
             ))
         }
@@ -92,8 +95,8 @@ pub(super) fn codegen_backend_failure_kind(
         } => Kind::CodegenBackendArtifactRead(failure_detail(
             "codegen_backend_artifact_read",
             [
-                text_failure_field("artifact_kind", artifact.as_str()),
-                text_failure_field("operation", operation.as_str()),
+                key_failure_field("artifact_kind", artifact.as_str()),
+                key_failure_field("operation", operation.as_str()),
                 DiagnosticFailureField::new(
                     "io_error_kind",
                     DiagnosticFailureValue::IoErrorKind((*kind).into()),
@@ -104,8 +107,8 @@ pub(super) fn codegen_backend_failure_kind(
             Kind::CodegenBackendArtifactConstruction(failure_detail(
                 "codegen_backend_invalid_artifact_content",
                 [
-                    text_failure_field("artifact_kind", artifact.as_str()),
-                    text_failure_field("cause", artifact_content_failure(*cause)),
+                    key_failure_field("artifact_kind", artifact.as_str()),
+                    key_failure_field("cause", artifact_content_failure(*cause)),
                 ],
             ))
         }

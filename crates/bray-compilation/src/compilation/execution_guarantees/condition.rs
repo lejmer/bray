@@ -1682,7 +1682,7 @@ func other(pos x: u32) {{ let y = f(x); }}");
                 .collect::<Vec<_>>();
 
             let expected = expected.into_iter()
-                .map(|name| (DiagnosticKind::CheckingRecursiveCondition, vec![bray_diagnostics::DiagnosticArg::declaration_name(format!("app.{name}"))]))
+                .map(|name| (DiagnosticKind::CheckingRecursiveCondition, vec![bray_diagnostics::DiagnosticArg::declaration_name(bray_testing::diagnostic_name(&format!("app.{name}")))]))
                 .collect::<Vec<_>>();
 
             assert_eq!(reports, expected, "{source}");

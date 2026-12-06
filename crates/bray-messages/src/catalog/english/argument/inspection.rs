@@ -135,9 +135,7 @@ fn inspection_detail_cause(detail: &bray_diagnostics::DiagnosticInspectionFailur
                     }
 
                     match field.value() {
-                        bray_diagnostics::DiagnosticFailureValue::Text(value) => {
-                            Some(value.as_str())
-                        }
+                        bray_diagnostics::DiagnosticFailureValue::Key(value) => Some(*value),
                         _ => None,
                     }
                 })
@@ -179,11 +177,11 @@ mod tests {
             [
                 DiagnosticFailureField::new(
                     "resource",
-                    DiagnosticFailureValue::Text("type_depth".to_owned()),
+                    DiagnosticFailureValue::Key("type_depth"),
                 ),
                 DiagnosticFailureField::new(
                     "maximum",
-                    DiagnosticFailureValue::Text("256".to_owned()),
+                    DiagnosticFailureValue::Natural(256),
                 ),
             ],
         );
@@ -197,7 +195,7 @@ mod tests {
             "bound_inspection_json",
             [DiagnosticFailureField::new(
                 "report",
-                DiagnosticFailureValue::Text("invalid map key".to_owned()),
+                DiagnosticFailureValue::Foreign(bray_diagnostics::DiagnosticForeignText::of(&std::io::Error::other("invalid map key"))),
             )],
         );
 

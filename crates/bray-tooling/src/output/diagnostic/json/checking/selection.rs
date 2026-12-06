@@ -205,14 +205,14 @@ impl DiagnosticCallableArgumentRejectionJson {
                 Self::PositionalAfterNamed { ordinal: *ordinal }
             }
             Reason::UnknownName { provided, accepted } => Self::UnknownName {
-                provided: provided.clone(),
-                accepted: accepted.to_vec(),
+                provided: provided.as_str().to_owned(),
+                accepted: accepted.iter().map(String::from).collect(),
             },
             Reason::PositionalUnavailable { ordinal } => {
                 Self::PositionalUnavailable { ordinal: *ordinal }
             }
             Reason::Duplicate { name, ordinal } => Self::Duplicate {
-                name: name.clone(),
+                name: name.as_ref().map(String::from),
                 ordinal: *ordinal,
             },
             Reason::Type {
@@ -221,7 +221,7 @@ impl DiagnosticCallableArgumentRejectionJson {
                 expected,
                 actual,
             } => Self::Type {
-                name: name.clone(),
+                name: name.as_ref().map(String::from),
                 ordinal: *ordinal,
                 expected: DiagnosticTypeJson::from_type(expected),
                 actual: DiagnosticTypeJson::from_type(actual),
@@ -231,7 +231,7 @@ impl DiagnosticCallableArgumentRejectionJson {
                 ordinal,
                 expected,
             } => Self::Missing {
-                name: name.clone(),
+                name: name.as_str().to_owned(),
                 ordinal: *ordinal,
                 expected: DiagnosticTypeJson::from_type(expected),
             },
@@ -246,14 +246,14 @@ impl DiagnosticConstructionInputRejectionJson {
         match reason {
             Reason::PositionalAfterNamed => Self::PositionalAfterNamed,
             Reason::UnknownName { provided, accepted } => Self::UnknownName {
-                provided: provided.clone(),
-                accepted: accepted.to_vec(),
+                provided: provided.as_str().to_owned(),
+                accepted: accepted.iter().map(String::from).collect(),
             },
             Reason::PositionalUnavailable { ordinal } => {
                 Self::PositionalUnavailable { ordinal: *ordinal }
             }
             Reason::Duplicate { name, ordinal } => Self::Duplicate {
-                name: name.clone(),
+                name: name.as_ref().map(String::from),
                 ordinal: *ordinal,
             },
             Reason::Type {
@@ -262,7 +262,7 @@ impl DiagnosticConstructionInputRejectionJson {
                 expected,
                 actual,
             } => Self::Type {
-                name: name.clone(),
+                name: name.as_ref().map(String::from),
                 ordinal: *ordinal,
                 expected: DiagnosticTypeJson::from_type(expected),
                 actual: DiagnosticTypeJson::from_type(actual),
@@ -272,7 +272,7 @@ impl DiagnosticConstructionInputRejectionJson {
                 ordinal,
                 expected,
             } => Self::Missing {
-                name: name.clone(),
+                name: name.as_str().to_owned(),
                 ordinal: *ordinal,
                 expected: DiagnosticTypeJson::from_type(expected),
             },

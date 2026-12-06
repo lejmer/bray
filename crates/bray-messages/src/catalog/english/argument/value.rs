@@ -16,7 +16,7 @@ use super::interface::{
     format_english_source_input,
 };
 use super::native::{
-    format_english_dependency_requirement, format_english_dependency_subject,
+    format_codegen_failure_detail, format_english_dependency_requirement, format_english_dependency_subject,
     format_english_document_parse_kind, format_english_external_tool_exit,
     format_english_external_tool_failure, format_english_external_tool_operation,
     format_english_link_optimization_report_problem, format_english_link_requirement,
@@ -48,7 +48,8 @@ use super::semantics::{
 use super::source::{
     format_english_artifact_digest, format_english_artifact_kind, format_english_character,
     format_english_io_error_kind, format_english_module_trust, format_english_name_kind,
-    format_english_output_sink, format_english_path, format_english_quoted_code, format_english_quoted_text,
+    format_english_foreign_text, format_english_output_sink, format_english_path,
+    format_english_quoted_code, format_english_quoted_text,
     format_english_source_input_kind, format_english_syntax_kind,
     format_english_syntax_kind_without_suffix, format_english_type, format_source_span,
 };
@@ -89,20 +90,20 @@ pub(crate) fn format_value(name: DiagnosticArgName, value: &DiagnosticArgValue) 
         DiagnosticArgValue::CallableAbi(abi) => format_english_callable_abi(*abi).to_owned(),
         DiagnosticArgValue::AlignmentKind(kind) => format_english_alignment_kind(*kind).to_owned(),
         DiagnosticArgValue::Character(character) => format_english_character(*character),
-        DiagnosticArgValue::DeclarationName(name) => format_english_quoted_code(name),
-        DiagnosticArgValue::ReferencedName(name) => format_english_quoted_code(name),
+        DiagnosticArgValue::DeclarationName(name) => format_english_quoted_code(name.as_str()),
+        DiagnosticArgValue::ReferencedName(name) => format_english_quoted_code(name.as_str()),
         DiagnosticArgValue::CodegenBackendIdentity(identity) => {
-            format_english_quoted_text(identity)
+            format_english_quoted_text(identity.as_str())
         }
-        DiagnosticArgValue::CodegenBackendReport(report) => format_english_quoted_text(report),
+        DiagnosticArgValue::CodegenBackendReport(report) => format_english_foreign_text(report),
+        DiagnosticArgValue::CodegenFailureDetail(fields) => format_codegen_failure_detail(fields),
         DiagnosticArgValue::LinkerDriverIdentity(identity) => {
             format_english_linker_driver_identity(identity)
         }
-        DiagnosticArgValue::PackageIdentity(identity) => format_english_quoted_text(identity),
-        DiagnosticArgValue::ProductIdentity(identity) => format_english_quoted_text(identity),
-        DiagnosticArgValue::SymbolKind(kind) => format_english_quoted_text(&kind.replace('_', " ")),
-        DiagnosticArgValue::TargetTriple(target) => format_english_quoted_text(target),
-        DiagnosticArgValue::TargetIdentity(target) => format_english_quoted_text(target),
+        DiagnosticArgValue::PackageIdentity(identity) => format_english_quoted_text(identity.as_str()),
+        DiagnosticArgValue::ProductIdentity(identity) => format_english_quoted_text(identity.as_str()),
+        DiagnosticArgValue::TargetTriple(target) => format_english_quoted_text(target.as_str()),
+        DiagnosticArgValue::TargetIdentity(target) => format_english_quoted_text(target.as_str()),
         DiagnosticArgValue::TargetFact(fact) => format_english_target_fact(fact),
         DiagnosticArgValue::TargetValue(value) => format_english_target_value(value),
         DiagnosticArgValue::NativeProductFailureKind(kind) => {
@@ -207,7 +208,6 @@ pub(crate) fn format_value(name: DiagnosticArgName, value: &DiagnosticArgValue) 
         DiagnosticArgValue::OutputSink(sink) => format_english_output_sink(sink),
         DiagnosticArgValue::Visibility(visibility) => visibility.as_str().to_owned(),
         DiagnosticArgValue::ModuleTrust(trust) => format_english_module_trust(*trust).to_owned(),
-        DiagnosticArgValue::SourceName(name) => name.clone(),
         DiagnosticArgValue::SourceCount(source_count) => source_count.to_string(),
         DiagnosticArgValue::SourceInputKind(kind) => {
             format_english_source_input_kind(*kind).to_owned()
@@ -215,8 +215,7 @@ pub(crate) fn format_value(name: DiagnosticArgName, value: &DiagnosticArgValue) 
         DiagnosticArgValue::SourceInput(input) => format_english_source_input(input),
         DiagnosticArgValue::SyntaxKind(kind) => format_english_syntax_kind(*kind),
         DiagnosticArgValue::TextOffset(offset) => offset.bytes().to_string(),
-        DiagnosticArgValue::TokenText(text) => format_english_quoted_code(text),
-        DiagnosticArgValue::Uri(uri) => uri.clone(),
+        DiagnosticArgValue::TokenText(text) => format_english_quoted_code(text.bounded()),
         DiagnosticArgValue::SourceSpan(span) => format_source_span(*span),
         DiagnosticArgValue::WorkerCount(worker_count) => worker_count.to_string(),
         DiagnosticArgValue::Revision(revision) => revision.to_string(),

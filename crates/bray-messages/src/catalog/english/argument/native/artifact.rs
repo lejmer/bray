@@ -219,7 +219,7 @@ fn format_runtime_role_abi_failure(
         };
 
         let value = match field.value() {
-            Value::Text(value) => value.clone(),
+            Value::Name(value) => value.to_string(),
             Value::Boolean(value) => value.to_string(),
             Value::IdentityList(values) => values.len().to_string(),
             _ => continue,
@@ -376,9 +376,7 @@ pub(in crate::catalog::english::argument) fn format_failure_detail(
             "requested_product" => "requested product",
             "compilation_package" => "loaded package",
             "compilation_product_kind" => "loaded product kind",
-            "backend_name" => "backend",
-            "backend_revision" => "backend revision",
-            "backend_toolchain_revision" => "toolchain revision",
+            "backend" => "backend",
             "runtime_role" => "runtime role",
             "platform_role" => "platform role",
             "first_role" => "first role",
@@ -387,18 +385,42 @@ pub(in crate::catalog::english::argument) fn format_failure_detail(
         };
 
         let value = match field.value() {
-            bray_diagnostics::DiagnosticFailureValue::Text(value)
-            | bray_diagnostics::DiagnosticFailureValue::Natural(value) => value.as_str(),
+            bray_diagnostics::DiagnosticFailureValue::Key(value) => (*value).to_owned(),
+            bray_diagnostics::DiagnosticFailureValue::Name(value) => value.to_string(),
+            bray_diagnostics::DiagnosticFailureValue::Natural(value) => value.to_string(),
+            bray_diagnostics::DiagnosticFailureValue::Foreign(value) => {
+                super::super::source::format_english_foreign_text(value)
+            }
             _ => continue,
         };
 
         output.push_str(". ");
         output.push_str(label);
         output.push_str(": ");
-        output.push_str(value);
+        output.push_str(&value);
     }
 
     output
+}
+
+/// Renders the exact limit or cause retained from a code generation failure.
+pub(in crate::catalog::english::argument) fn format_codegen_failure_detail(
+    fields: &[bray_diagnostics::DiagnosticFailureField],
+) -> String {
+    fields
+        .iter()
+        .filter_map(|field| {
+            let value = match field.value() {
+                bray_diagnostics::DiagnosticFailureValue::Key(value) => (*value).to_owned(),
+                bray_diagnostics::DiagnosticFailureValue::Name(value) => value.to_string(),
+                bray_diagnostics::DiagnosticFailureValue::Natural(value) => value.to_string(),
+                _ => return None,
+            };
+
+            Some(format!("{} {value}", field.name().replace('_', " ")))
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 #[cfg(test)]
@@ -414,7 +436,7 @@ mod tests {
                 [
                     DiagnosticFailureField::new(
                         "value",
-                        DiagnosticFailureValue::Natural("4294967296".to_owned()),
+                        DiagnosticFailureValue::Natural(4294967296),
                     ),
                     DiagnosticFailureField::new(
                         "symbol",

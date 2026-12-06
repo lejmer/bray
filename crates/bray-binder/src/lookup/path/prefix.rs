@@ -285,17 +285,7 @@ pub(super) fn path_lookup(
     reference_index: usize,
 ) -> PathLookup {
     let reference = if matches!(result, MemberLookupResult::UndeclaredDependency) {
-        references.first().map(|first| {
-            NameReference::new(
-                references
-                    .iter()
-                    .map(NameReference::text)
-                    .collect::<Vec<_>>()
-                    .join("."),
-                first.span().source_id(),
-                first.span().range(),
-            )
-        })
+        NameReference::joined(&references)
     } else {
         references.into_iter().nth(reference_index)
     };
@@ -344,5 +334,5 @@ pub(crate) fn token_reference(
         return None;
     }
 
-    Some(NameReference::new(text, source.source_id(), token.range()))
+    Some(NameReference::new(text, source, token.range()))
 }

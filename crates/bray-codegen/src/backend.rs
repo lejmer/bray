@@ -45,6 +45,41 @@ impl BackendIdentity {
     }
 }
 
+impl BackendIdentity {
+    /// Returns the name, implementation revision, and toolchain revision that diagnostics name.
+    pub const fn diagnostic_parts(&self) -> [BackendIdentityPart<'_>; 3] {
+        [
+            BackendIdentityPart { identity: self, part: IdentityPart::Name },
+            BackendIdentityPart { identity: self, part: IdentityPart::Revision },
+            BackendIdentityPart { identity: self, part: IdentityPart::ToolchainRevision },
+        ]
+    }
+}
+
+/// One component of a backend identity that a diagnostic names.
+#[derive(Clone, Copy, Debug)]
+pub struct BackendIdentityPart<'identity> {
+    identity: &'identity BackendIdentity,
+    part: IdentityPart,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum IdentityPart {
+    Name,
+    Revision,
+    ToolchainRevision,
+}
+
+impl bray_diagnostics::DiagnosticNameSource for BackendIdentityPart<'_> {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(match self.part {
+            IdentityPart::Name => self.identity.name(),
+            IdentityPart::Revision => self.identity.revision(),
+            IdentityPart::ToolchainRevision => self.identity.toolchain_revision(),
+        })
+    }
+}
+
 /// Coarse backend service boundary for one complete codegen-unit operation.
 ///
 /// Generated contributions crossing this boundary must be immutable.

@@ -185,7 +185,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             ResolvedName::Local(_) | ResolvedName::Surface(_) => None,
         });
 
-        let reference = NameReference::new(text, syntax.source().source_id(), token.range());
+        let reference = NameReference::new(text, syntax.source(), token.range());
 
         if let Some(diagnostic) = lookup_diagnostic(&reference, DiagnosticNameKind::Type, &lookup) {
             self.diagnostics.add(diagnostic);
@@ -300,7 +300,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         let reference = if matches!(result, MemberLookupResult::UndeclaredDependency) {
             NameReference::from_path(path, token.range())
         } else {
-            NameReference::new(text, path.source().source_id(), token.range())
+            NameReference::new(text, path.source(), token.range())
         };
 
         if let Some(diagnostic) = lookup_diagnostic(&reference, expected, result) {

@@ -5,6 +5,7 @@ use bray_bound_tree::{
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
     Diagnostic, DiagnosticExpressionCategory, DiagnosticId, DiagnosticKind, DiagnosticLabel,
+    DiagnosticName,
     DiagnosticLabelKind, DiagnosticNamedType, DiagnosticNote, DiagnosticNoteKind,
     DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticType,
     DiagnosticTypeArgument, SeverityKind,
@@ -12,7 +13,7 @@ use bray_diagnostics::{
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, AvailableCompilerKnownSymbols, ExternalSymbolKey, ExternalSymbolKeyData, GenericArgument,
-    GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext, SymbolKey, SymbolKeyData, TypeData, TypeId,
+    GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext, SymbolKey, SymbolKeyData, SymbolName, TypeData, TypeId,
 };
 use bray_syntax::SyntaxKind;
 
@@ -188,14 +189,14 @@ where
 }
 
 /// Returns the source text of a whole expression.
-pub(crate) fn expression_text<C: CheckerRequestContext + ?Sized>(
+pub(crate) fn expression_snippet<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>, expression: BoundExpressionId,
-) -> String {
+) -> bray_diagnostics::DiagnosticSnippet {
     let Some(expression) = request.view().expression(expression) else {
         panic!("expression {expression:?} must belong to the checked unit");
     };
 
-    request.source(expression.origin().source_anchor()).text().to_owned()
+    request.source(expression.origin().source_anchor()).snippet()
 }
 
 pub(crate) fn bound_node_origin<C>(
@@ -277,7 +278,7 @@ where
         .semantic_values()
         .generic_substitution_data(substitution);
 
-    let path = diagnostic_symbol_path(key, name.as_str());
+    let path = diagnostic_symbol_path(key, name);
 
     let arguments = substitution
         .bindings()
@@ -299,7 +300,7 @@ where
 pub fn declaration_path<C: CheckerRequestContext + ?Sized>(
     context: &C,
     symbol: AnySymbolId,
-) -> Result<Vec<String>, CheckerQueryError<C::UpstreamError>> {
+) -> Result<Vec<DiagnosticName>, CheckerQueryError<C::UpstreamError>> {
     let lifecycle = match symbol {
         AnySymbolId::Constructor(_) => Some(None),
         AnySymbolId::Finalizer(_) | AnySymbolId::TraitFinalizerRequirement(_) => Some(Some(SyntaxKind::FinalizeKeyword)),
@@ -333,7 +334,7 @@ pub fn declaration_path<C: CheckerRequestContext + ?Sized>(
         let mut path = declaration_path(context, owner)?;
 
         if let Some(keyword) = keyword {
-            path.push(keyword.fixed_text().expect("lifecycle keyword has source spelling").to_owned());
+            path.push(DiagnosticName::keyword(keyword));
         }
 
         return Ok(path);
@@ -344,24 +345,18 @@ pub fn declaration_path<C: CheckerRequestContext + ?Sized>(
 
     let key = context.symbol_key(symbol)?.expect("checked named condition symbol retains its key");
 
-    Ok(diagnostic_symbol_path(key, name.as_str()))
+    Ok(diagnostic_symbol_path(key, name))
 }
 
-pub(crate) fn diagnostic_symbol_path(key: &SymbolKey, name: &str) -> Vec<String> {
+pub(crate) fn diagnostic_symbol_path(key: &SymbolKey, name: &SymbolName) -> Vec<DiagnosticName> {
     let mut path = Vec::new();
 
     if let SymbolKeyData::External(key) = key.data() {
-        path.push(key.package_identity().as_str().to_owned());
+        path.push(DiagnosticName::of(&key.package_identity()));
     }
 
-    path.extend(
-        symbol_module_path(key)
-            .into_iter()
-            .flat_map(bray_symbols::ModulePathKey::segments)
-            .map(str::to_owned),
-    );
-
-    path.push(name.to_owned());
+    path.extend(symbol_module_path(key).map(DiagnosticName::of));
+    path.push(DiagnosticName::of(name));
 
     path
 }
@@ -531,7 +526,7 @@ pub(crate) fn report_cleanup_recursion_limit<C: crate::CheckerRequestContext + ?
                     DiagnosticArgValue::SyntaxKind(source.syntax_kind()),
                 )
             },
-            |name| DiagnosticArg::declaration_name(name.as_str()),
+            |name| DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::of(&name)),
         );
 
     diagnostics.add(
@@ -576,7 +571,7 @@ mod tests {
         assert_ne!(first, second);
     }
 
-    fn imported_type_path(package: &str) -> Vec<String> {
+    fn imported_type_path(package: &str) -> Vec<bray_diagnostics::DiagnosticName> {
         let package = PackageIdentity::try_new(package)
             .unwrap_or_else(|| panic!("test package identity must be valid"));
 
@@ -592,6 +587,9 @@ mod tests {
         let declaration = ExternalSymbolKey::named(module, SymbolKind::Struct, name)
             .unwrap_or_else(|| panic!("test declaration key must be valid"));
 
-        diagnostic_symbol_path(&SymbolKey::external(declaration), "Value")
+        let name = SymbolName::try_new("Value")
+            .unwrap_or_else(|| panic!("test symbol name must be valid"));
+
+        diagnostic_symbol_path(&SymbolKey::external(declaration), &name)
     }
 }

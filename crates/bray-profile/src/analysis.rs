@@ -727,7 +727,7 @@ mod tests {
 
         let mut other_target = report(1_500_000);
 
-        other_target.context.target = "aarch64-test".to_owned();
+        other_target.context.target = crate::test_support::text("aarch64-test");
 
         assert!(matches!(
             CompilationProfileComparison::new(&before, &other_target),

@@ -3546,11 +3546,11 @@ where
     fn diagnostic_symbol_name(
         &self,
         symbol: AnySymbolId,
-    ) -> Result<String, CheckerQueryError<C::UpstreamError>> {
+    ) -> Result<bray_diagnostics::DiagnosticName, CheckerQueryError<C::UpstreamError>> {
         Ok(self
             .request
             .member_name(symbol)?
-            .map(|name| name.as_str().to_owned())
+            .map(bray_diagnostics::DiagnosticName::of)
             .unwrap_or_else(|| {
                 panic!("checked storage symbol {symbol:?} must retain its member name")
             }))

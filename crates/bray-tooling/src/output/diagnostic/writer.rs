@@ -140,7 +140,7 @@ module app
                 6021,
                 "panic does not accept named argument 'message'",
                 "pass the message as a positional argument",
-                serde_json::json!({"name":"referenced_name", "value":{"kind":"referenced_name", "value":"message"}}),
+                serde_json::json!({"name":"referenced_name", "value":{"kind":"token_text", "value":"message"}}),
                 "panic_message_requires_positional_argument",
                 "message",
             ),

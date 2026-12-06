@@ -60,7 +60,7 @@ fn argument_formatter_formats_representative_english_values() {
         ),
         DiagnosticArg::expected_syntax_kind(SyntaxKind::FuncKeyword),
         DiagnosticArg::trait_member_kind(SyntaxKind::EnterKeyword),
-        DiagnosticArg::token_text("main\n"),
+        DiagnosticArg::token_text(crate::test_support::snippet("main\n")),
         DiagnosticArg::new(
             DiagnosticArgName::SourceSpan,
             DiagnosticArgValue::SourceSpan(span),
@@ -133,10 +133,10 @@ fn nested_interface_symbol_identities_render_as_one_semantic_path() {
     let identity = DiagnosticInterfaceSymbolIdentity::Synthesized {
         owner: Box::new(DiagnosticInterfaceSymbolIdentity::Declaration {
             owner: Box::new(DiagnosticInterfaceSymbolIdentity::Package(
-                "example.math".to_owned(),
+                crate::test_support::name("example.math"),
             )),
             kind: DiagnosticInterfaceSymbolKind::Function,
-            identity: DiagnosticInterfaceDeclarationIdentity::Name("sum".to_owned()),
+            identity: DiagnosticInterfaceDeclarationIdentity::Name(crate::test_support::name("sum")),
         }),
         identity: DiagnosticInterfaceSynthesizedIdentity::CallableParameter(2),
     };
@@ -153,14 +153,14 @@ fn nested_interface_symbol_identities_render_as_one_semantic_path() {
 #[test]
 fn callable_overload_problems_render_exact_arm_signatures() {
     let arm = DiagnosticCallableOverloadArm::new(
-        DiagnosticInterfaceSymbolIdentity::Package("example.first".to_owned()),
+        DiagnosticInterfaceSymbolIdentity::Package(crate::test_support::name("example.first")),
         false,
         vec![DiagnosticType::Boolean],
         DiagnosticType::Unit,
     );
 
     let conflicting = DiagnosticCallableOverloadArm::new(
-        DiagnosticInterfaceSymbolIdentity::Package("example.second".to_owned()),
+        DiagnosticInterfaceSymbolIdentity::Package(crate::test_support::name("example.second")),
         false,
         vec![DiagnosticType::Boolean],
         DiagnosticType::Unit,

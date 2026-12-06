@@ -12,7 +12,7 @@ use bray_compiler_known::RepresentationRole;
 use bray_declarations::ModulePartId;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticLayoutMeasure, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
+    DiagnosticLabelKind, DiagnosticLayoutMeasure, DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
     DiagnosticRelatedLocationKind, DiagnosticResult, DiagnosticTargetFact, DiagnosticTargetValue,
     SeverityKind,
 };
@@ -30,7 +30,7 @@ use super::binder::bind_module_part_directives_for_selection;
 use super::checker::checker_result;
 use super::constant::collect_constant_references;
 use super::diagnostics::source_diagnostic;
-use super::directive::{directive_source_text, first_directive};
+use super::directive::{directive_source_snippet, first_directive};
 use super::semantic_error::{
     SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
@@ -99,14 +99,14 @@ impl Compilation {
         };
 
         let context = self.checker_context(&self.state.cancellation)?;
-        let name = bray_checker::declaration_path(&context, owner)?.join(".");
+        let name = DiagnosticName::qualified(&bray_checker::declaration_path(&context, owner)?);
 
         let (fact, expected, actual) = match (recorded, selected) {
             (TargetDependency::Property(recorded), Some(TargetDependency::Property(selected))) => {
                 let property = bray_checker::declaration_path(&context, AnySymbolId::from(recorded.property()))?;
 
                 (
-                    DiagnosticTargetFact::Property(property.join(".")),
+                    DiagnosticTargetFact::Property(DiagnosticName::qualified(&property)),
                     self.diagnostic_target_value(recorded.value())?,
                     self.diagnostic_target_value(selected.value())?,
                 )
@@ -165,7 +165,9 @@ impl Compilation {
         let values = self.semantic_value_store()?;
 
         Ok(match values.constant_value_data(value).kind() {
-            ConstantValueKind::String(value) => DiagnosticTargetValue::String(value.to_string()),
+            kind @ ConstantValueKind::String(_) => DiagnosticTargetValue::String(
+                bray_diagnostics::DiagnosticSnippet::of(&bray_checker::ConstantSpelling(kind)),
+            ),
             ConstantValueKind::Boolean(value) => DiagnosticTargetValue::Boolean(*value),
             ConstantValueKind::Integer(value) => DiagnosticTargetValue::Integer(
                 value.to_u64().expect("target properties hold unsigned 64-bit integers"),
@@ -285,7 +287,7 @@ impl Compilation {
         if let Some(directive) = test_directive
             && !directive.arguments().is_empty()
         {
-            let text = directive_source_text(self, directive)?;
+            let spelling = directive_source_snippet(self, directive)?;
 
             diagnostics.add(
                 source_diagnostic(
@@ -295,7 +297,7 @@ impl Compilation {
                 .with_arg(DiagnosticArg::actual_count(
                     u64::try_from(directive.arguments().len()).unwrap_or(u64::MAX),
                 ))
-                .with_arg(DiagnosticArg::token_text(text))
+                .with_arg(DiagnosticArg::token_text(spelling))
                 .with_label(DiagnosticLabel::primary(
                     DiagnosticLabelKind::InvalidProductConfiguration,
                     SourceSpan::new(

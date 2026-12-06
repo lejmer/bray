@@ -16,10 +16,10 @@ use crate::inspection::{
 use crate::output::{DiagnosticJson, diagnostic_jsons};
 use crate::{InspectionTarget, OutputFormat};
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Debug)]
 pub(crate) enum LoweredInspectionRenderError {
     Evaluation(FactQueryError),
-    Json(String),
+    Json(serde_json::Error),
     Model(MirInspectionModelError),
     Source,
     SourceIndexOverflow(bray_source::TextSizeOverflow),
@@ -59,7 +59,7 @@ pub(crate) fn render_lowered_inspection(
     let stdout = match output_format {
         OutputFormat::Text => render_text_report(&report),
         OutputFormat::Json => render_pretty_json(&report)
-            .map_err(|error| LoweredInspectionRenderError::Json(error.to_string()))?,
+            .map_err(|error| LoweredInspectionRenderError::Json(error))?,
     };
 
     Ok(InspectionOutput::new(stdout, diagnostics))
@@ -91,7 +91,7 @@ pub(crate) fn render_mir_inspection(
             };
 
             render_pretty_json(&report)
-                .map_err(|error| LoweredInspectionRenderError::Json(error.to_string()))?
+                .map_err(|error| LoweredInspectionRenderError::Json(error))?
         }
     };
 

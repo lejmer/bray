@@ -322,8 +322,8 @@ impl PackageNativeArtifactError {
                     Cause::PayloadDigestMismatch
                 }
                 NativeIndexError::WrongTarget { expected, actual } => {
-                    expected_target = Some(expected.as_str().to_owned());
-                    actual_target = Some(actual.as_str().to_owned());
+                    expected_target = Some(bray_diagnostics::DiagnosticName::of(&expected));
+                    actual_target = Some(bray_diagnostics::DiagnosticName::of(&actual));
 
                     Cause::WrongTarget
                 }

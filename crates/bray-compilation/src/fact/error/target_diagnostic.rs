@@ -1,6 +1,8 @@
 use bray_diagnostics::{DiagnosticFailureField, DiagnosticFailureValue};
 
-use super::diagnostic_context::{boolean_field, count_field, target_endianness, text_field};
+use super::diagnostic_context::{
+    boolean_field, count_field, key_field, key_list_field, name_field, target_endianness,
+};
 
 struct TargetPropertyFieldNames {
     name: &'static str,
@@ -32,10 +34,10 @@ pub(crate) fn push_target_profile(
     let machine = target.machine();
 
     context.extend([
-        text_field("target_identity", target.identity().as_str()),
-        text_field("target_architecture", machine.architecture().as_str()),
-        text_field("target_object_format", machine.object_format().as_str()),
-        text_field("target_endianness", target_endianness(machine.endianness())),
+        name_field("target_identity", target.identity()),
+        key_field("target_architecture", machine.architecture().as_str()),
+        key_field("target_object_format", machine.object_format().as_str()),
+        key_field("target_endianness", target_endianness(machine.endianness())),
         count_field(
             "target_pointer_width_bits",
             u64::from(machine.pointer_width_bits().get()),
@@ -58,19 +60,8 @@ fn push_target_properties_with_names(
     names: &TargetPropertyFieldNames,
     properties: &bray_target::TargetProperties,
 ) {
-    let identity = properties.identity();
-
-    push_text_property(context, names, "identity.vendor", identity.vendor());
-    push_text_property(context, names, "identity.system", identity.system());
-
-    push_text_property(
-        context,
-        names,
-        "identity.environment",
-        identity.environment(),
-    );
-
-    push_text_property(context, names, "identity.abi", identity.abi());
+    context.push(key_list_field(names.name, ["identity", "platform"]));
+    context.push(name_field(names.text, properties.identity()));
 
     let scalars = properties.scalars();
 
@@ -80,25 +71,25 @@ fn push_target_properties_with_names(
         push_boolean_property(
             context,
             names,
-            format!("scalar.{scalar_name}.available"),
+            ["scalar", scalar_name, "available"],
             scalars.supports(scalar),
         );
 
         push_natural_property(
             context,
             names,
-            format!("scalar.{scalar_name}.alignment"),
+            ["scalar", scalar_name, "alignment"],
             scalars.alignment(scalar).get(),
         );
     }
 
     push_atomic_properties(context, names, properties.atomics());
-    push_abi_properties(context, names, "abi.c", properties.abis().c_contract());
+    push_abi_properties(context, names, "c", properties.abis().c_contract());
 
     push_abi_properties(
         context,
         names,
-        "abi.system",
+        "system",
         properties.abis().system_contract(),
     );
 
@@ -107,28 +98,28 @@ fn push_target_properties_with_names(
     push_boolean_property(
         context,
         names,
-        "address_space.host",
+        ["address_space", "host"],
         properties.address_spaces().host(),
     );
 
     push_boolean_property(
         context,
         names,
-        "address_space.device",
+        ["address_space", "device"],
         properties.address_spaces().device(),
     );
 
     push_natural_property(
         context,
         names,
-        "alignment.max_storage",
+        ["alignment", "max_storage"],
         properties.alignments().max_storage().get(),
     );
 
     push_natural_property(
         context,
         names,
-        "alignment.max_allocation",
+        ["alignment", "max_allocation"],
         properties.alignments().max_allocation().get(),
     );
 
@@ -137,55 +128,55 @@ fn push_target_properties_with_names(
     push_boolean_property(
         context,
         names,
-        "operation.raw_memory",
+        ["operation", "raw_memory"],
         operations.raw_memory(),
     );
 
     push_boolean_property(
         context,
         names,
-        "operation.allocation",
+        ["operation", "allocation"],
         operations.allocation(),
     );
 
     push_boolean_property(
         context,
         names,
-        "operation.callable_addresses",
+        ["operation", "callable_addresses"],
         operations.callable_addresses(),
     );
 
     let symbols = properties.native_symbols();
 
-    push_boolean_property(context, names, "native_symbol.ordinals", symbols.ordinals());
+    push_boolean_property(context, names, ["native_symbol", "ordinals"], symbols.ordinals());
 
-    push_boolean_property(context, names, "native_symbol.versions", symbols.versions());
+    push_boolean_property(context, names, ["native_symbol", "versions"], symbols.versions());
 
     push_boolean_property(
         context,
         names,
-        "native_symbol.weak_binding",
+        ["native_symbol", "weak_binding"],
         symbols.weak_binding(),
     );
 
     push_boolean_property(
         context,
         names,
-        "native_symbol.optional_data",
+        ["native_symbol", "optional_data"],
         symbols.optional_data(),
     );
 
     push_boolean_property(
         context,
         names,
-        "platform.dynamic_loading",
+        ["platform", "dynamic_loading"],
         properties.dynamic_loading(),
     );
 
     push_boolean_property(
         context,
         names,
-        "platform.native_threads",
+        ["platform", "native_threads"],
         properties.native_threads(),
     );
 }
@@ -210,7 +201,7 @@ fn push_atomic_properties(
             push_boolean_property(
                 context,
                 names,
-                format!("atomic.{representation_name}.{operation_name}"),
+                ["atomic", representation_name, operation_name],
                 available,
             );
         }
@@ -218,28 +209,28 @@ fn push_atomic_properties(
         push_natural_property(
             context,
             names,
-            format!("atomic.{representation_name}.alignment"),
+            ["atomic", representation_name, "alignment"],
             support.required_alignment().get(),
         );
 
         push_boolean_property(
             context,
             names,
-            format!("atomic.{representation_name}.always_lock_free"),
+            ["atomic", representation_name, "always_lock_free"],
             support.always_lock_free(),
         );
 
         push_boolean_property(
             context,
             names,
-            format!("atomic.{representation_name}.wait_notify"),
+            ["atomic", representation_name, "wait_notify"],
             support.wait_notify(),
         );
 
         push_boolean_property(
             context,
             names,
-            format!("atomic.{representation_name}.cross_process"),
+            ["atomic", representation_name, "cross_process"],
             support.cross_process(),
         );
     }
@@ -254,7 +245,7 @@ fn push_abi_properties(
     push_boolean_property(
         context,
         names,
-        format!("{abi_name}.available"),
+        ["abi", abi_name, "available"],
         contract.is_some(),
     );
 
@@ -266,7 +257,7 @@ fn push_abi_properties(
         push_boolean_property(
             context,
             names,
-            format!("{abi_name}.scalar.{}", scalar.as_str()),
+            ["abi", abi_name, "scalar", scalar.as_str()],
             contract.scalars().supports(scalar),
         );
     }
@@ -278,13 +269,13 @@ fn push_abi_properties(
         ("transparent_layout", contract.transparent_layout()),
         ("variadic", contract.variadic()),
     ] {
-        push_boolean_property(context, names, format!("{abi_name}.{property_name}"), value);
+        push_boolean_property(context, names, ["abi", abi_name, property_name], value);
     }
 
     push_natural_property(
         context,
         names,
-        format!("{abi_name}.max_alignment"),
+        ["abi", abi_name, "max_alignment"],
         contract.max_alignment().get(),
     );
 }
@@ -301,15 +292,15 @@ fn push_c_properties(
         push_boolean_property(
             context,
             names,
-            format!("c.{c_name}.available"),
+            ["c", c_name, "available"],
             mapping.is_some(),
         );
 
         if let Some(mapping) = mapping {
-            push_text_property(
+            push_key_property(
                 context,
                 names,
-                format!("c.{c_name}.mapping"),
+                ["c", c_name, "mapping"],
                 mapping.as_str(),
             );
         }
@@ -319,35 +310,35 @@ fn push_c_properties(
 fn push_boolean_property(
     context: &mut Vec<DiagnosticFailureField>,
     names: &TargetPropertyFieldNames,
-    property: impl Into<String>,
+    property: impl IntoIterator<Item = &'static str>,
     value: bool,
 ) {
-    context.push(text_field(names.name, property));
+    context.push(key_list_field(names.name, property));
     context.push(boolean_field(names.boolean, value));
 }
 
 fn push_natural_property(
     context: &mut Vec<DiagnosticFailureField>,
     names: &TargetPropertyFieldNames,
-    property: impl Into<String>,
+    property: impl IntoIterator<Item = &'static str>,
     value: u64,
 ) {
-    context.push(text_field(names.name, property));
+    context.push(key_list_field(names.name, property));
 
     context.push(DiagnosticFailureField::new(
         names.natural,
-        DiagnosticFailureValue::Natural(value.to_string()),
+        DiagnosticFailureValue::Natural(u128::from(value)),
     ));
 }
 
-fn push_text_property(
+fn push_key_property(
     context: &mut Vec<DiagnosticFailureField>,
     names: &TargetPropertyFieldNames,
-    property: impl Into<String>,
-    value: impl Into<String>,
+    property: impl IntoIterator<Item = &'static str>,
+    value: &'static str,
 ) {
-    context.push(text_field(names.name, property));
-    context.push(text_field(names.text, value));
+    context.push(key_list_field(names.name, property));
+    context.push(key_field(names.text, value));
 }
 
 #[cfg(test)]
@@ -380,8 +371,8 @@ mod tests {
         );
 
         assert_eq!(
-            property_value(&fields, "identity.vendor"),
-            &DiagnosticFailureValue::Text("unknown".to_owned())
+            property_value(&fields, &["identity", "platform"]),
+            &DiagnosticFailureValue::Name(bray_testing::diagnostic_name("unknown-linux-gnu-gnu"))
         );
     }
 
@@ -406,30 +397,30 @@ mod tests {
         push_target_profile(&mut changed_fields, &changed);
 
         assert_eq!(
-            property_value(&baseline_fields, "operation.raw_memory"),
+            property_value(&baseline_fields, &["operation", "raw_memory"]),
             &DiagnosticFailureValue::Boolean(false)
         );
 
         assert_eq!(
-            property_value(&changed_fields, "operation.raw_memory"),
+            property_value(&changed_fields, &["operation", "raw_memory"]),
             &DiagnosticFailureValue::Boolean(true)
         );
     }
 
     fn property_value<'a>(
         fields: &'a [DiagnosticFailureField],
-        property: &str,
+        property: &[&str],
     ) -> &'a DiagnosticFailureValue {
         fields
             .windows(2)
             .find_map(|fields| match (fields[0].name(), fields[0].value()) {
-                ("target_property_name", DiagnosticFailureValue::Text(name))
-                    if name == property =>
+                ("target_property_name", DiagnosticFailureValue::KeyList(path))
+                    if path.as_ref() == property =>
                 {
                     Some(fields[1].value())
                 }
                 _ => None,
             })
-            .unwrap_or_else(|| panic!("target property {property} must be present"))
+            .unwrap_or_else(|| panic!("target property {property:?} must be present"))
     }
 }

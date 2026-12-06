@@ -621,7 +621,7 @@ where
                     DiagnosticLabelKind::ExecutionGuaranteeFailure,
                     span,
                 ))
-                .with_arg(DiagnosticArg::referenced_name(property.as_str())),
+                .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&property))),
             );
 
             return Ok(false);
@@ -661,7 +661,7 @@ where
 
     crate::memory_diagnostics::add_target_memory_operation_unavailable(
         span,
-        request.selected_target().identity().as_str(),
+        request.selected_target().identity(),
         operation,
         diagnostics,
     );

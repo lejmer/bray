@@ -5,7 +5,6 @@
 mod argument;
 mod build_progress;
 mod catalog;
-mod code_snippet;
 pub mod command_help;
 mod language_server;
 mod locale;
@@ -14,6 +13,8 @@ mod rendered_diagnostic;
 mod renderer;
 mod storage_report;
 mod test_report;
+#[cfg(test)]
+mod test_support;
 mod units;
 
 pub use storage_report::{StorageReportMessage, StorageReportMessageRenderer};

@@ -1,7 +1,7 @@
 use bray_diagnostics::DiagnosticNativeProductFailureKind;
 use bray_runtime_interface::RuntimeArtifactSelectionError;
 
-use super::context::{failure_detail, protected_frame_abi_operation, text_failure_field};
+use super::context::{failure_detail, protected_frame_abi_operation, key_failure_field};
 
 pub(super) fn runtime_selection_failure_kind(
     error: &RuntimeArtifactSelectionError,
@@ -20,18 +20,18 @@ pub(super) fn runtime_selection_failure_kind(
                 Compatibility::PanicAbi => ("runtime_selection_panic_abi_mismatch", Vec::new()),
                 Compatibility::FrameAbi(operation) => (
                     "runtime_selection_frame_abi_mismatch",
-                    vec![text_failure_field(
+                    vec![key_failure_field(
                         "frame_operation",
                         protected_frame_abi_operation(*operation),
                     )],
                 ),
                 Compatibility::MissingCapability(capability) => (
                     "runtime_selection_missing_capability",
-                    vec![text_failure_field("capability", capability.as_str())],
+                    vec![key_failure_field("capability", capability.as_str())],
                 ),
                 Compatibility::MissingRole(role) => (
                     "runtime_selection_missing_role",
-                    vec![text_failure_field("role", role.as_str())],
+                    vec![key_failure_field("role", role.as_str())],
                 ),
             };
 
@@ -40,13 +40,13 @@ pub(super) fn runtime_selection_failure_kind(
         RuntimeArtifactSelectionError::MissingRoleOwner(role) => {
             Kind::RuntimeSelectionMissingRoleOwner(failure_detail(
                 "runtime_selection_missing_role_owner",
-                [text_failure_field("role", role.as_str())],
+                [key_failure_field("role", role.as_str())],
             ))
         }
         RuntimeArtifactSelectionError::MissingCapabilityOwner(capability) => {
             Kind::RuntimeSelectionMissingCapabilityOwner(failure_detail(
                 "runtime_selection_missing_capability_owner",
-                [text_failure_field("capability", capability.as_str())],
+                [key_failure_field("capability", capability.as_str())],
             ))
         }
     }
@@ -68,19 +68,9 @@ pub(super) fn native_resolution_detail(
 
             failure_detail(
                 reason,
-                [text_failure_field(
+                [crate::fact::diagnostic_context::name_field(
                     "symbol",
-                    symbol
-                        .identity()
-                        .name()
-                        .map(str::to_owned)
-                        .unwrap_or_else(|| {
-                            symbol
-                                .identity()
-                                .ordinal()
-                                .expect("native symbol must have a name or ordinal")
-                                .to_string()
-                        }),
+                    symbol.identity(),
                 )],
             )
         }

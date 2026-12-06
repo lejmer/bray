@@ -371,3 +371,10 @@ impl TargetPropertyKind {
         Self::ALL.iter().copied().find(|kind| kind.as_str() == path)
     }
 }
+
+/// Target properties are named by their source path, such as `target.identity.NAME`.
+impl bray_diagnostics::DiagnosticNameSource for TargetPropertyKind {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed((*self).as_str())
+    }
+}

@@ -1038,7 +1038,7 @@ fn trusted_capability_diagnostic(
     let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
     let mut diagnostic = source_diagnostic(anchor, kind)
-        .with_arg(DiagnosticArg::referenced_name(name.as_str()))
+        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&name)))
         .with_label(DiagnosticLabel::primary(
             DiagnosticLabelKind::InvalidTrustedCapabilityRequirement,
             span,
@@ -1597,7 +1597,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.args(),
-            &[DiagnosticArg::referenced_name("foreign_call")]
+            &[DiagnosticArg::referenced_name(bray_testing::diagnostic_name("foreign_call"))]
         );
 
         assert!(diagnostic.primary_span().is_some());

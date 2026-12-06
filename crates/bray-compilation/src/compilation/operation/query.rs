@@ -560,7 +560,7 @@ pub(super) fn member_selection_diagnostic(
         DiagnosticLabelKind::SelectionFailure,
         span,
     ))
-    .with_arg(DiagnosticArg::referenced_name(name.as_str()))
+    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&name)))
     .with_arg(DiagnosticArg::selection_kind(
         bray_diagnostics::DiagnosticSelectionKind::Member,
     ))

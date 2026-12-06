@@ -10,11 +10,13 @@ use bray_diagnostics::{
 use bray_platform::{NativeExitStatus, NativeProcessCommand};
 use bray_project::ProjectPath;
 
+use bray_tooling::CommandLineText;
+
 use crate::tack::error::{operation_diagnostics, process_failure, selection_diagnostics};
 
 pub(crate) fn install_git_repository(
     workspace_root: &Path,
-    name: &str,
+    name: &CommandLineText,
     repository: &str,
 ) -> Result<(), DiagnosticBag> {
     let plan = GitInstallPlan::new(workspace_root, name, repository)?;
@@ -172,18 +174,25 @@ struct GitInstallPlan {
 }
 
 impl GitInstallPlan {
-    fn new(workspace_root: &Path, name: &str, repository: &str) -> Result<Self, DiagnosticBag> {
-        if !workspace_root.is_absolute() || name.contains('/') || repository.is_empty() {
-            return Err(selection_diagnostics(
-                DiagnosticProjectSelectionProblem::InvalidInstallName(name.to_owned()),
-            ));
+    fn new(
+        workspace_root: &Path,
+        name: &CommandLineText,
+        repository: &str,
+    ) -> Result<Self, DiagnosticBag> {
+        let invalid_name = || {
+            selection_diagnostics(DiagnosticProjectSelectionProblem::InvalidInstallName(
+                bray_diagnostics::DiagnosticSnippet::of(name),
+            ))
+        };
+
+        if !workspace_root.is_absolute() || name.as_str().contains('/') || repository.is_empty() {
+            return Err(invalid_name());
         }
 
-        let portable = ProjectPath::try_relative(format!("vendor/{name}")).ok_or_else(|| {
-            selection_diagnostics(DiagnosticProjectSelectionProblem::InvalidInstallName(
-                name.to_owned(),
-            ))
-        })?;
+        let portable = ProjectPath::try_relative(format!("vendor/{}", name.as_str()))
+            .ok_or_else(invalid_name)?;
+
+        let name = name.as_str();
 
         let destination = portable.beneath(workspace_root);
         let vendor_directory = workspace_root.join("vendor");
@@ -243,7 +252,7 @@ mod tests {
         let directory = bray_testing::temporary_directory();
         let workspace = directory.path();
 
-        let plan = GitInstallPlan::new(&workspace, "math", "https://example.invalid/math.git")
+        let plan = GitInstallPlan::new(&workspace, &crate::test_support::command_line_text("math"), "https://example.invalid/math.git")
             .unwrap_or_else(|error| panic!("install plan should be valid: {error:?}"));
 
         assert_eq!(
@@ -263,10 +272,10 @@ mod tests {
         let directory = bray_testing::temporary_directory();
         let workspace = directory.path();
 
-        assert!(GitInstallPlan::new(Path::new("project"), "math", "repository").is_err());
-        assert!(GitInstallPlan::new(&workspace, "../math", "repository").is_err());
-        assert!(GitInstallPlan::new(&workspace, "math/tools", "repository").is_err());
-        assert!(GitInstallPlan::new(&workspace, "math", "").is_err());
+        assert!(GitInstallPlan::new(Path::new("project"), &crate::test_support::command_line_text("math"), "repository").is_err());
+        assert!(GitInstallPlan::new(&workspace, &crate::test_support::command_line_text("../math"), "repository").is_err());
+        assert!(GitInstallPlan::new(&workspace, &crate::test_support::command_line_text("math/tools"), "repository").is_err());
+        assert!(GitInstallPlan::new(&workspace, &crate::test_support::command_line_text("math"), "").is_err());
 
         std::fs::create_dir(workspace.join("vendor"))
             .unwrap_or_else(|error| panic!("test vendor directory should be created: {error:?}"));
@@ -274,7 +283,7 @@ mod tests {
         std::fs::create_dir(workspace.join("vendor").join("math"))
             .unwrap_or_else(|error| panic!("test destination should be created: {error:?}"));
 
-        let plan = GitInstallPlan::new(&workspace, "math", "repository")
+        let plan = GitInstallPlan::new(&workspace, &crate::test_support::command_line_text("math"), "repository")
             .unwrap_or_else(|error| panic!("install plan should be valid: {error:?}"));
 
         assert!(prepare_install_destination(&plan).is_err());
@@ -296,7 +305,7 @@ mod tests {
             return;
         }
 
-        let plan = GitInstallPlan::new(&workspace, "math", "repository")
+        let plan = GitInstallPlan::new(&workspace, &crate::test_support::command_line_text("math"), "repository")
             .unwrap_or_else(|error| panic!("install plan should be valid: {error:?}"));
 
         assert!(prepare_install_destination(&plan).is_err());

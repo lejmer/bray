@@ -1,3 +1,4 @@
+use crate::ProfileText;
 use serde::{Deserialize, Serialize};
 
 /// Current compiler profile schema revision.
@@ -126,11 +127,11 @@ pub enum CompilationProfileSubjectKind {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct CompilationProfileContext {
     /// Canonical source package identity.
-    pub package: String,
+    pub package: ProfileText,
     /// Canonical product identity available at the compiler boundary.
-    pub product: String,
+    pub product: ProfileText,
     /// Canonical target identity.
-    pub target: String,
+    pub target: ProfileText,
 }
 
 /// Stable subject attached to one detailed event.
@@ -374,7 +375,7 @@ pub struct CompilationProfileMetric {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct CompilationProfileRuntimeArtifact {
     /// Content-addressed native unit file name.
-    pub identity: String,
+    pub identity: ProfileText,
     /// Authenticated native unit size.
     pub bytes: u64,
 }
@@ -584,10 +585,10 @@ pub struct CompilationProfileReport {
     pub runtime_artifacts: Vec<CompilationProfileRuntimeArtifact>,
     /// Exact private runtime ABI roles selected for the product.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub runtime_roles: Vec<String>,
+    pub runtime_roles: Vec<ProfileText>,
     /// Native callback entry symbols that require foreign thread entry and panic isolation.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub native_callback_entries: Vec<String>,
+    pub native_callback_entries: Vec<ProfileText>,
     /// Deterministic reachability, partition, and standard-library selection inventory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub native_codegen: Option<CompilationProfileNativeCodegen>,

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use bray_source::SourceInputKind;
+use bray_source::{SourceInput, SourceInputKind};
 
 /// Exact origin selected for one compiler source input.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -8,11 +8,31 @@ pub enum DiagnosticSourceInputOrigin {
     /// Host filesystem path selected by a file input.
     File(PathBuf),
     /// Stable name selected by a virtual or generated input.
-    Name(String),
+    Name(crate::DiagnosticSnippet),
     /// Document URI selected by an editor input.
-    Uri(String),
+    Uri(crate::DiagnosticSnippet),
     /// The rejected input did not provide the identity required by its category.
     Missing,
+}
+
+impl DiagnosticSourceInputOrigin {
+    /// Returns the origin that one compiler source input declares for its category.
+    pub fn of(input: &SourceInput) -> Self {
+        let name = |name: Option<&str>| {
+            name.map_or(Self::Missing, |name| Self::Name(crate::DiagnosticSnippet::new(name)))
+        };
+
+        match input.kind() {
+            SourceInputKind::File => input
+                .file_path()
+                .map_or(Self::Missing, |path| Self::File(path.to_path_buf())),
+            SourceInputKind::VirtualText => name(input.virtual_name()),
+            SourceInputKind::GeneratedText => name(input.generated_name()),
+            SourceInputKind::LspOpenDocument => input
+                .lsp_uri()
+                .map_or(Self::Missing, |uri| Self::Uri(crate::DiagnosticSnippet::new(uri))),
+        }
+    }
 }
 
 /// Complete source-input identity used by load and request diagnostics.

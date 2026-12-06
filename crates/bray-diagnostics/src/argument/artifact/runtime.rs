@@ -44,9 +44,9 @@ pub enum DiagnosticRuntimeArtifactProblem {
     /// Metadata declares an invalid native-index digest.
     InvalidNativeIndexDigest,
     /// A runtime contract publishes one role more than once.
-    DuplicateContractRole(String),
+    DuplicateContractRole(&'static str),
     /// A runtime contract assigns a compiler-owned role to the runtime.
-    CompilerOwnedRole(String),
+    CompilerOwnedRole(&'static str),
     /// A runtime contract omits baseline cooperative execution.
     MissingCooperativeExecution,
     /// Metadata declares an invalid native-index file name.
@@ -56,40 +56,40 @@ pub enum DiagnosticRuntimeArtifactProblem {
     /// A native index or payload failed authentication with a specific cause.
     InvalidNativeArtifact(crate::DiagnosticNativeArtifactCause),
     /// A component identity occurs more than once.
-    DuplicateComponent(String),
+    DuplicateComponent(crate::DiagnosticName),
     /// A component claims a role absent from the runtime contract.
-    UnknownComponentRole(String),
+    UnknownComponentRole(&'static str),
     /// A component claims a capability absent from the runtime contract.
-    UnknownComponentCapability(String),
+    UnknownComponentCapability(&'static str),
     /// An ordinary product component claims the test-host entry role.
-    TestRoleInProductComponent(String),
+    TestRoleInProductComponent(crate::DiagnosticName),
     /// A runtime role has no component owner for one product category.
     MissingRoleOwner {
         /// Product category with incomplete ownership.
         purpose: DiagnosticRuntimeArtifactPurpose,
         /// Unowned runtime role.
-        role: String,
+        role: &'static str,
     },
     /// A runtime role has multiple component owners for one product category.
     DuplicateRoleOwner {
         /// Product category with contradictory ownership.
         purpose: DiagnosticRuntimeArtifactPurpose,
         /// Multiply owned runtime role.
-        role: String,
+        role: &'static str,
     },
     /// A runtime capability has no component owner for one product category.
     MissingCapabilityOwner {
         /// Product category with incomplete ownership.
         purpose: DiagnosticRuntimeArtifactPurpose,
         /// Unowned runtime capability.
-        capability: String,
+        capability: &'static str,
     },
     /// A runtime capability has multiple component owners for one product category.
     DuplicateCapabilityOwner {
         /// Product category with contradictory ownership.
         purpose: DiagnosticRuntimeArtifactPurpose,
         /// Multiply owned runtime capability.
-        capability: String,
+        capability: &'static str,
     },
     /// A native platform capability is overridden by multiple components.
     DuplicatePlatformServiceOwner {

@@ -63,10 +63,10 @@ where
                 let Some(index) = surfaces.iter().position(|surface| surface.name() == name) else {
                     return ConstructionInputMapping::Rejected(
                         SelectionConstructionInputRejection::UnknownName {
-                            provided: name.as_str().to_owned(),
+                            provided: bray_diagnostics::DiagnosticName::of(name),
                             accepted: surfaces
                                 .iter()
-                                .map(|surface| surface.name().as_str().to_owned())
+                                .map(|surface| bray_diagnostics::DiagnosticName::of(surface.name()))
                                 .collect(),
                         },
                     );
@@ -101,7 +101,7 @@ where
         if supplied[surface_index] {
             return ConstructionInputMapping::Rejected(
                 SelectionConstructionInputRejection::Duplicate {
-                    name: input.name.map(|name| name.as_str().to_owned()),
+                    name: input.name.map(|name| bray_diagnostics::DiagnosticName::of(name)),
                     ordinal: source_ordinal,
                 },
             );
@@ -123,7 +123,7 @@ where
 
         if !actual.is_recovered() && conversion.is_none() {
             return ConstructionInputMapping::Rejected(SelectionConstructionInputRejection::Type {
-                name: input.name.map(|name| name.as_str().to_owned()),
+                name: input.name.map(|name| bray_diagnostics::DiagnosticName::of(name)),
                 ordinal: source_ordinal,
                 expected: surface.ty(),
                 actual: actual.ty(),
@@ -156,7 +156,7 @@ where
 
             return ConstructionInputMapping::Rejected(
                 SelectionConstructionInputRejection::Missing {
-                    name: surface.name().as_str().to_owned(),
+                    name: bray_diagnostics::DiagnosticName::of(surface.name()),
                     ordinal,
                     expected: surface.ty(),
                 },

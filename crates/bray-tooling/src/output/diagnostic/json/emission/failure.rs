@@ -102,12 +102,14 @@ pub(super) enum DiagnosticEmissionFieldValueJson {
     LinkedArtifactKind(&'static str),
     LinkedProductKind(&'static str),
     Natural(String),
+    NaturalList(Vec<String>),
     Path(DiagnosticPathJson),
     OutputSink(DiagnosticOutputSinkJson),
     ProductKind(&'static str),
     Signed(i64),
     Text(String),
     TextList(Vec<String>),
+    Foreign(String),
 }
 
 #[derive(Serialize)]

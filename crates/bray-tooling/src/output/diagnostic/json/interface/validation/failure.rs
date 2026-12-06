@@ -215,11 +215,11 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
             }
 
             if let Some(target) = expected_target {
-                fields.push(problem_text("expected_target", target));
+                fields.push(problem_text("expected_target", target.as_str()));
             }
 
             if let Some(target) = actual_target {
-                fields.push(problem_text("actual_target", target));
+                fields.push(problem_text("actual_target", target.as_str()));
             }
 
             if let Some(path) = path {
@@ -287,11 +287,11 @@ fn package_interface_identity_json(
     problem(
         "package_interface_identity",
         [
-            problem_text("package", identity.package()),
-            problem_text("version", identity.version()),
-            problem_text("product", identity.product()),
+            problem_text("package", (identity.package()).as_str()),
+            problem_text("version", (identity.version()).as_str()),
+            problem_text("product", (identity.product()).as_str()),
             problem_text("product_kind", identity.product_kind().as_str()),
-            problem_text("public_surface", identity.public_surface()),
+            problem_text("public_surface", (identity.public_surface()).as_str()),
         ],
     )
 }
@@ -306,8 +306,8 @@ fn interface_dependency_json(
     problem(
         "interface_dependency",
         [
-            problem_text("package", dependency.package()),
-            problem_text("product", dependency.product()),
+            problem_text("package", (dependency.package()).as_str()),
+            problem_text("product", (dependency.product()).as_str()),
             problem_text("content", hex_bytes(dependency.content())),
         ],
     )

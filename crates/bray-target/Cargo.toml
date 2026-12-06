@@ -10,6 +10,7 @@ test-support = []
 
 [dependencies]
 bray-base = { path = "../bray-base" }
+bray-diagnostics = { path = "../bray-diagnostics" }
 
 [lints]
 workspace = true

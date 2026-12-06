@@ -17,7 +17,7 @@ use bray_compiler_known::{
     RecognizedStandardLibraryDeclarationIdentity, RecognizedStandardLibraryDeclarationOwner,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_source::{SourceSnapshot, SourceSpan};
+use bray_source::SourceSnapshot;
 use bray_standard_library::{
     PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY, is_public_standard_library_package,
 };
@@ -1242,15 +1242,10 @@ fn checker_source_snapshot(
 }
 
 fn checker_source(compilation: &Compilation, anchor: BoundSourceAnchor) -> CheckerSource<'_> {
-    let source = checker_source_snapshot(compilation, anchor);
-    let range = anchor.syntax().range();
-    let span = SourceSpan::new(source.source_id(), range);
-
-    let Some(text) = source.text_slice(range) else {
-        panic!("bound source span {span:?} must be a valid UTF-8 range in its snapshot");
-    };
-
-    CheckerSource::new(span, text)
+    CheckerSource::new(
+        checker_source_snapshot(compilation, anchor),
+        anchor.syntax().range(),
+    )
 }
 
 fn checker_syntax_source(
@@ -1263,13 +1258,7 @@ fn checker_syntax_source(
         panic!("bound source {source_id:?} must exist in the immutable compilation snapshot");
     };
 
-    let span = SourceSpan::new(source_id, anchor.range());
-
-    let Some(text) = source.text_slice(span.range()) else {
-        panic!("bound source span {span:?} must be a valid UTF-8 range in its snapshot");
-    };
-
-    CheckerSource::new(span, text)
+    CheckerSource::new(source, anchor.range())
 }
 
 pub(in crate::compilation) fn checker_binder_error(

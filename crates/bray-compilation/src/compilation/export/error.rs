@@ -14,7 +14,7 @@ use crate::fact::FactQueryError;
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum PackageInterfaceInvalidCompilationCause {
     /// One compact package-interface field cannot represent the requested value.
-    Capacity { field: &'static str, actual: String },
+    Capacity { field: &'static str, actual: u128 },
     /// Runtime requirements selected by executable templates are mutually incompatible.
     RuntimeRequirements(bray_runtime_interface::RuntimeRequirementsMergeError),
     /// The requested library identity or product differs from the selected compilation.
@@ -64,12 +64,14 @@ pub(in crate::compilation::export) fn export_contract_error(
 
 pub(in crate::compilation::export) fn capacity_export_error(
     field: &'static str,
-    actual: impl ToString,
+    actual: impl TryInto<u128>,
 ) -> PackageInterfaceExportError {
     PackageInterfaceExportError::InvalidCompilationCause(
         PackageInterfaceInvalidCompilationCause::Capacity {
             field,
-            actual: actual.to_string(),
+            actual: actual
+                .try_into()
+                .unwrap_or_else(|_| panic!("export capacity values fit in u128")),
         },
     )
 }
@@ -321,7 +323,7 @@ mod tests {
     #[test]
     fn contextual_query_export_errors_normalize_cancellation() {
         let declaration = bray_diagnostics::DiagnosticInterfaceSymbolIdentity::Package(
-            "example.package".to_owned(),
+            bray_testing::diagnostic_name("example.package"),
         );
 
         assert_eq!(
@@ -349,10 +351,10 @@ mod tests {
         let warning = Diagnostic::new(DiagnosticId::new(1), DiagnosticKind::BindingUnusedUsing, SeverityKind::Warning);
 
         let expected = Diagnostic::new(DiagnosticId::new(2), DiagnosticKind::BindingUnresolvedName, SeverityKind::Error)
-            .with_arg(DiagnosticArg::declaration_name("missing"));
+            .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("missing")));
 
         let later = Diagnostic::new(DiagnosticId::new(3), DiagnosticKind::BindingUnresolvedName, SeverityKind::Error)
-            .with_arg(DiagnosticArg::declaration_name("other"));
+            .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("other")));
 
         let mut diagnostics = DiagnosticBag::new();
 

@@ -67,15 +67,15 @@ pub enum DiagnosticEmissionPlanningFailure {
     MissingTestCatalogArtifact,
     UnexpectedPackageInterfaceArtifact,
     PackageInterfaceProductMismatch {
-        expected: String,
-        actual: String,
+        expected: crate::DiagnosticName,
+        actual: crate::DiagnosticName,
     },
     MissingLinkedProduct,
     MultipleLinkedProducts,
     LinkedCompanionRequirementMismatch,
     MissingBackend,
     MissingCodegenUnits,
-    UnsupportedBackendTarget(String),
+    UnsupportedBackendTarget(crate::DiagnosticName),
     UnsupportedBackendArtifact(DiagnosticArtifactKind),
     UnsupportedDebugInformation(DiagnosticDebugInformationMode),
     UnsupportedDebugOutput(DiagnosticDebugOutputMode),
@@ -112,7 +112,7 @@ pub enum DiagnosticPackageInterfaceFailure {
     },
     SemanticValueStoreCreate,
     SemanticValue(DiagnosticSemanticValueFailure),
-    RecoveredPublicSymbol(String),
+    RecoveredPublicSymbol(crate::DiagnosticInterfaceSymbolKind),
     ConstantCallableEvaluation {
         declaration: crate::DiagnosticInterfaceSymbolIdentity,
         cause: DiagnosticEmissionEvaluationFailure,
@@ -123,7 +123,7 @@ pub enum DiagnosticPackageInterfaceFailure {
     },
     DeclarationDiscoveryFailure {
         cause: DiagnosticEmissionEvaluationFailure,
-        cycle: Box<[String]>,
+        cycle: Box<[&'static str]>,
     },
     ImplementationContentTooLarge,
 }

@@ -11,13 +11,13 @@ pub enum DiagnosticProjectSelectionProblem {
         path: PathBuf,
     },
     /// A package identity supplied by the user is syntactically invalid.
-    InvalidPackageIdentity(String),
+    InvalidPackageIdentity(crate::DiagnosticSnippet),
     /// A source-package identity supplied by the user is syntactically invalid.
-    InvalidSourcePackageIdentity(String),
+    InvalidSourcePackageIdentity(crate::DiagnosticSnippet),
     /// A package version supplied by the user is not a semantic version.
-    InvalidPackageVersion(String),
+    InvalidPackageVersion(crate::DiagnosticSnippet),
     /// A product identity supplied by the user is syntactically invalid.
-    InvalidProductIdentity(String),
+    InvalidProductIdentity(crate::DiagnosticSnippet),
     /// Parallel dependency option lists have different lengths.
     DependencyArgumentCountMismatch {
         /// Number of selected dependency products.
@@ -28,23 +28,32 @@ pub enum DiagnosticProjectSelectionProblem {
         implementations: u32,
     },
     /// A selected dependency product identity is invalid.
-    InvalidDependencyProduct(String),
+    InvalidDependencyProduct(crate::DiagnosticSnippet),
     /// A compiler-internal platform-service binding argument is invalid.
-    InvalidPlatformServiceBinding(String),
-    /// No product and target pair matches the complete command selection.
-    NoMatchingProduct(String),
+    InvalidPlatformServiceBinding(crate::DiagnosticSnippet),
+    /// No product and target pair matches one product identity.
+    NoMatchingProduct(crate::DiagnosticSnippet),
+    /// No product and target pair matches the command-line selection.
+    NoMatchingSelection {
+        /// Selected package, when the command selected one.
+        package: Option<crate::DiagnosticSnippet>,
+        /// Selected product, when the command selected one.
+        product: Option<crate::DiagnosticSnippet>,
+        /// Selected target, when the command selected one.
+        target: Option<crate::DiagnosticSnippet>,
+    },
     /// A command requiring one product and target matched more than one.
     SingleProductRequired { actual: u32 },
     /// A package selector is syntactically invalid.
-    InvalidPackageSelector(String),
+    InvalidPackageSelector(crate::DiagnosticSnippet),
     /// A package selector does not name a project package.
-    UnknownPackage(String),
+    UnknownPackage(crate::DiagnosticSnippet),
     /// A target selector does not name a project target.
-    UnknownTarget(String),
+    UnknownTarget(crate::DiagnosticSnippet),
     /// A selected product is not available for the selected target.
-    ProductTargetUnavailable { product: String, target: String },
+    ProductTargetUnavailable { product: crate::DiagnosticName, target: crate::DiagnosticName },
     /// An install name violates the portable dependency-name grammar.
-    InvalidInstallName(String),
+    InvalidInstallName(crate::DiagnosticSnippet),
     /// A required executable artifact is absent from a completed build result.
     MissingExecutable,
     /// A required executable output path is absent from a completed build result.
@@ -54,18 +63,16 @@ pub enum DiagnosticProjectSelectionProblem {
     /// A required test catalog output path is absent.
     MissingTestCatalogOutput,
     /// A retained product predates reusable build identities.
-    MissingReusableBuildIdentity(String),
+    MissingReusableBuildIdentity(crate::DiagnosticName),
     /// One exact identity in a retained product differs from the current inputs.
     ReusableBuildIdentityMismatch {
-        product: String,
+        product: crate::DiagnosticName,
         part: DiagnosticReusableBuildIdentityPart,
     },
-    /// The selected inspection command does not support the product category.
-    UnsupportedInspectionProduct(String),
     /// A command requires an explicit target selection.
     TargetRequired,
     /// A test name filter is empty or otherwise violates the selection grammar.
-    InvalidTestFilter(String),
+    InvalidTestFilter(crate::DiagnosticSnippet),
 }
 
 /// Exact identity category that made a retained native product stale or incompatible.
@@ -238,12 +245,12 @@ pub enum DiagnosticTestExecutionPlanProblem {
     /// Selected entries and invocation policies contain different item counts.
     InvocationCountMismatch { entries: u32, invocations: u32 },
     /// An invocation does not identify the entry at the same canonical position.
-    InvocationIdentityMismatch(String),
+    InvocationIdentityMismatch(crate::DiagnosticName),
     /// More than one selected entry claims the same product-qualified identity.
-    DuplicateIdentity(String),
+    DuplicateIdentity(crate::DiagnosticName),
     /// One invocation exceeds the command-wide output-capture reservation.
     CaptureBudgetExceeded {
-        test: String,
+        test: crate::DiagnosticName,
         required_bytes: u64,
         maximum_bytes: u64,
     },
@@ -253,9 +260,9 @@ pub enum DiagnosticTestExecutionPlanProblem {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticTestSchedulingProblem {
     /// The result identifies a test that is not currently active.
-    InvocationNotActive(String),
+    InvocationNotActive(crate::DiagnosticName),
     /// The result identity differs from the admitted invocation.
-    ResultIdentityMismatch(String),
+    ResultIdentityMismatch(crate::DiagnosticName),
 }
 
 /// Exact incompatibility between two otherwise valid compiler profile reports.
@@ -277,15 +284,15 @@ pub enum DiagnosticProfileComparisonProblem {
     },
 }
 
-/// Stable package, product, and target identity carried by a profile report.
+/// Package, product, and target spellings decoded from a profile report.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticProfileContext {
-    /// Canonical source package identity.
-    pub package: String,
-    /// Canonical selected product identity.
-    pub product: String,
-    /// Canonical compilation target identity.
-    pub target: String,
+    /// Decoded source package spelling.
+    pub package: crate::DiagnosticSnippet,
+    /// Decoded selected product spelling.
+    pub product: crate::DiagnosticSnippet,
+    /// Decoded compilation target spelling.
+    pub target: crate::DiagnosticSnippet,
 }
 
 /// Descriptor domain owning a profile descriptor identity.
@@ -322,15 +329,15 @@ pub enum DiagnosticProfileValidationProblem {
     /// A selected runtime artifact has no stable identity.
     InvalidRuntimeArtifactIdentity { index: usize },
     /// Runtime artifacts are duplicated or are not in canonical identity order.
-    NonCanonicalRuntimeArtifacts { first: String, second: String },
+    NonCanonicalRuntimeArtifacts { first: crate::DiagnosticSnippet, second: crate::DiagnosticSnippet },
     /// A selected runtime role has no stable identity.
     InvalidRuntimeRole { index: usize },
     /// Runtime roles are duplicated or are not in canonical identity order.
-    NonCanonicalRuntimeRoles { first: String, second: String },
+    NonCanonicalRuntimeRoles { first: crate::DiagnosticSnippet, second: crate::DiagnosticSnippet },
     /// A native callback entry has no stable symbol identity.
     InvalidNativeCallbackEntry { index: usize },
     /// Native callback entries are duplicated or are not in canonical symbol order.
-    NonCanonicalNativeCallbackEntries { first: String, second: String },
+    NonCanonicalNativeCallbackEntries { first: crate::DiagnosticSnippet, second: crate::DiagnosticSnippet },
     /// Scheduler aggregates contradict the configured worker budget or ready-work counts.
     InvalidSchedulerStatistics,
     /// Query aggregates contradict their request, evaluation, or distribution counts.
@@ -368,14 +375,14 @@ pub enum DiagnosticProjectCommandFailure {
         /// Exact catalog file carrying the repeated entry.
         path: PathBuf,
         /// Exact product-qualified test declaration.
-        identity: String,
+        identity: crate::DiagnosticName,
     },
     /// Published test data pairs a result with a different recoverable error shape.
     TestCatalogResultMismatch {
         /// Exact catalog file carrying the entry.
         path: PathBuf,
         /// Exact product-qualified test declaration.
-        identity: String,
+        identity: crate::DiagnosticName,
     },
     /// A test catalog uses a different binary format version.
     UnsupportedTestCatalogVersion {
@@ -443,7 +450,7 @@ pub enum DiagnosticProjectCommandFailure {
     /// selected output format.
     CompilerOutputMissing {
         /// Exact package/product identity compiled by the child.
-        product: String,
+        product: crate::DiagnosticName,
         /// Exact compiler executable path or program name.
         program: PathBuf,
         /// Process exit code when the host supplied one.
@@ -452,7 +459,7 @@ pub enum DiagnosticProjectCommandFailure {
     /// A compiler child produced a malformed structured report.
     CompilerOutputInvalid {
         /// Exact package/product identity compiled by the child.
-        product: String,
+        product: crate::DiagnosticName,
         /// Exact compiler executable path or program name.
         program: PathBuf,
         /// Process exit code when the host supplied one.
@@ -460,7 +467,7 @@ pub enum DiagnosticProjectCommandFailure {
         /// Exact structural category rejected by the report decoder.
         problem: DiagnosticDocumentParseKind,
         /// Exact decoder report when the document library supplied one.
-        detail: Option<String>,
+        detail: Option<crate::DiagnosticForeignText>,
     },
     /// I/O through one selected child-tool stream failed.
     ToolStreamIo {
@@ -487,7 +494,7 @@ pub enum DiagnosticProjectCommandFailure {
         /// Stable syntax, schema, input, or serialization category.
         problem: DiagnosticDocumentParseKind,
         /// Exact parser or serializer report when the document library supplied one.
-        detail: Option<String>,
+        detail: Option<crate::DiagnosticForeignText>,
     },
     /// Test scheduling rejected the exact selected work.
     TestExecutionPlan(DiagnosticTestExecutionPlanProblem),
@@ -503,7 +510,7 @@ pub enum DiagnosticProjectCommandFailure {
         problem: DiagnosticProfileValidationProblem,
     },
     /// A selected test has no published host executable.
-    MissingTestHostLocation(String),
+    MissingTestHostLocation(crate::DiagnosticName),
     /// A finite command count exceeded its compact representation.
     CapacityExceeded(DiagnosticProjectOperation),
     /// Compilation loading exhausted the compact diagnostic identity space.

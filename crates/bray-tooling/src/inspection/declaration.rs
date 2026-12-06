@@ -13,10 +13,10 @@ use crate::inspection::{
 };
 use crate::output::{DiagnosticJson, diagnostic_jsons};
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Debug)]
 pub(crate) enum DeclarationInspectionRenderError {
     SourceIndexOverflow(bray_source::TextSizeOverflow),
-    Json(String),
+    Json(serde_json::Error),
 }
 
 impl From<bray_source::TextSizeOverflow> for DeclarationInspectionRenderError {
@@ -42,7 +42,7 @@ pub(crate) fn render_declaration_inspection(
     let stdout = match output_format {
         OutputFormat::Text => render_text_report(&report),
         OutputFormat::Json => render_pretty_json(&report)
-            .map_err(|error| DeclarationInspectionRenderError::Json(error.to_string()))?,
+            .map_err(|error| DeclarationInspectionRenderError::Json(error))?,
     };
 
     Ok(InspectionOutput::new(stdout, diagnostics))

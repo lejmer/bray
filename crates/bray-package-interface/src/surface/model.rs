@@ -28,6 +28,12 @@ impl InterfaceProductIdentity {
     }
 }
 
+impl bray_diagnostics::DiagnosticNameSource for InterfaceProductIdentity {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.as_str())
+    }
+}
+
 impl AsRef<str> for InterfaceProductIdentity {
     fn as_ref(&self) -> &str {
         self.as_str()
@@ -45,6 +51,24 @@ pub enum InterfaceProductKind {
     Test,
 }
 
+/// Package-layer identity of the public surface one compiled interface exposes.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct InterfacePublicSurface(NonEmptySharedStr);
+
+impl InterfacePublicSurface {
+    /// Returns the exact public-surface identity.
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+/// Public surfaces are named by their package-layer identity.
+impl bray_diagnostics::DiagnosticNameSource for InterfacePublicSurface {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.as_str())
+    }
+}
+
 /// Package and product identity recorded by one compiled interface.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct PackageInterfaceIdentity {
@@ -52,7 +76,14 @@ pub struct PackageInterfaceIdentity {
     version: PackageVersion,
     product: InterfaceProductIdentity,
     kind: InterfaceProductKind,
-    public_surface: NonEmptySharedStr,
+    public_surface: InterfacePublicSurface,
+}
+
+/// Interfaces are named by their package and product, like the product identity they describe.
+impl bray_diagnostics::DiagnosticNameSource for PackageInterfaceIdentity {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Owned(format!("{}/{}", self.package.as_str(), self.product.as_str()))
+    }
 }
 
 impl PackageInterfaceIdentity {
@@ -64,7 +95,7 @@ impl PackageInterfaceIdentity {
         kind: InterfaceProductKind,
         public_surface: impl Into<Arc<str>>,
     ) -> Option<Self> {
-        let public_surface = NonEmptySharedStr::try_new(public_surface)?;
+        let public_surface = InterfacePublicSurface(NonEmptySharedStr::try_new(public_surface)?);
 
         Some(Self {
             package,
@@ -96,8 +127,8 @@ impl PackageInterfaceIdentity {
     }
 
     /// Returns the package-layer public-surface identity.
-    pub fn public_surface(&self) -> &str {
-        self.public_surface.as_str()
+    pub const fn public_surface(&self) -> &InterfacePublicSurface {
+        &self.public_surface
     }
 }
 

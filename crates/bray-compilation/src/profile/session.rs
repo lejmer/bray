@@ -21,6 +21,7 @@ use super::report::{
 use super::subject::{ProfileSubjectRecord, profile_subject};
 use crate::fact::CompilationFactKey;
 use bray_profile::{
+    ProfileText,
     COMPILATION_PROFILE_SCHEMA_REVISION, CompilationProfileConfiguration,
     CompilationProfileContext, CompilationProfileLibraryArtifact, CompilationProfileNativeCodegen,
     CompilationProfileOutcome, CompilationProfileReport, CompilationProfileRuntimeArtifact,
@@ -52,9 +53,9 @@ pub(crate) struct ProfileSession {
     clock: Arc<dyn ProfileClock>,
     shards: Box<[Mutex<ProfileShard>]>,
     concurrency: ProfileConcurrency,
-    runtime_artifacts: Mutex<BTreeMap<String, CompilationProfileRuntimeArtifact>>,
-    runtime_roles: Mutex<BTreeSet<String>>,
-    native_callback_entries: Mutex<BTreeSet<String>>,
+    runtime_artifacts: Mutex<BTreeMap<ProfileText, CompilationProfileRuntimeArtifact>>,
+    runtime_roles: Mutex<BTreeSet<ProfileText>>,
+    native_callback_entries: Mutex<BTreeSet<ProfileText>>,
     native_codegen: Mutex<CompilationProfileNativeCodegen>,
     #[cfg(test)]
     observer: OnceLock<Box<dyn Fn(ProfileOperation) + Send + Sync>>,
@@ -402,10 +403,10 @@ impl ProfileSession {
         artifacts.insert(artifact.identity.clone(), artifact);
     }
 
-    pub(crate) fn add_native_product_contract<'entry>(
+    pub(crate) fn add_native_product_contract(
         &self,
-        runtime_roles: impl IntoIterator<Item = &'entry str>,
-        native_callback_entries: impl IntoIterator<Item = &'entry str>,
+        runtime_roles: impl IntoIterator<Item = ProfileText>,
+        native_callback_entries: impl IntoIterator<Item = ProfileText>,
     ) {
         extend_profile_strings(&self.runtime_roles, runtime_roles);
         extend_profile_strings(&self.native_callback_entries, native_callback_entries);
@@ -422,14 +423,14 @@ impl ProfileSession {
         let runtime_roles = host
             .iter()
             .flat_map(|host| host.requirements().roles())
-            .map(|role| role.as_str());
+            .map(|role| ProfileText::key(role.as_str()));
 
         let native_callback_entries = mappings
             .iter()
             .flat_map(bray_codegen::CodegenMappings::symbols)
             .filter_map(bray_codegen::CodegenSymbolMapping::native_entry)
             .map(bray_codegen::CodegenNativeEntryMapping::name)
-            .map(bray_runtime_interface::BinarySymbolName::as_str);
+            .map(ProfileText::of);
 
         self.add_native_product_contract(runtime_roles, native_callback_entries);
 
@@ -640,17 +641,17 @@ impl ProfileSession {
     }
 }
 
-fn extend_profile_strings<'entry>(
-    storage: &Mutex<BTreeSet<String>>,
-    entries: impl IntoIterator<Item = &'entry str>,
+fn extend_profile_strings(
+    storage: &Mutex<BTreeSet<ProfileText>>,
+    entries: impl IntoIterator<Item = ProfileText>,
 ) {
     storage
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .extend(entries.into_iter().map(str::to_owned));
+        .extend(entries);
 }
 
-fn profile_strings(storage: &Mutex<BTreeSet<String>>) -> Vec<String> {
+fn profile_strings(storage: &Mutex<BTreeSet<ProfileText>>) -> Vec<ProfileText> {
     storage
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -834,7 +835,7 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use super::{ProfileClock, ProfileSession, descriptor_catalog, merge_metrics};
+    use super::{ProfileClock, ProfileSession, ProfileText, descriptor_catalog, merge_metrics};
     use crate::profile::{
         CompilationProfileAggregation, CompilationProfileConfiguration, CompilationProfileContext,
         CompilationProfileMode, CompilationProfileOutcome, ProfileMetricKind, ProfileOperation,
@@ -843,9 +844,15 @@ mod tests {
 
     fn context() -> CompilationProfileContext {
         CompilationProfileContext {
-            package: "test.package".to_owned(),
-            product: "test".to_owned(),
-            target: "test-target".to_owned(),
+            package: ProfileText::of(
+                &bray_symbols::PackageIdentity::try_new("test.package")
+                    .expect("fixture package identity is valid"),
+            ),
+            product: ProfileText::key("test"),
+            target: ProfileText::of(
+                &bray_target::TargetIdentity::try_new("test-target")
+                    .expect("fixture target identity is valid"),
+            ),
         }
     }
 
@@ -877,23 +884,20 @@ mod tests {
         );
 
         session.add_native_product_contract(
-            ["panic_reporting", "foreign_callback_execution"],
-            ["second_callback", "first_callback"],
+            ["panic_reporting", "foreign_callback_execution"].map(ProfileText::key),
+            ["second_callback", "first_callback"].map(ProfileText::key),
         );
 
         let report = session.report();
 
         assert_eq!(
             report.runtime_roles,
-            [
-                "foreign_callback_execution".to_owned(),
-                "panic_reporting".to_owned(),
-            ]
+            ["foreign_callback_execution", "panic_reporting"].map(ProfileText::key)
         );
 
         assert_eq!(
             report.native_callback_entries,
-            ["first_callback".to_owned(), "second_callback".to_owned()]
+            ["first_callback", "second_callback"].map(ProfileText::key)
         );
     }
 

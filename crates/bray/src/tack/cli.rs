@@ -10,7 +10,9 @@ use bray_diagnostics::{
 use bray_messages::command_help as help;
 use bray_target::TargetOutputKind;
 use bray_test_protocol::{TestCaptureLimits, TestCapturePolicy};
-use bray_tooling::{OutputFormat, clap_styles, exit_code_from_diagnostics, render_styled_text};
+use bray_tooling::{
+    CommandLineText, OutputFormat, clap_styles, exit_code_from_diagnostics, render_styled_text,
+};
 use clap::error::ErrorKind as ClapErrorKind;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
@@ -351,13 +353,11 @@ impl CliCommand {
                     no_build: test.no_build,
                     batch_request: test.batch_request,
                     native_link_inputs: test.native_link_inputs,
-                    options: crate::tack::model::TackTestOptions::new(
-                        test.filters,
-                        maximum_concurrency,
-                        test.timeout_ms,
-                        capture,
-                        test.show_output,
-                    ),
+                    filters: test.filters,
+                    maximum_concurrency,
+                    timeout_milliseconds: test.timeout_ms,
+                    capture,
+                    show_output: test.show_output,
                 }
             }
             Self::Format(format) => TackCommand::Format {
@@ -419,23 +419,23 @@ struct CliInit {
     #[arg(value_name = "DIRECTORY", help = help::INIT_DIRECTORY)]
     directory: Option<PathBuf>,
     #[arg(long, value_name = "IDENTITY", help = help::PACKAGE)]
-    package: Option<String>,
+    package: Option<CommandLineText>,
 }
 
 #[derive(Args, Debug)]
 struct CliLanguageServer {
     #[arg(long, value_name = "NAME", help = help::LANGUAGE_SERVER_TARGET)]
-    target: Option<String>,
+    target: Option<CommandLineText>,
 }
 
 #[derive(Args, Debug)]
 struct CliSelection {
     #[arg(long, value_name = "IDENTITY", help = help::PACKAGE)]
-    package: Option<String>,
+    package: Option<CommandLineText>,
     #[arg(long, value_name = "NAME", help = help::PRODUCT)]
-    product: Option<String>,
+    product: Option<CommandLineText>,
     #[arg(long, value_name = "NAME", help = help::TARGET)]
-    target: Option<String>,
+    target: Option<CommandLineText>,
 }
 
 #[derive(Args, Debug)]
@@ -560,7 +560,7 @@ struct CliTest {
     #[arg(long = "native-link-input", value_name = "NAME=KIND", hide = true)]
     native_link_inputs: Vec<String>,
     #[arg(value_name = "FILTER", help = help::TEST_FILTER)]
-    filters: Vec<String>,
+    filters: Vec<CommandLineText>,
 }
 
 const fn build_configuration(release: bool) -> crate::tack::model::TackBuildConfiguration {
@@ -659,7 +659,7 @@ enum CliVendorCommand {
 #[derive(Args, Debug)]
 struct CliVendorInstall {
     #[arg(value_name = "NAME", help = help::VENDOR_NAME)]
-    name: String,
+    name: CommandLineText,
     #[arg(value_name = "GIT_REPOSITORY", help = help::VENDOR_REPOSITORY)]
     repository: String,
 }
@@ -787,8 +787,8 @@ mod tests {
             assert_eq!(
                 options,
                 TackStorageOptions {
-                    product: Some("inactive.package/app".to_owned()),
-                    target: Some("x86_64-unknown-linux-gnu".to_owned()),
+                    product: Some(crate::test_support::command_line_text("inactive.package/app")),
+                    target: Some(crate::test_support::command_line_text("x86_64-unknown-linux-gnu")),
                     profile: Some("release".to_owned()),
                     toolchain: Some("llvm-test".to_owned()),
                     kind: Some(bray_emitter::StorageKind::Caches),
@@ -866,11 +866,31 @@ mod tests {
 
         let (_, _, _, _, _, _, command) = invocation.into_parts();
 
-        let TackCommand::Test { options, .. } = command else {
+        let TackCommand::Test {
+            filters,
+            maximum_concurrency,
+            timeout_milliseconds,
+            capture,
+            show_output,
+            ..
+        } = command
+        else {
             panic!("expected test command");
         };
 
-        assert_eq!(options.filters, ["parser", "recovery"]);
+        assert_eq!(
+            filters,
+            ["parser", "recovery"].map(crate::test_support::command_line_text)
+        );
+
+        let options = crate::tack::model::TackTestOptions::new(
+            Vec::new(),
+            maximum_concurrency,
+            timeout_milliseconds,
+            capture,
+            show_output,
+        );
+
         assert_eq!(options.maximum_concurrency, 3);
 
         assert_eq!(
@@ -1049,9 +1069,9 @@ mod tests {
 #[derive(Args, Debug)]
 struct CliStorage {
     #[arg(long, value_name = "PACKAGE/PRODUCT", help = help::STORAGE_PRODUCT)]
-    product: Option<String>,
+    product: Option<CommandLineText>,
     #[arg(long, value_name = "TARGET", help = help::STORAGE_TARGET)]
-    target: Option<String>,
+    target: Option<CommandLineText>,
     #[arg(long = "build-profile", value_name = "PROFILE", help = help::STORAGE_PROFILE)]
     build_profile: Option<String>,
     #[arg(long = "toolchain-revision", value_name = "REVISION", help = help::STORAGE_TOOLCHAIN)]

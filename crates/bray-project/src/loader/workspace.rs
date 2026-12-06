@@ -1,12 +1,15 @@
+use bray_diagnostics::DiagnosticSnippet;
 use std::path::Path;
 use std::sync::Arc;
 
 use bray_diagnostics::DiagnosticProjectManifestField as Field;
 use bray_standard_library::{PackageSourceAuthority, is_public_standard_library_package};
-use bray_symbols::{PackageVersion, ProductKind};
+use bray_symbols::{PackageIdentity, PackageVersion, ProductKind};
 use bray_target::{NativeTarget, TargetIdentity};
 
-use crate::manifest::{TargetManifest, WorkspacePackageManifest, decode_workspace_manifest};
+use crate::manifest::{
+    ProjectDocumentText, TargetManifest, WorkspacePackageManifest, decode_workspace_manifest,
+};
 use crate::{
     ProjectGraph, ProjectLoadError, ProjectPackage, ProjectPath, ProjectTarget,
     WORKSPACE_MANIFEST_FILE_NAME,
@@ -74,7 +77,7 @@ fn load_project_graph_with_authority(
         .formatter_configuration
         .map(|path| {
             project_path(
-                path,
+                &path,
                 false,
                 &workspace_manifest_path,
                 Field::WorkspaceOutputRoot,
@@ -83,7 +86,7 @@ fn load_project_graph_with_authority(
         .transpose()?;
 
     let output_root = project_path(
-        manifest.output_root,
+        &manifest.output_root,
         false,
         &workspace_manifest_path,
         Field::WorkspaceOutputRoot,
@@ -91,7 +94,7 @@ fn load_project_graph_with_authority(
 
     let workspace_package_version = manifest
         .package
-        .map(|package| workspace_package_version(package.version, &workspace_manifest_path))
+        .map(|package| workspace_package_version(&package.version, &workspace_manifest_path))
         .transpose()?;
 
     let targets = load_targets(manifest.targets, &workspace_manifest_path)?;
@@ -150,7 +153,7 @@ fn load_targets(
     let mut targets = manifests
         .into_iter()
         .map(|target| {
-            let name = local_name(target.name, workspace_manifest_path, Field::TargetName)?;
+            let name = local_name(&target.name, workspace_manifest_path, Field::TargetName)?;
 
             let Some(identity) =
                 TargetIdentity::try_new(Arc::<str>::from(target.identity.as_str()))
@@ -158,7 +161,7 @@ fn load_targets(
                 return Err(ProjectLoadError::invalid_name(
                     workspace_manifest_path.to_path_buf(),
                     Field::TargetIdentity,
-                    &target.identity,
+                    DiagnosticSnippet::of(&target.identity),
                 ));
             };
 
@@ -166,7 +169,7 @@ fn load_targets(
                 return Err(ProjectLoadError::unknown_target(
                     workspace_manifest_path.to_path_buf(),
                     Field::TargetIdentity,
-                    &target.identity,
+                    DiagnosticSnippet::of(&target.identity),
                 ));
             };
 
@@ -183,7 +186,7 @@ fn load_targets(
         return Err(ProjectLoadError::duplicate_selection(
             workspace_manifest_path.to_path_buf(),
             Field::TargetName,
-            pair[0].name(),
+            DiagnosticSnippet::of(&pair[0]),
         ));
     }
 
@@ -195,7 +198,7 @@ fn load_targets(
             return Err(ProjectLoadError::duplicate_selection(
                 workspace_manifest_path.to_path_buf(),
                 Field::TargetIdentity,
-                target.identity().as_str(),
+                DiagnosticSnippet::of(target.identity()),
             ));
         }
     }
@@ -238,7 +241,7 @@ fn load_packages(
         return Err(ProjectLoadError::duplicate_selection(
             workspace_manifest_path.to_path_buf(),
             Field::WorkspacePackagePath,
-            &pair[0].path,
+            DiagnosticSnippet::of(&pair[0].path),
         ));
     }
 
@@ -266,7 +269,7 @@ fn load_packages(
         return Err(ProjectLoadError::duplicate_selection(
             pair[1].manifest_path.to_path_buf(),
             Field::PackageIdentity,
-            pair[0].identity.as_str().to_owned(),
+            DiagnosticSnippet::of(&pair[0].identity),
         ));
     }
 
@@ -279,7 +282,12 @@ fn load_packages(
         return Err(ProjectLoadError::standard_library_root_package_required(
             workspace_manifest_path.to_path_buf(),
             Field::WorkspaceRootPackage,
-            "std",
+            DiagnosticSnippet::of(
+                &PackageIdentity::try_new(
+                    bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY,
+                )
+                .expect("the public standard-library package identity is valid"),
+            ),
         ));
     }
 
@@ -290,14 +298,14 @@ fn load_packages(
 }
 
 fn workspace_package_version(
-    value: String,
+    value: &ProjectDocumentText,
     manifest_path: &Path,
 ) -> Result<PackageVersion, ProjectLoadError> {
-    PackageVersion::try_new(&value).ok_or_else(|| {
+    PackageVersion::try_new(value.as_str()).ok_or_else(|| {
         ProjectLoadError::invalid_package_version(
             manifest_path.to_path_buf(),
             Field::WorkspacePackageVersion,
-            value,
+            DiagnosticSnippet::of(value),
         )
     })
 }

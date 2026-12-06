@@ -240,7 +240,7 @@ fn validate_tools(graph: &ProjectGraph) -> Result<(), ProjectLoadError> {
                     package.identity(),
                     generator.identity().name(),
                     Failure::ToolNotExecutable {
-                        tool: tool.qualified_name(),
+                        tool: bray_diagnostics::DiagnosticName::of(tool),
                     },
                 ));
             }
@@ -267,8 +267,8 @@ fn validate_tools(graph: &ProjectGraph) -> Result<(), ProjectLoadError> {
                     package.identity(),
                     generator.identity().name(),
                     Failure::ToolTargetMismatch {
-                        target: tool.target().as_str().into(),
-                        host_target: host.map(|host| host.as_str().into()),
+                        target: bray_diagnostics::DiagnosticName::of(&tool.target()),
+                        host_target: host.map(|host| bray_diagnostics::DiagnosticName::of(&host.identity())),
                     },
                 ));
             }
@@ -322,7 +322,7 @@ fn node_dependencies(graph: &ProjectGraph, node: &Node) -> Result<Vec<Node>, Pro
                         identity.package(),
                         identity.name(),
                         Failure::UnknownReference {
-                            name: identity.qualified_name(),
+                            name: bray_diagnostics::DiagnosticSnippet::of(identity),
                         },
                     ));
                 }
@@ -390,7 +390,10 @@ pub(super) fn failure(
 
     ProjectLoadError::Generator {
         path,
-        generator: format!("{}/{}", package.identity().as_str(), name),
+        generator: crate::GeneratorIdentity {
+            package: package.identity().clone(),
+            name: Arc::from(name),
+        },
         failure,
     }
 }

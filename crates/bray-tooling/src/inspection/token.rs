@@ -15,10 +15,10 @@ use crate::output::{
     DiagnosticJson, SourceLocationOutput, SourceOriginOutput, TextRangeOutput, diagnostic_jsons,
 };
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Debug)]
 pub(crate) enum TokenInspectionRenderError {
     SourceIndexOverflow(TextSizeOverflow),
-    Json(String),
+    Json(serde_json::Error),
 }
 
 pub(crate) fn render_token_inspection(
@@ -30,7 +30,7 @@ pub(crate) fn render_token_inspection(
     let stdout = match output_format {
         OutputFormat::Text => render_text_report(&report),
         OutputFormat::Json => render_pretty_json(&report)
-            .map_err(|error| TokenInspectionRenderError::Json(error.to_string()))?,
+            .map_err(|error| TokenInspectionRenderError::Json(error))?,
     };
 
     Ok(InspectionOutput::new(stdout, diagnostics))

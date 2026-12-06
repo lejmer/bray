@@ -65,6 +65,39 @@ impl LinkerDriverIdentity {
     pub fn toolchain_revision(&self) -> &str {
         self.toolchain_revision.as_str()
     }
+
+    /// Returns the name, capability revision, and toolchain revision that diagnostics name.
+    pub const fn diagnostic_parts(&self) -> [LinkerDriverIdentityPart<'_>; 3] {
+        [
+            LinkerDriverIdentityPart { identity: self, part: IdentityPart::Name },
+            LinkerDriverIdentityPart { identity: self, part: IdentityPart::CapabilityRevision },
+            LinkerDriverIdentityPart { identity: self, part: IdentityPart::ToolchainRevision },
+        ]
+    }
+}
+
+/// One component of a linker driver identity that a diagnostic names.
+#[derive(Clone, Copy, Debug)]
+pub struct LinkerDriverIdentityPart<'identity> {
+    identity: &'identity LinkerDriverIdentity,
+    part: IdentityPart,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum IdentityPart {
+    Name,
+    CapabilityRevision,
+    ToolchainRevision,
+}
+
+impl bray_diagnostics::DiagnosticNameSource for LinkerDriverIdentityPart<'_> {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(match self.part {
+            IdentityPart::Name => self.identity.name(),
+            IdentityPart::CapabilityRevision => self.identity.capability_revision(),
+            IdentityPart::ToolchainRevision => self.identity.toolchain_revision(),
+        })
+    }
 }
 
 /// Target-specific translation and invocation for one linker or archiver.
@@ -306,12 +339,7 @@ mod tests {
         assert_eq!(
             incompatible.link(&plan, &|| false).status(),
             &LinkStatus::Failed(LinkFailure::UnsupportedRequirement(
-                crate::UnsupportedLinkRequirement::Target {
-                    identity: plan.target().identity().clone(),
-                    triple: Arc::from(plan.target().triple()),
-                    architecture: TargetArchitecture::X86_64,
-                    object_format: ObjectFormat::Elf,
-                }
+                crate::UnsupportedLinkRequirement::Target(plan.target().linker_identity())
             ))
         );
     }

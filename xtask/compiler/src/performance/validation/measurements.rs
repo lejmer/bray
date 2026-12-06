@@ -210,7 +210,7 @@ fn validate_workload(
 
     validate_workload_compilation(&workload.compilation, &["brayc"])?;
 
-    if profile.context.target != report.identity.target {
+    if profile.context.target.as_str() != report.identity.target {
         return Err(format!(
             "workload {} compiler target differs from the report",
             workload.id
@@ -361,7 +361,7 @@ fn validate_compiler_profiles(
 
         match (language, build.profile.as_ref()) {
             (super::super::model::CompilationLanguage::Bray, Some(profile))
-                if profile.context.target == target.as_str() => {}
+                if profile.context.target.as_str() == target.as_str() => {}
             (super::super::model::CompilationLanguage::Bray, _) => {
                 return Err(format!("{owner} has an invalid Bray compiler profile"));
             }

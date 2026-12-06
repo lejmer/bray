@@ -35,7 +35,7 @@ fn format_english_pattern_missing_case(case: &DiagnosticPatternMissingCase) -> S
         DiagnosticPatternMissingCase::NullablePresent => "a present value".to_owned(),
         DiagnosticPatternMissingCase::Boolean(value) => value.to_string(),
         DiagnosticPatternMissingCase::UnionVariant(name) => {
-            format!("variant {}", format_english_quoted_text(name))
+            format!("variant {}", format_english_quoted_text(name.as_str()))
         }
         DiagnosticPatternMissingCase::RemainingValues => {
             "a catch-all for remaining values".to_owned()

@@ -16,7 +16,7 @@ mod tests {
 
         let ty = DiagnosticType::Callable {
             parameters: vec![DiagnosticCallableParameter {
-                name: "value".to_owned(), position: DiagnosticCallablePosition::NamedOnly,
+                name: bray_testing::diagnostic_name("value"), position: DiagnosticCallablePosition::NamedOnly,
                 mode: DiagnosticCallableParameterMode::Mutable, ty: DiagnosticType::Borrow {
                     kind: DiagnosticBorrowKind::Mutable, target: Box::new(DiagnosticType::U32),
                 },
@@ -153,7 +153,7 @@ impl DiagnosticTypeJson {
             DiagnosticType::Named(named) => (
                 "named",
                 None,
-                Some(named.path().to_vec()),
+                Some(named.path().iter().map(String::from).collect()),
                 Some(
                     named
                         .arguments()
@@ -182,7 +182,7 @@ impl DiagnosticTypeJson {
                 borrow_kind: None, target: None,
                 callable: Some(DiagnosticCallableTypeJson {
                     parameters: parameters.iter().map(|parameter| DiagnosticCallableParameterJson {
-                        name: parameter.name.clone(), position: parameter.position.as_str(), mode: parameter.mode.as_str(),
+                        name: parameter.name.as_str().to_owned(), position: parameter.position.as_str(), mode: parameter.mode.as_str(),
                         r#type: Self::from_type(&parameter.ty),
                     }).collect(),
                     variadic: *variadic, result: Box::new(Self::from_type(result)), constness: constness.as_str(),
@@ -260,10 +260,10 @@ impl DiagnosticOutputSinkJson {
                 Self::Filesystem(path_to_output_string(path))
             }
             bray_diagnostics::DiagnosticOutputSink::Memory(identity) => {
-                Self::Memory(identity.to_owned())
+                Self::Memory(identity.structured_output_source().to_owned())
             }
             bray_diagnostics::DiagnosticOutputSink::Stream(identity) => {
-                Self::Stream(identity.to_owned())
+                Self::Stream(identity.structured_output_source().to_owned())
             }
         }
     }

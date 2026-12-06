@@ -293,3 +293,17 @@ impl ProjectWorkspace {
             .unwrap_or_else(|error| panic!("test file should be written: {error:?}"));
     }
 }
+
+/// Parses fixture text as one command-line argument value.
+pub(crate) fn command_line_text(text: &str) -> bray_tooling::CommandLineText {
+    use clap::builder::TypedValueParser;
+
+    bray_tooling::CommandLineTextParser
+        .parse_ref(&clap::Command::new("fixture"), None, std::ffi::OsStr::new(text))
+        .expect("fixture argument text is valid UTF-8")
+}
+
+/// Decodes fixture text as recorded profile report text.
+pub(crate) fn profile_text(text: &str) -> bray_profile::ProfileText {
+    serde_json::from_value(serde_json::Value::from(text)).expect("fixture profile text decodes")
+}

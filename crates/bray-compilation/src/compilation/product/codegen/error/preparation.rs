@@ -3,7 +3,7 @@ use bray_diagnostics::{
     DiagnosticNativeProductFailureKind,
 };
 
-use super::context::{failure_detail, identity_failure_detail, text_failure_field};
+use super::context::{failure_detail, identity_failure_detail, key_failure_field};
 use super::query::fact_query_failure_kind;
 
 pub(in crate::compilation) fn codegen_preparation_failure_kind(
@@ -33,7 +33,7 @@ pub(in crate::compilation) fn codegen_preparation_failure_kind(
             Kind::CodegenInvalidAbiMapping(Some(failure_detail(
                 "codegen_invalid_runtime_role_source_contract",
                 [
-                    text_failure_field("role", role.as_str()),
+                    key_failure_field("role", role.as_str()),
                     crate::fact::diagnostic_context::identity_field("instance", instance),
                 ],
             )))
@@ -71,12 +71,12 @@ fn runtime_role_signature_failure_detail(
     failure_detail(
         "codegen_invalid_runtime_role_source_binding",
         [
-            text_failure_field("role", role.as_str()),
-            text_failure_field(
+            key_failure_field("role", role.as_str()),
+            key_failure_field(
                 "expected_abi",
                 bray_symbols::diagnostic_callable_abi(expected.abi()).as_str(),
             ),
-            text_failure_field(
+            key_failure_field(
                 "actual_abi",
                 bray_symbols::diagnostic_callable_abi(actual.abi()).as_str(),
             ),

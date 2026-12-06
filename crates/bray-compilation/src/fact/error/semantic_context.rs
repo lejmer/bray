@@ -1,8 +1,8 @@
-use bray_diagnostics::DiagnosticFailureField;
+use bray_diagnostics::{DiagnosticFailureField, DiagnosticFailureValue, DiagnosticName};
 
 use super::diagnostic_context::{
     boolean_field, count_field, identity_field, identity_list_field, path_field, push_symbol,
-    text_field, text_list_field,
+    key_field, key_list_field, name_field, name_list_field,
 };
 use crate::compilation::SemanticQueryContext;
 
@@ -21,7 +21,7 @@ pub(super) fn semantic_query_context(
         }
         Context::SymbolQuery(query) => {
             push_symbol(&mut fields, "symbol_kind", "symbol", query.symbol());
-            fields.push(text_field("query_kind", query.kind().as_str()));
+            fields.push(key_field("query_kind", query.kind().as_str()));
 
             "symbol_query"
         }
@@ -32,7 +32,7 @@ pub(super) fn semantic_query_context(
         }
         Context::SymbolKey(key) => {
             fields.extend([
-                text_field("symbol_key_kind", key.kind().as_str()),
+                key_field("symbol_key_kind", key.kind().as_str()),
                 identity_field("symbol_key", key),
             ]);
 
@@ -56,20 +56,17 @@ pub(super) fn semantic_query_context(
             "bound_expression"
         }
         Context::CompilerKnownDeclaration(declaration) => {
-            fields.push(text_field(
-                "compiler_known_declaration",
-                declaration.as_str(),
-            ));
+            fields.push(name_field("compiler_known_declaration", declaration));
 
             "compiler_known_declaration"
         }
         Context::CompilerKnownDeclarationName(name) => {
-            fields.push(text_field("declaration_name", *name));
+            fields.push(key_field("declaration_name", *name));
 
             "compiler_known_declaration_name"
         }
         Context::CompilerKnownRepresentation(role) => {
-            fields.push(text_field("representation_role", role.as_str()));
+            fields.push(key_field("representation_role", role.as_str()));
 
             "compiler_known_representation"
         }
@@ -100,13 +97,13 @@ pub(super) fn semantic_query_context(
             "type"
         }
         Context::ImplementationDomain(domain) => {
-            fields.push(text_field("coherence_package", domain.package().as_str()));
+            fields.push(name_field("coherence_package", domain.package()));
 
             "implementation_domain"
         }
     };
 
-    fields.insert(0, text_field("context_kind", kind));
+    fields.insert(0, key_field("context_kind", kind));
 
     fields
 }
@@ -126,7 +123,7 @@ fn push_fact_context(
 
             fields.push(count_field("source_version", source.source_version().raw()));
 
-            fields.push(text_field(
+            fields.push(key_field(
                 "target_requirement_kind",
                 match request.requirement() {
                     bray_checker::TargetValidityRequirement::Representation(_) => "representation",
@@ -316,8 +313,8 @@ fn push_fact_context(
         Fact::NativeProduct(key) => {
             fields.extend([
                 identity_field("product", key.product()),
-                text_field("product_package", key.product().package().as_str()),
-                text_field("product_name", key.product().name()),
+                name_field("product_package", key.product().package()),
+                name_field("product_name", &key.product().local_name()),
             ]);
 
             if let Some(kind) = key.linked_product() {
@@ -327,7 +324,7 @@ fn push_fact_context(
             push_build_configuration(fields, key.configuration());
             push_runtime_indexes(fields, key.runtime());
 
-            fields.push(text_list_field(
+            fields.push(key_list_field(
                 "required_runtime_capabilities",
                 key.required_capabilities()
                     .iter()
@@ -336,27 +333,23 @@ fn push_fact_context(
 
             fields.extend([
                 identity_list_field("linker_drivers", key.linker_drivers()),
-                text_list_field(
+                key_list_field(
                     "linker_driver_kinds",
                     key.linker_drivers()
                         .iter()
                         .map(|driver| linker_driver_kind(driver.kind())),
                 ),
-                text_list_field(
+                name_list_field(
                     "linker_driver_names",
-                    key.linker_drivers().iter().map(|driver| driver.name()),
+                    key.linker_drivers().iter().map(|driver| driver.diagnostic_parts()[0]),
                 ),
-                text_list_field(
+                name_list_field(
                     "linker_driver_capability_revisions",
-                    key.linker_drivers()
-                        .iter()
-                        .map(|driver| driver.capability_revision()),
+                    key.linker_drivers().iter().map(|driver| driver.diagnostic_parts()[1]),
                 ),
-                text_list_field(
+                name_list_field(
                     "linker_driver_toolchain_revisions",
-                    key.linker_drivers()
-                        .iter()
-                        .map(|driver| driver.toolchain_revision()),
+                    key.linker_drivers().iter().map(|driver| driver.diagnostic_parts()[2]),
                 ),
             ]);
 
@@ -463,7 +456,7 @@ fn push_fact_context(
             fields.extend([
                 count_field("imported_interface", u64::from(record.interface().raw())),
                 count_field("interface_symbol", u64::from(record.owner().raw())),
-                text_field("semantic_record_kind", record.kind().as_str()),
+                key_field("semantic_record_kind", record.kind().as_str()),
             ]);
 
             "imported_semantic_record"
@@ -529,14 +522,14 @@ fn push_fact_context(
         Fact::SymbolGraph => "symbol_graph",
         Fact::Symbol(query) => {
             push_symbol(fields, "symbol_kind", "symbol", query.symbol());
-            fields.push(text_field("query_kind", query.kind().as_str()));
+            fields.push(key_field("query_kind", query.kind().as_str()));
 
             "symbol"
         }
         Fact::SyntaxTree => "syntax_tree",
     };
 
-    fields.insert(0, text_field("fact_kind", kind));
+    fields.insert(0, key_field("fact_kind", kind));
 }
 
 fn push_bound_unit_key(
@@ -547,7 +540,7 @@ fn push_bound_unit_key(
     let syntax = source.syntax();
 
     fields.extend([
-        text_field("unit_kind", unit.kind().as_str()),
+        key_field("unit_kind", unit.kind().as_str()),
         identity_field("unit", unit),
         count_field("unit_source", u64::from(syntax.source_id().raw())),
         count_field(
@@ -619,7 +612,7 @@ fn push_build_configuration(
         ));
     }
 
-    fields.push(text_field("build_configuration", configuration.as_str()));
+    fields.push(key_field("build_configuration", configuration.as_str()));
 }
 
 fn push_runtime_indexes(
@@ -637,17 +630,24 @@ fn push_runtime_indexes(
             "runtime_native_index_count",
             u64::try_from(runtime.len()).unwrap_or(u64::MAX),
         ),
-        text_list_field(
+        DiagnosticFailureField::new(
             "runtime_native_index_artifacts",
-            runtime.iter().map(|index| index.artifact().as_str()),
+            DiagnosticFailureValue::NameList(
+                runtime
+                    .iter()
+                    .map(|index| DiagnosticName::of(index.artifact()))
+                    .collect(),
+            ),
         ),
-        text_list_field(
+        key_list_field(
             "runtime_native_index_purposes",
             runtime.iter().map(|index| index.purpose().as_str()),
         ),
-        text_list_field(
+        DiagnosticFailureField::new(
             "runtime_native_index_digests",
-            runtime.iter().map(|index| index.digest().to_hex()),
+            DiagnosticFailureValue::IdentityList(
+                runtime.iter().map(|index| index.digest().bytes()).collect(),
+            ),
         ),
     ]);
 
@@ -672,7 +672,7 @@ fn push_syntax_anchor(
 ) {
     fields.extend([
         count_field("source", u64::from(syntax.source_id().raw())),
-        text_field("syntax_kind", syntax.syntax_kind().as_str()),
+        key_field("syntax_kind", syntax.syntax_kind().as_str()),
         count_field(
             "source_start",
             u64::from(syntax.full_range().start().bytes()),
@@ -707,7 +707,7 @@ fn push_local_symbol(
     };
 
     fields.extend([
-        text_field("local_kind", local.kind().as_str()),
+        key_field("local_kind", local.kind().as_str()),
         count_field("local_region", u64::from(local.region().raw())),
         count_field("local", u64::from(ordinal)),
     ]);
@@ -731,7 +731,7 @@ mod tests {
 
         assert_eq!(
             fields[1].value(),
-            &DiagnosticFailureValue::Text("source_unit_syntax".to_owned())
+            &DiagnosticFailureValue::Key("source_unit_syntax")
         );
 
         assert_eq!(fields[2].name(), "source");

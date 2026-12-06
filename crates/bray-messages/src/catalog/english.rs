@@ -28,7 +28,7 @@ pub(crate) use diagnostics::{
     related_location_heading, severity_label,
 };
 #[cfg(test)]
-pub(crate) use guard::{forbidden_internal_term, forbidden_ordinary_diagnostic_term};
+pub(crate) use guard::{forbidden_internal_term, forbidden_ordinary_diagnostic_term, vague_predicate};
 pub(crate) use label::{style as label_style, template as label_template};
 pub(crate) use language_server::message as language_server_message;
 pub(crate) use metric::duration as format_duration;

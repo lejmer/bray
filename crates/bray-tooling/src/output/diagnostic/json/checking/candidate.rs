@@ -59,7 +59,7 @@ impl DiagnosticSelectionCandidateIdentityJson {
             },
             Identity::NamedDeclaration { identity, name } => Self::NamedDeclaration {
                 identity: DiagnosticInterfaceSymbolIdentityJson::from_identity(identity),
-                name: name.clone(),
+                name: name.as_str().to_owned(),
             },
             Identity::Iteration { iterable, iterator } => Self::Iteration {
                 iterable: DiagnosticInterfaceSymbolIdentityJson::from_identity(iterable),
@@ -73,7 +73,7 @@ impl DiagnosticSelectionCandidateIdentityJson {
             },
             Identity::NamedSurfaceValue { identity, name } => Self::NamedSurfaceValue {
                 identity: DiagnosticInterfaceSymbolIdentityJson::from_identity(identity),
-                name: name.clone(),
+                name: name.as_str().to_owned(),
             },
         }
     }

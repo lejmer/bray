@@ -6,10 +6,10 @@ license.workspace = true
 rust-version.workspace = true
 
 [features]
-generation = ["dep:blake3", "dep:bray-diagnostics", "dep:bray-parser"]
+generation = ["dep:blake3", "dep:bray-parser"]
 
 [dependencies]
-bray-diagnostics = { path = "../bray-diagnostics", optional = true }
+bray-diagnostics = { path = "../bray-diagnostics" }
 bray-parser = { path = "../bray-parser", optional = true }
 bray-source = { path = "../bray-source" }
 bray-syntax = { path = "../bray-syntax" }
@@ -21,7 +21,6 @@ blake3 = "1"
 [dev-dependencies]
 tempfile = "3"
 blake3 = "1"
-bray-diagnostics = { path = "../bray-diagnostics" }
 bray-parser = { path = "../bray-parser" }
 
 [lints]

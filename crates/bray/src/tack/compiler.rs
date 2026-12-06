@@ -489,8 +489,8 @@ impl<'project> ProjectCompiler<'project> {
         if !product.targets().contains(target) {
             return Err(selection_diagnostics(
                 DiagnosticProjectSelectionProblem::ProductTargetUnavailable {
-                    product: identity.name().to_owned(),
-                    target: target.as_str().to_owned(),
+                    product: bray_diagnostics::DiagnosticName::of(&identity.local_name()),
+                    target: bray_diagnostics::DiagnosticName::of(&target),
                 },
             ));
         }
@@ -697,11 +697,7 @@ impl<'project> ProjectCompiler<'project> {
             .executor
             .capture(request)
             .map(|output| {
-                output.with_subject(format!(
-                    "{}/{}",
-                    product.identity().package().as_str(),
-                    product.identity().name()
-                ))
+                output.with_subject(product.identity().clone())
             })
             .map_err(|error| {
                 operation_diagnostics(tool_execution_failure(
@@ -773,7 +769,7 @@ impl<'project> ProjectCompiler<'project> {
                 .find(|product| product.identity() == &identity)
                 .ok_or_else(|| {
                     selection_diagnostics(DiagnosticProjectSelectionProblem::NoMatchingProduct(
-                        identity.name().to_owned(),
+                        bray_diagnostics::DiagnosticSnippet::of(&identity.local_name()),
                     ))
                 })?;
 
@@ -963,7 +959,7 @@ impl<'project> ProjectCompiler<'project> {
             .find(|product| product.identity().name() == planned.product_name())
             .ok_or_else(|| {
                 selection_diagnostics(DiagnosticProjectSelectionProblem::NoMatchingProduct(
-                    planned.product_name().to_owned(),
+                    bray_diagnostics::DiagnosticSnippet::of(&planned.product_identity().local_name()),
                 ))
             })
     }
@@ -980,7 +976,7 @@ impl<'project> ProjectCompiler<'project> {
             .find(|product| product.identity() == identity)
             .ok_or_else(|| {
                 selection_diagnostics(DiagnosticProjectSelectionProblem::NoMatchingProduct(
-                    identity.name().to_owned(),
+                    bray_diagnostics::DiagnosticSnippet::of(&identity.local_name()),
                 ))
             })
     }
@@ -991,7 +987,7 @@ impl<'project> ProjectCompiler<'project> {
     ) -> Result<&ProjectPackage, DiagnosticBag> {
         self.graph.package(identity).ok_or_else(|| {
             selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownPackage(
-                identity.as_str().to_owned(),
+                bray_diagnostics::DiagnosticSnippet::of(identity),
             ))
         })
     }
@@ -1109,7 +1105,7 @@ impl<'project> ProjectCompiler<'project> {
 
         let native = NativeTarget::for_identity(target).ok_or_else(|| {
             selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(
-                target.as_str().to_owned(),
+                bray_diagnostics::DiagnosticSnippet::of(target),
             ))
         })?;
 

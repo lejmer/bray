@@ -3,7 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_binder::SymbolQueryProvider;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabelKind, DiagnosticNote,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabelKind, DiagnosticName,
+    DiagnosticNote,
     DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticResult,
 };
 use bray_source::SourceSpan;
@@ -21,7 +22,7 @@ use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::diagnostics::{diagnostic_product_kind, labeled_source_diagnostic};
 use crate::compilation::directive::{
-    bare_directive_argument_name, directive_source_text, first_directive,
+    bare_directive_argument_name, directive_source_snippet, first_directive,
 };
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
@@ -186,11 +187,10 @@ impl Compilation {
                             declaration,
                             DiagnosticKind::CheckingDuplicateTestIdentity,
                         )
-                        .with_arg(DiagnosticArg::declaration_name(format!(
-                            "{}::{}",
-                            module.path().segments().collect::<Vec<_>>().join("::"),
-                            name.as_str()
-                        )))
+                        .with_arg(DiagnosticArg::declaration_name(DiagnosticName::qualified(&[
+                            DiagnosticName::of(module.path()),
+                            DiagnosticName::of(&name),
+                        ])))
                         .with_related_location(DiagnosticRelatedLocation::new(
                             DiagnosticRelatedLocationKind::FirstDeclaration,
                             SourceSpan::new(previous.source_id(), previous.range()),
@@ -334,7 +334,7 @@ impl Compilation {
         };
 
         if constraint.is_none() {
-            let text = directive_source_text(self, directive)?;
+            let spelling = directive_source_snippet(self, directive)?;
 
             diagnostics.add(
                 source_diagnostic(
@@ -344,7 +344,7 @@ impl Compilation {
                 .with_arg(DiagnosticArg::actual_count(
                     u64::try_from(directive.arguments().len()).unwrap_or(u64::MAX),
                 ))
-                .with_arg(DiagnosticArg::token_text(text))
+                .with_arg(DiagnosticArg::token_text(spelling))
                 .with_note(DiagnosticNote::new(
                     DiagnosticNoteKind::TestDirectiveRequirements,
                 )),

@@ -33,11 +33,11 @@ pub(super) fn missing_directive(
 
 pub(super) fn duplicate_native_symbol(
     anchor: bray_declarations::SyntaxAnchor,
-    symbol: &str,
+    symbol: &bray_symbols::NativeSymbolIdentity,
     previous: &[bray_declarations::SyntaxAnchor],
 ) -> Diagnostic {
     let mut diagnostic = source_diagnostic(anchor, DiagnosticKind::CheckingDuplicateNativeSymbol)
-        .with_arg(DiagnosticArg::declaration_name(symbol));
+        .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::of(symbol)));
 
     for previous in previous {
         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(

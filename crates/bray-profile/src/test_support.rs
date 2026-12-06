@@ -8,14 +8,19 @@ use crate::{
     CompilationProfileSchedulerStatistics, CompilationProfileTimeBreakdown, CompilationProfileUnit,
 };
 
+/// Decodes fixture text as recorded report text.
+pub(crate) fn text(value: &str) -> crate::ProfileText {
+    serde_json::from_value(serde_json::Value::from(value)).expect("fixture text decodes")
+}
+
 pub(crate) fn report(elapsed_nanoseconds: u64) -> CompilationProfileReport {
     CompilationProfileReport {
         schema_revision: COMPILATION_PROFILE_SCHEMA_REVISION,
         mode: CompilationProfileMode::Summary,
         context: CompilationProfileContext {
-            package: "example".to_owned(),
-            product: "application".to_owned(),
-            target: "x86_64-test".to_owned(),
+            package: crate::test_support::text("example"),
+            product: crate::test_support::text("application"),
+            target: crate::test_support::text("x86_64-test"),
         },
         trace_event_limit: None,
         elapsed_nanoseconds,

@@ -21,7 +21,7 @@ pub(crate) enum ConfigurationError {
     },
     UnknownRule {
         path: PathBuf,
-        rule_name: String,
+        rule_name: RuleName,
     },
     InvalidMaximumLineWidth {
         path: PathBuf,
@@ -34,7 +34,26 @@ pub(crate) enum ConfigurationError {
 struct ConfigurationFile {
     maximum_line_width: Option<u64>,
     #[serde(default)]
-    rules: BTreeMap<String, bool>,
+    rules: BTreeMap<RuleName, bool>,
+}
+
+/// A rule name decoded from a formatter configuration file.
+///
+/// Only configuration decoding creates it.
+#[derive(Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub(crate) struct RuleName(Box<str>);
+
+impl RuleName {
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl bray_diagnostics::DiagnosticSnippetSource for RuleName {
+    fn diagnostic_snippet(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.as_str())
+    }
 }
 
 pub(crate) fn load_configuration(
@@ -69,7 +88,7 @@ pub(crate) fn load_configuration(
     }
 
     for (rule_name, enabled) in file.rules {
-        let Some(rule) = FormatterRule::from_name(&rule_name) else {
+        let Some(rule) = FormatterRule::from_name(rule_name.as_str()) else {
             return Err(ConfigurationError::UnknownRule {
                 path: path.to_path_buf(),
                 rule_name,
@@ -143,7 +162,7 @@ mod tests {
 
         assert!(matches!(
             unknown,
-            ConfigurationError::UnknownRule { rule_name, .. } if rule_name == "unknown-rule"
+            ConfigurationError::UnknownRule { rule_name, .. } if rule_name.as_str() == "unknown-rule"
         ));
 
         assert!(matches!(

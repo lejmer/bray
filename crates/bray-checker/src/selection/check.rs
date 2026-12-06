@@ -360,7 +360,7 @@ where
         SelectionCallableArgumentRejection::UnknownName { provided, accepted } => {
             DiagnosticCallableArgumentRejection::UnknownName {
                 provided: provided.clone(),
-                accepted: accepted.to_vec().into_boxed_slice(),
+                accepted: accepted.iter().cloned().collect(),
             }
         }
         SelectionCallableArgumentRejection::PositionalUnavailable { ordinal } => {
@@ -411,7 +411,7 @@ where
         SelectionConstructionInputRejection::UnknownName { provided, accepted } => {
             DiagnosticConstructionInputRejection::UnknownName {
                 provided: provided.clone(),
-                accepted: accepted.to_vec().into_boxed_slice(),
+                accepted: accepted.iter().cloned().collect(),
             }
         }
         SelectionConstructionInputRejection::PositionalUnavailable { ordinal } => {
@@ -588,12 +588,12 @@ where
 fn diagnostic_member_name<C>(
     request: CheckerUnitView<'_, C>,
     symbol: bray_symbols::AnySymbolId,
-) -> Result<Option<String>, crate::CheckerQueryError<C::UpstreamError>>
+) -> Result<Option<bray_diagnostics::DiagnosticName>, crate::CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
 {
     match request.member_name(symbol) {
-        Ok(name) => Ok(name.map(|name| name.as_str().to_owned())),
+        Ok(name) => Ok(name.map(bray_diagnostics::DiagnosticName::of)),
         Err(crate::CheckerQueryError::Cancelled) => Ok(None),
         Err(crate::CheckerQueryError::Upstream(error)) => {
             Err(crate::CheckerQueryError::Upstream(error))

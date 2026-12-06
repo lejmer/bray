@@ -30,52 +30,52 @@ pub(super) enum ProjectManifestViolation {
     },
     InvalidName {
         field: DiagnosticProjectManifestField,
-        value: String,
+        value: bray_diagnostics::DiagnosticSnippet,
     },
     InvalidPackageVersion {
         field: DiagnosticProjectManifestField,
-        value: String,
+        value: bray_diagnostics::DiagnosticSnippet,
     },
     MissingWorkspacePackageVersion {
         field: DiagnosticProjectManifestField,
     },
     ReservedPackageIdentity {
         field: DiagnosticProjectManifestField,
-        identity: String,
+        identity: bray_diagnostics::DiagnosticSnippet,
     },
     StandardLibraryPackageIdentityRequired {
         field: DiagnosticProjectManifestField,
-        identity: String,
+        identity: bray_diagnostics::DiagnosticSnippet,
     },
     StandardLibraryRootPackageRequired {
         field: DiagnosticProjectManifestField,
-        identity: String,
+        identity: bray_diagnostics::DiagnosticSnippet,
     },
     MissingSelection {
         field: DiagnosticProjectManifestField,
     },
     DuplicateSelection {
         field: DiagnosticProjectManifestField,
-        value: String,
+        value: bray_diagnostics::DiagnosticSnippet,
     },
     MissingRootPackage {
         field: DiagnosticProjectManifestField,
     },
     UndeclaredFeature {
         field: DiagnosticProjectManifestField,
-        feature: String,
+        feature: bray_diagnostics::DiagnosticSnippet,
     },
     UnknownSourceRoot {
         field: DiagnosticProjectManifestField,
-        root: String,
+        root: bray_diagnostics::DiagnosticSnippet,
     },
     UnknownTarget {
         field: DiagnosticProjectManifestField,
-        target: String,
+        target: bray_diagnostics::DiagnosticSnippet,
     },
     UnknownTargetPredicateProperty {
         field: DiagnosticProjectManifestField,
-        property: String,
+        property: bray_diagnostics::DiagnosticSnippet,
     },
     TargetPredicateValueKindMismatch {
         field: DiagnosticProjectManifestField,
@@ -102,7 +102,7 @@ pub(super) enum ProjectManifestViolation {
     },
     TestedLibraryOnNonTestProduct {
         field: DiagnosticProjectManifestField,
-        product: String,
+        product: bray_diagnostics::DiagnosticSnippet,
     },
     InvalidSourceRoot {
         field: DiagnosticProjectManifestField,
@@ -272,8 +272,8 @@ pub enum ProjectLoadError {
     Generator {
         /// Owning package manifest.
         path: PathBuf,
-        /// Package-qualified generator or product selection.
-        generator: String,
+        /// Package-qualified generator.
+        generator: crate::GeneratorIdentity,
         /// Specific locale-neutral failure with its known context.
         failure: bray_diagnostics::DiagnosticProjectGeneratorFailure,
     },
@@ -342,13 +342,13 @@ impl ProjectLoadError {
     pub(crate) fn invalid_name(
         path: PathBuf,
         field: DiagnosticProjectManifestField,
-        value: impl Into<String>,
+        value: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
         Self::manifest_problem(
             path,
             ProjectManifestViolation::InvalidName {
                 field,
-                value: value.into(),
+                value,
             },
         )
     }
@@ -356,13 +356,13 @@ impl ProjectLoadError {
     pub(crate) fn invalid_package_version(
         path: PathBuf,
         field: DiagnosticProjectManifestField,
-        value: impl Into<String>,
+        value: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
         Self::manifest_problem(
             path,
             ProjectManifestViolation::InvalidPackageVersion {
                 field,
-                value: value.into(),
+                value,
             },
         )
     }
@@ -380,13 +380,13 @@ impl ProjectLoadError {
     pub(crate) fn reserved_package_identity(
         path: PathBuf,
         field: DiagnosticProjectManifestField,
-        identity: impl Into<String>,
+        identity: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
         Self::manifest_problem(
             path,
             ProjectManifestViolation::ReservedPackageIdentity {
                 field,
-                identity: identity.into(),
+                identity,
             },
         )
     }
@@ -394,13 +394,13 @@ impl ProjectLoadError {
     pub(crate) fn standard_library_package_identity_required(
         path: PathBuf,
         field: DiagnosticProjectManifestField,
-        identity: impl Into<String>,
+        identity: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
         Self::manifest_problem(
             path,
             ProjectManifestViolation::StandardLibraryPackageIdentityRequired {
                 field,
-                identity: identity.into(),
+                identity,
             },
         )
     }
@@ -408,13 +408,13 @@ impl ProjectLoadError {
     pub(crate) fn standard_library_root_package_required(
         path: PathBuf,
         field: DiagnosticProjectManifestField,
-        identity: impl Into<String>,
+        identity: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
         Self::manifest_problem(
             path,
             ProjectManifestViolation::StandardLibraryRootPackageRequired {
                 field,
-                identity: identity.into(),
+                identity,
             },
         )
     }
@@ -426,13 +426,13 @@ impl ProjectLoadError {
     pub(crate) fn duplicate_selection(
         path: PathBuf,
         field: DiagnosticProjectManifestField,
-        value: impl Into<String>,
+        value: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
         Self::manifest_problem(
             path,
             ProjectManifestViolation::DuplicateSelection {
                 field,
-                value: value.into(),
+                value,
             },
         )
     }
@@ -447,13 +447,13 @@ impl ProjectLoadError {
     pub(crate) fn undeclared_feature(
         path: PathBuf,
         field: DiagnosticProjectManifestField,
-        feature: impl Into<String>,
+        feature: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
         Self::manifest_problem(
             path,
             ProjectManifestViolation::UndeclaredFeature {
                 field,
-                feature: feature.into(),
+                feature,
             },
         )
     }
@@ -461,13 +461,13 @@ impl ProjectLoadError {
     pub(crate) fn unknown_source_root(
         path: PathBuf,
         field: DiagnosticProjectManifestField,
-        root: impl Into<String>,
+        root: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
         Self::manifest_problem(
             path,
             ProjectManifestViolation::UnknownSourceRoot {
                 field,
-                root: root.into(),
+                root,
             },
         )
     }
@@ -475,13 +475,13 @@ impl ProjectLoadError {
     pub(crate) fn unknown_target(
         path: PathBuf,
         field: DiagnosticProjectManifestField,
-        target: impl Into<String>,
+        target: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
         Self::manifest_problem(
             path,
             ProjectManifestViolation::UnknownTarget {
                 field,
-                target: target.into(),
+                target,
             },
         )
     }
@@ -489,13 +489,13 @@ impl ProjectLoadError {
     pub(crate) fn unknown_target_predicate_property(
         path: PathBuf,
         field: DiagnosticProjectManifestField,
-        property: impl Into<String>,
+        property: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
         Self::manifest_problem(
             path,
             ProjectManifestViolation::UnknownTargetPredicateProperty {
                 field,
-                property: property.into(),
+                property,
             },
         )
     }
@@ -570,13 +570,13 @@ impl ProjectLoadError {
     pub(crate) fn tested_library_on_non_test_product(
         path: PathBuf,
         field: DiagnosticProjectManifestField,
-        product: impl Into<String>,
+        product: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
         Self::manifest_problem(
             path,
             ProjectManifestViolation::TestedLibraryOnNonTestProduct {
                 field,
-                product: product.into(),
+                product,
             },
         )
     }
@@ -649,7 +649,7 @@ impl ProjectLoadError {
                 SeverityKind::Error,
             )
             .with_arg(DiagnosticArg::file_path(path))
-            .with_arg(DiagnosticArg::referenced_name(generator))
+            .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&generator)))
             .with_arg(DiagnosticArg::project_generator_failure(failure)),
             Self::ReadManifest { path, kind } => Diagnostic::new(
                 id,

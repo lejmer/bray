@@ -25,6 +25,13 @@ pub enum NativeTarget {
     Aarch64MacOs,
 }
 
+/// Native targets are named by their canonical target identity.
+impl bray_diagnostics::DiagnosticNameSource for NativeTarget {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.as_str())
+    }
+}
+
 impl NativeTarget {
     /// Every native target in stable toolchain order.
     pub const ALL: [Self; 6] = [

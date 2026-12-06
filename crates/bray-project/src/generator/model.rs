@@ -30,6 +30,28 @@ impl GeneratorIdentity {
     }
 }
 
+impl bray_diagnostics::DiagnosticNameSource for GeneratorIdentity {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Owned(self.qualified_name())
+    }
+}
+
+impl GeneratorIdentity {
+    /// Returns the package-local generator name that diagnostics name within its manifest.
+    pub(crate) const fn local_name(&self) -> GeneratorLocalName<'_> {
+        GeneratorLocalName(self)
+    }
+}
+
+/// The package-local name of a generator that a diagnostic names.
+pub(crate) struct GeneratorLocalName<'generator>(&'generator GeneratorIdentity);
+
+impl bray_diagnostics::DiagnosticNameSource for GeneratorLocalName<'_> {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.0.name())
+    }
+}
+
 /// Exact workspace executable product and its execution target.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct GeneratorTool {
@@ -57,6 +79,12 @@ impl GeneratorTool {
             self.product.name(),
             self.target.as_str()
         )
+    }
+}
+
+impl bray_diagnostics::DiagnosticNameSource for GeneratorTool {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Owned(self.qualified_name())
     }
 }
 

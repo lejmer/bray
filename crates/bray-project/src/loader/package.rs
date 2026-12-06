@@ -1,3 +1,4 @@
+use bray_diagnostics::DiagnosticSnippet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -9,6 +10,7 @@ use bray_symbols::{PackageIdentity, PackageVersion, ProductIdentity, ProductKind
 use bray_target::{TargetIdentity, TargetOutputKind};
 
 use crate::manifest::{
+    ProjectDocumentText,
     DependencyManifest, OutputKindManifest, PackageRoleManifest, PackageVersionManifest,
     ProductKindManifest, ProductManifest, SourceRootManifest, WorkspacePackageManifest,
     decode_package_manifest,
@@ -64,7 +66,7 @@ pub(super) fn load_package(
     source_authority: PackageSourceAuthority,
 ) -> Result<PendingPackage, ProjectLoadError> {
     let package_path = project_path(
-        selection.path,
+        &selection.path,
         true,
         workspace_manifest_path,
         Field::WorkspacePackagePath,
@@ -78,7 +80,7 @@ pub(super) fn load_package(
     let manifest = decode_package_manifest(&manifest_source, &manifest_path)?;
 
     let identity = package_identity(
-        manifest.identity,
+        &manifest.identity,
         &manifest_path,
         source_authority,
         Field::PackageIdentity,
@@ -87,10 +89,10 @@ pub(super) fn load_package(
     let version = package_version(manifest.version, workspace_package_version, &manifest_path)?;
 
     let declared_feature_names =
-        sorted_unique_names(manifest.features, &manifest_path, Field::PackageFeatures)?;
+        sorted_unique_names(&manifest.features, &manifest_path, Field::PackageFeatures)?;
 
     let enabled_feature_names = sorted_unique_names(
-        selection.features,
+        &selection.features,
         workspace_manifest_path,
         Field::PackageFeatures,
     )?;
@@ -102,20 +104,19 @@ pub(super) fn load_package(
         return Err(ProjectLoadError::undeclared_feature(
             workspace_manifest_path.to_path_buf(),
             Field::PackageFeatures,
-            feature.to_string(),
+            DiagnosticSnippet::of(*feature),
         ));
     }
 
-    // Published feature identities retain validated immutable name storage.
     let declared_features = declared_feature_names
         .iter()
-        .map(|feature| FeatureName::new(Arc::clone(feature)))
+        .map(|feature| FeatureName::new(Arc::from(feature.as_str())))
         .collect::<Vec<_>>()
         .into();
 
     let enabled_features = enabled_feature_names
         .iter()
-        .map(|feature| FeatureName::new(Arc::clone(feature)))
+        .map(|feature| FeatureName::new(Arc::from(feature.as_str())))
         .collect::<Vec<_>>()
         .into();
 
@@ -170,11 +171,11 @@ fn package_version(
 ) -> Result<PackageVersion, ProjectLoadError> {
     match manifest {
         PackageVersionManifest::Explicit(value) => {
-            PackageVersion::try_new(&value).ok_or_else(|| {
+            PackageVersion::try_new(&value.as_str()).ok_or_else(|| {
                 ProjectLoadError::invalid_package_version(
                     manifest_path.to_path_buf(),
                     Field::PackageVersion,
-                    value,
+                    DiagnosticSnippet::of(&value),
                 )
             })
         }
@@ -187,10 +188,10 @@ fn package_version(
                 )
             })
         }
-        PackageVersionManifest::Inherited(_) => Err(ProjectLoadError::invalid_package_version(
+        PackageVersionManifest::Inherited(inherited) => Err(ProjectLoadError::invalid_package_version(
             manifest_path.to_path_buf(),
             Field::PackageVersion,
-            "workspace",
+            DiagnosticSnippet::of(&inherited),
         )),
     }
 }
@@ -205,8 +206,8 @@ fn load_source_roots(
     let mut roots = manifests
         .into_iter()
         .map(|root| {
-            let name = local_name(root.name, manifest_path, Field::SourceRootName)?;
-            let path = project_path(root.path, false, manifest_path, Field::SourceRootPath)?;
+            let name = local_name(&root.name, manifest_path, Field::SourceRootName)?;
+            let path = project_path(&root.path, false, manifest_path, Field::SourceRootPath)?;
             let workspace_source_path = package_path.joined(&path);
 
             if paths_overlap(&workspace_source_path, output_root) {
@@ -236,7 +237,7 @@ fn load_source_roots(
             .find(|pair| pair[0].name() == pair[1].name()),
         manifest_path,
         Field::SourceRootName,
-        |pair| pair[0].name(),
+        |pair| DiagnosticSnippet::of(&pair[0]),
     )?;
 
     Ok(roots.into())
@@ -276,7 +277,7 @@ fn load_products(
             .find(|pair| pair[0].identity().name() == pair[1].identity().name()),
         manifest_path,
         Field::ProductIdentity,
-        |pair| pair[0].identity().name(),
+        |pair| DiagnosticSnippet::of(&pair[0].identity().local_name()),
     )?;
 
     validate_tested_libraries(&products, manifest_path)?;
@@ -297,7 +298,7 @@ fn validate_tested_libraries(
             return Err(ProjectLoadError::tested_library_on_non_test_product(
                 manifest_path.to_path_buf(),
                 Field::ProductTestedLibrary,
-                product.identity().name(),
+                DiagnosticSnippet::of(&product.identity().local_name()),
             ));
         }
 
@@ -332,14 +333,14 @@ fn load_product(
     manifest_path: &Path,
     source_authority: PackageSourceAuthority,
 ) -> Result<ProjectProduct, ProjectLoadError> {
-    let name = local_name(manifest.name, manifest_path, Field::ProductIdentity)?;
+    let name = local_name(&manifest.name, manifest_path, Field::ProductIdentity)?;
 
     // Product identities retain the package's immutable Arc-backed canonical identity.
     let Some(identity) = ProductIdentity::try_new(package.clone(), Arc::clone(&name)) else {
         return Err(ProjectLoadError::invalid_name(
             manifest_path.to_path_buf(),
             Field::ProductIdentity,
-            name.to_string(),
+            DiagnosticSnippet::of(&manifest.name),
         ));
     };
 
@@ -347,28 +348,28 @@ fn load_product(
 
     let tested_library = manifest
         .tested_library
-        .map(|name| {
-            let name = local_name(name, manifest_path, Field::ProductTestedLibrary)?;
+        .map(|text| {
+            let name = local_name(&text, manifest_path, Field::ProductTestedLibrary)?;
 
-            ProductIdentity::try_new(package.clone(), name.clone()).ok_or_else(|| {
+            ProductIdentity::try_new(package.clone(), name).ok_or_else(|| {
                 ProjectLoadError::invalid_name(
                     manifest_path.to_path_buf(),
                     Field::ProductTestedLibrary,
-                    name.to_string(),
+                    DiagnosticSnippet::of(&text),
                 )
             })
         })
         .transpose()?;
 
     let generated_sources = sorted_unique_names(
-        manifest.generated_sources,
+        &manifest.generated_sources,
         manifest_path,
         Field::ProductGeneratedSources,
     )?
     .iter()
     .map(|name| crate::GeneratorIdentity {
         package: package.clone(),
-        name: Arc::clone(name),
+        name: Arc::from(name.as_str()),
     })
     .collect::<Arc<[_]>>();
 
@@ -376,8 +377,8 @@ fn load_product(
         return Err(missing_selection(manifest_path, Field::ProductSourceRoots));
     }
 
-    let sources = select_sources(manifest.source_roots, source_roots, manifest_path)?;
-    let selected_targets = select_targets(manifest.targets, targets, manifest_path)?;
+    let sources = select_sources(&manifest.source_roots, source_roots, manifest_path)?;
+    let selected_targets = select_targets(&manifest.targets, targets, manifest_path)?;
 
     let dependencies = load_dependencies(
         manifest.dependencies,
@@ -408,50 +409,52 @@ fn select_platform_services(
     manifest_path: &Path,
 ) -> Result<Arc<[PlatformServiceBinding]>, ProjectLoadError> {
     let mut bindings = manifests
-        .into_iter()
+        .iter()
         .map(|manifest| {
-            let Some(role) = PlatformServiceRole::from_name(&manifest.role) else {
+            let Some(role) = PlatformServiceRole::from_name(manifest.role.as_str()) else {
                 return Err(ProjectLoadError::invalid_name(
                     manifest_path.to_path_buf(),
                     Field::PlatformServiceRole,
-                    manifest.role,
+                    DiagnosticSnippet::of(&manifest.role),
                 ));
             };
 
-            PlatformServiceBinding::try_new(role, &manifest.declaration).ok_or_else(|| {
-                ProjectLoadError::invalid_name(
-                    manifest_path.to_path_buf(),
-                    Field::PlatformServiceDeclaration,
-                    manifest.declaration,
-                )
-            })
+            PlatformServiceBinding::try_new(role, manifest.declaration.as_str())
+                .map(|binding| (binding, manifest))
+                .ok_or_else(|| {
+                    ProjectLoadError::invalid_name(
+                        manifest_path.to_path_buf(),
+                        Field::PlatformServiceDeclaration,
+                        DiagnosticSnippet::of(&manifest.declaration),
+                    )
+                })
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    bindings.sort_unstable();
+    bindings.sort_unstable_by(|left, right| left.0.cmp(&right.0));
 
     if let Some(duplicate) = bindings.windows(2).find(|pair| {
-        pair[0].role() == pair[1].role() || pair[0].dotted_path() == pair[1].dotted_path()
+        pair[0].0.role() == pair[1].0.role() || pair[0].0.dotted_path() == pair[1].0.dotted_path()
     }) {
         return Err(ProjectLoadError::duplicate_selection(
             manifest_path.to_path_buf(),
             Field::PackagePlatformServices,
-            duplicate[1].dotted_path(),
+            DiagnosticSnippet::of(&duplicate[1].1.declaration),
         ));
     }
 
-    Ok(bindings.into())
+    Ok(bindings.into_iter().map(|(binding, _)| binding).collect())
 }
 
 fn select_sources(
-    selections: Vec<String>,
+    selections: &[ProjectDocumentText],
     roots: &[ProjectSourceRoot],
     manifest_path: &Path,
 ) -> Result<Arc<[ProjectPath]>, ProjectLoadError> {
     let names = sorted_unique_names(selections, manifest_path, Field::ProductSourceRoots)?;
     let mut sources = Vec::new();
 
-    for name in names.iter() {
+    for name in names {
         let root = select_named(
             roots,
             name,
@@ -469,14 +472,14 @@ fn select_sources(
 }
 
 fn select_targets(
-    selections: Vec<String>,
+    selections: &[ProjectDocumentText],
     targets: &[ProjectTarget],
     manifest_path: &Path,
 ) -> Result<Arc<[TargetIdentity]>, ProjectLoadError> {
     let names = require_names(selections, manifest_path, Field::ProductTargets)?;
     let mut identities = Vec::with_capacity(names.len());
 
-    for name in names.iter() {
+    for name in names {
         let target = select_named(
             targets,
             name,
@@ -497,16 +500,16 @@ fn select_targets(
 
 fn select_named<'a, T>(
     values: &'a [T],
-    name: &str,
+    name: &ProjectDocumentText,
     value_name: impl Fn(&T) -> &str,
     manifest_path: &Path,
     field: Field,
-    missing: impl FnOnce(PathBuf, Field, String) -> ProjectLoadError,
+    missing: impl FnOnce(PathBuf, Field, DiagnosticSnippet) -> ProjectLoadError,
 ) -> Result<&'a T, ProjectLoadError> {
     values
         .iter()
-        .find(|value| value_name(value) == name)
-        .ok_or_else(|| missing(manifest_path.to_path_buf(), field, name.to_string()))
+        .find(|value| value_name(value) == name.as_str())
+        .ok_or_else(|| missing(manifest_path.to_path_buf(), field, DiagnosticSnippet::of(name)))
 }
 
 fn select_outputs(
@@ -517,19 +520,22 @@ fn select_outputs(
         return Err(missing_selection(manifest_path, Field::ProductOutputs));
     }
 
-    let mut outputs: Vec<_> = selections.into_iter().map(output_kind).collect();
+    let mut selections = selections;
 
-    outputs.sort_unstable();
+    selections.sort_unstable_by_key(|selection| output_kind(*selection));
 
-    if let Some(output) = outputs.windows(2).find(|pair| pair[0] == pair[1]) {
+    if let Some(output) = selections
+        .windows(2)
+        .find(|pair| output_kind(pair[0]) == output_kind(pair[1]))
+    {
         return Err(ProjectLoadError::duplicate_selection(
             manifest_path.to_path_buf(),
             Field::ProductOutputs,
-            output_kind_name(output[0]).to_owned(),
+            DiagnosticSnippet::of(&output[0]),
         ));
     }
 
-    Ok(outputs.into())
+    Ok(selections.into_iter().map(output_kind).collect())
 }
 
 fn load_dependencies(
@@ -543,19 +549,19 @@ fn load_dependencies(
         .into_iter()
         .map(|dependency| {
             let package = package_identity(
-                dependency.package,
+                &dependency.package,
                 manifest_path,
                 source_authority,
                 Field::DependencyPackage,
             )?;
 
-            let product = local_name(dependency.product, manifest_path, Field::DependencyProduct)?;
+            let product = local_name(&dependency.product, manifest_path, Field::DependencyProduct)?;
 
             let Some(product) = ProductIdentity::try_new(package, product) else {
                 return Err(ProjectLoadError::invalid_name(
                     manifest_path.to_path_buf(),
                     Field::DependencyProduct,
-                    "dependency.product",
+                    DiagnosticSnippet::of(&dependency.product),
                 ));
             };
 
@@ -606,22 +612,18 @@ fn load_dependencies(
         return Err(ProjectLoadError::duplicate_selection(
             manifest_path.to_path_buf(),
             Field::ProductDependencies,
-            format!(
-                "{}/{}",
-                pair[0].product().package().as_str(),
-                pair[0].product().name()
-            ),
+            DiagnosticSnippet::of(pair[0].product()),
         ));
     }
 
     Ok(dependencies.into())
 }
 
-fn require_names(
-    names: Vec<String>,
+fn require_names<'text>(
+    names: &'text [ProjectDocumentText],
     manifest_path: &Path,
     field: Field,
-) -> Result<Arc<[Arc<str>]>, ProjectLoadError> {
+) -> Result<Vec<&'text ProjectDocumentText>, ProjectLoadError> {
     if names.is_empty() {
         return Err(missing_selection(manifest_path, field));
     }
@@ -637,7 +639,7 @@ fn reject_duplicate<T>(
     duplicate: Option<&[T]>,
     manifest_path: &Path,
     field: Field,
-    value: impl FnOnce(&[T]) -> &str,
+    value: impl FnOnce(&[T]) -> DiagnosticSnippet,
 ) -> Result<(), ProjectLoadError> {
     let Some(duplicate) = duplicate else {
         return Ok(());
@@ -646,7 +648,7 @@ fn reject_duplicate<T>(
     Err(ProjectLoadError::duplicate_selection(
         manifest_path.to_path_buf(),
         field,
-        value(duplicate).to_owned(),
+        value(duplicate),
     ))
 }
 
@@ -679,23 +681,26 @@ const fn output_kind(kind: OutputKindManifest) -> TargetOutputKind {
     }
 }
 
-const fn output_kind_name(kind: TargetOutputKind) -> &'static str {
-    match kind {
-        TargetOutputKind::Assembly => "assembly",
-        TargetOutputKind::BackendIr => "backend_ir",
-        TargetOutputKind::UnoptimizedBackendIr => "unoptimized_backend_ir",
-        TargetOutputKind::BackendBitcode => "backend_bitcode",
-        TargetOutputKind::RelocatableObject => "relocatable_object",
-        TargetOutputKind::ExecutableModule => "executable_module",
-        TargetOutputKind::DebugCompanion => "debug_companion",
-        TargetOutputKind::PackageInterface => "package_interface",
-        TargetOutputKind::PackageImplementation => "package_implementation",
-        TargetOutputKind::PackageNativeImplementation => "package_native_implementation",
-        TargetOutputKind::DependencyMetadata => "dependency_metadata",
-        TargetOutputKind::TestCatalog => "test_catalog",
-        TargetOutputKind::Executable => "executable",
-        TargetOutputKind::StaticLibrary => "static_library",
-        TargetOutputKind::SharedLibrary => "shared_library",
-        TargetOutputKind::LinkedCompanion => "linked_companion",
+/// Output selections are named by their manifest spelling.
+impl bray_diagnostics::DiagnosticNameSource for OutputKindManifest {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(match output_kind(*self) {
+                TargetOutputKind::Assembly => "assembly",
+                TargetOutputKind::BackendIr => "backend_ir",
+                TargetOutputKind::UnoptimizedBackendIr => "unoptimized_backend_ir",
+                TargetOutputKind::BackendBitcode => "backend_bitcode",
+                TargetOutputKind::RelocatableObject => "relocatable_object",
+                TargetOutputKind::ExecutableModule => "executable_module",
+                TargetOutputKind::DebugCompanion => "debug_companion",
+                TargetOutputKind::PackageInterface => "package_interface",
+                TargetOutputKind::PackageImplementation => "package_implementation",
+                TargetOutputKind::PackageNativeImplementation => "package_native_implementation",
+                TargetOutputKind::DependencyMetadata => "dependency_metadata",
+                TargetOutputKind::TestCatalog => "test_catalog",
+                TargetOutputKind::Executable => "executable",
+                TargetOutputKind::StaticLibrary => "static_library",
+                TargetOutputKind::SharedLibrary => "shared_library",
+                TargetOutputKind::LinkedCompanion => "linked_companion",
+        })
     }
 }

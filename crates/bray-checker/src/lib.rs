@@ -54,6 +54,7 @@ pub use analysis::{
 pub use analysis::{closed_type_is_copyable, type_is_copyable, type_is_copyable_in_context};
 pub use atomic::atomic_target_representation;
 pub use constant::{
+    ConstantSpelling,
     ArrayLengthError, CheckedConstantTerms, CheckedConstantTermsBuildError, ConstantCallContract,
     ConstantCallRequest, ConstantCallResolution, ConstantCallResolver, ConstantCallTarget,
     ConstantEvaluationInput, ConstantEvaluationLimits, ConstantEvaluationUsage,

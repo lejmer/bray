@@ -229,7 +229,7 @@ fn source_overload_relationships(
                     PackageInterfaceExportError::InvalidCompilationCause(
                         super::super::super::PackageInterfaceInvalidCompilationCause::Capacity {
                             field: "overload_arm_ordinal",
-                            actual: ordinal.to_string(),
+                            actual: u128::try_from(ordinal).expect("symbol ordinals fit in u128"),
                         },
                     )
                 })?;

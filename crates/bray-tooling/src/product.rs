@@ -71,7 +71,7 @@ impl std::error::Error for LlvmCompilationLoadError {}
 #[cfg(feature = "compiler")]
 impl LlvmCompilationLoadError {
     /// Converts this construction failure into a locale-neutral terminal diagnostic.
-    pub fn diagnostic(self, target: &str) -> Diagnostic {
+    pub fn diagnostic(self, target: &TargetIdentity) -> Diagnostic {
         match self {
             Self::Tool(error) => match error {
                 LlvmToolPathError::CurrentExecutable { error, .. } => {
@@ -112,8 +112,12 @@ impl LlvmCompilationLoadError {
 }
 
 #[cfg(feature = "compiler")]
-fn codegen_initialization_diagnostic(failure: CodegenFailure, target: &str) -> Diagnostic {
-    codegen_failure_diagnostic("llvm", target, &failure)
+fn codegen_initialization_diagnostic(failure: CodegenFailure, target: &TargetIdentity) -> Diagnostic {
+    codegen_failure_diagnostic(
+        &bray_codegen_llvm::LlvmCodeGenerator::backend_identity(),
+        target,
+        &failure,
+    )
 }
 
 /// Resolves a compiler target from one exact project-selected target identity.
@@ -298,7 +302,7 @@ pub enum NativeLinkerBuildError {
 #[cfg(feature = "compiler")]
 impl NativeLinkerBuildError {
     /// Converts this host-toolchain composition failure into a terminal structured diagnostic.
-    pub fn diagnostic(self, target: &str) -> Diagnostic {
+    pub fn diagnostic(self, target: &TargetIdentity) -> Diagnostic {
         match self {
             Self::Tool(LlvmToolPathError::CurrentExecutable { error, .. }) => {
                 project_command_diagnostic(DiagnosticProjectCommandFailure::CurrentExecutable {
@@ -345,7 +349,7 @@ impl NativeLinkerBuildError {
 
 #[cfg(feature = "compiler")]
 fn unsupported_emission_diagnostic(
-    target: &str,
+    target: &TargetIdentity,
     reason: DiagnosticUnsupportedEmissionReason,
 ) -> Diagnostic {
     Diagnostic::new(
@@ -353,7 +357,7 @@ fn unsupported_emission_diagnostic(
         DiagnosticKind::RequestUnsupportedProductEmission,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::target_triple(target))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
     .with_arg(DiagnosticArg::unsupported_emission_reason(reason))
 }
 
@@ -511,7 +515,7 @@ mod tests {
         );
 
         let rendered =
-            DiagnosticRenderer::english().render(&error.diagnostic("x86_64-pc-windows-msvc"));
+            DiagnosticRenderer::english().render(&error.diagnostic(&bray_target::TargetIdentity::try_new("x86_64-pc-windows-msvc").expect("fixture target identity")));
 
         assert!(rendered.message().contains("SystemRoot"));
         assert!(rendered.message().contains("relative/windows"));
@@ -607,7 +611,7 @@ mod tests {
         ];
 
         for (failure, expected) in failures {
-            let diagnostic = failure.diagnostic("x86_64-pc-windows-msvc");
+            let diagnostic = failure.diagnostic(&bray_target::TargetIdentity::try_new("x86_64-pc-windows-msvc").expect("fixture target identity"));
             let bag = bray_diagnostics::DiagnosticBag::single(diagnostic.clone());
 
             assert_goal_state_diagnostic_kind(

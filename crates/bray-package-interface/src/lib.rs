@@ -110,7 +110,8 @@ pub use semantic::{
 };
 pub use surface::{
     CompilerKnownSymbolReference, DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind,
-    InterfaceDependency, InterfaceProductIdentity, InterfaceProductKind, InterfaceSymbolReference,
+    InterfaceDependency, InterfaceProductIdentity, InterfaceProductKind, InterfacePublicSurface,
+    InterfaceSymbolReference,
     PackageInterfaceIdentity, PackageInterfaceSurface, PackageInterfaceSurfaceBuildError,
     SymbolRelationship, SymbolRelationshipKind, diagnostic_surface_problem,
 };

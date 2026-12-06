@@ -5,8 +5,7 @@ use std::sync::Arc;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm,
     DiagnosticBag, DiagnosticId, DiagnosticInterfaceLimit, DiagnosticInterfaceSemanticProblem,
-    DiagnosticInterfaceSymbolGraphProblem, DiagnosticInterfaceSymbolIdentity,
-    DiagnosticInterfaceSynthesizedIdentity, DiagnosticKind, DiagnosticRelatedLocation,
+    DiagnosticInterfaceSymbolGraphProblem, DiagnosticKind, DiagnosticRelatedLocation,
     DiagnosticRelatedLocationKind, DiagnosticResult, DiagnosticSemanticContentProblem,
     DiagnosticSemanticValueKind, SeverityKind,
 };
@@ -17,7 +16,7 @@ use bray_package_interface::{
 };
 use bray_symbols::{
     ImportedInterfaceId, ImportedSymbolSkeleton, PackageIdentity, SemanticValueKind,
-    SemanticValueStoreError, SymbolId, SymbolRootKey, diagnostic_external_symbol_identity,
+    SemanticValueStoreError, SymbolId, diagnostic_external_symbol_identity,
     diagnostic_symbol_kind,
 };
 
@@ -608,10 +607,10 @@ fn load_dependency_interface(
                 SeverityKind::Error,
             )
             .with_arg(DiagnosticArg::expected_package_identity(
-                input.package().as_str(),
+                bray_diagnostics::DiagnosticName::of(&input.package()),
             ))
             .with_arg(DiagnosticArg::actual_package_identity(
-                surface.identity().package().as_str(),
+                bray_diagnostics::DiagnosticName::of(&surface.identity().package()),
             )),
             input,
         );
@@ -627,10 +626,10 @@ fn load_dependency_interface(
                 SeverityKind::Error,
             )
             .with_arg(DiagnosticArg::expected_product_identity(
-                input.product().as_str(),
+                bray_diagnostics::DiagnosticName::of(&input.product()),
             ))
             .with_arg(DiagnosticArg::actual_product_identity(
-                surface.identity().product().as_str(),
+                bray_diagnostics::DiagnosticName::of(&surface.identity().product()),
             )),
             input,
         );
@@ -656,7 +655,7 @@ fn dependency_graph_capacity_diagnostics(
             SeverityKind::Error,
         )
         .with_arg(DiagnosticArg::actual_package_identity(
-            compilation.package_identity().as_str(),
+            bray_diagnostics::DiagnosticName::of(&compilation.package_identity()),
         ))
         .with_arg(DiagnosticArg::interface_limit(limit))
         .with_arg(DiagnosticArg::actual_count(actual))
@@ -717,13 +716,13 @@ fn imported_symbol_diagnostic(
             duplicate,
         } => (
             DiagnosticKind::InterfaceDuplicatePackage,
-            vec![DiagnosticArg::actual_package_identity(package.as_str())],
+            vec![DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::of(&package))],
             Some(duplicate),
             Some(first),
         ),
         ImportedSymbolConstructionError::MissingDependency { importing, package } => (
             DiagnosticKind::InterfaceMissingDependency,
-            vec![DiagnosticArg::expected_package_identity(package.as_str())],
+            vec![DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(&package))],
             Some(importing),
             None,
         ),
@@ -735,8 +734,8 @@ fn imported_symbol_diagnostic(
         } => (
             DiagnosticKind::InterfaceDependencyProductMismatch,
             vec![
-                DiagnosticArg::expected_product_identity(expected.as_str()),
-                DiagnosticArg::actual_product_identity(actual.as_str()),
+                DiagnosticArg::expected_product_identity(bray_diagnostics::DiagnosticName::of(&expected)),
+                DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&actual)),
             ],
             Some(importing),
             None,
@@ -783,7 +782,7 @@ fn imported_symbol_diagnostic(
         } => (
             DiagnosticKind::InterfaceDependencySymbolMissing,
             vec![
-                DiagnosticArg::expected_package_identity(package.as_str()),
+                DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(&package)),
                 DiagnosticArg::interface_symbol_identity(diagnostic_external_symbol_identity(&key)),
             ],
             Some(importing),
@@ -791,7 +790,7 @@ fn imported_symbol_diagnostic(
         ),
         ImportedSymbolConstructionError::CompilerKnownExportTarget { importing, key } => (
             DiagnosticKind::InterfaceCompilerDeclarationExported,
-            vec![DiagnosticArg::interface_symbol_identity(symbol_identity(
+            vec![DiagnosticArg::interface_symbol_identity(bray_symbols::diagnostic_symbol_identity(
                 &key,
             ))],
             Some(importing),
@@ -802,7 +801,7 @@ fn imported_symbol_diagnostic(
         ) => (
             DiagnosticKind::InterfaceSymbolCapacityExceeded,
             vec![
-                DiagnosticArg::actual_package_identity(package.as_str()),
+                DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::of(&package)),
                 DiagnosticArg::interface_limit(DiagnosticInterfaceLimit::CompilationSymbolCount),
                 DiagnosticArg::actual_count(actual),
                 DiagnosticArg::maximum_count(maximum),
@@ -832,49 +831,6 @@ fn imported_symbol_diagnostic(
     (diagnostic, primary, related)
 }
 
-fn symbol_identity(key: &bray_symbols::SymbolKey) -> DiagnosticInterfaceSymbolIdentity {
-    use bray_symbols::SymbolKeyData;
-
-    match key.data() {
-        SymbolKeyData::Root(root) => symbol_root_identity(root),
-        SymbolKeyData::Module { owner, path } => DiagnosticInterfaceSymbolIdentity::Module {
-            owner: Box::new(symbol_root_identity(owner)),
-            path: module_path(path),
-        },
-        SymbolKeyData::CompilerKnownDeclaration { key, kind } => {
-            DiagnosticInterfaceSymbolIdentity::CompilerKnownDeclaration {
-                key: key.as_str().to_owned(),
-                kind: diagnostic_symbol_kind(*kind),
-            }
-        }
-        SymbolKeyData::SourceDeclaration {
-            owner,
-            kind,
-            declaration,
-        } => DiagnosticInterfaceSymbolIdentity::SourceDeclaration {
-            owner: Box::new(symbol_identity(owner)),
-            kind: diagnostic_symbol_kind(*kind),
-            declaration: declaration.raw(),
-        },
-        SymbolKeyData::Synthesized(synthesized) => DiagnosticInterfaceSymbolIdentity::Synthesized {
-            owner: Box::new(symbol_identity(synthesized.subject())),
-            identity: synthesized_identity(synthesized.role(), synthesized.ordinal()),
-        },
-        SymbolKeyData::External(external) => diagnostic_external_symbol_identity(external),
-    }
-}
-
-fn symbol_root_identity(root: &SymbolRootKey) -> DiagnosticInterfaceSymbolIdentity {
-    match root {
-        SymbolRootKey::CompilerKnownEnvironment => {
-            DiagnosticInterfaceSymbolIdentity::CompilerKnownEnvironment
-        }
-        SymbolRootKey::Package(package) => {
-            DiagnosticInterfaceSymbolIdentity::Package(package.as_str().to_owned())
-        }
-    }
-}
-
 fn interface_symbol_graph_context(
     error: &bray_symbols::ImportedSymbolSkeletonBuildError,
 ) -> (Option<ImportedInterfaceId>, Option<ImportedInterfaceId>) {
@@ -901,7 +857,7 @@ fn interface_symbol_graph_problem(
             DiagnosticInterfaceSymbolGraphProblem::DuplicateInterface(interface.raw())
         }
         Error::DuplicatePackage(package) => {
-            DiagnosticInterfaceSymbolGraphProblem::DuplicatePackage(package.as_str().to_owned())
+            DiagnosticInterfaceSymbolGraphProblem::DuplicatePackage(bray_diagnostics::DiagnosticName::of(&package))
         }
         Error::SymbolCapacityExceeded { actual, maximum } => {
             DiagnosticInterfaceSymbolGraphProblem::SymbolCapacityExceeded { actual, maximum }
@@ -975,7 +931,7 @@ fn interface_symbol_graph_problem(
         Error::DuplicateLookupName { owner, name } => {
             DiagnosticInterfaceSymbolGraphProblem::DuplicateLookupName {
                 owner: owner.symbol_id().raw(),
-                name: name.as_str().to_owned(),
+                name: bray_diagnostics::DiagnosticName::of(&name),
             }
         }
         Error::UnsupportedSymbolKind(kind) => {
@@ -989,58 +945,6 @@ fn interface_symbol_graph_problem(
                 kind: diagnostic_symbol_kind(symbol.kind()),
             }
         }
-    }
-}
-
-fn module_path(path: &bray_symbols::ModulePathKey) -> Box<[String]> {
-    path.segments()
-        .map(str::to_owned)
-        .collect::<Vec<_>>()
-        .into_boxed_slice()
-}
-
-fn synthesized_identity(
-    role: bray_symbols::SynthesizedSymbolRole,
-    ordinal: Option<bray_symbols::SymbolOrdinal>,
-) -> DiagnosticInterfaceSynthesizedIdentity {
-    use bray_symbols::SynthesizedSymbolRole as Role;
-
-    match (role, ordinal) {
-        (Role::ReceiverParameter, None) => {
-            DiagnosticInterfaceSynthesizedIdentity::ReceiverParameter
-        }
-        (Role::DeclaredGenericTypeParameter, Some(ordinal)) => {
-            DiagnosticInterfaceSynthesizedIdentity::DeclaredGenericTypeParameter(ordinal.raw())
-        }
-        (Role::DeclaredGenericConstParameter, Some(ordinal)) => {
-            DiagnosticInterfaceSynthesizedIdentity::DeclaredGenericConstParameter(ordinal.raw())
-        }
-        (Role::CallableParameter, Some(ordinal)) => {
-            DiagnosticInterfaceSynthesizedIdentity::CallableParameter(ordinal.raw())
-        }
-        (Role::PredicateParameter, Some(ordinal)) => {
-            DiagnosticInterfaceSynthesizedIdentity::PredicateParameter(ordinal.raw())
-        }
-        (Role::InferredImplementationTypeParameter, Some(ordinal)) => {
-            DiagnosticInterfaceSynthesizedIdentity::InferredImplementationTypeParameter(
-                ordinal.raw(),
-            )
-        }
-        (Role::InferredImplementationConstParameter, Some(ordinal)) => {
-            DiagnosticInterfaceSynthesizedIdentity::InferredImplementationConstParameter(
-                ordinal.raw(),
-            )
-        }
-        (Role::CallableParameterDefaultProvider, None) => {
-            DiagnosticInterfaceSynthesizedIdentity::CallableParameterDefaultProvider
-        }
-        (Role::StructFieldDefaultProvider, None) => {
-            DiagnosticInterfaceSynthesizedIdentity::StructFieldDefaultProvider
-        }
-        (Role::UnionPayloadDefaultProvider, None) => {
-            DiagnosticInterfaceSynthesizedIdentity::UnionPayloadDefaultProvider
-        }
-        _ => unreachable!("symbol keys enforce synthesized-role ordinal shape"),
     }
 }
 
@@ -1328,7 +1232,7 @@ mod tests {
 
         assert_eq!(
             unavailable_diagnostic.args(),
-            [DiagnosticArg::target_triple(selected_target_name)]
+            [DiagnosticArg::target_triple(bray_testing::diagnostic_name(selected_target_name))]
         );
 
         bray_testing::assert_goal_state_diagnostic(unavailable_diagnostic);
@@ -1790,7 +1694,7 @@ mod tests {
         assert_eq!(
             interface_diagnostic.args(),
             [
-                DiagnosticArg::actual_package_identity("example.current"),
+                DiagnosticArg::actual_package_identity(bray_testing::diagnostic_name("example.current")),
                 DiagnosticArg::interface_limit(DiagnosticInterfaceLimit::LoadedInterfaceCount),
                 DiagnosticArg::actual_count(ImportedInterfaceId::CAPACITY + 1),
                 DiagnosticArg::maximum_count(ImportedInterfaceId::CAPACITY),
@@ -1814,7 +1718,7 @@ mod tests {
         assert_eq!(
             symbol_diagnostic.args(),
             [
-                DiagnosticArg::actual_package_identity("example.current"),
+                DiagnosticArg::actual_package_identity(bray_testing::diagnostic_name("example.current")),
                 DiagnosticArg::interface_limit(DiagnosticInterfaceLimit::CompilationSymbolCount,),
                 DiagnosticArg::actual_count(SymbolId::CAPACITY + 7),
                 DiagnosticArg::maximum_count(SymbolId::CAPACITY),

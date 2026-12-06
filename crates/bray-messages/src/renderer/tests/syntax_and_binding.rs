@@ -15,7 +15,7 @@ fn unused_using_warning_names_the_dependency_and_correction() {
 
     let diagnostic = Diagnostic::new(DiagnosticId::new(5), DiagnosticKind::BindingUnusedUsing, SeverityKind::Warning)
         .with_primary_span(span)
-        .with_arg(DiagnosticArg::referenced_name("geometry.shapes"))
+        .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("geometry.shapes")))
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, span))
         .with_note(DiagnosticNote::new(DiagnosticNoteKind::RemoveUnusedUsing));
 
@@ -51,7 +51,7 @@ fn panic_argument_errors_identify_the_message_and_correction() {
         ),
         (
             DiagnosticKind::BindingNamedPanicArgument,
-            DiagnosticArg::referenced_name("message"),
+            DiagnosticArg::referenced_name(crate::test_support::name("message")),
             DiagnosticNoteKind::PanicMessageRequiresPositionalArgument,
             "panic does not accept named argument 'message'",
             "pass the message as a positional argument",
@@ -93,7 +93,7 @@ fn generic_application_errors_identify_the_source_and_required_correction() {
         (
             DiagnosticKind::BindingGenericArgumentCountMismatch,
             vec![
-                DiagnosticArg::token_text("Result"),
+                DiagnosticArg::token_text(crate::test_support::snippet("Result")),
                 DiagnosticArg::expected_count(2),
                 DiagnosticArg::actual_count(0),
             ],
@@ -103,14 +103,14 @@ fn generic_application_errors_identify_the_source_and_required_correction() {
         ),
         (
             DiagnosticKind::BindingGenericArgumentMustBeType,
-            vec![DiagnosticArg::token_text("1")],
+            vec![DiagnosticArg::token_text(crate::test_support::snippet("1"))],
             DiagnosticNoteKind::GenericArgumentRequiresType,
             "generic argument '1' must be a type",
             "replace this argument with a type, such as bool or a declared type name",
         ),
         (
             DiagnosticKind::BindingGenericApplicationRequiresName,
-            vec![DiagnosticArg::token_text("(bool)")],
+            vec![DiagnosticArg::token_text(crate::test_support::snippet("(bool)"))],
             DiagnosticNoteKind::GenericApplicationRequiresDeclaredName,
             "generic arguments cannot be applied to '(bool)' because it is not a declaration name",
             "apply generic arguments directly to a generic type or trait name",
@@ -192,7 +192,7 @@ fn renderer_renders_declaration_diagnostics_from_catalog() {
         DiagnosticKind::DeclarationDuplicateName,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::declaration_name("Point"))
+    .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("Point")))
     .with_label(DiagnosticLabel::primary(
         DiagnosticLabelKind::DuplicateDeclaration,
         duplicate_span,
@@ -210,7 +210,7 @@ fn renderer_renders_declaration_diagnostics_from_catalog() {
         DiagnosticKind::DeclarationConflictingModuleVisibility,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::declaration_name("core"))
+    .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("core")))
     .with_arg(DiagnosticArg::expected_visibility(
         DiagnosticVisibility::Public,
     ))
@@ -223,7 +223,7 @@ fn renderer_renders_declaration_diagnostics_from_catalog() {
         DiagnosticKind::DeclarationConflictingModuleTrust,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::declaration_name("core"))
+    .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("core")))
     .with_arg(DiagnosticArg::expected_module_trust(
         DiagnosticModuleTrust::Trusted,
     ))
@@ -303,7 +303,7 @@ fn renderer_renders_expected_expression_diagnostics_from_catalog() {
     .with_primary_span(span)
     .with_arg(DiagnosticArg::expected_syntax_kind(SyntaxKind::Expression))
     .with_arg(DiagnosticArg::actual_syntax_kind(SyntaxKind::AtToken))
-    .with_arg(DiagnosticArg::token_text("@"))
+    .with_arg(DiagnosticArg::token_text(crate::test_support::snippet("@")))
     .with_label(
         DiagnosticLabel::primary(DiagnosticLabelKind::ExpectedExpression, span)
             .with_arg(DiagnosticArg::expected_syntax_kind(SyntaxKind::Expression)),
@@ -344,7 +344,7 @@ fn renderer_renders_binding_diagnostics_from_structured_arguments() {
         DiagnosticKind::BindingWrongNameKind,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::referenced_name("Size"))
+    .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("Size")))
     .with_arg(DiagnosticArg::expected_name_kind(DiagnosticNameKind::Type));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
@@ -356,7 +356,7 @@ fn renderer_renders_binding_diagnostics_from_structured_arguments() {
         DiagnosticKind::BindingNameAlreadyDefined,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::referenced_name("value"));
+    .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("value")));
 
     let incoherent = Diagnostic::new(
         DiagnosticId::new(16),
@@ -389,7 +389,7 @@ fn renderer_identifies_an_undeclared_module_dependency_and_its_correction() {
         DiagnosticLabelKind::NameReference,
         span,
     ))
-    .with_arg(DiagnosticArg::referenced_name("codec.decode"))
+    .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("codec.decode")))
     .with_note(DiagnosticNote::new(
         DiagnosticNoteKind::ModuleDependencyRequiresUsing,
     ));
@@ -427,7 +427,7 @@ fn interface_target_mismatch_names_the_target_fact_and_both_values() {
             DiagnosticKind::BindingInterfaceTargetMismatch,
             SeverityKind::Error,
         )
-        .with_arg(DiagnosticArg::declaration_name("geometry.area"))
+        .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("geometry.area")))
         .with_arg(DiagnosticArg::target_fact(fact))
         .with_arg(DiagnosticArg::expected_target_value(expected))
         .with_arg(DiagnosticArg::actual_target_value(actual))
@@ -435,16 +435,16 @@ fn interface_target_mismatch_names_the_target_fact_and_both_values() {
 
     let property = mismatch(
         0,
-        DiagnosticTargetFact::Property(String::from("target.identity.SYSTEM")),
-        DiagnosticTargetValue::String(String::from("linux")),
-        DiagnosticTargetValue::String(String::from("windows")),
+        DiagnosticTargetFact::Property(crate::test_support::name("target.identity.SYSTEM")),
+        DiagnosticTargetValue::String(crate::test_support::snippet("linux")),
+        DiagnosticTargetValue::String(crate::test_support::snippet("windows")),
     );
 
     let layout = mismatch(
         1,
         DiagnosticTargetFact::Layout {
             ty: DiagnosticType::Named(DiagnosticNamedType::new(
-                [String::from("geometry"), String::from("Point")],
+                [crate::test_support::name("geometry"), crate::test_support::name("Point")],
                 [],
             )),
             measure: DiagnosticLayoutMeasure::Size,

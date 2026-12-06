@@ -102,7 +102,10 @@ fn read_properties(
                     DiagnosticLabelKind::InvalidDeclaration,
                     source,
                 ))
-                .with_arg(DiagnosticArg::referenced_name(name)),
+                .with_arg(DiagnosticArg::spelling(
+                    bray_diagnostics::DiagnosticArgName::ReferencedName,
+                    bray_diagnostics::DiagnosticSnippet::from_source(node.source(), token.range()),
+                )),
             ),
         }
     }

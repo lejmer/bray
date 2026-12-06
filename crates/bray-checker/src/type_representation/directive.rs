@@ -61,7 +61,9 @@ where
                         "transparent" => DeclaredLayoutMode::Transparent,
                         _ => {
                             self.add_layout_diagnostic(
-                                DiagnosticLayoutProblem::UnsupportedMode(text.to_owned()),
+                                DiagnosticLayoutProblem::UnsupportedMode(
+                                    self.context.source(argument.expression().syntax()).snippet(),
+                                ),
                                 expression_span(argument.expression()),
                                 &[],
                             );
@@ -119,7 +121,7 @@ where
                     if layout.tag_type.is_none() && !layout.tagless {
                         self.add_union_tag_diagnostic(
                             DiagnosticUnionTagProblem::UnsupportedType(
-                                self.argument_text(argument.expression())?.to_owned(),
+                                self.context.source(argument.expression().syntax()).snippet(),
                             ),
                             expression_span(argument.expression()),
                             &[],
@@ -161,7 +163,7 @@ where
                         ),
                         _ => {
                             self.add_layout_diagnostic(
-                                DiagnosticLayoutProblem::UnknownOption(name.as_str().to_owned()),
+                                DiagnosticLayoutProblem::UnknownOption(bray_diagnostics::DiagnosticName::of(&name)),
                                 expression_span(argument.expression()),
                                 &[],
                             );

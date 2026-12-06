@@ -1377,9 +1377,9 @@ fn profile(elapsed_nanoseconds: u64) -> CompilationProfileReport {
         schema_revision: bray_profile::COMPILATION_PROFILE_SCHEMA_REVISION,
         mode: CompilationProfileMode::Summary,
         context: CompilationProfileContext {
-            package: "test".to_owned(),
-            product: "application".to_owned(),
-            target: "x86_64-pc-windows-msvc".to_owned(),
+            package: crate::profile_fixture::text("test"),
+            product: crate::profile_fixture::text("application"),
+            target: crate::profile_fixture::text("x86_64-pc-windows-msvc"),
         },
         trace_event_limit: None,
         elapsed_nanoseconds,

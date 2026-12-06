@@ -97,10 +97,8 @@ mod tests {
 
         assert_eq!(
             diagnostic.context()[0].value(),
-            &DiagnosticFailureValue::TextList(
-                ["declaration_table", "syntax_tree", "declaration_table"]
-                    .map(str::to_owned)
-                    .into(),
+            &DiagnosticFailureValue::KeyList(
+                ["declaration_table", "syntax_tree", "declaration_table"].into(),
             )
         );
 

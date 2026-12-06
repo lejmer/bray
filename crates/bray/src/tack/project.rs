@@ -6,8 +6,9 @@ use bray_project::{
     PackageRole, ProjectGraph, ProjectPackage, ProjectProduct, ProjectTarget, load_project_graph,
     load_standard_library_project_graph,
 };
-use bray_symbols::{PackageIdentity, ProductKind};
+use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
 use bray_target::TargetIdentity;
+use bray_tooling::CommandLineText;
 
 use crate::tack::error::selection_diagnostics;
 use crate::tack::model::TackSelection;
@@ -21,23 +22,22 @@ pub(crate) enum ProductSelectionKind {
 
 #[derive(Clone, Debug)]
 pub(crate) struct PlannedProduct {
-    package: PackageIdentity,
-    product_name: String,
+    product: ProductIdentity,
     target_name: String,
     target: TargetIdentity,
 }
 
 impl PlannedProduct {
     pub(crate) const fn package(&self) -> &PackageIdentity {
-        &self.package
+        self.product.package()
     }
 
     pub(crate) fn product_name(&self) -> &str {
-        &self.product_name
+        self.product.name()
     }
 
-    pub(crate) fn product_identity(&self) -> String {
-        format!("{}/{}", self.package.as_str(), self.product_name)
+    pub(crate) const fn product_identity(&self) -> &ProductIdentity {
+        &self.product
     }
 
     pub(crate) fn target_name(&self) -> &str {
@@ -68,23 +68,27 @@ pub(crate) fn select_products(
     kind: ProductSelectionKind,
     require_one: bool,
 ) -> Result<Vec<PlannedProduct>, DiagnosticBag> {
-    let packages = select_packages(graph, selection.package.as_deref())?;
-    let selected_target = select_target(graph, selection.target.as_deref())?;
+    let packages = select_packages(graph, selection.package.as_ref())?;
+    let selected_target = select_target(graph, selection.target.as_ref())?;
     let mut products = Vec::new();
 
     for package in packages {
         for product in package.products() {
-            if !product_matches(product, selection.product.as_deref(), kind) {
+            if !product_matches(product, selection.product.as_ref(), kind) {
                 continue;
             }
 
-            products.extend(product_targets(graph, package, product, selected_target)?);
+            products.extend(product_targets(graph, product, selected_target)?);
         }
     }
 
     if products.is_empty() {
         return Err(selection_diagnostics(
-            DiagnosticProjectSelectionProblem::NoMatchingProduct(selection_text(selection)),
+            DiagnosticProjectSelectionProblem::NoMatchingSelection {
+                package: selection.package.as_ref().map(bray_diagnostics::DiagnosticSnippet::of),
+                product: selection.product.as_ref().map(bray_diagnostics::DiagnosticSnippet::of),
+                target: selection.target.as_ref().map(bray_diagnostics::DiagnosticSnippet::of),
+            },
         ));
     }
 
@@ -122,7 +126,7 @@ pub(crate) fn root_source_files(graph: &ProjectGraph, workspace_root: &Path) -> 
 
 fn select_packages<'graph>(
     graph: &'graph ProjectGraph,
-    selected: Option<&str>,
+    selected: Option<&CommandLineText>,
 ) -> Result<Vec<&'graph ProjectPackage>, DiagnosticBag> {
     let Some(selected) = selected else {
         return Ok(graph
@@ -132,16 +136,18 @@ fn select_packages<'graph>(
             .collect());
     };
 
-    let Some(identity) = PackageIdentity::try_new(selected) else {
+    let Some(identity) = PackageIdentity::try_new(selected.as_str()) else {
         return Err(selection_diagnostics(
-            DiagnosticProjectSelectionProblem::InvalidPackageSelector(selected.to_owned()),
+            DiagnosticProjectSelectionProblem::InvalidPackageSelector(
+                bray_diagnostics::DiagnosticSnippet::of(selected),
+            ),
         ));
     };
 
     let Some(package) = graph.package(&identity) else {
-        return Err(selection_diagnostics(
-            DiagnosticProjectSelectionProblem::UnknownPackage(selected.to_owned()),
-        ));
+        return Err(selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownPackage(
+            bray_diagnostics::DiagnosticSnippet::of(selected),
+        )));
     };
 
     Ok(vec![package])
@@ -149,7 +155,7 @@ fn select_packages<'graph>(
 
 pub(crate) fn select_target<'graph>(
     graph: &'graph ProjectGraph,
-    selected: Option<&str>,
+    selected: Option<&CommandLineText>,
 ) -> Result<Option<&'graph ProjectTarget>, DiagnosticBag> {
     let Some(selected) = selected else {
         return Ok(None);
@@ -158,21 +164,21 @@ pub(crate) fn select_target<'graph>(
     graph
         .targets()
         .iter()
-        .find(|target| target.name() == selected)
+        .find(|target| target.name() == selected.as_str())
         .map(Some)
         .ok_or_else(|| {
             selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(
-                selected.to_owned(),
+                bray_diagnostics::DiagnosticSnippet::of(selected),
             ))
         })
 }
 
 fn product_matches(
     product: &ProjectProduct,
-    selected: Option<&str>,
+    selected: Option<&CommandLineText>,
     kind: ProductSelectionKind,
 ) -> bool {
-    selected.is_none_or(|name| product.identity().name() == name)
+    selected.is_none_or(|name| product.identity().name() == name.as_str())
         && match kind {
             ProductSelectionKind::Any => true,
             ProductSelectionKind::Executable => product.kind() == ProductKind::Executable,
@@ -182,7 +188,6 @@ fn product_matches(
 
 fn product_targets(
     graph: &ProjectGraph,
-    package: &ProjectPackage,
     product: &ProjectProduct,
     selected: Option<&ProjectTarget>,
 ) -> Result<Vec<PlannedProduct>, DiagnosticBag> {
@@ -191,8 +196,8 @@ fn product_targets(
         Some(target) => {
             return Err(selection_diagnostics(
                 DiagnosticProjectSelectionProblem::ProductTargetUnavailable {
-                    product: product.identity().name().to_owned(),
-                    target: target.name().to_owned(),
+                    product: bray_diagnostics::DiagnosticName::of(&product.identity().local_name()),
+                    target: bray_diagnostics::DiagnosticName::of(target),
                 },
             ));
         }
@@ -206,7 +211,7 @@ fn product_targets(
                     .find(|target| target.identity() == identity)
                     .ok_or_else(|| {
                         selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(
-                            identity.as_str().to_owned(),
+                            bray_diagnostics::DiagnosticSnippet::of(identity),
                         ))
                     })
             })
@@ -216,21 +221,11 @@ fn product_targets(
     Ok(targets
         .into_iter()
         .map(|target| PlannedProduct {
-            package: package.identity().clone(),
-            product_name: product.identity().name().to_owned(),
+            product: product.identity().clone(),
             target_name: target.name().to_owned(),
             target: target.identity().clone(),
         })
         .collect())
-}
-
-fn selection_text(selection: &TackSelection) -> String {
-    [
-        selection.package.as_deref().unwrap_or("*"),
-        selection.product.as_deref().unwrap_or("*"),
-        selection.target.as_deref().unwrap_or("*"),
-    ]
-    .join("/")
 }
 
 #[cfg(test)]

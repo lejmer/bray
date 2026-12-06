@@ -42,10 +42,10 @@ pub(super) fn product_emission_failure_diagnostics(
                 SeverityKind::Error,
             )
             .with_arg(DiagnosticArg::actual_product_identity(
-                requested.to_string(),
+                bray_diagnostics::DiagnosticName::of(&requested),
             ))
             .with_arg(DiagnosticArg::expected_package_identity(
-                selected_package.as_str(),
+                bray_diagnostics::DiagnosticName::of(&selected_package),
             )),
         ),
         ProductEmissionErrorKind::TargetMismatch {
@@ -57,9 +57,9 @@ pub(super) fn product_emission_failure_diagnostics(
                 DiagnosticKind::EmissionTargetMismatch,
                 SeverityKind::Error,
             )
-            .with_arg(DiagnosticArg::actual_product_identity(product.to_string()))
-            .with_arg(DiagnosticArg::actual_target_triple(requested.as_str()))
-            .with_arg(DiagnosticArg::expected_target_triple(selected.as_str())),
+            .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
+            .with_arg(DiagnosticArg::actual_target_triple(bray_diagnostics::DiagnosticName::of(&requested)))
+            .with_arg(DiagnosticArg::expected_target_triple(bray_diagnostics::DiagnosticName::of(&selected))),
         ),
         ProductEmissionErrorKind::PackageInterfaceUnavailable
         | ProductEmissionErrorKind::PackageInterface(_)

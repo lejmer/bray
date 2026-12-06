@@ -64,7 +64,7 @@ pub(in super::super) fn generate_sources(
 
         let executable = host.executables.get(generator.tool()).ok_or_else(|| {
             error(Failure::ToolUnavailable {
-                tool: generator.tool().qualified_name(),
+                tool: bray_diagnostics::DiagnosticName::of(generator.tool()),
             })
         })?;
 
@@ -164,7 +164,7 @@ fn read_inputs(
 
         let io_error = |cause: std::io::Error| {
             error(Failure::InputIo {
-                path: input.as_str().into(),
+                path: bray_diagnostics::DiagnosticSnippet::of(input),
                 kind: DiagnosticIoErrorKind::from(cause.kind()),
             })
         };
@@ -185,7 +185,7 @@ fn read_inputs(
 
             if metadata.file_type().is_symlink() || !regular {
                 return Err(error(Failure::InputNotRegular {
-                    path: input.as_str().into(),
+                    path: bray_diagnostics::DiagnosticSnippet::of(input),
                 }));
             }
         }

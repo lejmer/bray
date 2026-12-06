@@ -20,7 +20,7 @@ pub fn read_compiler_request(
             operation: DiagnosticProjectOperation::CompilerRequest,
             path: None,
             problem: error.classify().into(),
-            detail: Some(error.to_string()),
+            detail: Some(bray_diagnostics::DiagnosticForeignText::of(&error)),
         }
     })
 }

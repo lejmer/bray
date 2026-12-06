@@ -561,7 +561,7 @@ pub(super) fn contract_diagnostic<C: CheckerRequestContext + ?Sized>(
     {
         diagnostic = diagnostic.with_label(
             DiagnosticLabel::secondary(DiagnosticLabelKind::TrustedCallable, span)
-                .with_arg(DiagnosticArg::declaration_name(name.as_str())),
+                .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::of(&name))),
         );
     }
 

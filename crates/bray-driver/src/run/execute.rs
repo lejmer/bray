@@ -497,11 +497,8 @@ pub(super) fn compilation_request(
         .expected_source_digest()
         .is_some_and(|expected| request.source_input_digest() != expected)
     {
-        let product = configuration.product();
-        let identity = format!("{}/{}", product.package().as_str(), product.name());
-
         return Err(bray_tooling::reusable_build_identity_mismatch_diagnostics(
-            identity,
+            configuration.product(),
             bray_emitter::ProductBuildIdentityPart::Inputs,
         ));
     }
@@ -938,7 +935,7 @@ mod tests {
             bray_compilation::CompilationProfileMode::Trace
         );
 
-        assert_eq!(profile.context.product, "library");
+        assert_eq!(profile.context.product.as_str(), "library");
         assert_eq!(bytes.iter().filter(|byte| **byte == b'\n').count(), 1);
         assert!(!profile.descriptors.operations.is_empty());
         assert!(!profile.descriptors.queries.is_empty());

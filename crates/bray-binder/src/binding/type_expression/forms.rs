@@ -219,10 +219,7 @@ pub(in crate::binding) fn box_storage_policy(
                 bray_source::SourceSpan::new(syntax.source().source_id(), syntax.range()),
             ))
             .with_arg(bray_diagnostics::DiagnosticArg::token_text(
-                syntax
-                    .source()
-                    .text_slice(syntax.range())
-                    .unwrap_or_default(),
+                bray_diagnostics::DiagnosticSnippet::from_source(syntax.source(), syntax.range()),
             )),
         )
     };

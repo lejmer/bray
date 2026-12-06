@@ -139,7 +139,7 @@ where
             let mut diagnostic =
                 Diagnostic::new(diagnostic_id(diagnostics.len()), kind, SeverityKind::Error)
                     .with_primary_span(span)
-                    .with_arg(DiagnosticArg::referenced_name(reference.name().as_str()));
+                    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&reference.name())));
 
             if kind == DiagnosticKind::BindingWrongNameKind {
                 diagnostic = diagnostic

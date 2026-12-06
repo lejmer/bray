@@ -24,6 +24,17 @@ impl ProtectedFrameAbiOperation {
         Self::CompletionMove,
         Self::Destruction,
     ];
+
+    /// Returns the stable machine key for this operation.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Resume => "resume",
+            Self::TaskBroadcast => "task_broadcast",
+            Self::LifecycleResolution => "lifecycle_resolution",
+            Self::CompletionMove => "completion_move",
+            Self::Destruction => "destruction",
+        }
+    }
 }
 
 /// ABI versions of the independently evolvable protected-frame operations.

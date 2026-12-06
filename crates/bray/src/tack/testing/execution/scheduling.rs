@@ -8,13 +8,12 @@ use std::time::Instant;
 
 use bray_diagnostics::{
     DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure,
-    DiagnosticProjectOperation, DiagnosticProjectSelectionProblem,
-    DiagnosticTestExecutionPlanProblem, DiagnosticTestSchedulingProblem,
+    DiagnosticProjectOperation, DiagnosticTestExecutionPlanProblem, DiagnosticTestSchedulingProblem,
 };
 use bray_test_protocol::{
     TestAdmissionSchedule, TestBatchRequest, TestCaptureLimits, TestCapturePolicy,
     TestCatalogEntryId, TestCommandReport, TestDuration, TestExecutionMode, TestExecutionPlan,
-    TestExecutionPlanBuildError, TestIdentity, TestInvocationPlan, TestInvocationResult,
+    TestExecutionPlanBuildError, TestInvocationPlan, TestInvocationResult,
     TestSchedulingError, TestSelection, TestSelectionQuery, TestSelectionSummary, TestStopReason,
 };
 use bray_tooling::OutputFormat;
@@ -23,7 +22,7 @@ use super::super::model::{BuiltTestHost, HostLocation, LoadedTestHost};
 use super::super::progress::TestProgress;
 use super::super::report::{product_reports, render_batch_report, render_report};
 use super::host::{HOST_POLL_INTERVAL, command_cancellation_result, run_host};
-use crate::tack::error::{operation_diagnostics, selection_diagnostics};
+use crate::tack::error::operation_diagnostics;
 use crate::tack::model::TackTestOptions;
 
 pub(super) static COMMAND_CANCELLED: AtomicBool = AtomicBool::new(false);
@@ -41,37 +40,21 @@ fn test_execution_plan_problem(
             invocations: u32::try_from(invocations).unwrap_or(u32::MAX),
         },
         TestExecutionPlanBuildError::InvocationIdentityMismatch(test) => {
-            DiagnosticTestExecutionPlanProblem::InvocationIdentityMismatch(test_identity(&test))
+            DiagnosticTestExecutionPlanProblem::InvocationIdentityMismatch(bray_diagnostics::DiagnosticName::of(&test))
         }
         TestExecutionPlanBuildError::DuplicateIdentity(test) => {
-            DiagnosticTestExecutionPlanProblem::DuplicateIdentity(test_identity(&test))
+            DiagnosticTestExecutionPlanProblem::DuplicateIdentity(bray_diagnostics::DiagnosticName::of(&test))
         }
         TestExecutionPlanBuildError::CaptureBudgetExceeded {
             test,
             required,
             maximum,
         } => DiagnosticTestExecutionPlanProblem::CaptureBudgetExceeded {
-            test: test_identity(&test),
+            test: bray_diagnostics::DiagnosticName::of(&test),
             required_bytes: required,
             maximum_bytes: maximum,
         },
     }
-}
-
-fn test_identity(identity: &TestIdentity) -> String {
-    let declaration = identity.declaration();
-
-    let module = declaration
-        .module()
-        .segments()
-        .collect::<Vec<_>>()
-        .join("::");
-
-    format!(
-        "{}::{module}::{}",
-        identity.product(),
-        declaration.name().as_str()
-    )
 }
 
 pub(crate) fn execute(
@@ -122,7 +105,13 @@ pub(crate) fn execute_batch(
 
     for plan in request.plans() {
         let options = TackTestOptions::new(
-            plan.filters().to_vec(),
+            plan.filters()
+                .iter()
+                .map(|filter| {
+                    bray_test_protocol::TestFilter::name_contains(filter.as_str())
+                        .expect("test batch plans hold nonempty filters")
+                })
+                .collect(),
             plan.maximum_concurrency(),
             plan.timeout_milliseconds(),
             TestCapturePolicy::Captured(TestCaptureLimits::new(1_048_576, 2_097_152)),
@@ -154,7 +143,7 @@ fn execute_loaded(
     interactive: bool,
     live_results: bool,
 ) -> Result<TestCommandReport, DiagnosticBag> {
-    let query = selection_query(options)?;
+    let query = selection_query(options);
 
     let selections = hosts
         .iter()
@@ -237,20 +226,8 @@ fn load_hosts(hosts: Vec<BuiltTestHost>) -> Result<Vec<LoadedTestHost>, Diagnost
     Ok(loaded)
 }
 
-fn selection_query(options: &TackTestOptions) -> Result<TestSelectionQuery, DiagnosticBag> {
-    let filters = options
-        .filters
-        .iter()
-        .map(|filter| {
-            bray_test_protocol::TestFilter::name_contains(filter.as_str()).ok_or_else(|| {
-                selection_diagnostics(DiagnosticProjectSelectionProblem::InvalidTestFilter(
-                    filter.clone(),
-                ))
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-
-    Ok(TestSelectionQuery::new(filters, None))
+fn selection_query(options: &TackTestOptions) -> TestSelectionQuery {
+    TestSelectionQuery::new(options.filters.iter().cloned(), None)
 }
 
 fn host_locations(
@@ -302,9 +279,7 @@ fn run_schedule(
         while let Some(admission) = schedule.admit_next() {
             let Some(location) = locations.get(admission.invocation().identity()).cloned() else {
                 return Err(operation_diagnostics(
-                    DiagnosticProjectCommandFailure::MissingTestHostLocation(test_identity(
-                        admission.invocation().identity(),
-                    )),
+                    DiagnosticProjectCommandFailure::MissingTestHostLocation(bray_diagnostics::DiagnosticName::of(admission.invocation().identity())),
                 ));
             };
 
@@ -359,10 +334,10 @@ fn run_schedule(
         schedule.complete(&admission, result).map_err(|error| {
             let problem = match error {
                 TestSchedulingError::InvocationNotActive(test) => {
-                    DiagnosticTestSchedulingProblem::InvocationNotActive(test_identity(&test))
+                    DiagnosticTestSchedulingProblem::InvocationNotActive(bray_diagnostics::DiagnosticName::of(&test))
                 }
                 TestSchedulingError::ResultIdentityMismatch(test) => {
-                    DiagnosticTestSchedulingProblem::ResultIdentityMismatch(test_identity(&test))
+                    DiagnosticTestSchedulingProblem::ResultIdentityMismatch(bray_diagnostics::DiagnosticName::of(&test))
                 }
             };
 

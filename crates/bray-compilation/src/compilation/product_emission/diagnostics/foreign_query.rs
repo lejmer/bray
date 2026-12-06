@@ -2,7 +2,7 @@ use bray_diagnostics::{DiagnosticFailureField, DiagnosticForeignQueryFailure};
 
 use crate::compilation::{ForeignQueryContext, ForeignQueryError, ForeignQueryFailure};
 use crate::fact::diagnostic_context::{
-    boolean_field, count_field, identity_field, natural_field, push_symbol, text_field,
+    boolean_field, count_field, identity_field, natural_field, push_symbol, key_field,
 };
 
 pub(super) fn diagnostic_foreign_query_failure(
@@ -20,7 +20,7 @@ pub(super) fn diagnostic_foreign_query_failure(
 
             fields.extend([
                 natural_field("value", *value),
-                text_field("integer_width", foreign_integer_width(*target)),
+                key_field("integer_width", foreign_integer_width(*target)),
             ]);
 
             ("foreign_query_numeric_overflow", fields)
@@ -33,8 +33,8 @@ pub(super) fn diagnostic_foreign_query_failure(
             "foreign_query_conflicting_source_roles",
             vec![
                 identity_field("function", function),
-                text_field("runtime_role", runtime.as_str()),
-                text_field("platform_role", platform.as_str()),
+                key_field("runtime_role", runtime.as_str()),
+                key_field("platform_role", platform.as_str()),
             ],
         ),
         Failure::DuplicateSourceRole {
@@ -45,8 +45,8 @@ pub(super) fn diagnostic_foreign_query_failure(
             "foreign_query_duplicate_source_role",
             vec![
                 identity_field("function", function),
-                text_field("first_role", foreign_source_role(*first)),
-                text_field("duplicate_role", foreign_source_role(*duplicate)),
+                key_field("first_role", foreign_source_role(*first)),
+                key_field("duplicate_role", foreign_source_role(*duplicate)),
             ],
         ),
     };
@@ -112,7 +112,7 @@ fn foreign_query_context(context: &ForeignQueryContext) -> Vec<DiagnosticFailure
             "substitution"
         }
         Context::CompilerKnownRepresentation { role, ty } => {
-            fields.push(text_field("representation_role", role.as_str()));
+            fields.push(key_field("representation_role", role.as_str()));
 
             if let Some(ty) = ty {
                 fields.push(identity_field("semantic_type", ty));
@@ -121,13 +121,13 @@ fn foreign_query_context(context: &ForeignQueryContext) -> Vec<DiagnosticFailure
             "compiler_known_representation"
         }
         Context::PlatformService(role) => {
-            fields.push(text_field("platform_service_role", role.as_str()));
+            fields.push(key_field("platform_service_role", role.as_str()));
 
             "platform_service"
         }
     };
 
-    fields.insert(0, text_field("foreign_context_kind", kind));
+    fields.insert(0, key_field("foreign_context_kind", kind));
 
     fields
 }
@@ -189,16 +189,14 @@ mod tests {
 
         assert_eq!(
             representation[1].value(),
-            &bray_diagnostics::DiagnosticFailureValue::Text("ScalarBool".to_owned())
+            &bray_diagnostics::DiagnosticFailureValue::Key("ScalarBool")
         );
 
         assert_eq!(platform[1].name(), "platform_service_role");
 
         assert_eq!(
             platform[1].value(),
-            &bray_diagnostics::DiagnosticFailureValue::Text(
-                "platform.standard_output.write".to_owned(),
-            )
+            &bray_diagnostics::DiagnosticFailureValue::Key("platform.standard_output.write")
         );
     }
 }

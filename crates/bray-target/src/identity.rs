@@ -1,6 +1,8 @@
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use bray_base::NonEmptySharedStr;
+use bray_diagnostics::DiagnosticNameSource;
 
 /// Stable compiler-facing identity of one validated compilation target.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -21,5 +23,11 @@ impl TargetIdentity {
 impl AsRef<str> for TargetIdentity {
     fn as_ref(&self) -> &str {
         self.as_str()
+    }
+}
+
+impl DiagnosticNameSource for TargetIdentity {
+    fn diagnostic_name(&self) -> Cow<'_, str> {
+        Cow::Borrowed(self.as_str())
     }
 }

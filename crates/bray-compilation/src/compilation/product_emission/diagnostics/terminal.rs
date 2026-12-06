@@ -43,7 +43,7 @@ pub(super) fn codegen_failure_diagnostics(
             return DiagnosticBag::single(native_product_preparation_diagnostic(
                 failure,
                 product,
-                target.as_str(),
+                target,
             ));
         }
         EmissionCodegenErrorKind::Generation { unit, .. } => {
@@ -192,7 +192,7 @@ fn package_interface_export_failure_diagnostic(
             target,
         ),
         PackageInterfaceExportError::RecoveredPublicSymbol(kind) => package_failure_diagnostic(
-            DiagnosticPackageInterfaceFailure::RecoveredPublicSymbol(kind.as_str().to_owned()),
+            DiagnosticPackageInterfaceFailure::RecoveredPublicSymbol(bray_symbols::diagnostic_symbol_kind(*kind)),
             product,
             target,
         ),
@@ -221,15 +221,11 @@ fn package_interface_export_failure_diagnostic(
             )
         }
         PackageInterfaceExportError::FragmentCoordination(error) => {
-            let cycle: Box<[String]> = match error {
+            let cycle: Box<[&'static str]> = match error {
                 FactQueryError::Cycle(cycle) => cycle
                     .facts()
                     .iter()
-                    .map(|fact| {
-                        crate::profile::ProfileQueryKind::from_key(fact)
-                            .name()
-                            .to_owned()
-                    })
+                    .map(|fact| crate::profile::ProfileQueryKind::from_key(fact).name())
                     .collect(),
                 _ => Box::new([]),
             };
@@ -259,9 +255,9 @@ fn package_interface_invalid_compilation_cause(
             vec![
                 DiagnosticFailureField::new(
                     "field",
-                    DiagnosticFailureValue::Text((*field).to_owned()),
+                    DiagnosticFailureValue::Key(field),
                 ),
-                DiagnosticFailureField::new("actual", DiagnosticFailureValue::Text(actual.clone())),
+                DiagnosticFailureField::new("actual", DiagnosticFailureValue::Natural(*actual)),
             ]
             .into_boxed_slice(),
         ),
@@ -288,7 +284,7 @@ fn package_interface_invalid_compilation_cause(
                     operation,
                 ) => vec![DiagnosticFailureField::new(
                     "operation",
-                    DiagnosticFailureValue::Text(format!("{operation:?}")),
+                    DiagnosticFailureValue::Key(operation.as_str()),
                 )]
                 .into_boxed_slice(),
                 _ => Vec::new().into_boxed_slice(),
@@ -298,7 +294,7 @@ fn package_interface_invalid_compilation_cause(
             "invalid_compilation_export_contract",
             vec![DiagnosticFailureField::new(
                 "contract",
-                DiagnosticFailureValue::Text("request_mismatch".to_owned()),
+                DiagnosticFailureValue::Key("request_mismatch"),
             )]
             .into_boxed_slice(),
         ),
@@ -339,7 +335,7 @@ mod tests {
     fn cancellation_does_not_produce_a_user_diagnostic() {
         let (product, target) = identities();
 
-        let declaration = DiagnosticInterfaceSymbolIdentity::Package("example.package".to_owned());
+        let declaration = DiagnosticInterfaceSymbolIdentity::Package(bray_testing::diagnostic_name("example.package"));
 
         let errors = [
             PackageInterfaceExportError::Cancelled,
@@ -395,13 +391,13 @@ mod tests {
         let errors = [
             PackageInterfaceExportError::ConstantCallableEvaluation {
                 declaration: DiagnosticInterfaceSymbolIdentity::Package(
-                    "example.package".to_owned(),
+                    bray_testing::diagnostic_name("example.package"),
                 ),
                 cause: capacity_failure(),
             },
             PackageInterfaceExportError::ExecutableTemplateEvaluation {
                 declaration: DiagnosticInterfaceSymbolIdentity::Package(
-                    "example.package".to_owned(),
+                    bray_testing::diagnostic_name("example.package"),
                 ),
                 cause: capacity_failure(),
             },

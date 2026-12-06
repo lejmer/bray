@@ -15,7 +15,7 @@ use bray_declarations::{
 };
 use bray_parser::{SyntaxTreeResult, parse_source_unit};
 use bray_source::{
-    SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceSpan, SourceVersion,
+    SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion,
     TextSizeOverflow,
 };
 use bray_symbols::{
@@ -402,25 +402,15 @@ impl CheckerRequestContext for TestCheckerContext {
     }
 
     fn source(&self, anchor: BoundSourceAnchor) -> CheckerSource<'_> {
-        let span = SourceSpan::new(anchor.syntax().source_id(), anchor.syntax().range());
         let source = self.source.as_ref().unwrap_or_else(|| source_snapshot());
 
-        let Some(text) = source.text_slice(span.range()) else {
-            panic!("bound source span {span:?} must be a valid UTF-8 range in its snapshot");
-        };
-
-        CheckerSource::new(span, text)
+        CheckerSource::new(source, anchor.syntax().range())
     }
 
     fn source_syntax(&self, anchor: SyntaxAnchor) -> CheckerSource<'_> {
-        let span = SourceSpan::new(anchor.source_id(), anchor.range());
         let source = self.source.as_ref().unwrap_or_else(|| source_snapshot());
 
-        let Some(text) = source.text_slice(span.range()) else {
-            panic!("bound source span {span:?} must be a valid UTF-8 range in its snapshot");
-        };
-
-        CheckerSource::new(span, text)
+        CheckerSource::new(source, anchor.range())
     }
 
     fn cancellation(&self) -> &dyn bray_base::Cancellation {

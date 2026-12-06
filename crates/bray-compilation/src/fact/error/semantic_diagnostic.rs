@@ -1,6 +1,6 @@
 use bray_diagnostics::{DiagnosticFailureField, DiagnosticSemanticQueryFailure};
 
-use super::diagnostic_context::{count_field, identity_field, natural_field, text_field};
+use super::diagnostic_context::{count_field, identity_field, natural_field, key_field};
 use super::semantic_context::semantic_query_context;
 use crate::compilation::{SemanticDataKind, SemanticQueryError, SemanticQueryFailure};
 
@@ -11,11 +11,11 @@ pub(crate) fn diagnostic_semantic_query_failure(
         SemanticQueryFailure::Contract(failure) => {
             let mut context = semantic_query_context(failure.context());
 
-            context.push(text_field("data", semantic_data_kind(failure.data())));
+            context.push(key_field("data", semantic_data_kind(failure.data())));
 
             context.push(DiagnosticFailureField::new(
                 "value",
-                bray_diagnostics::DiagnosticFailureValue::Natural(failure.value().to_string()),
+                bray_diagnostics::DiagnosticFailureValue::Natural(failure.value()),
             ));
 
             ("semantic_query_capacity_exceeded", context)
@@ -53,8 +53,8 @@ pub(crate) fn push_generic_substitution_failure(
             actual,
         } => {
             context.push(count_field("ordinal", u64::from(*ordinal)));
-            context.push(text_field("expected", generic_argument_kind(*expected)));
-            context.push(text_field("actual", generic_argument_kind(*actual)));
+            context.push(key_field("expected", generic_argument_kind(*expected)));
+            context.push(key_field("actual", generic_argument_kind(*actual)));
         }
         Error::OrdinalOverflow => {}
     }
@@ -67,7 +67,7 @@ pub(crate) fn push_semantic_value_failure(
     use bray_diagnostics::DiagnosticSemanticValueFailure as Failure;
 
     match crate::fact::diagnostic_semantic_value_failure(cause) {
-        Failure::CapacityExhausted { kind } => context.push(text_field("value_kind", kind)),
+        Failure::CapacityExhausted { kind } => context.push(key_field("value_kind", kind)),
     }
 }
 

@@ -2404,9 +2404,15 @@ mod tests {
             Some((
                 CompilationProfileConfiguration::new(CompilationProfileMode::Summary),
                 CompilationProfileContext {
-                    package: "test.package".to_owned(),
-                    product: "test.product".to_owned(),
-                    target: "test-target".to_owned(),
+                    package: bray_profile::ProfileText::of(
+                        &bray_symbols::PackageIdentity::try_new("test.package")
+                            .expect("fixture package identity is valid"),
+                    ),
+                    product: bray_profile::ProfileText::key("test"),
+                    target: bray_profile::ProfileText::of(
+                        &bray_target::TargetIdentity::try_new("test-target")
+                            .expect("fixture target identity is valid"),
+                    ),
                 },
             )),
         )

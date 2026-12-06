@@ -146,7 +146,6 @@ For crate layout, crate ownership, and workspace structure, see the crate respon
 
 See [Compiler diagnostics](diagnostics.md) for the structured producer, rendering, suggestion, and readiness contracts.
 
-- Compiler logic must emit structured diagnostics, not hardcoded user-facing English strings.
 - Use diagnostic codes, severities, spans, labels, notes, suggestions, related locations, message IDs, and typed message
   arguments.
 - User-facing text must be rendered through the locale-aware `bray-messages` infrastructure.
@@ -159,12 +158,12 @@ See [Compiler diagnostics](diagnostics.md) for the structured producer, renderin
 - Do not construct user-facing prose inside parser, binder, checker, lowering, codegen, emitter, or linker logic.
 - Do not pre-render diagnostic arguments into any one language before passing them to message rendering.
 - Pass typed arguments such as symbols, types, declaration kinds, operator kinds, spans, counts, and source snippets to
-  the renderer.
+  the renderer. Names, snippets, and external reports use the [typed text](diagnostics.md#typed-text) types.
 - Let localization handle argument ordering, plural forms, list formatting, quotation style, and grammar-specific
   phrasing.
+- Do not emit vague diagnostics when the compiler has enough structure to be precise.
 - Diagnostics should explain the cause, point at the relevant source locations, and prefer actionable suggestions when
   the suggestion is mechanically reliable.
-- Do not emit vague diagnostics when the compiler has enough structure to be precise.
 - Snapshot tests for diagnostics should validate diagnostic structure and rendered output where appropriate.
 
 ## Errors and panics

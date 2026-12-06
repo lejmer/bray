@@ -181,3 +181,22 @@ pub fn assert_goal_state_diagnostic_outcome(
         assert_goal_state_diagnostic_kind(diagnostics, kind);
     }
 }
+
+/// Fixture text that stands for a name in tests.
+struct FixtureName<'a>(&'a str);
+
+impl bray_diagnostics::DiagnosticNameSource for FixtureName<'_> {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.0)
+    }
+}
+
+/// Creates a diagnostic snippet from fixture text in a test.
+pub fn diagnostic_snippet(text: &str) -> bray_diagnostics::DiagnosticSnippet {
+    bray_diagnostics::DiagnosticSnippet::of(&FixtureName(text))
+}
+
+/// Creates a diagnostic name from fixture text in a test.
+pub fn diagnostic_name(name: &str) -> bray_diagnostics::DiagnosticName {
+    bray_diagnostics::DiagnosticName::of(&FixtureName(name))
+}

@@ -353,12 +353,7 @@ mod tests {
         assert_eq!(
             driver.link(&unsupported_plan, &|| false).status(),
             &LinkStatus::Failed(LinkFailure::UnsupportedRequirement(
-                crate::UnsupportedLinkRequirement::Target {
-                    identity: unsupported_plan.target().identity().clone(),
-                    triple: Arc::from(unsupported_plan.target().triple()),
-                    architecture: TargetArchitecture::Arm,
-                    object_format: ObjectFormat::MachO,
-                }
+                crate::UnsupportedLinkRequirement::Target(unsupported_plan.target().linker_identity())
             ))
         );
 

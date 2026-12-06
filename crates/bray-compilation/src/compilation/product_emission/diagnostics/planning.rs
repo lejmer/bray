@@ -31,9 +31,9 @@ pub(super) fn planning_failure_diagnostics(
                     DiagnosticKind::EmissionTargetMismatch,
                     SeverityKind::Error,
                 )
-                .with_arg(DiagnosticArg::actual_product_identity(product.to_string()))
-                .with_arg(DiagnosticArg::actual_target_triple(requested.as_str()))
-                .with_arg(DiagnosticArg::expected_target_triple(selected.as_str())),
+                .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
+                .with_arg(DiagnosticArg::actual_target_triple(bray_diagnostics::DiagnosticName::of(&requested)))
+                .with_arg(DiagnosticArg::expected_target_triple(bray_diagnostics::DiagnosticName::of(&selected))),
             );
         }
         EmissionPlanningError::ProductArtifactMismatch {
@@ -61,12 +61,8 @@ pub(super) fn planning_failure_diagnostics(
             emission_failure_diagnostic(
                 planning_failure(
                     DiagnosticEmissionPlanningFailure::PackageInterfaceProductMismatch {
-                        expected: expected.to_string(),
-                        actual: format!(
-                            "{}/{}",
-                            actual.package().as_str(),
-                            actual.product().as_str(),
-                        ),
+                        expected: bray_diagnostics::DiagnosticName::of(&expected),
+                        actual: bray_diagnostics::DiagnosticName::of(actual),
                     },
                 ),
                 product,
@@ -101,7 +97,7 @@ pub(super) fn planning_failure_diagnostics(
         EmissionPlanningError::UnsupportedBackendTarget(unsupported) => {
             emission_failure_diagnostic(
                 planning_failure(DiagnosticEmissionPlanningFailure::UnsupportedBackendTarget(
-                    unsupported.as_str().to_owned(),
+                    bray_diagnostics::DiagnosticName::of(&unsupported),
                 )),
                 product,
                 target,

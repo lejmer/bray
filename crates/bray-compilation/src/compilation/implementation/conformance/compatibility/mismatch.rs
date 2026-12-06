@@ -160,8 +160,8 @@ pub(in crate::compilation::implementation::conformance) enum TraitFulfillmentMis
     },
     CallableParameterName {
         ordinal: usize,
-        required: String,
-        provided: String,
+        required: bray_diagnostics::DiagnosticName,
+        provided: bray_diagnostics::DiagnosticName,
     },
     CallableParameterPosition {
         ordinal: usize,
@@ -203,8 +203,8 @@ pub(in crate::compilation::implementation::conformance) enum TraitFulfillmentMis
     },
     PredicateParameterName {
         ordinal: usize,
-        required: String,
-        provided: String,
+        required: bray_diagnostics::DiagnosticName,
+        provided: bray_diagnostics::DiagnosticName,
     },
     PredicateParameterType {
         ordinal: usize,

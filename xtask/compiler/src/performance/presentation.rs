@@ -252,7 +252,7 @@ pub(super) fn compiler_details(
     html.push_str("</details>");
 }
 
-fn compiler_contract_list(html: &mut BoundedHtml, entries: &[String]) {
+fn compiler_contract_list(html: &mut BoundedHtml, entries: &[bray_profile::ProfileText]) {
     if entries.is_empty() {
         html.push_str("<p>None</p>");
 
@@ -262,7 +262,7 @@ fn compiler_contract_list(html: &mut BoundedHtml, entries: &[String]) {
     html.push_str("<ul>");
 
     for entry in entries {
-        let _ = write!(html, "<li><code>{}</code></li>", escape(entry));
+        let _ = write!(html, "<li><code>{}</code></li>", escape(entry.as_str()));
     }
 
     html.push_str("</ul>");

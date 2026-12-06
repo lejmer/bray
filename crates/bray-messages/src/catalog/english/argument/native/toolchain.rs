@@ -16,9 +16,9 @@ pub(crate) fn format_english_linker_driver_identity(
 
     format!(
         "{} ({kind}, capability revision {}, toolchain revision {})",
-        format_english_quoted_text(identity.name()),
-        format_english_quoted_text(identity.capability_revision()),
-        format_english_quoted_text(identity.toolchain_revision()),
+        format_english_quoted_text(identity.name().as_str()),
+        format_english_quoted_text(identity.capability_revision().as_str()),
+        format_english_quoted_text(identity.toolchain_revision().as_str()),
     )
 }
 

@@ -64,18 +64,18 @@ impl LlvmCodeGenerator {
         Self::try_with_bitcode_optimizer(None)
     }
 
+    /// Returns the stable identity of this backend and its compatible LLVM revision.
+    pub fn backend_identity() -> BackendIdentity {
+        BackendIdentity::try_new(BACKEND_NAME, BACKEND_REVISION, LLVM_REVISION)
+            .expect("the LLVM backend identity constants are nonempty")
+    }
+
     /// Creates the LLVM backend with compiler-host support for summarized bitcode.
     pub fn try_with_bitcode_optimizer(
         bitcode_optimizer: Option<Arc<dyn BackendBitcodeOptimizer>>,
     ) -> Result<Self, CodegenFailure> {
-        let Some(identity) =
-            BackendIdentity::try_new(BACKEND_NAME, BACKEND_REVISION, LLVM_REVISION)
-        else {
-            return Err(CodegenFailure::InvalidConfiguration);
-        };
-
         Ok(Self {
-            identity,
+            identity: Self::backend_identity(),
             capabilities: capabilities(bitcode_optimizer.is_some())?,
             sessions: Mutex::new(BTreeMap::new()),
             bitcode_optimizer,

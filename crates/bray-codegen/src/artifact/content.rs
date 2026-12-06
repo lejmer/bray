@@ -403,6 +403,15 @@ pub enum ArtifactContentBuildError {
     LengthExceeded,
 }
 
+impl ArtifactContentBuildError {
+    /// Returns the stable machine key for this construction failure.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::LengthExceeded => "length_exceeded",
+        }
+    }
+}
+
 /// Hash algorithm used by an optional deterministic artifact digest.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum ArtifactDigestAlgorithm {

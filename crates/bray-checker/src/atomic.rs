@@ -601,7 +601,7 @@ where
 
     crate::memory_diagnostics::add_target_memory_operation_unavailable(
         span,
-        request.selected_target().identity().as_str(),
+        request.selected_target().identity(),
         operation,
         diagnostics,
     );

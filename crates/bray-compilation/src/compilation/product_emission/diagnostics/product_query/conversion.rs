@@ -3,7 +3,7 @@ use bray_diagnostics::{DiagnosticFailureField, DiagnosticProductQueryFailure};
 use crate::compilation::{ProductQueryError, ProductQueryFailure};
 use crate::fact::diagnostic_context::{
     constant_value_kind, count_field, identity_field, natural_field, product_kind, push_symbol,
-    text_field,
+    key_field, name_field,
 };
 
 pub(in crate::compilation::product_emission::diagnostics) fn diagnostic_product_query_failure(
@@ -16,14 +16,14 @@ pub(in crate::compilation::product_emission::diagnostics) fn diagnostic_product_
             "product_query_unsupported_constant_value",
             vec![
                 identity_field("constant_value", value),
-                text_field("constant_value_kind", constant_value_kind(kind)),
+                key_field("constant_value_kind", constant_value_kind(kind)),
             ],
         ),
         Failure::GenericSubstitution {
             substitution,
             cause,
         } => {
-            let mut fields = vec![text_field(
+            let mut fields = vec![key_field(
                 "substitution_cause",
                 crate::fact::generic_substitution_reason(cause),
             )];
@@ -56,16 +56,16 @@ pub(in crate::compilation::product_emission::diagnostics) fn diagnostic_product_
         } => (
             "product_query_test_product_mismatch",
             vec![
-                text_field("requested_product", requested.to_string()),
-                text_field("compilation_package", compilation_package.as_str()),
-                text_field("compilation_product_kind", product_kind(*compilation_kind)),
+                name_field("requested_product", requested),
+                name_field("compilation_package", compilation_package),
+                key_field("compilation_product_kind", product_kind(*compilation_kind)),
             ],
         ),
         Failure::UnsupportedEntryResultType { ty, actual } => {
             let mut fields = vec![identity_field("semantic_type", ty)];
 
             if let Some(actual) = actual {
-                fields.push(text_field("actual_representation", actual.as_str()));
+                fields.push(key_field("actual_representation", actual.as_str()));
             }
 
             ("product_query_unsupported_entry_result_type", fields)
@@ -77,10 +77,10 @@ pub(in crate::compilation::product_emission::diagnostics) fn diagnostic_product_
                 "product_query_codegen_backend_selection",
                 vec![
                     identity_field("codegen_unit", unit),
-                    text_field("codegen_cause", reason),
-                    text_field("backend_name", backend.name()),
-                    text_field("backend_revision", backend.revision()),
-                    text_field("backend_toolchain_revision", backend.toolchain_revision()),
+                    key_field("codegen_cause", reason),
+                    name_field("backend_name", &backend.diagnostic_parts()[0]),
+                    name_field("backend_revision", &backend.diagnostic_parts()[1]),
+                    name_field("backend_toolchain_revision", &backend.diagnostic_parts()[2]),
                 ],
             )
         }
@@ -127,7 +127,7 @@ mod tests {
         assert_eq!(failure.as_str(), "product_query_generic_substitution");
 
         assert!(failure.context().iter().any(|field| matches!(field.value(),
-            bray_diagnostics::DiagnosticFailureValue::Text(value) if value == "generic_substitution_ordinal_overflow"
+            bray_diagnostics::DiagnosticFailureValue::Key("generic_substitution_ordinal_overflow")
         )));
     }
 }

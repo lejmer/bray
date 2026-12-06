@@ -10,7 +10,7 @@ pub enum DiagnosticPatternMissingCase {
     /// One boolean value.
     Boolean(bool),
     /// One named union variant.
-    UnionVariant(String),
+    UnionVariant(crate::DiagnosticName),
     /// Values outside the explicitly listed finite cases require a catch-all pattern.
     RemainingValues,
 }

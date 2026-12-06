@@ -13,7 +13,7 @@ use crate::diagnostic::diagnostic_id;
 
 pub(crate) fn add_target_memory_operation_unavailable(
     span: SourceSpan,
-    target: &str,
+    target: &bray_target::TargetIdentity,
     operation: DiagnosticMemoryOperation,
     diagnostics: &mut DiagnosticBag,
 ) {
@@ -28,7 +28,7 @@ pub(crate) fn add_target_memory_operation_unavailable(
             DiagnosticLabelKind::UnsupportedTargetRequirement,
             span,
         ))
-        .with_arg(DiagnosticArg::target_triple(target))
+        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
         .with_arg(DiagnosticArg::memory_operation(operation)),
     );
 }

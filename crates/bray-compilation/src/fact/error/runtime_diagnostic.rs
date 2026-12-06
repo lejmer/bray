@@ -1,6 +1,6 @@
 use bray_diagnostics::{DiagnosticFactRuntimeFailure, DiagnosticFailureField};
 
-use super::diagnostic_context::{count_field, identity_field, natural_field, text_field};
+use super::diagnostic_context::{count_field, identity_field, key_field, natural_field};
 
 use crate::fact::{CompilationFactKey, FactRuntimeError, FactRuntimeFailure};
 
@@ -15,7 +15,7 @@ pub(crate) fn diagnostic_fact_runtime_failure(
             fact,
             task,
         } => {
-            let mut context = vec![text_field("resource", capacity_resource_key(*resource))];
+            let mut context = vec![key_field("resource", capacity_resource_key(*resource))];
 
             push_optional_fact(&mut context, "fact_kind", "fact_identity", fact.as_ref());
             push_optional_task(&mut context, "task", *task);
@@ -47,7 +47,7 @@ fn push_fact(
     identity_name: &'static str,
     fact: &CompilationFactKey,
 ) {
-    context.push(text_field(kind_name, compilation_fact_kind(fact)));
+    context.push(key_field(kind_name, compilation_fact_kind(fact)));
     context.push(identity_field(identity_name, fact));
 }
 

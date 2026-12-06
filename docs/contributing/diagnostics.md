@@ -2,18 +2,41 @@
 
 Bray diagnostics are a locale-neutral protocol between compiler producers and user-facing tools. A producer reports a
 `DiagnosticKind`, typed arguments, source relationships, and mechanically valid corrections. `bray-messages` owns the
-text seen by users. Compiler crates must not assemble English messages or encode English phrases as generic string
-arguments.
-
-Render source code embedded in messages through the shared `bray-messages` code-snippet formatter. It limits each
-snippet to 80 characters and stops at a line break, marking omitted code with `…`. Apply this to individual source
-operands, tokens, names, and literals. Keep the surrounding condition and explanatory text complete. Structured
-diagnostic data and source spans retain their original contents.
+text seen by users.
 
 This protocol covers source diagnostics and legitimate external or operational failures. Impossible internal states
 and violated compiler phase contracts must assert or panic with developer debugging context, rather than becoming
 recoverable diagnostics. Assertion and panic messages are outside this user-facing text protocol. Follow
 [Errors and panics](coding-conventions.md#errors-and-panics).
+
+## Typed text
+
+Names, identities, source spellings, and external reports in diagnostic arguments use three types. None of them has a
+public constructor that takes a string. Each value comes from a typed origin:
+
+- `DiagnosticName` holds a source name or project identity, such as a declaration, package, product, or target. Build
+  it with `DiagnosticName::of` from a domain type that implements `DiagnosticNameSource`. That implementation is the
+  only place that decides how the type is named, and the type's own construction rules decide what a valid name is
+- `DiagnosticSnippet` holds an exact spelling. Build it with `DiagnosticSnippet::from_source` from a Bray source range,
+  or with `DiagnosticSnippet::of` from a type that implements `DiagnosticSnippetSource`. Every name source is also a
+  snippet source. Text from outside Bray source enters through a boundary type that only its boundary creates, such as
+  `CommandLineText` from the argument parser or `ProjectDocumentText` from manifest decoding. Construction keeps at most
+  80 characters in the bounded form, stops at a line break, and marks omitted text with `…`
+- `DiagnosticForeignText` holds a report from an external tool, library, or the host. Build it with
+  `DiagnosticForeignText::of` from an error type or a report type such as `BackendReport`. Renderers quote it as
+  foreign output
+
+Text a user wrote that did not resolve to a domain value is a snippet, never a name. `DiagnosticArg::spelling` attaches
+such a snippet to a name-shaped argument. Compile-time assertions in `bray-diagnostics` reject `str`, `String`, and
+their owning pointers as name, snippet, or foreign-text sources. Do not add a type that wraps arbitrary text only to
+make it a source.
+
+Messages embed only the bounded form of a snippet. Structured output such as JSON reads the complete spelling through
+`DiagnosticSnippet::structured_output_source`. Renderers use `bounded_snippet` to bound text they assemble from typed
+values.
+
+The `bray-messages` renderer tests reject listed compiler implementation terms in any locale. They also reject a vague
+predicate such as `invalid` or `missing` in a primary message that renders no argument naming the affected construct.
 
 ## Choose exact structure
 

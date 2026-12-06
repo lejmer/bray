@@ -87,7 +87,7 @@ where
 
             crate::memory_diagnostics::add_target_memory_operation_unavailable(
                 span,
-                request.selected_target().identity().as_str(),
+                request.selected_target().identity(),
                 operation,
                 &mut diagnostics,
             );
@@ -161,7 +161,7 @@ where
                         span,
                     ))
                     .with_arg(DiagnosticArg::target_triple(
-                        request.selected_target().identity().as_str(),
+                        bray_diagnostics::DiagnosticName::of(&request.selected_target().identity()),
                     ))
                     .with_arg(DiagnosticArg::memory_operation(operation)),
                 );

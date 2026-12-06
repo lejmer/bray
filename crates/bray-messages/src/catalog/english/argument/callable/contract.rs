@@ -86,8 +86,8 @@ pub(crate) fn format_english_trait_fulfillment_mismatch(
         } => format!(
             "callable parameter {} is named {}, but the trait requires {}",
             ordinal(*index),
-            format_english_quoted_text(provided),
-            format_english_quoted_text(required),
+            format_english_quoted_text(provided.as_str()),
+            format_english_quoted_text(required.as_str()),
         ),
         DiagnosticTraitFulfillmentMismatch::CallableParameterPosition {
             ordinal: index,
@@ -166,8 +166,8 @@ pub(crate) fn format_english_trait_fulfillment_mismatch(
         } => format!(
             "predicate parameter {} is named {}, but the trait requires {}",
             ordinal(*index),
-            format_english_quoted_text(provided),
-            format_english_quoted_text(required),
+            format_english_quoted_text(provided.as_str()),
+            format_english_quoted_text(required.as_str()),
         ),
         DiagnosticTraitFulfillmentMismatch::PredicateParameterType {
             ordinal: index,

@@ -257,7 +257,7 @@ mod tests {
             SeverityKind::Error,
         )
         .with_primary_span(duplicate_span)
-        .with_arg(DiagnosticArg::declaration_name("Point"))
+        .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("Point")))
         .with_label(DiagnosticLabel::primary(
             DiagnosticLabelKind::DuplicateDeclaration,
             duplicate_span,
@@ -290,7 +290,7 @@ mod tests {
             SeverityKind::Error,
         )
         .with_primary_span(duplicate)
-        .with_arg(DiagnosticArg::declaration_name("Point"))
+        .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("Point")))
         .with_label(DiagnosticLabel::primary(
             DiagnosticLabelKind::DuplicateDeclaration,
             duplicate,

@@ -14,6 +14,7 @@ mod semantic;
 mod source;
 mod standard_library;
 mod target;
+mod text;
 
 pub use artifact::{
     DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticArtifactKind,
@@ -43,6 +44,10 @@ pub use semantic::{
 };
 pub use source::{DiagnosticModuleTrust, DiagnosticNameKind, DiagnosticVisibility};
 pub use standard_library::DiagnosticStandardLibraryManifestProblem;
+pub use text::{
+    DiagnosticForeignSource, DiagnosticForeignText, DiagnosticName, DiagnosticNameSource, DiagnosticSnippet,
+    DiagnosticSnippetSource, bounded_snippet,
+};
 pub use target::{
     DiagnosticLayoutMeasure, DiagnosticTargetFact, DiagnosticTargetRepresentation,
     DiagnosticTargetValue,

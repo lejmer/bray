@@ -332,6 +332,7 @@ name = "bray-diagnostics"
 version = "0.0.0"
 dependencies = [
  "bray-runtime-abi",
+ "bray-runtime-model",
  "bray-source",
  "bray-syntax",
  "serde_json",
@@ -589,6 +590,7 @@ dependencies = [
 name = "bray-profile"
 version = "0.0.0"
 dependencies = [
+ "bray-diagnostics",
  "serde",
  "serde_json",
 ]
@@ -719,6 +721,7 @@ name = "bray-target"
 version = "0.0.0"
 dependencies = [
  "bray-base",
+ "bray-diagnostics",
 ]
 
 [[package]]
@@ -726,6 +729,7 @@ name = "bray-test-protocol"
 version = "0.0.0"
 dependencies = [
  "bray-base",
+ "bray-diagnostics",
  "bray-runtime-abi",
  "bray-source",
  "bray-symbols",

@@ -297,7 +297,7 @@ where
         let span = bray_source::SourceSpan::new(syntax.source().source_id(), token.range());
 
         if let Some(prior) = state.pending_names.get(&name).copied() {
-            report_name_already_defined(self, name.as_str(), span, [prior]);
+            report_name_already_defined(self, &name, span, [prior]);
 
             return Ok(None);
         }
@@ -366,7 +366,7 @@ where
             let span =
                 bray_source::SourceSpan::new(first_anchor.source_id(), first_anchor.range());
 
-            if !name_text_is_available(self, context, name.as_str(), span) {
+            if !name_text_is_available(self, context, &name, span) {
                 continue;
             }
 

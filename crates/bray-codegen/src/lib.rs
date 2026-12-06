@@ -25,7 +25,7 @@ pub use artifact::{
     BackendArtifactRequirement, BackendBitcodeSemantics, BackendSerializationOptions,
     DebugInformationOutputMode, LinkableArtifactKind, LinkableArtifactRequirement,
 };
-pub use backend::{BackendIdentity, CodeGenerator};
+pub use backend::{BackendIdentity, BackendIdentityPart, CodeGenerator};
 pub use capability::{
     BackendCapabilities, BackendCapabilityRevision, BackendOptimizationCapabilities,
     BackendOutputCapabilities, BackendRuntimeCapabilities, BackendTargetCapabilities,
@@ -56,7 +56,7 @@ pub use options::{
     CodegenOptions, DebugInformationMode, OptimizationLevel, RuntimeObservationMode, SizePreference,
 };
 pub use outcome::{
-    CodegenFailure, CodegenOutcome, CodegenStatus, codegen_failure_diagnostic,
+    BackendReport, CodegenFailure, CodegenOutcome, CodegenStatus, codegen_failure_diagnostic,
     codegen_failure_diagnostics,
 };
 pub use registry::{

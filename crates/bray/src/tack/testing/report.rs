@@ -113,7 +113,7 @@ fn serialize_json_report(report: &impl Serialize) -> Result<String, DiagnosticBa
                 operation: DiagnosticProjectOperation::TestReportJson,
                 path: None,
                 problem: DiagnosticDocumentParseKind::Serialization,
-                detail: Some(error.to_string()),
+                detail: Some(bray_diagnostics::DiagnosticForeignText::of(&error)),
             })
         })
 }

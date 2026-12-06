@@ -101,8 +101,8 @@ fn runtime_load_diagnostics(error: RuntimeArtifactLoadError) -> DiagnosticBag {
             actual,
         } => runtime_diagnostic(DiagnosticKind::RuntimeArtifactTargetMismatch)
             .with_arg(DiagnosticArg::artifact_path(path))
-            .with_arg(DiagnosticArg::expected_target_identity(expected.as_str()))
-            .with_arg(DiagnosticArg::actual_target_identity(actual.as_str())),
+            .with_arg(DiagnosticArg::expected_target_identity(bray_diagnostics::DiagnosticName::of(&expected)))
+            .with_arg(DiagnosticArg::actual_target_identity(bray_diagnostics::DiagnosticName::of(&actual))),
         RuntimeArtifactLoadError::IncompatibleRuntimeAbi {
             path,
             expected,
@@ -179,10 +179,10 @@ fn metadata_problem(
 fn contract_problem(error: RuntimeContractBuildError) -> DiagnosticRuntimeArtifactProblem {
     match error {
         RuntimeContractBuildError::DuplicateRole(role) => {
-            DiagnosticRuntimeArtifactProblem::DuplicateContractRole(role.as_str().to_owned())
+            DiagnosticRuntimeArtifactProblem::DuplicateContractRole(role.as_str())
         }
         RuntimeContractBuildError::CompilerOwnedRole(role) => {
-            DiagnosticRuntimeArtifactProblem::CompilerOwnedRole(role.as_str().to_owned())
+            DiagnosticRuntimeArtifactProblem::CompilerOwnedRole(role.as_str())
         }
         RuntimeContractBuildError::MissingCooperativeExecution => {
             DiagnosticRuntimeArtifactProblem::MissingCooperativeExecution
@@ -199,31 +199,31 @@ fn catalog_problem(error: &RuntimeArtifactMetadataBuildError) -> DiagnosticRunti
             DiagnosticRuntimeArtifactProblem::InvalidNativeIndexes
         }
         RuntimeArtifactMetadataBuildError::DuplicateComponent(component) => {
-            DiagnosticRuntimeArtifactProblem::DuplicateComponent(component.as_str().to_owned())
+            DiagnosticRuntimeArtifactProblem::DuplicateComponent(bray_diagnostics::DiagnosticName::of(&component))
         }
         RuntimeArtifactMetadataBuildError::UnknownComponentRole(role) => {
-            DiagnosticRuntimeArtifactProblem::UnknownComponentRole(role.as_str().to_owned())
+            DiagnosticRuntimeArtifactProblem::UnknownComponentRole(role.as_str())
         }
         RuntimeArtifactMetadataBuildError::UnknownComponentCapability(capability) => {
             DiagnosticRuntimeArtifactProblem::UnknownComponentCapability(
-                capability.as_str().to_owned(),
+                capability.as_str(),
             )
         }
         RuntimeArtifactMetadataBuildError::TestRoleInProductComponent(component) => {
             DiagnosticRuntimeArtifactProblem::TestRoleInProductComponent(
-                component.as_str().to_owned(),
+                bray_diagnostics::DiagnosticName::of(&component),
             )
         }
         RuntimeArtifactMetadataBuildError::MissingRoleOwner { purpose, role } => {
             DiagnosticRuntimeArtifactProblem::MissingRoleOwner {
                 purpose: diagnostic_purpose(*purpose),
-                role: role.as_str().to_owned(),
+                role: role.as_str(),
             }
         }
         RuntimeArtifactMetadataBuildError::DuplicateRoleOwner { purpose, role } => {
             DiagnosticRuntimeArtifactProblem::DuplicateRoleOwner {
                 purpose: diagnostic_purpose(*purpose),
-                role: role.as_str().to_owned(),
+                role: role.as_str(),
             }
         }
         RuntimeArtifactMetadataBuildError::MissingCapabilityOwner {
@@ -231,14 +231,14 @@ fn catalog_problem(error: &RuntimeArtifactMetadataBuildError) -> DiagnosticRunti
             capability,
         } => DiagnosticRuntimeArtifactProblem::MissingCapabilityOwner {
             purpose: diagnostic_purpose(*purpose),
-            capability: capability.as_str().to_owned(),
+            capability: capability.as_str(),
         },
         RuntimeArtifactMetadataBuildError::DuplicateCapabilityOwner {
             purpose,
             capability,
         } => DiagnosticRuntimeArtifactProblem::DuplicateCapabilityOwner {
             purpose: diagnostic_purpose(*purpose),
-            capability: capability.as_str().to_owned(),
+            capability: capability.as_str(),
         },
         RuntimeArtifactMetadataBuildError::DuplicatePlatformServiceOwner { purpose, .. } => {
             DiagnosticRuntimeArtifactProblem::DuplicatePlatformServiceOwner {
@@ -388,14 +388,14 @@ mod tests {
                 RuntimeArtifactMetadataDecodeError::InvalidContract(
                     RuntimeContractBuildError::DuplicateRole(RuntimeAbiRole::Wake),
                 ),
-                DiagnosticRuntimeArtifactProblem::DuplicateContractRole("wake".to_owned()),
+                DiagnosticRuntimeArtifactProblem::DuplicateContractRole("wake"),
             ),
             (
                 RuntimeArtifactMetadataDecodeError::InvalidMetadata(
                     RuntimeArtifactMetadataBuildError::DuplicateComponent(component.clone()),
                 ),
                 DiagnosticRuntimeArtifactProblem::DuplicateComponent(
-                    "runtime.scheduler".to_owned(),
+                    bray_testing::diagnostic_name("runtime.scheduler"),
                 ),
             ),
             (
@@ -407,7 +407,7 @@ mod tests {
                 ),
                 DiagnosticRuntimeArtifactProblem::MissingCapabilityOwner {
                     purpose: DiagnosticRuntimeArtifactPurpose::TestRunner,
-                    capability: "reactor".to_owned(),
+                    capability: "reactor",
                 },
             ),
         ];

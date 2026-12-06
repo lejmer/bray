@@ -6,14 +6,14 @@ use crate::OutputFormat;
 use crate::inspection::{push_indented_report_value, push_report_value, render_pretty_json};
 use crate::output::SourceOriginOutput;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Debug)]
 pub(crate) enum SourceInspectionRenderError {
     Capacity {
         resource: &'static str,
         actual: usize,
     },
     SourceIndexOverflow(TextSizeOverflow),
-    Json(String),
+    Json(serde_json::Error),
 }
 
 pub(crate) fn render_source_inspection(
@@ -25,7 +25,7 @@ pub(crate) fn render_source_inspection(
     match output_format {
         OutputFormat::Text => Ok(render_text_report(&report)),
         OutputFormat::Json => render_pretty_json(&report)
-            .map_err(|error| SourceInspectionRenderError::Json(error.to_string())),
+            .map_err(|error| SourceInspectionRenderError::Json(error)),
     }
 }
 

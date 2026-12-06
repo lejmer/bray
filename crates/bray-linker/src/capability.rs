@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bray_base::sorted_unique_shared_slice;
-use bray_target::{ObjectFormat, TargetArchitecture, TargetIdentity};
+use bray_target::{ObjectFormat, TargetArchitecture};
 
 use crate::{
     DeadStripPolicy, DebugLinkPolicy, LinkInputKind, LinkInputMode, LinkModel, LinkPlan,
@@ -334,13 +334,9 @@ impl LinkerDriverCapabilities {
     /// Validates every driver-owned requirement of one complete immutable plan.
     pub fn validate(&self, plan: &LinkPlan) -> Result<(), UnsupportedLinkRequirement> {
         let Some(target) = self.target(plan.target()) else {
-            return Err(UnsupportedLinkRequirement::Target {
-                // The failure can outlive the borrowed link plan.
-                identity: plan.target().identity().clone(),
-                triple: Arc::from(plan.target().triple()),
-                architecture: plan.target().architecture(),
-                object_format: plan.target().object_format(),
-            });
+            return Err(UnsupportedLinkRequirement::Target(
+                plan.target().linker_identity(),
+            ));
         };
 
         require(
@@ -679,16 +675,7 @@ pub enum LinkerDriverCapabilitiesBuildError {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum UnsupportedLinkRequirement {
     /// The exact target identity and machine pair is unsupported.
-    Target {
-        /// Exact target-profile identity.
-        identity: TargetIdentity,
-        /// Canonical target triple.
-        triple: Arc<str>,
-        /// Requested processor architecture.
-        architecture: TargetArchitecture,
-        /// Requested native object format.
-        object_format: ObjectFormat,
-    },
+    Target(LinkerTargetIdentity),
     /// The native product category is unsupported.
     Product(LinkedProductKind),
     /// One native input category is unsupported.

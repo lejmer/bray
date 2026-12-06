@@ -336,7 +336,7 @@ func mutate(pos input: Value)
     assert_eq!(
         diagnostic.args(),
         &[DiagnosticArg::referenced_name(
-            CompilerKnownOperationRole::MutableElementIndex.as_str()
+            bray_testing::diagnostic_name(CompilerKnownOperationRole::MutableElementIndex.as_str())
         )]
     );
 

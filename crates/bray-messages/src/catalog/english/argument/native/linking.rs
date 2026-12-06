@@ -20,7 +20,7 @@ pub(super) fn format_english_native_link_input_failure(
 
             format!(
                 "native link requirement '{name}' for {} from {provider} is invalid",
-                english_link_kind(link_kind),
+                english_link_kind(*link_kind),
             )
         }
     }
@@ -39,13 +39,14 @@ fn english_link_provenance(provenance: &str) -> &'static str {
     }
 }
 
-fn english_link_kind(kind: &str) -> &'static str {
+const fn english_link_kind(kind: bray_diagnostics::DiagnosticNativeLinkKind) -> &'static str {
+    use bray_diagnostics::DiagnosticNativeLinkKind as Kind;
+
     match kind {
-        "dynamic" => "dynamic linking",
-        "static" => "static linking",
-        "system" => "system-library linking",
-        "framework" => "platform-framework linking",
-        _ => "an unknown link category",
+        Kind::Dynamic => "dynamic linking",
+        Kind::Static => "static linking",
+        Kind::System => "system-library linking",
+        Kind::Framework => "platform-framework linking",
     }
 }
 
@@ -82,7 +83,7 @@ pub(crate) fn format_english_link_requirement(requirement: &DiagnosticLinkRequir
     use DiagnosticLinkRequirement as Requirement;
 
     match requirement {
-        Requirement::Target(triple) => format_english_quoted_text(triple),
+        Requirement::Target(triple) => format_english_quoted_text(triple.as_str()),
         Requirement::ProductExecutable => "executable product".to_owned(),
         Requirement::ProductSharedLibrary => "shared-library product".to_owned(),
         Requirement::ProductStaticLibrary => "static-library product".to_owned(),
@@ -143,10 +144,10 @@ mod tests {
     fn native_link_input_failures_translate_machine_keys() {
         let requirement = format_english_native_link_input_failure(
             &DiagnosticNativeLinkInputFailure::InvalidRequirement {
-                name: "ssl".to_owned(),
-                link_kind: "dynamic".to_owned(),
+                name: crate::test_support::snippet("ssl"),
+                link_kind: bray_diagnostics::DiagnosticNativeLinkKind::Dynamic,
                 provenance_kind: "platform_provider",
-                provenance_identity: Some("system".to_owned()),
+                provenance_identity: Some(crate::test_support::name("system")),
             },
         );
 
