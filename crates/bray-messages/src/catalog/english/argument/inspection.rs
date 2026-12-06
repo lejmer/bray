@@ -135,9 +135,7 @@ fn inspection_detail_cause(detail: &bray_diagnostics::DiagnosticInspectionFailur
                     }
 
                     match field.value() {
-                        bray_diagnostics::DiagnosticFailureValue::Name(value) => {
-                            Some(value.as_str())
-                        }
+                        bray_diagnostics::DiagnosticFailureValue::Key(value) => Some(*value),
                         _ => None,
                     }
                 })
