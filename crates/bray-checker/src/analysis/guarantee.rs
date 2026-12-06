@@ -9,7 +9,6 @@ pub(crate) use cleanup::Plan as CleanupPlan;
 mod completion;
 mod current;
 mod integer;
-mod lifetime;
 mod operation;
 mod ownership;
 mod postcondition;
