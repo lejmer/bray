@@ -1,12 +1,12 @@
 use bray_bound_tree::{StorageDischarge, StorageProjection, StorageReferencePath};
 use bray_symbols::{DependencyMutationKind, DependencyStorageEffect, DependencySubject};
 
-use super::core::StorageFlowCollector;
+use super::super::core::StorageFlowCollector;
 use crate::CheckerRequestContext;
 use crate::analysis::storage_flow::memory::{Effect, MutationTarget, State, Target};
 
 impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
-    pub(super) fn resolve_effects(
+    pub(in crate::analysis::storage_flow::check::analysis) fn resolve_effects(
         &self,
         memory: &State,
         storage: &bray_bound_tree::BoundCallStorage,
@@ -318,6 +318,7 @@ fn push_target_effects(
     }
 }
 
+/// Publication of every admitted input region by an opaque callee.
 fn input_escapes(regions: Option<(std::sync::Arc<[Target]>, std::sync::Arc<[Target]>)>) -> Vec<Effect> {
     let Some((raw, borrowed)) = regions else {
         return vec![Effect::Escape(None)];

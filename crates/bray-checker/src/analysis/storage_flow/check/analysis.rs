@@ -5,7 +5,6 @@ mod core;
 mod deferred;
 mod dependencies;
 mod diagnostics;
-mod effect_routes;
 mod effect_rows;
 mod effects;
 mod escape;
