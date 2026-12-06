@@ -345,12 +345,14 @@ mod tests {
 
             const MAXIMUM: u64 = ~0;
 
-            func multiply(pos mut left: u64, pos right: u64) -> (bool, u64)
+            func multiply(pos left: u64, pos right: u64) -> (bool, u64)
                 ensures(!result.0 || result.1 == left * right)
             {
-                if left != 0 && ({
-                    let rejected = right > MAXIMUM / left;
-                    left = MAXIMUM;
+                let mut factor = left;
+
+                if factor != 0 && ({
+                    let rejected = right > MAXIMUM / factor;
+                    factor = MAXIMUM;
 
                     yield rejected;
                 })
@@ -358,7 +360,7 @@ mod tests {
                     return (false, 0);
                 }
 
-                return (true, left * right);
+                return (true, factor * right);
             }
         ",
         );

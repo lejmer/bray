@@ -1415,6 +1415,242 @@ mod tests {
         }
     }
 
+    /// The owned-input errors as each mention's offset, its text and the reported change.
+    fn changed_owned_inputs(
+        source: &str,
+    ) -> Vec<(usize, String, bray_diagnostics::DiagnosticOwnedInputChange)> {
+        let compilation = compilation(source);
+        let diagnostics = compilation.check_diagnostics();
+
+        let changed = diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic.kind() == DiagnosticKind::CheckingPostconditionChangedOwnedInput
+            })
+            .map(|diagnostic| {
+                let span = diagnostic.primary_span().expect("owned input error names its mention");
+                let range = span.range();
+
+                let change = diagnostic.args().iter().find_map(|argument| match argument.value() {
+                    bray_diagnostics::DiagnosticArgValue::OwnedInputChange(change) => Some(*change),
+                    _ => None,
+                });
+
+                (
+                    range.start().bytes() as usize,
+                    range.slice_str(source).expect("mention text").to_owned(),
+                    change.expect("owned input error says how the body leaves the input"),
+                )
+            })
+            .collect::<Vec<_>>();
+
+        let others = diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic.severity() == bray_diagnostics::SeverityKind::Error
+                    && diagnostic.kind() != DiagnosticKind::CheckingPostconditionChangedOwnedInput
+            })
+            .count();
+
+        assert_eq!(others, 0, "{source}: {diagnostics:#?}");
+
+        changed
+    }
+
+    /// The offset of `name` inside the first occurrence of `context`.
+    fn mention(source: &str, context: &str, name: &str) -> usize {
+        source.find(context).expect("context occurs in source")
+            + context.find(name).expect("name occurs in context")
+    }
+
+    #[test]
+    fn postconditions_reject_owned_inputs_the_body_changes() {
+        use bray_diagnostics::DiagnosticOwnedInputChange::Changed;
+
+        // Callers substitute their argument for `n`, so `inc(5)` could prove both 5 and 6.
+        let source = r#"
+            module app;
+
+            func inc(pos mut n: u32) -> u32
+                requires(n < 100)
+                ensures(result == n)
+            {
+                n = n + 1;
+                return n;
+            }
+        "#;
+
+        assert_eq!(
+            changed_owned_inputs(source),
+            [(mention(source, "ensures(result == n)", "n)"), "n".to_owned(), Changed)],
+        );
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            compilation(source).check_diagnostics(),
+            DiagnosticKind::CheckingPostconditionChangedOwnedInput,
+        );
+
+        let guarded = r#"
+            module app;
+
+            struct Box { mut count: u32; }
+
+            func set(pos mut item: Box, pos flag: bool) -> u32
+                when(flag) { ensures(result == item.count) }
+            {
+                item.count = 5;
+                return 5;
+            }
+        "#;
+
+        assert_eq!(
+            changed_owned_inputs(guarded),
+            [(mention(guarded, "result == item.count", "item"), "item".to_owned(), Changed)],
+        );
+    }
+
+    #[test]
+    fn postconditions_reject_owned_inputs_the_body_moves() {
+        use bray_diagnostics::DiagnosticOwnedInputChange::Moved;
+
+        let source = r#"
+            module app;
+
+            struct Box { count: u32; }
+
+            func keep(pos item: Box) -> Box
+                ensures(result.count == item.count)
+            {
+                return item;
+            }
+        "#;
+
+        assert_eq!(
+            changed_owned_inputs(source),
+            [(mention(source, "== item.count", "item"), "item".to_owned(), Moved)],
+        );
+    }
+
+    #[test]
+    fn postconditions_reject_a_consumed_receiver_the_body_changes() {
+        use bray_diagnostics::DiagnosticOwnedInputChange::Changed;
+
+        let source = r#"
+            module app;
+
+            struct Box
+            {
+                mut count: u32;
+
+                consume mut func bump() -> u32
+                    requires(self.count < 100)
+                    ensures(result == self.count)
+                {
+                    self.count = self.count + 1;
+                    return self.count;
+                }
+            }
+        "#;
+
+        assert_eq!(
+            changed_owned_inputs(source),
+            [(mention(source, "ensures(result == self.count)", "self"), "self".to_owned(), Changed)],
+        );
+    }
+
+    #[test]
+    fn postconditions_reject_a_destructor_receiver_the_body_changes() {
+        use bray_diagnostics::DiagnosticOwnedInputChange::Changed;
+
+        let source = r#"
+            module app;
+
+            struct Box
+            {
+                mut count: u32;
+
+                destruct()
+                    ensures(self.count == 0)
+                {
+                    self.count = 0;
+                }
+            }
+        "#;
+
+        assert_eq!(
+            changed_owned_inputs(source),
+            [(mention(source, "ensures(self.count == 0)", "self"), "self".to_owned(), Changed)],
+        );
+    }
+
+    #[test]
+    fn anonymous_postconditions_reject_owned_inputs_the_body_changes() {
+        use bray_diagnostics::DiagnosticOwnedInputChange::Changed;
+
+        let source = r#"
+            module app;
+
+            struct Flags { mut ready: bool; }
+
+            func root() {
+                let action = lambda(pos mut value: Flags) -> bool
+                    ensures(result == value.ready)
+                {
+                    value.ready = true;
+                    return true;
+                };
+            }
+        "#;
+
+        assert_eq!(
+            changed_owned_inputs(source),
+            [(mention(source, "result == value.ready", "value"), "value".to_owned(), Changed)],
+        );
+    }
+
+    #[test]
+    fn postconditions_accept_unchanged_owned_and_borrowed_inputs() {
+        for declaration in [
+            // The body only reads its owned input.
+            "func read(pos item: Box) -> u32 ensures(result == item.count) { return item.count; }",
+            // A mutable borrow describes the caller's storage after the change.
+            "func store(pos item: &mut Box) ensures(item.count == 5) { item.count = 5; }",
+            // Lending the owned input to a reader leaves it unchanged.
+            "func lend(pos item: Box) -> u32 ensures(result == item.count) { look(&item); return item.count; }",
+            // A change on a path that panics never reaches a normal completion.
+            "func guard(pos mut item: Box) -> u32 ensures(result == item.count) { if item.count > 9 { item.count = 0; panic(\"too large\"); } return item.count; }",
+        ] {
+            let source = format!(
+                r#"
+                module app;
+
+                struct Box
+                {{
+                    mut count: u32;
+
+                    consume func get() -> u32
+                        ensures(result == self.count)
+                    {{
+                        return self.count;
+                    }}
+
+                    mut func set()
+                        ensures(self.count == 3)
+                    {{
+                        self.count = 3;
+                    }}
+                }}
+
+                func look(pos item: &Box) {{}}
+
+                {declaration}
+            "#
+            );
+
+            assert_eq!(changed_owned_inputs(&source), [], "{source}");
+        }
+    }
+
     #[test]
     fn returned_owned_fields_use_the_latest_mutation() {
         for (body, valid) in [
@@ -1515,14 +1751,15 @@ mod tests {
                     ready: bool;
                 }
 
-                func root(pos mut value: Flags, other: Flags)
+                func root(pos mut value: Flags, other: Flags) -> Flags
                     requires(REQUIREMENT)
                     when(value.ready)
                     {
-                        ensures(value.ready)
+                        ensures(result.ready)
                     }
                 {
                     value = other;
+                    return value;
                 }
             "#
             .replace("REQUIREMENT", requirement);
@@ -1588,14 +1825,15 @@ mod tests {
                     mut other: bool;
                 }
 
-                func update(pos mut value: Flags)
+                func update(pos mut value: Flags) -> Flags
                     requires(value.ready)
                     when(true)
                     {
-                        ensures(value.ready)
+                        ensures(result.ready)
                     }
                 {
                     value.FIELD = false;
+                    return value;
                 }
             "#
             .replace("FIELD", field);
@@ -2276,11 +2514,13 @@ func other(pos x: u32) {{ let y = f(x); }}");
 
     #[test]
     fn guarded_postconditions_observe_exit_values_after_mutating_the_guard_input() {
-        for (postcondition, valid) in [("!flag", true), ("flag", false)] {
+        // The guard reads the entry value of `flag`. A postcondition can't mention the changed
+        // owned input itself, so it observes the exit value through `result`.
+        for (postcondition, valid) in [("!result", true), ("result", false)] {
             let source = r#"
                 module app;
 
-                func change(pos mut flag: bool)
+                func change(pos mut flag: bool) -> bool
                     when(flag)
                     {
                         executes(total)
@@ -2288,6 +2528,7 @@ func other(pos x: u32) {{ let y = f(x); }}");
                     }
                 {
                     flag = false;
+                    return flag;
                 }
             "#
             .replace("POSTCONDITION", postcondition);

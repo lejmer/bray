@@ -75,6 +75,59 @@ impl Compilation {
             .collect())
     }
 
+    /// Mentions of the owner's inputs in one postcondition entry, in the owner's reference space.
+    pub(super) fn postcondition_input_references(
+        &self,
+        owner: &BoundUnitKey,
+        anchor: SyntaxAnchor,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<bray_checker::PostconditionInputReference>, FactQueryError> {
+        let source = self.bound_source(anchor)?;
+
+        // An anonymous callable binds its clauses over the parameters of its own header.
+        let clause = if owner.kind() == bray_bound_tree::BoundUnitKind::AnonymousCallable {
+            BoundUnitKey::callable_type_clause(owner.declared_owner().clone(), owner.source(), source)
+        } else {
+            BoundUnitKey::contract_clause(owner.declared_owner().clone(), source)
+                .expect("a declared postcondition entry has a contract clause unit")
+        };
+
+        let bound = self.bound_unit_with_cancellation(clause.clone(), cancellation)?;
+        let clause_inputs = self.execution_unit_inputs(&clause, cancellation)?;
+        let owner_inputs = self.execution_unit_inputs(owner, cancellation)?;
+        let syntax = self.syntax_tree();
+
+        let references = bound.result().value().tree().expressions().filter_map(|(_, expression)| {
+            let bray_bound_tree::BoundExpression::Name(name) = expression else { return None; };
+
+            let bray_bound_tree::BoundNodeOrigin::Source(origin) = name.origin() else { return None; };
+
+            // An anonymous callable's clause unit binds its `when` guards first. They read the
+            // inputs at entry, so only mentions inside the entry itself count.
+            if !anchor.range().contains_range(origin.syntax().range()) {
+                return None;
+            }
+
+            let index = clause_inputs.iter().position(|input| *input == name.target())?;
+            let anchor = origin.syntax();
+
+            let node = syntax
+                .find_node(anchor.source_id(), anchor.syntax_kind(), anchor.full_range(), anchor.is_recovered())
+                .expect("a bound source name retains its syntax");
+
+            // A selection path such as `item.count` binds its leading name to the input.
+            let token = node.tokens().find(bray_syntax::SyntaxToken::is_present)
+                .expect("a bound source name has its name token");
+
+            Some(bray_checker::PostconditionInputReference {
+                input: owner_inputs[index],
+                source: SourceSpan::new(anchor.source_id(), token.range()),
+            })
+        });
+
+        Ok(references.collect())
+    }
+
     pub(super) fn callable_predicate_condition_inputs(
         &self,
         owner: &BoundUnitKey,

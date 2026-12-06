@@ -122,6 +122,13 @@ const fn operation_token(operation: DiagnosticConstantOperation) -> &'static str
     }
 }
 
+pub(super) const fn format_owned_input_change(change: bray_diagnostics::DiagnosticOwnedInputChange) -> &'static str {
+    match change {
+        bray_diagnostics::DiagnosticOwnedInputChange::Changed => "changes",
+        bray_diagnostics::DiagnosticOwnedInputChange::Moved => "moves",
+    }
+}
+
 pub(super) fn format_proof_failure(cause: bray_diagnostics::DiagnosticExecutionProofFailure) -> String {
     use bray_diagnostics::DiagnosticExecutionProofFailure;
 

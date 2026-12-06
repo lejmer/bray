@@ -15,6 +15,11 @@ impl DiagnosticArg {
         Self::new(DiagnosticArgName::ExecutionProofFailure, DiagnosticArgValue::ExecutionProofFailure(cause))
     }
 
+    /// Creates an argument saying whether a body changes or moves an owned input.
+    pub const fn owned_input_change(change: crate::DiagnosticOwnedInputChange) -> Self {
+        Self::new(DiagnosticArgName::OwnedInputChange, DiagnosticArgValue::OwnedInputChange(change))
+    }
+
     /// Creates a condition-proof failure argument.
     pub fn contract_obligation(obligation: crate::DiagnosticContractObligation) -> Self {
         Self::new(DiagnosticArgName::ContractObligation, DiagnosticArgValue::ContractObligation(obligation))

@@ -32,6 +32,7 @@ use crate::output::path_to_output_string;
 pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
     ContractObligation(super::contract::ContractObligationJson),
     WitnessTransfer(super::contract::WitnessTransferJson),
+    OwnedInputChange(&'static str),
     ExecutionProofFailure(super::contract::ExecutionProofFailureJson),
     Count(u64),
     Byte(u8),
@@ -150,6 +151,7 @@ impl DiagnosticArgValueJson {
         match value {
             DiagnosticArgValue::ContractObligation(value) => Self::ContractObligation(super::contract::ContractObligationJson::from_obligation(value)),
             DiagnosticArgValue::WitnessTransfer(value) => Self::WitnessTransfer(super::contract::WitnessTransferJson::from_failure(value)),
+            DiagnosticArgValue::OwnedInputChange(change) => Self::OwnedInputChange((*change).as_str()),
             DiagnosticArgValue::ExecutionProofFailure(value) => Self::ExecutionProofFailure(super::contract::ExecutionProofFailureJson::from_failure(*value)),
             DiagnosticArgValue::Count(count) => Self::Count(*count),
             DiagnosticArgValue::Byte(byte) => Self::Byte(*byte),
@@ -307,10 +309,7 @@ impl DiagnosticArgValueJson {
             DiagnosticArgValue::WorkerCount(worker_count) => Self::WorkerCount(*worker_count),
             DiagnosticArgValue::Revision(revision) => Self::Revision(*revision),
             DiagnosticArgValue::RuntimeAbi(version) => {
-                Self::RuntimeAbi(DiagnosticRuntimeAbiVersionJson {
-                    major: version.major(),
-                    minor: version.minor(),
-                })
+                Self::RuntimeAbi(DiagnosticRuntimeAbiVersionJson::from_version(version))
             }
             DiagnosticArgValue::RuntimeArtifactProblem(problem) => Self::RuntimeArtifactProblem(
                 DiagnosticRuntimeArtifactProblemJson::from_problem(problem),

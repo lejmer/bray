@@ -517,6 +517,8 @@ define_diagnostic_kinds! {
     CheckingContractConditionNotPortable,
     /// A predicate expression contains a forbidden block-shaped source expression.
     CheckingPredicateBlockNotAllowed,
+    /// A postcondition mentions an owned input that the body changes or moves.
+    CheckingPostconditionChangedOwnedInput,
     /// Normal ownership end retains a possibly fallible finalization obligation.
     CheckingUnresolvedFinalization,
     /// Remaining implicit finalization requires asynchronous execution.
@@ -972,6 +974,7 @@ impl DiagnosticKind {
             Self::CheckingExecutionProofDepthExceeded => 7137,
             Self::CheckingContractConditionNotPortable => 7138,
             Self::CheckingPredicateBlockNotAllowed => 7139,
+            Self::CheckingPostconditionChangedOwnedInput => 7144,
             Self::CheckingUnresolvedFinalization => 7125,
             Self::CheckingAsyncFinalizationOutsideAsyncCallable => 7126,
             Self::CheckingCircularExecutionGuarantee => 7120,
@@ -1448,6 +1451,7 @@ impl DiagnosticKind {
             Self::CheckingExecutionProofDepthExceeded => "checking_execution_proof_depth_exceeded",
             Self::CheckingContractConditionNotPortable => "checking_contract_condition_not_portable",
             Self::CheckingPredicateBlockNotAllowed => "checking_predicate_block_not_allowed",
+            Self::CheckingPostconditionChangedOwnedInput => "checking_postcondition_changed_owned_input",
             Self::CheckingUnresolvedFinalization => "checking_unresolved_finalization",
             Self::CheckingAsyncFinalizationOutsideAsyncCallable => {
                 "checking_async_finalization_outside_async_callable"

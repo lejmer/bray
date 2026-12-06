@@ -2880,6 +2880,13 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text("predicate expressions cannot contain a "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualSyntaxKind),
         ]),
+        DiagnosticKind::CheckingPostconditionChangedOwnedInput => MessageTemplate::new(&[
+            MessageTemplatePart::Text("a postcondition cannot mention owned parameter "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+            MessageTemplatePart::Text(" because the body "),
+            MessageTemplatePart::Arg(DiagnosticArgName::OwnedInputChange),
+            MessageTemplatePart::Text(" it"),
+        ]),
         DiagnosticKind::CheckingContractConditionNotPortable => MessageTemplate::new(&[MessageTemplatePart::Text("cannot represent this contract condition in a package interface")]),
         DiagnosticKind::CheckingPostconditionNotProven => MessageTemplate::new(&[MessageTemplatePart::Text("cannot verify this postcondition")]),
         DiagnosticKind::CheckingCircularPostcondition => MessageTemplate::new(&[MessageTemplatePart::Text("this postcondition depends on its own unverified completion")]),

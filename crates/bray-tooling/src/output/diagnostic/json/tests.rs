@@ -1886,3 +1886,30 @@ fn predicate_block_failure_preserves_syntax_and_remedy_in_json() {
     assert_eq!(diagnostic["labels"][0]["kind"], "forbidden_predicate_block");
     assert_eq!(diagnostic["notes"][0]["kind"], "predicate_control_flow_requires_const_helper");
 }
+
+#[test]
+fn changed_owned_input_failure_names_the_parameter_and_change_in_json() {
+    let span = SourceSpan::new(bray_source::SourceId::new(0), TextRange::empty(TextSize::ZERO));
+
+    let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::CheckingPostconditionChangedOwnedInput, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_arg(DiagnosticArg::referenced_name(bray_testing::diagnostic_name("count")))
+        .with_arg(DiagnosticArg::owned_input_change(bray_diagnostics::DiagnosticOwnedInputChange::Moved))
+        .with_label(bray_diagnostics::DiagnosticLabel::primary(bray_diagnostics::DiagnosticLabelKind::ChangedOwnedInput, span));
+
+    let mut output = Vec::new();
+
+    write_json_diagnostics(&DiagnosticBag::single(diagnostic), None, &mut output).expect("changed owned input diagnostic JSON");
+
+    let report: serde_json::Value = serde_json::from_slice(&output).expect("diagnostic JSON");
+    let diagnostic = &report["diagnostics"][0];
+
+    assert_eq!(diagnostic["code"], 7144);
+    assert_eq!(diagnostic["kind"], "checking_postcondition_changed_owned_input");
+
+    assert_eq!(diagnostic["args"][1], serde_json::json!({
+        "name": "owned_input_change", "value": {"kind": "owned_input_change", "value": "moved"}
+    }));
+
+    assert_eq!(diagnostic["labels"][0]["kind"], "changed_owned_input");
+}

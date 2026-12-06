@@ -246,8 +246,10 @@ impl Compilation {
                     |property,
                      assumptions: &[bray_checker::ExecutionCondition],
                      postconditions: &[(bray_checker::ExecutionCondition, bray_source::SourceSpan)],
+                     references: &[bray_checker::PostconditionInputReference],
                      diagnostics: &mut DiagnosticBag| {
-                        let candidate = checker_result(check(property, assumptions, postconditions))?;
+                        let candidate =
+                            checker_result(check(property, assumptions, postconditions, references))?;
 
                         diagnostics.add_range(candidate.diagnostics().iter().cloned());
 
@@ -270,6 +272,7 @@ impl Compilation {
                     let candidate = evaluate(
                         Some(bray_checker::ExecutionObligation::Property(property, None)),
                         &requirements,
+                        &[],
                         &[],
                         &mut diagnostics,
                     )?;
@@ -298,6 +301,7 @@ impl Compilation {
                         evaluate(
                             Some(bray_checker::ExecutionObligation::Termination),
                             &requirements,
+                            &[],
                             &[],
                             &mut diagnostics,
                         )?
@@ -351,6 +355,7 @@ impl Compilation {
                                 )),
                                 &assumptions,
                                 &[],
+                                &[],
                                 &mut diagnostics,
                             )?;
 
@@ -364,19 +369,11 @@ impl Compilation {
                         }
                     }
 
-                    for source in posts
-                        .iter()
-                        .map(|(_, source)| *source)
-                        .collect::<std::collections::BTreeSet<_>>()
+                    for (source, conditions, references) in
+                        self.postcondition_clauses(key, &domain.postconditions, &posts, cancellation)?
                     {
-                        // Each clause proof owns shared immutable condition terms from this normalized domain.
-                        let conditions = posts
-                            .iter()
-                            .filter(|(_, span)| *span == source)
-                            .cloned()
-                            .collect::<Vec<_>>();
-
-                        let candidate = evaluate(None, &assumptions, &conditions, &mut diagnostics)?;
+                        let candidate =
+                            evaluate(None, &assumptions, &conditions, &references, &mut diagnostics)?;
 
                         candidates.insert(
                             bray_checker::ExecutionObligation::Postcondition(source.into()),
@@ -389,7 +386,43 @@ impl Compilation {
             },
         )
     }
+
+    /// Groups normalized postcondition entries by clause, with the clause's mentions of owner inputs.
+    fn postcondition_clauses(
+        &self,
+        owner: &BoundUnitKey,
+        anchors: &[SyntaxAnchor],
+        posts: &[(bray_checker::ExecutionCondition, bray_source::SourceSpan)],
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<PostconditionClause>, FactQueryError> {
+        let mut clauses = Vec::new();
+
+        for anchor in anchors {
+            let source = super::failure::source_span(*anchor);
+
+            // Each clause proof owns shared immutable condition terms from this normalized domain.
+            let conditions = posts
+                .iter()
+                .filter(|(_, span)| *span == source)
+                .cloned()
+                .collect::<Vec<_>>();
+
+            if !conditions.is_empty() {
+                let references = self.postcondition_input_references(owner, *anchor, cancellation)?;
+
+                clauses.push((source, conditions, references));
+            }
+        }
+
+        Ok(clauses)
+    }
 }
+
+type PostconditionClause = (
+    bray_source::SourceSpan,
+    Vec<(bray_checker::ExecutionCondition, bray_source::SourceSpan)>,
+    Vec<bray_checker::PostconditionInputReference>,
+);
 
 fn total_covers_termination(
     predicate: bool,

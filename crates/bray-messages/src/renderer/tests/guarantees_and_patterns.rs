@@ -274,6 +274,27 @@ fn forbidden_predicate_blocks_name_the_syntax_and_const_helper_remedy() {
 }
 
 #[test]
+fn changed_owned_inputs_name_the_parameter_and_how_the_body_leaves_it() {
+    let span = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
+
+    for (change, expected) in [
+        (bray_diagnostics::DiagnosticOwnedInputChange::Changed, "a postcondition cannot mention owned parameter 'n' because the body changes it"),
+        (bray_diagnostics::DiagnosticOwnedInputChange::Moved, "a postcondition cannot mention owned parameter 'n' because the body moves it"),
+    ] {
+        let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::CheckingPostconditionChangedOwnedInput, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("n")))
+            .with_arg(DiagnosticArg::owned_input_change(change))
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ChangedOwnedInput, span));
+
+        let rendered = DiagnosticRenderer::english().render(&diagnostic);
+
+        assert_eq!(rendered.message(), expected);
+        assert_eq!(rendered.labels()[0].message(), "this parameter no longer holds its entry value when the body completes");
+    }
+}
+
+#[test]
 fn unproven_contract_labels_name_the_actual_condition() {
     use bray_diagnostics::{DiagnosticCondition, DiagnosticConstantOperation,
         DiagnosticContractObligation, DiagnosticContractObligationKind};

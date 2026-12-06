@@ -171,6 +171,22 @@ fn self_name() -> bray_diagnostics::DiagnosticName {
     bray_diagnostics::DiagnosticName::keyword(bray_syntax::SyntaxKind::SelfValueKeyword)
 }
 
+/// Returns the source name of a callable input of the checked body.
+pub(super) fn input_name<C: CheckerRequestContext + ?Sized>(
+    domain: &ExecutionFlowDomain<'_, '_, C>, input: BoundReferenceTarget,
+) -> CheckerQueryResult<bray_diagnostics::DiagnosticName, C::UpstreamError> {
+    Ok(match input {
+        BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(_)) => self_name(),
+        BoundReferenceTarget::Surface(symbol) => bray_diagnostics::DiagnosticName::of(
+            domain.request.context().member_name(symbol)?.expect("a named callable input retains its source name"),
+        ),
+        BoundReferenceTarget::Local(AnyLocalSymbolId::AnonymousCallableParameter(id)) => bray_diagnostics::DiagnosticName::of(
+            &domain.request.unit().local_symbols().anonymous_parameter(id).expect("lambda input is installed").name(),
+        ),
+        BoundReferenceTarget::Local(local) => panic!("callable input {local:?} is not a parameter"),
+    })
+}
+
 fn named_value<C: CheckerRequestContext + ?Sized>(
     domain: &ExecutionFlowDomain<'_, '_, C>, value: &ValueName, budget: &mut usize,
 ) -> Outcome<C> {

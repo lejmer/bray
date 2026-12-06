@@ -40,6 +40,7 @@ pub fn with_execution_candidate_checker<C: CheckerRequestContext + ?Sized, R>(
         Option<crate::ExecutionObligation>,
         &[crate::ExecutionCondition],
         &[(crate::ExecutionCondition, bray_source::SourceSpan)],
+        &[crate::PostconditionInputReference],
     ) -> CandidateOutcome<C>) -> R,
 ) -> R {
     assert_execution_inputs(request, expressions, storage, body, memory);
@@ -52,7 +53,7 @@ pub fn with_execution_candidate_checker<C: CheckerRequestContext + ?Sized, R>(
 
     let mut previous = None::<ExecutionFlow<'_, '_, C>>;
 
-    check(&mut |obligation, assumptions, postconditions| {
+    check(&mut |obligation, assumptions, postconditions, references| {
         if request.is_cancelled() {
             return CheckerOutcome::Cancelled;
         }
@@ -99,12 +100,18 @@ pub fn with_execution_candidate_checker<C: CheckerRequestContext + ?Sized, R>(
         }
 
         match &previous {
-            Some(flow) => check_execution_candidate(flow, obligation, property, predicate, internal, postconditions),
+            Some(flow) => check_execution_candidate(
+                flow, obligation, property, predicate, internal, postconditions, references,
+            ),
             None => CheckerOutcome::Cancelled,
         }
     })
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "candidate checks keep their obligation, execution mode and declared completion inputs explicit"
+)]
 fn check_execution_candidate<C: CheckerRequestContext + ?Sized>(
     reachable: &super::flow::ExecutionFlow<'_, '_, C>,
     obligation: Option<crate::ExecutionObligation>,
@@ -112,6 +119,7 @@ fn check_execution_candidate<C: CheckerRequestContext + ?Sized>(
     predicate: bool,
     internal: bool,
     postconditions: &[(crate::ExecutionCondition, bray_source::SourceSpan)],
+    references: &[crate::PostconditionInputReference],
 ) -> CandidateOutcome<C> {
     let request = reachable.domain.request;
     let graph = reachable.domain.graph;
@@ -182,7 +190,11 @@ fn check_execution_candidate<C: CheckerRequestContext + ?Sized>(
         Err(crate::CheckerQueryError::Upstream(error)) => return CheckerOutcome::UpstreamFailure(error),
     }
 
-    match check_postconditions(reachable, postconditions, &mut candidate) {
+    // A postcondition that mentions a changed owned input has no entry meaning to prove.
+    let checked = super::postcondition::report_changed_owned_inputs(reachable, references, &mut diagnostics)
+        .and_then(|changed| if changed { Ok(()) } else { check_postconditions(reachable, postconditions, &mut candidate) });
+
+    match checked {
         Ok(()) => {}
         Err(crate::CheckerQueryError::Cancelled) => return CheckerOutcome::Cancelled,
         Err(crate::CheckerQueryError::Upstream(error)) => return CheckerOutcome::UpstreamFailure(error),
