@@ -165,7 +165,9 @@ impl Compilation {
         let values = self.semantic_value_store()?;
 
         Ok(match values.constant_value_data(value).kind() {
-            ConstantValueKind::String(value) => DiagnosticTargetValue::String(value.to_string()),
+            kind @ ConstantValueKind::String(_) => DiagnosticTargetValue::String(
+                bray_diagnostics::DiagnosticSnippet::of(&bray_checker::ConstantSpelling(kind)),
+            ),
             ConstantValueKind::Boolean(value) => DiagnosticTargetValue::Boolean(*value),
             ConstantValueKind::Integer(value) => DiagnosticTargetValue::Integer(
                 value.to_u64().expect("target properties hold unsigned 64-bit integers"),

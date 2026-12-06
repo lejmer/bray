@@ -82,7 +82,7 @@ fn imported_requirement_diagnostics_retain_actual_fields_and_arguments() {
                 value: Box::new(owner),
                 projection: bray_diagnostics::DiagnosticConditionProjection::Field(bray_testing::diagnostic_name("token")),
             },
-            bray_diagnostics::DiagnosticCondition::Literal(bray_diagnostics::DiagnosticSnippet::new("42")),
+            bray_diagnostics::DiagnosticCondition::Literal(bray_testing::diagnostic_snippet("42")),
         ]);
     }
 }

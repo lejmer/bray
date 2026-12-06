@@ -209,7 +209,7 @@ mod tests {
             SourceInputDiagnosticContext {
                 input_index: 9,
                 kind: SourceInputKind::VirtualText,
-                origin: DiagnosticSourceInputOrigin::Name(bray_diagnostics::DiagnosticSnippet::new("buffer")),
+                origin: DiagnosticSourceInputOrigin::Name(bray_testing::diagnostic_snippet("buffer")),
             },
             SourceLoadError::TooManySources { count: 10 },
         );
@@ -226,7 +226,7 @@ mod tests {
                     DiagnosticArgValue::SourceInput(DiagnosticSourceInput::new(
                         9,
                         SourceInputKind::VirtualText,
-                        DiagnosticSourceInputOrigin::Name(bray_diagnostics::DiagnosticSnippet::new("buffer"))
+                        DiagnosticSourceInputOrigin::Name(bray_testing::diagnostic_snippet("buffer"))
                     ))
                 )
             ]
@@ -242,7 +242,7 @@ mod tests {
             SourceInputDiagnosticContext {
                 input_index: 3,
                 kind: SourceInputKind::LspOpenDocument,
-                origin: DiagnosticSourceInputOrigin::Uri(bray_diagnostics::DiagnosticSnippet::new("file:///main.bray")),
+                origin: DiagnosticSourceInputOrigin::Uri(bray_testing::diagnostic_snippet("file:///main.bray")),
             },
             SourceLoadError::TextTooLarge(TextSizeOverflow::new(usize::MAX)),
         );
@@ -258,7 +258,7 @@ mod tests {
             DiagnosticSourceInput::new(
                 3,
                 SourceInputKind::LspOpenDocument,
-                DiagnosticSourceInputOrigin::Uri(bray_diagnostics::DiagnosticSnippet::new("file:///main.bray"))
+                DiagnosticSourceInputOrigin::Uri(bray_testing::diagnostic_snippet("file:///main.bray"))
             )
         )));
 

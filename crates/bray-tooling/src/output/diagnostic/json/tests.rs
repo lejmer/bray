@@ -1398,7 +1398,7 @@ fn json_output_serializes_syntax_diagnostic_args() {
     .with_arg(DiagnosticArg::actual_syntax_kind(
         SyntaxKind::IdentifierToken,
     ))
-    .with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::new("main")));
+    .with_arg(DiagnosticArg::token_text(bray_testing::diagnostic_snippet("main")));
 
     let bag = DiagnosticBag::single(diagnostic);
 
@@ -1503,7 +1503,7 @@ fn json_output_serializes_declaration_diagnostic_args() {
 
 #[test]
 fn json_output_serializes_typed_artifact_details() {
-    let sink = DiagnosticOutputSink::Memory(bray_diagnostics::DiagnosticSnippet::new("host.output"));
+    let sink = DiagnosticOutputSink::Memory(bray_testing::diagnostic_snippet("host.output"));
     let sink = DiagnosticOutputSinkJson::from_sink(&sink);
 
     let Ok(sink) = serde_json::to_value(sink) else {

@@ -302,7 +302,7 @@ impl DiagnosticArgValueJson {
             }
             DiagnosticArgValue::SyntaxKind(kind) => Self::SyntaxKind((*kind).as_str()),
             DiagnosticArgValue::TextOffset(offset) => Self::TextOffset(offset.bytes()),
-            DiagnosticArgValue::TokenText(text) => Self::TokenText(text.source().to_owned()),
+            DiagnosticArgValue::TokenText(text) => Self::TokenText(text.structured_output_source().to_owned()),
             DiagnosticArgValue::SourceSpan(span) => {
                 Self::SourceSpan(SourceSpanJson::from_span(*span, source_map))
             }
@@ -526,7 +526,7 @@ impl From<&bray_diagnostics::DiagnosticTargetFact> for DiagnosticTargetFactJson 
 impl From<&bray_diagnostics::DiagnosticTargetValue> for DiagnosticTargetValueJson {
     fn from(value: &bray_diagnostics::DiagnosticTargetValue) -> Self {
         match value {
-            bray_diagnostics::DiagnosticTargetValue::String(value) => Self::String(value.clone()),
+            bray_diagnostics::DiagnosticTargetValue::String(value) => Self::String(value.structured_output_source().to_owned()),
             bray_diagnostics::DiagnosticTargetValue::Integer(value) => Self::Integer(*value),
             bray_diagnostics::DiagnosticTargetValue::Boolean(value) => Self::Boolean(*value),
         }

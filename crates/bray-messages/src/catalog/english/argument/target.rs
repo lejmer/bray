@@ -32,7 +32,7 @@ pub(super) fn format_english_target_fact(fact: &DiagnosticTargetFact) -> String 
 
 pub(super) fn format_english_target_value(value: &DiagnosticTargetValue) -> String {
     match value {
-        DiagnosticTargetValue::String(value) => format!("{:?}", bray_diagnostics::bounded_snippet(value)),
+        DiagnosticTargetValue::String(value) => format!("{:?}", value.bounded()),
         DiagnosticTargetValue::Integer(value) => value.to_string(),
         DiagnosticTargetValue::Boolean(value) => value.to_string(),
     }

@@ -91,7 +91,7 @@ pub enum DiagnosticCondition {
     /// The unit value.
     Unit,
     /// A string scalar without source escaping applied.
-    String(String),
+    String(crate::DiagnosticSnippet),
     /// A character scalar without source escaping applied.
     Character(char),
     /// A test of an active union variant.

@@ -13,9 +13,9 @@ pub(in crate::output::diagnostic::json) struct DiagnosticProfileContextJson {
 impl DiagnosticProfileContextJson {
     fn from_context(context: &bray_diagnostics::DiagnosticProfileContext) -> Self {
         Self {
-            package: context.package.source().to_owned(),
-            product: context.product.source().to_owned(),
-            target: context.target.source().to_owned(),
+            package: context.package.structured_output_source().to_owned(),
+            product: context.product.structured_output_source().to_owned(),
+            target: context.target.structured_output_source().to_owned(),
         }
     }
 }
@@ -100,22 +100,22 @@ impl DiagnosticProfileValidationProblemJson {
             }
             Problem::NonCanonicalRuntimeArtifacts { first, second } => {
                 Self::NonCanonicalRuntimeArtifacts {
-                    first: first.source().to_owned(),
-                    second: second.source().to_owned(),
+                    first: first.structured_output_source().to_owned(),
+                    second: second.structured_output_source().to_owned(),
                 }
             }
             Problem::InvalidRuntimeRole { index } => Self::InvalidRuntimeRole { index: *index },
             Problem::NonCanonicalRuntimeRoles { first, second } => Self::NonCanonicalRuntimeRoles {
-                first: first.source().to_owned(),
-                second: second.source().to_owned(),
+                first: first.structured_output_source().to_owned(),
+                second: second.structured_output_source().to_owned(),
             },
             Problem::InvalidNativeCallbackEntry { index } => {
                 Self::InvalidNativeCallbackEntry { index: *index }
             }
             Problem::NonCanonicalNativeCallbackEntries { first, second } => {
                 Self::NonCanonicalNativeCallbackEntries {
-                    first: first.source().to_owned(),
-                    second: second.source().to_owned(),
+                    first: first.structured_output_source().to_owned(),
+                    second: second.structured_output_source().to_owned(),
                 }
             }
             Problem::InvalidSchedulerStatistics => Self::InvalidSchedulerStatistics,
@@ -310,16 +310,16 @@ impl DiagnosticProjectSelectionJson {
                 path: path_to_output_string(path),
             },
             Problem::InvalidPackageIdentity(value) => Self::InvalidPackageIdentity {
-                value: value.source().to_owned(),
+                value: value.structured_output_source().to_owned(),
             },
             Problem::InvalidSourcePackageIdentity(value) => Self::InvalidSourcePackageIdentity {
-                value: value.source().to_owned(),
+                value: value.structured_output_source().to_owned(),
             },
             Problem::InvalidPackageVersion(value) => Self::InvalidPackageVersion {
-                value: value.source().to_owned(),
+                value: value.structured_output_source().to_owned(),
             },
             Problem::InvalidProductIdentity(value) => Self::InvalidProductIdentity {
-                value: value.source().to_owned(),
+                value: value.structured_output_source().to_owned(),
             },
             Problem::DependencyArgumentCountMismatch {
                 products,
@@ -331,34 +331,34 @@ impl DiagnosticProjectSelectionJson {
                 implementations: *implementations,
             },
             Problem::InvalidDependencyProduct(value) => Self::InvalidDependencyProduct {
-                value: value.source().to_owned(),
+                value: value.structured_output_source().to_owned(),
             },
             Problem::InvalidPlatformServiceBinding(value) => Self::InvalidPlatformServiceBinding {
-                value: value.source().to_owned(),
+                value: value.structured_output_source().to_owned(),
             },
             Problem::NoMatchingProduct(selection) => Self::NoMatchingProduct {
-                selection: selection.source().to_owned(),
+                selection: selection.structured_output_source().to_owned(),
             },
             Problem::NoMatchingSelection {
                 package,
                 product,
                 target,
             } => Self::NoMatchingSelection {
-                package: package.as_ref().map(|value| value.source().to_owned()),
-                product: product.as_ref().map(|value| value.source().to_owned()),
-                target: target.as_ref().map(|value| value.source().to_owned()),
+                package: package.as_ref().map(|value| value.structured_output_source().to_owned()),
+                product: product.as_ref().map(|value| value.structured_output_source().to_owned()),
+                target: target.as_ref().map(|value| value.structured_output_source().to_owned()),
             },
             Problem::SingleProductRequired { actual } => {
                 Self::SingleProductRequired { actual: *actual }
             }
             Problem::InvalidPackageSelector(value) => Self::InvalidPackageSelector {
-                value: value.source().to_owned(),
+                value: value.structured_output_source().to_owned(),
             },
             Problem::UnknownPackage(value) => Self::UnknownPackage {
-                value: value.source().to_owned(),
+                value: value.structured_output_source().to_owned(),
             },
             Problem::UnknownTarget(value) => Self::UnknownTarget {
-                value: value.source().to_owned(),
+                value: value.structured_output_source().to_owned(),
             },
             Problem::ProductTargetUnavailable { product, target } => {
                 Self::ProductTargetUnavailable {
@@ -367,7 +367,7 @@ impl DiagnosticProjectSelectionJson {
                 }
             }
             Problem::InvalidInstallName(value) => Self::InvalidInstallName {
-                value: value.source().to_owned(),
+                value: value.structured_output_source().to_owned(),
             },
             Problem::MissingExecutable => Self::MissingExecutable,
             Problem::MissingExecutableOutput => Self::MissingExecutableOutput,
@@ -384,7 +384,7 @@ impl DiagnosticProjectSelectionJson {
             }
             Problem::TargetRequired => Self::TargetRequired,
             Problem::InvalidTestFilter(value) => Self::InvalidTestFilter {
-                value: value.source().to_owned(),
+                value: value.structured_output_source().to_owned(),
             },
         }
     }

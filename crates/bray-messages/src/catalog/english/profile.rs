@@ -20,7 +20,9 @@ pub(crate) fn summary(report: &CompilationProfileReport) -> String {
     let _ = writeln!(
         output,
         "Compiler profile: {}/{} ({})",
-        report.context.package, report.context.product, report.context.target
+        report.context.package.as_str(),
+        report.context.product.as_str(),
+        report.context.target.as_str()
     );
 
     let _ = writeln!(
@@ -64,7 +66,7 @@ fn write_runtime_artifacts(output: &mut String, report: &CompilationProfileRepor
         let _ = writeln!(
             output,
             "  {:<NAME_WIDTH$} {:>12}",
-            artifact.identity,
+            artifact.identity.as_str(),
             bytes(artifact.bytes)
         );
     }
@@ -80,7 +82,9 @@ pub(crate) fn comparison(comparison: CompilationProfileComparison<'_>) -> String
     let _ = writeln!(
         output,
         "Compiler profile comparison: {}/{} ({})",
-        after.context.package, after.context.product, after.context.target
+        after.context.package.as_str(),
+        after.context.product.as_str(),
+        after.context.target.as_str()
     );
 
     let _ = writeln!(

@@ -106,7 +106,10 @@ pub(crate) fn configuration_error_diagnostic(error: ConfigurationError) -> Diagn
             .with_arg(DiagnosticArg::document_column(column)),
         ConfigurationError::UnknownRule { path, rule_name } => {
             path_diagnostic(id, DiagnosticKind::FormatterConfigurationUnknownRule, &path)
-                .with_arg(DiagnosticArg::spelling(bray_diagnostics::DiagnosticArgName::ReferencedName, bray_diagnostics::DiagnosticSnippet::new(&rule_name)))
+                .with_arg(DiagnosticArg::spelling(
+                    bray_diagnostics::DiagnosticArgName::ReferencedName,
+                    bray_diagnostics::DiagnosticSnippet::of(&rule_name),
+                ))
         }
         ConfigurationError::InvalidMaximumLineWidth {
             path,
@@ -350,7 +353,8 @@ mod tests {
         let unknown_rule = bray_diagnostics::DiagnosticBag::single(configuration_error_diagnostic(
             ConfigurationError::UnknownRule {
                 path: path.clone(),
-                rule_name: "unknown".to_owned(),
+                rule_name: serde_json::from_value(serde_json::Value::from("unknown"))
+                    .expect("fixture rule name decodes"),
             },
         ));
 

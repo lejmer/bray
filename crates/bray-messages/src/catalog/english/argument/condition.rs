@@ -37,7 +37,7 @@ fn format_condition(condition: &DiagnosticCondition) -> String {
         DiagnosticCondition::Named(path) => format_path(path),
         DiagnosticCondition::Boolean(value) => value.to_string(),
         DiagnosticCondition::String(value) => {
-            let literal = format!("{value:?}");
+            let literal = format!("{:?}", value.bounded());
 
             format!("\"{}\"", bounded_snippet(&literal[1..literal.len() - 1]))
         }
@@ -149,7 +149,7 @@ mod tests {
     #[test]
     fn tuple_and_array_components_keep_their_source_access_forms() {
         let component = |projection| DiagnosticCondition::Projection {
-            value: Box::new(DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new("packet"))), projection,
+            value: Box::new(DiagnosticCondition::Source(crate::test_support::snippet("packet"))), projection,
         };
 
         assert_eq!(format_condition(&component(DiagnosticConditionProjection::TupleElement(0))), "packet.0");
@@ -164,10 +164,10 @@ mod tests {
         let condition = DiagnosticCondition::Application {
             path: vec![crate::test_support::name("requires_each_operand")], types: Vec::new(),
             arguments: vec![
-                DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new(&inline)),
-                DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new(&long)),
-                DiagnosticCondition::Literal(bray_diagnostics::DiagnosticSnippet::new(&"1".repeat(100))),
-                DiagnosticCondition::String("s".repeat(100)),
+                DiagnosticCondition::Source(crate::test_support::snippet(&inline)),
+                DiagnosticCondition::Source(crate::test_support::snippet(&long)),
+                DiagnosticCondition::Literal(crate::test_support::snippet(&"1".repeat(100))),
+                DiagnosticCondition::String(crate::test_support::snippet(&"s".repeat(100))),
                 DiagnosticCondition::Boolean(true),
             ],
         };

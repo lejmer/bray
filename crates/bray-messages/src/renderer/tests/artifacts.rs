@@ -131,7 +131,7 @@ fn renderer_localizes_structured_emission_diagnostics() {
     ))
     .with_arg(DiagnosticArg::artifact_ordinal(0))
     .with_arg(DiagnosticArg::output_sink(DiagnosticOutputSink::Memory(
-        bray_diagnostics::DiagnosticSnippet::new("host.output"),
+        crate::test_support::snippet("host.output"),
     )))
     .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::Other));
 

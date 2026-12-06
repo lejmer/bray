@@ -60,7 +60,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectGeneratorFailureJs
 impl From<&Failure> for DiagnosticProjectGeneratorFailureJson {
     fn from(failure: &Failure) -> Self {
         match failure {
-            Failure::UnknownReference { name } => Self::UnknownReference { name: name.source().to_owned() },
+            Failure::UnknownReference { name } => Self::UnknownReference { name: name.structured_output_source().to_owned() },
             Failure::ToolNotExecutable { tool } => Self::ToolNotExecutable { tool: tool.as_str().to_owned() },
             Failure::ToolTargetMismatch {
                 target,
@@ -69,15 +69,15 @@ impl From<&Failure> for DiagnosticProjectGeneratorFailureJson {
                 target: target.as_str().to_owned(),
                 host_target: host_target.as_ref().map(String::from),
             },
-            Failure::InvalidEnvironment { name } => Self::InvalidEnvironment { name: name.source().to_owned() },
-            Failure::OutputCollision { path } => Self::OutputCollision { path: path.source().to_owned() },
-            Failure::InvalidOutput { path } => Self::InvalidOutput { path: path.source().to_owned() },
-            Failure::UndeclaredOutput { path } => Self::UndeclaredOutput { path: path.source().to_owned() },
-            Failure::MissingOutput { path } => Self::MissingOutput { path: path.source().to_owned() },
-            Failure::NonUtf8Output { path } => Self::NonUtf8Output { path: path.source().to_owned() },
-            Failure::InputNotRegular { path } => Self::InputNotRegular { path: path.source().to_owned() },
+            Failure::InvalidEnvironment { name } => Self::InvalidEnvironment { name: name.structured_output_source().to_owned() },
+            Failure::OutputCollision { path } => Self::OutputCollision { path: path.structured_output_source().to_owned() },
+            Failure::InvalidOutput { path } => Self::InvalidOutput { path: path.structured_output_source().to_owned() },
+            Failure::UndeclaredOutput { path } => Self::UndeclaredOutput { path: path.structured_output_source().to_owned() },
+            Failure::MissingOutput { path } => Self::MissingOutput { path: path.structured_output_source().to_owned() },
+            Failure::NonUtf8Output { path } => Self::NonUtf8Output { path: path.structured_output_source().to_owned() },
+            Failure::InputNotRegular { path } => Self::InputNotRegular { path: path.structured_output_source().to_owned() },
             Failure::InputIo { path, kind } => Self::InputIo {
-                path: path.source().to_owned(),
+                path: path.structured_output_source().to_owned(),
                 error_kind: kind.as_str(),
             },
             Failure::DependencyCycle => Self::DependencyCycle,
@@ -86,7 +86,7 @@ impl From<&Failure> for DiagnosticProjectGeneratorFailureJson {
             Failure::Cancelled => Self::Cancelled,
             Failure::SandboxUnavailable => Self::SandboxUnavailable,
             Failure::AccessDenied { resource } => Self::AccessDenied {
-                resource: resource.source().to_owned(),
+                resource: resource.structured_output_source().to_owned(),
             },
             Failure::ExecutionFailed { code } => Self::ExecutionFailed { code: *code },
             Failure::ExecutorIo { kind } => Self::ExecutorIo {
@@ -106,7 +106,7 @@ mod tests {
     #[test]
     fn structured_generator_failures_preserve_identity_and_exact_io_cause() {
         let failure = DiagnosticProjectGeneratorFailure::InputIo {
-            path: bray_diagnostics::DiagnosticSnippet::new("schema.json"),
+            path: bray_testing::diagnostic_snippet("schema.json"),
             kind: DiagnosticIoErrorKind::NotFound,
         };
 

@@ -123,7 +123,7 @@ fn native_link_input_failures_use_stable_leaf_fields() {
     assert_eq!(
         failure,
         bray_diagnostics::DiagnosticNativeLinkInputFailure::InvalidRequirement {
-            name: bray_diagnostics::DiagnosticSnippet::new("provider"),
+            name: bray_testing::diagnostic_snippet("provider"),
             link_kind: bray_diagnostics::DiagnosticNativeLinkKind::Static,
             provenance_kind: "package",
             provenance_identity: Some(bray_testing::diagnostic_name("example.provider")),

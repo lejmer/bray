@@ -93,7 +93,7 @@ fn generic_application_errors_identify_the_source_and_required_correction() {
         (
             DiagnosticKind::BindingGenericArgumentCountMismatch,
             vec![
-                DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::new("Result")),
+                DiagnosticArg::token_text(crate::test_support::snippet("Result")),
                 DiagnosticArg::expected_count(2),
                 DiagnosticArg::actual_count(0),
             ],
@@ -103,14 +103,14 @@ fn generic_application_errors_identify_the_source_and_required_correction() {
         ),
         (
             DiagnosticKind::BindingGenericArgumentMustBeType,
-            vec![DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::new("1"))],
+            vec![DiagnosticArg::token_text(crate::test_support::snippet("1"))],
             DiagnosticNoteKind::GenericArgumentRequiresType,
             "generic argument '1' must be a type",
             "replace this argument with a type, such as bool or a declared type name",
         ),
         (
             DiagnosticKind::BindingGenericApplicationRequiresName,
-            vec![DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::new("(bool)"))],
+            vec![DiagnosticArg::token_text(crate::test_support::snippet("(bool)"))],
             DiagnosticNoteKind::GenericApplicationRequiresDeclaredName,
             "generic arguments cannot be applied to '(bool)' because it is not a declaration name",
             "apply generic arguments directly to a generic type or trait name",
@@ -303,7 +303,7 @@ fn renderer_renders_expected_expression_diagnostics_from_catalog() {
     .with_primary_span(span)
     .with_arg(DiagnosticArg::expected_syntax_kind(SyntaxKind::Expression))
     .with_arg(DiagnosticArg::actual_syntax_kind(SyntaxKind::AtToken))
-    .with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::new("@")))
+    .with_arg(DiagnosticArg::token_text(crate::test_support::snippet("@")))
     .with_label(
         DiagnosticLabel::primary(DiagnosticLabelKind::ExpectedExpression, span)
             .with_arg(DiagnosticArg::expected_syntax_kind(SyntaxKind::Expression)),
@@ -436,8 +436,8 @@ fn interface_target_mismatch_names_the_target_fact_and_both_values() {
     let property = mismatch(
         0,
         DiagnosticTargetFact::Property(crate::test_support::name("target.identity.SYSTEM")),
-        DiagnosticTargetValue::String("linux".to_owned()),
-        DiagnosticTargetValue::String("windows".to_owned()),
+        DiagnosticTargetValue::String(crate::test_support::snippet("linux")),
+        DiagnosticTargetValue::String(crate::test_support::snippet("windows")),
     );
 
     let layout = mismatch(

@@ -555,9 +555,9 @@ mod tests {
             schema_revision: 1,
             mode: CompilationProfileMode::Summary,
             context: CompilationProfileContext {
-                package: "package".to_owned(),
-                product: "product".to_owned(),
-                target: "target".to_owned(),
+                package: crate::profile_fixture::text("package"),
+                product: crate::profile_fixture::text("product"),
+                target: crate::profile_fixture::text("target"),
             },
             trace_event_limit: None,
             elapsed_nanoseconds: 0,

@@ -126,8 +126,8 @@ impl DiagnosticSourceInputOriginJson {
             bray_diagnostics::DiagnosticSourceInputOrigin::File(path) => {
                 Self::File(path_to_output_string(path))
             }
-            bray_diagnostics::DiagnosticSourceInputOrigin::Name(name) => Self::Name(name.source().to_owned()),
-            bray_diagnostics::DiagnosticSourceInputOrigin::Uri(uri) => Self::Uri(uri.source().to_owned()),
+            bray_diagnostics::DiagnosticSourceInputOrigin::Name(name) => Self::Name(name.structured_output_source().to_owned()),
+            bray_diagnostics::DiagnosticSourceInputOrigin::Uri(uri) => Self::Uri(uri.structured_output_source().to_owned()),
             bray_diagnostics::DiagnosticSourceInputOrigin::Missing => Self::Missing,
         }
     }

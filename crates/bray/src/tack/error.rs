@@ -134,7 +134,7 @@ mod tests {
     #[test]
     fn project_command_failures_keep_structured_operation_categories() {
         let selection = selection_diagnostics(
-            DiagnosticProjectSelectionProblem::InvalidPackageIdentity(bray_diagnostics::DiagnosticSnippet::new("package")),
+            DiagnosticProjectSelectionProblem::InvalidPackageIdentity(bray_testing::diagnostic_snippet("package")),
         );
 
         bray_testing::assert_goal_state_diagnostic_kind(

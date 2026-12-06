@@ -312,9 +312,9 @@ fn literal<C: CheckerRequestContext + ?Sized>(
             literal(domain, value.kind(), budget)?
         }
         ConstantValueKind::Boolean(value) => Condition::Boolean(*value),
-        ConstantValueKind::Integer(value) => Condition::Literal(bray_diagnostics::DiagnosticSnippet::of(&crate::constant::IntegerSpelling(value))),
+        ConstantValueKind::Integer(_) => Condition::Literal(bray_diagnostics::DiagnosticSnippet::of(&crate::constant::ConstantSpelling(value))),
         ConstantValueKind::Character(value) => Condition::Character(*value),
-        ConstantValueKind::String(value) => Condition::String(value.to_string()),
+        ConstantValueKind::String(_) => Condition::String(bray_diagnostics::DiagnosticSnippet::of(&crate::constant::ConstantSpelling(value))),
         ConstantValueKind::NullableAbsent => Condition::Absent,
         ConstantValueKind::NullablePresent(value) => {
             let value = domain.request.semantic_values().constant_value_data(*value);

@@ -107,9 +107,9 @@ enum ConditionJson {
 impl ConditionJson {
     fn from_condition(value: &Condition) -> Self {
         match value {
-            Condition::Source(value) => Self::Source(value.source().to_owned()),
+            Condition::Source(value) => Self::Source(value.structured_output_source().to_owned()),
             Condition::Named(path) => Self::Named(path.iter().map(String::from).collect()),
-            Condition::Literal(value) => Self::Literal(value.source().to_owned()),
+            Condition::Literal(value) => Self::Literal(value.structured_output_source().to_owned()),
             Condition::Boolean(value) => Self::Boolean(*value),
             Condition::Result => Self::Result,
             Condition::Argument(value) => Self::Argument(*value),
@@ -127,7 +127,7 @@ impl ConditionJson {
             Condition::Unknown => Self::Unknown,
             Condition::Absent => Self::Absent,
             Condition::Unit => Self::Unit,
-            Condition::String(value) => Self::String(value.to_owned()),
+            Condition::String(value) => Self::String(value.structured_output_source().to_owned()),
             Condition::Character(value) => Self::Character(*value),
             Condition::VariantTest { value, variant } => Self::VariantTest { value: Self::boxed(value), variant: variant.as_str().to_owned() },
             Condition::StaticAddress(path) => Self::StaticAddress(path.iter().map(String::from).collect()),
@@ -174,10 +174,10 @@ mod tests {
             let source = format!("inline {{\n{}\n}}", "statement;".repeat(20));
 
             let failure = DiagnosticWitnessTransfer {
-                kind, carrier: Condition::Source(bray_diagnostics::DiagnosticSnippet::new(&source)),
+                kind, carrier: Condition::Source(bray_testing::diagnostic_snippet(&source)),
                 guarantee: Condition::Application {
                     path: vec![bray_testing::diagnostic_name("app"), bray_testing::diagnostic_name("live")], types: vec![],
-                    arguments: vec![Condition::Source(bray_diagnostics::DiagnosticSnippet::new(&source))],
+                    arguments: vec![Condition::Source(bray_testing::diagnostic_snippet(&source))],
                 },
             };
 
@@ -196,8 +196,8 @@ mod tests {
         let actual = Condition::Application {
             path: vec![bray_testing::diagnostic_name("api"), bray_testing::diagnostic_name("live")], types: vec![],
             arguments: vec![Condition::Projection {
-                value: Box::new(Condition::Source(bray_diagnostics::DiagnosticSnippet::new("owner"))), projection: Projection::Field(bray_testing::diagnostic_name("token")),
-            }, Condition::Literal(bray_diagnostics::DiagnosticSnippet::new("42"))],
+                value: Box::new(Condition::Source(bray_testing::diagnostic_snippet("owner"))), projection: Projection::Field(bray_testing::diagnostic_name("token")),
+            }, Condition::Literal(bray_testing::diagnostic_snippet("42"))],
         };
 
         let obligation = DiagnosticContractObligation {

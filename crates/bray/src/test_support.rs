@@ -302,3 +302,8 @@ pub(crate) fn command_line_text(text: &str) -> bray_tooling::CommandLineText {
         .parse_ref(&clap::Command::new("fixture"), None, std::ffi::OsStr::new(text))
         .expect("fixture argument text is valid UTF-8")
 }
+
+/// Decodes fixture text as recorded profile report text.
+pub(crate) fn profile_text(text: &str) -> bray_profile::ProfileText {
+    serde_json::from_value(serde_json::Value::from(text)).expect("fixture profile text decodes")
+}

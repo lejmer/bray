@@ -4,12 +4,18 @@ use bray_compiler_known::IntegerRepresentation;
 use bray_symbols::{IntegerConstant, IntegerSign};
 use num_bigint::{BigInt, Sign};
 
-/// The decimal spelling of one integer constant.
-pub(crate) struct IntegerSpelling<'value>(pub(crate) &'value IntegerConstant);
+/// The spelling of one scalar string or integer constant value.
+pub struct ConstantSpelling<'value>(pub &'value bray_symbols::ConstantValueKind);
 
-impl bray_diagnostics::DiagnosticSnippetSource for IntegerSpelling<'_> {
+impl bray_diagnostics::DiagnosticSnippetSource for ConstantSpelling<'_> {
     fn diagnostic_snippet(&self) -> std::borrow::Cow<'_, str> {
-        std::borrow::Cow::Owned(to_big_integer(self.0).to_string())
+        match self.0 {
+            bray_symbols::ConstantValueKind::String(value) => std::borrow::Cow::Borrowed(value),
+            bray_symbols::ConstantValueKind::Integer(value) => {
+                std::borrow::Cow::Owned(to_big_integer(value).to_string())
+            }
+            kind => panic!("only string and integer constants have a scalar spelling: {kind:?}"),
+        }
     }
 }
 

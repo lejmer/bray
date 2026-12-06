@@ -44,9 +44,9 @@ mod tests {
             schema_revision: bray_profile::COMPILATION_PROFILE_SCHEMA_REVISION,
             mode: bray_profile::CompilationProfileMode::Summary,
             context: bray_profile::CompilationProfileContext {
-                package: "example".to_owned(),
-                product: "application".to_owned(),
-                target: "x86_64-test".to_owned(),
+                package: bray_profile::ProfileText::of(&crate::test_support::fixture("example")),
+                product: bray_profile::ProfileText::of(&crate::test_support::fixture("application")),
+                target: bray_profile::ProfileText::of(&crate::test_support::fixture("x86_64-test")),
             },
             trace_event_limit: None,
             elapsed_nanoseconds: 1_250_000,
@@ -86,7 +86,7 @@ mod tests {
                 value: 90_000_000_000,
             }],
             runtime_artifacts: vec![bray_profile::CompilationProfileRuntimeArtifact {
-                identity: "bray.runtime.host".to_owned(),
+                identity: bray_profile::ProfileText::of(&crate::test_support::fixture("bray.runtime.host")),
                 bytes: 4_096,
             }],
             runtime_roles: Vec::new(),

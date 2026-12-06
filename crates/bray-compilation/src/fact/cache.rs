@@ -2231,9 +2231,9 @@ mod tests {
             Some((
                 CompilationProfileConfiguration::new(CompilationProfileMode::Summary),
                 CompilationProfileContext {
-                    package: "test.package".to_owned(),
-                    product: "test.product".to_owned(),
-                    target: "test-target".to_owned(),
+                    package: bray_profile::ProfileText::key("test.package"),
+                    product: bray_profile::ProfileText::key("test.product"),
+                    target: bray_profile::ProfileText::key("test-target"),
                 },
             )),
         )

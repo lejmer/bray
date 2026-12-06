@@ -808,10 +808,10 @@ mod tests {
         report.workloads[0].artifacts[0].path = "<artifact>".to_owned();
 
         report.workloads[0].compiler_profile.runtime_roles =
-            vec!["foreign_callback_execution".to_owned()];
+            vec![crate::profile_fixture::text("foreign_callback_execution")];
 
         report.workloads[0].compiler_profile.native_callback_entries =
-            vec!["callback<&>".to_owned()];
+            vec![crate::profile_fixture::text("callback<&>")];
 
         first_workload_logical_provenance(&mut report).omitted_count = 3;
 

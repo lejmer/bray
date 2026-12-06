@@ -75,7 +75,7 @@ pub(crate) fn assert_missing_semicolon_diagnostic(
         &[
             DiagnosticArg::expected_syntax_kind(SyntaxKind::SemicolonToken),
             DiagnosticArg::actual_syntax_kind(actual_kind),
-            DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::new(actual_text)),
+            DiagnosticArg::token_text(bray_testing::diagnostic_snippet(actual_text)),
         ]
     );
 }

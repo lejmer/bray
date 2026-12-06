@@ -370,7 +370,7 @@ fn trusted_obligation_diagnostics_retain_the_condition_and_its_role() {
 
         assert_eq!(path.last().map(bray_diagnostics::DiagnosticName::as_str), Some("live"));
         assert_eq!(arguments.len(), 2);
-        assert_eq!(arguments[1], DiagnosticCondition::Literal(bray_diagnostics::DiagnosticSnippet::new("42")));
+        assert_eq!(arguments[1], DiagnosticCondition::Literal(bray_testing::diagnostic_snippet("42")));
 
         match role {
             DiagnosticContractObligationKind::CallRequirement => {
@@ -384,7 +384,7 @@ fn trusted_obligation_diagnostics_retain_the_condition_and_its_role() {
                     panic!("cleanup must identify the produced owner: {obligation:#?}");
                 };
 
-                assert!(subject.source().contains("value = 42"), "{subject}");
+                assert!(subject.structured_output_source().contains("value = 42"), "{subject}");
             }
             DiagnosticContractObligationKind::ExecutionRequirement => unreachable!("this fixture checks value contracts"),
         }
@@ -484,7 +484,7 @@ fn failed_call_diagnostics_preserve_arguments_before_later_writes() {
         panic!("{obligation:#?}");
     };
 
-    assert_eq!(arguments[1], DiagnosticCondition::Literal(bray_diagnostics::DiagnosticSnippet::new("42")));
+    assert_eq!(arguments[1], DiagnosticCondition::Literal(bray_testing::diagnostic_snippet("42")));
 
     let application = compilation(r#"
         trusted module app;

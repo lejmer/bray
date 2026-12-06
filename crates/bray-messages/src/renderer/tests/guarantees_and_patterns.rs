@@ -19,10 +19,10 @@ fn witness_transfer_failures_name_the_operation_and_owning_guarantee() {
     ] {
         let failure = DiagnosticWitnessTransfer {
             kind,
-            carrier: DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new("owner")),
+            carrier: DiagnosticCondition::Source(crate::test_support::snippet("owner")),
             guarantee: DiagnosticCondition::Application {
                 path: vec![crate::test_support::name("app"), crate::test_support::name("live")], types: vec![],
-                arguments: vec![DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new("owner.token"))],
+                arguments: vec![DiagnosticCondition::Source(crate::test_support::snippet("owner.token"))],
             },
         };
 
@@ -285,8 +285,8 @@ fn unproven_contract_labels_name_the_actual_condition() {
         required: DiagnosticCondition::Result,
         actual: DiagnosticCondition::Operation {
             operation: DiagnosticConstantOperation::Greater,
-            operands: vec![DiagnosticCondition::Source(bray_diagnostics::DiagnosticSnippet::new("value")),
-                DiagnosticCondition::Literal(bray_diagnostics::DiagnosticSnippet::new("1"))],
+            operands: vec![DiagnosticCondition::Source(crate::test_support::snippet("value")),
+                DiagnosticCondition::Literal(crate::test_support::snippet("1"))],
         },
     };
 

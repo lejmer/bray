@@ -10,9 +10,11 @@ Compiler phases emit stable message identities and typed arguments. `bray-messag
 references, semantic identities, target properties, and failure categories retain their meaning until rendering rather
 than becoming fragments of English inside compiler logic.
 
-A name in a diagnostic comes from the typed domain value that owns it, such as a symbol, package, product, or target.
-The domain type decides how it is named, and its own construction rules decide what a valid name is. Text that never
-resolved to a domain value stays a spelling, and a report from an external tool stays foreign text.
+Text in a diagnostic comes from a typed origin. A name comes from the domain value that owns it, such as a symbol,
+package, product, or target, and the domain type's own construction rules decide what a valid name is. A spelling that
+never resolved to a domain value comes from a source range or from the boundary that brought the text in, such as the
+command line or a decoded document. A report from an external tool comes from the tool's own error or report type. No
+diagnostic text is built from a plain string, so the type system rather than a review rule keeps prose out of arguments.
 
 A diagnostic carries its severity, primary origin, labels, related locations, notes, and suggested corrections.
 Generated data preserves an origin chain so a report can explain the source or metadata decision that caused it. Absence

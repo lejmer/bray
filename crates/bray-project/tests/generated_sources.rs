@@ -348,25 +348,25 @@ fn output_inventory_is_validated_before_publication() {
         (
             vec![],
             Failure::MissingOutput {
-                path: bray_diagnostics::DiagnosticSnippet::new("bindings.bray"),
+                path: bray_testing::diagnostic_snippet("bindings.bray"),
             },
         ),
         (
             vec!["extra.bray"],
             Failure::UndeclaredOutput {
-                path: bray_diagnostics::DiagnosticSnippet::new("extra.bray"),
+                path: bray_testing::diagnostic_snippet("extra.bray"),
             },
         ),
         (
             vec!["../bindings.bray"],
             Failure::InvalidOutput {
-                path: bray_diagnostics::DiagnosticSnippet::new("../bindings.bray"),
+                path: bray_testing::diagnostic_snippet("../bindings.bray"),
             },
         ),
         (
             vec!["bindings.bray", "bindings.bray"],
             Failure::OutputCollision {
-                path: bray_diagnostics::DiagnosticSnippet::new("bindings.bray"),
+                path: bray_testing::diagnostic_snippet("bindings.bray"),
             },
         ),
     ] {
@@ -407,7 +407,7 @@ fn output_inventory_is_validated_before_publication() {
     assert_eq!(
         failure(fixture.load(&mut GeneratorCache::default(), &executor)),
         Failure::NonUtf8Output {
-            path: bray_diagnostics::DiagnosticSnippet::new("bindings.bray")
+            path: bray_testing::diagnostic_snippet("bindings.bray")
         }
     );
 }
@@ -556,28 +556,28 @@ fn generator_permissions_tool_selection_and_environment_are_closed() {
             "environment",
             json!({"BAD=NAME": "value"}),
             Failure::InvalidEnvironment {
-                name: bray_diagnostics::DiagnosticSnippet::new("BAD=NAME"),
+                name: bray_testing::diagnostic_snippet("BAD=NAME"),
             },
         ),
         (
             "outputs",
             json!(["file.bray", "file.bray/nested.bray"]),
             Failure::OutputCollision {
-                path: bray_diagnostics::DiagnosticSnippet::new("file.bray"),
+                path: bray_testing::diagnostic_snippet("file.bray"),
             },
         ),
         (
             "outputs",
             json!(["out.txt"]),
             Failure::InvalidOutput {
-                path: bray_diagnostics::DiagnosticSnippet::new("out.txt"),
+                path: bray_testing::diagnostic_snippet("out.txt"),
             },
         ),
         (
             "generated_inputs",
             json!([{"generator": "absent", "output": "out.bray"}]),
             Failure::UnknownReference {
-                name: bray_diagnostics::DiagnosticSnippet::new("test.app/absent/out.bray"),
+                name: bray_testing::diagnostic_snippet("test.app/absent/out.bray"),
             },
         ),
     ] {
@@ -607,7 +607,7 @@ fn source_input_io_preserves_its_exact_cause() {
     assert_eq!(
         failure(fixture.load(&mut GeneratorCache::default(), &Executor::new(outputs))),
         Failure::InputIo {
-            path: bray_diagnostics::DiagnosticSnippet::new("absent"),
+            path: bray_testing::diagnostic_snippet("absent"),
             kind: DiagnosticIoErrorKind::NotFound
         }
     );
@@ -632,7 +632,7 @@ fn generator_inputs_cannot_follow_symlinks_even_in_parent_components() {
     assert_eq!(
         failure(fixture.load(&mut GeneratorCache::default(), &Executor::new(outputs))),
         Failure::InputNotRegular {
-            path: bray_diagnostics::DiagnosticSnippet::new("linked/src/main.bray")
+            path: bray_testing::diagnostic_snippet("linked/src/main.bray")
         }
     );
 }
@@ -764,7 +764,7 @@ fn sandbox_rejections_are_preserved_without_publication() {
     for expected in [
         Failure::SandboxUnavailable,
         Failure::AccessDenied {
-            resource: bray_diagnostics::DiagnosticSnippet::new("network"),
+            resource: bray_testing::diagnostic_snippet("network"),
         },
         Failure::ExecutorIo {
             kind: DiagnosticIoErrorKind::PermissionDenied,

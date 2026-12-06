@@ -250,7 +250,7 @@ mod tests {
                 DiagnosticArg::actual_syntax_kind(SyntaxKind::IdentifierToken),
                 DiagnosticArg::new(
                     DiagnosticArgName::TokenText,
-                    DiagnosticArgValue::TokenText(bray_diagnostics::DiagnosticSnippet::new("main"))
+                    DiagnosticArgValue::TokenText(bray_testing::diagnostic_snippet("main"))
                 ),
             ]
         );
@@ -377,7 +377,7 @@ mod tests {
                 DiagnosticArg::actual_syntax_kind(SyntaxKind::AtToken),
                 DiagnosticArg::new(
                     DiagnosticArgName::TokenText,
-                    DiagnosticArgValue::TokenText(bray_diagnostics::DiagnosticSnippet::new("@"))
+                    DiagnosticArgValue::TokenText(bray_testing::diagnostic_snippet("@"))
                 ),
             ]
         );

@@ -25,7 +25,7 @@ pub(in crate::output::diagnostic::json) fn native_link_directive_problem_json(
         LinkProblem::Argument(problem) => directive_argument_problem_json(problem),
         LinkProblem::UnsupportedKind { provided } => DiagnosticProblemJson {
             reason: "unsupported_kind",
-            context: vec![problem_text("provided", provided.source())],
+            context: vec![problem_text("provided", provided.structured_output_source())],
         },
         LinkProblem::AmbiguousInput {
             name,
@@ -33,7 +33,7 @@ pub(in crate::output::diagnostic::json) fn native_link_directive_problem_json(
             matches,
         } => {
             let mut context = vec![
-                problem_text("name", name.source()),
+                problem_text("name", name.structured_output_source()),
                 problem_count_u64("matches", *matches),
             ];
 
@@ -60,7 +60,7 @@ pub(in crate::output::diagnostic::json) fn native_symbol_directive_problem_json(
             reason: "unsupported_value",
             context: vec![
                 problem_text("name", name),
-                problem_text("provided", provided.source()),
+                problem_text("provided", provided.structured_output_source()),
             ],
         },
         SymbolProblem::UnsupportedTargetOption { name } => DiagnosticProblemJson {

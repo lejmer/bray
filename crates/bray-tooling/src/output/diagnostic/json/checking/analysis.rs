@@ -120,7 +120,7 @@ pub(in crate::output::diagnostic::json) fn layout_problem_json(
     use bray_diagnostics::DiagnosticLayoutProblem as Problem;
 
     let context = match problem {
-        Problem::UnsupportedMode(mode) => vec![problem_text("mode", mode.source())],
+        Problem::UnsupportedMode(mode) => vec![problem_text("mode", mode.structured_output_source())],
         Problem::DuplicateOption(option)
         | Problem::OptionNotConstant(option)
         | Problem::TransparentOption(option) => {
@@ -163,7 +163,7 @@ pub(in crate::output::diagnostic::json) fn union_tag_problem_json(
     use bray_diagnostics::DiagnosticUnionTagProblem as Problem;
 
     let context = match problem {
-        Problem::UnsupportedType(ty) => vec![problem_text("type", ty.source())],
+        Problem::UnsupportedType(ty) => vec![problem_text("type", ty.structured_output_source())],
         Problem::ArgumentCount { actual } => vec![problem_count_u64("actual", *actual)],
         Problem::PartialExplicitTags { explicit, total } => vec![
             problem_count_u64("explicit", *explicit),

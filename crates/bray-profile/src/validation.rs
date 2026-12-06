@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::{COMPILATION_PROFILE_SCHEMA_REVISION, CompilationProfileReport};
+use crate::{COMPILATION_PROFILE_SCHEMA_REVISION, CompilationProfileReport, ProfileText};
 
 /// Structural reason a compiler profile report cannot be analyzed safely.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -36,15 +36,15 @@ pub enum CompilationProfileValidationError {
     /// A selected runtime artifact has no stable identity.
     InvalidRuntimeArtifactIdentity { index: usize },
     /// Selected runtime artifacts are duplicated or not in canonical identity order.
-    NonCanonicalRuntimeArtifacts { first: String, second: String },
+    NonCanonicalRuntimeArtifacts { first: ProfileText, second: ProfileText },
     /// One selected runtime role has no stable identity.
     InvalidRuntimeRole { index: usize },
     /// Selected runtime roles are duplicated or not in canonical identity order.
-    NonCanonicalRuntimeRoles { first: String, second: String },
+    NonCanonicalRuntimeRoles { first: ProfileText, second: ProfileText },
     /// One native callback entry has no stable symbol identity.
     InvalidNativeCallbackEntry { index: usize },
     /// Native callback entries are duplicated or not in canonical symbol order.
-    NonCanonicalNativeCallbackEntries { first: String, second: String },
+    NonCanonicalNativeCallbackEntries { first: ProfileText, second: ProfileText },
     /// Scheduler aggregates contradict the configured worker budget or ready-work counts.
     InvalidSchedulerStatistics,
     /// Query aggregates contradict their request, evaluation, or distribution counts.
@@ -111,7 +111,7 @@ impl CompilationProfileReport {
         if let Some(index) = self
             .runtime_artifacts
             .iter()
-            .position(|artifact| artifact.identity.trim().is_empty())
+            .position(|artifact| artifact.identity.as_str().trim().is_empty())
         {
             return Err(
                 CompilationProfileValidationError::InvalidRuntimeArtifactIdentity { index },
@@ -359,7 +359,7 @@ fn valid_canonical_strings(entries: &[String]) -> bool {
         && entries.windows(2).all(|entries| entries[0] < entries[1])
 }
 
-fn validate_runtime_roles(roles: &[String]) -> Result<(), CompilationProfileValidationError> {
+fn validate_runtime_roles(roles: &[ProfileText]) -> Result<(), CompilationProfileValidationError> {
     validate_canonical_strings(
         roles,
         |index| CompilationProfileValidationError::InvalidRuntimeRole { index },
@@ -371,7 +371,7 @@ fn validate_runtime_roles(roles: &[String]) -> Result<(), CompilationProfileVali
 }
 
 fn validate_native_callback_entries(
-    entries: &[String],
+    entries: &[ProfileText],
 ) -> Result<(), CompilationProfileValidationError> {
     validate_canonical_strings(
         entries,
@@ -384,11 +384,11 @@ fn validate_native_callback_entries(
 }
 
 fn validate_canonical_strings(
-    entries: &[String],
+    entries: &[ProfileText],
     invalid: impl FnOnce(usize) -> CompilationProfileValidationError,
-    noncanonical: impl FnOnce(String, String) -> CompilationProfileValidationError,
+    noncanonical: impl FnOnce(ProfileText, ProfileText) -> CompilationProfileValidationError,
 ) -> Result<(), CompilationProfileValidationError> {
-    if let Some(index) = entries.iter().position(|entry| entry.trim().is_empty()) {
+    if let Some(index) = entries.iter().position(|entry| entry.as_str().trim().is_empty()) {
         return Err(invalid(index));
     }
 
@@ -586,7 +586,7 @@ mod tests {
         let mut invalid = report(1_000_000);
 
         invalid.runtime_artifacts = vec![crate::CompilationProfileRuntimeArtifact {
-            identity: " ".to_owned(),
+            identity: crate::test_support::text(" "),
             bytes: 1,
         }];
 
@@ -599,11 +599,11 @@ mod tests {
 
         duplicate.runtime_artifacts = vec![
             crate::CompilationProfileRuntimeArtifact {
-                identity: "runtime.host".to_owned(),
+                identity: crate::test_support::text("runtime.host"),
                 bytes: 1,
             },
             crate::CompilationProfileRuntimeArtifact {
-                identity: "runtime.host".to_owned(),
+                identity: crate::test_support::text("runtime.host"),
                 bytes: 1,
             },
         ];
@@ -612,8 +612,8 @@ mod tests {
             duplicate.validate(),
             Err(
                 CompilationProfileValidationError::NonCanonicalRuntimeArtifacts {
-                    first: "runtime.host".to_owned(),
-                    second: "runtime.host".to_owned(),
+                    first: crate::test_support::text("runtime.host"),
+                    second: crate::test_support::text("runtime.host"),
                 }
             )
         );
@@ -623,7 +623,7 @@ mod tests {
     fn validation_requires_canonical_runtime_roles_and_callback_entries() {
         let mut invalid_role = report(1_000_000);
 
-        invalid_role.runtime_roles = vec![" ".to_owned()];
+        invalid_role.runtime_roles = vec![crate::test_support::text(" ")];
 
         assert_eq!(
             invalid_role.validate(),
@@ -632,21 +632,21 @@ mod tests {
 
         let mut duplicate_role = report(1_000_000);
 
-        duplicate_role.runtime_roles = vec!["panic_reporting".to_owned(); 2];
+        duplicate_role.runtime_roles = vec![crate::test_support::text("panic_reporting"); 2];
 
         assert_eq!(
             duplicate_role.validate(),
             Err(
                 CompilationProfileValidationError::NonCanonicalRuntimeRoles {
-                    first: "panic_reporting".to_owned(),
-                    second: "panic_reporting".to_owned(),
+                    first: crate::test_support::text("panic_reporting"),
+                    second: crate::test_support::text("panic_reporting"),
                 }
             )
         );
 
         let mut invalid_entry = report(1_000_000);
 
-        invalid_entry.native_callback_entries = vec![String::new()];
+        invalid_entry.native_callback_entries = vec![crate::test_support::text("")];
 
         assert_eq!(
             invalid_entry.validate(),
@@ -655,14 +655,14 @@ mod tests {
 
         let mut duplicate_entry = report(1_000_000);
 
-        duplicate_entry.native_callback_entries = vec!["callback".to_owned(); 2];
+        duplicate_entry.native_callback_entries = vec![crate::test_support::text("callback"); 2];
 
         assert_eq!(
             duplicate_entry.validate(),
             Err(
                 CompilationProfileValidationError::NonCanonicalNativeCallbackEntries {
-                    first: "callback".to_owned(),
-                    second: "callback".to_owned(),
+                    first: crate::test_support::text("callback"),
+                    second: crate::test_support::text("callback"),
                 }
             )
         );

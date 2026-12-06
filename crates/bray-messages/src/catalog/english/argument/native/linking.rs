@@ -144,7 +144,7 @@ mod tests {
     fn native_link_input_failures_translate_machine_keys() {
         let requirement = format_english_native_link_input_failure(
             &DiagnosticNativeLinkInputFailure::InvalidRequirement {
-                name: bray_diagnostics::DiagnosticSnippet::new("ssl"),
+                name: crate::test_support::snippet("ssl"),
                 link_kind: bray_diagnostics::DiagnosticNativeLinkKind::Dynamic,
                 provenance_kind: "platform_provider",
                 provenance_identity: Some(crate::test_support::name("system")),

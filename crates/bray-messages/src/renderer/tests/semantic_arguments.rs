@@ -619,7 +619,7 @@ fn renderer_formats_typed_arguments_for_utf8_diagnostics() {
     .with_arg(DiagnosticArg::source_input(DiagnosticSourceInput::new(
         0,
         bray_source::SourceInputKind::VirtualText,
-        DiagnosticSourceInputOrigin::Name(bray_diagnostics::DiagnosticSnippet::new("test source")),
+        DiagnosticSourceInputOrigin::Name(crate::test_support::snippet("test source")),
     )))
     .with_arg(DiagnosticArg::text_offset(TextSize::new(4)))
     .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceMustBeUtf8));

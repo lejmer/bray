@@ -60,7 +60,7 @@ fn argument_formatter_formats_representative_english_values() {
         ),
         DiagnosticArg::expected_syntax_kind(SyntaxKind::FuncKeyword),
         DiagnosticArg::trait_member_kind(SyntaxKind::EnterKeyword),
-        DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::new("main\n")),
+        DiagnosticArg::token_text(crate::test_support::snippet("main\n")),
         DiagnosticArg::new(
             DiagnosticArgName::SourceSpan,
             DiagnosticArgValue::SourceSpan(span),

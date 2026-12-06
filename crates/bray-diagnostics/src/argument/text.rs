@@ -26,6 +26,15 @@ impl DiagnosticNameSource for bray_runtime_model::RuntimeArtifactId {
     }
 }
 
+/// Native binary symbols are named by their exact symbol spelling.
+///
+/// The symbol type lives in the dependency-free runtime model, so its name source lives here.
+impl DiagnosticNameSource for bray_runtime_model::BinarySymbolName {
+    fn diagnostic_name(&self) -> Cow<'_, str> {
+        Cow::Borrowed(self.as_str())
+    }
+}
+
 /// Fails to compile when untyped text becomes a name source.
 ///
 /// Only this crate can implement the trait for these foreign types. Each probe resolves to the
@@ -197,7 +206,7 @@ pub struct DiagnosticSnippet {
 
 impl DiagnosticSnippet {
     /// Creates a snippet of `source` and its bounded message form.
-    pub fn new(source: &str) -> Self {
+    pub(crate) fn new(source: &str) -> Self {
         Self {
             bounded: bounded_snippet(source).into(),
             source: source.into(),
@@ -231,8 +240,10 @@ impl DiagnosticSnippet {
         &self.bounded
     }
 
-    /// Returns the complete spelling for structured output.
-    pub fn source(&self) -> &str {
+    /// Returns the complete spelling for structured output such as JSON.
+    ///
+    /// Messages embed only the bounded form.
+    pub fn structured_output_source(&self) -> &str {
         &self.source
     }
 }
@@ -280,13 +291,13 @@ impl PartialEq<&str> for DiagnosticName {
 
 impl PartialEq<str> for DiagnosticSnippet {
     fn eq(&self, other: &str) -> bool {
-        self.source() == other
+        self.structured_output_source() == other
     }
 }
 
 impl PartialEq<&str> for DiagnosticSnippet {
     fn eq(&self, other: &&str) -> bool {
-        self.source() == *other
+        self.structured_output_source() == *other
     }
 }
 
@@ -344,7 +355,7 @@ mod tests {
             let snippet = DiagnosticSnippet::new(&source);
 
             assert_eq!(snippet.bounded(), expected);
-            assert_eq!(snippet.source(), source);
+            assert_eq!(snippet.structured_output_source(), source);
             assert!(snippet.bounded().chars().count() <= 80);
         }
     }

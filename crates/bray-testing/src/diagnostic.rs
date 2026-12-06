@@ -191,6 +191,11 @@ impl bray_diagnostics::DiagnosticNameSource for FixtureName<'_> {
     }
 }
 
+/// Creates a diagnostic snippet from fixture text in a test.
+pub fn diagnostic_snippet(text: &str) -> bray_diagnostics::DiagnosticSnippet {
+    bray_diagnostics::DiagnosticSnippet::of(&FixtureName(text))
+}
+
 /// Creates a diagnostic name from fixture text in a test.
 pub fn diagnostic_name(name: &str) -> bray_diagnostics::DiagnosticName {
     bray_diagnostics::DiagnosticName::of(&FixtureName(name))

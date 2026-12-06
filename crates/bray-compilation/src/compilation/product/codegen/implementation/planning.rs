@@ -391,9 +391,8 @@ impl Compilation {
             bytes = bytes.saturating_add(unit_bytes);
 
             profile.add_runtime_artifact(bray_profile::CompilationProfileRuntimeArtifact {
-                identity: unit.path().file_name().map_or_else(
-                    || unit.path().display().to_string(),
-                    |name| name.to_string_lossy().into_owned(),
+                identity: bray_profile::ProfileText::of(
+                    unit.path().file_name().map_or(unit.path(), std::path::Path::new),
                 ),
                 bytes: unit_bytes,
             });

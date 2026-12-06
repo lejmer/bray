@@ -20,6 +20,8 @@ mod package_interface;
 mod path;
 mod performance;
 mod preparation_tools;
+#[cfg(test)]
+mod profile_fixture;
 mod readiness;
 mod runtime_artifact;
 mod standard_library;

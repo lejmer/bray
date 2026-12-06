@@ -134,14 +134,14 @@ fn load_profile(path: &Path) -> Result<CompilationProfileReport, DiagnosticBag> 
                     first,
                     second,
                 } => DiagnosticProfileValidationProblem::NonCanonicalRuntimeArtifacts {
-                    first: bray_diagnostics::DiagnosticSnippet::new(&first),
-                    second: bray_diagnostics::DiagnosticSnippet::new(&second),
+                    first: bray_diagnostics::DiagnosticSnippet::of(&first),
+                    second: bray_diagnostics::DiagnosticSnippet::of(&second),
                 },
                 CompilationProfileValidationError::InvalidRuntimeRole { index } => {
                     DiagnosticProfileValidationProblem::InvalidRuntimeRole { index }
                 }
                 CompilationProfileValidationError::NonCanonicalRuntimeRoles { first, second } => {
-                    DiagnosticProfileValidationProblem::NonCanonicalRuntimeRoles { first: bray_diagnostics::DiagnosticSnippet::new(&first), second: bray_diagnostics::DiagnosticSnippet::new(&second) }
+                    DiagnosticProfileValidationProblem::NonCanonicalRuntimeRoles { first: bray_diagnostics::DiagnosticSnippet::of(&first), second: bray_diagnostics::DiagnosticSnippet::of(&second) }
                 }
                 CompilationProfileValidationError::InvalidNativeCallbackEntry { index } => {
                     DiagnosticProfileValidationProblem::InvalidNativeCallbackEntry { index }
@@ -150,8 +150,8 @@ fn load_profile(path: &Path) -> Result<CompilationProfileReport, DiagnosticBag> 
                     first,
                     second,
                 } => DiagnosticProfileValidationProblem::NonCanonicalNativeCallbackEntries {
-                    first: bray_diagnostics::DiagnosticSnippet::new(&first),
-                    second: bray_diagnostics::DiagnosticSnippet::new(&second),
+                    first: bray_diagnostics::DiagnosticSnippet::of(&first),
+                    second: bray_diagnostics::DiagnosticSnippet::of(&second),
                 },
                 CompilationProfileValidationError::InvalidSchedulerStatistics => {
                     DiagnosticProfileValidationProblem::InvalidSchedulerStatistics
@@ -173,9 +173,9 @@ fn diagnostic_profile_context(
     context: bray_profile::CompilationProfileContext,
 ) -> DiagnosticProfileContext {
     DiagnosticProfileContext {
-        package: bray_diagnostics::DiagnosticSnippet::new(&context.package),
-        product: bray_diagnostics::DiagnosticSnippet::new(&context.product),
-        target: bray_diagnostics::DiagnosticSnippet::new(&context.target),
+        package: bray_diagnostics::DiagnosticSnippet::of(&context.package),
+        product: bray_diagnostics::DiagnosticSnippet::of(&context.product),
+        target: bray_diagnostics::DiagnosticSnippet::of(&context.target),
     }
 }
 
@@ -216,9 +216,9 @@ mod tests {
             schema_revision: COMPILATION_PROFILE_SCHEMA_REVISION,
             mode: CompilationProfileMode::Summary,
             context: CompilationProfileContext {
-                package: "example".to_owned(),
-                product: "application".to_owned(),
-                target: "x86_64-test".to_owned(),
+                package: crate::test_support::profile_text("example"),
+                product: crate::test_support::profile_text("application"),
+                target: crate::test_support::profile_text("x86_64-test"),
             },
             trace_event_limit: None,
             elapsed_nanoseconds,

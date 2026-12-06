@@ -12,7 +12,7 @@ use bray_declarations::{
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_parser::{SourceUnitSyntaxResult, SyntaxTreeResult, parse_source_unit};
 use bray_source::{SourceId, SourceInput, SourceLoadError, SourceSnapshot, SourceStore};
-use bray_symbols::{PackageIdentity, ProductIdentity, SemanticValueStore, SymbolGraph};
+use bray_symbols::{PackageIdentity, SemanticValueStore, SymbolGraph};
 use bray_syntax::SyntaxTree;
 
 use crate::fact::{
@@ -68,27 +68,24 @@ impl Compilation {
         let profile = profile.map(|configuration| {
             let product = profile_product
                 .as_ref()
-                .map(ProductIdentity::name)
+                .map(bray_profile::ProfileText::of)
                 .or_else(|| {
                     package_interface_export
                         .as_ref()
-                        .map(|export| export.identity().product().as_str())
+                        .map(|export| bray_profile::ProfileText::of(export.identity()))
                 })
-                .unwrap_or_else(|| match options.product_kind() {
-                    bray_symbols::ProductKind::Library => "library",
-                    bray_symbols::ProductKind::Executable => "executable",
-                    bray_symbols::ProductKind::Test => "test",
+                .unwrap_or_else(|| {
+                    bray_profile::ProfileText::key(match options.product_kind() {
+                        bray_symbols::ProductKind::Library => "library",
+                        bray_symbols::ProductKind::Executable => "executable",
+                        bray_symbols::ProductKind::Test => "test",
+                    })
                 });
 
             let context = crate::CompilationProfileContext {
-                package: package_identity.as_str().to_owned(),
-                product: product.to_owned(),
-                target: options
-                    .selected_target()
-                    .profile()
-                    .identity()
-                    .as_str()
-                    .to_owned(),
+                package: bray_profile::ProfileText::of(&package_identity),
+                product,
+                target: bray_profile::ProfileText::of(options.selected_target().profile().identity()),
             };
 
             (configuration, context)
@@ -1052,7 +1049,7 @@ mod tests {
             &[DiagnosticArg::source_input(DiagnosticSourceInput::new(
                 1,
                 SourceInputKind::VirtualText,
-                DiagnosticSourceInputOrigin::Name(bray_diagnostics::DiagnosticSnippet::new("duplicate.bray")),
+                DiagnosticSourceInputOrigin::Name(bray_testing::diagnostic_snippet("duplicate.bray")),
             ))]
         );
 

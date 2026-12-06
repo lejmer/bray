@@ -145,7 +145,7 @@ fn generator_failures_identify_the_generator_and_preserve_each_specific_cause() 
     for (failure, expected) in [
         (
             Failure::UnknownReference {
-                name: bray_diagnostics::DiagnosticSnippet::new("bindings/types.bray"),
+                name: crate::test_support::snippet("bindings/types.bray"),
             },
             "'bindings/types.bray' does not name a declared generator or output",
         ),
@@ -171,49 +171,49 @@ fn generator_failures_identify_the_generator_and_preserve_each_specific_cause() 
         ),
         (
             Failure::InvalidEnvironment {
-                name: bray_diagnostics::DiagnosticSnippet::new("BAD=NAME"),
+                name: crate::test_support::snippet("BAD=NAME"),
             },
             "environment variable 'BAD=NAME' has a name or value that cannot be passed to a process",
         ),
         (
             Failure::OutputCollision {
-                path: bray_diagnostics::DiagnosticSnippet::new("types.bray"),
+                path: crate::test_support::snippet("types.bray"),
             },
             "output 'types.bray' collides with another declared or written output",
         ),
         (
             Failure::InvalidOutput {
-                path: bray_diagnostics::DiagnosticSnippet::new("../types.bray"),
+                path: crate::test_support::snippet("../types.bray"),
             },
             "output '../types.bray' must be a portable relative file path with the exact .bray extension",
         ),
         (
             Failure::UndeclaredOutput {
-                path: bray_diagnostics::DiagnosticSnippet::new("extra.bray"),
+                path: crate::test_support::snippet("extra.bray"),
             },
             "output 'extra.bray' is not declared",
         ),
         (
             Failure::MissingOutput {
-                path: bray_diagnostics::DiagnosticSnippet::new("types.bray"),
+                path: crate::test_support::snippet("types.bray"),
             },
             "declared output 'types.bray' was not produced",
         ),
         (
             Failure::NonUtf8Output {
-                path: bray_diagnostics::DiagnosticSnippet::new("types.bray"),
+                path: crate::test_support::snippet("types.bray"),
             },
             "output 'types.bray' is not UTF-8 source text",
         ),
         (
             Failure::InputNotRegular {
-                path: bray_diagnostics::DiagnosticSnippet::new("schema.json"),
+                path: crate::test_support::snippet("schema.json"),
             },
             "input 'schema.json' must be a regular file beneath its package with no symbolic links",
         ),
         (
             Failure::InputIo {
-                path: bray_diagnostics::DiagnosticSnippet::new("schema.json"),
+                path: crate::test_support::snippet("schema.json"),
                 kind: DiagnosticIoErrorKind::NotFound,
             },
             "cannot read input 'schema.json': not found",
@@ -242,7 +242,7 @@ fn generator_failures_identify_the_generator_and_preserve_each_specific_cause() 
         ),
         (
             Failure::AccessDenied {
-                resource: bray_diagnostics::DiagnosticSnippet::new("network"),
+                resource: crate::test_support::snippet("network"),
             },
             "the sandbox denied access to 'network'",
         ),

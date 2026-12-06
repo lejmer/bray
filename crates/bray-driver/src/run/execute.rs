@@ -935,7 +935,7 @@ mod tests {
             bray_compilation::CompilationProfileMode::Trace
         );
 
-        assert_eq!(profile.context.product, "library");
+        assert_eq!(profile.context.product.as_str(), "library");
         assert_eq!(bytes.iter().filter(|byte| **byte == b'\n').count(), 1);
         assert!(!profile.descriptors.operations.is_empty());
         assert!(!profile.descriptors.queries.is_empty());
