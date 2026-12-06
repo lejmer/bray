@@ -10,6 +10,7 @@ use crate::execution_guarantees::ExecutionCondition;
 use super::super::super::id::AnalysisBlockId;
 use super::super::state::ExecutionState;
 use super::super::current::{CurrentValue, ValueAvailability};
+use super::current_join::{JoinedCurrent, join_current};
 
 /// Control-flow identity and any actual selector supplied by a structured join.
 #[derive(Clone, Copy)]
@@ -58,6 +59,14 @@ impl<'result> ExecutionJoin<'result> {
         self.block().is_some() || matches!(self, Self::Production(produced) if produced == expression)
     }
 
+    /// The storage that a result join publishes its joined result into.
+    pub(super) fn published(self) -> Option<&'result crate::ExecutionPlace> {
+        match self {
+            Self::Result { published, .. } => published,
+            _ => None,
+        }
+    }
+
     fn explicit_result(self) -> Option<bray_bound_tree::BoundExpressionId> {
         match self {
             Self::Result { expression, .. } => Some(expression),
@@ -81,7 +90,7 @@ impl<'result> ExecutionJoin<'result> {
         states.map(|state| state.pending_results.get(&expression))
     }
 
-    fn observation_site(self) -> Option<ExecutionJoinSite> {
+    pub(super) fn observation_site(self) -> Option<ExecutionJoinSite> {
         match self {
             Self::Block(block) | Self::LoopHeader(block) => Some(ExecutionJoinSite::Block(
                 block.unit(),
@@ -212,7 +221,6 @@ fn join_observations<'a>(
     let mut right = BTreeMap::new();
     let mut left_identities = BTreeMap::new();
     let mut right_identities = BTreeMap::new();
-    let mut joined_values = BTreeMap::new();
 
     let changed_carrier_evidence = matches!(join, ExecutionJoin::Selection(_))
         && (!target.witnesses.is_empty() || !incoming.witnesses.is_empty())
@@ -223,76 +231,19 @@ fn join_observations<'a>(
     let mut results = Vec::new();
     let mut joined_facts = Vec::new();
 
-    let mut availability = BTreeMap::new();
-    let mut availability_guards = std::collections::BTreeSet::new();
-    let mut availability_facts = Vec::new();
-
-    let published = match join {
-        ExecutionJoin::Result { published, .. } => published,
-        _ => None,
-    };
-
-    let observed = target
-        .current
-        .keys()
-        .chain(incoming.current.keys())
-        .chain(published)
-        .collect::<std::collections::BTreeSet<_>>();
-
-    let contents = std::cell::OnceCell::new();
-    let mut names = BTreeMap::new();
+    let published = join.published();
     let unknown = ExecutionCondition::unknown();
 
-    let slots = predecessor_slots(target, incoming, &observed);
+    let JoinedCurrent {
+        values: joined_values,
+        availability,
+        availability_guards,
+        availability_facts,
+        collected_places,
+        changed: current_changed,
+    } = join_current(target, incoming, join, &mut joined_facts);
 
-    let (joined_places, collected_places) = proportional_places(&slots, join, &target.pending_results, &incoming.pending_results);
-
-    for (place, [left_value, right_value], [left_available, right_available]) in slots {
-        if !joined_places.as_ref().is_none_or(|places| places.contains(&place.root)) { continue; }
-
-        let value = left_value.as_ref().unwrap_or(&unknown);
-        let other = right_value.as_ref().unwrap_or(&unknown);
-
-        let slot = join_current_value(
-            (target, value, &left_available), (incoming, other, &right_available),
-            place, join,
-            || contents.get_or_init(|| super::joins::current_content_identities(target, incoming, &observed, join.observation_site())),
-            &mut joined_facts,
-        );
-
-        let joined = match join.observation_site() {
-            // The next iteration reuses the names of a loop header. A copy that keeps its value needs its own name.
-            Some(site) if !matches!(join, ExecutionJoin::LoopHeader(_))
-                && left_available != ValueAvailability::Absent && right_available != ValueAvailability::Absent =>
-                share_joined_contents(slot.value, [value, other], &joined_observation(site, place), &mut names),
-            _ => slot.value,
-        };
-
-        let available = slot.availability;
-
-        if left_available != right_available
-            && let ValueAvailability::Guarded(guard) = &available
-        {
-            availability_facts.push((guard.clone(), left_available, right_available));
-
-            if let Some((_, owner)) = joined.ownership_identity() {
-                availability_guards.insert((owner.clone(), guard.clone()));
-            }
-        }
-
-        joins |= target.current.availability(place) != available
-            || incoming.current.availability(place) != available;
-
-        availability.insert(place.clone(), available);
-
-        join_current_truth((value, target), (other, incoming), &joined, &mut joined_facts);
-
-        joins |= left_value.as_ref() != Some(&joined) || right_value.as_ref() != Some(&joined);
-
-        // A place sorts after its ancestors. Complete those snapshots before renaming predicates.
-        super::super::state::update_parent_observations(&mut joined_values, place, &joined);
-        joined_values.insert(place.clone(), joined);
-    }
+    joins |= current_changed;
 
     let pending_results = target
         .pending_results
@@ -451,95 +402,6 @@ fn join_observations<'a>(
     (incoming_joined, changed)
 }
 
-type PredecessorSlot<'a> = (&'a crate::ExecutionPlace, [Option<ExecutionCondition>; 2], [ValueAvailability; 2]);
-
-/// Each observed place's value and resolved availability in both predecessors.
-fn predecessor_slots<'a>(
-    target: &ExecutionState,
-    incoming: &ExecutionState,
-    observed: &std::collections::BTreeSet<&'a crate::ExecutionPlace>,
-) -> Vec<PredecessorSlot<'a>> {
-    observed.iter().map(|&place| {
-        if target.current.shares_root(&incoming.current, place) {
-            // A shared root holds the same slot. Only a guarded availability can resolve differently.
-            let value = place.value_in(&target.current);
-            let availability = target.current.availability(place);
-
-            let available = match availability {
-                ValueAvailability::Guarded(_) => [
-                    resolve_availability(target, &availability), resolve_availability(incoming, &availability),
-                ],
-                _ => [availability.clone(), availability],
-            };
-
-            return (place, [value.clone(), value], available);
-        }
-
-        let values = [place.value_in(&target.current), place.value_in(&incoming.current)];
-        let available = [resolved_availability(target, place), resolved_availability(incoming, place)];
-
-        (place, values, available)
-    }).collect()
-}
-
-type JoinedRoots = Option<std::collections::BTreeSet<crate::PlaceRoot>>;
-
-/// The storage roots whose places a join assembles and whose observations it
-/// collects for conditional facts. None selects every root.
-///
-/// A place that holds the same value and availability in both predecessors
-/// keeps its slot. Its root still joins when it shares a root with a changed
-/// place, or when its value can contain a changed value or result. Only a
-/// join site can give a changed place the joined identity of an earlier visit,
-/// so a join without a site collects only the changed roots.
-fn proportional_places(
-    slots: &[PredecessorSlot<'_>],
-    join: ExecutionJoin,
-    left_results: &PersistentMap<bray_bound_tree::BoundExpressionId, ExecutionCondition>,
-    right_results: &PersistentMap<bray_bound_tree::BoundExpressionId, ExecutionCondition>,
-) -> (JoinedRoots, JoinedRoots) {
-    // A published result replaces its storage with a joined identity.
-    if matches!(join, ExecutionJoin::Result { published: Some(_), .. }) { return (None, None); }
-
-    let unchanged = |values: &[Option<ExecutionCondition>; 2], available: &[ValueAvailability; 2]| {
-        values[0] == values[1] && available[0] == available[1]
-    };
-
-    // A changed value without identified roots can occur inside any value.
-    let rooted = |value: &ExecutionCondition| if value.roots() == 0 { u64::MAX } else { value.roots() };
-
-    let mut roots = std::collections::BTreeSet::new();
-    let mut changed = 0;
-
-    for (place, values, available) in slots {
-        if !unchanged(values, available) {
-            roots.insert(place.root.clone());
-            changed |= values.iter().flatten().fold(0, |bits, value| bits | rooted(value));
-        }
-    }
-
-    for results in [left_results, right_results] {
-        changed |= results.values().fold(0, |bits, value| bits | rooted(value));
-    }
-
-    let collected = join.observation_site().is_none().then(|| roots.clone());
-
-    for (place, values, available) in slots {
-        // A rootless composite can equal a changed component. Unknown and
-        // constant values never key a replacement.
-        if unchanged(values, available) && values[0].as_ref().is_some_and(|value| value.may_contain(changed) || value.roots() == 0
-            && !matches!(value.kind(), crate::ExecutionConditionKind::Unknown | crate::ExecutionConditionKind::Literal(_)
-                | crate::ExecutionConditionKind::Boolean(_)))
-        {
-            roots.insert(place.root.clone());
-        }
-    }
-
-    let collected = collected.unwrap_or_else(|| roots.clone());
-
-    (Some(roots), Some(collected))
-}
-
 fn joined_current_owners(
     target: &ExecutionState,
     incoming: &ExecutionState,
@@ -616,136 +478,6 @@ fn publish_joined_values(
     }
 
     changed
-}
-
-/// Join possible contents over the initialized predecessors. Missing storage
-/// contributes no value, whereas unknown data remains a conservative value.
-fn join_current_value<'contents>(
-    left: (&ExecutionState, &ExecutionCondition, &ValueAvailability),
-    right: (&ExecutionState, &ExecutionCondition, &ValueAvailability),
-    place: &crate::ExecutionPlace,
-    join: ExecutionJoin,
-    contents: impl FnOnce() -> &'contents BTreeMap<ExecutionCondition, ExecutionCondition>,
-    facts: &mut Vec<(ExecutionCondition, bool)>,
-) -> CurrentValue {
-    let site = join.observation_site();
-
-    let result = || site.map(|site| {
-        if let ExecutionJoin::Result { root, published: Some(published), .. } = join
-            && published.contains(place)
-        {
-            return place.projections[published.projections.len()..].iter().copied()
-                .fold(root.clone(), ExecutionCondition::project);
-        }
-
-        if let Some((_, owner)) = super::joins::common_current_owner(left.1, right.1) {
-            let shared = owner.with_snapshots(contents());
-
-            if shared != owner { return shared; }
-        }
-
-        joined_observation(site, place)
-    });
-
-    let value = if *left.2 == ValueAvailability::Absent {
-        right.1.clone()
-    } else if *right.2 == ValueAvailability::Absent || left.1 == right.1 {
-        left.1.clone()
-    } else {
-        match (inactive_place(left.0, place), inactive_place(right.0, place)) {
-            (true, false) => right.1.clone(),
-            (false, true) => left.1.clone(),
-            _ => common_components(left.1, right.1, result(), (&left.0.proofs.ordinary_proof(&left.0.assumptions), &right.0.proofs.ordinary_proof(&right.0.assumptions)), facts,
-                &mut { ExecutionCondition::WORK_LIMIT }),
-        }
-    };
-
-    let value = match (join, site) {
-        (ExecutionJoin::LoopHeader(_), Some(site)) => {
-            let sources = [left, right].map(|(state, value, availability)| (state, value.clone(),
-                *availability == ValueAvailability::Absent || inactive_place(state, place)));
-
-            name_retained_data(value, sources, joined_observation(site, place))
-        }
-        _ => value,
-    };
-
-    let availability = if left.2 == right.2 {
-        left.2.clone()
-    } else if matches!(left.2, ValueAvailability::Unknown) || matches!(right.2, ValueAvailability::Unknown) {
-        ValueAvailability::Unknown
-    } else if let Some(selector) = join.retained_selector()
-        && matches!((left.2, right.2),
-            (ValueAvailability::Present, ValueAvailability::Absent)
-            | (ValueAvailability::Absent, ValueAvailability::Present))
-    {
-        // The evaluated selection also describes which retained payload exists.
-        let guard = if *left.2 == ValueAvailability::Present {
-            selector.clone()
-        } else {
-            ExecutionCondition::operation(bray_bound_tree::BoundOperator::LogicalNot, vec![selector.clone()])
-        };
-
-        ValueAvailability::Guarded(guard)
-    } else {
-        ValueAvailability::Guarded(ExecutionCondition::new(crate::ExecutionConditionKind::InitializedSnapshot(
-            place.clone(), std::sync::Arc::new(site.map_or_else(|| ExecutionCondition::boolean(true), |site| joined_observation(site, place))),
-            std::sync::Arc::new(value.owner_identity().clone()),
-        )))
-    };
-
-    CurrentValue { value, availability }
-}
-
-/// A loop header keeps data that only one path has. An earlier iteration can have stored that data, and it would
-/// describe the values of that iteration with names that now belong to other values. It gets a name of its own instead.
-fn name_retained_data(
-    value: ExecutionCondition,
-    sources: [(&ExecutionState, ExecutionCondition, bool); 2],
-    name: ExecutionCondition,
-) -> ExecutionCondition {
-    let retained = sources[0].2 != sources[1].2;
-
-    if !retained && sources[0].1 == sources[1].1 { return value; }
-
-    let projections = value.component_projections();
-
-    if projections.is_empty() {
-        let data = value.nullable_payload_snapshot().unwrap_or(&value);
-
-        // Constants don't describe other values.
-        if !retained || data.computed_value().roots() == 0 { return value; }
-
-        return match data.storage_contents() {
-            Some((owner, _)) => ExecutionCondition::scalar_observation(owner.clone(), name),
-            None if data.ownership_identity().is_none() => ExecutionCondition::opaque_scalar(name),
-            None => value,
-        };
-    }
-
-    projections.into_iter().fold(value, |value, field| {
-        let sources = sources.clone().map(|(state, source, missing)| {
-            let missing = missing || crate::execution_guarantees::inactive_component(
-                &source, field, &state.proofs.ordinary_proof(&state.assumptions));
-
-            (state, source.project(field), missing)
-        });
-
-        let component = value.clone().project(field);
-        let named = name_retained_data(component.clone(), sources, name.clone().project(field));
-
-        if named == component { value } else { value.with_component(&[field], named) }
-    })
-}
-
-/// Whether an owner of this place holds another variant, so the place contributes no value.
-fn inactive_place(state: &ExecutionState, place: &crate::ExecutionPlace) -> bool {
-    place.projections.iter().enumerate().any(|(length, projection)| {
-        let owner = crate::ExecutionPlace { projections: place.projections[..length].into(), ..place.clone() };
-
-        owner.value_in(&state.current).is_some_and(|owner| crate::execution_guarantees::inactive_component(
-            &owner, *projection, &state.proofs.ordinary_proof(&state.assumptions)))
-    })
 }
 
 /// Only independently live objects can prevent rebasing a moved result. Retired
@@ -838,50 +570,6 @@ fn assume_availability(state: &mut ExecutionState, guard: &ExecutionCondition, a
 
 pub(super) fn joined_observation(site: ExecutionJoinSite, place: &crate::ExecutionPlace) -> ExecutionCondition {
     ExecutionCondition::new(crate::ExecutionConditionKind::Joined(site, place.clone()))
-}
-
-/// Copies that receive the same value on both paths share the name that this join creates for their contents.
-/// Each copy keeps its own owner.
-fn share_joined_contents(
-    value: ExecutionCondition,
-    sources: [&ExecutionCondition; 2],
-    created: &ExecutionCondition,
-    names: &mut BTreeMap<[ExecutionCondition; 2], ExecutionCondition>,
-) -> ExecutionCondition {
-    let crate::ExecutionConditionKind::Observation { owner, contents, kind: ObservationKind::Scalar } = value.kind() else { return value; };
-
-    let name = match contents.kind() {
-        crate::ExecutionConditionKind::ScalarValue(name) => name,
-        _ => contents,
-    };
-
-    // Any other name can already describe the contents of another place.
-    if name.as_ref() != created { return value; }
-
-    let shared = names.entry(sources.map(|source| joined_proof_value(source).clone())).or_insert_with(|| contents.as_ref().clone());
-
-    ExecutionCondition::scalar_observation(owner.as_ref().clone(), shared.clone())
-}
-
-fn join_current_truth(
-    left: (&ExecutionCondition, &ExecutionState),
-    right: (&ExecutionCondition, &ExecutionState),
-    joined: &ExecutionCondition,
-    facts: &mut Vec<(ExecutionCondition, bool)>,
-) {
-    if left.0 == right.0 || *joined == ExecutionCondition::unknown() {
-        return;
-    }
-
-    let [Some(left), Some(right)] = [left, right].map(|(value, state)| {
-        value.prove_ordinary(&state.assumptions, Some(&state.proofs))
-    }) else {
-        return;
-    };
-
-    if left == right {
-        facts.push((joined.clone(), left));
-    }
 }
 
 fn current_replacements(
@@ -1022,7 +710,7 @@ fn common_join_conditions(
         .collect()
 }
 
-fn joined_proof_value(value: &ExecutionCondition) -> &ExecutionCondition {
+pub(super) fn joined_proof_value(value: &ExecutionCondition) -> &ExecutionCondition {
     if value.observation_kind() == Some(ObservationKind::Scalar) { value.computed_value() } else { value }
 }
 
