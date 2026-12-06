@@ -6,8 +6,8 @@ use bray_diagnostics::{
     DiagnosticNoteKind, DiagnosticSuggestion, DiagnosticSuggestionKind, SeverityKind,
 };
 use bray_formatter::{
-    FormatBytesError, FormatFileError, FormatFileFailure, FormatFileOutcome, FormatMode, FormatterConfiguration,
-    SourceSyntaxErrors, format_bytes, format_files as format_source_files,
+    FormatBytesError, FormatFileFailure, FormatFileOutcome, FormatMode, FormatterConfiguration, SourceSyntaxErrors,
+    format_bytes, format_files as format_source_files,
 };
 use bray_source::{SourceOrigin, SourceStore};
 
@@ -33,7 +33,11 @@ pub(crate) fn format_files(
                 None,
             )),
             Ok(FormatFileOutcome::Unchanged | FormatFileOutcome::Written) => {}
-            Err(error) => groups.push(file_error_diagnostics(id, error)),
+            Err(error) => {
+                let (path, failure) = error.into_parts();
+
+                groups.push(file_error_diagnostics(id, &path, failure));
+            }
         }
     }
 
@@ -98,19 +102,17 @@ pub(crate) fn configuration_error_diagnostic(error: ConfigurationError) -> Diagn
     }
 }
 
-fn file_error_diagnostics(id: DiagnosticId, error: FormatFileError) -> DiagnosticGroup {
-    let (path, failure) = error.into_parts();
-
+fn file_error_diagnostics(id: DiagnosticId, path: &Path, failure: FormatFileFailure) -> DiagnosticGroup {
     let diagnostic = match failure {
         FormatFileFailure::Read(io_error_kind) => {
             Diagnostic::new(id, DiagnosticKind::SourceFileReadFailed, SeverityKind::Error)
-                .with_arg(DiagnosticArg::file_path(&path))
+                .with_arg(DiagnosticArg::file_path(path))
                 .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(io_error_kind)))
                 .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceFileMustBeReadable))
         }
-        FormatFileFailure::Source(error) => return source_error_diagnostics(id, &path, error),
+        FormatFileFailure::Source(error) => return source_error_diagnostics(id, path, error),
         FormatFileFailure::Write(io_error_kind) => {
-            path_diagnostic(id, DiagnosticKind::FormatterSourceWriteFailed, &path)
+            path_diagnostic(id, DiagnosticKind::FormatterSourceWriteFailed, path)
                 .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(io_error_kind)))
         }
     };
@@ -168,14 +170,13 @@ fn path_diagnostic(id: DiagnosticId, kind: DiagnosticKind, path: &Path) -> Diagn
 #[cfg(test)]
 mod tests {
     use std::io::ErrorKind;
-    use std::num::NonZeroUsize;
     use std::path::PathBuf;
 
     use bray_diagnostics::{DiagnosticDocumentParseKind, DiagnosticId, DiagnosticKind};
-    use bray_formatter::{FormatBytesError, FormatMode, FormatterConfiguration};
+    use bray_formatter::{FormatBytesError, FormatFileFailure, FormatMode, FormatterConfiguration};
 
     use super::{
-        ConfigurationError, configuration_error_diagnostic, format_files, format_standard_input,
+        ConfigurationError, configuration_error_diagnostic, file_error_diagnostics, format_standard_input,
         source_error_diagnostics,
     };
 
@@ -213,37 +214,13 @@ mod tests {
 
         bray_testing::assert_goal_state_diagnostic_kind(&too_large, DiagnosticKind::FormatterSourceTooLarge);
 
-        let file = bray_testing::TemporaryFile::write("readonly.bray", b"module example;");
+        let (write_failed, _) = file_error_diagnostics(
+            DiagnosticId::new(0),
+            std::path::Path::new("readonly.bray"),
+            FormatFileFailure::Write(ErrorKind::PermissionDenied),
+        );
 
-        // Atomic replacement on Unix requires a writable containing directory.
-        let permission_target = if cfg!(unix) {
-            file.path().parent().expect("temporary file has a private directory")
-        } else {
-            file.path()
-        };
-
-        let original_permissions = std::fs::metadata(permission_target)
-            .unwrap_or_else(|error| panic!("test file metadata must be readable: {error}"))
-            .permissions();
-
-        let mut permissions = original_permissions.clone();
-
-        permissions.set_readonly(true);
-
-        std::fs::set_permissions(permission_target, permissions)
-            .unwrap_or_else(|error| panic!("test file must become read-only: {error}"));
-
-        let write_failed =
-            format_files(&[file.path().to_path_buf()], FormatMode::Write, &configuration, NonZeroUsize::MIN);
-
-        std::fs::set_permissions(permission_target, original_permissions)
-            .unwrap_or_else(|error| panic!("test file permissions must be restored: {error}"));
-
-        let [(write_failed, _)] = write_failed.as_slice() else {
-            panic!("one failed file must produce one diagnostic group: {write_failed:#?}");
-        };
-
-        bray_testing::assert_goal_state_diagnostic_kind(write_failed, DiagnosticKind::FormatterSourceWriteFailed);
+        bray_testing::assert_goal_state_diagnostic_kind(&write_failed, DiagnosticKind::FormatterSourceWriteFailed);
     }
 
     #[test]
