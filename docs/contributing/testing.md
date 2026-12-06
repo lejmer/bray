@@ -83,8 +83,10 @@ formatting and focused parse or check coverage.
 The default `bray-compilation` suite is the fast behavior tier. Its reference execution target is **120 seconds** on a
 development host with four available CPU workers and the pinned LLVM toolchain. Wall time is reported rather than used
 as a portable pass/fail threshold. Compilation is measured separately. The workspace uses an optimized compiler test
-profile and retains Cargo's incremental cache for local rebuilds. The task harness remains unoptimized in the test
-profile.
+profile and retains Cargo's incremental cache for local rebuilds. The profile turns off the thin local LTO that Rust
+otherwise runs in optimized profiles, because that pass dominates each incremental rebuild of `bray-compilation`. The
+`tooling` profile keeps it, because the compiler tools build the runtime and standard-library bundles more slowly
+without it. The task harness remains unoptimized in the test profile.
 
 Run the measured suite with stable Cargo and Rust's standard test harness:
 
@@ -146,12 +148,14 @@ compilation remain visible in the workflow's preparation steps and are separate 
 
 Reports remain under `target/compiler-tests/<tier>/<index>-of-<count>/`, respecting `CARGO_TARGET_DIR`. They include the
 complete selection, raw log, JUnit report, and a JSON timing report with the slowest cases first. CI retains these
-artifacts on success and failure. Test durations are observed serial completion spans, including harness and process
-startup overhead for the first test in a batch. They are useful for identifying expensive cases, rather than precise
-microbenchmarks. Each shard runs up to four bounded argument batches concurrently. Batches contain at most 16 tests and
-workers take the next available batch. Each batch runs one test at a time so completed fixture work can be shared and
-per-test completion spans remain attributable. Compiler worker-count and parallel-demand tests still exercise their own
-requested worker budgets.
+artifacts on success and failure. Each shard splits its tests into argument batches. A batch holds tests of one test
+executable whose names fit on one command line. Up to four batches run concurrently, and workers take the next available
+batch. Each batch runs as many tests at a time as its equal share of the available CPUs. On a four-CPU host the fast
+tier runs one test at a time in each batch, while the smaller `proof` tier fits in one batch that runs four tests at a
+time. Test durations are the gaps between observed completions in a batch, including harness and process startup
+overhead for the first test. When a batch runs several tests at a time, a gap can include work of other tests. Durations
+are useful for identifying expensive cases, rather than precise microbenchmarks. Compiler worker-count and
+parallel-demand tests still exercise their own requested worker budgets.
 
 Production host, synchronization, and standard-library fixtures share parsed and discovered source snapshots per target.
 Identical host requests also share completed bound and proof results. Changed probes fork immutable snapshots through
