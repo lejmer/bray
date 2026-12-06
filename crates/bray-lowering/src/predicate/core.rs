@@ -246,7 +246,6 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         Ok(MirOperand::Value(value))
     }
 
-    // rust-style: allow(function-too-large, reason = "one template operation dispatch keeps value caching and result representation consistent across the closed operation vocabulary")
     pub(super) fn node(
         &mut self,
         mut block: MirBlockId,

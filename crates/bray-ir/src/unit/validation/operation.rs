@@ -1,5 +1,3 @@
-// rust-style: allow(module-too-large, reason = "operation validation keeps exhaustive cross-operation invariants auditable together")
-
 use std::collections::BTreeSet;
 
 use bray_bound_tree::BoundUnitKind;

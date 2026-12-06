@@ -96,7 +96,6 @@ fn validate_declaration_order(semantics: &InterfaceSemantics) -> Result<(), Inte
     Ok(())
 }
 
-// rust-style: allow(function-too-large, reason = "one template boundary shares graph bounds and callable context while validating the complete declared template")
 fn validate_template(
     semantics: &InterfaceSemantics,
     template: &InterfaceCheckedTemplate,
@@ -505,7 +504,6 @@ fn validate_variant_owner(
     Ok(())
 }
 
-// rust-style: allow(function-too-large, reason = "one exhaustive operation type dispatch checks the closed template vocabulary against the same graph type environment")
 fn validate_operation_type(
     semantics: &InterfaceSemantics,
     template: &InterfaceCheckedTemplate,

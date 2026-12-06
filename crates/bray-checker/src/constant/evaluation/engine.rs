@@ -1,5 +1,3 @@
-// rust-style: allow(module-too-large, reason = "constant evaluation is one stateful interpreter whose methods share evaluation state and budgets")
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{

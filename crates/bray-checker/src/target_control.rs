@@ -1,5 +1,3 @@
-// rust-style: allow(module-too-large, reason = "target-control checking is one correlated validation pipeline over shared literal, type, and target properties")
-
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{

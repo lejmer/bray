@@ -18,7 +18,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         }
     }
 
-    // rust-style: allow(function-too-large, reason = "one normalized invocation shares staged input values and exact projected state paths through call and completion")
     fn callable_call(
         &mut self,
         expression: BoundExpressionId,

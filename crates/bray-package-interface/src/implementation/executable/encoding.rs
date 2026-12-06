@@ -1760,7 +1760,6 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         Ok(())
     }
 
-    // rust-style: allow(function-too-large, reason = "memory operation tags and their wire fields form one exhaustive flat protocol mapping")
     fn memory_kind(
         &mut self,
         kind: &CheckedMemoryOperationKind,
