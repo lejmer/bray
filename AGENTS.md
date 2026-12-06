@@ -88,6 +88,8 @@ Bray uses Cargo as the build system.
 
 Project-specific automation belongs in `xtask/`. Shell and PowerShell scripts in `scripts/` must stay thin wrappers around Cargo or `cargo xtask` commands.
 
+Before building in a worktree, read and follow [docs/contributing/AGENTS.md](docs/contributing/AGENTS.md). It describes how worktrees share compiled crates.
+
 Do not add a second build system, task runner, or command DSL unless explicitly requested. Prefer extending `xtask` over adding Makefiles, Justfiles, cargo-make tasks, Bazel files, or ad hoc scripts.
 
 `cargo test` must continue to work. Additional test runners such as `cargo-nextest` may be used for faster local and CI runs, but they must not be the only way to run the test suite.
