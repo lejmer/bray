@@ -1,5 +1,4 @@
 use std::borrow::Cow;
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_bound_tree::{
@@ -16,12 +15,6 @@ use crate::analysis::guarantee::{CleanupMutation, ExecutionState};
 use crate::analysis::model::AnalysisOperationKind;
 use crate::analysis::storage_flow::model::StorageFlowState;
 use crate::analysis::storage_flow::memory::{Effect, EffectOutcomes, State, Target};
-
-struct ReceiverWrites {
-    input: Arc<bray_bound_tree::StorageCapturedValue>,
-    transition: Arc<bray_bound_tree::StorageValueTransition>,
-    values: BTreeMap<bray_bound_tree::StorageValueDestination, crate::ExecutionCondition>,
-}
 
 fn apply_lifecycle_cell_changes(memory: &mut State, mutation: StorageMutation, rows: &EffectRows, completes: bool) {
     let occurrence = mutation.occurrence();
@@ -227,32 +220,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             _ => None,
         };
 
-        let failure_rows = lifecycle_call
-            .and_then(|call| failure.map(|(kind, row)| call.failure_outcomes(kind, row).collect::<Vec<_>>()))
-            .unwrap_or_default();
-
-        let storage = lifecycle_call.map(|call| {
-            &self.input.lifecycle_storage[&call.lifecycle.call.callable]
-        });
-
-        let mut references = if let Some(call) = invocation {
-            storage
-                .expect("normal lifecycle retains prepared storage")
-                .reference_outputs(call.normal_outcomes(normal))
-        } else if let Some(storage) = storage {
-            storage.failure_reference_outputs(failure_rows.iter().copied())
-        } else {
-            Vec::new()
-        };
-
-        let failure_stored = bray_symbols::CapturedFailureOutcome::stored_dependencies(
-            failure_rows.iter().copied(),
-            bray_symbols::DependencySubject::contains,
-        );
-
-        let task_source = operands.frame.as_deref();
-        let inactive_captures = operands.inactive_captures.as_deref();
-
         let (broadcasts, inactive_broadcast, broadcast_frames) =
             self.broadcast_cleanup_frames(&state.memory, execution, identity, operands);
 
@@ -263,26 +230,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let inherited_tail =
             self.record_cleanup_obligations(operation, execution, mutation, operands, input.as_ref(), effects.as_deref());
 
-        // The report names the ended part as the access names it. A replacement's task path can
-        // name the same element through another index form.
-        if let CleanupMutation::Opaque { ty, access, path, .. } = mutation
-            && let Some((requirements, pending)) =
-                self.inactive_cleanup_report(operation, *ty, inactive_captures, input.is_some())
-            && let Some(report) = self.cleanup_report_snapshot(state, *access, *path, &requirements)
-        {
-            state.retain_reports(self.report_boundary, report, pending);
-        }
-
-        if let Some(frame) = task_source && !operands.inactive && !broadcasts {
-            let (output, row) = failure.map_or(
-                (bray_bound_tree::CallReportOutput::DeferredCompleted, None),
-                |(kind, row)| (bray_bound_tree::CallReportOutput::DeferredAbnormal(Some(kind)), row),
-            );
-
-            if let Some(report) = domain.captured_frame_reports(execution, frame, output, row) {
-                state.retain_reports(self.report_boundary, report, failure.is_none() && operation.is_normal_cleanup());
-            }
-        }
+        self.retain_cleanup_reports(state, execution, operation, mutation, operands, failure, broadcasts, input.is_some());
 
         if inherited_tail && matches!(operation, AnalysisOperationKind::ScopeExit {
             phase: crate::analysis::model::AnalysisScopeExitPhase::TaskCancellationBroadcast, ..
@@ -291,37 +239,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             effects = Some(Cow::Owned(vec![Effect::Unknown, Effect::Escape(None)]));
         }
 
-        let roots = super::references::ReachedReferenceRegions::borrowed(
-            operands.receiver.iter().cloned(),
-        );
-
-        let escaped = self.escape_effects(
-            &state.memory,
-            effects.as_deref(),
-            &roots,
-            false,
-            (operation.occurrence(), Some(&mut state.effect_prefix)),
-        );
-
-        // Remaining receiver parts use the selected tail disposition. Their
-        // ordinary finalizers execute after the body, while abandonment omits them.
-        if !inherited_tail {
-            self.check_terminal_effects(
-                state,
-                operation,
-                effects.as_deref(),
-                receiver.into_iter().cloned(),
-                &escaped.reached,
-            );
-        }
-
-        state
-            .memory
-            .escape_regions(escaped.published, Some(operation.occurrence()));
-
-        state
-            .memory
-            .escape_borrowed_regions(escaped.borrowed, Some(operation.occurrence()));
+        self.escape_cleanup_effects(state, operation, effects.as_deref(), receiver, inherited_tail);
 
         let mut invalidation =
             self.cleanup_invalidation(&state.memory, effects.as_deref(), receiver);
@@ -344,35 +262,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let lifecycle_staged = lifecycle_call.is_some_and(|call| call.completes);
 
-        if let Some(call) = lifecycle_call
-            && call.completes
-        {
-            let output = super::references::InvocationOutputs::Lifecycle {
-                storage: storage.expect("lifecycle invocation retains prepared storage"),
-                receiver,
-                path: call.path,
-            };
-
-            if failure.is_some() {
-                self.stage_failure_outputs(
-                    state,
-                    operation.occurrence(),
-                    output,
-                    &mut references,
-                    &failure_stored,
-                    true,
-                );
-            } else {
-                self.stage_invocation_outputs(
-                    state,
-                    operation.occurrence(),
-                    output,
-                    &mut references,
-                    call.normal_outcomes(normal),
-                    None,
-                );
-            }
-        }
+        let references = lifecycle_call.map_or_else(Vec::new, |call| {
+            self.lifecycle_reference_outputs(state, operation, call, receiver, failure, normal)
+        });
 
         let performed = effects.as_deref().unwrap_or(&[Effect::Unknown]);
 
@@ -423,6 +315,140 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
 
         completion
+    }
+
+    /// The reference outputs of a lifecycle call's outcome. A call that completes stages them first.
+    fn lifecycle_reference_outputs(
+        &self,
+        state: &mut StorageFlowState,
+        operation: AnalysisOperationKind,
+        call: &crate::analysis::guarantee::LifecycleInvocation<'_>,
+        receiver: Option<&Target>,
+        failure: Option<(bray_symbols::DependencyFailureKind, Option<usize>)>,
+        normal: Option<usize>,
+    ) -> Vec<bray_bound_tree::BoundCallReference> {
+        let failure_rows = failure
+            .map(|(kind, row)| call.failure_outcomes(kind, row).collect::<Vec<_>>())
+            .unwrap_or_default();
+
+        let storage = &self.input.lifecycle_storage[&call.lifecycle.call.callable];
+
+        let mut references = if failure.is_none() {
+            storage.reference_outputs(call.normal_outcomes(normal))
+        } else {
+            storage.failure_reference_outputs(failure_rows.iter().copied())
+        };
+
+        if !call.completes {
+            return references;
+        }
+
+        let output = super::references::InvocationOutputs::Lifecycle { storage, receiver, path: call.path };
+
+        if failure.is_some() {
+            let failure_stored = bray_symbols::CapturedFailureOutcome::stored_dependencies(
+                failure_rows.iter().copied(),
+                bray_symbols::DependencySubject::contains,
+            );
+
+            self.stage_failure_outputs(
+                state,
+                operation.occurrence(),
+                output,
+                &mut references,
+                &failure_stored,
+                true,
+            );
+        } else {
+            self.stage_invocation_outputs(
+                state,
+                operation.occurrence(),
+                output,
+                &mut references,
+                call.normal_outcomes(normal),
+                None,
+            );
+        }
+
+        references
+    }
+
+    /// Retain the inactive cleanup report of an opaque part and, outside a broadcast, the reports of the
+    /// captured task frame that the cleanup completes or abandons.
+    fn retain_cleanup_reports(
+        &mut self,
+        state: &mut StorageFlowState,
+        execution: &ExecutionState,
+        operation: AnalysisOperationKind,
+        mutation: &CleanupMutation<'_>,
+        operands: &CleanupOperands<'_>,
+        failure: Option<(bray_symbols::DependencyFailureKind, Option<usize>)>,
+        broadcasts: bool,
+        received_input: bool,
+    ) {
+        // The report names the ended part as the access names it. A replacement's task path can
+        // name the same element through another index form.
+        if let CleanupMutation::Opaque { ty, access, path, .. } = mutation
+            && let Some((requirements, pending)) =
+                self.inactive_cleanup_report(operation, *ty, operands.inactive_captures.as_deref(), received_input)
+            && let Some(report) = self.cleanup_report_snapshot(state, *access, *path, &requirements)
+        {
+            state.retain_reports(self.report_boundary, report, pending);
+        }
+
+        if let Some(frame) = operands.frame.as_deref() && !operands.inactive && !broadcasts {
+            let (output, row) = failure.map_or(
+                (bray_bound_tree::CallReportOutput::DeferredCompleted, None),
+                |(kind, row)| (bray_bound_tree::CallReportOutput::DeferredAbnormal(Some(kind)), row),
+            );
+
+            if let Some(report) = self.execution.captured_frame_reports(execution, frame, output, row) {
+                state.retain_reports(self.report_boundary, report, failure.is_none() && operation.is_normal_cleanup());
+            }
+        }
+    }
+
+    /// Escape the regions that cleanup effects reach from the receiver. Unless the cleanup inherits the tail
+    /// disposition, the remaining receiver parts are checked against the terminal effects first.
+    fn escape_cleanup_effects(
+        &mut self,
+        state: &mut StorageFlowState,
+        operation: AnalysisOperationKind,
+        effects: Option<&[Effect]>,
+        receiver: Option<&Target>,
+        inherited_tail: bool,
+    ) {
+        let roots = super::references::ReachedReferenceRegions::borrowed(
+            receiver.into_iter().cloned(),
+        );
+
+        let escaped = self.escape_effects(
+            &state.memory,
+            effects,
+            &roots,
+            false,
+            (operation.occurrence(), Some(&mut state.effect_prefix)),
+        );
+
+        // Remaining receiver parts use the selected tail disposition. Their
+        // ordinary finalizers execute after the body, while abandonment omits them.
+        if !inherited_tail {
+            self.check_terminal_effects(
+                state,
+                operation,
+                effects,
+                receiver.into_iter().cloned(),
+                &escaped.reached,
+            );
+        }
+
+        state
+            .memory
+            .escape_regions(escaped.published, Some(operation.occurrence()));
+
+        state
+            .memory
+            .escape_borrowed_regions(escaped.borrowed, Some(operation.occurrence()));
     }
 
     fn broadcast_cleanup_frames(
@@ -484,87 +510,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                 Some(Cow::Borrowed(effects))
             }
-        }
-    }
-
-    fn bind_receiver_writes(
-        &self,
-        memory: &State,
-        execution: &ExecutionState,
-        mutation: StorageMutation,
-        call: &crate::analysis::guarantee::LifecycleInvocation<'_>,
-        receiver: &Target,
-    ) -> Option<ReceiverWrites> {
-        if !receiver.is_exact() { return None; }
-
-        let storage = &self.input.lifecycle_storage[&call.lifecycle.call.callable];
-        let recipes = self.execution.cleanup_receiver_writes(call, mutation);
-
-        let writes = recipes.into_iter().filter_map(|(subject, value)| {
-            let (ty, target) = if subject.projections().is_empty() {
-                (call.ty, receiver.clone())
-            } else {
-                let (ty, path) = storage.subject(subject)?;
-
-                let locations = memory.reference_locations(self.request.semantic_values(), receiver.clone(), path, None)?;
-
-                let [target] = locations.as_slice() else { return None; };
-
-                if !target.is_exact() { return None; }
-
-                (ty, target.clone())
-            };
-
-            let destination = bray_bound_tree::StorageValueDestination::Current { target, ty, installed: false };
-
-            Some((destination, self.execution.storage_value_expression(value)))
-        });
-
-        let transition = bray_bound_tree::StorageValueTransition::new(None, writes);
-
-        if transition.outcome.bindings.is_empty() { return None; }
-
-        let input = memory.capture_reached_value(receiver)
-            .with_observations(self.input.footprint.typed_observations(call.ty));
-
-        let values = self.execution.bind_cleanup_receiver_outputs(execution, call.entry, mutation, &input, &transition);
-
-        Some(ReceiverWrites { input: Arc::new(input), transition: Arc::new(transition), values })
-    }
-
-    fn publish_receiver_writes(
-        &self,
-        state: &mut StorageFlowState,
-        execution: &mut ExecutionState,
-        mutation: StorageMutation,
-        writes: ReceiverWrites,
-        completion: &mut bray_bound_tree::StorageCompletion,
-    ) {
-        completion.record_lifecycle_receiver(writes.input, writes.transition);
-
-        for (destination, value) in writes.values {
-            let bray_bound_tree::StorageValueDestination::Current { target, ty, .. } = &destination else {
-                unreachable!("cleanup publishes a reached receiver slot");
-            };
-
-            let value = self.execution.complete_captured_references(execution, mutation, value);
-
-            if let Some(path) = target.storage_path() {
-                state.initialization.initialize(path);
-            }
-
-            self.record_current_write(state, target, *ty);
-            self.publish_value_graph(state, target.clone(), value.clone(), super::references::ValuePublication::ReceiverWrite);
-
-            if let Some(path) = target.storage_path() {
-                self.observe_transferred_value(state, Some(&value), path, *ty);
-            }
-
-            let snapshot = Arc::new(state.memory.capture_reached_value(target)
-                .with_observations(self.input.footprint.typed_observations(*ty)));
-
-            self.execution.publish_current_value(execution, target, *ty, value.captured_value(snapshot.clone()));
-            completion.publish(destination, snapshot);
         }
     }
 

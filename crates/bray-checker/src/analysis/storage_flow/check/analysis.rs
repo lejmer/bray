@@ -11,6 +11,7 @@ mod escape;
 mod failures;
 mod memory;
 mod observations;
+mod receiver_writes;
 mod references;
 mod reports;
 mod snapshot;
