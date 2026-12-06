@@ -1,8 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::manifest::ProjectDocumentText;
 use crate::{ProjectLoadError, ProjectPath};
-use bray_diagnostics::DiagnosticProjectManifestField;
+use bray_diagnostics::{DiagnosticProjectManifestField, DiagnosticSnippet};
 use bray_standard_library::PackageSourceAuthority;
 use bray_symbols::PackageIdentity;
 
@@ -62,51 +63,47 @@ pub(super) fn require_owned_package_path(
 }
 
 pub(super) fn project_path(
-    value: String,
+    value: &ProjectDocumentText,
     allow_workspace_root: bool,
     manifest_path: &Path,
     field: DiagnosticProjectManifestField,
 ) -> Result<ProjectPath, ProjectLoadError> {
     ProjectPath::try_new(Arc::<str>::from(value.as_str()), allow_workspace_root).ok_or_else(|| {
-        ProjectLoadError::invalid_path(manifest_path.to_path_buf(), field, value.into())
+        ProjectLoadError::invalid_path(manifest_path.to_path_buf(), field, value.as_str().into())
     })
 }
 
 pub(super) fn local_name(
-    value: String,
+    value: &ProjectDocumentText,
     manifest_path: &Path,
     field: DiagnosticProjectManifestField,
 ) -> Result<Arc<str>, ProjectLoadError> {
-    if is_local_name(&value) {
-        return Ok(value.into());
+    if is_local_name(value.as_str()) {
+        return Ok(value.as_str().into());
     }
 
     Err(ProjectLoadError::invalid_name(
         manifest_path.to_path_buf(),
         field,
-        value,
+        DiagnosticSnippet::of(value),
     ))
 }
 
 pub(super) fn package_identity(
-    value: String,
+    value: &ProjectDocumentText,
     manifest_path: &Path,
     source_authority: PackageSourceAuthority,
     field: DiagnosticProjectManifestField,
 ) -> Result<PackageIdentity, ProjectLoadError> {
-    if !has_valid_package_identity_syntax(&value) {
-        return Err(ProjectLoadError::invalid_name(
-            manifest_path.to_path_buf(),
-            field,
-            value,
-        ));
-    }
+    let identity = has_valid_package_identity_syntax(value.as_str())
+        .then(|| PackageIdentity::try_new(Arc::<str>::from(value.as_str())))
+        .flatten();
 
-    let Some(identity) = PackageIdentity::try_new(Arc::<str>::from(value.as_str())) else {
+    let Some(identity) = identity else {
         return Err(ProjectLoadError::invalid_name(
             manifest_path.to_path_buf(),
             field,
-            value,
+            DiagnosticSnippet::of(value),
         ));
     };
 
@@ -115,13 +112,13 @@ pub(super) fn package_identity(
             PackageSourceAuthority::Ordinary => ProjectLoadError::reserved_package_identity(
                 manifest_path.to_path_buf(),
                 field,
-                value,
+                DiagnosticSnippet::of(value),
             ),
             PackageSourceAuthority::StandardLibrary => {
                 ProjectLoadError::standard_library_package_identity_required(
                     manifest_path.to_path_buf(),
                     field,
-                    value,
+                    DiagnosticSnippet::of(value),
                 )
             }
         });
@@ -140,27 +137,29 @@ pub fn is_valid_ordinary_package_identity(value: &str) -> bool {
         .is_some_and(|identity| PackageSourceAuthority::Ordinary.accepts(&identity))
 }
 
-pub(super) fn sorted_unique_names(
-    values: Vec<String>,
+/// Validates local names and returns them sorted, rejecting duplicates.
+pub(super) fn sorted_unique_names<'text>(
+    values: &'text [ProjectDocumentText],
     manifest_path: &Path,
     field: DiagnosticProjectManifestField,
-) -> Result<Arc<[Arc<str>]>, ProjectLoadError> {
-    let mut names = values
-        .into_iter()
-        .map(|value| local_name(value, manifest_path, field))
-        .collect::<Result<Vec<_>, _>>()?;
+) -> Result<Vec<&'text ProjectDocumentText>, ProjectLoadError> {
+    let mut values = values.iter().collect::<Vec<_>>();
 
-    names.sort_unstable();
+    for value in &values {
+        local_name(value, manifest_path, field)?;
+    }
 
-    if let Some(pair) = names.windows(2).find(|pair| pair[0] == pair[1]) {
+    values.sort_unstable();
+
+    if let Some(pair) = values.windows(2).find(|pair| pair[0] == pair[1]) {
         return Err(ProjectLoadError::duplicate_selection(
             manifest_path.to_path_buf(),
             field,
-            pair[0].to_string(),
+            DiagnosticSnippet::of(pair[0]),
         ));
     }
 
-    Ok(names.into())
+    Ok(values)
 }
 
 pub(super) fn paths_overlap(first: &ProjectPath, second: &ProjectPath) -> bool {
@@ -211,19 +210,24 @@ mod tests {
         project_path,
     };
 
+    fn text(value: &str) -> crate::manifest::ProjectDocumentText {
+        serde_json::from_value(serde_json::Value::from(value))
+            .expect("fixture text decodes as project document text")
+    }
+
     #[test]
     fn names_have_one_canonical_ascii_spelling() {
         let manifest = Path::new("bray-package.json");
 
         let field = DiagnosticProjectManifestField::ProductIdentity;
 
-        assert!(local_name(String::from("native-test"), manifest, field).is_ok());
-        assert!(local_name(String::from("Native"), manifest, field).is_err());
-        assert!(local_name(String::from("9native"), manifest, field).is_err());
+        assert!(local_name(&text("native-test"), manifest, field).is_ok());
+        assert!(local_name(&text("Native"), manifest, field).is_err());
+        assert!(local_name(&text("9native"), manifest, field).is_err());
 
         assert!(
             package_identity(
-                String::from("example.math"),
+                &text("example.math"),
                 manifest,
                 PackageSourceAuthority::Ordinary,
                 DiagnosticProjectManifestField::PackageIdentity,
@@ -233,7 +237,7 @@ mod tests {
 
         assert!(
             package_identity(
-                String::from("example"),
+                &text("example"),
                 manifest,
                 PackageSourceAuthority::Ordinary,
                 DiagnosticProjectManifestField::PackageIdentity,
@@ -243,7 +247,7 @@ mod tests {
 
         assert!(
             package_identity(
-                String::from("example.math_core"),
+                &text("example.math_core"),
                 manifest,
                 PackageSourceAuthority::Ordinary,
                 DiagnosticProjectManifestField::PackageIdentity,
@@ -263,16 +267,16 @@ mod tests {
 
         let field = DiagnosticProjectManifestField::SourceRootPath;
 
-        let Ok(source) = project_path(String::from("app/src"), false, manifest, field) else {
+        let Ok(source) = project_path(&text("app/src"), false, manifest, field) else {
             panic!("test source path must be valid");
         };
 
-        let Ok(nested) = project_path(String::from("app/src/generated"), false, manifest, field)
+        let Ok(nested) = project_path(&text("app/src/generated"), false, manifest, field)
         else {
             panic!("test nested path must be valid");
         };
 
-        let Ok(sibling) = project_path(String::from("app/src-old"), false, manifest, field) else {
+        let Ok(sibling) = project_path(&text("app/src-old"), false, manifest, field) else {
             panic!("test sibling path must be valid");
         };
 

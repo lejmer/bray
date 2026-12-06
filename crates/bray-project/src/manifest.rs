@@ -8,6 +8,27 @@ use bray_diagnostics::DiagnosticProjectManifestField;
 
 pub(crate) const MANIFEST_FORMAT_REVISION: u32 = 1;
 
+/// Text decoded from a project document, such as a manifest or a generator report.
+///
+/// Only document decoding creates it. The loader converts it into a domain value through that
+/// value's checked constructor and quotes it when the conversion fails.
+#[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(transparent)]
+pub struct ProjectDocumentText(Box<str>);
+
+impl ProjectDocumentText {
+    /// Returns the exact decoded text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl bray_diagnostics::DiagnosticSnippetSource for ProjectDocumentText {
+    fn diagnostic_snippet(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.as_str())
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ManifestRevision {
     Revision1,
@@ -34,8 +55,8 @@ pub(crate) struct WorkspaceManifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub package: Option<WorkspacePackageMetadataManifest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub formatter_configuration: Option<String>,
-    pub output_root: String,
+    pub formatter_configuration: Option<ProjectDocumentText>,
+    pub output_root: ProjectDocumentText,
     pub targets: Vec<TargetManifest>,
     pub packages: Vec<WorkspacePackageManifest>,
 }
@@ -43,23 +64,23 @@ pub(crate) struct WorkspaceManifest {
 #[derive(Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct WorkspacePackageMetadataManifest {
-    pub version: String,
+    pub version: ProjectDocumentText,
 }
 
 #[derive(Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct TargetManifest {
-    pub name: String,
-    pub identity: String,
+    pub name: ProjectDocumentText,
+    pub identity: ProjectDocumentText,
 }
 
 #[derive(Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct WorkspacePackageManifest {
-    pub path: String,
+    pub path: ProjectDocumentText,
     pub role: PackageRoleManifest,
     #[serde(default)]
-    pub features: Vec<String>,
+    pub features: Vec<ProjectDocumentText>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
@@ -73,10 +94,10 @@ pub(crate) enum PackageRoleManifest {
 #[serde(deny_unknown_fields)]
 pub(crate) struct PackageManifest {
     pub format: u32,
-    pub identity: String,
+    pub identity: ProjectDocumentText,
     pub version: PackageVersionManifest,
     #[serde(default)]
-    pub features: Vec<String>,
+    pub features: Vec<ProjectDocumentText>,
     pub source_roots: Vec<SourceRootManifest>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub generators: Vec<GeneratorManifest>,
@@ -86,7 +107,7 @@ pub(crate) struct PackageManifest {
 #[derive(Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(untagged)]
 pub(crate) enum PackageVersionManifest {
-    Explicit(String),
+    Explicit(ProjectDocumentText),
     Inherited(WorkspacePackageVersionManifest),
 }
 
@@ -99,35 +120,35 @@ pub(crate) struct WorkspacePackageVersionManifest {
 #[derive(Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SourceRootManifest {
-    pub name: String,
-    pub path: String,
+    pub name: ProjectDocumentText,
+    pub path: ProjectDocumentText,
 }
 
 #[derive(Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct GeneratorManifest {
-    pub name: String,
+    pub name: ProjectDocumentText,
     pub tool: GeneratorToolManifest,
-    pub inputs: Vec<String>,
+    pub inputs: Vec<ProjectDocumentText>,
     pub generated_inputs: Vec<GeneratedInputManifest>,
-    pub outputs: Vec<String>,
-    pub environment: BTreeMap<String, String>,
+    pub outputs: Vec<ProjectDocumentText>,
+    pub environment: BTreeMap<ProjectDocumentText, ProjectDocumentText>,
     pub permissions: GeneratorPermissionsManifest,
 }
 
 #[derive(Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct GeneratorToolManifest {
-    pub package: String,
-    pub product: String,
-    pub target: String,
+    pub package: ProjectDocumentText,
+    pub product: ProjectDocumentText,
+    pub target: ProjectDocumentText,
 }
 
 #[derive(Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct GeneratedInputManifest {
-    pub generator: String,
-    pub output: String,
+    pub generator: ProjectDocumentText,
+    pub output: ProjectDocumentText,
 }
 
 #[derive(Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
@@ -139,8 +160,8 @@ pub(crate) struct GeneratorPermissionsManifest {
 #[derive(Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct DependencyManifest {
-    pub package: String,
-    pub product: String,
+    pub package: ProjectDocumentText,
+    pub product: ProjectDocumentText,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<TargetPredicateManifest>,
 }
@@ -148,14 +169,14 @@ pub(crate) struct DependencyManifest {
 #[derive(Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ProductManifest {
-    pub name: String,
+    pub name: ProjectDocumentText,
     pub kind: ProductKindManifest,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tested_library: Option<String>,
-    pub source_roots: Vec<String>,
+    pub tested_library: Option<ProjectDocumentText>,
+    pub source_roots: Vec<ProjectDocumentText>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub generated_sources: Vec<String>,
-    pub targets: Vec<String>,
+    pub generated_sources: Vec<ProjectDocumentText>,
+    pub targets: Vec<ProjectDocumentText>,
     #[serde(default)]
     pub dependencies: Vec<DependencyManifest>,
     pub outputs: Vec<OutputKindManifest>,
@@ -166,8 +187,8 @@ pub(crate) struct ProductManifest {
 #[derive(Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PlatformServiceManifest {
-    pub role: String,
-    pub declaration: String,
+    pub role: ProjectDocumentText,
+    pub declaration: ProjectDocumentText,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
@@ -200,7 +221,7 @@ pub(crate) enum OutputKindManifest {
 #[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(untagged)]
 pub(crate) enum TargetPredicateValueManifest {
-    String(String),
+    String(ProjectDocumentText),
     Usize(u64),
     Boolean(bool),
 }
@@ -237,21 +258,21 @@ pub(crate) struct NotPredicateManifest {
 #[derive(Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct EqualsPredicateManifest {
-    pub property: String,
+    pub property: ProjectDocumentText,
     pub equals: TargetPredicateValueManifest,
 }
 
 #[derive(Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct NotEqualsPredicateManifest {
-    pub property: String,
+    pub property: ProjectDocumentText,
     pub not_equals: TargetPredicateValueManifest,
 }
 
 #[derive(Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct InPredicateManifest {
-    pub property: String,
+    pub property: ProjectDocumentText,
     #[serde(rename = "in")]
     pub values: Vec<TargetPredicateValueManifest>,
 }

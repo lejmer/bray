@@ -256,6 +256,11 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectSelectionJson {
     NoMatchingProduct {
         selection: String,
     },
+    NoMatchingSelection {
+        package: Option<String>,
+        product: Option<String>,
+        target: Option<String>,
+    },
     SingleProductRequired {
         actual: u32,
     },
@@ -333,6 +338,15 @@ impl DiagnosticProjectSelectionJson {
             },
             Problem::NoMatchingProduct(selection) => Self::NoMatchingProduct {
                 selection: selection.source().to_owned(),
+            },
+            Problem::NoMatchingSelection {
+                package,
+                product,
+                target,
+            } => Self::NoMatchingSelection {
+                package: package.as_ref().map(|value| value.source().to_owned()),
+                product: product.as_ref().map(|value| value.source().to_owned()),
+                target: target.as_ref().map(|value| value.source().to_owned()),
             },
             Problem::SingleProductRequired { actual } => {
                 Self::SingleProductRequired { actual: *actual }

@@ -167,6 +167,13 @@ pub struct NativeLinkRequirement {
     kind: NativeLinkKind,
 }
 
+/// Native link requirements are named by their canonical native artifact name.
+impl bray_diagnostics::DiagnosticNameSource for NativeLinkRequirement {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.name())
+    }
+}
+
 impl NativeLinkRequirement {
     /// Creates one requirement from a nonempty native artifact name and link category.
     pub const fn new(name: NonEmptySharedStr, kind: NativeLinkKind) -> Self {

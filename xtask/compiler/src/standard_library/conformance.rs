@@ -287,7 +287,7 @@ fn verify_package_interface(
     if identity.package().as_str() != PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY
         || identity.product().as_str() != PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY
         || identity.kind() != InterfaceProductKind::Library
-        || identity.public_surface() != PUBLIC_STANDARD_LIBRARY_SURFACE_IDENTITY
+        || identity.public_surface().as_str() != PUBLIC_STANDARD_LIBRARY_SURFACE_IDENTITY
     {
         return Err(BuildError::conformance(
             "package-interface",

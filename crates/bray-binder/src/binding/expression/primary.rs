@@ -104,7 +104,7 @@ impl ExpressionBinder {
 
         let reference = crate::lookup::NameReference::new(
             components.join("."),
-            syntax.source().source_id(),
+            syntax.source(),
             syntax.range(),
         );
 

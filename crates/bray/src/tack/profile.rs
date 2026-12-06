@@ -98,7 +98,7 @@ fn load_profile(path: &Path) -> Result<CompilationProfileReport, DiagnosticBag> 
             } else {
                 DiagnosticDocumentParseKind::Input
             },
-            detail: Some(bray_diagnostics::DiagnosticForeignText::new(&error.to_string())),
+            detail: Some(bray_diagnostics::DiagnosticForeignText::of(&error)),
         })
     })?;
 

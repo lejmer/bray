@@ -106,7 +106,13 @@ pub(crate) fn execute_batch(
 
     for plan in request.plans() {
         let options = TackTestOptions::new(
-            plan.filters().to_vec(),
+            plan.filters()
+                .iter()
+                .map(|filter| {
+                    bray_test_protocol::TestFilter::name_contains(filter.as_str())
+                        .expect("test batch plans hold nonempty filters")
+                })
+                .collect(),
             plan.maximum_concurrency(),
             plan.timeout_milliseconds(),
             TestCapturePolicy::Captured(TestCaptureLimits::new(1_048_576, 2_097_152)),
@@ -138,7 +144,7 @@ fn execute_loaded(
     interactive: bool,
     live_results: bool,
 ) -> Result<TestCommandReport, DiagnosticBag> {
-    let query = selection_query(options)?;
+    let query = selection_query(options);
 
     let selections = hosts
         .iter()
@@ -221,20 +227,8 @@ fn load_hosts(hosts: Vec<BuiltTestHost>) -> Result<Vec<LoadedTestHost>, Diagnost
     Ok(loaded)
 }
 
-fn selection_query(options: &TackTestOptions) -> Result<TestSelectionQuery, DiagnosticBag> {
-    let filters = options
-        .filters
-        .iter()
-        .map(|filter| {
-            bray_test_protocol::TestFilter::name_contains(filter.as_str()).ok_or_else(|| {
-                selection_diagnostics(DiagnosticProjectSelectionProblem::InvalidTestFilter(
-                    bray_diagnostics::DiagnosticSnippet::new(&filter),
-                ))
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-
-    Ok(TestSelectionQuery::new(filters, None))
+fn selection_query(options: &TackTestOptions) -> TestSelectionQuery {
+    TestSelectionQuery::new(options.filters.iter().cloned(), None)
 }
 
 fn host_locations(

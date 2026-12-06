@@ -56,7 +56,7 @@ pub use options::{
     CodegenOptions, DebugInformationMode, OptimizationLevel, RuntimeObservationMode, SizePreference,
 };
 pub use outcome::{
-    CodegenFailure, CodegenOutcome, CodegenStatus, codegen_failure_diagnostic,
+    BackendReport, CodegenFailure, CodegenOutcome, CodegenStatus, codegen_failure_diagnostic,
     codegen_failure_diagnostics,
 };
 pub use registry::{

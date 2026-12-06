@@ -45,15 +45,16 @@ pub(super) fn bare_directive_argument_name(
     identifier.text(source.text()).and_then(SymbolName::try_new)
 }
 
-pub(super) fn directive_source_text<'compilation>(
-    compilation: &'compilation Compilation,
+pub(super) fn directive_source_snippet(
+    compilation: &Compilation,
     directive: &DirectiveTemplate,
-) -> Result<&'compilation str, FactQueryError> {
+) -> Result<bray_diagnostics::DiagnosticSnippet, FactQueryError> {
     let syntax = directive.syntax();
 
     compilation
         .source(syntax.source_id())
-        .and_then(|source| source.text_slice(syntax.range()))
+        .filter(|source| source.text_slice(syntax.range()).is_some())
+        .map(|source| bray_diagnostics::DiagnosticSnippet::from_source(source, syntax.range()))
         .ok_or_else(|| {
             ForeignQueryFailure::missing(
                 ForeignQueryContext::Directive(syntax),

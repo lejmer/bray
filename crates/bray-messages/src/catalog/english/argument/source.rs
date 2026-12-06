@@ -2,7 +2,6 @@ use bray_diagnostics::{
     DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticArtifactKind,
     DiagnosticForeignText,
     DiagnosticIoErrorKind, DiagnosticModuleTrust, DiagnosticNameKind, DiagnosticOutputSink,
-    DiagnosticSnippet,
 };
 use bray_source::{SourceInputKind, SourceLocation, SourceOrigin, SourceSpan};
 use bray_syntax::SyntaxKind;
@@ -225,9 +224,9 @@ pub(super) fn format_english_foreign_block(text: &DiagnosticForeignText) -> Stri
 }
 
 pub(super) fn format_english_quoted_code(text: &str) -> String {
-    let escaped = DiagnosticSnippet::new(text).bounded().escape_debug().to_string();
+    let escaped = bray_diagnostics::bounded_snippet(text).escape_debug().to_string();
 
-    format!("'{}'", DiagnosticSnippet::new(&escaped).bounded())
+    format!("'{}'", bray_diagnostics::bounded_snippet(&escaped))
 }
 
 /// Joins typed names or snippets with `separator`.

@@ -323,7 +323,7 @@ mod tests {
     #[test]
     fn contextual_query_export_errors_normalize_cancellation() {
         let declaration = bray_diagnostics::DiagnosticInterfaceSymbolIdentity::Package(
-            bray_diagnostics::DiagnosticSnippet::new("example.package"),
+            bray_testing::diagnostic_name("example.package"),
         );
 
         assert_eq!(

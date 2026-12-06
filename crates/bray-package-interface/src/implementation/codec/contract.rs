@@ -36,7 +36,7 @@ pub(in crate::implementation) fn encode_identity(
     write_string(&mut encoder, &interface.version().to_string());
     write_string(&mut encoder, interface.product().as_str());
     encoder.write_u32(product_kind_to_wire(interface.kind()));
-    write_string(&mut encoder, interface.public_surface());
+    write_string(&mut encoder, interface.public_surface().as_str());
     encoder.write_bytes(identity.interface_content_hash().as_bytes());
     encoder.write_u16(identity.language_revision().raw());
     encoder.write_u16(identity.template_schema_revision().raw());

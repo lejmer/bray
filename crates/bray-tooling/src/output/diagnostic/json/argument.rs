@@ -526,7 +526,7 @@ impl From<&bray_diagnostics::DiagnosticTargetFact> for DiagnosticTargetFactJson 
 impl From<&bray_diagnostics::DiagnosticTargetValue> for DiagnosticTargetValueJson {
     fn from(value: &bray_diagnostics::DiagnosticTargetValue) -> Self {
         match value {
-            bray_diagnostics::DiagnosticTargetValue::String(value) => Self::String(value.source().to_owned()),
+            bray_diagnostics::DiagnosticTargetValue::String(value) => Self::String(value.clone()),
             bray_diagnostics::DiagnosticTargetValue::Integer(value) => Self::Integer(*value),
             bray_diagnostics::DiagnosticTargetValue::Boolean(value) => Self::Boolean(*value),
         }

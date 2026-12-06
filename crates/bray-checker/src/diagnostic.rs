@@ -189,14 +189,14 @@ where
 }
 
 /// Returns the source text of a whole expression.
-pub(crate) fn expression_text<C: CheckerRequestContext + ?Sized>(
+pub(crate) fn expression_snippet<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>, expression: BoundExpressionId,
-) -> String {
+) -> bray_diagnostics::DiagnosticSnippet {
     let Some(expression) = request.view().expression(expression) else {
         panic!("expression {expression:?} must belong to the checked unit");
     };
 
-    request.source(expression.origin().source_anchor()).text().to_owned()
+    request.source(expression.origin().source_anchor()).snippet()
 }
 
 pub(crate) fn bound_node_origin<C>(

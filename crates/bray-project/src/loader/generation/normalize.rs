@@ -1,3 +1,4 @@
+use bray_diagnostics::DiagnosticSnippet;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -25,7 +26,7 @@ pub(in super::super) fn normalize_generators(
     let mut generators = Vec::with_capacity(manifests.len());
 
     for manifest in manifests {
-        let name = local_name(manifest.name, manifest_path, Field::GeneratorName)?;
+        let name = local_name(&manifest.name, manifest_path, Field::GeneratorName)?;
 
         // Generator identities share the package's immutable Arc-backed identity.
         let identity = GeneratorIdentity {
@@ -40,32 +41,32 @@ pub(in super::super) fn normalize_generators(
         };
 
         let tool_package = package_identity(
-            manifest.tool.package,
+            &manifest.tool.package,
             manifest_path,
             authority,
             Field::GeneratorTool,
         )?;
 
-        let tool_name = local_name(manifest.tool.product, manifest_path, Field::GeneratorTool)?;
+        let tool_name = local_name(&manifest.tool.product, manifest_path, Field::GeneratorTool)?;
 
         let product = ProductIdentity::try_new(tool_package, tool_name)
             .expect("validated tool name must form a product identity");
 
         let target = targets
             .iter()
-            .find(|target| target.name() == manifest.tool.target)
+            .find(|target| target.name() == manifest.tool.target.as_str())
             .ok_or_else(|| {
                 ProjectLoadError::unknown_target(
                     manifest_path.to_path_buf(),
                     Field::GeneratorTool,
-                    &manifest.tool.target,
+                    DiagnosticSnippet::of(&manifest.tool.target),
                 )
             })?;
 
         let inputs = manifest
             .inputs
             .into_iter()
-            .map(|path| project_path(path, false, manifest_path, Field::GeneratorInputs))
+            .map(|path| project_path(&path, false, manifest_path, Field::GeneratorInputs))
             .collect::<Result<Vec<_>, _>>()?;
 
         let mut seen_inputs = BTreeSet::new();
@@ -75,7 +76,7 @@ pub(in super::super) fn normalize_generators(
                 return Err(ProjectLoadError::duplicate_selection(
                     manifest_path.to_path_buf(),
                     Field::GeneratorInputs,
-                    input.as_str(),
+                    DiagnosticSnippet::of(input),
                 ));
             }
         }
@@ -84,10 +85,10 @@ pub(in super::super) fn normalize_generators(
             .generated_inputs
             .into_iter()
             .map(|input| {
-                let name = local_name(input.generator, manifest_path, Field::GeneratorInputs)?;
+                let name = local_name(&input.generator, manifest_path, Field::GeneratorInputs)?;
 
                 let output =
-                    project_path(input.output, false, manifest_path, Field::GeneratorInputs)?;
+                    project_path(&input.output, false, manifest_path, Field::GeneratorInputs)?;
 
                 Ok((
                     GeneratorIdentity {
@@ -106,7 +107,7 @@ pub(in super::super) fn normalize_generators(
                 return Err(ProjectLoadError::duplicate_selection(
                     manifest_path.to_path_buf(),
                     Field::GeneratorInputs,
-                    format!("{}/{}", input.0.qualified_name(), input.1.as_str()),
+                    DiagnosticSnippet::of(&GeneratedInputReference(&input.0, &input.1)),
                 ));
             }
         }
@@ -116,12 +117,16 @@ pub(in super::super) fn normalize_generators(
             .into_iter()
             .map(|path| {
                 let output = ProjectPath::try_relative(path.as_str()).filter(|_| {
-                    Path::new(&path)
+                    Path::new(path.as_str())
                         .extension()
                         .is_some_and(|extension| extension == "bray")
                 });
 
-                output.ok_or_else(|| failure(Failure::InvalidOutput { path: bray_diagnostics::DiagnosticSnippet::new(&path) }))
+                output.ok_or_else(|| {
+                    failure(Failure::InvalidOutput {
+                        path: DiagnosticSnippet::of(&path),
+                    })
+                })
             })
             .collect::<Result<Vec<_>, _>>()?;
 
@@ -140,7 +145,7 @@ pub(in super::super) fn normalize_generators(
                 .any(|other| paths_overlap(output, other))
             {
                 return Err(failure(Failure::OutputCollision {
-                    path: bray_diagnostics::DiagnosticSnippet::new(output.as_str()),
+                    path: DiagnosticSnippet::of(output),
                 }));
             }
         }
@@ -148,11 +153,16 @@ pub(in super::super) fn normalize_generators(
         let mut environment = BTreeMap::new();
 
         for (name, value) in manifest.environment {
-            if name.is_empty() || name.contains(['=', '\0']) || value.contains('\0') {
-                return Err(failure(Failure::InvalidEnvironment { name: bray_diagnostics::DiagnosticSnippet::new(&name) }));
+            if name.as_str().is_empty()
+                || name.as_str().contains(['=', '\0'])
+                || value.as_str().contains('\0')
+            {
+                return Err(failure(Failure::InvalidEnvironment {
+                    name: DiagnosticSnippet::of(&name),
+                }));
             }
 
-            environment.insert(Arc::from(name), Arc::from(value));
+            environment.insert(Arc::from(name.as_str()), Arc::from(value.as_str()));
         }
 
         generators.push(ProjectGenerator {
@@ -177,7 +187,7 @@ pub(in super::super) fn normalize_generators(
         return Err(ProjectLoadError::duplicate_selection(
             manifest_path.to_path_buf(),
             Field::GeneratorName,
-            pair[0].identity.name(),
+            DiagnosticSnippet::of(&pair[0].identity),
         ));
     }
 
@@ -191,9 +201,7 @@ pub(in super::super) fn normalize_generators(
                     path: manifest_path.to_path_buf(),
                     generator: generator.identity.clone(),
                     failure: Failure::UnknownReference {
-                        name: bray_diagnostics::DiagnosticSnippet::new(
-                            &[input.qualified_name().as_str(), output.as_str()].join("/"),
-                        ),
+                        name: DiagnosticSnippet::of(&GeneratedInputReference(input, output)),
                     },
                 });
             }
@@ -201,4 +209,13 @@ pub(in super::super) fn normalize_generators(
     }
 
     Ok(generators.into())
+}
+
+/// One generated input, spelled as the producing generator and its output path.
+struct GeneratedInputReference<'input>(&'input GeneratorIdentity, &'input ProjectPath);
+
+impl bray_diagnostics::DiagnosticSnippetSource for GeneratedInputReference<'_> {
+    fn diagnostic_snippet(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Owned(format!("{}/{}", self.0.qualified_name(), self.1.as_str()))
+    }
 }

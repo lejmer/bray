@@ -15,6 +15,13 @@ use crate::ArtifactId;
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct OutputSinkId(NonEmptySharedStr);
 
+/// Output sinks are named by their host-selected identity.
+impl bray_diagnostics::DiagnosticNameSource for OutputSinkId {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.as_str())
+    }
+}
+
 impl OutputSinkId {
     /// Creates a sink identity unless its canonical representation is empty.
     pub fn try_new(value: impl Into<Arc<str>>) -> Option<Self> {
@@ -116,9 +123,9 @@ impl OutputSink {
             }
             Self::Filesystem(path) => DiagnosticOutputSink::Filesystem(path.clone()),
             Self::Memory { collector, .. } => {
-                DiagnosticOutputSink::Memory(bray_diagnostics::DiagnosticSnippet::new(collector.as_str()))
+                DiagnosticOutputSink::Memory(bray_diagnostics::DiagnosticSnippet::of(collector))
             }
-            Self::Stream(stream) => DiagnosticOutputSink::Stream(bray_diagnostics::DiagnosticSnippet::new(stream.as_str())),
+            Self::Stream(stream) => DiagnosticOutputSink::Stream(bray_diagnostics::DiagnosticSnippet::of(stream)),
         }
     }
 

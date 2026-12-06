@@ -82,7 +82,7 @@ fn json_output_serializes_runtime_artifact_problems_with_typed_details() {
     )
     .with_arg(DiagnosticArg::artifact_path("runtime/bray-runtime.brayrt"))
     .with_arg(DiagnosticArg::runtime_artifact_problem(
-        DiagnosticRuntimeArtifactProblem::DuplicateComponent(bray_diagnostics::DiagnosticSnippet::new("runtime.scheduler")),
+        DiagnosticRuntimeArtifactProblem::DuplicateComponent(bray_testing::diagnostic_name("runtime.scheduler")),
     ));
 
     let mut output = Vec::new();
@@ -163,7 +163,7 @@ fn inspection_failures_keep_exact_leaf_context_in_json() {
             "source_inspection_json",
             [DiagnosticFailureField::new(
                 "report",
-                DiagnosticFailureValue::Foreign(bray_diagnostics::DiagnosticForeignText::new("invalid map key")),
+                DiagnosticFailureValue::Foreign(bray_diagnostics::DiagnosticForeignText::of(&std::io::Error::other("invalid map key"))),
             )],
         ),
     };
@@ -698,9 +698,9 @@ fn json_output_preserves_typed_checker_arguments() {
                     identity: DiagnosticInterfaceSymbolIdentity::SourceDeclaration {
                         owner: Box::new(DiagnosticInterfaceSymbolIdentity::Module {
                             owner: Box::new(DiagnosticInterfaceSymbolIdentity::Package(
-                                bray_diagnostics::DiagnosticSnippet::new("example.package"),
+                                bray_testing::diagnostic_name("example.package"),
                             )),
-                            path: Box::new([bray_diagnostics::DiagnosticSnippet::new("math")]),
+                            path: Box::new([bray_testing::diagnostic_name("math")]),
                         }),
                         kind: DiagnosticInterfaceSymbolKind::Function,
                         declaration: 3,
@@ -743,13 +743,13 @@ fn json_output_preserves_typed_checker_arguments() {
     .with_arg(DiagnosticArg::callable_overload_problem(
         DiagnosticCallableOverloadProblem::ConflictingSignatures {
             arm: DiagnosticCallableOverloadArm::new(
-                DiagnosticInterfaceSymbolIdentity::Package(bray_diagnostics::DiagnosticSnippet::new("example.first")),
+                DiagnosticInterfaceSymbolIdentity::Package(bray_testing::diagnostic_name("example.first")),
                 false,
                 vec![DiagnosticType::Boolean],
                 DiagnosticType::Unit,
             ),
             conflicting: DiagnosticCallableOverloadArm::new(
-                DiagnosticInterfaceSymbolIdentity::Package(bray_diagnostics::DiagnosticSnippet::new("example.second")),
+                DiagnosticInterfaceSymbolIdentity::Package(bray_testing::diagnostic_name("example.second")),
                 false,
                 vec![DiagnosticType::Boolean],
                 DiagnosticType::Unit,
@@ -1314,12 +1314,12 @@ fn json_output_serializes_package_interface_diagnostic_args() {
 
 #[test]
 fn json_output_preserves_nested_package_interface_symbol_identities() {
-    let package = DiagnosticInterfaceSymbolIdentity::Package(bray_diagnostics::DiagnosticSnippet::new("example.math"));
+    let package = DiagnosticInterfaceSymbolIdentity::Package(bray_testing::diagnostic_name("example.math"));
 
     let declaration = DiagnosticInterfaceSymbolIdentity::Declaration {
         owner: Box::new(package),
         kind: DiagnosticInterfaceSymbolKind::Function,
-        identity: DiagnosticInterfaceDeclarationIdentity::Name(bray_diagnostics::DiagnosticSnippet::new("sum")),
+        identity: DiagnosticInterfaceDeclarationIdentity::Name(bray_testing::diagnostic_name("sum")),
     };
 
     let identity = DiagnosticInterfaceSymbolIdentity::Synthesized {

@@ -133,10 +133,10 @@ fn nested_interface_symbol_identities_render_as_one_semantic_path() {
     let identity = DiagnosticInterfaceSymbolIdentity::Synthesized {
         owner: Box::new(DiagnosticInterfaceSymbolIdentity::Declaration {
             owner: Box::new(DiagnosticInterfaceSymbolIdentity::Package(
-                bray_diagnostics::DiagnosticSnippet::new("example.math"),
+                crate::test_support::name("example.math"),
             )),
             kind: DiagnosticInterfaceSymbolKind::Function,
-            identity: DiagnosticInterfaceDeclarationIdentity::Name(bray_diagnostics::DiagnosticSnippet::new("sum")),
+            identity: DiagnosticInterfaceDeclarationIdentity::Name(crate::test_support::name("sum")),
         }),
         identity: DiagnosticInterfaceSynthesizedIdentity::CallableParameter(2),
     };
@@ -153,14 +153,14 @@ fn nested_interface_symbol_identities_render_as_one_semantic_path() {
 #[test]
 fn callable_overload_problems_render_exact_arm_signatures() {
     let arm = DiagnosticCallableOverloadArm::new(
-        DiagnosticInterfaceSymbolIdentity::Package(bray_diagnostics::DiagnosticSnippet::new("example.first")),
+        DiagnosticInterfaceSymbolIdentity::Package(crate::test_support::name("example.first")),
         false,
         vec![DiagnosticType::Boolean],
         DiagnosticType::Unit,
     );
 
     let conflicting = DiagnosticCallableOverloadArm::new(
-        DiagnosticInterfaceSymbolIdentity::Package(bray_diagnostics::DiagnosticSnippet::new("example.second")),
+        DiagnosticInterfaceSymbolIdentity::Package(crate::test_support::name("example.second")),
         false,
         vec![DiagnosticType::Boolean],
         DiagnosticType::Unit,

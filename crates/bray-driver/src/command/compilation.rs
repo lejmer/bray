@@ -17,6 +17,7 @@ use bray_symbols::{
     ProductKind,
 };
 use bray_target::NativeTarget;
+use bray_tooling::CommandLineText;
 use clap::{Args, ValueEnum};
 
 /// One compiled dependency interface selected by a compiler invocation.
@@ -196,14 +197,14 @@ pub(crate) struct CliCompilationOptions {
         default_value = "command.line",
         help = help::PACKAGE
     )]
-    package: String,
+    package: CommandLineText,
     #[arg(
         long = "source-package",
         global = true,
         value_name = "IDENTITY",
         help = help::SOURCE_PACKAGE
     )]
-    source_package: Option<String>,
+    source_package: Option<CommandLineText>,
     #[arg(
         long = "package-version",
         global = true,
@@ -211,9 +212,9 @@ pub(crate) struct CliCompilationOptions {
         default_value = "0.0.0",
         help = help::PACKAGE_VERSION
     )]
-    package_version: String,
+    package_version: CommandLineText,
     #[arg(long, global = true, value_name = "NAME", help = help::PRODUCT)]
-    product: Option<String>,
+    product: Option<CommandLineText>,
     #[arg(
         long = "product-kind",
         global = true,
@@ -237,7 +238,7 @@ pub(crate) struct CliCompilationOptions {
         value_name = "PACKAGE/PRODUCT",
         help = help::DEPENDENCY_PRODUCT
     )]
-    dependency_products: Vec<String>,
+    dependency_products: Vec<CommandLineText>,
     #[arg(
         long = "dependency-interface",
         global = true,
@@ -258,7 +259,7 @@ pub(crate) struct CliCompilationOptions {
         value_name = "ROLE=DECLARATION",
         hide = true
     )]
-    platform_services: Vec<String>,
+    platform_services: Vec<CommandLineText>,
     #[arg(
         long = "native-link-input",
         global = true,
@@ -273,39 +274,42 @@ impl CliCompilationOptions {
     pub(crate) fn into_configuration(
         self,
     ) -> Result<DriverCompilationConfiguration, DiagnosticBag> {
-        let package = PackageIdentity::try_new(self.package.clone()).ok_or_else(|| {
+        let package = PackageIdentity::try_new(self.package.as_str()).ok_or_else(|| {
             invalid_selection(DiagnosticProjectSelectionProblem::InvalidPackageIdentity(
-                bray_diagnostics::DiagnosticSnippet::new(&self.package),
+                bray_diagnostics::DiagnosticSnippet::of(&self.package),
             ))
         })?;
 
         let source_package = self
             .source_package
             .map(|identity| {
-                PackageIdentity::try_new(identity.clone()).ok_or_else(|| {
+                PackageIdentity::try_new(identity.as_str()).ok_or_else(|| {
                     invalid_selection(
-                        DiagnosticProjectSelectionProblem::InvalidSourcePackageIdentity(bray_diagnostics::DiagnosticSnippet::new(&identity)),
+                        DiagnosticProjectSelectionProblem::InvalidSourcePackageIdentity(
+                            bray_diagnostics::DiagnosticSnippet::of(&identity),
+                        ),
                     )
                 })
             })
             .transpose()?
             .unwrap_or_else(|| package.clone());
 
-        let package_version = PackageVersion::try_new(&self.package_version).ok_or_else(|| {
-            invalid_selection(DiagnosticProjectSelectionProblem::InvalidPackageVersion(
-                bray_diagnostics::DiagnosticSnippet::new(&self.package_version),
-            ))
-        })?;
+        let package_version =
+            PackageVersion::try_new(self.package_version.as_str()).ok_or_else(|| {
+                invalid_selection(DiagnosticProjectSelectionProblem::InvalidPackageVersion(
+                    bray_diagnostics::DiagnosticSnippet::of(&self.package_version),
+                ))
+            })?;
 
-        let product_name = self
-            .product
-            .unwrap_or_else(|| self.product_kind.default_product_name().to_owned());
-
-        let product = ProductIdentity::try_new(package, product_name.clone()).ok_or_else(|| {
-            invalid_selection(DiagnosticProjectSelectionProblem::InvalidProductIdentity(
-                bray_diagnostics::DiagnosticSnippet::new(&product_name),
-            ))
-        })?;
+        let product = match &self.product {
+            Some(name) => ProductIdentity::try_new(package, name.as_str()).ok_or_else(|| {
+                invalid_selection(DiagnosticProjectSelectionProblem::InvalidProductIdentity(
+                    bray_diagnostics::DiagnosticSnippet::of(name),
+                ))
+            })?,
+            None => ProductIdentity::try_new(package, self.product_kind.default_product_name())
+                .expect("default product names are valid product names"),
+        };
 
         if self.dependency_products.len() != self.dependency_interfaces.len()
             || (!self.dependency_implementations.is_empty()
@@ -329,14 +333,16 @@ impl CliCompilationOptions {
             .map(|(index, (identity, path))| {
                 let implementation_path = self.dependency_implementations.get(index).cloned();
 
-                DriverDependencyInterface::try_from_arguments(identity, path, implementation_path)
-                    .ok_or_else(|| {
-                        invalid_selection(
-                            DiagnosticProjectSelectionProblem::InvalidDependencyProduct(
-                                bray_diagnostics::DiagnosticSnippet::new(&identity),
-                            ),
-                        )
-                    })
+                DriverDependencyInterface::try_from_arguments(
+                    identity.as_str(),
+                    path,
+                    implementation_path,
+                )
+                .ok_or_else(|| {
+                    invalid_selection(DiagnosticProjectSelectionProblem::InvalidDependencyProduct(
+                        bray_diagnostics::DiagnosticSnippet::of(identity),
+                    ))
+                })
             })
             .collect::<Result<Vec<_>, _>>()?;
 
@@ -344,9 +350,11 @@ impl CliCompilationOptions {
             .platform_services
             .into_iter()
             .map(|binding| {
-                parse_platform_service_binding(&binding).ok_or_else(|| {
+                parse_platform_service_binding(binding.as_str()).ok_or_else(|| {
                     invalid_selection(
-                        DiagnosticProjectSelectionProblem::InvalidPlatformServiceBinding(bray_diagnostics::DiagnosticSnippet::new(&binding)),
+                        DiagnosticProjectSelectionProblem::InvalidPlatformServiceBinding(
+                            bray_diagnostics::DiagnosticSnippet::of(&binding),
+                        ),
                     )
                 })
             })

@@ -769,7 +769,7 @@ impl<'project> ProjectCompiler<'project> {
                 .find(|product| product.identity() == &identity)
                 .ok_or_else(|| {
                     selection_diagnostics(DiagnosticProjectSelectionProblem::NoMatchingProduct(
-                        bray_diagnostics::DiagnosticSnippet::new(&identity.name()),
+                        bray_diagnostics::DiagnosticSnippet::of(&identity),
                     ))
                 })?;
 
@@ -959,7 +959,7 @@ impl<'project> ProjectCompiler<'project> {
             .find(|product| product.identity().name() == planned.product_name())
             .ok_or_else(|| {
                 selection_diagnostics(DiagnosticProjectSelectionProblem::NoMatchingProduct(
-                    bray_diagnostics::DiagnosticSnippet::new(&planned.product_name()),
+                    bray_diagnostics::DiagnosticSnippet::of(planned.product_identity()),
                 ))
             })
     }
@@ -976,7 +976,7 @@ impl<'project> ProjectCompiler<'project> {
             .find(|product| product.identity() == identity)
             .ok_or_else(|| {
                 selection_diagnostics(DiagnosticProjectSelectionProblem::NoMatchingProduct(
-                    bray_diagnostics::DiagnosticSnippet::new(&identity.name()),
+                    bray_diagnostics::DiagnosticSnippet::of(&identity),
                 ))
             })
     }
@@ -987,7 +987,7 @@ impl<'project> ProjectCompiler<'project> {
     ) -> Result<&ProjectPackage, DiagnosticBag> {
         self.graph.package(identity).ok_or_else(|| {
             selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownPackage(
-                bray_diagnostics::DiagnosticSnippet::new(identity.as_str()),
+                bray_diagnostics::DiagnosticSnippet::of(identity),
             ))
         })
     }
@@ -1105,7 +1105,7 @@ impl<'project> ProjectCompiler<'project> {
 
         let native = NativeTarget::for_identity(target).ok_or_else(|| {
             selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(
-                bray_diagnostics::DiagnosticSnippet::new(target.as_str()),
+                bray_diagnostics::DiagnosticSnippet::of(target),
             ))
         })?;
 

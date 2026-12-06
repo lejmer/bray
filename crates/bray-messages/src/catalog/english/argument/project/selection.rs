@@ -49,6 +49,23 @@ pub(crate) fn format_english_project_selection_problem(
             "no product and target match selection {}",
             format_english_quoted_text(selection.bounded())
         ),
+        Problem::NoMatchingSelection {
+            package,
+            product,
+            target,
+        } => {
+            let part = |value: &Option<bray_diagnostics::DiagnosticSnippet>| {
+                value
+                    .as_ref()
+                    .map_or("*", bray_diagnostics::DiagnosticSnippet::bounded)
+                    .to_owned()
+            };
+
+            format!(
+                "no product and target match selection {}",
+                format_english_quoted_text(&[part(package), part(product), part(target)].join("/"))
+            )
+        }
         Problem::SingleProductRequired { actual } => {
             format!("this command requires exactly one product and target, but {actual} matched")
         }

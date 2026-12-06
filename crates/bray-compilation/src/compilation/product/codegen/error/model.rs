@@ -12,10 +12,8 @@ use super::presentation::{native_product_failure_kind, native_product_preparatio
 pub enum NativeLinkInputPlanningError {
     /// A source or platform native-link requirement could not form a linker input.
     InvalidRequirement {
-        /// Exact requested native input name.
-        name: String,
-        /// Exact requested native link category.
-        kind: bray_symbols::NativeLinkKind,
+        /// Exact requested native input and link category.
+        requirement: bray_symbols::NativeLinkRequirement,
         /// Exact provider retained for the input.
         provenance: bray_linker::LinkInputProvenance,
     },

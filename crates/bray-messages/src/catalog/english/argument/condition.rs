@@ -1,4 +1,4 @@
-use bray_diagnostics::{DiagnosticCondition, DiagnosticConditionProjection, DiagnosticConstantOperation, DiagnosticContractObligation, DiagnosticContractObligationKind, DiagnosticName, DiagnosticSnippet, DiagnosticTypeArgument};
+use bray_diagnostics::{DiagnosticCondition, DiagnosticConditionProjection, DiagnosticConstantOperation, DiagnosticContractObligation, DiagnosticContractObligationKind, DiagnosticName, DiagnosticTypeArgument, bounded_snippet};
 
 pub(super) fn format_witness_transfer(failure: &bray_diagnostics::DiagnosticWitnessTransfer) -> String {
     let carrier = format_condition(&failure.carrier);
@@ -39,7 +39,7 @@ fn format_condition(condition: &DiagnosticCondition) -> String {
         DiagnosticCondition::String(value) => {
             let literal = format!("{value:?}");
 
-            format!("\"{}\"", DiagnosticSnippet::new(&literal[1..literal.len() - 1]))
+            format!("\"{}\"", bounded_snippet(&literal[1..literal.len() - 1]))
         }
         DiagnosticCondition::Character(value) => format!("{value:?}"),
         DiagnosticCondition::Absent => "none".to_owned(),
@@ -74,14 +74,14 @@ fn format_condition(condition: &DiagnosticCondition) -> String {
             let value = format_condition(value);
 
             match projection {
-                DiagnosticConditionProjection::Field(field) => format!("{value}.{}", DiagnosticSnippet::new(field.as_str())),
+                DiagnosticConditionProjection::Field(field) => format!("{value}.{}", bounded_snippet(field.as_str())),
                 DiagnosticConditionProjection::TupleElement(index) => format!("{value}.{index}"),
                 DiagnosticConditionProjection::ArrayElement(index) => format!("{value}[{index}]"),
                 DiagnosticConditionProjection::NullableValue => format!("present_value({value})"),
             }
         }
         DiagnosticCondition::Present(value) => format!("?{}", format_condition(value)),
-        DiagnosticCondition::VariantTest { value, variant } => format!("{} matches {}", format_condition(value), DiagnosticSnippet::new(variant.as_str())),
+        DiagnosticCondition::VariantTest { value, variant } => format!("{} matches {}", format_condition(value), bounded_snippet(variant.as_str())),
         DiagnosticCondition::StaticAddress(path) => format!("address_of({})", format_path(path)),
         DiagnosticCondition::Unknown => "unknown value".to_owned(),
         DiagnosticCondition::Elided => "…".to_owned(),
@@ -91,7 +91,7 @@ fn format_condition(condition: &DiagnosticCondition) -> String {
 fn format_path(path: &[DiagnosticName]) -> String {
     let path = path.iter().map(DiagnosticName::as_str).collect::<Vec<_>>().join(".");
 
-    DiagnosticSnippet::new(&path).to_string()
+    bounded_snippet(&path)
 }
 
 const fn operation_token(operation: DiagnosticConstantOperation) -> &'static str {

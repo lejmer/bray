@@ -535,10 +535,11 @@ fn path_diagnostic(path: &PathSyntax, kind: DiagnosticKind) -> Diagnostic {
         SourceSpan::new(path.source().source_id(), range),
     ));
 
-    if let Some(token) = token
-        && let Some(text) = token.text(path.source().text())
-    {
-        diagnostic = diagnostic.with_arg(DiagnosticArg::spelling(bray_diagnostics::DiagnosticArgName::ReferencedName, bray_diagnostics::DiagnosticSnippet::new(text)));
+    if let Some(token) = token {
+        diagnostic = diagnostic.with_arg(DiagnosticArg::spelling(
+            bray_diagnostics::DiagnosticArgName::ReferencedName,
+            bray_diagnostics::DiagnosticSnippet::from_source(path.source(), token.range()),
+        ));
     }
 
     diagnostic

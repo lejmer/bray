@@ -18,7 +18,7 @@ pub(super) fn codegen_backend_failure_kind(
         Error::UnsupportedTargetReport { report } => {
             Kind::CodegenBackendUnsupportedTargetDetail(failure_detail(
                 "codegen_backend_unsupported_target_report",
-                [foreign_failure_field("report", report.as_ref())],
+                [foreign_failure_field("report", report)],
             ))
         }
         Error::UnsupportedTargetValue { constraint, actual } => {
@@ -40,7 +40,7 @@ pub(super) fn codegen_backend_failure_kind(
         Error::InvalidConfigurationReport { report } => {
             Kind::CodegenBackendInvalidConfigurationDetail(failure_detail(
                 "codegen_backend_invalid_configuration_report",
-                [foreign_failure_field("report", report.as_ref())],
+                [foreign_failure_field("report", report)],
             ))
         }
         Error::ResourceExhausted => Kind::CodegenBackendResourceExhausted,
@@ -55,7 +55,7 @@ pub(super) fn codegen_backend_failure_kind(
         }
         Error::BackendLibrary { report } => Kind::CodegenBackendLibraryFailure(failure_detail(
             "codegen_backend_library_failure",
-            [foreign_failure_field("report", report.as_ref())],
+            [foreign_failure_field("report", report)],
         )),
         Error::BackendToolExited { program, exit } => {
             Kind::CodegenBackendToolFailure(failure_detail(
@@ -84,7 +84,7 @@ pub(super) fn codegen_backend_failure_kind(
                 "codegen_backend_artifact_serialization",
                 [
                     key_failure_field("artifact_kind", artifact.as_str()),
-                    foreign_failure_field("report", report.as_ref()),
+                    foreign_failure_field("report", report),
                 ],
             ))
         }

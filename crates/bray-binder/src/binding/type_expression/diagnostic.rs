@@ -35,18 +35,15 @@ pub(super) fn callable_abi_diagnostic(
 ) -> Diagnostic {
     let span = SourceSpan::new(syntax.source().source_id(), syntax.range());
 
-    let spelling = syntax
-        .source()
-        .text_slice(syntax.range())
-        .unwrap_or_default();
-
     Diagnostic::new(
         DiagnosticId::new(span.range().start().bytes()),
         kind,
         SeverityKind::Error,
     )
     .with_primary_span(span)
-    .with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::new(spelling)))
+    .with_arg(DiagnosticArg::token_text(
+        bray_diagnostics::DiagnosticSnippet::from_source(syntax.source(), syntax.range()),
+    ))
     .with_label(DiagnosticLabel::primary(
         DiagnosticLabelKind::CallableAbiDirective,
         span,
@@ -60,11 +57,10 @@ pub(super) fn cyclic_type_definition_diagnostic(
     let span = SourceSpan::new(source.source_id(), reference);
 
     span_diagnostic(span, DiagnosticKind::BindingCyclicTypeDefinition)
-        .with_arg(DiagnosticArg::spelling(bray_diagnostics::DiagnosticArgName::ReferencedName, bray_diagnostics::DiagnosticSnippet::new(
-            source
-                .text_slice(reference)
-                .unwrap_or_else(|| panic!("type reference {reference:?} lies within its source")),
-        )))
+        .with_arg(DiagnosticArg::spelling(
+            bray_diagnostics::DiagnosticArgName::ReferencedName,
+            bray_diagnostics::DiagnosticSnippet::from_source(source, reference),
+        ))
         .with_label(DiagnosticLabel::primary(
             DiagnosticLabelKind::NameReference,
             span,
@@ -96,7 +92,7 @@ pub(super) fn generic_diagnostic(
 
     span_diagnostic(span, kind)
         .with_arg(DiagnosticArg::token_text(
-            bray_diagnostics::DiagnosticSnippet::new(source.text_slice(reference).unwrap_or_default()),
+            bray_diagnostics::DiagnosticSnippet::from_source(source, reference),
         ))
         .with_label(DiagnosticLabel::primary(
             DiagnosticLabelKind::GenericApplication,

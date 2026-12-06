@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticId, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind,
-    DiagnosticSnippet, SeverityKind,
+    SeverityKind,
 };
 use bray_symbols::ProductIdentity;
 
@@ -33,11 +33,11 @@ pub(super) fn invalid_manifest_diagnostic(
         }
         ProjectManifestViolation::InvalidName { field, value } => {
             base(DiagnosticKind::ProjectManifestInvalidName, field)
-                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, DiagnosticSnippet::new(&value)))
+                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, value.clone()))
         }
         ProjectManifestViolation::InvalidPackageVersion { field, value } => {
             base(DiagnosticKind::ProjectPackageVersionInvalid, field)
-                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, DiagnosticSnippet::new(&value)))
+                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, value.clone()))
                 .with_note(DiagnosticNote::new(
                     DiagnosticNoteKind::PackageVersionMustBeValid,
                 ))
@@ -49,47 +49,47 @@ pub(super) fn invalid_manifest_diagnostic(
         }
         ProjectManifestViolation::ReservedPackageIdentity { field, identity } => {
             base(DiagnosticKind::ProjectPackageIdentityReserved, field)
-                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ActualPackageIdentity, DiagnosticSnippet::new(&identity)))
+                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ActualPackageIdentity, identity.clone()))
         }
         ProjectManifestViolation::StandardLibraryPackageIdentityRequired { field, identity } => {
             base(
                 DiagnosticKind::ProjectStandardLibraryPackageIdentityRequired,
                 field,
             )
-            .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ActualPackageIdentity, DiagnosticSnippet::new(&identity)))
+            .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ActualPackageIdentity, identity.clone()))
         }
         ProjectManifestViolation::StandardLibraryRootPackageRequired { field, identity } => base(
             DiagnosticKind::ProjectStandardLibraryRootPackageRequired,
             field,
         )
-        .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ActualPackageIdentity, DiagnosticSnippet::new(&identity))),
+        .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ActualPackageIdentity, identity.clone())),
         ProjectManifestViolation::MissingSelection { field } => {
             base(DiagnosticKind::ProjectManifestMissingSelection, field)
         }
         ProjectManifestViolation::DuplicateSelection { field, value } => {
             base(DiagnosticKind::ProjectManifestDuplicateSelection, field)
-                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, DiagnosticSnippet::new(&value)))
+                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, value.clone()))
         }
         ProjectManifestViolation::MissingRootPackage { field } => {
             base(DiagnosticKind::ProjectManifestMissingRootPackage, field)
         }
         ProjectManifestViolation::UndeclaredFeature { field, feature } => {
             base(DiagnosticKind::ProjectManifestUndeclaredFeature, field)
-                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, DiagnosticSnippet::new(&feature)))
+                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, feature.clone()))
         }
         ProjectManifestViolation::UnknownSourceRoot { field, root } => {
             base(DiagnosticKind::ProjectManifestUnknownSourceRoot, field)
-                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, DiagnosticSnippet::new(&root)))
+                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, root.clone()))
         }
         ProjectManifestViolation::UnknownTarget { field, target } => {
             base(DiagnosticKind::ProjectManifestUnknownTarget, field)
-                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::TargetTriple, DiagnosticSnippet::new(&target)))
+                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::TargetTriple, target.clone()))
         }
         ProjectManifestViolation::UnknownTargetPredicateProperty { field, property } => base(
             DiagnosticKind::ProjectManifestUnknownTargetPredicateProperty,
             field,
         )
-        .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, DiagnosticSnippet::new(&property))),
+        .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, property.clone())),
         ProjectManifestViolation::TargetPredicateValueKindMismatch {
             field,
             property,
@@ -138,7 +138,7 @@ pub(super) fn invalid_manifest_diagnostic(
             DiagnosticKind::ProjectManifestUnexpectedTestedLibrary,
             field,
         )
-        .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ActualProductIdentity, DiagnosticSnippet::new(&product))),
+        .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ActualProductIdentity, product.clone())),
         ProjectManifestViolation::InvalidSourceRoot { field, path } => {
             base(DiagnosticKind::ProjectSourceRootInvalid, field)
                 .with_arg(DiagnosticArg::project_path(path))

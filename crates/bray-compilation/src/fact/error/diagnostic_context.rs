@@ -40,10 +40,13 @@ pub(crate) fn natural_list_field(
     DiagnosticFailureField::new(name, DiagnosticFailureValue::NaturalList(values.into_iter().collect()))
 }
 
-pub(crate) fn foreign_text_field(name: &'static str, value: &str) -> DiagnosticFailureField {
+pub(crate) fn foreign_text_field(
+    name: &'static str,
+    value: &impl bray_diagnostics::DiagnosticForeignSource,
+) -> DiagnosticFailureField {
     DiagnosticFailureField::new(
         name,
-        DiagnosticFailureValue::Foreign(DiagnosticForeignText::new(value)),
+        DiagnosticFailureValue::Foreign(DiagnosticForeignText::of(value)),
     )
 }
 

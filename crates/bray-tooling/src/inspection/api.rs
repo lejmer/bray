@@ -254,12 +254,15 @@ fn lowered_inspection_failure(
     }
 }
 
-fn report_detail(reason: &'static str, report: &str) -> DiagnosticInspectionFailureDetail {
+fn report_detail(
+    reason: &'static str,
+    report: &serde_json::Error,
+) -> DiagnosticInspectionFailureDetail {
     inspection_detail(
         reason,
         [DiagnosticFailureField::new(
             "report",
-            DiagnosticFailureValue::Foreign(DiagnosticForeignText::new(report)),
+            DiagnosticFailureValue::Foreign(DiagnosticForeignText::of(report)),
         )],
     )
 }

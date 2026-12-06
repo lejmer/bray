@@ -110,9 +110,6 @@ impl HostIoFailure {
         self.raw_os_error
     }
 
-    pub(crate) fn message(&self) -> &str {
-        &self.message
-    }
 }
 
 impl std::fmt::Display for HostIoFailure {

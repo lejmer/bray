@@ -30,7 +30,7 @@ use super::binder::bind_module_part_directives_for_selection;
 use super::checker::checker_result;
 use super::constant::collect_constant_references;
 use super::diagnostics::source_diagnostic;
-use super::directive::{directive_source_text, first_directive};
+use super::directive::{directive_source_snippet, first_directive};
 use super::semantic_error::{
     SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
@@ -165,7 +165,7 @@ impl Compilation {
         let values = self.semantic_value_store()?;
 
         Ok(match values.constant_value_data(value).kind() {
-            ConstantValueKind::String(value) => DiagnosticTargetValue::String(bray_diagnostics::DiagnosticSnippet::new(&value.to_string())),
+            ConstantValueKind::String(value) => DiagnosticTargetValue::String(value.to_string()),
             ConstantValueKind::Boolean(value) => DiagnosticTargetValue::Boolean(*value),
             ConstantValueKind::Integer(value) => DiagnosticTargetValue::Integer(
                 value.to_u64().expect("target properties hold unsigned 64-bit integers"),
@@ -285,7 +285,7 @@ impl Compilation {
         if let Some(directive) = test_directive
             && !directive.arguments().is_empty()
         {
-            let text = directive_source_text(self, directive)?;
+            let spelling = directive_source_snippet(self, directive)?;
 
             diagnostics.add(
                 source_diagnostic(
@@ -295,7 +295,7 @@ impl Compilation {
                 .with_arg(DiagnosticArg::actual_count(
                     u64::try_from(directive.arguments().len()).unwrap_or(u64::MAX),
                 ))
-                .with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::new(text)))
+                .with_arg(DiagnosticArg::token_text(spelling))
                 .with_label(DiagnosticLabel::primary(
                     DiagnosticLabelKind::InvalidProductConfiguration,
                     SourceSpan::new(

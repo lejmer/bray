@@ -103,7 +103,7 @@ fn collect_identity_strings(identity: &PackageInterfaceIdentity, values: &mut BT
     values.insert(identity.package().as_str().to_owned());
     values.insert(identity.version().to_string());
     values.insert(identity.product().as_str().to_owned());
-    values.insert(identity.public_surface().to_owned());
+    values.insert(identity.public_surface().as_str().to_owned());
 }
 
 fn collect_key_strings(key: &ExternalSymbolKey, values: &mut BTreeSet<String>) {
@@ -150,7 +150,7 @@ fn encode_metadata(
     encoder.write_u32(strings.id(&identity.version().to_string()));
     encoder.write_u32(strings.id(identity.product().as_str()));
     encoder.write_u32(identity.kind().to_wire());
-    encoder.write_u32(strings.id(identity.public_surface()));
+    encoder.write_u32(strings.id(identity.public_surface().as_str()));
 
     encoded_section(InterfaceSectionTag::PackageMetadata, 1, encoder)
 }

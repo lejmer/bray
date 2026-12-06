@@ -72,7 +72,7 @@ pub(in crate::compilation) fn symbol_diagnostic_identity(
         return Ok(DiagnosticInterfaceSymbolIdentity::Declaration {
             owner: Box::new(diagnostic_symbol_identity(owner_key)),
             kind: diagnostic_symbol_kind(key.data().kind()),
-            identity: DiagnosticInterfaceDeclarationIdentity::Name(bray_diagnostics::DiagnosticSnippet::new(name.as_str())),
+            identity: DiagnosticInterfaceDeclarationIdentity::Name(bray_diagnostics::DiagnosticName::of(name)),
         });
     }
 

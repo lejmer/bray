@@ -436,8 +436,8 @@ fn interface_target_mismatch_names_the_target_fact_and_both_values() {
     let property = mismatch(
         0,
         DiagnosticTargetFact::Property(crate::test_support::name("target.identity.SYSTEM")),
-        DiagnosticTargetValue::String(bray_diagnostics::DiagnosticSnippet::new("linux")),
-        DiagnosticTargetValue::String(bray_diagnostics::DiagnosticSnippet::new("windows")),
+        DiagnosticTargetValue::String("linux".to_owned()),
+        DiagnosticTargetValue::String("windows".to_owned()),
     );
 
     let layout = mismatch(

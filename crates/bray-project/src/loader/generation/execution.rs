@@ -164,7 +164,7 @@ fn read_inputs(
 
         let io_error = |cause: std::io::Error| {
             error(Failure::InputIo {
-                path: bray_diagnostics::DiagnosticSnippet::new(input.as_str()),
+                path: bray_diagnostics::DiagnosticSnippet::of(input),
                 kind: DiagnosticIoErrorKind::from(cause.kind()),
             })
         };
@@ -185,7 +185,7 @@ fn read_inputs(
 
             if metadata.file_type().is_symlink() || !regular {
                 return Err(error(Failure::InputNotRegular {
-                    path: bray_diagnostics::DiagnosticSnippet::new(input.as_str()),
+                    path: bray_diagnostics::DiagnosticSnippet::of(input),
                 }));
             }
         }

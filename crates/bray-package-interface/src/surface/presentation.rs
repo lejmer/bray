@@ -22,7 +22,7 @@ pub fn diagnostic_surface_problem(
         }
         PackageInterfaceSurfaceBuildError::DuplicateDependencyPackage(package) => {
             DiagnosticInterfaceSymbolGraphProblem::SurfaceDuplicateDependencyPackage(
-                bray_diagnostics::DiagnosticSnippet::new(package.as_str()),
+                bray_diagnostics::DiagnosticName::of(package),
             )
         }
         PackageInterfaceSurfaceBuildError::NonCanonicalSymbolOrder { previous, current } => {
@@ -76,14 +76,14 @@ pub fn diagnostic_surface_problem(
             expected,
             actual,
         } => DiagnosticInterfaceSymbolGraphProblem::SurfaceDirectExportVisibilityMismatch {
-            name: bray_diagnostics::DiagnosticSnippet::new(name.as_str()),
+            name: bray_diagnostics::DiagnosticName::of(name),
             expected_public: expected.is_public(),
             actual_public: actual.is_public(),
         },
         PackageInterfaceSurfaceBuildError::DuplicateExportName { owner, name } => {
             DiagnosticInterfaceSymbolGraphProblem::SurfaceDuplicateExportName {
                 owner: owner.raw(),
-                name: bray_diagnostics::DiagnosticSnippet::new(name.as_str()),
+                name: bray_diagnostics::DiagnosticName::of(name),
             }
         }
     }

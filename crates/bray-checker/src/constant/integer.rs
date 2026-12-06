@@ -4,6 +4,15 @@ use bray_compiler_known::IntegerRepresentation;
 use bray_symbols::{IntegerConstant, IntegerSign};
 use num_bigint::{BigInt, Sign};
 
+/// The decimal spelling of one integer constant.
+pub(crate) struct IntegerSpelling<'value>(pub(crate) &'value IntegerConstant);
+
+impl bray_diagnostics::DiagnosticSnippetSource for IntegerSpelling<'_> {
+    fn diagnostic_snippet(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Owned(to_big_integer(self.0).to_string())
+    }
+}
+
 pub(crate) fn to_big_integer(value: &IntegerConstant) -> BigInt {
     let sign = match value.sign() {
         IntegerSign::NonNegative => Sign::Plus,

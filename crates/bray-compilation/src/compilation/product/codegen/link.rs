@@ -607,8 +607,7 @@ pub(super) fn native_link_input(
     input.ok_or_else(|| {
         NativeProductPlanningError::InvalidNativeLinkInput(
             NativeLinkInputPlanningError::InvalidRequirement {
-                name: requirement.name().to_owned(),
-                kind: requirement.kind(),
+                requirement: requirement.clone(),
                 provenance: diagnostic_provenance,
             },
         )

@@ -197,7 +197,7 @@ mod tests {
             "bound_inspection_json",
             [DiagnosticFailureField::new(
                 "report",
-                DiagnosticFailureValue::Foreign(bray_diagnostics::DiagnosticForeignText::new("invalid map key")),
+                DiagnosticFailureValue::Foreign(bray_diagnostics::DiagnosticForeignText::of(&std::io::Error::other("invalid map key"))),
             )],
         );
 

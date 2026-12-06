@@ -22,7 +22,7 @@ use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::diagnostics::{diagnostic_product_kind, labeled_source_diagnostic};
 use crate::compilation::directive::{
-    bare_directive_argument_name, directive_source_text, first_directive,
+    bare_directive_argument_name, directive_source_snippet, first_directive,
 };
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
@@ -334,7 +334,7 @@ impl Compilation {
         };
 
         if constraint.is_none() {
-            let text = directive_source_text(self, directive)?;
+            let spelling = directive_source_snippet(self, directive)?;
 
             diagnostics.add(
                 source_diagnostic(
@@ -344,7 +344,7 @@ impl Compilation {
                 .with_arg(DiagnosticArg::actual_count(
                     u64::try_from(directive.arguments().len()).unwrap_or(u64::MAX),
                 ))
-                .with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::new(text)))
+                .with_arg(DiagnosticArg::token_text(spelling))
                 .with_note(DiagnosticNote::new(
                     DiagnosticNoteKind::TestDirectiveRequirements,
                 )),

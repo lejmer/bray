@@ -451,7 +451,7 @@ mod tests {
     };
 
     fn package(name: &str) -> DiagnosticInterfaceSymbolIdentity {
-        DiagnosticInterfaceSymbolIdentity::Package(bray_diagnostics::DiagnosticSnippet::new(&name))
+        DiagnosticInterfaceSymbolIdentity::Package(bray_testing::diagnostic_name(&name))
     }
 
     #[test]

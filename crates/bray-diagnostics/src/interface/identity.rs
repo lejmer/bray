@@ -1,4 +1,4 @@
-use crate::DiagnosticSnippet;
+use crate::DiagnosticName;
 
 /// Product category retained by a package-interface identity.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -25,21 +25,21 @@ impl DiagnosticInterfaceProductKind {
 /// Exact package-interface identity retained by implementation validation.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticPackageInterfaceIdentity {
-    package: DiagnosticSnippet,
-    version: DiagnosticSnippet,
-    product: DiagnosticSnippet,
+    package: DiagnosticName,
+    version: DiagnosticName,
+    product: DiagnosticName,
     product_kind: DiagnosticInterfaceProductKind,
-    public_surface: DiagnosticSnippet,
+    public_surface: DiagnosticName,
 }
 
 impl DiagnosticPackageInterfaceIdentity {
     /// Creates an exact package-interface identity.
     pub const fn new(
-        package: DiagnosticSnippet,
-        version: DiagnosticSnippet,
-        product: DiagnosticSnippet,
+        package: DiagnosticName,
+        version: DiagnosticName,
+        product: DiagnosticName,
         product_kind: DiagnosticInterfaceProductKind,
-        public_surface: DiagnosticSnippet,
+        public_surface: DiagnosticName,
     ) -> Self {
         Self {
             package,
@@ -51,17 +51,17 @@ impl DiagnosticPackageInterfaceIdentity {
     }
 
     /// Returns the package identity.
-    pub const fn package(&self) -> &DiagnosticSnippet {
+    pub const fn package(&self) -> &DiagnosticName {
         &self.package
     }
 
     /// Returns the package version.
-    pub const fn version(&self) -> &DiagnosticSnippet {
+    pub const fn version(&self) -> &DiagnosticName {
         &self.version
     }
 
     /// Returns the package-local product identity.
-    pub const fn product(&self) -> &DiagnosticSnippet {
+    pub const fn product(&self) -> &DiagnosticName {
         &self.product
     }
 
@@ -71,7 +71,7 @@ impl DiagnosticPackageInterfaceIdentity {
     }
 
     /// Returns the public-surface identity.
-    pub const fn public_surface(&self) -> &DiagnosticSnippet {
+    pub const fn public_surface(&self) -> &DiagnosticName {
         &self.public_surface
     }
 }
@@ -79,16 +79,16 @@ impl DiagnosticPackageInterfaceIdentity {
 /// Exact dependency identity retained by implementation validation.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticInterfaceDependency {
-    package: DiagnosticSnippet,
-    product: DiagnosticSnippet,
+    package: DiagnosticName,
+    product: DiagnosticName,
     content: [u8; 32],
 }
 
 impl DiagnosticInterfaceDependency {
     /// Creates an exact dependency identity.
     pub const fn new(
-        package: DiagnosticSnippet,
-        product: DiagnosticSnippet,
+        package: DiagnosticName,
+        product: DiagnosticName,
         content: [u8; 32],
     ) -> Self {
         Self {
@@ -99,12 +99,12 @@ impl DiagnosticInterfaceDependency {
     }
 
     /// Returns the dependency package identity.
-    pub const fn package(&self) -> &DiagnosticSnippet {
+    pub const fn package(&self) -> &DiagnosticName {
         &self.package
     }
 
     /// Returns the package-local dependency product identity.
-    pub const fn product(&self) -> &DiagnosticSnippet {
+    pub const fn product(&self) -> &DiagnosticName {
         &self.product
     }
 

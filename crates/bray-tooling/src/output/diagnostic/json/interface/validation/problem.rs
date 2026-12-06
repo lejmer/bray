@@ -105,7 +105,7 @@ pub(in crate::output::diagnostic::json) fn interface_symbol_graph_problem_json(
             [problem_count("interface", *interface)],
         ),
         Problem::DuplicatePackage(package) => {
-            problem("duplicate_package", [problem_text("package", package.source())])
+            problem("duplicate_package", [problem_text("package", package.as_str())])
         }
         Problem::SymbolCapacityExceeded { actual, maximum } => problem(
             "symbol_capacity_exceeded",
@@ -201,7 +201,7 @@ pub(in crate::output::diagnostic::json) fn interface_symbol_graph_problem_json(
         ),
         Problem::DuplicateLookupName { owner, name } => problem(
             "duplicate_lookup_name",
-            [problem_count("owner", *owner), problem_text("name", name.source())],
+            [problem_count("owner", *owner), problem_text("name", name.as_str())],
         ),
         Problem::UnsupportedSymbolKind(kind) => problem(
             "unsupported_symbol_kind",
@@ -218,7 +218,7 @@ pub(in crate::output::diagnostic::json) fn interface_symbol_graph_problem_json(
         Problem::SurfaceDependencyCountOverflow => problem("surface_dependency_count_overflow", []),
         Problem::SurfaceDuplicateDependencyPackage(package) => problem(
             "surface_duplicate_dependency_package",
-            [problem_text("package", package.source())],
+            [problem_text("package", package.as_str())],
         ),
         Problem::SurfaceNonCanonicalSymbolOrder { previous, current } => problem(
             "surface_non_canonical_symbol_order",
@@ -273,7 +273,7 @@ pub(in crate::output::diagnostic::json) fn interface_symbol_graph_problem_json(
         } => problem(
             "surface_direct_export_visibility_mismatch",
             [
-                problem_text("name", name.source()),
+                problem_text("name", name.as_str()),
                 DiagnosticProblemFieldJson {
                     name: "expected_public",
                     value: DiagnosticProblemFieldValueJson::Boolean(*expected_public),
@@ -286,7 +286,7 @@ pub(in crate::output::diagnostic::json) fn interface_symbol_graph_problem_json(
         ),
         Problem::SurfaceDuplicateExportName { owner, name } => problem(
             "surface_duplicate_export_name",
-            [problem_count("owner", *owner), problem_text("name", name.source())],
+            [problem_count("owner", *owner), problem_text("name", name.as_str())],
         ),
     }
 }
@@ -432,7 +432,7 @@ mod tests {
     fn visibility_mismatches_retain_their_name_and_both_boolean_values_in_json() {
         let value = interface_symbol_graph_problem_json(
             &DiagnosticInterfaceSymbolGraphProblem::SurfaceDirectExportVisibilityMismatch {
-                name: bray_diagnostics::DiagnosticSnippet::new("Widget"),
+                name: bray_testing::diagnostic_name("Widget"),
                 expected_public: true,
                 actual_public: false,
             },

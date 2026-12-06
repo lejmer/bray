@@ -10,7 +10,6 @@ use bray_compiler_known::RepresentationRole;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_package_interface::{ImportedSemanticRecord, InterfaceSemanticRecordKind};
-use bray_source::SourceSpan;
 use bray_symbols::{
     ConstantExpressionExpectedType, ConstantExpressionOccurrence, ConstantExpressionOccurrenceKey,
     DeclarationExpressionTemplate, DeclaredTypeRepresentation, IntegerConstant, NamedTypeSymbolId,
@@ -384,13 +383,7 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
             panic!("bound source {source_id:?} must exist in the immutable compilation snapshot");
         };
 
-        let span = SourceSpan::new(source_id, syntax.range());
-
-        let Some(text) = source.text_slice(span.range()) else {
-            panic!("bound source span {span:?} must be a valid UTF-8 range in its snapshot");
-        };
-
-        CheckerSource::new(span, text)
+        CheckerSource::new(source, syntax.range())
     }
 
     fn unsigned_integer(

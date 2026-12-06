@@ -5,8 +5,7 @@ use std::sync::Arc;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm,
     DiagnosticBag, DiagnosticId, DiagnosticInterfaceLimit, DiagnosticInterfaceSemanticProblem,
-    DiagnosticInterfaceSymbolGraphProblem, DiagnosticInterfaceSymbolIdentity,
-    DiagnosticInterfaceSynthesizedIdentity, DiagnosticKind, DiagnosticRelatedLocation,
+    DiagnosticInterfaceSymbolGraphProblem, DiagnosticKind, DiagnosticRelatedLocation,
     DiagnosticRelatedLocationKind, DiagnosticResult, DiagnosticSemanticContentProblem,
     DiagnosticSemanticValueKind, SeverityKind,
 };
@@ -17,7 +16,7 @@ use bray_package_interface::{
 };
 use bray_symbols::{
     ImportedInterfaceId, ImportedSymbolSkeleton, PackageIdentity, SemanticValueKind,
-    SemanticValueStoreError, SymbolId, SymbolRootKey, diagnostic_external_symbol_identity,
+    SemanticValueStoreError, SymbolId, diagnostic_external_symbol_identity,
     diagnostic_symbol_kind,
 };
 
@@ -791,7 +790,7 @@ fn imported_symbol_diagnostic(
         ),
         ImportedSymbolConstructionError::CompilerKnownExportTarget { importing, key } => (
             DiagnosticKind::InterfaceCompilerDeclarationExported,
-            vec![DiagnosticArg::interface_symbol_identity(symbol_identity(
+            vec![DiagnosticArg::interface_symbol_identity(bray_symbols::diagnostic_symbol_identity(
                 &key,
             ))],
             Some(importing),
@@ -832,49 +831,6 @@ fn imported_symbol_diagnostic(
     (diagnostic, primary, related)
 }
 
-fn symbol_identity(key: &bray_symbols::SymbolKey) -> DiagnosticInterfaceSymbolIdentity {
-    use bray_symbols::SymbolKeyData;
-
-    match key.data() {
-        SymbolKeyData::Root(root) => symbol_root_identity(root),
-        SymbolKeyData::Module { owner, path } => DiagnosticInterfaceSymbolIdentity::Module {
-            owner: Box::new(symbol_root_identity(owner)),
-            path: module_path(path),
-        },
-        SymbolKeyData::CompilerKnownDeclaration { key, kind } => {
-            DiagnosticInterfaceSymbolIdentity::CompilerKnownDeclaration {
-                key: bray_diagnostics::DiagnosticSnippet::new(key.as_str()),
-                kind: diagnostic_symbol_kind(*kind),
-            }
-        }
-        SymbolKeyData::SourceDeclaration {
-            owner,
-            kind,
-            declaration,
-        } => DiagnosticInterfaceSymbolIdentity::SourceDeclaration {
-            owner: Box::new(symbol_identity(owner)),
-            kind: diagnostic_symbol_kind(*kind),
-            declaration: declaration.raw(),
-        },
-        SymbolKeyData::Synthesized(synthesized) => DiagnosticInterfaceSymbolIdentity::Synthesized {
-            owner: Box::new(symbol_identity(synthesized.subject())),
-            identity: synthesized_identity(synthesized.role(), synthesized.ordinal()),
-        },
-        SymbolKeyData::External(external) => diagnostic_external_symbol_identity(external),
-    }
-}
-
-fn symbol_root_identity(root: &SymbolRootKey) -> DiagnosticInterfaceSymbolIdentity {
-    match root {
-        SymbolRootKey::CompilerKnownEnvironment => {
-            DiagnosticInterfaceSymbolIdentity::CompilerKnownEnvironment
-        }
-        SymbolRootKey::Package(package) => {
-            DiagnosticInterfaceSymbolIdentity::Package(bray_diagnostics::DiagnosticSnippet::new(package.as_str()))
-        }
-    }
-}
-
 fn interface_symbol_graph_context(
     error: &bray_symbols::ImportedSymbolSkeletonBuildError,
 ) -> (Option<ImportedInterfaceId>, Option<ImportedInterfaceId>) {
@@ -901,7 +857,7 @@ fn interface_symbol_graph_problem(
             DiagnosticInterfaceSymbolGraphProblem::DuplicateInterface(interface.raw())
         }
         Error::DuplicatePackage(package) => {
-            DiagnosticInterfaceSymbolGraphProblem::DuplicatePackage(bray_diagnostics::DiagnosticSnippet::new(package.as_str()))
+            DiagnosticInterfaceSymbolGraphProblem::DuplicatePackage(bray_diagnostics::DiagnosticName::of(&package))
         }
         Error::SymbolCapacityExceeded { actual, maximum } => {
             DiagnosticInterfaceSymbolGraphProblem::SymbolCapacityExceeded { actual, maximum }
@@ -975,7 +931,7 @@ fn interface_symbol_graph_problem(
         Error::DuplicateLookupName { owner, name } => {
             DiagnosticInterfaceSymbolGraphProblem::DuplicateLookupName {
                 owner: owner.symbol_id().raw(),
-                name: bray_diagnostics::DiagnosticSnippet::new(name.as_str()),
+                name: bray_diagnostics::DiagnosticName::of(&name),
             }
         }
         Error::UnsupportedSymbolKind(kind) => {
@@ -992,54 +948,6 @@ fn interface_symbol_graph_problem(
     }
 }
 
-fn module_path(path: &bray_symbols::ModulePathKey) -> Box<[bray_diagnostics::DiagnosticSnippet]> {
-    path.segments().map(bray_diagnostics::DiagnosticSnippet::new).collect()
-}
-
-fn synthesized_identity(
-    role: bray_symbols::SynthesizedSymbolRole,
-    ordinal: Option<bray_symbols::SymbolOrdinal>,
-) -> DiagnosticInterfaceSynthesizedIdentity {
-    use bray_symbols::SynthesizedSymbolRole as Role;
-
-    match (role, ordinal) {
-        (Role::ReceiverParameter, None) => {
-            DiagnosticInterfaceSynthesizedIdentity::ReceiverParameter
-        }
-        (Role::DeclaredGenericTypeParameter, Some(ordinal)) => {
-            DiagnosticInterfaceSynthesizedIdentity::DeclaredGenericTypeParameter(ordinal.raw())
-        }
-        (Role::DeclaredGenericConstParameter, Some(ordinal)) => {
-            DiagnosticInterfaceSynthesizedIdentity::DeclaredGenericConstParameter(ordinal.raw())
-        }
-        (Role::CallableParameter, Some(ordinal)) => {
-            DiagnosticInterfaceSynthesizedIdentity::CallableParameter(ordinal.raw())
-        }
-        (Role::PredicateParameter, Some(ordinal)) => {
-            DiagnosticInterfaceSynthesizedIdentity::PredicateParameter(ordinal.raw())
-        }
-        (Role::InferredImplementationTypeParameter, Some(ordinal)) => {
-            DiagnosticInterfaceSynthesizedIdentity::InferredImplementationTypeParameter(
-                ordinal.raw(),
-            )
-        }
-        (Role::InferredImplementationConstParameter, Some(ordinal)) => {
-            DiagnosticInterfaceSynthesizedIdentity::InferredImplementationConstParameter(
-                ordinal.raw(),
-            )
-        }
-        (Role::CallableParameterDefaultProvider, None) => {
-            DiagnosticInterfaceSynthesizedIdentity::CallableParameterDefaultProvider
-        }
-        (Role::StructFieldDefaultProvider, None) => {
-            DiagnosticInterfaceSynthesizedIdentity::StructFieldDefaultProvider
-        }
-        (Role::UnionPayloadDefaultProvider, None) => {
-            DiagnosticInterfaceSynthesizedIdentity::UnionPayloadDefaultProvider
-        }
-        _ => unreachable!("symbol keys enforce synthesized-role ordinal shape"),
-    }
-}
 
 fn semantic_content_problem(error: SemanticValueStoreError) -> DiagnosticSemanticContentProblem {
     match error {

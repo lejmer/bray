@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use bray_diagnostics::{
-    DiagnosticCallableAbi, DiagnosticName, DiagnosticNameSource, DiagnosticSnippet, DiagnosticCallableExecution, DiagnosticCallableConstness,
+    DiagnosticCallableAbi, DiagnosticName, DiagnosticNameSource, DiagnosticCallableExecution, DiagnosticCallableConstness,
     DiagnosticCallableTrust, DiagnosticCallablePosition, DiagnosticCallableParameterMode,
     DiagnosticCallableParameter, DiagnosticType, DiagnosticInterfaceDeclarationIdentity,
     DiagnosticInterfaceRelationshipKind, DiagnosticInterfaceSymbolIdentity,
@@ -125,7 +125,7 @@ pub fn diagnostic_symbol_identity(key: &SymbolKey) -> DiagnosticInterfaceSymbolI
         },
         SymbolKeyData::CompilerKnownDeclaration { key, kind } => {
             DiagnosticInterfaceSymbolIdentity::CompilerKnownDeclaration {
-                key: DiagnosticSnippet::new(key.as_str()),
+                key: DiagnosticName::of(key),
                 kind: diagnostic_symbol_kind(*kind),
             }
         }
@@ -215,7 +215,7 @@ pub fn diagnostic_external_symbol_identity(
 ) -> DiagnosticInterfaceSymbolIdentity {
     match key.data() {
         ExternalSymbolKeyData::Package(package) => {
-            DiagnosticInterfaceSymbolIdentity::Package(DiagnosticSnippet::new(package.as_str()))
+            DiagnosticInterfaceSymbolIdentity::Package(DiagnosticName::of(package))
         }
         ExternalSymbolKeyData::Module { package, path } => {
             DiagnosticInterfaceSymbolIdentity::Module {
@@ -232,7 +232,7 @@ pub fn diagnostic_external_symbol_identity(
             kind: diagnostic_symbol_kind(*kind),
             identity: match identity {
                 ExternalDeclarationIdentity::Name(name) => {
-                    DiagnosticInterfaceDeclarationIdentity::Name(DiagnosticSnippet::new(name.as_str()))
+                    DiagnosticInterfaceDeclarationIdentity::Name(DiagnosticName::of(name))
                 }
                 ExternalDeclarationIdentity::Ordinal(ordinal) => {
                     DiagnosticInterfaceDeclarationIdentity::Ordinal(ordinal.raw())
@@ -256,13 +256,19 @@ fn diagnostic_symbol_root_identity(root: &SymbolRootKey) -> DiagnosticInterfaceS
             DiagnosticInterfaceSymbolIdentity::CompilerKnownEnvironment
         }
         SymbolRootKey::Package(package) => {
-            DiagnosticInterfaceSymbolIdentity::Package(DiagnosticSnippet::new(package.as_str()))
+            DiagnosticInterfaceSymbolIdentity::Package(DiagnosticName::of(package))
         }
     }
 }
 
-fn diagnostic_module_path(path: &ModulePathKey) -> Box<[DiagnosticSnippet]> {
-    path.segments().map(DiagnosticSnippet::new).collect()
+fn diagnostic_module_path(path: &ModulePathKey) -> Box<[DiagnosticName]> {
+    path.segments()
+        .map(|segment| {
+            DiagnosticName::of(
+                &SymbolName::try_new(segment).expect("module path segments are nonempty names"),
+            )
+        })
+        .collect()
 }
 
 fn diagnostic_synthesized_identity(

@@ -18,10 +18,13 @@ pub(super) fn natural_failure_field(name: &'static str, value: u128) -> Diagnost
     DiagnosticFailureField::new(name, DiagnosticFailureValue::Natural(value))
 }
 
-pub(super) fn foreign_failure_field(name: &'static str, value: &str) -> DiagnosticFailureField {
+pub(super) fn foreign_failure_field(
+    name: &'static str,
+    value: &impl bray_diagnostics::DiagnosticForeignSource,
+) -> DiagnosticFailureField {
     DiagnosticFailureField::new(
         name,
-        DiagnosticFailureValue::Foreign(DiagnosticForeignText::new(value)),
+        DiagnosticFailureValue::Foreign(DiagnosticForeignText::of(value)),
     )
 }
 

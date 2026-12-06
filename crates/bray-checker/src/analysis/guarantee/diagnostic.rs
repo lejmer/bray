@@ -164,7 +164,7 @@ fn expression<C: CheckerRequestContext + ?Sized>(
         return application(domain, callable.definition().symbol(), callable.substitution(), &arguments, budget);
     }
 
-    Ok(Condition::Source(bray_diagnostics::DiagnosticSnippet::new(&crate::diagnostic::expression_text(domain.request, value))))
+    Ok(Condition::Source(crate::diagnostic::expression_snippet(domain.request, value)))
 }
 
 fn self_name() -> bray_diagnostics::DiagnosticName {
@@ -209,7 +209,7 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
                 AnyLocalSymbolId::AnonymousCallable(_) => {
                     let anchor = locals.syntax_anchor(*local).expect("condition callable has its source anchor");
 
-                    Condition::Source(bray_diagnostics::DiagnosticSnippet::new(&domain.request.source_syntax(anchor).text()))
+                    Condition::Source(domain.request.source_syntax(anchor).snippet())
                 }
             }
         }
@@ -312,7 +312,7 @@ fn literal<C: CheckerRequestContext + ?Sized>(
             literal(domain, value.kind(), budget)?
         }
         ConstantValueKind::Boolean(value) => Condition::Boolean(*value),
-        ConstantValueKind::Integer(value) => Condition::Literal(bray_diagnostics::DiagnosticSnippet::new(&crate::constant::to_big_integer(value).to_string())),
+        ConstantValueKind::Integer(value) => Condition::Literal(bray_diagnostics::DiagnosticSnippet::of(&crate::constant::IntegerSpelling(value))),
         ConstantValueKind::Character(value) => Condition::Character(*value),
         ConstantValueKind::String(value) => Condition::String(value.to_string()),
         ConstantValueKind::NullableAbsent => Condition::Absent,

@@ -66,7 +66,7 @@ fn worker_pool_creation_context(
             DiagnosticIoErrorKind::from(host.kind()).as_str(),
         ));
 
-        context.push(foreign_text_field("host_error_message", host.message()));
+        context.push(foreign_text_field("host_error_message", host));
 
         if let Some(raw_os_error) = host.raw_os_error() {
             context.push(signed_field("host_raw_os_error", i64::from(raw_os_error)));

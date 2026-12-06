@@ -11,7 +11,7 @@ use bray_diagnostics::{
 };
 use bray_project::ProjectGraph;
 use bray_test_protocol::{MAXIMUM_TEST_BATCH_REQUEST_BYTES, TestBatchRequest};
-use bray_tooling::{OutputFormat, write_diagnostic_groups, write_diagnostics};
+use bray_tooling::{CommandLineText, OutputFormat, write_diagnostic_groups, write_diagnostics};
 
 use crate::tack::compiler::ProjectCompiler;
 use crate::tack::error::{operation_diagnostics, selection_diagnostics, tool_execution_failure};
@@ -315,7 +315,7 @@ fn execute_invocation_with_progress(
             };
 
             return result_from_operation(
-                initialize_project(&directory, package.as_deref()),
+                initialize_project(&directory, package.as_ref()),
                 output_format,
             );
         }
@@ -413,8 +413,15 @@ fn execute_invocation_with_progress(
             no_build,
             batch_request,
             native_link_inputs,
-            options,
-        } => run_tests(
+            filters,
+            mut options,
+        } => {
+            options.filters = match test_filters(&filters) {
+                Ok(filters) => filters,
+                Err(diagnostics) => return failure(diagnostics, output_format),
+            };
+
+            run_tests(
             &workspace_root,
             &graph,
             &toolchain,
@@ -429,7 +436,8 @@ fn execute_invocation_with_progress(
             output_format,
             executor,
             progress,
-        ),
+        )
+        }
         TackCommand::Inspect {
             selection,
             inspection,
@@ -454,7 +462,7 @@ fn execute_invocation_with_progress(
             workspace_root,
             &graph,
             worker_count,
-            target.as_deref(),
+            target.as_ref(),
             output_format,
             executor,
             stdin,
@@ -657,6 +665,22 @@ fn run_one(
     result.set_exit_code(exit_code);
 
     result
+}
+
+/// Converts command-line test filters into selection filters.
+fn test_filters(
+    filters: &[CommandLineText],
+) -> Result<Vec<bray_test_protocol::TestFilter>, DiagnosticBag> {
+    filters
+        .iter()
+        .map(|filter| {
+            bray_test_protocol::TestFilter::name_contains(filter.as_str()).ok_or_else(|| {
+                selection_diagnostics(DiagnosticProjectSelectionProblem::InvalidTestFilter(
+                    bray_diagnostics::DiagnosticSnippet::of(filter),
+                ))
+            })
+        })
+        .collect()
 }
 
 #[expect(
@@ -1018,7 +1042,7 @@ fn run_language_server(
     workspace_root: PathBuf,
     graph: &ProjectGraph,
     worker_count: usize,
-    target: Option<&str>,
+    target: Option<&CommandLineText>,
     output_format: OutputFormat,
     executor: &dyn ToolExecutor,
     input: Box<dyn Read + Send>,

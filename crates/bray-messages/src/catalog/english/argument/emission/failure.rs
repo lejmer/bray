@@ -481,7 +481,7 @@ mod tests {
     fn package_evaluation_reports_the_declaration_and_capacity_cause() {
         let message = super::format_english_package_interface_failure(
             &DiagnosticPackageInterfaceFailure::ExecutableTemplateEvaluation {
-                declaration: DiagnosticInterfaceSymbolIdentity::Package(bray_diagnostics::DiagnosticSnippet::new("example.run")),
+                declaration: DiagnosticInterfaceSymbolIdentity::Package(crate::test_support::name("example.run")),
                 cause: DiagnosticEmissionEvaluationFailure::MirCapacity,
             },
         );

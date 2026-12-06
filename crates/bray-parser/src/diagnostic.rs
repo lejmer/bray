@@ -148,13 +148,13 @@ pub(crate) fn diagnostic_id(start: TextSize) -> DiagnosticId {
 }
 
 fn token_text_arg(snapshot: &SourceSnapshot, token: &SyntaxToken) -> Option<DiagnosticArg> {
-    let text = token.text(snapshot.text())?;
-
-    if text.is_empty() {
+    if token.range().is_empty() {
         return None;
     }
 
-    Some(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::new(text)))
+    Some(DiagnosticArg::token_text(
+        bray_diagnostics::DiagnosticSnippet::from_source(snapshot, token.range()),
+    ))
 }
 
 fn insertion_suggestion(expected: SyntaxKind, span: SourceSpan) -> Option<DiagnosticSuggestion> {

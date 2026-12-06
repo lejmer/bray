@@ -27,6 +27,13 @@ impl PackageVersion {
     }
 }
 
+/// Package versions are named by their semantic-version spelling.
+impl bray_diagnostics::DiagnosticNameSource for PackageVersion {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Owned(self.to_string())
+    }
+}
+
 impl fmt::Display for PackageVersion {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.0.fmt(formatter)

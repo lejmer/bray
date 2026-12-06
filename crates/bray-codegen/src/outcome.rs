@@ -16,7 +16,7 @@ pub enum CodegenFailure {
     /// The selected backend does not support the requested target.
     UnsupportedTarget,
     /// The selected backend rejected the target and retained its exact report.
-    UnsupportedTargetReport { report: Arc<str> },
+    UnsupportedTargetReport { report: BackendReport },
     /// One exact target constraint cannot represent the requested value.
     UnsupportedTargetValue {
         constraint: &'static str,
@@ -27,7 +27,7 @@ pub enum CodegenFailure {
     /// Backend configuration is internally inconsistent or invalid.
     InvalidConfiguration,
     /// Backend configuration is invalid and retains the exact rejected input report.
-    InvalidConfigurationReport { report: Arc<str> },
+    InvalidConfigurationReport { report: BackendReport },
     /// Code generation exceeded an available resource or worker budget.
     ResourceExhausted,
     /// One exact code generation resource cannot represent the requested value.
@@ -36,7 +36,7 @@ pub enum CodegenFailure {
         actual: u128,
     },
     /// The backend library failed while processing a valid request and retained its exact report.
-    BackendLibrary { report: Arc<str> },
+    BackendLibrary { report: BackendReport },
     /// A backend support program completed unsuccessfully with its exact captured output.
     BackendToolExited {
         program: PathBuf,
@@ -47,7 +47,7 @@ pub enum CodegenFailure {
     /// Backend serialization failed for one requested artifact kind.
     ArtifactSerialization {
         artifact: BackendArtifactKind,
-        report: Arc<str>,
+        report: BackendReport,
     },
     /// Final artifact storage could not be read.
     ArtifactRead {
@@ -103,7 +103,7 @@ impl CodegenOutcome {
         diagnostics: DiagnosticBag,
     ) -> Self {
         let terminal = codegen_failure_diagnostic(
-            request.backend().name(),
+            request.backend(),
             request.target().identity(),
             &failure,
         );
@@ -153,25 +153,42 @@ impl CodegenOutcome {
     }
 }
 
+/// Exact report a backend library returned for one failed operation or configuration.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct BackendReport(Arc<str>);
+
+impl BackendReport {
+    /// Returns the exact report.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl bray_diagnostics::DiagnosticForeignSource for BackendReport {
+    fn diagnostic_report(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.as_str())
+    }
+}
+
 impl CodegenFailure {
     /// Retains the exact report returned by a backend library operation.
     pub fn backend_library(error: impl std::fmt::Display) -> Self {
         Self::BackendLibrary {
-            report: Arc::from(error.to_string()),
+            report: BackendReport(Arc::from(error.to_string())),
         }
     }
 
     /// Retains an exact backend-configuration rejection report.
     pub fn invalid_configuration(error: impl std::fmt::Debug) -> Self {
         Self::InvalidConfigurationReport {
-            report: Arc::from(format!("{error:?}")),
+            report: BackendReport(Arc::from(format!("{error:?}"))),
         }
     }
 
     /// Retains an exact backend report for an unsupported target.
     pub fn unsupported_target_report(error: impl std::fmt::Display) -> Self {
         Self::UnsupportedTargetReport {
-            report: Arc::from(error.to_string()),
+            report: BackendReport(Arc::from(error.to_string())),
         }
     }
 
@@ -212,7 +229,7 @@ pub fn codegen_failure_diagnostics(
     failure: &CodegenFailure,
 ) -> DiagnosticBag {
     DiagnosticBag::single(codegen_failure_diagnostic(
-        request.backend().name(),
+        request.backend(),
         request.target().identity(),
         failure,
     ))
@@ -221,7 +238,7 @@ pub fn codegen_failure_diagnostics(
 /// Returns one structured terminal diagnostic for a backend failure with exact backend, target,
 /// and affected-artifact context.
 pub fn codegen_failure_diagnostic(
-    backend: &str,
+    backend: &crate::BackendIdentity,
     target: &bray_target::TargetIdentity,
     failure: &CodegenFailure,
 ) -> Diagnostic {
@@ -259,7 +276,7 @@ pub fn codegen_failure_diagnostic(
     };
 
     let mut diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
-        .with_arg(DiagnosticArg::codegen_backend_identity(DiagnosticName::toolchain_component(backend)))
+        .with_arg(DiagnosticArg::codegen_backend_identity(DiagnosticName::of(backend)))
         .with_arg(DiagnosticArg::target_triple(DiagnosticName::of(target)));
 
     if let Some(artifact) = artifact {
@@ -270,12 +287,12 @@ pub fn codegen_failure_diagnostic(
         CodegenFailure::BackendLibrary { report }
         | CodegenFailure::InvalidConfigurationReport { report } => {
             diagnostic =
-                diagnostic.with_arg(DiagnosticArg::codegen_backend_report(bray_diagnostics::DiagnosticForeignText::new(report.as_ref())));
+                diagnostic.with_arg(DiagnosticArg::codegen_backend_report(bray_diagnostics::DiagnosticForeignText::of(report)));
         }
         CodegenFailure::UnsupportedTargetReport { report }
         | CodegenFailure::ArtifactSerialization { report, .. } => {
             diagnostic =
-                diagnostic.with_arg(DiagnosticArg::codegen_backend_report(bray_diagnostics::DiagnosticForeignText::new(report.as_ref())));
+                diagnostic.with_arg(DiagnosticArg::codegen_backend_report(bray_diagnostics::DiagnosticForeignText::of(report)));
         }
         CodegenFailure::UnsupportedTargetValue { constraint, actual } => {
             diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_failure_detail([
@@ -446,7 +463,8 @@ mod tests {
     #[test]
     fn artifact_storage_read_failure_is_operational_and_keeps_io_cause() {
         let diagnostic = super::codegen_failure_diagnostic(
-            "llvm",
+            &crate::BackendIdentity::try_new("llvm", "bray-1", "llvm-22")
+                .expect("fixture backend identity must be valid"),
             &bray_target::TargetIdentity::try_new("x86_64-pc-windows-msvc")
                 .expect("fixture target identity must be valid"),
             &CodegenFailure::ArtifactRead {

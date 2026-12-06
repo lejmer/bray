@@ -1,4 +1,6 @@
 use std::ffi::OsString;
+
+use bray_tooling::CommandLineText;
 use std::path::{Path, PathBuf};
 
 use bray_test_protocol::{TestCapturePolicy, TestDuration, TestTimeoutPolicy};
@@ -35,9 +37,9 @@ pub enum TackCommandKind {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct TackSelection {
-    pub(crate) package: Option<String>,
-    pub(crate) product: Option<String>,
-    pub(crate) target: Option<String>,
+    pub(crate) package: Option<CommandLineText>,
+    pub(crate) product: Option<CommandLineText>,
+    pub(crate) target: Option<CommandLineText>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -110,7 +112,7 @@ impl TackBuildConfiguration {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct TackTestOptions {
-    pub(crate) filters: Vec<String>,
+    pub(crate) filters: Vec<bray_test_protocol::TestFilter>,
     pub(crate) maximum_concurrency: usize,
     pub(crate) timeout: TestTimeoutPolicy,
     pub(crate) capture: TestCapturePolicy,
@@ -119,7 +121,7 @@ pub(crate) struct TackTestOptions {
 
 impl TackTestOptions {
     pub(crate) fn new(
-        filters: Vec<String>,
+        filters: Vec<bray_test_protocol::TestFilter>,
         maximum_concurrency: usize,
         timeout_milliseconds: Option<u64>,
         capture: TestCapturePolicy,
@@ -165,7 +167,7 @@ pub(crate) enum TackCommand {
     },
     Init {
         directory: Option<PathBuf>,
-        package: Option<String>,
+        package: Option<CommandLineText>,
     },
     Check(TackSelection),
     Build {
@@ -185,6 +187,7 @@ pub(crate) enum TackCommand {
         no_build: bool,
         batch_request: Option<PathBuf>,
         native_link_inputs: Vec<String>,
+        filters: Vec<CommandLineText>,
         options: TackTestOptions,
     },
     Format {
@@ -207,10 +210,10 @@ pub(crate) enum TackCommand {
         after: PathBuf,
     },
     LanguageServer {
-        target: Option<String>,
+        target: Option<CommandLineText>,
     },
     VendorInstall {
-        name: String,
+        name: CommandLineText,
         repository: String,
     },
 }
@@ -351,8 +354,8 @@ impl TackInvocation {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct TackStorageOptions {
-    pub(crate) product: Option<String>,
-    pub(crate) target: Option<String>,
+    pub(crate) product: Option<CommandLineText>,
+    pub(crate) target: Option<CommandLineText>,
     pub(crate) profile: Option<String>,
     pub(crate) toolchain: Option<String>,
     pub(crate) kind: Option<bray_emitter::StorageKind>,

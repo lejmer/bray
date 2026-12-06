@@ -31,8 +31,17 @@ pub enum DiagnosticProjectSelectionProblem {
     InvalidDependencyProduct(crate::DiagnosticSnippet),
     /// A compiler-internal platform-service binding argument is invalid.
     InvalidPlatformServiceBinding(crate::DiagnosticSnippet),
-    /// No product and target pair matches the complete command selection.
+    /// No product and target pair matches one product identity.
     NoMatchingProduct(crate::DiagnosticSnippet),
+    /// No product and target pair matches the command-line selection.
+    NoMatchingSelection {
+        /// Selected package, when the command selected one.
+        package: Option<crate::DiagnosticSnippet>,
+        /// Selected product, when the command selected one.
+        product: Option<crate::DiagnosticSnippet>,
+        /// Selected target, when the command selected one.
+        target: Option<crate::DiagnosticSnippet>,
+    },
     /// A command requiring one product and target matched more than one.
     SingleProductRequired { actual: u32 },
     /// A package selector is syntactically invalid.

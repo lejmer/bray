@@ -10,6 +10,13 @@ use bray_base::{NonEmptySharedStr, is_canonical_relative_path};
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ProjectPath(NonEmptySharedStr);
 
+/// Project paths are quoted by their portable spelling.
+impl bray_diagnostics::DiagnosticSnippetSource for ProjectPath {
+    fn diagnostic_snippet(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.as_str())
+    }
+}
+
 impl ProjectPath {
     /// Creates a non-root canonical portable project path.
     pub fn try_relative(value: impl Into<Arc<str>>) -> Option<Self> {

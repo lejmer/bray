@@ -113,7 +113,11 @@ impl LlvmCompilationLoadError {
 
 #[cfg(feature = "compiler")]
 fn codegen_initialization_diagnostic(failure: CodegenFailure, target: &TargetIdentity) -> Diagnostic {
-    codegen_failure_diagnostic("llvm", target, &failure)
+    codegen_failure_diagnostic(
+        &bray_codegen_llvm::LlvmCodeGenerator::backend_identity(),
+        target,
+        &failure,
+    )
 }
 
 /// Resolves a compiler target from one exact project-selected target identity.

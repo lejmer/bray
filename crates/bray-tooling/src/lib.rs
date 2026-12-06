@@ -4,6 +4,7 @@
 
 #[cfg(feature = "build-identity")]
 mod build_identity;
+mod command_line;
 mod compiler_request;
 #[cfg(feature = "analysis")]
 mod inspection;
@@ -25,6 +26,7 @@ mod toolchain;
 
 #[cfg(feature = "build-identity")]
 pub use build_identity::reusable_build_identity_mismatch_diagnostics;
+pub use command_line::{CommandLineText, CommandLineTextParser};
 pub use compiler_request::{
     COMPILER_REQUEST_ARGUMENT, encode_compiler_request, read_compiler_request,
 };

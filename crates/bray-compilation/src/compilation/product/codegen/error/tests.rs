@@ -109,8 +109,11 @@ fn native_product_evaluation_failures_preserve_specific_reasons() {
 fn native_link_input_failures_use_stable_leaf_fields() {
     let failure =
         diagnostic_native_link_input_failure(&NativeLinkInputPlanningError::InvalidRequirement {
-            name: "provider".into(),
-            kind: bray_symbols::NativeLinkKind::Static,
+            requirement: bray_symbols::NativeLinkRequirement::new(
+                bray_base::NonEmptySharedStr::try_new("provider")
+                    .expect("fixture native name must be nonempty"),
+                bray_symbols::NativeLinkKind::Static,
+            ),
             provenance: bray_linker::LinkInputProvenance::Package(
                 PackageIdentity::try_new("example.provider")
                     .expect("fixture package identity must be valid"),

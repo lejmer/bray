@@ -12,7 +12,7 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
         }
         Problem::DuplicatePackage(package) => format!(
             "package {} is provided by more than one loaded interface",
-            format_english_quoted_text(package.bounded())
+            format_english_quoted_text(package.as_str())
         ),
         Problem::SymbolCapacityExceeded { actual, maximum } => format!(
             "imported symbols require {actual} compilation identities, but the supported maximum is {maximum}"
@@ -67,7 +67,7 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
         ),
         Problem::DuplicateLookupName { owner, name } => format!(
             "lookup owner {owner} exports name {} more than once",
-            format_english_quoted_text(name.bounded())
+            format_english_quoted_text(name.as_str())
         ),
         Problem::UnsupportedSymbolKind(kind) => format!(
             "{} cannot be represented as an imported symbol",
@@ -85,7 +85,7 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
         }
         Problem::SurfaceDuplicateDependencyPackage(package) => format!(
             "package interface lists dependency package {} more than once",
-            format_english_quoted_text(package.bounded())
+            format_english_quoted_text(package.as_str())
         ),
         Problem::SurfaceNonCanonicalSymbolOrder { previous, current } => format!(
             "package-interface symbol record {current} does not sort after record {previous}"
@@ -142,12 +142,12 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
 
             format!(
                 "compiled declaration {} is {expected}, but its lookup is {actual}",
-                format_english_quoted_text(name.bounded())
+                format_english_quoted_text(name.as_str())
             )
         }
         Problem::SurfaceDuplicateExportName { owner, name } => format!(
             "lookup owner {owner} exports name {} more than once",
-            format_english_quoted_text(name.bounded())
+            format_english_quoted_text(name.as_str())
         ),
     }
 }
@@ -259,7 +259,7 @@ pub(crate) fn interface_symbol_identity_text(
 
     match identity {
         Identity::CompilerKnownEnvironment => "compiler environment".to_owned(),
-        Identity::Package(package) => package.bounded().to_owned(),
+        Identity::Package(package) => package.as_str().to_owned(),
         Identity::Module { owner, path } => {
             format!(
                 "{}::{}",
@@ -287,7 +287,7 @@ pub(crate) fn interface_symbol_identity_text(
             identity,
         } => {
             let declaration = match identity {
-                DeclarationIdentity::Name(name) => name.bounded().to_owned(),
+                DeclarationIdentity::Name(name) => name.as_str().to_owned(),
                 DeclarationIdentity::Ordinal(ordinal) => format!("declaration {ordinal}"),
             };
 
@@ -464,7 +464,7 @@ mod tests {
         ] {
             let text = format_english_interface_symbol_graph_problem(
                 &DiagnosticInterfaceSymbolGraphProblem::SurfaceDirectExportVisibilityMismatch {
-                    name: bray_diagnostics::DiagnosticSnippet::new("Widget"),
+                    name: crate::test_support::name("Widget"),
                     expected_public,
                     actual_public,
                 },

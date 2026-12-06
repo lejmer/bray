@@ -696,7 +696,8 @@ mod tests {
             request
                 .package_interface_export()
                 .map(PackageInterfaceExportRequest::identity)
-                .map(bray_package_interface::PackageInterfaceIdentity::public_surface),
+                .map(bray_package_interface::PackageInterfaceIdentity::public_surface)
+                .map(bray_package_interface::InterfacePublicSurface::as_str),
             Some("public-v1")
         );
     }

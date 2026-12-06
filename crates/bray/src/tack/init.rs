@@ -2,6 +2,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use bray_base::{FileReplacementMode, StagedFile};
+use bray_tooling::CommandLineText;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticId,
     DiagnosticIoErrorKind, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticSnippet,
@@ -79,24 +80,23 @@ struct Product {
 
 pub(super) fn initialize_project(
     workspace_root: &Path,
-    package: Option<&str>,
+    package: Option<&CommandLineText>,
 ) -> Result<(), DiagnosticBag> {
     initialize_project_for_target(workspace_root, package, NativeTarget::current())
 }
 
 fn initialize_project_for_target(
     workspace_root: &Path,
-    package: Option<&str>,
+    package: Option<&CommandLineText>,
     target: Option<NativeTarget>,
 ) -> Result<(), DiagnosticBag> {
-    let package = package
-        .map(str::to_owned)
-        .or_else(|| derive_package_identity(workspace_root))
-        .ok_or_else(|| invalid_identity(&workspace_root.display().to_string()))?;
-
-    if !is_valid_ordinary_package_identity(&package) {
-        return Err(invalid_identity(&package));
-    }
+    let package = match package {
+        Some(package) if is_valid_ordinary_package_identity(package.as_str()) => {
+            package.as_str().to_owned()
+        }
+        Some(package) => return Err(invalid_identity(DiagnosticSnippet::of(package))),
+        None => derived_package_identity(workspace_root)?,
+    };
 
     let Some(target) = target else {
         return Err(target_unsupported());
@@ -173,10 +173,16 @@ fn initialize_project_for_target(
     write_new_file(&entrypoint_path, STARTER_SOURCE.as_bytes())
 }
 
-fn derive_package_identity(workspace_root: &Path) -> Option<String> {
-    let directory_name = workspace_root.file_name()?.to_string_lossy();
+/// Derives the package identity from the workspace directory name.
+fn derived_package_identity(workspace_root: &Path) -> Result<String, DiagnosticBag> {
+    let Some(directory_name) = workspace_root.file_name() else {
+        return Err(invalid_identity(DiagnosticSnippet::of(workspace_root)));
+    };
 
-    Some(directory_name.into_owned())
+    match directory_name.to_str() {
+        Some(identity) if is_valid_ordinary_package_identity(identity) => Ok(identity.to_owned()),
+        _ => Err(invalid_identity(DiagnosticSnippet::of(Path::new(directory_name)))),
+    }
 }
 
 fn serialize_manifest(
@@ -236,7 +242,7 @@ fn publication_failed(path: &Path, kind: io::ErrorKind) -> DiagnosticBag {
     }
 }
 
-fn invalid_identity(identity: &str) -> DiagnosticBag {
+fn invalid_identity(identity: DiagnosticSnippet) -> DiagnosticBag {
     let diagnostic = Diagnostic::new(
         DiagnosticId::new(0),
         DiagnosticKind::ProjectInitializationIdentityInvalid,
@@ -244,7 +250,7 @@ fn invalid_identity(identity: &str) -> DiagnosticBag {
     )
     .with_arg(DiagnosticArg::spelling(
         DiagnosticArgName::ReferencedName,
-        DiagnosticSnippet::new(identity),
+        identity,
     ))
     .with_note(DiagnosticNote::new(
         DiagnosticNoteKind::PackageIdentityMustBeValid,
@@ -325,7 +331,7 @@ mod tests {
         let parent = bray_testing::temporary_directory();
         let workspace = parent.path().join("sample-project");
 
-        initialize_project(&workspace, Some("example.application"))
+        initialize_project(&workspace, Some(&crate::test_support::command_line_text("example.application")))
             .unwrap_or_else(|diagnostics| panic!("project should initialize: {diagnostics:?}"));
 
         let entrypoint = workspace.join("src/main.bray");
@@ -333,7 +339,7 @@ mod tests {
         std::fs::write(&entrypoint, "preserve me")
             .unwrap_or_else(|error| panic!("test source should be writable: {error:?}"));
 
-        let Err(diagnostics) = initialize_project(&workspace, Some("example.application")) else {
+        let Err(diagnostics) = initialize_project(&workspace, Some(&crate::test_support::command_line_text("example.application"))) else {
             panic!("existing project files should be rejected");
         };
 
@@ -361,7 +367,7 @@ mod tests {
         let parent = bray_testing::temporary_directory();
         let workspace = parent.path().join("sample-project");
 
-        let Err(diagnostics) = initialize_project(&workspace, Some("Invalid Package")) else {
+        let Err(diagnostics) = initialize_project(&workspace, Some(&crate::test_support::command_line_text("Invalid Package"))) else {
             panic!("invalid package identity should be rejected");
         };
 
@@ -393,7 +399,7 @@ mod tests {
         let workspace = directory.path().join("unsupported-project");
 
         let Err(diagnostics) =
-            initialize_project_for_target(&workspace, Some("example.application"), None)
+            initialize_project_for_target(&workspace, Some(&crate::test_support::command_line_text("example.application")), None)
         else {
             panic!("missing native target must reject initialization");
         };
@@ -427,7 +433,7 @@ mod tests {
 
         let Err(diagnostics) = initialize_project_for_target(
             &workspace,
-            Some("example.application"),
+            Some(&crate::test_support::command_line_text("example.application")),
             Some(NativeTarget::X86_64LinuxGnu),
         ) else {
             panic!("filesystem failure must reject initialization");

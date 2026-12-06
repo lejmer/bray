@@ -12,7 +12,7 @@ use bray_diagnostics::{
 };
 use bray_lsp::LanguageServer;
 use bray_project::load_project_graph;
-use bray_tooling::{OutputFormat, clap_styles, write_diagnostics};
+use bray_tooling::{CommandLineText, OutputFormat, clap_styles, write_diagnostics};
 use clap::Parser;
 
 fn main() -> ExitCode {
@@ -38,7 +38,9 @@ fn main() -> ExitCode {
     let target = graph
         .targets()
         .iter()
-        .find(|target| target.name() == cli.target || target.identity().as_str() == cli.target)
+        .find(|target| {
+            target.name() == cli.target.as_str() || target.identity().as_str() == cli.target.as_str()
+        })
         .map(|target| target.identity().clone());
 
     let Some(target) = target else {
@@ -49,7 +51,9 @@ fn main() -> ExitCode {
                 SeverityKind::Error,
             )
             .with_arg(DiagnosticArg::project_selection_problem(
-                DiagnosticProjectSelectionProblem::UnknownTarget(bray_diagnostics::DiagnosticSnippet::new(&cli.target)),
+                DiagnosticProjectSelectionProblem::UnknownTarget(bray_diagnostics::DiagnosticSnippet::of(
+                    &cli.target,
+                )),
             )),
         ));
     };
@@ -88,7 +92,7 @@ struct Cli {
     #[arg(long, value_name = "DIRECTORY", default_value = ".")]
     workspace: PathBuf,
     #[arg(long, value_name = "NAME")]
-    target: String,
+    target: CommandLineText,
     #[arg(long = "cpu-count", value_name = "N")]
     cpu_count: Option<usize>,
 }

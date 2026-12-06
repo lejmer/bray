@@ -99,7 +99,7 @@ fn aggregate_json_outputs(outputs: Vec<ToolOutput>, output_format: OutputFormat)
                         product,
                         exit_code,
                         DiagnosticDocumentParseKind::Syntax,
-                        Some(error.to_string()),
+                        Some(DiagnosticForeignText::of(&error)),
                     ),
                     output_format,
                     String::new(),
@@ -151,7 +151,7 @@ fn aggregate_json_outputs(outputs: Vec<ToolOutput>, output_format: OutputFormat)
                     operation: DiagnosticProjectOperation::CompilerJsonOutput,
                     path: None,
                     problem: DiagnosticDocumentParseKind::Serialization,
-                    detail: Some(bray_diagnostics::DiagnosticForeignText::new(&error.to_string())),
+                    detail: Some(bray_diagnostics::DiagnosticForeignText::of(&error)),
                 }),
                 output_format,
                 String::new(),
@@ -208,14 +208,14 @@ fn compiler_json_failure(
     product: ProductIdentity,
     code: Option<i32>,
     problem: DiagnosticDocumentParseKind,
-    detail: Option<String>,
+    detail: Option<DiagnosticForeignText>,
 ) -> DiagnosticBag {
     operation_diagnostics(DiagnosticProjectCommandFailure::CompilerOutputInvalid {
         product: bray_diagnostics::DiagnosticName::of(&product),
         program: std::path::PathBuf::from("brayc"),
         code,
         problem,
-        detail: detail.as_deref().map(DiagnosticForeignText::new),
+        detail,
     })
 }
 

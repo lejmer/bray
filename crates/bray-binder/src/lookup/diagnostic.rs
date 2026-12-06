@@ -1,10 +1,10 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNameKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticId, DiagnosticKind, DiagnosticLabel,
+    DiagnosticLabelKind, DiagnosticName, DiagnosticNameKind, DiagnosticSnippet, SeverityKind,
 };
-use bray_source::{SourceSpan, TextRange};
-use bray_symbols::MemberLookupResult;
-use bray_syntax::{PathSyntax, SourceSyntaxNode};
+use bray_source::{SourceSnapshot, SourceSpan, TextRange};
+use bray_symbols::{MemberLookupResult, SymbolName};
+use bray_syntax::{PathSyntax, SourceSyntaxNode, SyntaxToken};
 
 use super::binding::NameLookupResult;
 use super::category::ResolvedName;
@@ -14,29 +14,100 @@ use crate::{BindingQueryContext, binder::Binder};
 pub(crate) struct NameReference {
     text: String,
     span: SourceSpan,
+    spelling: ReferenceSpelling,
+}
+
+/// Where a diagnostic finds the spelling of one name reference.
+#[derive(Debug, Eq, PartialEq)]
+enum ReferenceSpelling {
+    /// The reference text the user wrote in Bray source.
+    Source { snapshot: SourceSnapshot, range: TextRange },
+    /// The declared name of a symbol the reference reached.
+    Declared(SymbolName),
 }
 
 impl NameReference {
-    pub(crate) fn new(
-        text: impl Into<String>,
-        source: bray_source::SourceId,
-        range: TextRange,
-    ) -> Self {
+    pub(crate) fn new(text: impl Into<String>, source: &SourceSnapshot, range: TextRange) -> Self {
         Self {
             text: text.into(),
-            span: SourceSpan::new(source, range),
+            span: SourceSpan::new(source.source_id(), range),
+            spelling: ReferenceSpelling::Source {
+                snapshot: source.clone(),
+                range,
+            },
+        }
+    }
+
+    /// Creates a reference whose diagnostic names the declared symbol, anchored at `span`.
+    pub(crate) fn declared(name: &SymbolName, span: SourceSpan) -> Self {
+        Self {
+            text: name.as_str().to_owned(),
+            span,
+            spelling: ReferenceSpelling::Declared(name.clone()),
         }
     }
 
     pub(crate) fn from_path(path: &PathSyntax, range: TextRange) -> Self {
-        Self::new(
-            path.identifier_tokens()
-                .filter_map(|token| token.text(path.source().text()))
+        let source = path.source();
+        let tokens = path.identifier_tokens().collect::<Vec<_>>();
+
+        let spelling = tokens
+            .iter()
+            .map(SyntaxToken::range)
+            .reduce(TextRange::cover)
+            .unwrap_or(range);
+
+        Self {
+            text: tokens
+                .iter()
+                .filter_map(|token| token.text(source.text()))
                 .collect::<Vec<_>>()
                 .join("."),
-            path.source().source_id(),
-            range,
-        )
+            span: SourceSpan::new(source.source_id(), range),
+            spelling: ReferenceSpelling::Source {
+                snapshot: source.clone(),
+                range: spelling,
+            },
+        }
+    }
+
+    /// Joins consecutive path references into one reference anchored at the first.
+    pub(crate) fn joined(references: &[Self]) -> Option<Self> {
+        let first = references.first()?;
+        let last = references.last()?;
+
+        let spelling = match (&first.spelling, &last.spelling) {
+            (
+                ReferenceSpelling::Source { snapshot, range },
+                ReferenceSpelling::Source { range: last, .. },
+            ) => ReferenceSpelling::Source {
+                snapshot: snapshot.clone(),
+                range: range.cover(*last),
+            },
+            _ => panic!("path references always come from Bray source"),
+        };
+
+        Some(Self {
+            text: references
+                .iter()
+                .map(Self::text)
+                .collect::<Vec<_>>()
+                .join("."),
+            span: first.span,
+            spelling,
+        })
+    }
+
+    fn spelling_arg(&self) -> DiagnosticArg {
+        match &self.spelling {
+            ReferenceSpelling::Source { snapshot, range } => DiagnosticArg::spelling(
+                DiagnosticArgName::ReferencedName,
+                DiagnosticSnippet::from_source(snapshot, *range),
+            ),
+            ReferenceSpelling::Declared(name) => {
+                DiagnosticArg::referenced_name(DiagnosticName::of(name))
+            }
+        }
     }
 
     pub(crate) fn text(&self) -> &str {
@@ -87,7 +158,7 @@ pub(crate) fn lookup_diagnostic<T, C>(
         DiagnosticLabelKind::NameReference,
         reference.span(),
     ))
-    .with_arg(DiagnosticArg::spelling(bray_diagnostics::DiagnosticArgName::ReferencedName, bray_diagnostics::DiagnosticSnippet::new(reference.text())));
+    .with_arg(reference.spelling_arg());
 
     if kind == DiagnosticKind::BindingUndeclaredDependency {
         diagnostic = diagnostic.with_note(bray_diagnostics::DiagnosticNote::new(

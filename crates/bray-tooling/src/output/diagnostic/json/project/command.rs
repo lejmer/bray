@@ -36,9 +36,7 @@ impl DiagnosticProjectDependencyCycleMemberJson {
 #[derive(Serialize)]
 pub(in crate::output::diagnostic::json) struct DiagnosticLinkerDriverIdentityJson {
     kind: &'static str,
-    name: String,
-    capability_revision: String,
-    toolchain_revision: String,
+    identity: String,
 }
 
 #[derive(Serialize)]
@@ -89,9 +87,7 @@ impl From<&DiagnosticLinkerDriverIdentity> for DiagnosticLinkerDriverIdentityJso
     fn from(identity: &DiagnosticLinkerDriverIdentity) -> Self {
         Self {
             kind: identity.kind().as_str(),
-            name: identity.name().to_owned(),
-            capability_revision: identity.capability_revision().to_owned(),
-            toolchain_revision: identity.toolchain_revision().to_owned(),
+            identity: identity.identity().as_str().to_owned(),
         }
     }
 }

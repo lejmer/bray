@@ -50,7 +50,7 @@ impl TestBatchPlan {
                 return Err(TestBatchPlanError::FilterCount);
             }
 
-            if filter.len() > MAXIMUM_TEST_BATCH_FILTER_BYTES {
+            if filter.is_empty() || filter.len() > MAXIMUM_TEST_BATCH_FILTER_BYTES {
                 return Err(TestBatchPlanError::Filter);
             }
 
@@ -101,7 +101,7 @@ impl TestBatchPlan {
         if self
             .filters
             .iter()
-            .any(|filter| filter.len() > MAXIMUM_TEST_BATCH_FILTER_BYTES)
+            .any(|filter| filter.is_empty() || filter.len() > MAXIMUM_TEST_BATCH_FILTER_BYTES)
         {
             return Err(TestBatchPlanError::Filter);
         }
@@ -125,7 +125,7 @@ pub enum TestBatchPlanError {
     Identity,
     /// The plan contains too many selection filters.
     FilterCount,
-    /// One selection filter exceeds the finite text limit.
+    /// One selection filter is empty or exceeds the finite text limit.
     Filter,
     /// The plan requests no execution workers.
     Concurrency,

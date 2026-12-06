@@ -40,14 +40,14 @@ pub(super) fn name_is_available<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    let Some(text) = token.text(source.text()) else {
+    let Some(name) = token.text(source.text()).and_then(SymbolName::try_new) else {
         return false;
     };
 
     name_text_is_available(
         binder,
         context,
-        text,
+        &name,
         SourceSpan::new(source.source_id(), token.range()),
     )
 }
@@ -55,7 +55,7 @@ where
 pub(super) fn name_text_is_available<C>(
     binder: &mut Binder<'_, C>,
     context: PathBindingContext,
-    text: &str,
+    name: &SymbolName,
     span: SourceSpan,
 ) -> bool
 where
@@ -66,7 +66,7 @@ where
         binder.binding_context().symbols(),
         context.scope(),
         context.module(),
-        text,
+        name.as_str(),
         context.access(),
     );
 
@@ -76,14 +76,14 @@ where
 
     let prior_spans = occupied_name_spans(binder, &lookup);
 
-    report_name_already_defined(binder, text, span, prior_spans);
+    report_name_already_defined(binder, name, span, prior_spans);
 
     false
 }
 
 pub(super) fn report_name_already_defined<C>(
     binder: &mut Binder<'_, C>,
-    text: &str,
+    name: &SymbolName,
     span: SourceSpan,
     prior_spans: impl IntoIterator<Item = SourceSpan>,
 ) where
@@ -99,7 +99,7 @@ pub(super) fn report_name_already_defined<C>(
         DiagnosticLabelKind::NameDefinition,
         span,
     ))
-    .with_arg(DiagnosticArg::spelling(bray_diagnostics::DiagnosticArgName::ReferencedName, bray_diagnostics::DiagnosticSnippet::new(text)));
+    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(name)));
 
     let mut prior_spans = prior_spans
         .into_iter()

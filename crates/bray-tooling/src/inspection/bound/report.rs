@@ -22,10 +22,10 @@ use super::locals::InspectionLocals;
 use super::selection::{InspectionSelectionEntry, selection_entries, selection_kind};
 use super::storage::{InspectionStorage, InspectionStoragePlan, StorageInspectionError};
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Debug)]
 pub(crate) enum BoundInspectionRenderError {
     Evaluation(FactQueryError),
-    Json(String),
+    Json(serde_json::Error),
     Source,
     SourceIndexOverflow(bray_source::TextSizeOverflow),
     Type(TypeInspectionError),
@@ -145,7 +145,7 @@ fn render_report(
     let stdout = match output_format {
         OutputFormat::Text => render_text_report(&report),
         OutputFormat::Json => render_pretty_json(&report)
-            .map_err(|error| BoundInspectionRenderError::Json(error.to_string()))?,
+            .map_err(|error| BoundInspectionRenderError::Json(error))?,
     };
 
     Ok(InspectionOutput::new(stdout, diagnostics))
@@ -891,10 +891,10 @@ func main()
         let compilation = compilation(SOURCE);
         let target = InspectionTarget::at(1, TextSize::ZERO);
 
-        assert_eq!(
-            render_bound_inspection(&compilation, target, OutputFormat::Json).map(|_| ()),
+        assert!(matches!(
+            render_bound_inspection(&compilation, target, OutputFormat::Json),
             Err(super::BoundInspectionRenderError::Source)
-        );
+        ));
     }
 
     #[test]
@@ -908,10 +908,10 @@ func main()
 
         let target = InspectionTarget::at(0, position);
 
-        assert_eq!(
-            render_bound_inspection(&compilation, target, OutputFormat::Json).map(|_| ()),
+        assert!(matches!(
+            render_bound_inspection(&compilation, target, OutputFormat::Json),
             Err(super::BoundInspectionRenderError::Source)
-        );
+        ));
     }
 
     #[test]

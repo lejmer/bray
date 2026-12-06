@@ -330,6 +330,7 @@ name = "bray-diagnostics"
 version = "0.0.0"
 dependencies = [
  "bray-runtime-abi",
+ "bray-runtime-model",
  "bray-source",
  "bray-syntax",
  "serde_json",

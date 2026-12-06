@@ -335,7 +335,7 @@ mod tests {
     fn cancellation_does_not_produce_a_user_diagnostic() {
         let (product, target) = identities();
 
-        let declaration = DiagnosticInterfaceSymbolIdentity::Package(bray_diagnostics::DiagnosticSnippet::new("example.package"));
+        let declaration = DiagnosticInterfaceSymbolIdentity::Package(bray_testing::diagnostic_name("example.package"));
 
         let errors = [
             PackageInterfaceExportError::Cancelled,
@@ -391,13 +391,13 @@ mod tests {
         let errors = [
             PackageInterfaceExportError::ConstantCallableEvaluation {
                 declaration: DiagnosticInterfaceSymbolIdentity::Package(
-                    bray_diagnostics::DiagnosticSnippet::new("example.package"),
+                    bray_testing::diagnostic_name("example.package"),
                 ),
                 cause: capacity_failure(),
             },
             PackageInterfaceExportError::ExecutableTemplateEvaluation {
                 declaration: DiagnosticInterfaceSymbolIdentity::Package(
-                    bray_diagnostics::DiagnosticSnippet::new("example.package"),
+                    bray_testing::diagnostic_name("example.package"),
                 ),
                 cause: capacity_failure(),
             },

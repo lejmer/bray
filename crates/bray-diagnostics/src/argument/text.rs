@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::fmt::{self, Display, Formatter};
 
+use bray_source::{SourceSnapshot, TextRange};
 use bray_syntax::SyntaxKind;
 
 /// Maximum number of characters in a source snippet, including the omission marker.
@@ -9,18 +10,133 @@ const SNIPPET_CHARACTERS: usize = 80;
 /// A typed domain value whose spelling is a name a diagnostic can show.
 ///
 /// Implement it in the crate that owns a name or identity type, where that type's own
-/// construction rules decide what a valid name is. Never implement it for untyped text such as
-/// `str` or `String`. The diagnostics readiness audit rejects such implementations.
+/// construction rules decide what a valid name is. Untyped text such as `str` or `String` is
+/// never a name source.
 pub trait DiagnosticNameSource {
     /// Returns the exact name spelling.
     fn diagnostic_name(&self) -> Cow<'_, str>;
 }
+
+/// Runtime artifacts are named by their canonical artifact identity.
+///
+/// The identity type lives in the dependency-free runtime model, so its name source lives here.
+impl DiagnosticNameSource for bray_runtime_model::RuntimeArtifactId {
+    fn diagnostic_name(&self) -> Cow<'_, str> {
+        Cow::Borrowed(self.as_str())
+    }
+}
+
+/// Fails to compile when untyped text becomes a name source.
+///
+/// Only this crate can implement the trait for these foreign types. Each probe resolves to the
+/// blanket implementation alone. A `DiagnosticNameSource` implementation for the probed type
+/// adds a second candidate and makes the probe ambiguous.
+const _: () = {
+    trait NotNameSource<Marker> {
+        const PROBE: () = ();
+    }
+
+    impl<T: ?Sized> NotNameSource<()> for T {}
+
+    struct Implements;
+
+    impl<T: ?Sized + DiagnosticNameSource> NotNameSource<Implements> for T {}
+
+    let () = <str as NotNameSource<_>>::PROBE;
+    let () = <String as NotNameSource<_>>::PROBE;
+    let () = <Box<str> as NotNameSource<_>>::PROBE;
+    let () = <std::sync::Arc<str> as NotNameSource<_>>::PROBE;
+    let () = <std::rc::Rc<str> as NotNameSource<_>>::PROBE;
+    let () = <Cow<'static, str> as NotNameSource<_>>::PROBE;
+};
 
 impl<T: DiagnosticNameSource + ?Sized> DiagnosticNameSource for &T {
     fn diagnostic_name(&self) -> Cow<'_, str> {
         (**self).diagnostic_name()
     }
 }
+
+/// A typed origin of text that a diagnostic quotes as a spelling.
+///
+/// Implement it on the boundary type that brings text into the compiler, such as a source range,
+/// a command-line argument, or a decoded document value. Every typed name source is also a
+/// snippet source. Untyped text such as `str` or `String` never is.
+pub trait DiagnosticSnippetSource {
+    /// Returns the exact spelling.
+    fn diagnostic_snippet(&self) -> Cow<'_, str>;
+}
+
+impl<T: DiagnosticNameSource + ?Sized> DiagnosticSnippetSource for T {
+    fn diagnostic_snippet(&self) -> Cow<'_, str> {
+        self.diagnostic_name()
+    }
+}
+
+/// Filesystem paths are quoted by their displayed spelling.
+impl DiagnosticSnippetSource for std::path::Path {
+    fn diagnostic_snippet(&self) -> Cow<'_, str> {
+        self.to_string_lossy()
+    }
+}
+
+/// Fails to compile when untyped text becomes a snippet source.
+///
+/// The probes work like the name-source probes above.
+const _: () = {
+    trait NotSnippetSource<Marker> {
+        const PROBE: () = ();
+    }
+
+    impl<T: ?Sized> NotSnippetSource<()> for T {}
+
+    struct Implements;
+
+    impl<T: ?Sized + DiagnosticSnippetSource> NotSnippetSource<Implements> for T {}
+
+    let () = <str as NotSnippetSource<_>>::PROBE;
+    let () = <String as NotSnippetSource<_>>::PROBE;
+    let () = <Box<str> as NotSnippetSource<_>>::PROBE;
+    let () = <std::sync::Arc<str> as NotSnippetSource<_>>::PROBE;
+    let () = <std::rc::Rc<str> as NotSnippetSource<_>>::PROBE;
+    let () = <Cow<'static, str> as NotSnippetSource<_>>::PROBE;
+};
+
+/// A typed origin of a report that an external tool, library, or the host produced.
+///
+/// Every error type is a foreign-text source through its `Display` report. Implement it on the
+/// type that carries a report across a boundary, such as a backend library report.
+pub trait DiagnosticForeignSource {
+    /// Returns the exact report.
+    fn diagnostic_report(&self) -> Cow<'_, str>;
+}
+
+impl<T: std::error::Error + ?Sized> DiagnosticForeignSource for T {
+    fn diagnostic_report(&self) -> Cow<'_, str> {
+        Cow::Owned(self.to_string())
+    }
+}
+
+/// Fails to compile when untyped text becomes a foreign-text source.
+///
+/// The probes work like the name-source probes above.
+const _: () = {
+    trait NotForeignSource<Marker> {
+        const PROBE: () = ();
+    }
+
+    impl<T: ?Sized> NotForeignSource<()> for T {}
+
+    struct Implements;
+
+    impl<T: ?Sized + DiagnosticForeignSource> NotForeignSource<Implements> for T {}
+
+    let () = <str as NotForeignSource<_>>::PROBE;
+    let () = <String as NotForeignSource<_>>::PROBE;
+    let () = <Box<str> as NotForeignSource<_>>::PROBE;
+    let () = <std::sync::Arc<str> as NotForeignSource<_>>::PROBE;
+    let () = <std::rc::Rc<str> as NotForeignSource<_>>::PROBE;
+    let () = <Cow<'static, str> as NotForeignSource<_>>::PROBE;
+};
 
 /// A source name or project identity that a diagnostic names.
 ///
@@ -47,14 +163,6 @@ impl DiagnosticName {
                 .unwrap_or_else(|| panic!("{kind:?} has no fixed source spelling"))
                 .into(),
         )
-    }
-
-    /// Creates the identity or revision of a toolchain component the compiler is configured
-    /// with, such as a code generator, linker, archiver, or runtime artifact.
-    ///
-    /// These identities come from toolchain configuration rather than from a Bray domain type.
-    pub fn toolchain_component(identity: &str) -> Self {
-        Self(identity.into())
     }
 
     /// Creates a name from test fixture text.
@@ -96,6 +204,28 @@ impl DiagnosticSnippet {
         }
     }
 
+    /// Creates a snippet of the spelling a typed origin holds.
+    pub fn of(source: &(impl DiagnosticSnippetSource + ?Sized)) -> Self {
+        Self::new(&source.diagnostic_snippet())
+    }
+
+    /// Creates a snippet of the Bray source text that `range` covers in `snapshot`.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `range` does not lie on character boundaries of `snapshot`. Syntax ranges
+    /// always do.
+    pub fn from_source(snapshot: &SourceSnapshot, range: TextRange) -> Self {
+        let text = snapshot.text_slice(range).unwrap_or_else(|| {
+            panic!(
+                "source range {range:?} must lie on character boundaries of {:?}",
+                snapshot.source_id()
+            )
+        });
+
+        Self::new(text)
+    }
+
     /// Returns the bounded form that messages embed.
     pub fn bounded(&self) -> &str {
         &self.bounded
@@ -114,9 +244,14 @@ impl DiagnosticSnippet {
 pub struct DiagnosticForeignText(Box<str>);
 
 impl DiagnosticForeignText {
-    /// Creates foreign text from the exact report of an external tool or library.
-    pub fn new(text: &str) -> Self {
+    /// Creates foreign text from a report this crate captured from an external tool.
+    pub(crate) fn new(text: &str) -> Self {
         Self(text.into())
+    }
+
+    /// Creates foreign text from the report a typed origin carries.
+    pub fn of(source: &(impl DiagnosticForeignSource + ?Sized)) -> Self {
+        Self(source.diagnostic_report().into())
     }
 
     /// Returns the exact reported text.
@@ -174,7 +309,10 @@ impl Display for DiagnosticSnippet {
     }
 }
 
-fn bounded_snippet(source: &str) -> String {
+/// Returns the bounded form of `text` that the shared snippet formatter produces.
+///
+/// Renderers use it to bound text they assemble from typed values, such as a condition path.
+pub fn bounded_snippet(source: &str) -> String {
     let mut characters = source.char_indices().enumerate().peekable();
 
     while let Some((ordinal, (offset, character))) = characters.next() {

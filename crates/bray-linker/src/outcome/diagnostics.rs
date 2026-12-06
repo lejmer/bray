@@ -17,12 +17,7 @@ pub(super) fn diagnostic_driver_identity(
         crate::LinkerDriverKind::TargetSpecific => DiagnosticLinkerDriverKind::TargetSpecific,
     };
 
-    DiagnosticLinkerDriverIdentity::new(
-        kind,
-        DiagnosticName::toolchain_component(driver.name()),
-        DiagnosticName::toolchain_component(driver.capability_revision()),
-        DiagnosticName::toolchain_component(driver.toolchain_revision()),
-    )
+    DiagnosticLinkerDriverIdentity::new(kind, DiagnosticName::of(driver))
 }
 
 pub(super) fn optimization_report_diagnostic(

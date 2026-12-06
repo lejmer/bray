@@ -2,8 +2,8 @@ use crate::SemanticUnitContext;
 use bray_base::Cancellation;
 use bray_bound_tree::BoundSourceAnchor;
 use bray_compiler_known::ImplementationHook;
-use bray_diagnostics::DiagnosticResult;
-use bray_source::{SourceSpan, TextRange, TextSize};
+use bray_diagnostics::{DiagnosticResult, DiagnosticSnippet};
+use bray_source::{SourceSnapshot, SourceSpan, TextRange};
 use bray_symbols::{
     AnySymbolId, AvailableCompilerKnownSymbols, DeclaredTypeRepresentation,
     GenericConstraintObligationKey, ImplementationRequirementKey, ImplementationSelection,
@@ -53,43 +53,53 @@ impl ImplementationHookResolution {
     }
 }
 
-/// The exact source span and text covered by one bound source anchor.
+/// The exact source snapshot and range covered by one bound source anchor.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct CheckerSource<'source> {
-    span: SourceSpan,
-    text: &'source str,
+    snapshot: &'source SourceSnapshot,
+    range: TextRange,
 }
 
 impl<'source> CheckerSource<'source> {
     /// Creates a resolved checker source view.
-    pub const fn new(span: SourceSpan, text: &'source str) -> Self {
-        Self { span, text }
+    ///
+    /// # Panics
+    ///
+    /// Panics when `range` is not a valid UTF-8 range of `snapshot`.
+    pub fn new(snapshot: &'source SourceSnapshot, range: TextRange) -> Self {
+        assert!(
+            snapshot.text_slice(range).is_some(),
+            "bound source range {range:?} must be a valid UTF-8 range of {:?}",
+            snapshot.source_id()
+        );
+
+        Self { snapshot, range }
     }
 
     /// Returns the exact anchored source span.
     pub const fn span(self) -> SourceSpan {
-        self.span
+        SourceSpan::new(self.snapshot.source_id(), self.range)
     }
 
     /// Returns the source text covered by the anchor.
-    pub const fn text(self) -> &'source str {
-        self.text
+    pub fn text(self) -> &'source str {
+        self.snapshot
+            .text_slice(self.range)
+            .expect("checker source ranges are validated at construction")
+    }
+
+    /// Returns the diagnostic snippet of the source text covered by the anchor.
+    pub fn snippet(self) -> DiagnosticSnippet {
+        DiagnosticSnippet::from_source(self.snapshot, self.range)
     }
 
     /// Returns text for an exact subrange of this resolved source view.
     pub fn text_for_range(self, range: TextRange) -> Option<&'source str> {
-        if !self.span.range().contains_range(range) {
+        if !self.range.contains_range(range) {
             return None;
         }
 
-        let base = self.span.range().start().bytes();
-
-        let relative = TextRange::new(
-            TextSize::new(range.start().bytes() - base),
-            TextSize::new(range.end().bytes() - base),
-        );
-
-        relative.slice_str(self.text)
+        self.snapshot.text_slice(range)
     }
 }
 
@@ -542,7 +552,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use bray_source::{SourceId, SourceSpan, TextRange, TextSize};
+    use bray_source::{TextRange, TextSize};
     use bray_symbols::CallableSignatureQuery;
 
     use super::{CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource};
@@ -563,12 +573,18 @@ mod tests {
 
     #[test]
     fn checker_sources_resolve_only_valid_contained_subranges() {
+        let snapshot = bray_source::SourceSnapshot::new(
+            bray_source::SourceId::new(0),
+            bray_source::SourceIdentity::new(0),
+            bray_source::SourceOrigin::virtual_source("checker-source"),
+            bray_source::SourceVersion::new(1),
+            "....aébc",
+        )
+        .expect("test source fits the source range representation");
+
         let source = CheckerSource::new(
-            SourceSpan::new(
-                SourceId::new(0),
-                TextRange::new(TextSize::new(4), TextSize::new(9)),
-            ),
-            "aébc",
+            &snapshot,
+            TextRange::new(TextSize::new(4), TextSize::new(9)),
         );
 
         assert_eq!(

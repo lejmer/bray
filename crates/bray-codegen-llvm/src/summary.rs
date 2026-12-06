@@ -842,7 +842,7 @@ mod tests {
     #[test]
     fn invalid_external_bitcode_returns_the_llvm_cause() {
         assert!(
-            matches!(inspect_bitcode_unit_summary(b"invalid", NativeTarget::X86_64LinuxGnu), Err(bray_codegen::CodegenFailure::BackendLibrary { report }) if !report.is_empty())
+            matches!(inspect_bitcode_unit_summary(b"invalid", NativeTarget::X86_64LinuxGnu), Err(bray_codegen::CodegenFailure::BackendLibrary { report }) if !report.as_str().is_empty())
         );
     }
 }

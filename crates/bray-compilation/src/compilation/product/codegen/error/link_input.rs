@@ -8,13 +8,11 @@ pub(super) fn diagnostic_native_link_input_failure(
 
     match error {
         NativeLinkInputPlanningError::InvalidRequirement {
-            name,
-            kind,
+            requirement,
             provenance,
         } => DiagnosticFailure::InvalidRequirement {
-            // The diagnostic outlives this borrowed planning error and owns the native name.
-            name: bray_diagnostics::DiagnosticSnippet::new(&name),
-            link_kind: diagnostic_native_link_kind(*kind),
+            name: bray_diagnostics::DiagnosticSnippet::of(requirement),
+            link_kind: diagnostic_native_link_kind(requirement.kind()),
             provenance_kind: link_input_provenance_kind(provenance),
             provenance_identity: link_input_provenance_identity(provenance),
         },
@@ -43,7 +41,7 @@ fn link_input_provenance_identity(provenance: &bray_linker::LinkInputProvenance)
             Some(bray_diagnostics::DiagnosticName::of(&package))
         }
         Provenance::Runtime(runtime) | Provenance::RuntimeDependency(runtime) => {
-            Some(bray_diagnostics::DiagnosticName::toolchain_component(runtime.as_str()))
+            Some(bray_diagnostics::DiagnosticName::of(runtime))
         }
         Provenance::Product | Provenance::TargetProfile | Provenance::HostConfiguration => None,
     }

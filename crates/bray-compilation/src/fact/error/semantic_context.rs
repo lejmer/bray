@@ -623,7 +623,7 @@ fn push_runtime_indexes(
             DiagnosticFailureValue::NameList(
                 runtime
                     .iter()
-                    .map(|index| DiagnosticName::toolchain_component(index.artifact().as_str()))
+                    .map(|index| DiagnosticName::of(index.artifact()))
                     .collect(),
             ),
         ),

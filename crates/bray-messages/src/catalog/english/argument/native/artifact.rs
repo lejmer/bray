@@ -442,7 +442,7 @@ mod tests {
                     ),
                     DiagnosticFailureField::new(
                         "host_error_message",
-                        DiagnosticFailureValue::Foreign(bray_diagnostics::DiagnosticForeignText::new("permission denied")),
+                        DiagnosticFailureValue::Foreign(bray_diagnostics::DiagnosticForeignText::of(&std::io::Error::other("permission denied"))),
                     ),
                 ],
             ),

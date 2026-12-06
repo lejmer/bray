@@ -322,7 +322,7 @@ fn node_dependencies(graph: &ProjectGraph, node: &Node) -> Result<Vec<Node>, Pro
                         identity.package(),
                         identity.name(),
                         Failure::UnknownReference {
-                            name: bray_diagnostics::DiagnosticSnippet::new(&identity.qualified_name()),
+                            name: bray_diagnostics::DiagnosticSnippet::of(identity),
                         },
                     ));
                 }

@@ -117,24 +117,7 @@ pub(super) struct SourceInputDiagnosticContext {
 
 impl SourceInputDiagnosticContext {
     pub(super) fn from_input(input_index: u64, input: &SourceInput) -> Self {
-        let origin = match input.kind() {
-            SourceInputKind::File => match input.file_path() {
-                Some(path) => DiagnosticSourceInputOrigin::File(path.to_path_buf()),
-                None => DiagnosticSourceInputOrigin::Missing,
-            },
-            SourceInputKind::VirtualText => match input.virtual_name() {
-                Some(name) => DiagnosticSourceInputOrigin::Name(bray_diagnostics::DiagnosticSnippet::new(&name)),
-                None => DiagnosticSourceInputOrigin::Missing,
-            },
-            SourceInputKind::GeneratedText => match input.generated_name() {
-                Some(name) => DiagnosticSourceInputOrigin::Name(bray_diagnostics::DiagnosticSnippet::new(&name)),
-                None => DiagnosticSourceInputOrigin::Missing,
-            },
-            SourceInputKind::LspOpenDocument => match input.lsp_uri() {
-                Some(uri) => DiagnosticSourceInputOrigin::Uri(bray_diagnostics::DiagnosticSnippet::new(&uri)),
-                None => DiagnosticSourceInputOrigin::Missing,
-            },
-        };
+        let origin = DiagnosticSourceInputOrigin::of(input);
 
         Self {
             input_index,
