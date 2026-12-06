@@ -737,6 +737,14 @@ impl ExecutionState {
     pub(super) fn assume_contract_condition(&mut self, condition: ExecutionCondition) {
         condition.assume_proof(true, false, &mut |condition, holds| {
             if condition.contains_trusted() {
+                // The size limit also bounds the counts and sizes that trusted evidence mentions. A bound holds wherever
+                // its evidence does, so proofs use it, but it is no premise and no outcome guard needs it.
+                if holds {
+                    for bound in self.proofs.types().size_bounds(&condition) {
+                        self.assumptions.insert_bound(bound);
+                    }
+                }
+
                 condition.assume(holds, &mut self.trusted_assumptions);
             } else {
                 self.assumptions.insert((condition, holds));

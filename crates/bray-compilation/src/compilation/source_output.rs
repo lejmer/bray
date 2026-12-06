@@ -33,7 +33,7 @@ pub(in crate::compilation) struct SourceOutputUnit {
         Option<Arc<DiagnosticResult<CallableContractSet>>>,
     pub(in crate::compilation) result_dependencies:
         Option<Arc<DiagnosticResult<DependencyContractTemplateId>>>,
-    /// Target facts that the callable's result relies on, kept with its result dependencies.
+    /// The target facts that the exported result relies on.
     pub(in crate::compilation) result_targets: Option<bray_symbols::TargetInputs>,
 }
 
@@ -206,29 +206,21 @@ impl Compilation {
                     )
                 };
 
-                let result_dependencies =
-                    if has_errors || self.package_interface_export_request().is_none() {
-                        None
-                    } else {
-                        callable
-                            .map(|callable| {
-                                binder
-                                    .resolve_symbol_query(SymbolQueryRequest::<
-                                        CallableResultDependenciesQuery,
-                                    >::new(
-                                        callable
-                                    ))
-                                    .map_err(super::binder::binding_query_error)
-                            })
-                            .transpose()?
-                    };
+                let exported = callable
+                    .filter(|_| !has_errors && self.package_interface_export_request().is_some());
 
-                // Export reads these facts after the working set may have released this unit's
-                // component, so the output keeps them while its prerequisites are still cached.
-                let result_targets = result_dependencies
-                    .as_ref()
-                    .zip(callable)
-                    .map(|(_, callable)| self.result_target_inputs(callable.into_any()))
+                let result_dependencies = exported
+                    .map(|callable| {
+                        binder
+                            .resolve_symbol_query(SymbolQueryRequest::<
+                                CallableResultDependenciesQuery,
+                            >::new(callable))
+                            .map_err(super::binder::binding_query_error)
+                    })
+                    .transpose()?;
+
+                let result_targets = exported
+                    .map(|callable| self.result_target_inputs(callable.into_any()))
                     .transpose()?;
 
                 Ok(Arc::new(SourceOutputUnit {
@@ -243,6 +235,18 @@ impl Compilation {
         )?;
 
         Ok(Arc::clone(result))
+    }
+
+    /// Returns the published output of a declaration's callable body.
+    pub(in crate::compilation) fn published_body_output(
+        &self,
+        owner: bray_symbols::AnySymbolId,
+    ) -> Result<Option<Arc<SourceOutputUnit>>, FactQueryError> {
+        Ok(self
+            .declared_unit_key(owner, BoundUnitKind::CallableBody)?
+            .map(|key| self.published_source_output(&key, &self.state.cancellation))
+            .transpose()?
+            .flatten())
     }
 
     pub(in crate::compilation) fn published_source_output(

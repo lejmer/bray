@@ -109,10 +109,6 @@ pub(crate) const fn constant_value_kind(kind: &bray_symbols::ConstantValueKind) 
     }
 }
 
-pub(super) fn signed_field(name: &'static str, value: i64) -> DiagnosticFailureField {
-    DiagnosticFailureField::new(name, DiagnosticFailureValue::Signed(value))
-}
-
 pub(crate) fn push_symbol(
     context: &mut Vec<DiagnosticFailureField>,
     kind_name: &'static str,

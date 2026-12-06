@@ -50,7 +50,7 @@ pub(crate) struct UnitQueryCache<T> {
 
 impl<T> UnitQueryCache<T>
 where
-    T: std::hash::Hash + Send + Sync,
+    T: std::hash::Hash + Send + Sync + 'static,
 {
     pub(crate) fn new() -> Self {
         Self {

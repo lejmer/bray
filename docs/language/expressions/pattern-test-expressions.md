@@ -26,9 +26,12 @@ its boolean result. `&&`, `||`, and negation combine `matches` results without i
 operands can introduce bindings in an `&&` chain, as described in [conditional expressions](conditional-expressions.md).
 
 True and false branches receive the structural guarantees justified by their outcome. A successful alternative grants
-only guarantees common to every possible successful alternative. A failed compound pattern grants only facts justified
-regardless of which part failed. Guarantees about a field apply to that field, not its enclosing value or a sibling.
-Mutation and ownership changes invalidate dependent guarantees according to the ordinary refinement rules.
+only guarantees common to every possible successful alternative. The test itself also remains a condition, with the
+meaning that [contract reasoning](../contracts-and-trust/contract-reasoning.md#required-evidence-and-proof-limits) gives
+it. A later fact can rule out some of its alternatives, and then the facts of the remaining alternatives hold. A
+contract can state a fact about a payload this way. A failed compound pattern grants only facts justified regardless of
+which part failed. Guarantees about a field apply to that field, not its enclosing value or a sibling. Mutation and
+ownership changes invalidate dependent guarantees according to the ordinary refinement rules.
 
 `left == right` compares runtime values through `Equatable`. `value matches pattern` tests structure without requiring
 or invoking `Equatable`. `if let pattern = value` and `while let pattern = value` expose successful bindings to their

@@ -300,7 +300,6 @@ dependencies = [
  "bray-target",
  "bray-test-protocol",
  "bray-testing",
- "rayon",
  "serde",
  "serde_json",
 ]

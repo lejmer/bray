@@ -46,6 +46,21 @@ impl ImportedStandardLibraryRecognition {
             self.available.descriptor(symbol).is_some(),
         ))
     }
+
+    /// Returns the recognized callable that implements a hook, when the selected target provides it.
+    pub(in crate::compilation) fn callable(
+        &self,
+        hook: bray_compiler_known::ImplementationHook,
+    ) -> Option<bray_symbols::CallableSymbolId> {
+        let descriptor = COMPILER_KNOWN_CATALOG
+            .recognized_standard_library_declarations()
+            .iter()
+            .find(|descriptor| descriptor.implementation_hook() == Some(hook))?;
+
+        self.available
+            .declaration_symbol::<bray_symbols::FunctionSymbolId>(descriptor.key())
+            .and_then(|function| bray_symbols::CallableSymbolId::try_from_any(function.into()))
+    }
 }
 
 impl Compilation {

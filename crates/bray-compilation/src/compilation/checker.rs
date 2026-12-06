@@ -656,6 +656,56 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .or_else(|| source.and_then(|source| source.get(&symbol).copied())))
     }
 
+    fn recognized_standard_library_callable(
+        &self,
+        hook: bray_compiler_known::ImplementationHook,
+    ) -> CheckerQueryResult<
+        Option<(bray_symbols::CallableSymbolId, Vec<bray_symbols::GenericParameterSymbolId>)>,
+    > {
+        let compilation = self.binding_context.compilation();
+
+        let imported = compilation
+            .imported_standard_library_recognition(self.binding_context.cancellation())
+            .map_err(checker_query_error)?
+            .and_then(|imported| imported.callable(hook));
+
+        if let Some(callable) = imported {
+            let symbols = self
+                .binding_context
+                .imported_symbols()
+                .map_err(checker_binder_error)?
+                .expect("an imported recognized declaration retains its provider");
+
+            let parameters = super::binder::generic_parameter_ids(symbols, callable.into_any())
+                .map_err(checker_binder_error)?;
+
+            return Ok(Some((callable, parameters)));
+        }
+
+        if !is_public_standard_library_source(compilation) {
+            return Ok(None);
+        }
+
+        let source = self
+            .source_standard_library_implementations
+            .get_or_init(|| self.source_standard_library_implementations())
+            .as_ref()
+            .map_err(Clone::clone)?;
+
+        let Some(callable) = source
+            .iter()
+            .find(|(_, resolution)| resolution.hook() == hook && resolution.is_available())
+            .and_then(|(symbol, _)| bray_symbols::CallableSymbolId::try_from_any(*symbol))
+        else {
+            return Ok(None);
+        };
+
+        let parameters = super::binder::generic_parameter_ids(self.symbols(), callable.into_any())
+            .map_err(checker_binder_error)?;
+
+        Ok(Some((callable, parameters)))
+    }
+
     fn selected_target(&self) -> &TargetProfile {
         self.binding_context
             .compilation()

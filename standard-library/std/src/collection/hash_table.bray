@@ -55,7 +55,7 @@ internal func hash_table_bucket_count(pos capacity: usize) -> Result<usize, std.
         return Ok(0);
     }
 
-    let maximum: usize = std.numeric.USIZE_MAX;
+    let maximum: usize = internal std.memory.SIZE_LIMIT;
     let mut bucket_count: usize = HASH_TABLE_MINIMUM_BUCKETS;
 
     while hash_table_bucket_capacity(bucket_count) < capacity
@@ -272,9 +272,9 @@ trusted internal func hash_table_reserve<Item>(
     additional: usize
 ) -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let maximum: usize = std.numeric.USIZE_MAX;
+    let maximum: usize = internal std.memory.SIZE_LIMIT;
 
-    if additional > maximum - table.count
+    if additional > maximum || table.count > maximum - additional
     {
         return Error(std.memory.MemoryLayoutError.SizeOverflow);
     }

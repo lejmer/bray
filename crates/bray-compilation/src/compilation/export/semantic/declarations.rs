@@ -62,12 +62,8 @@ pub(super) fn export_callable_semantics(
     }
 
     let output = compilation
-        .declared_unit_key(symbol, bray_bound_tree::BoundUnitKind::CallableBody)
-        .map_err(super::super::fact_query_export_error)?
-        .map(|key| compilation.published_source_output(&key, &compilation.state.cancellation))
-        .transpose()
-        .map_err(super::super::fact_query_export_error)?
-        .flatten();
+        .published_body_output(symbol)
+        .map_err(super::super::fact_query_export_error)?;
 
     let result_dependencies = match output
         .as_ref()

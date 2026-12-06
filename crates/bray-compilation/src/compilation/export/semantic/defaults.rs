@@ -21,26 +21,6 @@ use super::context::SemanticExporter;
 use super::declarations::ExportedDeclarations;
 use super::templates::{incomplete};
 
-/// Returns the target facts a callable's source output retained, when it was published.
-fn published_result_targets(
-    compilation: &Compilation,
-    owner: AnySymbolId,
-) -> Result<Option<bray_symbols::TargetInputs>, PackageInterfaceExportError> {
-    let Some(key) = compilation
-        .declared_unit_key(owner, bray_bound_tree::BoundUnitKind::CallableBody)
-        .map_err(super::super::fact_query_export_error)?
-    else {
-        return Ok(None);
-    };
-
-    let output = compilation
-        .published_source_output(&key, &compilation.state.cancellation)
-        .map_err(super::super::fact_query_export_error)?;
-
-    // Target inputs are Arc-backed, so the export shares the retained set.
-    Ok(output.and_then(|output| output.result_targets.clone()))
-}
-
 pub(super) fn target_dependencies(
     compilation: &Compilation,
     graph: &bray_symbols::SymbolGraph,
@@ -66,9 +46,18 @@ pub(super) fn target_dependencies(
             }
         }
 
-        let targets = published_result_targets(compilation, owner)?
-            .map_or_else(|| compilation.result_target_inputs(owner), Ok)
-            .map_err(super::super::fact_query_export_error)?;
+        // A body's output keeps its targets, so export doesn't analyze the body again.
+        let published = compilation
+            .published_body_output(owner)
+            .map_err(super::super::fact_query_export_error)?
+            .and_then(|output| output.result_targets.clone());
+
+        let targets = match published {
+            Some(targets) => targets,
+            None => compilation
+                .result_target_inputs(owner)
+                .map_err(super::super::fact_query_export_error)?,
+        };
 
         for input in targets.as_slice() {
             dependencies.push(InterfaceTargetPropertyDependency::new(
