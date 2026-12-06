@@ -232,37 +232,8 @@ impl StorageInvalidation {
             Change::Contents
         } else { Change::Unknown };
 
-        let mut pointees = match &mut *self {
-            Self::All { stable_pointees, .. } | Self::Observed { stable_pointees, .. } => std::mem::take(stable_pointees),
-            Self::Unchanged => BTreeMap::new(),
-        };
-
-        if previous == Change::Unchanged {
-            pointees = incoming.stable_pointees().cloned().unwrap_or_default();
-        } else if next != Change::Unchanged {
-            pointees.retain(|key, observations| {
-                let Some(other) = incoming.stable_pointees().and_then(|pointees| pointees.get(key)) else {
-                    return false;
-                };
-
-                observations.retain(|observation| other.contains(observation));
-
-                !observations.is_empty()
-            });
-        }
-
-        let mut reference_slots = match &mut *self {
-            Self::All { stable_reference_slots, .. } | Self::Observed { stable_reference_slots, .. } => std::mem::take(stable_reference_slots),
-            Self::Unchanged => BTreeSet::new(),
-        };
-
-        if previous == Change::Unchanged {
-            if let Self::All { stable_reference_slots, .. } | Self::Observed { stable_reference_slots, .. } = incoming {
-                reference_slots.clone_from(stable_reference_slots);
-            }
-        } else if next != Change::Unchanged {
-            reference_slots.retain(|slot| incoming.preserves_reference_slot(slot));
-        }
+        let pointees = self.take_merged_pointees(incoming, (previous, next));
+        let reference_slots = self.take_merged_reference_slots(incoming, (previous, next));
 
         let mut normal_snapshots = match &mut *self {
             Self::All { normal_snapshots, .. } | Self::Observed { normal_snapshots, .. } =>
@@ -330,65 +301,7 @@ impl StorageInvalidation {
                 self.merge(&resolved);
             }
             (_, Self::All { .. }) | (Self::All { .. }, _) => *self = Self::unknown(),
-            (
-                Self::Observed {
-                    scope,
-                    accesses: current,
-                    snapshots,
-                    affected_pointees,
-                    referents,
-                    stable_descriptors,
-                    stable_values,
-                    ..
-                },
-                Self::Observed {
-                    scope: incoming_scope,
-                    accesses: incoming,
-                    snapshots: incoming_snapshots,
-                    affected_pointees: incoming_pointees,
-                    referents: incoming_referents,
-                    stable_descriptors: incoming_descriptors,
-                    stable_values: incoming_values,
-                    ..
-                },
-            ) => {
-                *scope = (*scope).max(*incoming_scope);
-
-                let disjoint = |path: &crate::StoragePath, accesses: &BTreeMap<StorageAccessId, Vec<crate::StoragePath>>| {
-                    accesses.values().flatten().all(|changed| changed.relationship(path) == StorageRelationship::Disjoint)
-                };
-
-                let descriptors = incoming_descriptors.iter().filter(|path| !stable_descriptors.contains(*path) && disjoint(path, current)).cloned().collect::<Vec<_>>();
-
-                let values = incoming_values.iter().filter(|(path, _)| !stable_values.contains_key(*path) && disjoint(path, current)
-                    && referents.iter().all(|changed| changed.relationship(path) == StorageRelationship::Disjoint)).map(|(path, kind)| (path.clone(), *kind)).collect::<Vec<_>>();
-
-                stable_descriptors.retain(|path| incoming_descriptors.contains(path) || disjoint(path, incoming));
-
-                intersect_preserved_values(stable_values, incoming_values, |path| disjoint(path, incoming)
-                    && incoming_referents.iter().all(|changed| changed.relationship(path) == StorageRelationship::Disjoint));
-
-                stable_descriptors.extend(descriptors);
-                stable_values.extend(values);
-                snapshots.retain(|path, target| incoming_snapshots.get(path) == Some(target));
-                referents.extend(incoming_referents.iter().cloned());
-
-                if let (Some(current), Some(incoming)) = (&mut *affected_pointees, incoming_pointees) {
-                    for (target, paths) in incoming {
-                        current.entry(target.clone()).and_modify(|change| change.merge(paths)).or_insert_with(|| paths.clone());
-                    }
-                } else {
-                    *affected_pointees = None;
-                }
-
-                for (access, paths) in incoming {
-                    let changed = current.entry(*access).or_default();
-
-                    changed.extend_from_slice(paths);
-                    changed.sort_unstable();
-                    changed.dedup();
-                }
-            }
+            (Self::Observed { .. }, Self::Observed { .. }) => self.merge_observed(incoming),
             (Self::Unchanged, _) | (_, Self::Unchanged) => unreachable!("unchanged frames were handled before merging"),
         }
 
@@ -406,6 +319,126 @@ impl StorageInvalidation {
         }
 
         if let Self::Observed { transition: preserved, .. } = self { *preserved = transition; }
+    }
+
+    /// Take this frame's stable pointees, keeping only the observations that the incoming frame also keeps.
+    fn take_merged_pointees(
+        &mut self,
+        incoming: &Self,
+        (previous, next): (crate::StorageObservationTransition, crate::StorageObservationTransition),
+    ) -> BTreeMap<(crate::StorageTarget, bray_symbols::TypeId), BTreeSet<(Arc<[crate::StorageProjection]>, crate::StorageObservationKind)>> {
+        use crate::StorageObservationTransition as Change;
+
+        let mut pointees = match &mut *self {
+            Self::All { stable_pointees, .. } | Self::Observed { stable_pointees, .. } => std::mem::take(stable_pointees),
+            Self::Unchanged => BTreeMap::new(),
+        };
+
+        if previous == Change::Unchanged {
+            pointees = incoming.stable_pointees().cloned().unwrap_or_default();
+        } else if next != Change::Unchanged {
+            pointees.retain(|key, observations| {
+                let Some(other) = incoming.stable_pointees().and_then(|pointees| pointees.get(key)) else {
+                    return false;
+                };
+
+                observations.retain(|observation| other.contains(observation));
+
+                !observations.is_empty()
+            });
+        }
+
+        pointees
+    }
+
+    /// Take this frame's stable reference slots, keeping only the slots that the incoming frame also preserves.
+    fn take_merged_reference_slots(
+        &mut self,
+        incoming: &Self,
+        (previous, next): (crate::StorageObservationTransition, crate::StorageObservationTransition),
+    ) -> BTreeSet<crate::StorageTarget> {
+        use crate::StorageObservationTransition as Change;
+
+        let mut reference_slots = match &mut *self {
+            Self::All { stable_reference_slots, .. } | Self::Observed { stable_reference_slots, .. } => std::mem::take(stable_reference_slots),
+            Self::Unchanged => BTreeSet::new(),
+        };
+
+        if previous == Change::Unchanged {
+            if let Self::All { stable_reference_slots, .. } | Self::Observed { stable_reference_slots, .. } = incoming {
+                reference_slots.clone_from(stable_reference_slots);
+            }
+        } else if next != Change::Unchanged {
+            reference_slots.retain(|slot| incoming.preserves_reference_slot(slot));
+        }
+
+        reference_slots
+    }
+
+    /// Merge two finite observation frames. The merged frame changes every path that either frame changes and keeps
+    /// the preservation evidence that holds after both.
+    fn merge_observed(&mut self, incoming: &Self) {
+        let (
+            Self::Observed {
+                scope,
+                accesses: current,
+                snapshots,
+                affected_pointees,
+                referents,
+                stable_descriptors,
+                stable_values,
+                ..
+            },
+            Self::Observed {
+                scope: incoming_scope,
+                accesses: incoming,
+                snapshots: incoming_snapshots,
+                affected_pointees: incoming_pointees,
+                referents: incoming_referents,
+                stable_descriptors: incoming_descriptors,
+                stable_values: incoming_values,
+                ..
+            },
+        ) = (self, incoming) else {
+            unreachable!("finite frames merge only with finite frames");
+        };
+
+        *scope = (*scope).max(*incoming_scope);
+
+        let disjoint = |path: &crate::StoragePath, accesses: &BTreeMap<StorageAccessId, Vec<crate::StoragePath>>| {
+            accesses.values().flatten().all(|changed| changed.relationship(path) == StorageRelationship::Disjoint)
+        };
+
+        let descriptors = incoming_descriptors.iter().filter(|path| !stable_descriptors.contains(*path) && disjoint(path, current)).cloned().collect::<Vec<_>>();
+
+        let values = incoming_values.iter().filter(|(path, _)| !stable_values.contains_key(*path) && disjoint(path, current)
+            && referents.iter().all(|changed| changed.relationship(path) == StorageRelationship::Disjoint)).map(|(path, kind)| (path.clone(), *kind)).collect::<Vec<_>>();
+
+        stable_descriptors.retain(|path| incoming_descriptors.contains(path) || disjoint(path, incoming));
+
+        intersect_preserved_values(stable_values, incoming_values, |path| disjoint(path, incoming)
+            && incoming_referents.iter().all(|changed| changed.relationship(path) == StorageRelationship::Disjoint));
+
+        stable_descriptors.extend(descriptors);
+        stable_values.extend(values);
+        snapshots.retain(|path, target| incoming_snapshots.get(path) == Some(target));
+        referents.extend(incoming_referents.iter().cloned());
+
+        if let (Some(current), Some(incoming)) = (&mut *affected_pointees, incoming_pointees) {
+            for (target, paths) in incoming {
+                current.entry(target.clone()).and_modify(|change| change.merge(paths)).or_insert_with(|| paths.clone());
+            }
+        } else {
+            *affected_pointees = None;
+        }
+
+        for (access, paths) in incoming {
+            let changed = current.entry(*access).or_default();
+
+            changed.extend_from_slice(paths);
+            changed.sort_unstable();
+            changed.dedup();
+        }
     }
 
     /// Returns physical observation preservation resolved by storage flow.
