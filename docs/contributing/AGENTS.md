@@ -77,8 +77,11 @@ answers `sccache --show-stats`. Stop the server and rerun the build:
 SCCACHE_SERVER_PORT=<port> sccache --stop-server
 ```
 
-If that does not return, end the server process instead. The wrapper derives the port from the checkout root, as
-`tools/worktree-cache/src/main.rs` shows, and passes it to `sccache` as `SCCACHE_SERVER_PORT`. Checkout servers listen
-on ports 42000 to 49999. The default server on port 4226 serves registry crates. To find the port, list the TCP
-connections with `netstat -ano` on Windows or `ss -tnp` on Linux. The waiting `sccache` client holds a connection to
-the server, and its remote port is the server's port.
+A stuck server can return from `--stop-server` at once, print its stats and keep running with the request still hung.
+Afterwards check whether a process still listens on the port. If one does, end that process, then rerun the build.
+
+The wrapper derives the port from the checkout root, as `tools/worktree-cache/src/main.rs` shows, and passes it to
+`sccache` as `SCCACHE_SERVER_PORT`. Checkout servers listen on ports 42000 to 49999. The default server on port 4226
+serves registry crates. To find the port, list the TCP connections with `netstat -ano` on Windows or `ss -tnp` on
+Linux. The waiting `sccache` client holds a connection to the server, and its remote port is the server's port.
+`netstat -ano` and `ss -ltnp` show the process ID of the server that listens on that port.
