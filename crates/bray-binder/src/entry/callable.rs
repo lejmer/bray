@@ -165,7 +165,7 @@ mod tests {
         };
 
         let entry =
-            crate::semantic_unit_context(binding_context.symbols(), computation.result().value());
+            bray_checker::semantic_unit_context(binding_context.symbols(), computation.result().value());
 
         assert_eq!(
             computation.result().value().unit(),
@@ -210,6 +210,6 @@ mod tests {
             "}\n",
         ));
 
-        crate::semantic_unit_context(foreign.context().symbols(), computation.result().value());
+        bray_checker::semantic_unit_context(foreign.context().symbols(), computation.result().value());
     }
 }

@@ -1,4 +1,5 @@
-use bray_binder::{BindingQueryContext, semantic_unit_context};
+use bray_binder::BindingQueryContext;
+use bray_checker::semantic_unit_context;
 use bray_bound_tree::{
     BoundStructuredExpression, BoundUnit, CheckedExpressionTypes, SelectedScopedUse,
 };

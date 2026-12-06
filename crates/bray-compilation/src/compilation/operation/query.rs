@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use bray_binder::semantic_unit_context;
+use bray_checker::semantic_unit_context;
 use bray_binder::{BindingQueryContext, qualified_union_variant};
 use bray_bound_tree::{
     AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundUnit,

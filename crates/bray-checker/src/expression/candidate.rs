@@ -28,10 +28,13 @@ use super::template::{
 };
 use crate::type_check::{ExpressionTypeSession, SessionProgress};
 use crate::{
-    CallableCandidate, CallableCandidateTemplate, CallableCandidateTemplates,
-    CallableSelectionRequest, CallableValueCandidateTemplate, CandidateAbsence, CandidateSelection,
-    CheckerOutcome, CheckerQueryError, CheckerQueryResult, CheckerRequestContext,
-    CheckerSemanticQueryProvider, CheckerUnitView, ExpressionCandidateSet, NestedCallableEvidence,
+    CallableCandidate, CallableSelectionRequest, CandidateSelection, CheckerOutcome,
+    CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider,
+    CheckerUnitView, NestedCallableEvidence,
+};
+use bray_bound_tree::{
+    CallableCandidateTemplate, CallableCandidateTemplates, CallableValueCandidateTemplate,
+    CandidateAbsence, ExpressionCandidateSet,
 };
 
 fn invalid_selection_input<Upstream>() -> CheckerQueryError<Upstream> {
@@ -255,7 +258,7 @@ where
                     generic_candidates: Vec::new(),
                     values: vec![CallableValueCandidateTemplate::new(
                         bray_bound_tree::DeclaredValueTypeTerm::Expression(callee),
-                        crate::CallableCandidateTemplateState::Visible,
+                        bray_bound_tree::CallableCandidateTemplateState::Visible,
                     )],
                     anonymous_target: None,
                 });
@@ -974,9 +977,9 @@ fn member_candidate_template(
 ) -> Option<CallableCandidateTemplate> {
     member.callable_template().cloned().map(|template| {
         CallableCandidateTemplate::Declaration(
-            crate::CallableDeclarationCandidateTemplate::from_declaration(
+            bray_bound_tree::CallableDeclarationCandidateTemplate::from_declaration(
                 template,
-                crate::CallableCandidateTemplateState::Visible,
+                bray_bound_tree::CallableCandidateTemplateState::Visible,
             ),
         )
     })
@@ -1851,7 +1854,8 @@ mod tests {
 
     use super::{borrow_receiver_capability, common_value, prepare_calls};
     use crate::test_support::{TestCheckerContext, callable_entry, integer_expression_unit};
-    use crate::{CheckerUnitView, ExpressionCandidateSet, ReceiverCapability};
+    use crate::{CheckerUnitView, ReceiverCapability};
+    use bray_bound_tree::{ExpressionCandidateSet};
 
     #[test]
     fn borrow_receivers_retain_ownership_of_the_borrow_value() {

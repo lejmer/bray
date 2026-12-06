@@ -1,7 +1,8 @@
 # Crate Responsibilities
 
 Use this page to find the crate that owns a concept. The design documents explain the intended relationships and guiding
-choices.
+choices. The [dependency readiness audit](testing.md#readiness-audits) enforces the allowed production dependencies
+between these crates.
 
 ## `crates/`
 
@@ -45,9 +46,6 @@ Compiler libraries and installed Bray tools.
 - `bray-native-artifact`
     - Content-addressed native unit identities, target-specific symbol and retention summaries, deterministic index
       encoding, and payload authentication at import.
-
-- `bray-package-interface-model`
-    - Dependency-free package-interface record categories shared by semantic records and diagnostic arguments.
 
 - `bray-project`
     - Bray workspace and package manifests, project-owned source discovery, and immutable deterministic package build
@@ -174,8 +172,7 @@ Compiler libraries and installed Bray tools.
 Contributor-only development tools.
 
 - `rust-style`
-    - Project-independent Rust source-style enforcement used by `xtask`. It must remain independent and must therefore
-      never depend on any repo-specific crates.
+    - Project-independent Rust source-style enforcement used by `xtask`.
 
 - `bray-llvm-toolchain`
     - Dependency-light provisioning and validation of the pinned LLVM development toolchain.
@@ -186,8 +183,7 @@ Repository automation.
 
 - `xtask`
     - The `cargo xtask` entry point, Rust source style, Bray formatting, the compiler test runner, and helpers shared by
-      repository tasks. Of the compiler crates, it uses only the parser and formatter, so these tasks do not wait for a
-      rebuild of the checker, code generation, or LLVM bindings.
+      repository tasks.
 
 - `xtask-compiler`
     - Repository tasks that link the compiler, including generated-source, readiness, runtime, standard-library,

@@ -1,10 +1,13 @@
 use std::process::ExitCode;
 
 use super::workspace::RustWorkspace;
-use super::{codegen, emission, linker, lowering, memory, native_execution, parser, semantic};
+use super::{
+    codegen, dependencies, emission, linker, lowering, memory, native_execution, parser,
+    semantic,
+};
 use xtask::{command, workspace};
 
-const USAGE: &str = "usage: cargo xtask readiness [parser | semantic | diagnostics | lowering | memory | codegen | emission | linker | native-execution]";
+const USAGE: &str = "usage: cargo xtask readiness [parser | semantic | diagnostics | dependencies | lowering | memory | codegen | emission | linker | native-execution]";
 
 pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
     let audit = arguments.next();
@@ -53,6 +56,10 @@ fn run_audit(audit: Option<&str>, workspace: &RustWorkspace) -> Result<(), Strin
                 semantic::audit_diagnostics(workspace)
             })?;
 
+            audit_phase("Auditing dependency readiness", || {
+                dependencies::audit(workspace)
+            })?;
+
             audit_phase("Auditing lowering readiness", || lowering::audit(workspace))?;
             audit_phase("Auditing memory readiness", || memory::audit(workspace))?;
 
@@ -70,6 +77,9 @@ fn run_audit(audit: Option<&str>, workspace: &RustWorkspace) -> Result<(), Strin
         }),
         Some("diagnostics") => audit_phase("Auditing diagnostic readiness", || {
             semantic::audit_diagnostics(workspace)
+        }),
+        Some("dependencies") => audit_phase("Auditing dependency readiness", || {
+            dependencies::audit(workspace)
         }),
         Some("lowering") => {
             audit_phase("Auditing lowering readiness", || lowering::audit(workspace))

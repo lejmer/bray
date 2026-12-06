@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "identity": "determinism",
+  "version": {
+    "workspace": true
+  },
+  "source_roots": [
+    {
+      "name": "library",
+      "path": "library"
+    },
+    {
+      "name": "tests",
+      "path": "tests"
+    }
+  ],
+  "products": [
+    {
+      "name": "library",
+      "kind": "library",
+      "source_roots": [
+        "library"
+      ],
+      "targets": [
+        "x86_64-pc-windows-msvc",
+        "aarch64-pc-windows-msvc",
+        "x86_64-unknown-linux-gnu",
+        "aarch64-unknown-linux-gnu",
+        "x86_64-apple-darwin",
+        "aarch64-apple-darwin"
+      ],
+      "outputs": [
+        "package_interface",
+        "package_implementation"
+      ]
+    },
+    {
+      "name": "tests",
+      "kind": "test",
+      "tested_library": "library",
+      "source_roots": [
+        "tests"
+      ],
+      "targets": [
+        "x86_64-pc-windows-msvc",
+        "aarch64-pc-windows-msvc",
+        "x86_64-unknown-linux-gnu",
+        "aarch64-unknown-linux-gnu",
+        "x86_64-apple-darwin",
+        "aarch64-apple-darwin"
+      ],
+      "outputs": [
+        "executable"
+      ]
+    }
+  ]
+}

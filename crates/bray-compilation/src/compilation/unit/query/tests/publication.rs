@@ -4,7 +4,7 @@ use crate::fact::{CancellationToken, FactCellTestEvent, FactQueryError, QueryPri
 use crate::test_support::{
     FactTestGate, compilation, compilation_with_sources_and_worker_budget, source_callable_body_key,
 };
-use bray_binder::semantic_unit_context;
+use bray_checker::semantic_unit_context;
 
 use bray_checker::SemanticUnitContext;
 use bray_diagnostics::DiagnosticKind;

@@ -1,0 +1,24 @@
+module determinism.tests.parity;
+
+using core.atomic;
+using determinism.parity;
+
+@test
+func even_values()
+{
+    assert(determinism.parity.is_even(4));
+    assert(determinism.parity.classify(8) == 0);
+}
+
+@test
+func odd_values()
+{
+    assert(!determinism.parity.is_even(5));
+    assert(determinism.parity.classify(9) == 1);
+}
+
+@test(serial)
+func serial_classification()
+{
+    assert(determinism.parity.classify(0) == 0);
+}

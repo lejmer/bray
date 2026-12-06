@@ -1,5 +1,5 @@
 use bray_binder::BindingQueryContext;
-use bray_binder::semantic_unit_context;
+use bray_checker::semantic_unit_context;
 use bray_bound_tree::BoundExpression;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::TypeId;

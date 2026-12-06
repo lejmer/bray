@@ -74,6 +74,7 @@ pub(super) fn render_batch_report(
 pub(crate) struct TestBuildProvenance {
     reused: bool,
     products: Vec<TestProductGeneration>,
+    diagnostics: Vec<serde_json::Value>,
 }
 
 impl TestBuildProvenance {
@@ -81,7 +82,13 @@ impl TestBuildProvenance {
         Self {
             reused,
             products: Vec::new(),
+            diagnostics: Vec::new(),
         }
+    }
+
+    /// Records the structured diagnostics, such as warnings, that the successful compiler builds reported.
+    pub(crate) fn set_diagnostics(&mut self, diagnostics: Vec<serde_json::Value>) {
+        self.diagnostics = diagnostics;
     }
 
     pub(crate) fn push(&mut self, product: String, generation: String) {
@@ -316,6 +323,7 @@ pub(super) const fn report_outcome(outcome: &TestOutcome) -> TestReportOutcome {
 #[derive(Serialize)]
 struct JsonTestCommandReport<'report> {
     format: u32,
+    diagnostics: &'report [serde_json::Value],
     build: JsonTestBuildProvenance<'report>,
     selection: JsonTestSelectionSummary,
     products: Vec<JsonTestProductReport<'report>>,
@@ -326,6 +334,7 @@ struct JsonTestCommandReport<'report> {
 #[derive(Serialize)]
 struct JsonTestBatchReport<'report> {
     format: u32,
+    diagnostics: &'report [serde_json::Value],
     build: JsonTestBuildProvenance<'report>,
     plans: Vec<JsonTestBatchPlanReport<'report>>,
 }
@@ -337,6 +346,7 @@ impl<'report> JsonTestBatchReport<'report> {
     ) -> Self {
         Self {
             format: 1,
+            diagnostics: &build.diagnostics,
             build: build.into(),
             plans: reports
                 .iter()
@@ -364,6 +374,7 @@ impl<'report> JsonTestCommandReport<'report> {
 
         Self {
             format: 1,
+            diagnostics: &build.diagnostics,
             build: build.into(),
             selection: JsonTestSelectionSummary {
                 discovered: selection.discovered(),
@@ -756,7 +767,7 @@ mod tests {
     use bray_tooling::OutputFormat;
 
     use super::super::test_support::product;
-    use super::{TestBuildProvenance, render_report};
+    use super::{TestBuildProvenance, render_batch_report, render_report};
 
     #[test]
     fn text_reports_scale_test_and_summary_durations_without_changing_json_units() {
@@ -901,6 +912,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("report must be valid JSON: {error}"));
 
         assert_eq!(report["format"], 1);
+        assert_eq!(report["diagnostics"], serde_json::json!([]));
         assert_eq!(report["build"]["reused"], false);
         assert_eq!(report["build"]["compilation"], true);
         assert_eq!(report["build"]["emission"], true);
@@ -935,6 +947,46 @@ mod tests {
             report["products"][0]["tests"][0]["duration_nanoseconds"],
             6_000_000
         );
+    }
+
+    #[test]
+    fn json_reports_carry_the_build_diagnostics_of_a_passing_run() {
+        let product = product();
+
+        let report = TestCommandReport::new(
+            TestSelectionSummary::new(1, 1),
+            [TestProductReport::new(
+                product.clone(),
+                catalog_digest(&product),
+                [result(product, "passes", TestOutcome::Passed, b"")],
+            )],
+        );
+
+        let warning = serde_json::json!({
+            "kind": "binding_unused_using",
+            "severity": "warning",
+        });
+
+        let mut build = TestBuildProvenance::new(false);
+
+        build.set_diagnostics(vec![warning.clone()]);
+
+        let rendered = render_report(&report, &build, OutputFormat::Json, false, false)
+            .unwrap_or_else(|diagnostics| panic!("report must render: {diagnostics:?}"));
+
+        let rendered: serde_json::Value = serde_json::from_str(&rendered)
+            .unwrap_or_else(|error| panic!("report must be valid JSON: {error}"));
+
+        assert_eq!(rendered["summary"]["passed"], 1);
+        assert_eq!(rendered["diagnostics"], serde_json::json!([warning]));
+
+        let batch = render_batch_report(&[("plan".to_owned(), report)], &build)
+            .unwrap_or_else(|diagnostics| panic!("batch report must render: {diagnostics:?}"));
+
+        let batch: serde_json::Value = serde_json::from_str(&batch)
+            .unwrap_or_else(|error| panic!("batch report must be valid JSON: {error}"));
+
+        assert_eq!(batch["diagnostics"], serde_json::json!([warning]));
     }
 
     fn result(

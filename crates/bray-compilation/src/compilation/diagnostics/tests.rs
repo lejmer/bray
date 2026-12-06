@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use bray_binder::semantic_unit_context;
+use bray_checker::semantic_unit_context;
 use bray_bound_tree::{BoundUnitKind, BoundUnitRoot};
 use bray_checker::SemanticUnitContext;
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind};

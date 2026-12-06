@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bray_binder::semantic_unit_context;
+use bray_checker::semantic_unit_context;
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{
     AnyBoundNodeId, BoundExpressionId, BoundReferenceTarget, BoundUnit, BoundUnitKey,

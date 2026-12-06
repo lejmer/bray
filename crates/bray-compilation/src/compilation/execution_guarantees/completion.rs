@@ -107,7 +107,7 @@ impl Compilation {
         let context = self.checker_context_for(key, cancellation)?;
 
         let semantic_context =
-            bray_binder::semantic_unit_context(context.symbols(), bound.result().value());
+            bray_checker::semantic_unit_context(context.symbols(), bound.result().value());
 
         let request =
             bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
@@ -278,7 +278,7 @@ impl Compilation {
         let context = self.checker_context_for(key, cancellation)?;
 
         let semantic_context =
-            bray_binder::semantic_unit_context(context.symbols(), bound.result().value());
+            bray_checker::semantic_unit_context(context.symbols(), bound.result().value());
 
         let request =
             bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);

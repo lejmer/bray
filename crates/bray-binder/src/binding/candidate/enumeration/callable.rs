@@ -2,7 +2,7 @@ use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit, BoundUnitView,
     BoundUnresolvedReferenceKind, DeclaredValueTypeTerm,
 };
-use bray_checker::{
+use bray_bound_tree::{
     CallableCandidateTemplate, CallableCandidateTemplateState, CallableCandidateTemplates,
     CallableDeclarationCandidateTemplate, CallableValueCandidateTemplate, CandidateAbsence,
     ExpressionCandidateSet, PredicateCandidateTemplate,
@@ -754,7 +754,7 @@ const fn preferred_absence(
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::BoundUnresolvedReferenceKind;
-    use bray_checker::CallableCandidateTemplateState;
+    use bray_bound_tree::CallableCandidateTemplateState;
 
     use super::state_for_unresolved_reference;
 
