@@ -844,9 +844,15 @@ mod tests {
 
     fn context() -> CompilationProfileContext {
         CompilationProfileContext {
-            package: ProfileText::key("test.package"),
+            package: ProfileText::of(
+                &bray_symbols::PackageIdentity::try_new("test.package")
+                    .expect("fixture package identity is valid"),
+            ),
             product: ProfileText::key("test"),
-            target: ProfileText::key("test-target"),
+            target: ProfileText::of(
+                &bray_target::TargetIdentity::try_new("test-target")
+                    .expect("fixture target identity is valid"),
+            ),
         }
     }
 
