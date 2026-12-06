@@ -84,8 +84,7 @@ The default `bray-compilation` suite is the fast behavior tier. Its reference ex
 development host with four available CPU workers and the pinned LLVM toolchain. Wall time is reported rather than used
 as a portable pass/fail threshold. Compilation is measured separately. The workspace uses an optimized compiler test
 profile and retains Cargo's incremental cache for local rebuilds. [Cost of a compiler edit](#cost-of-a-compiler-edit)
-explains its settings. The task harness remains unoptimized in the test
-profile.
+explains its settings. The task harness remains unoptimized in the test profile.
 
 Run the measured suite with stable Cargo and Rust's standard test harness:
 
@@ -221,8 +220,8 @@ cache](AGENTS.md#share-compilation-between-worktrees).
 Rust compilation takes about a tenth of this cycle. The rest is the compiler at work. A compiler edit changes the
 identity of the runtime and standard-library bundles, so the next task that needs them rebuilds them. Each edit compiles
 `bray-compilation` three times: the unit-test library and the normal library in the `test` profile, and the normal
-library in the `tooling` profile. The two profiles cannot share builds, because tests enable test-only features of the
-compiler crates.
+library in the `tooling` profile. Building the tests in the `tooling` profile would not remove a compile, because tests
+enable test-only features of the compiler crates, so their normal library differs from the one the tools link.
 
 Rust runs thin local LTO by default in optimized profiles. It took about two thirds of each incremental rebuild of
 `bray-compilation` in the `test` profile. That profile therefore turns it off and optimizes at level 3. Compared with
