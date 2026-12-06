@@ -134,18 +134,46 @@ impl Lowerer<'_> {
                 None => (failure, None),
             };
 
+        self.finish_assertion_report(id, failure, source, message)
+    }
+
+    /// Panics from `failure` with an assertion report carrying `message`.
+    pub(in crate::lowering) fn finish_assertion_report(
+        &mut self,
+        exit: impl Into<bray_bound_tree::AnyBoundNodeId>,
+        failure: MirBlockId,
+        source: &bray_ir::MirSourceAnchor,
+        message: Option<bray_ir::MirOperand>,
+    ) -> Result<(), LoweringError> {
         let report_type =
             self.representation_type(bray_compiler_known::RepresentationRole::PanicReport)?;
 
+        let exit = exit.into();
+
         let report = self.push_panic_report(
-            id,
+            exit,
             failure,
             source,
             MirPanicCause::Assertion(message),
             report_type,
         )?;
 
-        self.finish_panic_to_active_catch(id, failure, source, report, report_type)
+        self.finish_panic_to_active_catch(exit, failure, source, report, report_type)
+    }
+
+    /// Returns the string operand of a contract assertion message.
+    pub(in crate::lowering) fn assertion_message(
+        &self,
+        message: Option<bray_symbols::ConstantValueId>,
+    ) -> Result<Option<bray_ir::MirOperand>, LoweringError> {
+        message
+            .map(|value| {
+                Ok(bray_ir::MirOperand::Constant {
+                    value,
+                    ty: self.representation_type(bray_compiler_known::RepresentationRole::String)?,
+                })
+            })
+            .transpose()
     }
 
     pub(super) fn lower_panic(
@@ -332,7 +360,7 @@ impl Lowerer<'_> {
 
     pub(in crate::lowering) fn push_panic_report(
         &mut self,
-        id: BoundExpressionId,
+        exit: impl Into<bray_bound_tree::AnyBoundNodeId>,
         current: MirBlockId,
         source: &bray_ir::MirSourceAnchor,
         cause: MirPanicCause,
@@ -348,19 +376,21 @@ impl Lowerer<'_> {
         Ok(commit.result().map(MirOperand::Value).unwrap_or_else(|| {
             panic!(
                 "lowering contract violation: MissingOperationResult {value:?}",
-                value = id
+                value = exit.into()
             )
         }))
     }
 
     pub(in crate::lowering) fn finish_panic_to_active_catch(
         &mut self,
-        expression: BoundExpressionId,
+        exit: impl Into<bray_bound_tree::AnyBoundNodeId>,
         current: MirBlockId,
         source: &bray_ir::MirSourceAnchor,
         report: MirOperand,
         report_type: TypeId,
     ) -> Result<(), LoweringError> {
+        let exit = exit.into();
+
         let target = self
             .catch_targets
             .last()
@@ -373,7 +403,7 @@ impl Lowerer<'_> {
 
         if report_type != expected_report_type {
             panic!(
-                "lowering panic contract violated for expression {expression:?}: report type {report_type:?} does not match catch type {expected_report_type:?}"
+                "lowering panic contract violated at {exit:?}: report type {report_type:?} does not match catch type {expected_report_type:?}"
             );
         }
 
@@ -384,7 +414,7 @@ impl Lowerer<'_> {
             report_type,
             catch,
             scope_depth,
-            expression.into(),
+            exit,
         )
     }
 
@@ -403,10 +433,7 @@ impl Lowerer<'_> {
         outcome_kind: CallOutcome,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         let occurrence = occurrence.into();
-
-        let expression = occurrence
-            .expression()
-            .expect("checked call belongs to an expression");
+        let exit = occurrence.node();
 
         // The view shares immutable collection paths while failure handlers are constructed.
         let outcome = matches!(outcome_kind, CallOutcome::Selected)
@@ -506,7 +533,7 @@ impl Lowerer<'_> {
 
         if may_panic {
             self.finish_panic_to_active_catch(
-                expression, panicked, source, MirOperand::Move(Self::retained_place(&report)), report_type,
+                exit, panicked, source, MirOperand::Move(Self::retained_place(&report)), report_type,
             )?;
         } else {
             self.set_terminator(panicked, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
@@ -516,7 +543,7 @@ impl Lowerer<'_> {
             self.finish_cancellation(
                 cancelled,
                 source,
-                expression.into(),
+                exit,
                 Some(MirOperand::Move(report)),
             )?;
         } else {

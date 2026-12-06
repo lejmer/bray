@@ -13,8 +13,15 @@ use super::operation::ConstantOperationError;
 pub(super) enum ConstantDiagnostic {
     InvalidExpression(Option<bray_diagnostics::DiagnosticExpressionCategory>),
     NonMaterializable(TypeId),
+    /// The constant arguments of a call don't establish its requirement at position `index`.
     Precondition {
-        origin: Option<SourceSpan>,
+        index: usize,
+    },
+    /// A completed call's result falsifies an asserted postcondition. `entry` is the position
+    /// that the check names in the callable's body template. A check applied into another kind
+    /// of template has none.
+    Postcondition {
+        entry: Option<u32>,
     },
     Literal(ConstantLiteralError),
     Operation {
@@ -101,6 +108,7 @@ impl ConstantDiagnostic {
             } => DiagnosticKind::CheckingConstantLiteralSizeLimitExceeded,
             Self::Cycle { .. } => DiagnosticKind::CheckingCyclicConstantDefinition,
             Self::Precondition { .. } => DiagnosticKind::CheckingConstantCallRequirementNotProven,
+            Self::Postcondition { .. } => DiagnosticKind::CheckingConstantCallPostconditionFailed,
         }
     }
 
@@ -124,7 +132,8 @@ impl ConstantDiagnostic {
 
         let mut diagnostic = Diagnostic::new(id, self.kind(), SeverityKind::Error);
 
-        let span = if matches!(self, Self::Precondition { .. }) {
+        // The caller anchors a contract failure at its call.
+        let span = if matches!(self, Self::Precondition { .. } | Self::Postcondition { .. }) {
             None
         } else {
             span
@@ -148,6 +157,13 @@ impl ConstantDiagnostic {
                 ));
 
                 Some(DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements)
+            }
+            Self::Postcondition { .. } => {
+                diagnostic = diagnostic.with_arg(DiagnosticArg::expression_category(
+                    bray_diagnostics::DiagnosticExpressionCategory::Call,
+                ));
+
+                None
             }
             Self::InvalidExpression(Some(_)) => {
                 unreachable!("invalid expression diagnostics use the shared producer")
@@ -217,12 +233,6 @@ impl ConstantDiagnostic {
             } => diagnostic
                 .with_arg(DiagnosticArg::actual_count(actual))
                 .with_arg(DiagnosticArg::maximum_count(maximum)),
-            Self::Precondition {
-                origin: Some(origin),
-            } => diagnostic.with_related_location(DiagnosticRelatedLocation::new(
-                DiagnosticRelatedLocationKind::RequirementOrigin,
-                origin,
-            )),
             Self::Cycle {
                 definition: Some(definition),
             } if diagnostic.primary_span() != Some(definition) => {
@@ -231,12 +241,43 @@ impl ConstantDiagnostic {
                     definition,
                 ))
             }
-            Self::Precondition { origin: None }
+            Self::Precondition { .. }
+            | Self::Postcondition { .. }
             | Self::InvalidExpression(_)
             | Self::NonMaterializable(_)
             | Self::Literal(_)
             | Self::Cycle { .. } => diagnostic,
         }
+    }
+
+    /// Shows the failed contract `entry` of a precondition or postcondition failure: where the
+    /// source states it, and the condition of an assertion without a message.
+    pub(super) fn with_contract_entry<C: crate::CheckerRequestContext + ?Sized>(
+        self,
+        context: &C,
+        mut diagnostic: Diagnostic,
+        entry: &super::ConstantContractEntry,
+    ) -> Result<Diagnostic, crate::CheckerQueryError<C::UpstreamError>> {
+        let origin = match self {
+            Self::Precondition { .. } => DiagnosticRelatedLocationKind::RequirementOrigin,
+            Self::Postcondition { .. } => DiagnosticRelatedLocationKind::PostconditionOrigin,
+            problem => panic!("only a contract failure has a contract entry, not {problem:?}"),
+        };
+
+        if let Some(span) = entry.origin {
+            diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(origin, span));
+        }
+
+        if let Some(term) = entry.condition {
+            let condition = crate::portable_condition(context, term, &entry.arguments)?;
+
+            diagnostic = diagnostic.with_note(
+                bray_diagnostics::DiagnosticNote::new(bray_diagnostics::DiagnosticNoteKind::FalseAssertedCondition)
+                    .with_arg(DiagnosticArg::asserted_condition(condition)),
+            );
+        }
+
+        Ok(diagnostic)
     }
 }
 

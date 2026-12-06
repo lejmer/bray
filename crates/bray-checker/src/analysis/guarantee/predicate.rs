@@ -148,6 +148,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return ExpressionEligibility::Forbidden;
         }
 
+        let contract_assertion = request.is_contract_assertion(expression);
+
         let observational = match request.view().expression(expression).expect("checked operation retains its expression") {
         BoundExpression::Literal(_)
         | BoundExpression::Name(_)
@@ -195,8 +197,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             | BoundStructuredExpressionKind::Loop => owns_locals,
             BoundStructuredExpressionKind::BooleanAllFold
             | BoundStructuredExpressionKind::BooleanAnyFold => true,
+            BoundStructuredExpressionKind::Assertion => contract_assertion,
             BoundStructuredExpressionKind::With
-            | BoundStructuredExpressionKind::Assertion
             | BoundStructuredExpressionKind::Catch
             | BoundStructuredExpressionKind::Panic => false,
         },

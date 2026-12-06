@@ -17,6 +17,9 @@ pub(in crate::compilation) use build::{
 };
 
 pub(in crate::compilation) use inputs::{
-    callable_template_inputs, generic_template_inputs, predicate_template_inputs,
+    callable_template_inputs, clause_helper_inputs, generic_template_inputs, predicate_template_inputs,
     resolved_input_type,
 };
+
+pub(in crate::compilation) use contract::{argument_names, contract_entry, parameter_names};
+pub(in crate::compilation) use query::SourceTemplate;

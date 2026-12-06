@@ -1,5 +1,6 @@
 mod deferred;
 mod diagnostic;
+pub use diagnostic::portable_condition;
 mod unwind;
 pub use unwind::{UnwindCall, UnwindCandidate, check_unwind_candidate};
 mod bounds;

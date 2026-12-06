@@ -21,6 +21,10 @@ assert(index < length);
 assert(index < length, "index out of bounds");
 ```
 
+An assertion expression that forms a whole entry of `requires(...)` or `ensures(...)` is a
+[contract assertion](../contracts-and-trust/preconditions-and-postconditions.md#asserted-conditions). Its message must
+be a string literal or `none`, and it is checked as the contract assertion rules say, not where it appears.
+
 The condition expression is evaluated first.
 
 If the condition evaluates to `true`, the assertion expression completes normally with `unit`.

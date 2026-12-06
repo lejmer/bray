@@ -255,13 +255,6 @@ pub trait ConstantCallResolver: Sync {
         implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
     ) -> CheckerQueryResult<DiagnosticResult<Option<ConstantCallContract>>, Self::UpstreamError>;
 
-    /// Retrieves source context only after a particular requirement has failed.
-    fn requirement_origin(
-        &self,
-        target: &ConstantCallTarget,
-        index: usize,
-    ) -> CheckerQueryResult<Option<bray_source::SourceSpan>, Self::UpstreamError>;
-
     /// Evaluates one exact call without evaluating unrelated semantic queries.
     fn resolve(
         &self,
@@ -306,6 +299,32 @@ pub trait ConstantTemplateResolver: ConstantCallResolver {
         DiagnosticResult<bray_symbols::StaticReferenceSelection>,
         Self::UpstreamError,
     >;
+
+    /// Retrieves the requirement at position `index` of `target` only after it has failed.
+    fn requirement_entry(
+        &self,
+        target: &ConstantCallTarget,
+        index: usize,
+    ) -> CheckerQueryResult<ConstantContractEntry, Self::UpstreamError>;
+
+    /// Retrieves an asserted postcondition that the body template of `target` checks, only after
+    /// the check has failed. `entry` is the position that the check names in that template.
+    fn postcondition_entry(
+        &self,
+        target: &ConstantCallTarget,
+        entry: u32,
+    ) -> CheckerQueryResult<ConstantContractEntry, Self::UpstreamError>;
+}
+
+/// What a diagnostic shows about a contract entry whose check failed in a constant call.
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
+pub struct ConstantContractEntry {
+    /// The entry in source. An imported entry has none.
+    pub origin: Option<bray_source::SourceSpan>,
+    /// The condition of an entry asserted without a message. An entry with a message has none.
+    pub condition: Option<bray_symbols::ConstantTermId>,
+    /// Names the callable inputs that `condition` reads, receiver first.
+    pub arguments: Arc<[Option<bray_diagnostics::DiagnosticName>]>,
 }
 
 /// Returns the actual callable/default targets at one checked invocation, excluding cleanup admission.

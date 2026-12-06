@@ -304,7 +304,26 @@ impl InterfaceSemantics {
     ) -> Result<(), InterfaceValidationError> {
         let execution = self.predicate_uses_execution(predicate.condition())?;
 
-        if execution == (predicate.domain() == bray_symbols::PredicateDomain::Execution) {
+        // A failed check reports the assertion's explicit message, which is a string.
+        let message = predicate.assertion().flatten().is_none_or(|message| {
+            message
+                .to_index()
+                .and_then(|index| self.constant_values.get(index))
+                .is_some_and(|message| {
+                    super::super::template::representation_type(
+                        self,
+                        Some(message.ty()),
+                        bray_compiler_known::RepresentationRole::String,
+                    )
+                })
+        });
+
+        // Only an ordinary condition can be asserted. A runtime check can't establish the others.
+        if message
+            && execution == (predicate.domain() == bray_symbols::PredicateDomain::Execution)
+            && (predicate.assertion().is_none()
+                || predicate.domain() == bray_symbols::PredicateDomain::Value)
+        {
             Ok(())
         } else {
             Err(invalid_reference())
@@ -524,6 +543,58 @@ mod tests {
                 valid,
                 "{term:?} {domain:?}"
             );
+        }
+    }
+
+    #[test]
+    fn assertion_messages_are_strings() {
+        use crate::{
+            InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind,
+            InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceTypeId,
+        };
+
+        let string = bray_symbols::SymbolKey::compiler_known_declaration(
+            bray_compiler_known::CompilerKnownDeclarationKey::try_new("String")
+                .expect("fixture compiler known declaration key must be valid"),
+            bray_symbols::SymbolKind::Struct,
+        )
+        .expect("fixture `bray_symbols::SymbolKey::compiler_known_declaration` call must succeed");
+
+        let string = crate::InterfaceType::Named {
+            definition: crate::InterfaceSymbolReference::CompilerKnown(
+                crate::CompilerKnownSymbolReference::try_new(string)
+                    .expect("fixture compiler known symbol reference must be valid"),
+            ),
+            substitution: crate::InterfaceGenericSubstitutionId::new(0),
+        };
+
+        let semantics = crate::InterfaceSemantics::new().with_values(
+            [InterfaceDependencyContract::new([])],
+            [string, crate::InterfaceType::Tuple([].into())],
+            [
+                InterfaceConstantValue::new(
+                    InterfaceTypeId::new(0),
+                    InterfaceConstantValueKind::String("positive".into()),
+                ),
+                InterfaceConstantValue::new(
+                    InterfaceTypeId::new(1),
+                    InterfaceConstantValueKind::Boolean(true),
+                ),
+            ],
+            [],
+        );
+
+        for (assertion, valid) in [
+            (None, true),
+            (Some(None), true),
+            (Some(Some(0)), true),
+            (Some(Some(1)), false),
+            (Some(Some(2)), false),
+        ] {
+            let summary = bray_symbols::PredicateSemanticSummary::new(InterfaceDependencyContractId::new(0))
+                .with_assertion(assertion.map(|message| message.map(InterfaceConstantValueId::new)));
+
+            assert_eq!(semantics.validate_predicate_summary(summary).is_ok(), valid, "{assertion:?}");
         }
     }
 }

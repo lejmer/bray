@@ -12,6 +12,8 @@ const CONFLICTING_DECLARATION: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("conflicting declaration")];
 const REQUIREMENT_ORIGIN: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("requirement introduced here")];
+const POSTCONDITION_ORIGIN: &[MessageTemplatePart] =
+    &[MessageTemplatePart::Text("postcondition declared here")];
 const BORROW_ORIGIN: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "conflicting borrow established here",
 )];
@@ -50,6 +52,7 @@ pub(crate) const fn template(kind: DiagnosticRelatedLocationKind) -> MessageTemp
         DiagnosticRelatedLocationKind::FirstDirective => FIRST_DIRECTIVE,
         DiagnosticRelatedLocationKind::ConflictingDeclaration => CONFLICTING_DECLARATION,
         DiagnosticRelatedLocationKind::RequirementOrigin => REQUIREMENT_ORIGIN,
+        DiagnosticRelatedLocationKind::PostconditionOrigin => POSTCONDITION_ORIGIN,
         DiagnosticRelatedLocationKind::BorrowOrigin => BORROW_ORIGIN,
         DiagnosticRelatedLocationKind::DependencyStorageOrigin => DEPENDENCY_STORAGE_ORIGIN,
         DiagnosticRelatedLocationKind::MoveOrigin => MOVE_ORIGIN,

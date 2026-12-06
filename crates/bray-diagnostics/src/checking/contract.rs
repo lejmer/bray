@@ -172,3 +172,22 @@ impl DiagnosticOwnedInputChange {
         }
     }
 }
+
+/// A condition that a contract assertion can't check, because a runtime check can't establish it.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticUncheckableCondition {
+    /// A trusted condition, which needs trusted evidence.
+    Trusted,
+    /// An execution requirement, which the execution context establishes.
+    ExecutionRequirement,
+}
+
+impl DiagnosticUncheckableCondition {
+    /// Returns the stable machine key for this condition.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Trusted => "trusted",
+            Self::ExecutionRequirement => "execution_requirement",
+        }
+    }
+}

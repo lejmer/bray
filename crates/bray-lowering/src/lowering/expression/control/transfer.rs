@@ -81,7 +81,7 @@ impl Lowerer<'_> {
                     ),
                 };
 
-                self.finish_return(current, &source, value, id.into())?;
+                self.finish_normal_completion(current, &source, value, id.into())?;
             }
             BoundControlTransferKind::Break => {
                 let (target, result_type, scope_depth) = {

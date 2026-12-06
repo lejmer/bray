@@ -162,7 +162,8 @@ impl ValueName {
             || matches!(self.reference(), Some(BoundReferenceTarget::Surface(AnySymbolId::GenericConstParameter(_))))
     }
 
-    pub(crate) fn reference(&self) -> Option<BoundReferenceTarget> {
+    /// Returns the binding whose initial value roots this name, when one does.
+    pub fn reference(&self) -> Option<BoundReferenceTarget> {
         self.initial_root().and_then(PlaceRoot::reference)
     }
 

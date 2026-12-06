@@ -127,6 +127,10 @@ impl Lowerer<'_> {
         }
 
         let result = (|| {
+            if self.active_scopes.len() == 1 {
+                current = self.lower_postcondition_guards(current, &source)?;
+            }
+
             for item in block.items() {
                 let lowered = match item {
                     BoundBlockItem::LocalBinding(binding) => {
@@ -179,7 +183,18 @@ impl Lowerer<'_> {
                 return Ok(LoweredExpression::terminated(source));
             }
 
-            current = self.finish_scope(id.into(), current, &source, id.into())?;
+            // Falling through the callable body is a normal completion, which checking admits only
+            // for a unit result. Every inner scope is already finished here.
+            current = if self.active_scopes.len() == 1
+                && self.input.expression_types().callable_result_type().is_some_and(|result| {
+                    self.type_representation(result)
+                        == Some(bray_compiler_known::RepresentationRole::Unit)
+                })
+            {
+                self.finish_body_fallthrough(id.into(), current, &source, id.into())?
+            } else {
+                self.finish_scope(id.into(), current, &source, id.into())?
+            };
 
             Ok(LoweredExpression::continuing(current, None, source))
         })();

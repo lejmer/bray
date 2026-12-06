@@ -320,6 +320,19 @@ pub enum CheckedTemplateOperation<I: SemanticIds = SymbolIds> {
     /// Reads one explicitly materialized template-local temporary.
     #[semantic(tag = 11)]
     Temporary(CheckedTemplateTemporaryId),
+    /// Produces a completed callable result after an asserted postcondition of the callable holds
+    /// for it. A false condition fails the contract.
+    #[semantic(tag = 33)]
+    PostconditionCheck {
+        /// The result, evaluated first.
+        value: CheckedTemplateNodeId,
+        /// The postcondition, evaluated after the result.
+        condition: CheckedTemplateNodeId,
+        /// The entry's position among those that a constant callable body template names: the
+        /// asserted postconditions of its callable, and then those of each lambda that the body
+        /// applies. A check applied into another kind of template has none.
+        entry: Option<u32>,
+    },
 }
 
 impl<I: SemanticIds> CheckedTemplateOperation<I> {
@@ -558,6 +571,12 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
                 *before = map(*before);
                 *value = map(*value);
             }
+            Self::PostconditionCheck {
+                value, condition, ..
+            } => {
+                *value = map(*value);
+                *condition = map(*condition);
+            }
             Self::Update {
                 subject,
                 base,
@@ -676,6 +695,12 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
             Self::Sequence { before, value } => {
                 visit(*before)?;
                 visit(*value)?;
+            }
+            Self::PostconditionCheck {
+                value, condition, ..
+            } => {
+                visit(*value)?;
+                visit(*condition)?;
             }
             Self::Update {
                 subject,

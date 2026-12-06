@@ -9,7 +9,8 @@ mod predicate;
 mod shared;
 
 pub(in crate::compilation) use callable_type::{
-    bind_callable_clause_unit, callable_clause_header, callable_requirement_source,
+    bind_callable_clause_unit, callable_clause_entries,
+    callable_clause_header, callable_postcondition_sources, callable_requirement_source,
     checked_callable_type_contracts,
 };
 pub(super) use clause::checked_bound_predicates;

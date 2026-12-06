@@ -27,7 +27,10 @@ mod synthetic;
 
 pub use host::{ExecutableHostLoweringInput, ExecutableHostStatic, lower_executable_host};
 pub use identity::executable_unit_kind;
-pub use input::{DeclarationPreconditions, LoweringInput};
+pub use input::{
+    AssertedPostcondition, AssertedPostconditions, ClauseCheck, DeclarationPreconditions,
+    EntryCheck, ErasedRequirementReports, LoweringInput,
+};
 pub use lowering::{LoweringError, lower_execution_requirements, lower_unit};
 pub use predicate::{PredicateLoweringContext, lower_predicate};
 pub use realization::{

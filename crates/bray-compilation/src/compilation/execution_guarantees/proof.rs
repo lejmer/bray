@@ -114,6 +114,19 @@ impl Compilation {
                 certified.foreign_assertions.extend(assertions);
                 certified.dependencies.extend(dependencies);
             }
+
+            for anchor in &domain.postconditions {
+                self.certify_asserted_postconditions(
+                    root,
+                    declared.value(),
+                    domain,
+                    source_span(*anchor),
+                    candidates.result().value(),
+                    &mut certified,
+                    &mut diagnostics,
+                    cancellation,
+                )?;
+            }
         }
 
         if constant {
@@ -154,6 +167,85 @@ impl Compilation {
         }
 
         Ok(DiagnosticResult::new(certified, diagnostics))
+    }
+
+    /// Certifies each asserted entry of one postcondition clause that the body proves. An
+    /// unproven entry is checked at runtime instead, unless a `total` promise applies to it.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "asserted entries join the declaration, their domain, candidates, and certificate"
+    )]
+    fn certify_asserted_postconditions(
+        &self,
+        root: &BoundUnitKey,
+        declared: &bray_checker::ExecutionDeclaration,
+        domain: &bray_checker::ExecutionDomain,
+        clause: SourceSpan,
+        candidates: &bray_checker::ExecutionCandidates,
+        certified: &mut ExecutionCertification,
+        diagnostics: &mut DiagnosticBag,
+        cancellation: &CancellationToken,
+    ) -> Result<(), FactQueryError> {
+        let entries = candidates.keys().filter_map(|obligation| match obligation {
+            ExecutionObligation::Postcondition(bray_checker::ExecutionClauseId::Source(entry))
+                if *entry != clause && clause.range().contains_range(entry.range()) =>
+            {
+                Some(*entry)
+            }
+            _ => None,
+        });
+
+        for entry in entries.collect::<Vec<_>>() {
+            let obligation = ExecutionObligation::Postcondition(entry.into());
+
+            let (failure, assertions, dependencies) =
+                self.certify_execution_obligation(root, obligation, diagnostics, false, cancellation)?;
+
+            let Some(failure) = failure else {
+                certified.postconditions.insert(entry);
+                certified.foreign_assertions.extend(assertions);
+                certified.dependencies.extend(dependencies);
+
+                continue;
+            };
+
+            for total in declared.domains() {
+                let Some(property) = total
+                    .properties
+                    .iter()
+                    .find(|property| property.property == bray_checker::ExecutionProperty::Total)
+                else {
+                    continue;
+                };
+
+                // A total promise whose guards all apply to the entry needs the entry's own proof.
+                let failure = if total.guards.iter().all(|guard| domain.guards.contains(guard)) {
+                    Some(failure.clone())
+                } else {
+                    self.certify_execution_obligation(
+                        root,
+                        ExecutionObligation::Postcondition(
+                            bray_checker::ExecutionClauseId::TotalEntry {
+                                property: property.source,
+                                entry,
+                            },
+                        ),
+                        diagnostics,
+                        false,
+                        cancellation,
+                    )?
+                    .0
+                };
+
+                if let Some(failure) = failure {
+                    diagnostics.add(guarantee_diagnostic(obligation, entry, failure));
+
+                    break;
+                }
+            }
+        }
+
+        Ok(())
     }
 
     #[expect(

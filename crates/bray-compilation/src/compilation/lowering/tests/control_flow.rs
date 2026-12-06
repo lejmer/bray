@@ -1287,6 +1287,7 @@ fn predicate_generator_runtime_checks_preserve_private_loop_state() {
         .result()
         .value()
         .as_ref()
+        .map(|body| &body.template)
         .expect("predicate template is executable");
 
     assert!(

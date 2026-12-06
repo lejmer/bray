@@ -226,6 +226,42 @@ fn constant_call_requirements_identify_the_call_and_required_correction() {
 }
 
 #[test]
+fn constant_call_postconditions_identify_the_call_and_the_entry() {
+    let call = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
+    let entry = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::new(4)));
+
+    let diagnostic = Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::CheckingConstantCallPostconditionFailed,
+        SeverityKind::Error,
+    )
+    .with_primary_span(call)
+    .with_arg(DiagnosticArg::expression_category(
+        bray_diagnostics::DiagnosticExpressionCategory::Call,
+    ))
+    .with_related_location(bray_diagnostics::DiagnosticRelatedLocation::new(
+        bray_diagnostics::DiagnosticRelatedLocationKind::PostconditionOrigin,
+        entry,
+    ));
+
+    let rendered = DiagnosticRenderer::english().render(&diagnostic);
+
+    assert_eq!(rendered.primary_span(), Some(call));
+
+    assert_eq!(
+        rendered.message(),
+        "this call completes with a result that falsifies an asserted ensures clause"
+    );
+
+    let [origin] = rendered.related_locations() else {
+        panic!("the failure points at the asserted entry");
+    };
+
+    assert_eq!(origin.span(), entry);
+    assert_eq!(origin.message(), "postcondition declared here");
+}
+
+#[test]
 fn repeated_array_copy_failure_names_the_element_type_and_alternative() {
     let span = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
@@ -270,6 +306,37 @@ fn forbidden_predicate_blocks_name_the_syntax_and_const_helper_remedy() {
         assert_eq!(rendered.message(), expected);
         assert_eq!(rendered.labels()[0].message(), "this expression introduces a block in a predicate context");
         assert_eq!(rendered.notes()[0].message(), "move this control flow into a const function and call it from the predicate");
+    }
+}
+
+#[test]
+fn uncheckable_contract_assertions_name_the_kind_of_condition() {
+    let span = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
+
+    for (condition, message, label) in [
+        (
+            bray_diagnostics::DiagnosticUncheckableCondition::Trusted,
+            "a runtime check cannot establish a trusted condition, so it cannot be asserted",
+            "this is a trusted condition",
+        ),
+        (
+            bray_diagnostics::DiagnosticUncheckableCondition::ExecutionRequirement,
+            "a runtime check cannot establish an execution requirement, so it cannot be asserted",
+            "this is an execution requirement",
+        ),
+    ] {
+        let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::CheckingContractAssertionNotCheckable, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_arg(DiagnosticArg::uncheckable_condition(condition))
+            .with_label(
+                DiagnosticLabel::primary(DiagnosticLabelKind::UncheckableContractAssertion, span)
+                    .with_arg(DiagnosticArg::uncheckable_condition(condition)),
+            );
+
+        let rendered = DiagnosticRenderer::english().render(&diagnostic);
+
+        assert_eq!(rendered.message(), message);
+        assert_eq!(rendered.labels()[0].message(), label);
     }
 }
 

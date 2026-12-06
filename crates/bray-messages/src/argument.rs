@@ -3,7 +3,8 @@ use bray_source::{SourceLocation, SourceSpan};
 
 use crate::catalog::{
     format_source_location as format_english_source_location,
-    format_source_span as format_english_source_span, format_value as format_english_value,
+    format_condition as format_english_condition, format_source_span as format_english_source_span,
+    format_value as format_english_value,
 };
 use crate::locale::DiagnosticLocale;
 
@@ -28,6 +29,15 @@ impl ArgumentFormatter {
             },
             None => format_missing_arg(name),
         }
+    }
+}
+
+pub(crate) fn format_condition(
+    locale: DiagnosticLocale,
+    condition: &bray_diagnostics::DiagnosticCondition,
+) -> String {
+    match locale {
+        DiagnosticLocale::English => format_english_condition(condition),
     }
 }
 

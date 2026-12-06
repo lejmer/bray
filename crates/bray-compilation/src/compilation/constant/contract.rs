@@ -1,11 +1,12 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
-use bray_checker::{ConstantCallContract, ConstantCallTarget};
+use bray_checker::{ConstantCallContract, ConstantCallTarget, ConstantContractEntry};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     CallableContractClauseKind, CallablePredicateContractsQuery, PredicateSignatureTemplateQuery,
     SymbolQueryRequest, TypeData,
 };
 
+use crate::compilation::template::{argument_names, contract_entry, parameter_names};
 use crate::compilation::{Compilation, binder::binding_query_error};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -297,29 +298,26 @@ impl Compilation {
         Ok(Some((self_context, requirement.subject())))
     }
 
-    pub(in crate::compilation) fn constant_requirement_origin(
+    /// Returns the requirement at position `index` of `target`, after it failed. An imported
+    /// requirement has no source in this package.
+    pub(in crate::compilation) fn constant_requirement_entry(
         &self,
         target: &ConstantCallTarget,
         index: usize,
         cancellation: &CancellationToken,
-    ) -> Result<Option<bray_source::SourceSpan>, FactQueryError> {
-        let anchor = match target {
+    ) -> Result<ConstantContractEntry, FactQueryError> {
+        let span = |anchor: bray_declarations::SyntaxAnchor| {
+            bray_source::SourceSpan::new(anchor.source_id(), anchor.range())
+        };
+
+        match target {
             ConstantCallTarget::Declaration(callable) => {
                 let binding = self.binding_context(cancellation)?;
-
-                if binding
-                    .imported_semantic_address(callable.definition().symbol())
-                    .map_err(binding_query_error)?
-                    .is_some()
-                {
-                    return Ok(None);
-                }
+                let callable = callable.definition().callable_symbol();
 
                 let predicates = binding
                     .resolve_symbol_query(
-                        SymbolQueryRequest::<CallablePredicateContractsQuery>::new(
-                            callable.definition().callable_symbol(),
-                        ),
+                        SymbolQueryRequest::<CallablePredicateContractsQuery>::new(callable),
                     )
                     .map_err(binding_query_error)?;
 
@@ -330,44 +328,64 @@ impl Compilation {
                     .nth(index)
                     .expect("failing requirement retains its declaration identity");
 
+                let predicate = clause
+                    .predicate()
+                    .expect("failing requirement retains its checked meaning");
+
                 let template = binding
                     .resolve_symbol_query(SymbolQueryRequest::<
                         bray_symbols::CallableContractTemplateQuery,
-                    >::new(
-                        callable.definition().callable_symbol()
-                    ))
+                    >::new(callable))
                     .map_err(binding_query_error)?;
 
-                let bray_symbols::CallableContractTemplate::Source(template) = template.value()
-                else {
-                    panic!("source constant requirement retains its declaration template");
+                // An imported requirement has no source template.
+                let origin = match template.value() {
+                    bray_symbols::CallableContractTemplate::Source(template) => Some(span(
+                        template
+                            .expressions()
+                            .iter()
+                            .find(|expression| expression.ordinal() == clause.ordinal())
+                            .expect("failing source requirement retains its expression")
+                            .expression()
+                            .syntax(),
+                    )),
+                    _ => None,
                 };
 
-                template
-                    .expressions()
-                    .iter()
-                    .find(|expression| expression.ordinal() == clause.ordinal())
-                    .expect("failing source requirement retains its expression")
-                    .expression()
-                    .syntax()
+                let arguments = self.declared_condition_arguments(callable, cancellation)?;
+
+                Ok(contract_entry(origin, predicate, &arguments))
             }
             ConstantCallTarget::Anonymous(key, _) => {
                 let declaration = self.execution_declaration(key.source().syntax())?;
 
-                *declaration
+                let anchor = *declaration
                     .value()
                     .requirements()
                     .get(index)
-                    .expect("anonymous requirement retains its source clause")
+                    .expect("anonymous requirement retains its source clause");
+
+                let values = self.semantic_value_store()?;
+                let ty = self.anonymous_callable_type(key, cancellation)?;
+
+                let TypeData::Callable(callable) = values.type_data(ty) else {
+                    panic!("anonymous callable {key:?} has a callable type");
+                };
+
+                let predicate = callable.phase_behaviors().invocation().predicate_requirements()
+                    [index];
+
+                let names = parameter_names(values, ty);
+
+                Ok(contract_entry(
+                    Some(span(anchor)),
+                    predicate,
+                    &argument_names(&names, false, names.len()),
+                ))
             }
             ConstantCallTarget::Default(_, _) | ConstantCallTarget::Predicate(_) => {
                 panic!("declaration expressions have no independent callable requirements")
             }
-        };
-
-        Ok(Some(bray_source::SourceSpan::new(
-            anchor.source_id(),
-            anchor.range(),
-        )))
+        }
     }
 }

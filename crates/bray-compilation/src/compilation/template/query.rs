@@ -1,10 +1,23 @@
+use std::sync::Arc;
+
 use bray_bound_tree::{BoundUnitKey, CheckedTemplate, CheckedTemplateKind};
+use bray_checker::ConstantContractEntry;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 
 use super::{SourceTemplateInput, SourceTemplateRequest, build_source_template};
 use crate::compilation::Compilation;
 use crate::fact::FactQueryError;
+
+/// A checked template built from source.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(in crate::compilation) struct SourceTemplate {
+    pub(in crate::compilation) template: CheckedTemplate,
+    /// The asserted postconditions that the checks of a constant callable body name by position:
+    /// those of the callable, and then those of each lambda that the body applies. Another kind
+    /// of template has none.
+    pub(in crate::compilation) postconditions: Arc<[ConstantContractEntry]>,
+}
 
 impl Compilation {
     pub(in crate::compilation) fn checked_source_template(
@@ -15,7 +28,7 @@ impl Compilation {
         mut inputs: Vec<SourceTemplateInput>,
         dependency: bray_symbols::DependencyContractTemplateId,
         cancellation: &crate::fact::CancellationToken,
-    ) -> Result<DiagnosticResult<Option<CheckedTemplate>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<Option<SourceTemplate>>, FactQueryError> {
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
         let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
@@ -198,9 +211,24 @@ impl Compilation {
                 .map(std::sync::Arc::as_ref)
         });
 
+        let postconditions = if kind == CheckedTemplateKind::ConstantCallableBody {
+            let (postconditions, errors) =
+                self.constant_postconditions(&key, cancellation)?.into_parts();
+
+            diagnostics.add_range(errors);
+
+            if diagnostics.has_errors() {
+                return Ok(DiagnosticResult::new(None, diagnostics));
+            }
+
+            postconditions
+        } else {
+            super::contract::ConstantPostconditions::default()
+        };
+
         let semantics = semantics.result().value();
 
-        let template = build_source_template(
+        let (template, postconditions) = build_source_template(
             &context,
             SourceTemplateRequest {
                 kind,
@@ -215,9 +243,16 @@ impl Compilation {
                 inputs,
                 execution,
                 behavior: native_behavior,
+                postconditions,
             },
         )?;
 
-        Ok(DiagnosticResult::new(Some(template), diagnostics))
+        Ok(DiagnosticResult::new(
+            Some(SourceTemplate {
+                template,
+                postconditions: postconditions.into(),
+            }),
+            diagnostics,
+        ))
     }
 }

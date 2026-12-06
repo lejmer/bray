@@ -540,7 +540,7 @@ impl Compilation {
 
             let entry = self.execution_condition_inputs(&owner, &anchors, cancellation)?;
 
-            let posts = domain
+            let clauses = domain
                 .postconditions
                 .iter()
                 .copied()
@@ -551,7 +551,7 @@ impl Compilation {
                 })
                 .collect::<Vec<_>>();
 
-            let posts = self.execution_condition_inputs(&owner, &posts, cancellation)?;
+            let posts = self.execution_condition_inputs(&owner, &clauses, cancellation)?;
 
             diagnostics.add_range(entry.diagnostics().iter().cloned());
             diagnostics.add_range(posts.diagnostics().iter().cloned());
@@ -599,7 +599,13 @@ impl Compilation {
 
             let mut clause_terms = BTreeMap::<_, bray_symbols::ConstantTermId>::new();
 
-            for (condition, source) in posts.value() {
+            // An asserted entry that the body doesn't prove is checked at runtime. It has no
+            // proof to export.
+            let proven = posts.value().iter().filter(|(_, source)| {
+                demanded.contains(&ExecutionObligation::Postcondition((*source).into()))
+            });
+
+            for (condition, source) in proven {
                 let Some(term) = execution_condition_term(values, condition, &inputs, boolean)
                     .map_err(FactQueryError::SemanticValueStore)?
                 else {
@@ -621,6 +627,25 @@ impl Compilation {
                 };
 
                 clause_terms.insert(*source, term);
+            }
+
+            // Asserted entries have their own sources. A clause of only asserted entries holds
+            // trivially.
+            for clause in &clauses {
+                let source = bray_source::SourceSpan::new(clause.source_id(), clause.range());
+
+                if !clause_terms.contains_key(&source) {
+                    let term = execution_condition_term(
+                        values,
+                        &bray_checker::ExecutionCondition::boolean(true),
+                        &inputs,
+                        boolean,
+                    )
+                    .map_err(FactQueryError::SemanticValueStore)?
+                    .expect("a Boolean literal is a portable completion condition");
+
+                    clause_terms.insert(source, term);
+                }
             }
 
             for (source, term) in clause_terms {

@@ -1369,7 +1369,8 @@ trusted-capability =
 
 Each contract clause contains at least one entry and can include a trailing comma.
 
-`requires(...)` and `ensures(...)` contain predicate expressions.
+`requires(...)` and `ensures(...)` contain predicate expressions. An entry that is an assertion expression is a
+[contract assertion](contracts-and-trust/preconditions-and-postconditions.md#asserted-conditions).
 
 `with(...)` contains predicate expressions checked in static constraint context.
 

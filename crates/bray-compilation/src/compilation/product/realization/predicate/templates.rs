@@ -1,12 +1,11 @@
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
-use bray_bound_tree::CheckedTemplate;
+use bray_bound_tree::{CheckedTemplate, CheckedTemplateInput};
 use bray_ir::MirPredicateReference;
-use bray_symbols::{CallableSignatureQuery, PredicateSignatureTemplateQuery, SymbolQueryRequest};
+use bray_symbols::{PredicateSignatureTemplateQuery, SymbolQueryRequest};
 
 use crate::compilation::binder::binding_query_error;
-use crate::compilation::template::callable_template_inputs;
 use crate::compilation::{CodegenPreparationError, Compilation};
 use crate::fact::CancellationToken;
 
@@ -20,25 +19,12 @@ impl Compilation {
 
         match reference {
             MirPredicateReference::Condition { input_types, .. } => Ok(input_types.to_vec()),
-            MirPredicateReference::Clause { callable, .. } => {
-                let signature = context
-                    .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(
-                        callable.instance().definition().callable_symbol(),
-                    ))
-                    .map_err(binding_query_error)?;
+            MirPredicateReference::Clause { .. } => {
+                let template = self.predicate_checked_template(reference, cancellation)?;
 
-                if signature.diagnostics().has_errors() {
-                    return Err(CodegenPreparationError::Diagnostics(
-                        signature.diagnostics().clone(),
-                    ));
-                }
-
-                Ok(
-                    callable_template_inputs(self, signature.value(), Vec::new())?
-                        .into_iter()
-                        .map(|input| input.ty)
-                        .collect(),
-                )
+                Ok(crate::compilation::template::clause_helper_inputs(&template)
+                    .map(CheckedTemplateInput::ty)
+                    .collect())
             }
             MirPredicateReference::Predicate(predicate) => {
                 let signature = context
@@ -77,7 +63,7 @@ impl Compilation {
                 self.constant_predicate_template(predicate.definition(), cancellation)?
             }
             MirPredicateReference::Clause { callable, ordinal } => {
-                self.declared_predicate_template(callable.instance(), *ordinal, cancellation)?
+                self.declared_predicate_template(callable.instance().definition(), *ordinal, cancellation)?
             }
             MirPredicateReference::Condition { .. } => {
                 panic!("erased conditions lower directly from their retained terms")

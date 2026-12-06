@@ -452,7 +452,7 @@ impl Lowerer<'_> {
                 Some((value, target.result_type)),
                 expression.into(),
             ),
-            PropagationDestination::Return => self.finish_return(
+            PropagationDestination::Return => self.finish_normal_completion(
                 current,
                 source,
                 Some((value, target.result_type)),

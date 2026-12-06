@@ -47,7 +47,7 @@ pub(crate) use normalize::{
     array_length, condition_literals, construction_condition, expression_condition, expression_place,
     pattern_conditions, pattern_value, PatternMeaning, selected_call_condition, storage_borrow_identity,
 };
-pub use normalize::{execution_conditions, predicate_conditions, predicate_conditions_with_inputs};
+pub use normalize::{PredicateEntry, predicate_conditions_with_inputs};
 pub(crate) use place::ExecutionValues;
 pub(crate) use place::ExecutionStorageSelection;
 pub use place::{ComponentPath, ExecutionPlace, PlaceRoot, ValueName, ValueOrigin};

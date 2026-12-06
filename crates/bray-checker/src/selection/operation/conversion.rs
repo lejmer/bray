@@ -246,7 +246,10 @@ fn phase_guarantees_are_compatible(
     };
 
     let requirements = source.predicate_requirements().iter().all(|condition| {
-        if target.predicate_requirements().iter().any(|candidate| candidate == condition) {
+        // Whether a contract asserts a condition doesn't change the condition.
+        if target.predicate_requirements().iter().any(|candidate| {
+            candidate.condition() == condition.condition() && candidate.domain() == condition.domain()
+        }) {
             return true;
         }
 

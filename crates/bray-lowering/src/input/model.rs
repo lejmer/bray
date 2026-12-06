@@ -63,6 +63,8 @@ pub struct LoweringInput<'unit> {
         bray_runtime_interface::RuntimeAbiRole,
     )],
     native_static_templates: &'unit [bray_symbols::StaticInstanceTemplateId],
+    asserted_postconditions: Option<&'unit super::requirements::AssertedPostconditions>,
+    erased_requirement_reports: &'unit super::requirements::ErasedRequirementReports,
     unit_kind: MirUnitKind,
     target: MirTargetContract,
 }
@@ -248,6 +250,8 @@ impl<'unit> LoweringInput<'unit> {
             semantic_values,
             constant_reference_operands,
             runtime_calls: &[],
+            asserted_postconditions: None,
+            erased_requirement_reports: &super::requirements::NO_ERASED_REQUIREMENT_REPORTS,
             native_static_templates: &[],
             unit_kind,
             target,
@@ -495,6 +499,48 @@ impl<'unit> LoweringInput<'unit> {
         self.runtime_calls = calls;
 
         self
+    }
+
+    /// Borrows the asserted postconditions that this body checks at each normal return.
+    pub fn with_asserted_postconditions(
+        mut self,
+        postconditions: Option<&'unit super::requirements::AssertedPostconditions>,
+    ) -> Self {
+        self.asserted_postconditions = postconditions;
+
+        self
+    }
+
+    pub(crate) fn asserted_postconditions(
+        &self,
+    ) -> Option<&'unit super::requirements::AssertedPostconditions> {
+        self.asserted_postconditions
+    }
+
+    /// Borrows the reports of the asserted requirements without a message of the callable
+    /// values that this unit calls.
+    pub fn with_erased_requirement_reports(
+        mut self,
+        reports: &'unit super::requirements::ErasedRequirementReports,
+    ) -> Self {
+        self.erased_requirement_reports = reports;
+
+        self
+    }
+
+    /// Returns the report of an asserted requirement without a message of a callable value of
+    /// `callable_type`.
+    pub(crate) fn erased_requirement_report(
+        &self,
+        callable_type: bray_symbols::TypeId,
+        condition: bray_symbols::ConstantTermId,
+    ) -> bray_symbols::ConstantValueId {
+        *self
+            .erased_requirement_reports
+            .get(&(callable_type, condition))
+            .unwrap_or_else(|| {
+                panic!("asserted requirement {condition:?} of {callable_type:?} has its report")
+            })
     }
 
     /// Returns the runtime role of an explicitly bound imported callable.

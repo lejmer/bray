@@ -162,7 +162,12 @@ impl DiagnosticKind {
             Self::CheckingPredicateBlockNotAllowed => Self::quality_source(
                 &[ActualSyntaxKind], note_components!(&[ActualSyntaxKind], DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper),
             ),
-            Self::CheckingContractConditionNotPortable => Self::quality_source(&[], primary_components!(&[])),
+            Self::CheckingContractConditionNotPortable
+            | Self::CheckingContractAssertionMessageNotLiteral => Self::quality_source(&[], primary_components!(&[])),
+            Self::CheckingContractAssertionNotCheckable => Self::quality_source(
+                &[DiagnosticArgName::UncheckableCondition],
+                primary_components!(&[DiagnosticArgName::UncheckableCondition]),
+            ),
             Self::CheckingPostconditionChangedOwnedInput => Self::quality_source(
                 &[DiagnosticArgName::ReferencedName, DiagnosticArgName::OwnedInputChange],
                 primary_components!(&[DiagnosticArgName::ReferencedName, DiagnosticArgName::OwnedInputChange]),
@@ -1054,7 +1059,8 @@ impl DiagnosticKind {
             Self::CheckingTrustedWitnessTransferNotProven => Self::quality_source(
                 &[DiagnosticArgName::WitnessTransfer], primary_components!(&[DiagnosticArgName::WitnessTransfer]),
             ),
-            Self::CheckingConstantCallRequirementNotProven => Self::quality_source(
+            Self::CheckingConstantCallRequirementNotProven
+            | Self::CheckingConstantCallPostconditionFailed => Self::quality_source(
                 &[ExpressionCategory],
                 primary_components!(&[ExpressionCategory]),
             ),

@@ -1534,14 +1534,6 @@ mod tests {
             panic!("this fixture evaluates checked nodes without semantic contract queries")
         }
 
-        fn requirement_origin(
-            &self,
-            _target: &crate::ConstantCallTarget,
-            _index: usize,
-        ) -> crate::CheckerQueryResult<Option<bray_source::SourceSpan>> {
-            panic!("this fixture has no failing callable requirements")
-        }
-
         fn is_constant_callable(
             &self,
             _callable: bray_symbols::CallableInstanceData,
@@ -1582,14 +1574,6 @@ mod tests {
             panic!("this fixture evaluates checked nodes without semantic contract queries")
         }
 
-        fn requirement_origin(
-            &self,
-            _target: &crate::ConstantCallTarget,
-            _index: usize,
-        ) -> crate::CheckerQueryResult<Option<bray_source::SourceSpan>> {
-            panic!("this fixture has no failing callable requirements")
-        }
-
         fn is_constant_callable(
             &self,
             _callable: bray_symbols::CallableInstanceData,
@@ -1619,14 +1603,6 @@ mod tests {
             bray_diagnostics::DiagnosticResult<Option<crate::ConstantCallContract>>,
         > {
             panic!("this fixture evaluates checked nodes without semantic contract queries")
-        }
-
-        fn requirement_origin(
-            &self,
-            _target: &crate::ConstantCallTarget,
-            _index: usize,
-        ) -> crate::CheckerQueryResult<Option<bray_source::SourceSpan>> {
-            panic!("this fixture has no failing callable requirements")
         }
 
         fn is_constant_callable(

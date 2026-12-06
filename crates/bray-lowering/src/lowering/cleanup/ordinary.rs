@@ -6,7 +6,7 @@ use bray_ir::{
 };
 use bray_symbols::{DependencyFailureKind, TypeId};
 
-use super::control::{CleanupDestination, TerminalState};
+use super::control::{CleanupDestination, ParameterScopeCleanup, TerminalState};
 use super::steps::{CleanupStep, ScheduledCleanup};
 use crate::cleanup_outcome::CleanupFailure;
 use crate::lowering::LoweringError;
@@ -15,6 +15,7 @@ use crate::lowering::lowerer::Lowerer;
 
 pub(super) struct OrdinaryCleanup<'a> {
     exit: AnyBoundNodeId,
+    pub(super) coverage: ParameterScopeCleanup,
     broadcast_depth: usize,
     pending: Option<&'a MirPlace>,
     report: Option<MirPlace>,
@@ -50,6 +51,7 @@ impl Lowerer<'_> {
         exit: AnyBoundNodeId,
         plans: &[&StorageExitDecision],
         input_exit: InputExit,
+        coverage: ParameterScopeCleanup,
     ) -> Result<(), LoweringError> {
         let pending = match value {
             Some((value, ty)) => {
@@ -83,6 +85,7 @@ impl Lowerer<'_> {
 
         let mut ordinary = OrdinaryCleanup {
             exit,
+            coverage,
             broadcast_depth: scope_depth,
             pending: pending.as_ref(),
             report: None,
@@ -286,13 +289,19 @@ impl Lowerer<'_> {
                 .map(|step| step.step.clone().into_owned())
                 .collect();
 
+            // A cleanup of the body's locals leaves the parameters to a later cleanup, so a
+            // failure that leaves the callable exits the parameters as well, broadcast included.
+            let parameters = depth == 0 && ordinary.coverage == ParameterScopeCleanup::Locals;
+
             let newly_exited = if depth < ordinary.broadcast_depth {
                 self.input.cleanup_plans(&self.active_scopes[..ordinary.broadcast_depth], depth, ordinary.exit)
+            } else if parameters {
+                self.input.cleanup_plans(&self.active_scopes[..1], 0, ordinary.exit)
             } else {
                 Vec::new()
             };
 
-            self.finish_abnormal_cleanup(
+            let finish = |lowerer: &mut Self| lowerer.finish_abnormal_cleanup(
                 super::CleanupStart::Resume {
                     broadcast_depth: ordinary.broadcast_depth,
                     occurrence: reached.occurrence(),
@@ -305,7 +314,13 @@ impl Lowerer<'_> {
                 destination,
                 &newly_exited,
                 ordinary.pending,
-            )?;
+            );
+
+            if parameters {
+                self.after_body_locals(finish)?;
+            } else {
+                finish(self)?;
+            }
         }
 
         Ok(())

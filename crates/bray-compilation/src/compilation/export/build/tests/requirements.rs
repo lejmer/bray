@@ -1,6 +1,224 @@
 use super::fixtures::{compilation, execution_consumer, export, implementation_dependency};
 
 #[test]
+fn imported_asserted_requirements_keep_their_message() {
+    let provider = compilation(r#"
+        module api;
+
+        func selected(pos value: i32)
+            requires(assert(value > 0, "positive")) {}
+    "#);
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    let consumer = execution_consumer(&provider, r#"
+        module app;
+
+        using example.package.api;
+
+        func caller(pos input: i32)
+        {
+            example.package.api.selected(input);
+        }
+    "#);
+
+    assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
+
+    let result = crate::test_support::source_function_lowering(&consumer, "caller");
+    let values = consumer.semantic_value_store().expect("compilation retains its value store");
+
+    let reported = crate::test_support::lowered_mir(&result).operations().iter().any(|operation| matches!(
+        operation.kind(),
+        bray_ir::MirOperationKind::PanicReport(bray_ir::MirPanicCause::Assertion(Some(
+            bray_ir::MirOperand::Constant { value, .. }
+        ))) if values.constant_value_data(*value).kind() == &bray_symbols::ConstantValueKind::string("positive")
+    ));
+
+    assert!(reported, "the imported requirement reports its message");
+}
+
+#[test]
+fn imported_asserted_requirements_without_a_message_name_their_condition() {
+    let provider = compilation(r#"
+        module api;
+
+        func selected(pos value: i32, pos limit: i32)
+            requires(assert(value < limit))
+            requires(assert(value > 0, none)) {}
+    "#);
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    let consumer = execution_consumer(&provider, r#"
+        module app;
+
+        using example.package.api;
+
+        func caller(pos input: i32)
+        {
+            example.package.api.selected(input, 10);
+        }
+    "#);
+
+    assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
+
+    let result = crate::test_support::source_function_lowering(&consumer, "caller");
+    let values = consumer.semantic_value_store().expect("compilation retains its value store");
+
+    let reported = crate::test_support::lowered_mir(&result).operations().iter().filter_map(|operation| match operation.kind() {
+        bray_ir::MirOperationKind::PanicReport(bray_ir::MirPanicCause::Assertion(Some(
+            bray_ir::MirOperand::Constant { value, .. }
+        ))) => Some(values.constant_value_data(*value).kind().clone()),
+        _ => None,
+    }).collect::<Vec<_>>();
+
+    assert_eq!(reported, [
+        bray_symbols::ConstantValueKind::string("(value < limit)"),
+        bray_symbols::ConstantValueKind::string("(value > 0)"),
+    ]);
+}
+
+#[test]
+fn imported_constant_calls_reject_false_asserted_postconditions() {
+    let provider = compilation(r#"
+        module api;
+
+        const func echo(pos value: i32) -> i32
+            ensures(assert(result > 0, "positive"))
+        {
+            return value;
+        }
+
+        const func pick(pos flag: bool, pos value: i32) -> i32
+            when(flag) { ensures(assert(result > 0)) }
+        {
+            return value;
+        }
+    "#);
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    let failed = Some(bray_diagnostics::DiagnosticKind::CheckingConstantCallPostconditionFailed);
+
+    for (call, error) in [
+        ("echo(2)", None),
+        ("echo(0)", failed),
+        // The check runs only when the guard holds at entry.
+        ("pick(false, 0)", None),
+        ("pick(true, 0)", failed),
+    ] {
+        let source = format!(r#"
+            module app;
+
+            using example.package.api;
+
+            const VALUE: i32 = example.package.api.{call};
+        "#);
+
+        let consumer = crate::test_support::compilation_with_dependencies(
+            &source,
+            [implementation_dependency(export(&provider))],
+        );
+
+        bray_testing::assert_goal_state_diagnostic_outcome(consumer.check_diagnostics(), error, &source);
+    }
+}
+
+#[test]
+fn failed_imported_constant_postconditions_name_their_condition() {
+    let provider = compilation(r#"
+        module api;
+
+        const func echo(pos value: i32) -> i32
+            ensures(assert(result > 0))
+        {
+            return value;
+        }
+    "#);
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    let source = r#"
+        module app;
+
+        using example.package.api;
+
+        const VALUE: i32 = example.package.api.echo(0);
+    "#;
+
+    let consumer = crate::test_support::compilation_with_dependencies(
+        source,
+        [implementation_dependency(export(&provider))],
+    );
+
+    let failed = bray_diagnostics::DiagnosticKind::CheckingConstantCallPostconditionFailed;
+
+    bray_testing::assert_goal_state_diagnostic_outcome(consumer.check_diagnostics(), Some(failed), source);
+
+    let failure = consumer
+        .check_diagnostics()
+        .iter()
+        .find(|diagnostic| diagnostic.kind() == failed)
+        .expect("the failed postcondition is reported");
+
+    let rendered = bray_messages::DiagnosticRenderer::english().render(failure);
+    let notes = rendered.notes().iter().map(|note| note.message()).collect::<Vec<_>>();
+
+    // The entry has no source in this package.
+    assert!(failure.related_locations().is_empty(), "{failure:#?}");
+    assert_eq!(notes, ["the asserted condition `(result > 0)` is false"]);
+}
+
+#[test]
+fn callers_rely_on_imported_asserted_postconditions() {
+    // The body of `checked` doesn't prove its entry, so the entry is checked before it returns.
+    // The body of `proven` proves it.
+    let provider = compilation(r#"
+        module api;
+
+        func checked(pos value: i32) -> i32
+            ensures(assert(result > 0, "positive"))
+        {
+            return value;
+        }
+
+        func proven(pos value: i32) -> i32
+            requires(value > 0)
+            ensures(assert(result > 0))
+        {
+            return value;
+        }
+    "#);
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    let not_proven = Some(bray_diagnostics::DiagnosticKind::CheckingPostconditionNotProven);
+
+    for (call, promise, error) in [
+        ("checked(input)", "result > 0", None),
+        ("proven(input)", "result > 0", None),
+        ("checked(input)", "result > 1", not_proven),
+    ] {
+        let source = format!(r#"
+            module app;
+
+            using example.package.api;
+
+            func caller(pos input: i32) -> i32
+                requires(input > 0)
+                ensures({promise})
+            {{
+                return example.package.api.{call};
+            }}
+        "#);
+
+        let consumer = execution_consumer(&provider, &source);
+
+        bray_testing::assert_goal_state_diagnostic_outcome(consumer.check_diagnostics(), error, &source);
+    }
+}
+
+#[test]
 fn imported_requirement_diagnostics_retain_actual_fields_and_arguments() {
     let provider = compilation(r#"
         trusted module api;

@@ -303,6 +303,132 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         )
     }
 
+    /// Builds a callable body that checks its asserted `postconditions` when it completes
+    /// normally. The guards of every check are evaluated before the body.
+    pub(super) fn checked_callable_body(
+        &mut self,
+        block: BoundBlockId,
+        result: TypeId,
+        postconditions: &[super::contract::ConstantPostconditionCheck],
+    ) -> Result<CheckedTemplateNodeId, FactQueryError> {
+        if postconditions.is_empty() {
+            return self.callable_body(block, result);
+        }
+
+        let receiver = usize::from(
+            self.inputs
+                .iter()
+                .any(|input| input.kind() == &bray_bound_tree::CheckedTemplateInputKind::Receiver),
+        );
+
+        let mut arguments = Vec::new();
+
+        for position in 0..self.inputs.len() {
+            let input = &self.inputs[position];
+
+            let argument = match input.kind() {
+                bray_bound_tree::CheckedTemplateInputKind::Receiver => 0,
+                bray_bound_tree::CheckedTemplateInputKind::Parameter(ordinal) => {
+                    ordinal.to_index().expect("parameter ordinal fits host") + receiver
+                }
+                _ => continue,
+            };
+
+            let ty = input.ty();
+
+            let node = self.push_node(
+                CheckedTemplateOperation::Input(bray_bound_tree::CheckedTemplateInputId::new(
+                    super::build::index(position),
+                )),
+                ty,
+            );
+
+            arguments.resize(arguments.len().max(argument + 1), None);
+            arguments[argument] = Some(node);
+        }
+
+        let boolean = self
+            .context
+            .compilation()
+            .target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
+
+        // Whether each chain of enclosing guards held at entry. An inner guard may be defined only
+        // where its enclosing guards hold, so it is evaluated only there.
+        let mut entered = Vec::<(&[bray_bound_tree::CheckedTemplate], CheckedTemplateNodeId)>::new();
+        let mut guards = Vec::with_capacity(postconditions.len());
+
+        for check in postconditions {
+            let mut held = None;
+
+            for depth in 1..=check.guards.len() {
+                let chain = &check.guards[..depth];
+
+                let node = match entered.iter().find(|(applied, _)| *applied == chain) {
+                    Some((_, node)) => *node,
+                    None => {
+                        let guard = self.apply_template(&chain[depth - 1], &arguments, None, None, None)?;
+
+                        let node = match held {
+                            Some(left) => self.push_node(
+                                CheckedTemplateOperation::ShortCircuit {
+                                    kind: CheckedTemplateShortCircuitKind::And,
+                                    left,
+                                    right: guard,
+                                },
+                                boolean,
+                            ),
+                            None => guard,
+                        };
+
+                        entered.push((chain, node));
+
+                        node
+                    }
+                };
+
+                held = Some(node);
+            }
+
+            guards.push(held);
+        }
+
+        let body = self.callable_body(block, result)?;
+        let mut value = body;
+
+        for (check, guard) in postconditions.iter().zip(guards) {
+            let condition = self.apply_template(&check.condition, &arguments, Some(body), None, None)?;
+
+            let checked = self.push_node(
+                CheckedTemplateOperation::PostconditionCheck {
+                    value,
+                    condition,
+                    entry: Some(check.entry),
+                },
+                result,
+            );
+
+            value = match guard {
+                Some(guard) => self.push_node(
+                    CheckedTemplateOperation::Conditional {
+                        condition: guard,
+                        when_true: checked,
+                        when_false: value,
+                        state_outputs: Default::default(),
+                    },
+                    result,
+                ),
+                None => checked,
+            };
+        }
+
+        // A guard reads the inputs as they are at entry.
+        for (_, guard) in entered.into_iter().rev() {
+            value = self.push_node(CheckedTemplateOperation::Sequence { before: guard, value }, result);
+        }
+
+        Ok(value)
+    }
+
     pub(super) fn block_value(
         &mut self,
         block: BoundBlockId,

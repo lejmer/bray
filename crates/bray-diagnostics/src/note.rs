@@ -177,6 +177,8 @@ pub enum DiagnosticNoteKind {
     StartOnCompatibleLane,
     /// Supply constant values that establish the selected callable requirements.
     ConstantCallArgumentsMustSatisfyRequirements,
+    /// Names the asserted condition that a constant call falsified.
+    FalseAssertedCondition,
     /// Preserve the owner and dependencies when transferring a witness.
     TrustedWitnessTransferRequired,
 }
@@ -274,6 +276,7 @@ impl DiagnosticNoteKind {
                 "constant_call_arguments_must_satisfy_requirements"
             }
             Self::TrustedWitnessTransferRequired => "trusted_witness_transfer_required",
+            Self::FalseAssertedCondition => "false_asserted_condition",
         }
     }
 }

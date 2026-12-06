@@ -582,7 +582,8 @@ fn validate_operation_references(
         | InterfaceCheckedTemplateOperation::TupleElement { .. }
         | InterfaceCheckedTemplateOperation::NullableValue { .. }
         | InterfaceCheckedTemplateOperation::Conditional { .. }
-        | InterfaceCheckedTemplateOperation::ShortCircuit { .. } => {}
+        | InterfaceCheckedTemplateOperation::ShortCircuit { .. }
+        | InterfaceCheckedTemplateOperation::PostconditionCheck { .. } => {}
         InterfaceCheckedTemplateOperation::Temporary(temporary) => {
             let temporary_index = checked_index(
                 compact_index(temporary.raw()),
@@ -861,6 +862,15 @@ fn validate_operation_type(
                             .all(|source| node_type(template, source) == expected)
                 })
         }
+        InterfaceCheckedTemplateOperation::PostconditionCheck {
+            value, condition, ..
+        } => {
+            representation_type(
+                semantics,
+                node_type(template, *condition),
+                bray_compiler_known::RepresentationRole::ScalarBool,
+            ) && node_type(template, *value) == Some(node.ty())
+        }
         InterfaceCheckedTemplateOperation::ShortCircuit { left, right, .. } => {
             representation_type(
                 semantics,
@@ -1078,7 +1088,7 @@ fn unborrowed_type(
     None
 }
 
-fn representation_type(
+pub(super) fn representation_type(
     semantics: &InterfaceSemantics,
     ty: Option<crate::InterfaceTypeId>,
     expected: bray_compiler_known::RepresentationRole,

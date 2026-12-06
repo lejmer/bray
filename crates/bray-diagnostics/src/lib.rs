@@ -60,7 +60,7 @@ pub use checking::{
     DiagnosticCallbackStateProblem, DiagnosticConstantOperation, DiagnosticConstraintCategory,
     DiagnosticCondition, DiagnosticConditionProjection, DiagnosticContractObligation,
     DiagnosticContractObligationKind, DiagnosticExecutionProofFailure, DiagnosticOwnedInputChange,
-    DiagnosticWitnessTransfer,
+    DiagnosticUncheckableCondition, DiagnosticWitnessTransfer,
     DiagnosticWitnessTransferKind, DiagnosticConstructionInputRejection,
     DiagnosticDirectiveArgumentProblem, DiagnosticExpressionCategory,
     DiagnosticGenericConstraintMismatch, DiagnosticGenericParameterCategory,

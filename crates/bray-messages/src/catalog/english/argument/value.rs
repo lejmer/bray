@@ -229,6 +229,10 @@ pub(crate) fn format_value(name: DiagnosticArgName, value: &DiagnosticArgValue) 
         DiagnosticArgValue::ContractObligation(obligation) => super::condition::format_obligation(obligation),
         DiagnosticArgValue::WitnessTransfer(failure) => super::condition::format_witness_transfer(failure),
         DiagnosticArgValue::OwnedInputChange(change) => super::condition::format_owned_input_change(*change).to_owned(),
+        DiagnosticArgValue::UncheckableCondition(condition) => {
+            super::condition::format_uncheckable_condition(*condition).to_owned()
+        }
+        DiagnosticArgValue::AssertedCondition(condition) => format!("`{}`", super::condition::format_condition(condition)),
         DiagnosticArgValue::Type(ty) => format_english_type(ty),
         DiagnosticArgValue::SelectionKind(kind) => format_english_selection_kind(*kind).to_owned(),
         DiagnosticArgValue::SelectionCandidates(candidates) => {

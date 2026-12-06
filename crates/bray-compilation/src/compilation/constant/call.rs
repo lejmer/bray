@@ -129,16 +129,6 @@ impl ConstantCallResolver for CompilationConstantCallResolver<'_> {
             .map_err(checker_call_query_error)
     }
 
-    fn requirement_origin(
-        &self,
-        target: &bray_checker::ConstantCallTarget,
-        index: usize,
-    ) -> CheckerQueryResult<Option<bray_source::SourceSpan>> {
-        self.compilation
-            .constant_requirement_origin(target, index, self.cancellation)
-            .map_err(checker_call_query_error)
-    }
-
     fn resolve(&self, request: &ConstantCallRequest) -> CheckerQueryResult<ConstantCallResolution> {
         let values = self
             .compilation
@@ -305,14 +295,6 @@ impl ConstantCallResolver for CompilationConstantTemplateResolver<'_> {
             .contract(target, selected_implementation, implementation_witnesses)
     }
 
-    fn requirement_origin(
-        &self,
-        target: &bray_checker::ConstantCallTarget,
-        index: usize,
-    ) -> CheckerQueryResult<Option<bray_source::SourceSpan>> {
-        self.calls.requirement_origin(target, index)
-    }
-
     fn resolve(&self, request: &ConstantCallRequest) -> CheckerQueryResult<ConstantCallResolution> {
         self.calls.resolve(request)
     }
@@ -472,6 +454,28 @@ impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
         }
 
         Ok(DiagnosticResult::new(selection, diagnostics))
+    }
+
+    fn requirement_entry(
+        &self,
+        target: &bray_checker::ConstantCallTarget,
+        index: usize,
+    ) -> CheckerQueryResult<bray_checker::ConstantContractEntry> {
+        self.calls
+            .compilation
+            .constant_requirement_entry(target, index, self.calls.cancellation)
+            .map_err(checker_call_query_error)
+    }
+
+    fn postcondition_entry(
+        &self,
+        target: &bray_checker::ConstantCallTarget,
+        entry: u32,
+    ) -> CheckerQueryResult<bray_checker::ConstantContractEntry> {
+        self.calls
+            .compilation
+            .constant_postcondition_entry(target, entry, self.calls.cancellation)
+            .map_err(checker_call_query_error)
     }
 }
 
@@ -655,7 +659,7 @@ impl Compilation {
                     let body = self.constant_body_template(key.clone(), cancellation)?;
 
                     return Ok((
-                        body.result().as_ref().clone(),
+                        body.result().as_ref().clone().map(|body| body.map(|body| body.template)),
                         Some(bray_source::SourceSpan::new(
                             key.source().syntax().source_id(),
                             key.source().syntax().range(),
@@ -706,7 +710,8 @@ impl Compilation {
                 .constant_body_template(key.clone(), cancellation)?
                 .result()
                 .as_ref()
-                .clone(),
+                .clone()
+                .map(|body| body.map(|body| body.template)),
             bray_checker::ConstantCallTarget::Default(provider, _) => {
                 self.checked_default_template(*provider, cancellation)?
             }

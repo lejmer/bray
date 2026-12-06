@@ -277,7 +277,7 @@ mod tests {
             let predicate = PredicateSemanticSummary::new(crate::InterfaceDependencyContractId::new(3))
                 .with_condition(Some(crate::InterfaceConstantTermId::new(7)), domain);
 
-            let decode = |words: [u32; 4]| {
+            let decode = |words: [u32; 5]| {
                 let bytes = words.map(u32::to_le_bytes).concat();
                 let limits = InterfaceValidationLimits::default();
 
@@ -287,8 +287,9 @@ mod tests {
                 )
             };
 
-            assert_eq!(decode([3, 1, 7, tag]), Ok(predicate));
-            assert_eq!(decode([3, 1, 7, 4]), Err(invalid_discriminant(InterfaceValidationField::Declaration, 4)));
+            // The last word is the absent assertion message.
+            assert_eq!(decode([3, 1, 7, tag, 0]), Ok(predicate));
+            assert_eq!(decode([3, 1, 7, 4, 0]), Err(invalid_discriminant(InterfaceValidationField::Declaration, 4)));
         }
     }
 

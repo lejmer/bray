@@ -395,6 +395,8 @@ define_diagnostic_kinds! {
     CheckingExecutionRequirementNotProven,
     /// Constant arguments do not establish a selected callable requirement.
     CheckingConstantCallRequirementNotProven,
+    /// A constant call completes with a result that falsifies an asserted postcondition.
+    CheckingConstantCallPostconditionFailed,
     /// A copy or partial move lacks a contract preserving live trusted guarantees.
     CheckingTrustedWitnessTransferNotProven,
     /// A compiler-provided memory operation uses invalidated allocation storage.
@@ -519,6 +521,10 @@ define_diagnostic_kinds! {
     CheckingPredicateBlockNotAllowed,
     /// A postcondition mentions an owned input that the body changes or moves.
     CheckingPostconditionChangedOwnedInput,
+    /// A contract assertion has a message other than a string literal or `none`.
+    CheckingContractAssertionMessageNotLiteral,
+    /// A contract assertion asserts a condition that a runtime check can't establish.
+    CheckingContractAssertionNotCheckable,
     /// Normal ownership end retains a possibly fallible finalization obligation.
     CheckingUnresolvedFinalization,
     /// Remaining implicit finalization requires asynchronous execution.
@@ -975,6 +981,9 @@ impl DiagnosticKind {
             Self::CheckingContractConditionNotPortable => 7138,
             Self::CheckingPredicateBlockNotAllowed => 7139,
             Self::CheckingPostconditionChangedOwnedInput => 7144,
+            Self::CheckingContractAssertionMessageNotLiteral => 7145,
+            Self::CheckingContractAssertionNotCheckable => 7146,
+            Self::CheckingConstantCallPostconditionFailed => 7147,
             Self::CheckingUnresolvedFinalization => 7125,
             Self::CheckingAsyncFinalizationOutsideAsyncCallable => 7126,
             Self::CheckingCircularExecutionGuarantee => 7120,
@@ -1452,6 +1461,13 @@ impl DiagnosticKind {
             Self::CheckingContractConditionNotPortable => "checking_contract_condition_not_portable",
             Self::CheckingPredicateBlockNotAllowed => "checking_predicate_block_not_allowed",
             Self::CheckingPostconditionChangedOwnedInput => "checking_postcondition_changed_owned_input",
+            Self::CheckingContractAssertionMessageNotLiteral => {
+                "checking_contract_assertion_message_not_literal"
+            }
+            Self::CheckingContractAssertionNotCheckable => "checking_contract_assertion_not_checkable",
+            Self::CheckingConstantCallPostconditionFailed => {
+                "checking_constant_call_postcondition_failed"
+            }
             Self::CheckingUnresolvedFinalization => "checking_unresolved_finalization",
             Self::CheckingAsyncFinalizationOutsideAsyncCallable => {
                 "checking_async_finalization_outside_async_callable"

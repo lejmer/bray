@@ -223,13 +223,8 @@ where
             };
 
             if !established {
-                let origin = self
-                    .resolver
-                    .requirement_origin(target, index)
-                    .map_err(|error| self.record_query_failure(error))?;
-
                 return Err(TemplateEvaluationFailure::Diagnostic(
-                    ConstantDiagnostic::Precondition { origin },
+                    ConstantDiagnostic::Precondition { index },
                 ));
             }
         }
