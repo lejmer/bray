@@ -100,7 +100,6 @@ impl<'result> ExecutionJoin<'result> {
     }
 }
 
-
 pub(in crate::analysis) fn merge(
     target: &mut Option<ExecutionState>,
     incoming: &Option<ExecutionState>,
