@@ -187,7 +187,7 @@ pub(in super::super) fn normalize_generators(
         return Err(ProjectLoadError::duplicate_selection(
             manifest_path.to_path_buf(),
             Field::GeneratorName,
-            DiagnosticSnippet::of(&pair[0].identity),
+            DiagnosticSnippet::of(&pair[0].identity.local_name()),
         ));
     }
 

@@ -13,7 +13,7 @@ use crate::output::path_to_output_string;
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(in crate::output::diagnostic::json) enum DiagnosticProjectDependencyCycleMemberJson {
     Package { identity: String },
-    Product { identity: String },
+    Product { package: String, product: String },
 }
 
 impl DiagnosticProjectDependencyCycleMemberJson {
@@ -26,8 +26,9 @@ impl DiagnosticProjectDependencyCycleMemberJson {
             Member::Package { identity } => Self::Package {
                 identity: identity.as_str().to_owned(),
             },
-            Member::Product { identity } => Self::Product {
-                identity: identity.as_str().to_owned(),
+            Member::Product { package, product } => Self::Product {
+                package: package.into(),
+                product: product.into(),
             },
         }
     }
@@ -36,7 +37,9 @@ impl DiagnosticProjectDependencyCycleMemberJson {
 #[derive(Serialize)]
 pub(in crate::output::diagnostic::json) struct DiagnosticLinkerDriverIdentityJson {
     kind: &'static str,
-    identity: String,
+    name: String,
+    capability_revision: String,
+    toolchain_revision: String,
 }
 
 #[derive(Serialize)]
@@ -87,7 +90,9 @@ impl From<&DiagnosticLinkerDriverIdentity> for DiagnosticLinkerDriverIdentityJso
     fn from(identity: &DiagnosticLinkerDriverIdentity) -> Self {
         Self {
             kind: identity.kind().as_str(),
-            identity: identity.identity().as_str().to_owned(),
+            name: identity.name().into(),
+            capability_revision: identity.capability_revision().into(),
+            toolchain_revision: identity.toolchain_revision().into(),
         }
     }
 }

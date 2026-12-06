@@ -129,7 +129,9 @@ pub enum DiagnosticProjectDependencyCycleMember {
     },
     /// A product-level dependency cycle member.
     Product {
-        /// Canonical package-qualified product identity.
-        identity: crate::DiagnosticName,
+        /// Canonical package identity.
+        package: crate::DiagnosticName,
+        /// Package-local product name.
+        product: crate::DiagnosticName,
     },
 }

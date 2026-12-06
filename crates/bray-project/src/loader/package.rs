@@ -277,7 +277,7 @@ fn load_products(
             .find(|pair| pair[0].identity().name() == pair[1].identity().name()),
         manifest_path,
         Field::ProductIdentity,
-        |pair| DiagnosticSnippet::of(pair[0].identity()),
+        |pair| DiagnosticSnippet::of(&pair[0].identity().local_name()),
     )?;
 
     validate_tested_libraries(&products, manifest_path)?;
@@ -298,7 +298,7 @@ fn validate_tested_libraries(
             return Err(ProjectLoadError::tested_library_on_non_test_product(
                 manifest_path.to_path_buf(),
                 Field::ProductTestedLibrary,
-                DiagnosticSnippet::of(product.identity()),
+                DiagnosticSnippet::of(&product.identity().local_name()),
             ));
         }
 

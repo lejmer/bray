@@ -51,6 +51,7 @@ pub use compiler_known::{
     CompilerKnownTargetProfile,
 };
 pub use diagnostic::{
+    ProductLocalName,
     diagnostic_callable_abi, diagnostic_callable_execution, diagnostic_callable_parameter,
     diagnostic_callable_constness, diagnostic_callable_trust, diagnostic_callable_position,
     diagnostic_callable_parameter_mode, diagnostic_external_symbol_identity,

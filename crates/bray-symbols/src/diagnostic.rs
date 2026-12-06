@@ -327,6 +327,23 @@ impl DiagnosticNameSource for crate::ProductIdentity {
     }
 }
 
+impl crate::ProductIdentity {
+    /// Returns the package-local product name that diagnostics name next to the package.
+    pub const fn local_name(&self) -> ProductLocalName<'_> {
+        ProductLocalName(self)
+    }
+}
+
+/// The package-local name of a product that a diagnostic names.
+#[derive(Clone, Copy, Debug)]
+pub struct ProductLocalName<'product>(&'product crate::ProductIdentity);
+
+impl DiagnosticNameSource for ProductLocalName<'_> {
+    fn diagnostic_name(&self) -> Cow<'_, str> {
+        Cow::Borrowed(self.0.name())
+    }
+}
+
 /// Execution properties are named in source by their stable spelling.
 impl DiagnosticNameSource for crate::ExecutionProperty {
     fn diagnostic_name(&self) -> Cow<'_, str> {

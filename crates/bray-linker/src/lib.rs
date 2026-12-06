@@ -31,7 +31,7 @@ pub use capability::{
     LinkerOperationalCapabilities, LinkerTargetCapabilities, UnsupportedLinkRequirement,
 };
 pub use driver::{
-    LinkPlanSelectionError, Linker, LinkerBuildError, LinkerDriver, LinkerDriverIdentity,
+    LinkPlanSelectionError, Linker, LinkerBuildError, LinkerDriver, LinkerDriverIdentity, LinkerDriverIdentityPart,
     LinkerDriverKind,
 };
 pub use external_tool::{

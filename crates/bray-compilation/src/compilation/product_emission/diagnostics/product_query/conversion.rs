@@ -78,7 +78,9 @@ pub(in crate::compilation::product_emission::diagnostics) fn diagnostic_product_
                 vec![
                     identity_field("codegen_unit", unit),
                     key_field("codegen_cause", reason),
-                    name_field("backend", backend),
+                    name_field("backend_name", &backend.diagnostic_parts()[0]),
+                    name_field("backend_revision", &backend.diagnostic_parts()[1]),
+                    name_field("backend_toolchain_revision", &backend.diagnostic_parts()[2]),
                 ],
             )
         }

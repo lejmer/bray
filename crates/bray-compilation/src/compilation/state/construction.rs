@@ -68,11 +68,11 @@ impl Compilation {
         let profile = profile.map(|configuration| {
             let product = profile_product
                 .as_ref()
-                .map(bray_profile::ProfileText::of)
+                .map(|product| bray_profile::ProfileText::of(&product.local_name()))
                 .or_else(|| {
                     package_interface_export
                         .as_ref()
-                        .map(|export| bray_profile::ProfileText::of(export.identity()))
+                        .map(|export| bray_profile::ProfileText::of(export.identity().product()))
                 })
                 .unwrap_or_else(|| {
                     bray_profile::ProfileText::key(match options.product_kind() {

@@ -17,7 +17,9 @@ pub(super) fn push_codegen_artifact_fact_context(
         identity_field("codegen_mappings", key.mappings()),
         identity_field("codegen_target_contract", key.target()),
         name_field("target_triple", key.target()),
-        name_field("backend", backend),
+        name_field("backend_name", &backend.diagnostic_parts()[0]),
+        name_field("backend_revision", &backend.diagnostic_parts()[1]),
+        name_field("backend_toolchain_revision", &backend.diagnostic_parts()[2]),
         count_field(
             "backend_capability_revision",
             u64::from(key.capability_revision().get()),

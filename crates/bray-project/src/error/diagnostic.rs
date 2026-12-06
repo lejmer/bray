@@ -164,7 +164,8 @@ pub(super) fn invalid_manifest_diagnostic(
             base(DiagnosticKind::ProjectDependencyCycle, field).with_arg(
                 DiagnosticArg::project_dependency_cycle_member(
                     bray_diagnostics::DiagnosticProjectDependencyCycleMember::Product {
-                        identity: bray_diagnostics::DiagnosticName::of(&product),
+                        package: bray_diagnostics::DiagnosticName::of(product.package()),
+                        product: bray_diagnostics::DiagnosticName::of(&product.local_name()),
                     },
                 ),
             )
@@ -177,5 +178,5 @@ fn product_diagnostic(diagnostic: Diagnostic, product: ProductIdentity) -> Diagn
         .with_arg(DiagnosticArg::actual_package_identity(
             bray_diagnostics::DiagnosticName::of(&product.package()),
         ))
-        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
+        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product.local_name())))
 }

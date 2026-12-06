@@ -313,7 +313,8 @@ fn push_fact_context(
         Fact::NativeProduct(key) => {
             fields.extend([
                 identity_field("product", key.product()),
-                name_field("product_identity", key.product()),
+                name_field("product_package", key.product().package()),
+                name_field("product_name", &key.product().local_name()),
             ]);
 
             if let Some(kind) = key.linked_product() {
@@ -338,7 +339,18 @@ fn push_fact_context(
                         .iter()
                         .map(|driver| linker_driver_kind(driver.kind())),
                 ),
-                name_list_field("linker_driver_identities", key.linker_drivers()),
+                name_list_field(
+                    "linker_driver_names",
+                    key.linker_drivers().iter().map(|driver| driver.diagnostic_parts()[0]),
+                ),
+                name_list_field(
+                    "linker_driver_capability_revisions",
+                    key.linker_drivers().iter().map(|driver| driver.diagnostic_parts()[1]),
+                ),
+                name_list_field(
+                    "linker_driver_toolchain_revisions",
+                    key.linker_drivers().iter().map(|driver| driver.diagnostic_parts()[2]),
+                ),
             ]);
 
             "native_product"
@@ -770,7 +782,8 @@ mod tests {
         let names: Vec<_> = fields.iter().map(|field| field.name()).collect();
 
         for expected in [
-            "product_identity",
+            "product_package",
+            "product_name",
             "build_configuration",
             "linked_product",
             "build_inner_iterations",
@@ -782,7 +795,9 @@ mod tests {
             "required_runtime_capabilities",
             "linker_drivers",
             "linker_driver_kinds",
-            "linker_driver_identities",
+            "linker_driver_names",
+            "linker_driver_capability_revisions",
+            "linker_driver_toolchain_revisions",
         ] {
             assert!(
                 names.contains(&expected),

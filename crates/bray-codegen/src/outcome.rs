@@ -276,7 +276,7 @@ pub fn codegen_failure_diagnostic(
     };
 
     let mut diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
-        .with_arg(DiagnosticArg::codegen_backend_identity(DiagnosticName::of(backend)))
+        .with_arg(DiagnosticArg::codegen_backend_identity(DiagnosticName::of(&backend.diagnostic_parts()[0])))
         .with_arg(DiagnosticArg::target_triple(DiagnosticName::of(target)));
 
     if let Some(artifact) = artifact {

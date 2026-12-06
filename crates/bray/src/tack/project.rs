@@ -196,8 +196,8 @@ fn product_targets(
         Some(target) => {
             return Err(selection_diagnostics(
                 DiagnosticProjectSelectionProblem::ProductTargetUnavailable {
-                    product: bray_diagnostics::DiagnosticName::of(product.identity()),
-                    target: bray_diagnostics::DiagnosticName::of(target.identity()),
+                    product: bray_diagnostics::DiagnosticName::of(&product.identity().local_name()),
+                    target: bray_diagnostics::DiagnosticName::of(target),
                 },
             ));
         }

@@ -32,13 +32,25 @@ impl DiagnosticLinkerDriverKind {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticLinkerDriverIdentity {
     kind: DiagnosticLinkerDriverKind,
-    identity: DiagnosticName,
+    name: DiagnosticName,
+    capability_revision: DiagnosticName,
+    toolchain_revision: DiagnosticName,
 }
 
 impl DiagnosticLinkerDriverIdentity {
     /// Creates a complete selected-driver identity.
-    pub const fn new(kind: DiagnosticLinkerDriverKind, identity: DiagnosticName) -> Self {
-        Self { kind, identity }
+    pub const fn new(
+        kind: DiagnosticLinkerDriverKind,
+        name: DiagnosticName,
+        capability_revision: DiagnosticName,
+        toolchain_revision: DiagnosticName,
+    ) -> Self {
+        Self {
+            kind,
+            name,
+            capability_revision,
+            toolchain_revision,
+        }
     }
 
     /// Returns the selected driver category.
@@ -46,9 +58,19 @@ impl DiagnosticLinkerDriverIdentity {
         self.kind
     }
 
-    /// Returns the driver name with its capability and toolchain revisions.
-    pub const fn identity(&self) -> &DiagnosticName {
-        &self.identity
+    /// Returns the stable selected driver name.
+    pub const fn name(&self) -> &DiagnosticName {
+        &self.name
+    }
+
+    /// Returns the driver capability-contract revision.
+    pub const fn capability_revision(&self) -> &DiagnosticName {
+        &self.capability_revision
+    }
+
+    /// Returns the compatible native toolchain revision.
+    pub const fn toolchain_revision(&self) -> &DiagnosticName {
+        &self.toolchain_revision
     }
 }
 

@@ -30,18 +30,6 @@ pub struct LinkerDriverIdentity {
     toolchain_revision: NonEmptySharedStr,
 }
 
-/// Linker drivers are named by their name, capability revision, and toolchain revision.
-impl bray_diagnostics::DiagnosticNameSource for LinkerDriverIdentity {
-    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
-        std::borrow::Cow::Owned(format!(
-            "{}/{}/{}",
-            self.name(),
-            self.capability_revision(),
-            self.toolchain_revision(),
-        ))
-    }
-}
-
 impl LinkerDriverIdentity {
     /// Creates a driver identity when every canonical revision component is non-empty.
     pub fn try_new(
@@ -76,6 +64,39 @@ impl LinkerDriverIdentity {
     /// Returns the compatible linker or archiver toolchain revision.
     pub fn toolchain_revision(&self) -> &str {
         self.toolchain_revision.as_str()
+    }
+
+    /// Returns the name, capability revision, and toolchain revision that diagnostics name.
+    pub const fn diagnostic_parts(&self) -> [LinkerDriverIdentityPart<'_>; 3] {
+        [
+            LinkerDriverIdentityPart { identity: self, part: IdentityPart::Name },
+            LinkerDriverIdentityPart { identity: self, part: IdentityPart::CapabilityRevision },
+            LinkerDriverIdentityPart { identity: self, part: IdentityPart::ToolchainRevision },
+        ]
+    }
+}
+
+/// One component of a linker driver identity that a diagnostic names.
+#[derive(Clone, Copy, Debug)]
+pub struct LinkerDriverIdentityPart<'identity> {
+    identity: &'identity LinkerDriverIdentity,
+    part: IdentityPart,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum IdentityPart {
+    Name,
+    CapabilityRevision,
+    ToolchainRevision,
+}
+
+impl bray_diagnostics::DiagnosticNameSource for LinkerDriverIdentityPart<'_> {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(match self.part {
+            IdentityPart::Name => self.identity.name(),
+            IdentityPart::CapabilityRevision => self.identity.capability_revision(),
+            IdentityPart::ToolchainRevision => self.identity.toolchain_revision(),
+        })
     }
 }
 

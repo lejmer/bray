@@ -489,7 +489,7 @@ impl<'project> ProjectCompiler<'project> {
         if !product.targets().contains(target) {
             return Err(selection_diagnostics(
                 DiagnosticProjectSelectionProblem::ProductTargetUnavailable {
-                    product: bray_diagnostics::DiagnosticName::of(identity),
+                    product: bray_diagnostics::DiagnosticName::of(&identity.local_name()),
                     target: bray_diagnostics::DiagnosticName::of(&target),
                 },
             ));
@@ -769,7 +769,7 @@ impl<'project> ProjectCompiler<'project> {
                 .find(|product| product.identity() == &identity)
                 .ok_or_else(|| {
                     selection_diagnostics(DiagnosticProjectSelectionProblem::NoMatchingProduct(
-                        bray_diagnostics::DiagnosticSnippet::of(&identity),
+                        bray_diagnostics::DiagnosticSnippet::of(&identity.local_name()),
                     ))
                 })?;
 
@@ -959,7 +959,7 @@ impl<'project> ProjectCompiler<'project> {
             .find(|product| product.identity().name() == planned.product_name())
             .ok_or_else(|| {
                 selection_diagnostics(DiagnosticProjectSelectionProblem::NoMatchingProduct(
-                    bray_diagnostics::DiagnosticSnippet::of(planned.product_identity()),
+                    bray_diagnostics::DiagnosticSnippet::of(&planned.product_identity().local_name()),
                 ))
             })
     }
@@ -976,7 +976,7 @@ impl<'project> ProjectCompiler<'project> {
             .find(|product| product.identity() == identity)
             .ok_or_else(|| {
                 selection_diagnostics(DiagnosticProjectSelectionProblem::NoMatchingProduct(
-                    bray_diagnostics::DiagnosticSnippet::of(&identity),
+                    bray_diagnostics::DiagnosticSnippet::of(&identity.local_name()),
                 ))
             })
     }

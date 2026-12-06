@@ -25,7 +25,7 @@ pub use artifact::{
     BackendArtifactRequirement, BackendBitcodeSemantics, BackendSerializationOptions,
     DebugInformationOutputMode, LinkableArtifactKind, LinkableArtifactRequirement,
 };
-pub use backend::{BackendIdentity, CodeGenerator};
+pub use backend::{BackendIdentity, BackendIdentityPart, CodeGenerator};
 pub use capability::{
     BackendCapabilities, BackendCapabilityRevision, BackendOptimizationCapabilities,
     BackendOutputCapabilities, BackendRuntimeCapabilities, BackendTargetCapabilities,

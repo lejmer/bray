@@ -9,8 +9,10 @@ pub(crate) fn format_english_project_dependency_cycle_member(
         Member::Package { identity } => {
             format!("package {}", format_english_quoted_text(identity.as_str()))
         }
-        Member::Product { identity } => {
-            format!("product {}", format_english_quoted_text(identity.as_str()))
-        }
+        Member::Product { package, product } => format!(
+            "product {}/{}",
+            format_english_quoted_text(package.as_str()),
+            format_english_quoted_text(product.as_str())
+        ),
     }
 }
