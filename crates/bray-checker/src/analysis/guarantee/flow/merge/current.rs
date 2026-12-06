@@ -3,29 +3,142 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_base::PersistentMap;
 
 use crate::execution_guarantees::ExecutionObservationKind as ObservationKind;
-use crate::execution_guarantees::{ExecutionCondition, common_components};
+use crate::execution_guarantees::{ExecutionCondition, ExecutionJoinSite, common_components};
 
-use super::super::current::{CurrentValue, ValueAvailability};
-use super::super::state::ExecutionState;
-use super::merge::{ExecutionJoin, joined_observation, joined_proof_value, resolve_availability, resolved_availability};
+use super::super::super::current::{CurrentValue, ValueAvailability};
+use super::super::super::state::ExecutionState;
+
+use super::join::ExecutionJoin;
+use super::replacements::joined_proof_value;
+
+pub(super) fn joined_current_owners(
+    target: &ExecutionState,
+    incoming: &ExecutionState,
+    published: Option<&crate::ExecutionPlace>,
+    joined_values: &BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
+) -> super::super::super::ownership::OwnedResults {
+    let mut owners = super::super::super::ownership::OwnedResults::default();
+
+    for (place, joined) in joined_values {
+        if *joined == ExecutionCondition::unknown() { continue; }
+
+        let left_available = resolved_availability(target, place);
+        let right_available = resolved_availability(incoming, place);
+
+        // Retained terminal data does not publish another ownership layout for
+        // a value that may already have moved into a live result.
+        if left_available == ValueAvailability::Absent && right_available == ValueAvailability::Absent {
+            continue;
+        }
+
+        let left = place.value_in(&target.current).unwrap_or_else(ExecutionCondition::unknown);
+        let right = place.value_in(&incoming.current).unwrap_or_else(ExecutionCondition::unknown);
+
+        if published != Some(place) && left == right && joined == &left {
+            let layout = target.owned_results.get(&left);
+
+            if layout == incoming.owned_results.get(&right) {
+                if let Some(layout) = layout {
+                    // Rewriting other observations can rekey the predecessor's
+                    // ledger. Keep the agreed record for this unchanged value.
+                    owners.entry(joined.clone()).or_insert_with(|| layout.clone());
+                }
+
+                continue;
+            }
+        }
+
+        let ownership = if left_available == ValueAvailability::Absent {
+            incoming.owned_result(&right)
+        } else if right_available == ValueAvailability::Absent {
+            target.owned_result(&left)
+        } else {
+            super::super::witnesses::owned_alternatives((target, &left), (incoming, &right), joined)
+        };
+
+        owners.insert(joined.clone(), ownership);
+    }
+
+    owners
+}
+
+pub(super) fn publish_joined_values(
+    target: &mut ExecutionState,
+    incoming: &mut ExecutionState,
+    joined_values: BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
+    mut availability: BTreeMap<crate::ExecutionPlace, ValueAvailability>,
+    results: Vec<(bray_bound_tree::BoundExpressionId, ExecutionCondition)>,
+) -> bool {
+    let mut changed = false;
+
+    for (place, value) in joined_values {
+        let slot = CurrentValue {
+            value,
+            availability: availability.remove(&place).expect("joined place has availability"),
+        };
+
+        changed |= target.current.publish_joined_slot(place, slot);
+    }
+
+    for (expression, value) in results {
+        changed |= target.pending_results.get(&expression) != Some(&value);
+        target.pending_results.insert(expression, value.clone());
+        incoming.pending_results.insert(expression, value);
+    }
+
+    changed
+}
+
+pub(in crate::analysis::guarantee::flow) fn resolved_availability(state: &ExecutionState, place: &crate::ExecutionPlace) -> ValueAvailability {
+    resolve_availability(state, &state.current.availability(place))
+}
+
+pub(in crate::analysis::guarantee::flow) fn resolve_availability(state: &ExecutionState, availability: &ValueAvailability) -> ValueAvailability {
+    match availability {
+        ValueAvailability::Guarded(guard) => match guard.prove_ordinary(&state.assumptions, Some(&state.proofs)) {
+            Some(true) => ValueAvailability::Present,
+            Some(false) => ValueAvailability::Absent,
+            None => availability.clone(),
+        },
+        _ => availability.clone(),
+    }
+}
+
+pub(super) fn assume_availability(state: &mut ExecutionState, guard: &ExecutionCondition, available: ValueAvailability) {
+    let condition = match available {
+        ValueAvailability::Present => (guard.clone(), true),
+        ValueAvailability::Absent => (guard.clone(), false),
+        ValueAvailability::Guarded(previous) if &previous == guard => return,
+        ValueAvailability::Guarded(previous) => (
+            ExecutionCondition::value_alias(guard.clone(), previous), true,
+        ),
+        ValueAvailability::Unknown => return,
+    };
+
+    condition.0.assume(condition.1, &mut state.assumptions);
+}
+
+pub(in crate::analysis::guarantee::flow) fn joined_observation(site: ExecutionJoinSite, place: &crate::ExecutionPlace) -> ExecutionCondition {
+    ExecutionCondition::new(crate::ExecutionConditionKind::Joined(site, place.clone()))
+}
 
 /// The joined value and availability of the current places that a join assembles.
 pub(super) struct JoinedCurrent {
-    pub(super) values: BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
-    pub(super) availability: BTreeMap<crate::ExecutionPlace, ValueAvailability>,
+    pub(in crate::analysis::guarantee::flow) values: BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
+    pub(in crate::analysis::guarantee::flow) availability: BTreeMap<crate::ExecutionPlace, ValueAvailability>,
     /// Each owner whose joined availability is guarded, with that guard.
-    pub(super) availability_guards: BTreeSet<(ExecutionCondition, ExecutionCondition)>,
+    pub(in crate::analysis::guarantee::flow) availability_guards: BTreeSet<(ExecutionCondition, ExecutionCondition)>,
     /// Each guard of a joined availability, with the availability it replaces in each predecessor.
-    pub(super) availability_facts: Vec<(ExecutionCondition, ValueAvailability, ValueAvailability)>,
+    pub(in crate::analysis::guarantee::flow) availability_facts: Vec<(ExecutionCondition, ValueAvailability, ValueAvailability)>,
     /// The roots whose observations the join collects for conditional facts. None selects every root.
-    pub(super) collected_places: JoinedRoots,
+    pub(in crate::analysis::guarantee::flow) collected_places: JoinedRoots,
     /// Whether a joined value or availability differs from one of the predecessors.
-    pub(super) changed: bool,
+    pub(in crate::analysis::guarantee::flow) changed: bool,
 }
 
 /// Join the value and availability of every observed current place of both predecessors.
 /// Truth that both predecessors prove about a joined value is added to `facts`.
-pub(super) fn join_current(
+pub(in crate::analysis::guarantee::flow) fn join_current(
     target: &ExecutionState,
     incoming: &ExecutionState,
     join: ExecutionJoin,
@@ -64,7 +177,7 @@ pub(super) fn join_current(
         let slot = join_current_value(
             (target, value, &left_available), (incoming, other, &right_available),
             place, join,
-            || contents.get_or_init(|| super::joins::current_content_identities(target, incoming, &observed, join.observation_site())),
+            || contents.get_or_init(|| super::super::joins::current_content_identities(target, incoming, &observed, join.observation_site())),
             facts,
         );
 
@@ -98,7 +211,7 @@ pub(super) fn join_current(
         current.changed |= left_value.as_ref() != Some(&joined) || right_value.as_ref() != Some(&joined);
 
         // A place sorts after its ancestors. Complete those snapshots before renaming predicates.
-        super::super::state::update_parent_observations(&mut current.values, place, &joined);
+        super::super::super::state::update_parent_observations(&mut current.values, place, &joined);
         current.values.insert(place.clone(), joined);
     }
 
@@ -214,7 +327,7 @@ fn join_current_value<'contents>(
                 .fold(root.clone(), ExecutionCondition::project);
         }
 
-        if let Some((_, owner)) = super::joins::common_current_owner(left.1, right.1) {
+        if let Some((_, owner)) = super::super::joins::common_current_owner(left.1, right.1) {
             let shared = owner.with_snapshots(contents());
 
             if shared != owner { return shared; }
