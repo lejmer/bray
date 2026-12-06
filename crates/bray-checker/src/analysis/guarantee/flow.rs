@@ -1,6 +1,5 @@
 mod completion;
 mod captured;
-mod current_join;
 mod deferred;
 mod deferred_reports;
 mod inputs;
