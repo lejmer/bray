@@ -51,3 +51,37 @@ not provision their own.
 On Windows the runtime adapter's native build needs a checkout root of at most 90 characters. Its `blake3` dependency
 assembles objects with `ml64`, which rejects object paths longer than 256 characters. The rest of the path is the
 nested build layout `target\native\bray-runtime-adapter\object\cargo\<target>\release\build\blake3\<hash>\out\<hash>-<source>.o`.
+
+### Edit-and-test loops
+
+With this configuration, every crate you edit except `bray-compilation` rebuilds from scratch after each change. For an
+edit-and-test loop, run Cargo with incremental compilation turned back on:
+
+```text
+CARGO_INCREMENTAL=1 SCCACHE_ALLOW_INCREMENTAL=1 cargo test --package bray-checker
+```
+
+`sccache` stops the build when `CARGO_INCREMENTAL` is set and `SCCACHE_ALLOW_INCREMENTAL` is not. With the value `1`
+it still caches the parts of the build that are not incremental, such as registry crates. Leave both variables off for
+one-off full builds, so that those still fill the shared cache.
+
+Incremental caches grow large. When the loop is done, delete the worktree's `target/cargo/*/incremental` directories.
+
+### Stuck builds
+
+A build that shows no `rustc` and no test executable for minutes while an `sccache` client waits usually has a stuck
+checkout server, not a Cargo lock. The server can accept a compile request and never answer it, even while it still
+answers `sccache --show-stats`. Stop the server and rerun the build:
+
+```text
+SCCACHE_SERVER_PORT=<port> sccache --stop-server
+```
+
+A stuck server can return from `--stop-server` at once, print its stats and keep running with the request still hung.
+Afterwards check whether a process still listens on the port. If one does, end that process, then rerun the build.
+
+The wrapper derives the port from the checkout root, as `tools/worktree-cache/src/main.rs` shows, and passes it to
+`sccache` as `SCCACHE_SERVER_PORT`. Checkout servers listen on ports 42000 to 49999. The default server on port 4226
+serves registry crates. To find the port, list the TCP connections with `netstat -ano` on Windows or `ss -tnp` on
+Linux. The waiting `sccache` client holds a connection to the server, and its remote port is the server's port.
+`netstat -ano` and `ss -ltnp` show the process ID of the server that listens on that port.
