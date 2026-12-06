@@ -806,7 +806,12 @@ mod tests {
         let target = crate::test_support::test_target();
 
         let mut builder =
-            MirUnitBuilder::for_bound(bound.identity(), MirUnitKind::Synchronous, target);
+            MirUnitBuilder::for_bound(
+                bray_mir_construction::MirConstructionCapability::obtain(),
+                bound.identity(),
+                MirUnitKind::Synchronous,
+                target,
+            );
 
         let [last, entry, middle] = std::array::from_fn(|_| {
             builder.push_block(source.clone(), MirBlockKind::Ordinary)

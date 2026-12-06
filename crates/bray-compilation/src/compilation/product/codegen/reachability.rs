@@ -13,6 +13,7 @@ use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::error::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use super::super::specialization::{ConcreteCodegenInstance, ConcreteCodegenReachability};
 use super::error::{NativeProductPlanningError, native_batch_error};
+use super::inlining::{ConcreteMirQueries, inline_site_policy};
 use super::reuse::SelectedNativeUnit;
 use super::{ConcreteCodegenDemand, ConcreteCodegenRoot, NativeDemand};
 use crate::fact::{
@@ -184,20 +185,21 @@ impl Compilation {
                     OptimizationLevel::None | OptimizationLevel::Basic => {
                         let synchronous = raw
                             .cleanup_continuation()
-                            .map(|_| raw.synchronous_body())
+                            .map(|_| bray_lowering::synchronous_body(raw))
                             .transpose()
                             .map_err(CodegenPreparationError::MirCapacity);
 
                         synchronous.and_then(|synchronous| {
                             let raw = synchronous.as_ref().unwrap_or(raw);
 
-                            let admitted = self.resolve_empty_admissions(
+                            let empty = self.empty_outgoing_operations(
                                 realization,
                                 raw,
                                 target,
                                 cancellation,
                             )?;
 
+                            let admitted = bray_lowering::resolve_empty_admissions(raw, &empty)?;
                             let raw = admitted.as_ref().unwrap_or(raw);
 
                             self.expand_lifecycle_mir(realization, raw, cancellation)
@@ -205,7 +207,18 @@ impl Compilation {
                                     let raw = expanded.as_ref().unwrap_or(raw);
 
                                     if options.optimization() == OptimizationLevel::Basic {
-                                        self.simplify_concrete_mir(realization, raw, cancellation)
+                                        let context = ConcreteMirQueries::new(
+                                            self,
+                                            target,
+                                            options,
+                                            cancellation,
+                                        )?;
+
+                                        bray_lowering::simplify_concrete_mir(
+                                            &context,
+                                            realization,
+                                            raw,
+                                        )
                                     } else {
                                         Ok(raw.clone())
                                     }
@@ -218,23 +231,26 @@ impl Compilation {
                         // Preparation belongs to the shared Basic query, keyed by the original template.
                         self.optimized_mir_for_plan(realization, raw, basic, target, cancellation)
                             .and_then(|base| {
-                                self.inline_concrete_mir(
+                                let Some(policy) = inline_site_policy(options) else {
+                                    return Ok(base);
+                                };
+
+                                let context =
+                                    ConcreteMirQueries::new(self, target, options, cancellation)?;
+
+                                match bray_lowering::inline_concrete_mir(
+                                    &context,
                                     realization,
                                     &base,
-                                    options,
-                                    target,
-                                    cancellation,
-                                )
-                                .and_then(
-                                    |inlined| match inlined {
-                                        Some(inlined) => self.simplify_concrete_mir(
-                                            realization,
-                                            &inlined,
-                                            cancellation,
-                                        ),
-                                        None => Ok(base),
-                                    },
-                                )
+                                    policy,
+                                )? {
+                                    Some(inlined) => bray_lowering::simplify_concrete_mir(
+                                        &context,
+                                        realization,
+                                        &inlined,
+                                    ),
+                                    None => Ok(base),
+                                }
                             })
                     }
                 };
@@ -501,11 +517,16 @@ impl Compilation {
         for (_, evaluation) in &mut completed {
             if let ReachabilityEvaluation::Instance { instance, .. } = evaluation
                 && let Some(requirements) = requirements.get(instance.key())
+                && !requirements.is_empty()
             {
+                // Concrete metadata owns the descriptor while all immutable MIR tables stay shared.
+                let mir = bray_lowering::with_frame_execution_requirements(
+                    instance.mir().clone(),
+                    requirements,
+                );
+
                 // The graph publishes the realized immutable descriptor to all downstream consumers.
-                *instance = instance
-                    .clone()
-                    .with_frame_execution_requirements(requirements);
+                *instance = instance.clone().with_realized_mir(mir);
             }
         }
 

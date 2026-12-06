@@ -274,20 +274,21 @@ impl CodegenInstance {
         &self.mir
     }
 
-    /// Attaches realized callback requirements while retaining identity and dependencies.
-    pub fn with_frame_execution_requirements(
-        mut self,
-        requirements: &[[&'static [bray_runtime_interface::ExecutionLaneRequirement]; 3]],
-    ) -> Self {
-        if !requirements.is_empty() {
-            // Concrete metadata owns the descriptor while all immutable MIR tables stay shared.
-            self.mir = Arc::new(
-                self.mir
-                    .as_ref()
-                    .clone()
-                    .with_frame_execution_requirements(requirements),
-            );
-        }
+    /// Replaces the MIR with its realized form while retaining identity and dependencies.
+    pub fn with_realized_mir(mut self, mir: MirUnit) -> Self {
+        assert_eq!(
+            mir.key(),
+            self.mir.key(),
+            "realized MIR keeps the instance template"
+        );
+
+        assert_eq!(
+            mir.target(),
+            self.mir.target(),
+            "realized MIR keeps the instance target"
+        );
+
+        self.mir = Arc::new(mir);
 
         self
     }
@@ -528,6 +529,7 @@ mod tests {
         let source = bound.key().source();
 
         let mut builder = MirUnitBuilder::for_bound(
+            bray_mir_construction::MirConstructionCapability::obtain(),
             bound.identity(),
             MirUnitKind::ProtectedAsyncFrame(frame),
             bray_testing::test_mir_target(),

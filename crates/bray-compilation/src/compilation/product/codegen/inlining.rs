@@ -1,625 +1,241 @@
 use std::collections::BTreeMap;
+use std::num::NonZeroU16;
 
-use bray_bound_tree::BoundCallResult;
+use bray_bound_tree::BoundOperator;
+use bray_checker::{
+    fold_machine_integer_binary, fold_machine_integer_truncate, fold_machine_integer_unary,
+};
 use bray_codegen::{
     CodegenCallSite, CodegenOptions, CodegenTarget, DebugInformationMode, OptimizationLevel,
     RuntimeObservationMode, SizePreference, demanded_callable_instance_for_call,
 };
-use bray_compiler_known::RepresentationRole;
-use bray_ir::{
-    MirBinaryOperator, MirCall, MirCallTarget, MirEdge, MirOperand, MirOperationId,
-    MirOperationKind, MirStorageKind, MirTerminatorKind, MirUnaryOperator, MirUnit, MirUnitKey,
-    MirUnitKind, inline_call, reconstruct_reachable,
+use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
+use bray_ir::{MirCall, MirCallableReference, MirOperationId, MirUnit, MirUnitId, MirUnitKey};
+use bray_lowering::{ConcreteMirContext, InlineSignature, InlineSitePolicy, InliningContext};
+use bray_symbols::{
+    ConstantTermId, ConstantValueKind, IntegerConstant, NamedTypeSymbolId, SemanticValueStore,
+    TypeId,
 };
-use bray_symbols::{CallableAbi, TypeData, TypeId};
 
 use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::specialization::{ConcreteCodegenCallee, ConcreteCodegenInstance};
 use crate::fact::CancellationToken;
 
-const MAX_INLINE_WORK: usize = 192;
-const MAX_INLINE_DEPTH: usize = 4;
+/// Selects which call sites code generation options allow the inliner to expand.
+/// Returns `None` when the options exclude inlining.
+pub(super) fn inline_site_policy(options: CodegenOptions) -> Option<InlineSitePolicy> {
+    if options.optimization() != OptimizationLevel::Full
+        || options.debug_information() == DebugInformationMode::Full
+        || options.runtime_observations() == RuntimeObservationMode::Memory
+        || options.size_preference() == SizePreference::MinimumSize
+    {
+        return None;
+    }
 
-impl Compilation {
-    pub(super) fn inline_concrete_mir(
-        &self,
-        owner: &ConcreteCodegenInstance,
-        base: &MirUnit,
+    Some(match options.size_preference() {
+        SizePreference::Size => InlineSitePolicy::ConstantArguments,
+        _ => InlineSitePolicy::AllCalls,
+    })
+}
+
+/// Specialization inputs that lowering demands while it simplifies and inlines concrete MIR.
+pub(super) struct ConcreteMirQueries<'compilation> {
+    compilation: &'compilation Compilation,
+    values: &'compilation SemanticValueStore,
+    target: &'compilation CodegenTarget,
+    options: CodegenOptions,
+    cancellation: &'compilation CancellationToken,
+}
+
+impl<'compilation> ConcreteMirQueries<'compilation> {
+    pub(super) fn new(
+        compilation: &'compilation Compilation,
+        target: &'compilation CodegenTarget,
         options: CodegenOptions,
-        target: &CodegenTarget,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<MirUnit>, CodegenPreparationError> {
-        if options.optimization() != OptimizationLevel::Full
-            || options.debug_information() == DebugInformationMode::Full
-            || options.runtime_observations() == RuntimeObservationMode::Memory
-            || options.size_preference() == SizePreference::MinimumSize
-            || !matches!(
-                base.key(),
-                MirUnitKey::Bound(_) | MirUnitKey::ImportedExecutable(_)
-            )
-            || !matches!(base.kind(), MirUnitKind::Synchronous)
-            || base.frame_descriptor().is_some()
-        {
-            return Ok(None);
-        }
-
-        if !self
-            .codegen_instance_signature(owner, cancellation)?
-            .has_panic_report_context()
-        {
-            return Ok(None);
-        }
-
-        let mut stack = vec![owner.key().clone()];
-        let mut remaining = MAX_INLINE_WORK;
-
-        // MIR bodies own Arc-backed tables. The cached base remains immutable while expansion replaces this handle.
-        let (body, changed) = self.expand_calls(
-            owner,
-            base.clone(),
-            options,
+        cancellation: &'compilation CancellationToken,
+    ) -> Result<Self, CodegenPreparationError> {
+        Ok(Self {
+            compilation,
+            values: compilation.semantic_value_store()?,
             target,
-            &mut stack,
-            0,
-            &mut remaining,
+            options,
             cancellation,
-        )?;
+        })
+    }
+}
 
-        Ok(changed.then_some(body))
+impl ConcreteMirQueries<'_> {
+    fn pointer_width_bits(&self) -> NonZeroU16 {
+        self.compilation
+            .selected_target()
+            .target()
+            .profile()
+            .machine()
+            .pointer_width_bits()
+    }
+}
+
+impl ConcreteMirContext for ConcreteMirQueries<'_> {
+    type Instance = ConcreteCodegenInstance;
+    type Error = CodegenPreparationError;
+
+    fn semantic_values(&self) -> &SemanticValueStore {
+        self.values
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "inlining carries one caller's policy, stack, and work budget"
-    )]
-    fn expand_calls(
-        &self,
-        owner: &ConcreteCodegenInstance,
-        mut body: MirUnit,
-        options: CodegenOptions,
-        target: &CodegenTarget,
-        stack: &mut Vec<bray_codegen::CodegenInstanceKey>,
-        depth: usize,
-        remaining: &mut usize,
-        cancellation: &CancellationToken,
-    ) -> Result<(MirUnit, bool), CodegenPreparationError> {
-        let mut changed = false;
-        let mut caller_types = BTreeMap::new();
-
-        if depth >= MAX_INLINE_DEPTH || *remaining == 0 {
-            return Ok((body, false));
-        }
-
-        loop {
-            if *remaining == 0 {
-                break;
-            }
-
-            let mut replacement = None;
-
-            'sites: for (_, block) in body.blocks_with_ids() {
-                for operation_id in block.operations() {
-                    cancellation.check()?;
-
-                    let operation = body.operation(*operation_id).expect("valid call site");
-
-                    let MirOperationKind::Call(call) = operation.kind() else {
-                        continue;
-                    };
-
-                    if call.arguments().len().max(1) > *remaining {
-                        continue;
-                    }
-
-                    if options.size_preference() == SizePreference::Size
-                        && (call.arguments().is_empty()
-                            || call.arguments().iter().any(|argument| {
-                                !matches!(
-                                    argument.value(),
-                                    MirOperand::Constant { .. } | MirOperand::Immediate { .. }
-                                )
-                            }))
-                    {
-                        continue;
-                    }
-
-                    let Some(callee) =
-                        self.inline_callee(owner, *operation_id, call, target, cancellation)?
-                    else {
-                        continue;
-                    };
-
-                    if stack.contains(callee.key()) {
-                        continue;
-                    }
-
-                    let raw = self.codegen_mir_for_plan(
-                        callee.key(),
-                        bray_ir::MirUnitId::new(0),
-                        None,
-                        cancellation,
-                    )?;
-
-                    let basic = options.with_optimization(OptimizationLevel::Basic);
-
-                    let base =
-                        self.optimized_mir_for_plan(&callee, &raw, basic, target, cancellation)?;
-
-                    let cost = (base.operations().len().max(base.blocks().len())
-                        + call.arguments().len())
-                    .max(1);
-
-                    if cost > *remaining {
-                        continue;
-                    }
-
-                    let mut tentative = *remaining - cost;
-
-                    stack.push(callee.key().clone());
-
-                    let expanded = self.expand_calls(
-                        &callee,
-                        base,
-                        options,
-                        target,
-                        stack,
-                        depth + 1,
-                        &mut tentative,
-                        cancellation,
-                    );
-
-                    stack.pop();
-
-                    let (expanded, nested_changed) = expanded?;
-
-                    let expanded = if nested_changed {
-                        let simplified =
-                            self.simplify_concrete_mir(&callee, &expanded, cancellation)?;
-
-                        reconstruct_reachable(&simplified)
-                            .map_err(CodegenPreparationError::MirCapacity)?
-                            .0
-                    } else {
-                        expanded
-                    };
-
-                    let Some((concrete_types, scalar_parameters)) =
-                        self.inline_body_types(&callee, &expanded, cancellation)?
-                    else {
-                        continue;
-                    };
-
-                    let callables = if scalar_parameters {
-                        BTreeMap::new()
-                    } else {
-                        self.concrete_mir_callables(&callee, &expanded, cancellation)?
-                    };
-
-                    for argument in call.arguments() {
-                        let ty = body
-                            .operand_type(argument.value())
-                            .expect("checked call argument");
-
-                        if !caller_types.contains_key(&ty) {
-                            caller_types.insert(
-                                ty,
-                                self.concrete_codegen_type(
-                                    ty,
-                                    owner.substitution(),
-                                    Some(owner),
-                                    cancellation,
-                                )?,
-                            );
-                        }
-                    }
-
-                    let Some(spliced) = inline_call(
-                        &body,
-                        *operation_id,
-                        &expanded,
-                        &concrete_types,
-                        &callables,
-                        &caller_types,
-                        scalar_parameters,
-                    )
-                    .map_err(CodegenPreparationError::MirCapacity)?
-                    else {
-                        continue;
-                    };
-
-                    let inserted = spliced
-                        .operations()
-                        .len()
-                        .saturating_sub(body.operations().len())
-                        .max(spliced.blocks().len().saturating_sub(body.blocks().len()));
-
-                    let extra = inserted.saturating_sub(*remaining - tentative);
-
-                    if extra > tentative {
-                        continue;
-                    }
-
-                    replacement = Some((spliced, tentative - extra));
-                    break 'sites;
-                }
-            }
-
-            let Some((spliced, next_remaining)) = replacement else {
-                break;
-            };
-
-            body = spliced;
-            *remaining = next_remaining;
-            changed = true;
-        }
-
-        Ok((body, changed))
+    fn representation_role(&self, definition: NamedTypeSymbolId) -> Option<RepresentationRole> {
+        crate::compilation::foreign::compiler_known_representation(self.compilation, definition)
     }
 
-    fn inline_callee(
+    fn fold_integer_unary(
         &self,
-        owner: &ConcreteCodegenInstance,
-        operation_id: MirOperationId,
-        call: &MirCall,
-        target: &CodegenTarget,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<ConcreteCodegenInstance>, CodegenPreparationError> {
-        if !matches!(call.target(), MirCallTarget::Direct(reference) if reference.abi() == CallableAbi::Bray)
-            || !matches!(call.result(), BoundCallResult::Immediate(_))
-            || call.is_cleanup()
-            || call.intrinsic().is_some()
-        {
-            return Ok(None);
-        }
-
-        let demand =
-            demanded_callable_instance_for_call(CodegenCallSite::Operation(operation_id), call)
-                .expect("direct call has a concrete demand");
-
-        let ConcreteCodegenCallee::Instance(callee) =
-            self.concrete_codegen_callee(owner, &demand, None, target, cancellation)?
-        else {
-            return Ok(None);
-        };
-
-        if !matches!(
-            callee.key().template(),
-            MirUnitKey::Bound(_) | MirUnitKey::ImportedExecutable(_)
-        ) {
-            return Ok(None);
-        }
-
-        let signature = self.codegen_instance_signature(&callee, cancellation)?;
-
-        if signature.abi() != CallableAbi::Bray
-            || signature.is_variadic()
-            || signature.parameters().len() != call.arguments().len()
-        {
-            return Ok(None);
-        }
-
-        Ok(Some(callee))
+        operator: BoundOperator,
+        operand: &IntegerConstant,
+        role: RepresentationRole,
+    ) -> ConstantValueKind {
+        fold_machine_integer_unary(operator, operand, role, self.pointer_width_bits())
     }
 
-    fn inline_body_types(
+    fn fold_integer_binary(
         &self,
-        instance: &ConcreteCodegenInstance,
-        body: &MirUnit,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<(BTreeMap<TypeId, TypeId>, bool)>, CodegenPreparationError> {
-        // Scalar templates need only substitute operand types. Rich bodies also
-        // retain the selected trait Self and their closed callable references.
-        let values = self.semantic_value_store()?;
-
-        let borrows_input = body.storages_with_ids().any(|(_, storage)| {
-            matches!(storage.kind(), MirStorageKind::Parameter(_))
-                && matches!(
-                    values.type_data(storage.ty()),
-                    TypeData::Borrow { .. }
-                )
-        });
-
-        let has_bindings = instance.substitution().is_some_and(|substitution| {
-            !values
-                .generic_substitution_data(substitution)
-                .bindings()
-                .is_empty()
-        });
-
-        // A single block that only stores and constructs values cannot fail, so
-        // expanding it never duplicates failure routes.
-        let trivial = body.blocks().len() == 1
-            && body.operations().iter().all(|operation| {
-                matches!(
-                    operation.kind(),
-                    MirOperationKind::Store { .. }
-                        | MirOperationKind::Construct(_)
-                        | MirOperationKind::Aggregate(_)
-                )
-            });
-
-        if !(borrows_input || trivial) || has_bindings {
-            return self
-                .scalar_body_is_eligible(instance, body, cancellation)
-                .map(|types| types.map(|types| (types, true)));
-        }
-
-        let mut types = BTreeMap::new();
-
-        for ty in body.referenced_types() {
-            let concrete = self.concrete_codegen_type(
-                ty,
-                instance.substitution(),
-                Some(instance),
-                cancellation,
-            )?;
-
-            types.insert(ty, concrete);
-        }
-
-        if types.iter().any(|(source, target)| source != target)
-            && !bray_codegen::demanded_constant_terms(body).is_empty()
-        {
-            return Ok(None);
-        }
-
-        if body
-            .operations()
-            .iter()
-            .any(|operation| match operation.kind() {
-                MirOperationKind::Call(call) => call.trait_dispatch().is_some(),
-                MirOperationKind::Memory(memory) => matches!(
-                    memory.kind(),
-                    bray_bound_tree::CheckedMemoryOperationKind::InlineAssembly { .. }
-                ),
-                MirOperationKind::Async(_)
-                | MirOperationKind::Host(_)
-                | MirOperationKind::AnonymousCallable(_)
-                | MirOperationKind::DeclaredCallable(_)
-                | MirOperationKind::AdmitOutgoing { .. }
-                | MirOperationKind::DischargeOutgoing { .. } => true,
-                _ => false,
-            })
-        {
-            return Ok(None);
-        }
-
-        Ok(Some((types, false)))
+        operator: BoundOperator,
+        left: &IntegerConstant,
+        right: &IntegerConstant,
+        representation: IntegerRepresentation,
+    ) -> Option<ConstantValueKind> {
+        fold_machine_integer_binary(
+            operator,
+            left,
+            right,
+            representation,
+            self.pointer_width_bits(),
+        )
     }
 
-    fn scalar_body_is_eligible(
+    fn fold_integer_truncate(
         &self,
-        instance: &ConcreteCodegenInstance,
-        body: &MirUnit,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<BTreeMap<TypeId, TypeId>>, CodegenPreparationError> {
-        let mut types = BTreeMap::new();
-
-        for (_, storage) in body.storages_with_ids() {
-            let Some(concrete) = self.concrete_scalar_type(storage.ty(), instance, cancellation)?
-            else {
-                return Ok(None);
-            };
-
-            if !matches!(
-                storage.kind(),
-                MirStorageKind::Parameter(_)
-                    | MirStorageKind::Local
-                    | MirStorageKind::Temporary
-                    | MirStorageKind::Return
-            ) {
-                return Ok(None);
-            }
-
-            types.insert(storage.ty(), concrete);
-        }
-
-        for value in body.values() {
-            let Some(concrete) = self.concrete_scalar_type(value.ty(), instance, cancellation)?
-            else {
-                return Ok(None);
-            };
-
-            types.insert(value.ty(), concrete);
-        }
-
-        for operation in body.operations() {
-            let allowed = match operation.kind() {
-                MirOperationKind::Store {
-                    destination, value, ..
-                } => {
-                    destination.projections().is_empty()
-                        && !matches!(
-                            body.storage(destination.storage())
-                                .expect("valid storage")
-                                .kind(),
-                            MirStorageKind::Parameter(_)
-                        )
-                        && self.scalar_operand(body, value, instance, &mut types, cancellation)?
-                }
-                MirOperationKind::Unary {
-                    operator: MirUnaryOperator::Not | MirUnaryOperator::BitwiseNot,
-                    operand,
-                }
-                | MirOperationKind::NumericConversion { operand, .. } => {
-                    self.scalar_operand(body, operand, instance, &mut types, cancellation)?
-                }
-                MirOperationKind::Binary {
-                    operator,
-                    left,
-                    right,
-                } => {
-                    matches!(
-                        operator,
-                        MirBinaryOperator::Equal
-                            | MirBinaryOperator::NotEqual
-                            | MirBinaryOperator::LessThan
-                            | MirBinaryOperator::LessThanOrEqual
-                            | MirBinaryOperator::GreaterThan
-                            | MirBinaryOperator::GreaterThanOrEqual
-                            | MirBinaryOperator::BitwiseAnd
-                            | MirBinaryOperator::BitwiseOr
-                            | MirBinaryOperator::BitwiseXor
-                    ) && self.scalar_operand(body, left, instance, &mut types, cancellation)?
-                        && self.scalar_operand(body, right, instance, &mut types, cancellation)?
-                }
-                _ => false,
-            };
-
-            if !allowed {
-                return Ok(None);
-            }
-        }
-
-        for block in body.blocks() {
-            let allowed = match block.terminator().kind() {
-                MirTerminatorKind::Goto(edge) => {
-                    self.scalar_edge(body, edge, instance, &mut types, cancellation)?
-                }
-                MirTerminatorKind::Return { value, report } => {
-                    report.is_none()
-                        && match value {
-                            Some(value) => self.scalar_operand(
-                                body,
-                                value,
-                                instance,
-                                &mut types,
-                                cancellation,
-                            )?,
-                            None => true,
-                        }
-                }
-                MirTerminatorKind::Branch {
-                    condition,
-                    then_edge,
-                    else_edge,
-                } => {
-                    self.scalar_operand(body, condition, instance, &mut types, cancellation)?
-                        && self.scalar_edge(body, then_edge, instance, &mut types, cancellation)?
-                        && self.scalar_edge(body, else_edge, instance, &mut types, cancellation)?
-                }
-                MirTerminatorKind::Switch {
-                    discriminant,
-                    cases,
-                    otherwise,
-                } => {
-                    let mut allowed = self.scalar_operand(
-                        body,
-                        discriminant,
-                        instance,
-                        &mut types,
-                        cancellation,
-                    )? && self.scalar_edge(
-                        body,
-                        otherwise,
-                        instance,
-                        &mut types,
-                        cancellation,
-                    )?;
-
-                    for case in cases.iter() {
-                        allowed &= self.scalar_edge(
-                            body,
-                            case.edge(),
-                            instance,
-                            &mut types,
-                            cancellation,
-                        )?;
-                    }
-
-                    allowed
-                }
-                _ => false,
-            };
-
-            if !allowed {
-                return Ok(None);
-            }
-        }
-
-        Ok(Some(types))
+        operand: &IntegerConstant,
+        source: IntegerRepresentation,
+        target: IntegerRepresentation,
+    ) -> ConstantValueKind {
+        fold_machine_integer_truncate(operand, source, target, self.pointer_width_bits())
     }
 
-    fn concrete_scalar_type(
+    fn check_cancelled(&self) -> Result<(), Self::Error> {
+        Ok(self.cancellation.check()?)
+    }
+
+    fn substituted_type(
         &self,
+        instance: &Self::Instance,
         ty: TypeId,
-        instance: &ConcreteCodegenInstance,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<TypeId>, CodegenPreparationError> {
-        let concrete = self.substitute_codegen_type(ty, instance.substitution(), cancellation)?;
-
-        Ok(self.scalar_type(concrete)?.then_some(concrete))
+    ) -> Result<TypeId, Self::Error> {
+        Ok(self
+            .compilation
+            .substitute_codegen_type(ty, instance.substitution(), self.cancellation)?)
     }
 
-    fn scalar_edge(
+    fn concrete_constant_term(
         &self,
-        body: &MirUnit,
-        edge: &MirEdge,
-        instance: &ConcreteCodegenInstance,
-        types: &mut BTreeMap<TypeId, TypeId>,
-        cancellation: &CancellationToken,
-    ) -> Result<bool, CodegenPreparationError> {
-        for argument in edge.arguments() {
-            if !self.scalar_operand(body, argument, instance, types, cancellation)? {
-                return Ok(false);
-            }
-        }
+        instance: &Self::Instance,
+        term: ConstantTermId,
+    ) -> Result<ConstantTermId, Self::Error> {
+        self.compilation
+            .substitute_codegen_constant_term(term, Some(instance), self.cancellation)
+    }
+}
 
-        Ok(true)
+impl InliningContext for ConcreteMirQueries<'_> {
+    type InstanceKey = bray_codegen::CodegenInstanceKey;
+
+    fn instance_key(&self, instance: &Self::Instance) -> Self::InstanceKey {
+        instance.key().clone()
     }
 
-    fn scalar_operand(
+    fn instance_template<'instance>(
         &self,
-        body: &MirUnit,
-        operand: &MirOperand,
-        instance: &ConcreteCodegenInstance,
-        types: &mut BTreeMap<TypeId, TypeId>,
-        cancellation: &CancellationToken,
-    ) -> Result<bool, CodegenPreparationError> {
-        let Some(ty) = body.operand_type(operand) else {
-            return Ok(false);
-        };
+        instance: &'instance Self::Instance,
+    ) -> &'instance MirUnitKey {
+        instance.key().template()
+    }
 
-        let Some(concrete) = self.concrete_scalar_type(ty, instance, cancellation)? else {
-            return Ok(false);
-        };
+    fn signature(&self, instance: &Self::Instance) -> Result<InlineSignature, Self::Error> {
+        let signature = self
+            .compilation
+            .codegen_instance_signature(instance, self.cancellation)?;
 
-        types.insert(ty, concrete);
-
-        Ok(match operand {
-            MirOperand::Value(_) | MirOperand::Constant { .. } | MirOperand::Immediate { .. } => {
-                true
-            }
-            MirOperand::Copy(place) | MirOperand::Move(place) => place.projections().is_empty(),
-            MirOperand::ConstantTerm { .. } => false,
+        Ok(InlineSignature {
+            abi: signature.abi(),
+            variadic: signature.is_variadic(),
+            parameters: signature.parameters().len(),
+            panic_report_context: signature.has_panic_report_context(),
         })
     }
 
-    fn scalar_type(&self, ty: TypeId) -> Result<bool, CodegenPreparationError> {
-        let values = self.semantic_value_store()?;
+    fn direct_callee(
+        &self,
+        owner: &Self::Instance,
+        operation: MirOperationId,
+        call: &MirCall,
+    ) -> Result<Option<Self::Instance>, Self::Error> {
+        let demand =
+            demanded_callable_instance_for_call(CodegenCallSite::Operation(operation), call)
+                .expect("direct call has a concrete demand");
 
-        let data = values.type_data(ty);
+        let callee = self.compilation.concrete_codegen_callee(
+            owner,
+            &demand,
+            None,
+            self.target,
+            self.cancellation,
+        )?;
 
-        let TypeData::Named { definition, .. } = data else {
-            return Ok(false);
-        };
+        Ok(match callee {
+            ConcreteCodegenCallee::Instance(callee) => Some(callee),
+            ConcreteCodegenCallee::Intrinsic(_) => None,
+        })
+    }
 
-        let Some(role) =
-            crate::compilation::foreign::compiler_known_representation(self, *definition)
-        else {
-            return Ok(false);
-        };
+    fn prepared_body(&self, instance: &Self::Instance) -> Result<MirUnit, Self::Error> {
+        let raw = self.compilation.codegen_mir_for_plan(
+            instance.key(),
+            MirUnitId::new(0),
+            None,
+            self.cancellation,
+        )?;
 
-        Ok(
-            crate::compilation::representation::target_scalar(role).is_some()
-                && !matches!(
-                    role,
-                    RepresentationRole::ScalarC32
-                        | RepresentationRole::ScalarC64
-                        | RepresentationRole::ScalarC128
-                        | RepresentationRole::ScalarC256
-                ),
+        let basic = self.options.with_optimization(OptimizationLevel::Basic);
+
+        self.compilation
+            .optimized_mir_for_plan(instance, &raw, basic, self.target, self.cancellation)
+    }
+
+    fn concrete_type(&self, instance: &Self::Instance, ty: TypeId) -> Result<TypeId, Self::Error> {
+        self.compilation.concrete_codegen_type(
+            ty,
+            instance.substitution(),
+            Some(instance),
+            self.cancellation,
         )
+    }
+
+    fn has_substitution_bindings(&self, instance: &Self::Instance) -> bool {
+        instance.substitution().is_some_and(|substitution| {
+            !self
+                .values
+                .generic_substitution_data(substitution)
+                .bindings()
+                .is_empty()
+        })
+    }
+
+    fn concrete_callables(
+        &self,
+        instance: &Self::Instance,
+        body: &MirUnit,
+    ) -> Result<BTreeMap<MirCallableReference, MirCallableReference>, Self::Error> {
+        self.compilation
+            .concrete_mir_callables(instance, body, self.cancellation)
     }
 }
 
@@ -1239,6 +855,7 @@ mod tests {
             .expect("caller retains its selected call");
 
         let inlined = inline_call(
+            bray_mir_construction::MirConstructionCapability::obtain(),
             caller,
             site,
             callee,
@@ -1321,6 +938,7 @@ mod tests {
             .expect("call site");
 
         let inlined = inline_call(
+            bray_mir_construction::MirConstructionCapability::obtain(),
             caller.mir(),
             site,
             callee.mir(),
@@ -1787,6 +1405,7 @@ mod tests {
             .expect("imported call site");
 
         let inlined = inline_call(
+            bray_mir_construction::MirConstructionCapability::obtain(),
             caller.mir(),
             site,
             imported.mir(),

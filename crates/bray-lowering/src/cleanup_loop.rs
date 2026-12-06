@@ -186,6 +186,7 @@ mod tests {
                 };
 
                 let mut builder = MirUnitBuilder::for_bound(
+                    bray_mir_construction::MirConstructionCapability::obtain(),
                     bound.identity(),
                     MirUnitKind::Synchronous,
                     bray_testing::test_mir_target(),

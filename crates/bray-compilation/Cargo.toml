@@ -43,6 +43,7 @@ bray-checker = { path = "../bray-checker", features = ["test-support"] }
 bray-codegen = { path = "../bray-codegen", features = ["test-support"] }
 bray-codegen-llvm = { path = "../bray-codegen-llvm" }
 bray-messages = { path = "../bray-messages" }
+bray-mir-construction = { path = "../bray-mir-construction" }
 bray-package-interface = { path = "../bray-package-interface", features = ["test-support"] }
 bray-standard-library = { path = "../bray-standard-library", features = ["test-support"] }
 bray-testing = { path = "../bray-testing", features = ["mir-unit", "runtime-artifact"] }

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use bray_codegen::{
     CodegenCallableMapping, CodegenConstantMapping, CodegenConstantTermMapping, CodegenInstance,
     CodegenTarget, CodegenTerminatorMapping, CodegenUnit, child_constants,
-    demanded_callable_instances, demanded_constant_terms, demanded_constants,
+    demanded_callable_instances, demanded_constants,
 };
 use bray_symbols::{ConstantTermData, ConstantValueKind};
 
@@ -69,7 +69,7 @@ impl Compilation {
         let demands = demanded_constants([instance.mir()]);
         let mut pending = demands.values().iter().copied().collect::<Vec<_>>();
 
-        for template_term in demanded_constant_terms(instance.mir()) {
+        for template_term in instance.mir().referenced_constant_terms() {
             let term = self.substitute_codegen_constant_term(
                 template_term,
                 Some(realization),
@@ -179,7 +179,7 @@ impl Compilation {
                 )
             })?;
 
-            for template_term in demanded_constant_terms(instance.mir()) {
+            for template_term in instance.mir().referenced_constant_terms() {
                 let term = self.substitute_codegen_constant_term(
                     template_term,
                     Some(realization),

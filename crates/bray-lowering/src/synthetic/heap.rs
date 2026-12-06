@@ -94,7 +94,12 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let source = MirSourceAnchor::CompilerProvidedCallable(definition);
 
         let mut builder =
-            MirUnitBuilder::for_compiler_provided_callable(unit, definition, target.clone());
+            MirUnitBuilder::for_compiler_provided_callable(
+                bray_mir_construction::MirConstructionCapability::obtain(),
+                unit,
+                definition,
+                target.clone(),
+            );
 
         let invalid = |cause| self.capacity_error(cause);
 

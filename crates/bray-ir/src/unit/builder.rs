@@ -1,4 +1,5 @@
 use bray_bound_tree::BoundUnitIdentity;
+use bray_mir_construction::MirConstructionCapability;
 use bray_runtime_interface::ExecutableHostContract;
 use bray_symbols::TypeId;
 
@@ -64,7 +65,7 @@ impl MirUnitBuilder {
 
     /// Opens a checked unit for expansion at established control-flow boundaries.
     /// Existing identities remain stable until `finish` compacts removed effect operations.
-    pub fn for_expansion(unit: &MirUnit) -> Self {
+    pub fn for_expansion(_capability: MirConstructionCapability, unit: &MirUnit) -> Self {
         let mut builder = Self::for_reconstruction(unit);
 
         // Expansion owns the node tables while immutable paths and descriptors remain shared.
@@ -157,6 +158,7 @@ impl MirUnitBuilder {
 
     /// Starts construction of a compiler-provided body with ordinary synchronous calling semantics.
     pub fn for_compiler_provided_callable(
+        _capability: MirConstructionCapability,
         unit: MirUnitId,
         definition: bray_symbols::CallableDefinitionId,
         target: MirTargetContract,
@@ -180,6 +182,7 @@ impl MirUnitBuilder {
 
     /// Starts MIR reconstruction for one checked executable template from a dependency.
     pub fn for_imported_executable(
+        _capability: MirConstructionCapability,
         unit: MirUnitId,
         key: crate::MirImportedExecutableKey,
         kind: MirUnitKind,
@@ -204,6 +207,7 @@ impl MirUnitBuilder {
 
     /// Starts MIR construction for one checked bound unit.
     pub fn for_bound(
+        _capability: MirConstructionCapability,
         identity: BoundUnitIdentity<'_>,
         kind: MirUnitKind,
         target: MirTargetContract,
@@ -232,6 +236,7 @@ impl MirUnitBuilder {
 
     /// Starts MIR construction for one compiler-generated executable host.
     pub fn for_executable_host(
+        _capability: MirConstructionCapability,
         unit: MirUnitId,
         host: ExecutableHostContract,
         target: MirTargetContract,
@@ -258,6 +263,7 @@ impl MirUnitBuilder {
 
     /// Starts a generated helper definition with its selected execution representation.
     pub fn for_generated_helper(
+        _capability: MirConstructionCapability,
         unit: MirUnitId,
         key: MirUnitKey,
         reference: MirHelperReference,
@@ -775,6 +781,7 @@ mod tests {
         let source = MirSourceAnchor::CompilerProvidedCallable(owner);
 
         let mut builder = MirUnitBuilder::for_compiler_provided_callable(
+            bray_mir_construction::MirConstructionCapability::obtain(),
             crate::MirUnitId::new(9),
             owner,
             crate::test_support::test_target(),
@@ -1618,7 +1625,12 @@ mod tests {
     }
 
     fn unit_builder(bound: &bray_bound_tree::BoundUnit, kind: MirUnitKind) -> MirUnitBuilder {
-        MirUnitBuilder::for_bound(bound.identity(), kind, crate::test_support::test_target())
+        MirUnitBuilder::for_bound(
+            bray_mir_construction::MirConstructionCapability::obtain(),
+            bound.identity(),
+            kind,
+            crate::test_support::test_target(),
+        )
     }
 
     fn push_block(

@@ -65,7 +65,12 @@ pub fn test_mir_unit_with_declaration_for_target(
     let bound = test_bound_unit_with_declaration(unit, declaration);
     let source = MirSourceAnchor::from(bound.key().source());
 
-    let mut builder = MirUnitBuilder::for_bound(bound.identity(), MirUnitKind::Synchronous, target);
+    let mut builder = MirUnitBuilder::for_bound(
+        bray_mir_construction::MirConstructionCapability::obtain(),
+        bound.identity(),
+        MirUnitKind::Synchronous,
+        target,
+    );
 
     let Ok(entry) = builder.push_block(source.clone(), MirBlockKind::Ordinary) else {
         panic!("test MIR block must be valid");

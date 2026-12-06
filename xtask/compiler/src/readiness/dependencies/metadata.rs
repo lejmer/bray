@@ -66,6 +66,17 @@ impl CargoMetadata {
         self.packages.iter().any(|package| package.name == name)
     }
 
+    /// Returns the workspace packages with a production dependency on the named package.
+    pub(in crate::readiness) fn production_dependents<'a>(
+        &'a self,
+        name: &'a str,
+    ) -> impl Iterator<Item = &'a str> {
+        self.packages
+            .iter()
+            .filter(move |package| package.contains_production(name))
+            .map(|package| package.name.as_str())
+    }
+
     /// Returns the named workspace packages and every workspace package they reach through production dependencies.
     pub(in crate::readiness) fn production_closure(&self, roots: &[&str]) -> BTreeSet<String> {
         let mut closure = BTreeSet::new();
@@ -119,6 +130,10 @@ pub(in crate::readiness) struct CargoTarget {
 }
 
 impl PackageDependencies {
+    pub(in crate::readiness) fn name(&self) -> &str {
+        &self.name
+    }
+
     pub(in crate::readiness) fn targets(&self) -> &[CargoTarget] {
         &self.targets
     }

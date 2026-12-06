@@ -15,6 +15,7 @@ bound-unit = [
 mir-unit = [
     "bound-unit",
     "dep:bray-ir",
+    "dep:bray-mir-construction",
     "dep:bray-runtime-interface",
     "dep:bray-target",
 ]
@@ -27,6 +28,7 @@ bray-declarations = { path = "../bray-declarations", optional = true }
 bray-diagnostics = { path = "../bray-diagnostics" }
 bray-ir = { path = "../bray-ir", optional = true }
 bray-messages = { path = "../bray-messages" }
+bray-mir-construction = { path = "../bray-mir-construction", optional = true }
 bray-native-artifact = { path = "../bray-native-artifact", optional = true }
 bray-parser = { path = "../bray-parser", optional = true }
 bray-runtime-interface = { path = "../bray-runtime-interface", optional = true }

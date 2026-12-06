@@ -5,18 +5,13 @@ use bray_ir::{
     MirValueId, MirValueOrigin,
 };
 
-use super::super::super::super::{CodegenPreparationError, Compilation};
-use super::super::super::specialization::ConcreteCodegenInstance;
+use super::super::ConcreteMirContext;
 use super::analysis::{ScalarAnalysis, slot};
-use crate::fact::CancellationToken;
 
-impl ScalarAnalysis<'_> {
+impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
     pub(super) fn local_value_aliases(
         &self,
-        compilation: &Compilation,
-        realization: &ConcreteCodegenInstance,
-        cancellation: &CancellationToken,
-    ) -> Result<BTreeMap<MirValueId, MirValueId>, CodegenPreparationError> {
+    ) -> Result<BTreeMap<MirValueId, MirValueId>, C::Error> {
         let mut aliases = BTreeMap::new();
         let mut concrete_types = BTreeMap::new();
 
@@ -46,11 +41,7 @@ impl ScalarAnalysis<'_> {
                 let concrete_type = if let Some(concrete) = concrete_types.get(&raw_type) {
                     *concrete
                 } else {
-                    let concrete = compilation.substitute_codegen_type(
-                        raw_type,
-                        realization.substitution(),
-                        cancellation,
-                    )?;
+                    let concrete = self.context.substituted_type(self.instance, raw_type)?;
 
                     concrete_types.insert(raw_type, concrete);
 
